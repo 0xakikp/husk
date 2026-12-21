@@ -31,7 +31,7 @@
 .terminal-navigation button:disabled { opacity: .4; cursor: default; }
 .terminal-navigation button[aria-expanded="true"],
 .terminal-navigation button[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.terminal-navigation button.terminal-navigation-icon { flex: 0 0 auto; width: 25px; padding: 2px; font-size: 12px; }
+.terminal-navigation button.terminal-navigation-icon { flex: 0 0 auto; width: 28px; height: 28px; min-height: 28px; padding: 0; font: 16px/1 var(--font-sans); }
 
 .terminal-navigation-tools {
   position: absolute;
@@ -174,7 +174,7 @@
 }
 @media (pointer: coarse) {
   .terminal-navigation button { min-height: 36px; }
-  .terminal-navigation button.terminal-navigation-icon { width: 32px; }
+  .terminal-navigation button.terminal-navigation-icon { width: 36px; height: 36px; }
   .terminal-navigation-rail { width: 30px; }
   .terminal-navigation-track { right: 14px; left: 13px; }
   .terminal-navigation-tools, .terminal-navigation-card, .terminal-navigation-bottom { right: 34px; }

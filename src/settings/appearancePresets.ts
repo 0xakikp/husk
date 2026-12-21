@@ -1,11 +1,19 @@
 import { getPrefs, setPrefs, type Prefs } from "./preferences";
 import { persistNativeConfigSection } from "./nativeConfig";
 
-/** The appearance-only slice of Prefs a preset is allowed to set. */
+/** Appearance keys accepted in saved presets, including legacy compatibility
+ * values. Only APPEARANCE_KEYS below are applied by the Precision workspace. */
 type AppearancePrefs = Pick<
   Prefs,
   | "theme"
+  | "darkTheme"
   | "accentColor"
+  | "fontFamily"
+  | "terminalFontSize"
+  | "terminalLineHeight"
+  | "terminalTheme"
+  | "terminalCursorStyle"
+  | "terminalBoldFont"
   | "animationsEnabled"
   | "frostedGlass"
   | "neonBorderGlow"
@@ -28,45 +36,56 @@ export type AppearancePreset = {
   name: string;
   description: string;
   prefs: Partial<AppearancePrefs>;
-  /** Wallpaper knobs. `path` is deliberately absent — see applyAppearancePreset. */
-  background?: Partial<Omit<Prefs["background"], "path">>;
+  /** Wallpaper knobs, never device-specific image/folder paths. */
+  background?: Partial<Omit<Prefs["background"], "path" | "dir">>;
   custom?: boolean;
 };
 
 const BUILTIN: AppearancePreset[] = [
   {
     id: "husk",
-    name: "Husk",
-    description: "the shipped look — flat, no gaps, no wallpaper effects",
+    name: "Precision",
+    description: "the original design — graphite, sage accents, system mono, spacious terminal rows",
     prefs: {
-      accentColor: "#11c700",
+      theme: "dark",
+      darkTheme: "graphite",
+      accentColor: "#95c4a5",
+      fontFamily: "system",
+      terminalFontSize: 13,
+      terminalLineHeight: 1.6,
+      terminalTheme: "husk",
+      terminalCursorStyle: "block",
+      terminalBoldFont: false,
       animationsEnabled: true,
-      frostedGlass: false,
-      neonBorderGlow: false,
-      panelGaps: 0,
-      panelGapStyle: "none",
-      panelShadows: false,
-      activePanelGlow: false,
       editorWallpaperOpacity: 0,
-      aiMiniOpacity: 48,
+      aiMiniOpacity: 100,
       aiMiniBgBlur: 0,
-      aiMiniBgDim: 50,
+      aiMiniBgDim: 0,
       aiComposerBgStyle: "default",
     },
     background: { enabled: false, opacity: 100, blur: 0 },
   },
   {
+    id: "pitch-black",
+    name: "Pitch Black",
+    description: "black surfaces and coloured file icons — keeps your accent, fonts and terminal colours",
+    prefs: {
+      theme: "dark",
+      darkTheme: "pitch-black",
+      editorWallpaperOpacity: 0,
+      aiMiniOpacity: 100,
+      aiMiniBgBlur: 0,
+      aiMiniBgDim: 0,
+      aiComposerBgStyle: "default",
+    },
+    background: { enabled: false },
+  },
+  {
     id: "kath",
     name: "Kath",
-    description: "atmospheric — wallpaper, frosted panels, glow and gaps",
+    description: "atmospheric wallpaper with a softly blurred AI composer",
     prefs: {
       animationsEnabled: true,
-      frostedGlass: true,
-      neonBorderGlow: true,
-      panelGaps: 10,
-      panelGapStyle: "dots",
-      panelShadows: true,
-      activePanelGlow: true,
       editorWallpaperOpacity: 18,
       aiMiniOpacity: 38,
       aiMiniBgBlur: 12,
@@ -86,9 +105,18 @@ const BUILTIN: AppearancePreset[] = [
  * and only the knobs the preset names are overwritten.
  */
 export function applyAppearancePreset(preset: AppearancePreset): void {
-  const patch: Partial<Prefs> = { ...preset.prefs };
+  // Older custom presets may include retired panel effects. Leave those saved
+  // values intact, but only apply settings still supported by this workspace.
+  const patch: Partial<Prefs> = {};
+  const prefs = preset.prefs ?? {};
+  for (const key of APPEARANCE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(prefs, key)) {
+      (patch as Record<string, unknown>)[key] = prefs[key];
+    }
+  }
   if (preset.background) {
-    patch.background = { ...getPrefs().background, ...preset.background };
+    const background = getPrefs().background;
+    patch.background = { ...background, ...preset.background, path: background.path, dir: background.dir };
   }
   setPrefs(patch);
 }
@@ -100,14 +128,16 @@ export function applyAppearancePreset(preset: AppearancePreset): void {
 export const APPEARANCE_PRESETS_STORAGE_KEY = "husk.appearance.presets";
 
 const APPEARANCE_KEYS: (keyof AppearancePrefs)[] = [
+  "theme",
+  "darkTheme",
   "accentColor",
+  "fontFamily",
+  "terminalFontSize",
+  "terminalLineHeight",
+  "terminalTheme",
+  "terminalCursorStyle",
+  "terminalBoldFont",
   "animationsEnabled",
-  "frostedGlass",
-  "neonBorderGlow",
-  "panelGaps",
-  "panelGapStyle",
-  "panelShadows",
-  "activePanelGlow",
   "editorWallpaperOpacity",
   "aiMiniOpacity",
   "aiFontSizeMode",

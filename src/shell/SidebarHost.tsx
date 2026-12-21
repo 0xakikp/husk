@@ -1,5 +1,4 @@
-import { lazy, useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
@@ -10,6 +9,7 @@ import type { Prefs } from "../settings/preferences";
 import type { K8sResourceSelection } from "../kubernetes/KubernetesView";
 import type { K8sBrowseRequest } from "../kubernetes/useK8sNavigation";
 import type { DockerResourceSelection } from "../docker/DockerDetailPanel";
+import "./SidebarHost.css";
 
 const SourceControlPanel = lazy(() => import("../git/SourceControlPanel").then((m) => ({ default: m.SourceControlPanel })));
 const RemotesView = lazy(() => import("../remotes/RemotesView").then((m) => ({ default: m.RemotesView })));
@@ -39,8 +39,8 @@ export function SidebarHost({
   explorerOpen,
   explorerWidth,
   sidebarView,
-  prefs,
-  bgDataUrl,
+  compact = false,
+  onCloseSidebar,
   activeFile,
   remoteHost,
   openFile,
@@ -67,6 +67,8 @@ export function SidebarHost({
   explorerOpen: boolean;
   explorerWidth: number;
   sidebarView: SidebarViewId;
+  compact?: boolean;
+  onCloseSidebar?: () => void;
   prefs: Prefs;
   bgDataUrl: string | null;
   activeFile: string | null;
@@ -93,6 +95,59 @@ export function SidebarHost({
   sidebarMaxWidth: number;
   typeInActiveTerminal: (text: string) => boolean;
 }) {
+  const regionRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const compactWasOpen = useRef(false);
+  const dragCleanup = useRef<(() => void) | null>(null);
+  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+  const focusRail = useCallback(() => {
+    const region = regionRef.current;
+    (region?.querySelector<HTMLButtonElement>('.sidebar-rail-button[aria-pressed="true"], .sidebar-rail-button.is-active')
+      ?? region?.querySelector<HTMLButtonElement>("[data-rail-button]"))?.focus();
+  }, []);
+
+  useLayoutEffect(() => {
+    const wasOpen = compactWasOpen.current;
+    const isOpen = compact && explorerOpen;
+    compactWasOpen.current = isOpen;
+    const active = document.activeElement as HTMLElement | null;
+    // Navigation is not modal: keep the rail reachable and let an existing
+    // dialog/menu keep its own focus. Otherwise do not leave typing in a
+    // terminal that has just been covered by a compact panel.
+    if (isOpen && !active?.closest('[role="dialog"], [role="menu"], [role="listbox"]')) {
+      closeButtonRef.current?.focus();
+    } else if (!isOpen && wasOpen && (active === document.body || active?.closest(".precision-sidebar-panel"))) {
+      focusRail();
+    }
+  }, [compact, explorerOpen, focusRail]);
+  // A narrow window overlays the panel instead of squeezing the terminal. Use
+  // the containing workspace, not screen pixels, so webview zoom is respected.
+  useLayoutEffect(() => {
+    if (!compact) return;
+    const workspace = regionRef.current?.parentElement;
+    if (!workspace) return;
+    const measure = () => {
+      const width = workspace.clientWidth;
+      if (width > 0) setAvailableWidth(Math.max(0, width - 44));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [compact]);
+
+  useEffect(() => () => {
+    dragCleanup.current?.();
+    dragCleanup.current = null;
+  }, [explorerOpen, compact]);
+
+  const closeSidebar = () => {
+    // Keep focus in visible navigation when a panel is hidden. In particular,
+    // an Escape used to dismiss compact navigation must never reach the shell.
+    focusRail();
+    if (onCloseSidebar) onCloseSidebar();
+    else cycleSidebarView(sidebarView);
+  };
   /* Retain only views that have actually been opened. In particular, restoring
      a closed sidebar must not start tools in its remembered view. */
   const [visited, setVisited] = useState<Set<SidebarViewId>>(() => new Set(explorerOpen ? [sidebarView] : []));
@@ -102,29 +157,45 @@ export function SidebarHost({
   }, [explorerOpen, sidebarView]);
 
   return (
-    <>
+    <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : ""}${compact && explorerOpen ? " is-overlay-open" : ""}`}
+      onKeyDown={(event) => {
+        if (!compact || !explorerOpen || event.key !== "Escape" || event.defaultPrevented) return;
+        // A portalled sheet/menu owns its Escape before the containing panel.
+        if ((event.target as HTMLElement).closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeSidebar();
+      }}>
+      <SidebarRail view={sidebarView} panelOpen={explorerOpen} onSelectView={cycleSidebarView} />
+      {compact && explorerOpen && <button
+        type="button"
+        className="precision-sidebar-backdrop"
+        aria-label="Dismiss sidebar"
+        tabIndex={-1}
+        style={availableWidth === null ? undefined : { width: availableWidth }}
+        onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+        onClick={(event) => { event.preventDefault(); event.stopPropagation(); closeSidebar(); }}
+      />}
       <div
         /* Positioned + identified so sidebar-launched forms can portal in here
            and fill the panel instead of floating over the app — see
            components/sheetHost. */
         id={SHEET_HOST_ID}
-        className={cn(
-          "relative flex flex-col border-r border-[var(--border)] overflow-hidden rounded-lg",
-          prefs.frostedGlass && bgDataUrl
-            ? "bg-background/50 backdrop-blur-md"
-            : "bg-background/95",
-          prefs.animationsEnabled && "animate-sidebar-enter",
-          prefs.neonBorderGlow && "neon-glow",
-          prefs.panelShadows && "panel-shadow",
-        )}
+        className="precision-sidebar-panel"
+        role="complementary"
+        aria-label="Workspace sidebar"
         style={{
           display: explorerOpen ? undefined : "none",
           width: explorerWidth,
-          minWidth: sidebarMinWidth,
-          maxWidth: sidebarMaxWidth,
-          margin: prefs.panelGaps > 0 ? `var(--panel-gaps) 0 var(--panel-gaps) var(--panel-gaps)` : undefined,
+          minWidth: compact ? 0 : sidebarMinWidth,
+          maxWidth: compact ? (availableWidth ?? "calc(100vw - 44px)") : sidebarMaxWidth,
         }}
       >
+        {compact && <div className="precision-sidebar-compact-toolbar">
+          <button ref={closeButtonRef} type="button" className="precision-sidebar-close" onClick={closeSidebar} aria-label="Close sidebar">
+            <span aria-hidden="true">×</span> Close panel
+          </button>
+        </div>}
         {/* Everything in here is "inside the sidebar", so any Modal a view
             opens renders as a panel sheet rather than a centred dialog. */}
         <SidebarSheetContext.Provider value={true}>
@@ -152,6 +223,7 @@ export function SidebarHost({
               {id === "explorer" ? (
                 <div className="h-full min-h-0 overflow-hidden">
                   <FileExplorer onOpenFile={openFile} activeFile={activeFile} remoteHost={remoteHost}
+                    onCollapse={closeSidebar}
                     active={explorerOpen && sidebarView === "explorer"}
                     onOpenFileAtLine={(path, name, line) => {
                       // Search is local-only; never borrow an SSH editor source.
@@ -222,19 +294,10 @@ export function SidebarHost({
           ))}
         </div>
         </SidebarSheetContext.Provider>
-        <SidebarRail
-          view={sidebarView}
-          onSelectView={(v) => cycleSidebarView(v)}
-        />
       </div>
       {/* Sidebar resize handle */}
-      {explorerOpen && <div
-        className={cn(
-          /* The visible divider stays slim; the pseudo-element supplies a
-             forgiving hit target so resizing does not require finding 1px. */
-          "husk-resize-seam husk-resize-seam-vertical relative flex shrink-0 cursor-col-resize items-center justify-center bg-border/60 hover:bg-border",
-          prefs.panelGaps > 0 ? "w-2" : "w-px",
-        )}
+      {explorerOpen && !compact && <div
+        className="precision-sidebar-resize husk-resize-seam husk-resize-seam-vertical"
         role="separator"
         tabIndex={0}
         aria-label="Resize sidebar"
@@ -251,7 +314,9 @@ export function SidebarHost({
           setExplorerWidth(next); persistSidebarWidth(next);
         }}
         onMouseDown={(e) => {
+          if (e.button !== 0) return;
           e.preventDefault();
+          dragCleanup.current?.();
           const startX = e.clientX;
           const startW = explorerWidth;
           let final = startW;
@@ -260,14 +325,21 @@ export function SidebarHost({
             setExplorerWidth(final);
           };
           const onUp = () => {
-            window.removeEventListener("mousemove", onMove);
-            window.removeEventListener("mouseup", onUp);
+            cleanup();
             persistSidebarWidth(final);
           };
+          const cleanup = () => {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+            window.removeEventListener("blur", onUp);
+            dragCleanup.current = null;
+          };
+          dragCleanup.current = cleanup;
           window.addEventListener("mousemove", onMove);
           window.addEventListener("mouseup", onUp);
+          window.addEventListener("blur", onUp);
         }}
       />}
-    </>
+    </div>
   );
 }

@@ -28,32 +28,34 @@ function maskKey(k: string): string {
   return `${k.slice(0, 7)}…${k.slice(-4)}`;
 }
 
-/** This appears at the decision point, rather than expecting a person to
-    infer the trade-off from the provider's technical configuration below. */
-function SubscriptionModeNotice({ provider }: { provider: Provider }) {
+/** Describe the selected access method without claiming the CLI is connected. */
+function SubscriptionModeNotice({ provider, onManage }: { provider: Provider; onManage: () => void }) {
   const providerName = provider.label.replace(/\s*\(my subscription\)\s*$/i, "");
+  const showApiProviders = () => {
+    const section = document.getElementById("api-provider-access");
+    section?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+    section?.focus({ preventScroll: true });
+  };
   return (
-    <aside className="settings-subscription-notice" role="note">
+    <aside className="settings-subscription-notice" role="note" aria-label={`${providerName} subscription`}>
       <div className="settings-subscription-heading">
-        <span className="settings-subscription-dot" aria-hidden="true">!</span>
         <div>
-          <strong>Using your {providerName} subscription</strong>
-          <p>{CLI_SUBSCRIPTION_MODE.summary}</p>
+          <strong>{providerName} subscription</strong>
+          <p>Uses your signed-in CLI account. No API key required.</p>
         </div>
+        <button type="button" className="settings-subscription-action" onClick={onManage}>Manage connection</button>
       </div>
-      <div className="settings-subscription-details">
-        <p><strong>You can:</strong> {CLI_SUBSCRIPTION_MODE.works}</p>
-        <p><strong>Kept safe:</strong> {CLI_SUBSCRIPTION_MODE.safety}</p>
-      </div>
-      <p className="settings-subscription-unlock">
-        {CLI_SUBSCRIPTION_MODE.apiNote}{" "}
-        <button
-          type="button"
-          onClick={() => document.getElementById("api-provider-access")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-        >
-          [ choose an API provider ]
-        </button>
-      </p>
+      <details className="settings-advanced-group settings-subscription-details">
+        <summary><span>Access and approvals</span></summary>
+        <div className="settings-subscription-copy">
+          <p>{CLI_SUBSCRIPTION_MODE.works}</p>
+          <p>{CLI_SUBSCRIPTION_MODE.safety}</p>
+          <p>API providers are optional. <button type="button" className="settings-subscription-action" onClick={showApiProviders}>View API providers</button></p>
+        </div>
+      </details>
     </aside>
   );
 }
@@ -237,12 +239,11 @@ function ProviderDirectory({
 
   return (
     <>
-      <CfgSection name="providers" />
       <section className="model-provider-directory" aria-label="AI providers">
         <div className="model-provider-directory-head">
           <div>
-            <p>Provider access <span>{PROVIDERS.length}</span></p>
-            <small>Open a provider to manage its connection and credentials.</small>
+            <h2>Providers <span>{PROVIDERS.length}</span></h2>
+            <small>Manage accounts, API keys, and local connections.</small>
           </div>
         </div>
 
@@ -260,8 +261,7 @@ function ProviderDirectory({
           </div>
         </div>
 
-        <div id="api-provider-access" className="settings-provider-anchor" aria-hidden="true" />
-        <div className="model-provider-group">
+        <div id="api-provider-access" className="model-provider-group" role="group" tabIndex={-1} aria-label="API and local providers">
           <p className="model-provider-group-label">API and local</p>
           <div className="model-provider-grid">
             {apiProviders.map((provider) => (
@@ -386,8 +386,8 @@ export function ModelsFile() {
               }}
             />
           </CfgRow>
-          <CfgComment>An agent can optionally override this model in Settings → Agents. Leave its model blank to use this default.</CfgComment>
-          {subscriptionProvider ? <SubscriptionModeNotice provider={subscriptionProvider} /> : null}
+          <CfgComment>Agents use this model unless an override is set in AI → Agents.</CfgComment>
+          {subscriptionProvider ? <SubscriptionModeNotice provider={subscriptionProvider} onManage={() => setView({ kind: "provider", id: subscriptionProvider.id })} /> : null}
           <CfgBlank />
           <ProviderDirectory config={config} onOpen={(id) => setView({ kind: "provider", id })} />
           <CfgComment>Keys never leave the OS keychain; nothing is synced.</CfgComment>

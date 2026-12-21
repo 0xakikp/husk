@@ -324,6 +324,8 @@ it("preserves remote provenance for open files without hiding same-path local wo
   vi.mocked(loadWorkspaceFiles).mockResolvedValue(files("/alpha/main.ts"));
   await render();
   const remote = item("file-open:fixture-host:/alpha/main.ts");
+  expect(remote.file).toEqual({ path: "/alpha/main.ts", host: "fixture-host" });
+  expect(item("file:/alpha/main.ts").file).toEqual({ path: "main.ts" });
   expect(remote.detail).toBe("fixture-host:/alpha/main.ts"); await remote.run();
   expect(ctx.openFile).toHaveBeenCalledWith("/alpha/main.ts", "main.ts", "fixture-host");
   await item("file:/alpha/main.ts").run();

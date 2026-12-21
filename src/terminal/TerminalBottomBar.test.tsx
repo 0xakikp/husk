@@ -7,7 +7,6 @@ const fixtures = vi.hoisted(() => ({
   isRepo: vi.fn(), statusFiles: vi.fn(), branch: vi.fn(), counts: vi.fn(), send: vi.fn(), sourceControl: vi.fn(), contexts: vi.fn(),
 }));
 vi.mock("./registry", () => ({ getSessionStatus: () => fixtures.status, subscribeSessionStatus: () => () => {}, openTerminalLogs: fixtures.logs }));
-vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ panelShadows: false }) }));
 vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, status: fixtures.statusFiles, currentBranch: fixtures.branch, branchAheadBehind: fixtures.counts }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: fixtures.copy }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
@@ -62,6 +61,21 @@ async function search(value: string) {
   });
 }
 
+it("stages quoted paths from a drop and rejects control characters in the entire batch", async () => {
+  await render();
+  const drop = async (...names: string[]) => {
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { files: names.map(name => ({ name })) } });
+    await act(async () => { host.querySelector(".terminal-status")!.dispatchEvent(event); });
+  };
+  await drop("project notes.md", "build;test");
+  expect(fixtures.send).toHaveBeenCalledExactlyOnceWith("'project notes.md' 'build;test'");
+  await drop("good", "bad\nname");
+  await drop("bad\rname");
+  await drop("bad\x1bname");
+  expect(fixtures.send).toHaveBeenCalledOnce();
+});
+
 it("preserves search focus against menu hover without blocking result clicks", async () => {
   await render(); await click(".terminal-status__more"); await click(".terminal-status-menu__add");
   const input = host.querySelector<HTMLInputElement>('[aria-label="Search integrations"]')!;
@@ -84,6 +98,18 @@ it("shows local prompt, folder and Git without unrelated installed tools", async
   expect(host.textContent).toContain("husk"); expect(host.textContent).toContain("main"); expect(host.textContent).toContain("1 changes");
   expect(host.querySelectorAll(".terminal-status__tool")).toHaveLength(0);
   expect(fixtures.isRepo).toHaveBeenCalledWith("/work/husk"); expect(fixtures.vitals).toHaveBeenLastCalledWith(false);
+});
+it("keeps the flat terminal footer identifiable and both Source Control actions wired", async () => {
+  await render();
+  const bar = host.querySelector('[aria-label="Focused terminal status"]');
+  expect(bar?.getAttribute("role")).toBe("group");
+  expect(bar?.className).toBe("terminal-status");
+  await click(".terminal-status__git");
+  expect(fixtures.sourceControl).toHaveBeenCalledTimes(1);
+  await click(".terminal-status__more");
+  await click('[aria-label="Open Source Control"]');
+  expect(fixtures.sourceControl).toHaveBeenCalledTimes(2);
+  expect(fixtures.send).not.toHaveBeenCalled();
 });
 it("does not treat remote paths as local Git paths, even when they match a local folder", async () => {
   remote(1, "/work/husk"); await render(); expect(host.textContent).toContain("Remote: server");

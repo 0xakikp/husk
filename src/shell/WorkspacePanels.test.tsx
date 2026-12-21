@@ -24,7 +24,7 @@ vi.mock("../terminal/TerminalAiComposer", () => ({ TerminalAiComposer: () => <as
 vi.mock("../terminal/TerminalLogs", () => ({ TerminalLogs: ({ onClose }: { onClose: () => void }) => <section data-logs><button onClick={onClose}>Close logs</button></section> }));
 vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: () => <section data-kubernetes>Pod details</section> }));
 vi.mock("../docker/DockerDetailPanel", () => ({ DockerDetailPanel: () => <section data-docker>Container details</section> }));
-vi.mock("../terminal/TerminalBottomBar", () => ({ TerminalBottomBar: () => null }));
+vi.mock("../terminal/TerminalBottomBar", () => ({ TerminalBottomBar: () => <div data-inline-terminal-footer /> }));
 vi.mock("../terminal/FailureStrip", () => ({ FailureStrip: () => null }));
 vi.mock("../terminal/NextStepStrip", () => ({ NextStepStrip: () => null }));
 vi.mock("../terminal/RememberFixStrip", () => ({ RememberFixStrip: () => null }));
@@ -123,18 +123,20 @@ it("rejects invalid line requests and lets later Notes navigation replace a sear
   expect(JSON.parse(editor().dataset.reveal!)).toEqual(expect.objectContaining({ path: "/notes/A.md", line: 7 }));
 });
 
-it("lets split leaves own their borders without replacing the terminal stack", async () => {
+it("keeps single and split terminals flush without replacing the terminal stack", async () => {
   await start();
   const terminal = host.querySelector("[data-terminal]")!;
   const frame = terminal.parentElement!;
-  expect(frame.classList.contains("border")).toBe(true);
-  expect(frame.classList.contains("rounded-lg")).toBe(true);
+  expect(frame.classList.contains("border")).toBe(false);
+  expect(frame.classList.contains("rounded-lg")).toBe(false);
+  expect(host.querySelector(".precision-panels")?.getAttribute("style")).toBeNull();
+  expect(host.querySelector("[data-inline-terminal-footer]")).toBeNull();
   await act(async () => root.render(<Harness split />));
   expect(host.querySelector("[data-terminal]")).toBe(terminal);
   expect(frame.classList.contains("border")).toBe(false);
   expect(frame.classList.contains("rounded-lg")).toBe(false);
   await act(async () => root.render(<Harness />));
-  expect(frame.classList.contains("border")).toBe(true);
+  expect(frame.classList.contains("border")).toBe(false);
   expect(life.terminalMount).toHaveBeenCalledOnce();
   expect(life.terminalUnmount).not.toHaveBeenCalled();
 });

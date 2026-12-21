@@ -1,5 +1,6 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
+import "./terminalControls.css";
 import { Cancel01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 
 import { toast } from "../toast";
@@ -34,7 +35,7 @@ export function PortDetectedStrip({
   };
 
   return (
-    <div className="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-sky-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-sky-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-sky-400 shadow-[0_0_5px_rgba(56,189,248,0.5)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-sky-400">local server</span>
       <span className="min-w-0 truncate text-foreground/90" title={primary}>{compactUrl(primary)}</span>
@@ -62,10 +63,11 @@ export function PortDetectedStrip({
       <button
         type="button"
         onClick={() => clearPorts(leafId)}
-        className="shrink-0 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted/45 hover:text-foreground"
+        className="terminal-strip-dismiss"
         title="Dismiss detected local server"
+        aria-label="Dismiss detected local server"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

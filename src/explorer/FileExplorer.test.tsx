@@ -18,8 +18,7 @@ vi.mock("../toast", () => ({ toast: mock.toast }));
 vi.mock("../remote/store", () => ({ setActiveSshHost: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: mock.ask }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./iconResolver", () => ({ fileIconUrl: () => "/test-file.svg", folderIconUrl: () => "/test-folder.svg" }));
-vi.mock("./FilesSearch", () => ({ FilesSearch: ({ root, active }: { root: string; active: boolean }) => <div>Recursive search: {root} · {String(active)}</div> }));
+vi.mock("./FilesSearch", () => ({ FilesSearch: ({ root, active }: { root: string; active: boolean }) => <div>Recursive search: {root} · {String(active)}<input autoFocus aria-label="Find files by name or path" /></div> }));
 import { FileExplorer } from "./FileExplorer";
 import { onFileChanged, onRepositoryFilesChanged } from "../editor/fileChanges";
 const entry = (path: string, is_dir = false) => ({ path, name: path.split("/").pop()!, is_dir });
@@ -76,6 +75,15 @@ it("keeps the full location in Files options without a second header", async () 
   expect(button("Files options").getAttribute("title")).toContain("/Users/akikp/pvsecurityservice");
   await options();
   expect(document.querySelector(".files-options-location")?.textContent).toBe("/Users/akikp/pvsecurityservice");
+});
+it("gives Files header actions readable 16px glyphs and shared compact targets", async () => {
+  await render({ onCollapse: vi.fn() });
+  for (const label of ["Files options", "Collapse sidebar"]) {
+    const action = button(label);
+    expect(action.classList.contains("panel-header-action")).toBe(true);
+    expect(action.querySelector("svg")?.getAttribute("width")).toBe("16");
+    expect(action.querySelector("svg")?.getAttribute("height")).toBe("16");
+  }
 });
 
 it("never uses a remote terminal cwd as a local filesystem root", async () => {
@@ -183,12 +191,14 @@ it("keeps Files options keyboard-accessible and closes them when the sidebar is 
 });
 
 it("unmounts recursive search when closed so its previous filter cannot hide files", async () => {
-  await render(); await click("Search files and contents"); expect(host.textContent).toContain("Recursive search: /repo");
-  await click("Close search and clear query"); expect(host.textContent).not.toContain("Recursive search:"); expect(row("/repo/readme.md")).toBeDefined();
+  await render(); await option("Search files and contents"); expect(host.textContent).toContain("Recursive search: /repo");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Find files by name or path");
+  await option("Close search and clear query"); expect(host.textContent).not.toContain("Recursive search:"); expect(row("/repo/readme.md")).toBeDefined();
 });
 
 it("locks repeated root creation and does not open its result in a newly selected workspace", async () => {
-  const pending = deferred<void>(); mock.createFile.mockReturnValue(pending.promise); await render(); await click("New file");
+  const pending = deferred<void>(); mock.createFile.mockReturnValue(pending.promise); await render(); await option("New file");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("New file name");
   const field = host.querySelector<HTMLInputElement>('[aria-label="New file name"]')!; await input(field, "draft.ts");
   await act(async () => {
     field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
@@ -196,6 +206,37 @@ it("locks repeated root creation and does not open its result in a newly selecte
   });
   expect(mock.createFile).toHaveBeenCalledTimes(1); expect(mock.createFile).toHaveBeenCalledWith("/repo/draft.ts");
   mock.workspace = "/new"; await render(); await act(async () => pending.resolve()); expect(onOpen).not.toHaveBeenCalled();
+});
+
+it("keeps the header quiet with accessible options and a wired collapse button", async () => {
+  const collapse = vi.fn();
+  await render({ onCollapse: collapse });
+  const actions = host.querySelector(".panel-header-actions")!;
+  expect([...actions.querySelectorAll("button")].map((node) => node.getAttribute("aria-label"))).toEqual(["Files options", "Collapse sidebar"]);
+  await click("Collapse sidebar");
+  expect(collapse).toHaveBeenCalledOnce();
+  expect(onOpen).not.toHaveBeenCalled();
+  await option("New folder");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("New folder name");
+  expect(host.querySelector('.enode-edit [data-entry-icon="folder"]')).not.toBeNull();
+});
+
+it("uses outline icons in both local and remote trees without replacing accessible names", async () => {
+  await render();
+  expect(row("/repo/src").querySelector('[data-entry-icon="folder"]')).not.toBeNull();
+  expect(row("/repo/readme.md").querySelector('[data-entry-icon="document"]')).not.toBeNull();
+  expect(row("/repo/readme.md").textContent).toBe("readme.md");
+  expect(host.querySelector(".files-tree img")).toBeNull();
+  await act(async () => row("/repo/src").click());
+  expect(row("/repo/src").querySelector('[data-entry-icon="folder-open"]')).not.toBeNull();
+  expect(row("/repo/src/app.ts").querySelector('[data-entry-icon="code"]')).not.toBeNull();
+  mock.sshRead.mockResolvedValue([entry("/home/prod/config.json")]);
+  await render({ remoteHost: "prod" });
+  expect(row("/home/prod/config.json").querySelector('[data-entry-icon="config"]')).not.toBeNull();
+  await options();
+  expect(button("Search files and contents")).toBeUndefined();
+  expect(button("New file")).toBeDefined();
+  expect(button("New folder")).toBeDefined();
 });
 
 it("ignores a stale directory read when a newer refresh finishes first", async () => {

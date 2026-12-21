@@ -1,11 +1,14 @@
 import { useEffect } from "react";
 import { fontStack } from "../styles/fonts";
+import { applyMotionPreference, REDUCED_MOTION_QUERY } from "../styles/motion";
 import { usePrefs, type Prefs } from "./preferences";
 
 /** Both the workspace and standalone Settings use the same live chrome. */
 export function applyWindowChrome(prefs: Prefs, target = document): void {
   const root = target.documentElement;
+  applyMotionPreference(prefs.animationsEnabled, target);
   root.dataset.theme = prefs.theme;
+  root.dataset.darkTheme = prefs.darkTheme === "pitch-black" ? "pitch-black" : "graphite";
   root.style.setProperty("--font-mono", fontStack(prefs.fontFamily));
   root.style.setProperty("--accent", prefs.accentColor);
   const r = parseInt(prefs.accentColor.slice(1, 3), 16);
@@ -31,5 +34,18 @@ export function useWindowChrome(): void {
   const prefs = usePrefs();
   useEffect(() => {
     applyWindowChrome(prefs);
-  }, [prefs.theme, prefs.fontFamily, prefs.accentColor, prefs.panelGaps, prefs.activePanelGlow, prefs.customCSS]);
+  }, [prefs.theme, prefs.darkTheme, prefs.fontFamily, prefs.accentColor, prefs.panelGaps, prefs.activePanelGlow, prefs.customCSS, prefs.animationsEnabled]);
+  useEffect(() => {
+    const query = window.matchMedia?.(REDUCED_MOTION_QUERY);
+    const reconcile = () => applyMotionPreference(prefs.animationsEnabled);
+    reconcile();
+    if (!query) return;
+    if (query.addEventListener) {
+      query.addEventListener("change", reconcile);
+      return () => query.removeEventListener("change", reconcile);
+    }
+    // Older embedded WebKit versions expose only the legacy listener API.
+    query.addListener(reconcile);
+    return () => query.removeListener(reconcile);
+  }, [prefs.animationsEnabled]);
 }

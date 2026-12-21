@@ -7,6 +7,7 @@
 /* Enter/exit animations + data-open/data-closed variants the ported shadcn
    primitives (dialogs, dropdowns, tooltips) rely on. */
 @import "tw-animate-css";
+@import "./motion.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -125,11 +126,11 @@
     @apply bg-background text-foreground;
     margin: 0;
     overflow: hidden;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
   }
   .dark body,
   [data-theme="dark"] body {
-    background-color: #000000;
+    background-color: var(--background);
   }
   html, body, #root {
     height: 100%;
@@ -144,7 +145,7 @@
   z-index: 1;
 }
 [data-theme="dark"] #root {
-  background-color: #000000;
+  background-color: var(--background);
 }
 
 :root {
@@ -213,11 +214,12 @@ html[data-chrome="borderless"] #settings-root {
   background-color: transparent !important;
 }
 
-/* xterm: edge-to-edge sizing with subtle breathing room */
+/* The outer terminal wrapper owns the reading inset. Keeping xterm itself
+   unpadded lets FitAddon measure the same content area that the canvas uses. */
 .xterm {
   height: 100% !important;
   margin: 0 !important;
-  padding: 4px 0 0 8px !important;
+  padding: 0 !important;
   box-sizing: border-box !important;
   position: relative;
 }
@@ -226,26 +228,10 @@ html[data-chrome="borderless"] #settings-root {
   height: 100% !important;
 }
 
-/* ── Terminal CRT effects (dark mode only) ── */
-[data-theme="dark"] .xterm::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
-  background:
-    radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.4) 100%);
-}
-
 /* Allow background image to show through terminal canvas */
 .xterm .xterm-screen,
 .xterm canvas {
   background-color: transparent !important;
-}
-
-/* Cursor glow */
-[data-theme="dark"] .xterm .xterm-cursor {
-  box-shadow: 0 0 8px 1px rgba(17, 199, 0, 0.6) !important;
 }
 
 .no-scrollbar {

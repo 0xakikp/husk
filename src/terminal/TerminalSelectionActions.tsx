@@ -87,6 +87,6 @@ export function TerminalSelectionActions({ terminal, enabled, aiEnabled, onActio
     <button type="button" title="Review and save this command; nothing runs" onClick={() => choose("command")}>Save command…</button>
     <button type="button" onClick={() => choose("save")}>Save to Vault</button>
     <span className="terminal-selection-key" aria-hidden="true">F6</span>
-    <button type="button" aria-label="Dismiss selection actions" onClick={() => setSelection(null)}>×</button>
+    <button type="button" className="terminal-selection-dismiss" aria-label="Dismiss selection actions" onClick={() => setSelection(null)}>×</button>
   </div>, document.body);
 }

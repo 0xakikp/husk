@@ -5,6 +5,7 @@ import { inspectableKinds, useK8sInspector } from "./K8sInspectorContext";
 import { shq } from "../lib/shellQuote";
 import { configEnvironment, configSourceName, type K8sConfigSource } from "./configSource";
 import "./kubernetes.css";
+import { toast } from "../toast";
 
 export function DetailPanelShell({
   title,
@@ -27,17 +28,17 @@ export function DetailPanelShell({
         </div>
         <div className="flex items-center gap-1">
           <CopyButton text={title} />
-          <button type="button" aria-label="Refresh details" title="Refresh details" onClick={refresh} className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
-            <HugeiconsIcon icon={Refresh01Icon} size={14} strokeWidth={1.75} />
+          <button type="button" aria-label="Refresh details" title="Refresh details" onClick={refresh} className="k8s-icon-action">
+            <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
             aria-label="Close"
             title="Close"
             onClick={onClose}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="k8s-icon-action"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
           </button>
         </div>
         <ConfigSourceCaption source={config} />
@@ -77,7 +78,7 @@ export function DetailTabs({
 
 export function CopyButton({ text }: { text: string }) {
   const copy = () => {
-    void navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text).catch(() => toast({ title: "Could not copy resource name", variant: "error" }));
   };
   return (
     <button
@@ -85,9 +86,9 @@ export function CopyButton({ text }: { text: string }) {
       aria-label="Copy name"
       title="Copy name"
       onClick={copy}
-      className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      className="k8s-icon-action"
     >
-      <HugeiconsIcon icon={Copy01Icon} size={13} strokeWidth={1.75} />
+      <HugeiconsIcon icon={Copy01Icon} size={16} strokeWidth={1.75} />
     </button>
   );
 }
@@ -132,7 +133,7 @@ export function KVGrid({ rows }: { rows: { label: string; value: string; wide?: 
       {rows.map((r) => (
         <div key={r.label} className="k8s-fact" data-wide={r.wide || r.value.length > 36 || undefined}>
           <dt>{r.label}</dt>
-          <dd title={r.value || "-"}>{r.value || "-"}</dd>
+          <dd title={r.value || "-"} data-code={/^(Name|Namespace|Node|Service Account|IP|Pod IP|Host IP|Cluster IP|External IP|Image|Image ID|Container ID|Container Runtime|UID|Command|Entrypoint)$/.test(r.label)}>{r.value || "-"}</dd>
         </div>
       ))}
     </dl>
@@ -141,7 +142,7 @@ export function KVGrid({ rows }: { rows: { label: string; value: string; wide?: 
 
 export function YamlView({ yaml }: { yaml: string }) {
   return (
-    <pre className="k8s-code rounded-md border border-border/40 bg-muted/20 text-foreground">
+    <pre className="k8s-code rounded-md border border-border/40 bg-muted/20 text-foreground" tabIndex={0} aria-label="Resource YAML">
       {yaml}
     </pre>
   );

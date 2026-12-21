@@ -569,6 +569,7 @@ function buildTermOptions() {
   return {
     fontFamily: fontStack(p.fontFamily),
     fontSize: p.terminalFontSize,
+    lineHeight: p.terminalLineHeight,
     /* Bold everything, and push what the program already bolds one step
        further, so SGR-bold text stays distinguishable instead of collapsing
        into the surrounding weight. */
@@ -584,6 +585,7 @@ function buildTermOptions() {
       p.theme === "dark",
       p.background.enabled,
       p.accentColor,
+      p.darkTheme,
     ),
   };
 }
@@ -609,7 +611,8 @@ export function createSession(
 }
 
 async function initializeSession(leafId: number, initialCwd?: string, historyOptions?: { key?: string; restored?: boolean }): Promise<Session> {
-  const term = new Terminal(buildTermOptions());
+  let applied = buildTermOptions();
+  const term = new Terminal(applied);
   const fitAddon = new FitAddon();
   const searchAddon = new SearchAddon();
   term.loadAddon(fitAddon);
@@ -1164,25 +1167,38 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   void session.connection.start();
 
   // ── Preferences watcher ─────────────────────────────────────────────────
-  session.prefsUnsub = subscribePrefs(() => {
-    const p = getPrefs();
-    term.options.fontSize = p.terminalFontSize;
-    term.options.fontFamily = fontStack(p.fontFamily);
-    term.options.fontWeight = p.terminalBoldFont ? "bold" : "normal";
-    term.options.fontWeightBold = p.terminalBoldFont ? "900" : "bold";
-    term.options.cursorBlink = p.cursorBlink;
-    term.options.cursorStyle = p.terminalCursorStyle;
-    term.options.scrollback = p.terminalScrollback;
-    term.options.theme = buildTerminalTheme(
-      p.terminalTheme,
-      p.theme === "dark",
-      p.background.enabled,
-      p.accentColor,
-    );
-    window.setTimeout(() => {
-      fitAttachedSession(session);
-    }, 90);
-  });
+  // Settings notifications are global. Avoid repainting and resizing every
+  // open PTY for unrelated changes, and coalesce rapid font adjustments.
+  let fontFitTimer = 0;
+  const applyPreferences = () => {
+    const next = buildTermOptions();
+    if (next.fontSize !== applied.fontSize || next.lineHeight !== applied.lineHeight ||
+        next.fontFamily !== applied.fontFamily || next.fontWeight !== applied.fontWeight) {
+      term.options.fontSize = next.fontSize;
+      term.options.lineHeight = next.lineHeight;
+      term.options.fontFamily = next.fontFamily;
+      term.options.fontWeight = next.fontWeight;
+      term.options.fontWeightBold = next.fontWeightBold;
+      window.clearTimeout(fontFitTimer);
+      fontFitTimer = window.setTimeout(() => fitAttachedSession(session), 90);
+    }
+    if (next.cursorBlink !== applied.cursorBlink) term.options.cursorBlink = next.cursorBlink;
+    if (next.cursorStyle !== applied.cursorStyle) term.options.cursorStyle = next.cursorStyle;
+    if (next.scrollback !== applied.scrollback) term.options.scrollback = next.scrollback;
+    for (const key of Object.keys(next.theme) as (keyof typeof next.theme)[]) {
+      if (next.theme[key] !== applied.theme[key]) {
+        term.options.theme = next.theme;
+        break;
+      }
+    }
+    applied = next;
+  };
+  const unsubscribe = subscribePrefs(applyPreferences);
+  session.prefsUnsub = () => {
+    unsubscribe();
+    window.clearTimeout(fontFitTimer);
+  };
+  applyPreferences(); // Catch changes during async scrollback restoration.
 
   return session;
 }

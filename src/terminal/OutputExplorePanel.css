@@ -17,7 +17,7 @@
 .output-explore-heading, .output-explore-modes, .output-explore-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .output-explore-heading strong { font-size: 10px; }
 .output-explore-heading > span, .output-explore-modes > span { font-size: 10px; color: var(--text-muted); }
-.output-explore-heading > button { margin-left: auto; border: none; }
+.output-explore-heading > button { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:0 0 28px; width:28px; height:28px; padding:0; margin-left:auto; border:none; font:18px/1 var(--font-sans); }
 .output-explore-modes button[aria-pressed="true"] { color: var(--text); border-color: color-mix(in srgb, var(--text) 30%, var(--border)); }
 .output-explore-controls { margin: 6px 0; }
 .output-explore-controls input { flex: 1; min-width: 100px; }

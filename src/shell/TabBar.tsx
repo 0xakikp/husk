@@ -22,8 +22,9 @@ import {
   huskContextMenuDangerClass,
   huskContextMenuItemClass,
 } from "../components/HuskContextMenu";
+import "./TabBar.css";
 
-/* ── TabBar (husk v1 visual style, huskv2 data model) ─────────────────── */
+/* Session and editor tabs share a calm, compact workspace strip. */
 
 const TAB_COLORS = [
   { name: "red", class: "border-l-red-500", hex: "#ef4444" },
@@ -36,7 +37,17 @@ const TAB_COLORS = [
   { name: "slate", class: "border-l-slate-500", hex: "#64748b" },
 ];
 
+function revealTabInStrip(tab: HTMLElement, strip: HTMLElement): void {
+  const tabRect = tab.getBoundingClientRect();
+  const stripRect = strip.getBoundingClientRect();
+  // Scroll this viewport only, never the window or workspace.
+  if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left + 8;
+  else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right + 8;
+}
+
 type TabChipProps = {
+  label: string;
+  title?: string;
   active: boolean;
   onClick: () => void;
   onClose?: () => void;
@@ -58,7 +69,7 @@ type TabChipProps = {
   children: React.ReactNode;
 };
 
-function TabChip({ active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, children }: TabChipProps) {
+function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, children }: TabChipProps) {
   const chipRef = useRef<HTMLDivElement>(null);
   const mouseDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
   /* Persisted tab colours use the original Tailwind border-class tokens. Keep
@@ -102,10 +113,27 @@ function TabChip({ active, onClick, onClose, onContextMenu, onDoubleClick, anima
   return (
     <div
       ref={chipRef}
+      role="tab"
+      aria-label={label}
+      aria-selected={active}
+      tabIndex={active ? 0 : -1}
+      title={title ?? label}
       data-active-tab={active ? "true" : undefined}
       data-tab-color={tabColor ? "true" : undefined}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          onClick();
+        } else if (e.key === "Delete" && onClose) {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
       onContextMenu={onContextMenu}
       onDoubleClick={onDoubleClick}
       draggable={draggable}
@@ -118,44 +146,41 @@ function TabChip({ active, onClick, onClose, onContextMenu, onDoubleClick, anima
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={cn(
-        /* min-w is what makes the strip scroll. Tabs had only max-w and `shrink`, so
-           they compressed toward zero instead of overflowing — twelve tabs all read
-           "P…" and the overflow-x-auto on the strip could never engage, because a
-           container whose children shrink to fit never overflows. 112px keeps ~10
-           characters legible; past that the strip scrolls. */
-        "husk-tab-chip group relative flex h-6 shrink items-center gap-1 overflow-hidden rounded-md text-xs transition-[background-color,color,box-shadow] min-w-[112px] max-w-[160px] select-none",
-        onClose ? "pr-1" : "pr-2",
-        active ? "bg-muted/80 text-foreground" : "text-muted-foreground hover:bg-muted/35 hover:text-foreground",
+        /* Size to the label, capped for long names. Only the strip scrolls;
+           the new-tab action remains at the far edge in its own fixed slot. */
+        "husk-tab-chip group relative flex shrink-0 items-center gap-1 overflow-hidden select-none",
+        onClose ? "pr-1" : "pr-3",
         animate && "animate-tab-slide-in",
         dragOver && "ring-1 ring-primary/50 bg-primary/5",
         draggable && "cursor-grab active:cursor-grabbing",
         isMouseDragging && "opacity-50",
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-2">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-3">
         {pinned && <HugeiconsIcon icon={PinIcon} size={9} className="shrink-0 opacity-60" />}
         {children}
       </div>
       {onClose ? (
-        <div
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
+          tabIndex={active ? 0 : -1}
           aria-label="Close tab"
           onClick={handleCloseClick}
           onMouseDown={(e) => e.stopPropagation()}
-          className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-foreground/10 group-hover:opacity-60 hover:!opacity-100"
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="husk-tab-close shrink-0"
         >
-          <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2.25} />
-        </div>
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
+        </button>
       ) : null}
       {(active || tabColor) && (
         <span
           aria-hidden="true"
           className={cn(
-            "husk-tab-color-spine pointer-events-none absolute inset-x-2 bottom-0 rounded-full transition-[height,opacity,box-shadow] duration-150",
+            "husk-tab-color-spine pointer-events-none absolute bottom-0 rounded-full transition-[height,opacity] duration-150",
             active ? "h-[2px] opacity-100" : "h-px opacity-45",
           )}
-          style={{ backgroundColor: tabColor ?? "var(--accent)" }}
+          style={{ backgroundColor: tabColor ?? "var(--chrome-accent, var(--accent))" }}
         />
       )}
     </div>
@@ -294,18 +319,15 @@ export function TabBar({
     const bar = tabBarRef.current;
     const strip = scrollRef.current;
     if (!bar || !strip) return;
+    const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const focusedTab = tabs.find((tab) => tab.dataset.activeTab === "true") ?? tabs[0];
+    // Auxiliary views may not own a tab. Keep the strip keyboard-reachable even
+    // then, without changing the selected workspace or mounting any sessions.
+    for (const tab of tabs) tab.tabIndex = tab === focusedTab ? 0 : -1;
     const revealActiveTab = () => {
       const activeTab = bar.querySelector<HTMLElement>('[data-active-tab="true"]');
       if (!activeTab) return;
-      const tabRect = activeTab.getBoundingClientRect();
-      const stripRect = strip.getBoundingClientRect();
-      // Only scroll this viewport, never the window or workspace. The new-tab
-      // action has its own slot, so the whole strip is usable tab space.
-      if (tabRect.left < stripRect.left) {
-        strip.scrollLeft -= stripRect.left - tabRect.left + 8;
-      } else if (tabRect.right > stripRect.right) {
-        strip.scrollLeft += tabRect.right - stripRect.right + 8;
-      }
+      revealTabInStrip(activeTab, strip);
     };
     revealActiveTab();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealActiveTab);
@@ -338,16 +360,38 @@ export function TabBar({
   };
 
   return (
-    <div className="husk-tab-bar flex min-w-0 shrink items-center gap-0.5" data-tauri-drag-region>
+    <div className="husk-tab-bar flex min-w-0 items-center">
     <div
       ref={scrollRef}
-      data-tauri-drag-region
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <div className="flex w-max min-w-full items-center gap-0.5" ref={tabBarRef} onDragOver={handleDragOver}>
+      <div
+        className="flex w-max min-w-full items-center gap-0.5"
+        ref={tabBarRef}
+        role="tablist"
+        aria-label="Workspace tabs"
+        onDragOver={handleDragOver}
+        onKeyDown={(e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey || e.target !== (e.target as HTMLElement).closest('[role="tab"]')) return;
+          const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+          const current = tabs.indexOf(e.target as HTMLElement);
+          if (current < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1
+            : (current + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          // Manual activation keeps keyboard navigation in the strip. Selecting
+          // a terminal focuses its shell, so activate only on Enter/Space rather
+          // than handing the next arrow key to that shell mid-navigation.
+          for (const [index, tab] of tabs.entries()) tab.tabIndex = index === next ? 0 : -1;
+          tabs[next].focus({ preventScroll: true });
+          if (scrollRef.current) revealTabInStrip(tabs[next], scrollRef.current);
+        }}
+      >
         {/* Pinned Husk tab — rendered first when pinned */}
         {aiOpen && aiPinned && (
           <TabChip
+            label="Husk"
             active={active.kind === "ai"}
             onClick={onSelectAi}
             animate={animationsEnabled}
@@ -369,6 +413,8 @@ export function TabBar({
           return (
             <TabChip
               key={`f${f.path}`}
+              label={f.name}
+              title={f.path}
               active={active.kind === "file" && active.path === f.path}
               onClick={() => onSelectFile(f.path)}
               onClose={undefined}
@@ -428,11 +474,12 @@ export function TabBar({
           editingId === t.id ? (
             <div
               key={`t${t.id}`}
-              className="flex h-6 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs text-foreground"
+              className="husk-tab-rename flex shrink-0 items-center gap-1.5 px-3"
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={2} className="shrink-0" />
               <input
                 autoFocus
+                aria-label="Rename terminal tab"
                 value={editValue}
                 onChange={(e) => setEditValue(e.target.value)}
                 onFocus={(e) => e.currentTarget.select()}
@@ -452,6 +499,7 @@ export function TabBar({
           ) : (
             <TabChip
               key={`t${t.id}`}
+              label={t.title}
               active={active.kind === "term" && active.id === t.id}
               onClick={() => onSelectTerm(t.id)}
               onClose={t.pinned ? undefined : canClose ? () => onCloseTerm(t.id) : undefined}
@@ -513,6 +561,8 @@ export function TabBar({
           return (
             <TabChip
               key={`f${f.path}`}
+              label={f.name}
+              title={f.path}
               active={active.kind === "file" && active.path === f.path}
               onClick={() => onSelectFile(f.path)}
               onClose={() => onCloseFile(f.path)}
@@ -569,6 +619,7 @@ export function TabBar({
         })}
         {settingsOpen ? (
           <TabChip
+            label="Settings"
             active={active.kind === "settings"}
             onClick={onSelectSettings}
             onClose={onCloseSettings}
@@ -580,6 +631,7 @@ export function TabBar({
         ) : null}
         {aiOpen && !aiPinned && (
           <TabChip
+            label="Husk"
             active={active.kind === "ai"}
             onClick={onSelectAi}
             onClose={onCloseAi}
@@ -603,12 +655,12 @@ export function TabBar({
           size="icon"
           /* Keep the action out of the scrolling viewport: sticky placement
              covered tab labels and could be clipped in crowded WebKit strips. */
-          className="husk-tab-new size-6 shrink-0 rounded-md p-0"
+          className="husk-tab-new shrink-0 p-0"
           aria-label="New terminal tab"
           title="New tab"
           onClick={() => onNewTerm()}
         >
-          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={1.75} className="size-3.5 shrink-0" />
+          <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
         </Button>
 
         {/* Context menu for rename/color/close */}

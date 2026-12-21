@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
+
+it("routes New conversation to creation, not destructive clearing", () => {
+  const header = source.slice(source.indexOf('<div className="composer-header">'), source.indexOf("{terminalWorkspaceMoved &&"));
+  expect(header).toContain("onClick={createConversation}");
+  expect(header).not.toContain("onClick={newSession}");
+  expect(source).toContain('if (variant === "full") createFullComposerConversation(getSession(sessionId));');
+  expect(source).toContain("else createDockedChat();");
+  expect(source).toContain('desc: "Clear this conversation and its draft"');
+});
+
+it("connects slash selection to the input without taking keyboard focus", () => {
+  expect(source).toContain('role="listbox" aria-label="Composer commands"');
+  expect(source).toContain('role="option"');
+  expect(source).toContain("aria-selected={idx === slashIndex}");
+  expect(source).toContain("aria-activedescendant={slashOpen && filteredSlash[slashIndex]");
+  expect(source).toContain("revealComposerOption(option)");
+  expect(source).toContain('"--composer-slash-max-height"');
+});
+
+it("offers a non-resizing full-chat Latest overlay and reports clipboard errors", () => {
+  const wrapper = source.slice(source.indexOf('<div ref={slashPaletteRef} className="composer-input-wrapper">'));
+  expect(wrapper).toContain('variant === "full" && transcript.awayFromLatest && messages.length > 0 && !slashOpen');
+  expect(wrapper).toContain('className="composer-latest-response" onMouseDown={(event) => event.preventDefault()}');
+  expect(source).toContain('toast({ title: "Could not copy message", variant: "error" });');
+  expect(source).toContain('full={variant === "full"} streaming={Boolean(msg.streaming)}');
+});
+
+it("restores focus only when the disappearing Latest control owned keyboard focus", () => {
+  const control = source.slice(source.indexOf('className="composer-latest-response"'), source.indexOf('Latest response <span'));
+  expect(control).toContain("const restoreInputFocus = document.activeElement === event.currentTarget;");
+  expect(control.indexOf("const restoreInputFocus")).toBeLessThan(control.indexOf("transcript.followLatest();"));
+  expect(control).toContain("if (restoreInputFocus) textareaRef.current?.focus({ preventScroll: true });");
+});
+
+it("consumes slash actions through the same handler for keyboard and mouse", () => {
+  expect(source).toContain("onClick={() => chooseSlashCommand(idx)}");
+  expect(source).toContain('else if (action === "choose") chooseSlashCommand(slashIndex);');
+  const handler = source.slice(source.indexOf("const chooseSlashCommand ="), source.indexOf("useEffect(() =>", source.indexOf("const chooseSlashCommand =")));
+  expect(handler).toContain('if (command.clearInput) setInput("");');
+  expect(handler.indexOf('setInput("")')).toBeLessThan(handler.indexOf("command.run();"));
+  expect(handler.slice(handler.indexOf("command.run();"))).not.toContain("setInput(");
+  expect(handler).not.toContain("setTimeout");
+  expect(handler).toContain("if (command.focusInput !== false) textareaRef.current?.focus({ preventScroll: true });");
+});
+
+it("preserves prompt-template/project content and leaves picker focus alone", () => {
+  for (const id of ["/agent", "/attach", "/output", "/project"]) {
+    const command = source.split("\n").find((line) => line.includes(`id: "${id}"`));
+    expect(command).toContain("clearInput: true");
+    expect(command).toContain("focusInput: false");
+  }
+  const template = source.slice(source.indexOf("templates.forEach((t) =>"), source.indexOf("agents.forEach((a) =>"));
+  expect(template).toContain("run: () => setInput(t.prompt)");
+  expect(template).not.toContain("clearInput: true");
+  const agents = source.slice(source.indexOf("agents.forEach((a) =>"), source.indexOf("return base;", source.indexOf("agents.forEach((a) =>")));
+  expect(agents).toContain("clearInput: true");
+  expect(agents).toContain("run: () => setActiveAgent(a.id)");
+  expect(source).toContain("prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true)");
+});

@@ -12,7 +12,7 @@ const MAX_BLOB_LENGTH = 6 * 1024 * 1024;
 const SALT_LEN = 16;
 const IV_LEN = 12;
 const EXCLUDED_PREFS = new Set(["aiAgents", "customCSS", "pluginsDir", "hasSeenWelcome", "setupAssistantDismissed", "workflowSuggestionDismissals", "terminalRestoreScrollback"]);
-const APPEARANCE_KEYS = new Set(["theme", "accentColor", "animationsEnabled", "frostedGlass", "neonBorderGlow", "panelGaps", "panelGapStyle", "panelShadows", "activePanelGlow", "editorWallpaperOpacity", "aiMiniOpacity", "aiFontSizeMode", "aiMiniFontSize", "aiMiniBgBlur", "aiMiniBgDim", "aiComposerBgStyle", "aiComposerBgColor"]);
+const APPEARANCE_KEYS = new Set(["theme", "darkTheme", "accentColor", "animationsEnabled", "frostedGlass", "neonBorderGlow", "panelGaps", "panelGapStyle", "panelShadows", "activePanelGlow", "editorWallpaperOpacity", "aiMiniOpacity", "aiFontSizeMode", "aiMiniFontSize", "aiMiniBgBlur", "aiMiniBgDim", "aiComposerBgStyle", "aiComposerBgColor"]);
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 
 export const BACKUP_EXCLUSIONS = "API keys and keychain references, MCP servers, custom endpoints, SSH connections, command bookmarks, custom CSS, plugin folders, chat, notes, and terminal history are not included.";

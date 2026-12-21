@@ -21,6 +21,7 @@ import "./styles/tailwind.css";
 import "./styles/fonts.css";
 import "./styles/code-highlight.css";
 import "./App.css";
+import "./styles/appearanceThemes.css";
 
 // Opted-out launches never load the SDK. The live controller also handles
 // consent changes made in this or another window, including startup races.

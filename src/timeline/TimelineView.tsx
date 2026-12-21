@@ -98,13 +98,13 @@ function FolderSwitch({
           title={effective ? `Timeline of ${effective} — switch workspace` : "No workspace"}
           onPointerEnter={keepOpen}
           onPointerLeave={closeAfterPointerLeaves}
-          className="flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-[9.5px] text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/40 hover:text-foreground data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 data-[state=open]:text-primary"
+          className="flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/40 hover:text-foreground data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 data-[state=open]:text-primary"
         >
-          <HugeiconsIcon icon={Folder01Icon} size={12} strokeWidth={1.75} className="shrink-0" />
+          <HugeiconsIcon icon={Folder01Icon} size={16} strokeWidth={1.75} className="shrink-0" />
           {/* Clear is an always-visible action in this small header; the folder
               name is useful context but yields sooner when horizontal space is tight. */}
           <span className="hidden max-w-24 truncate @[480px]:inline">{effective ? baseName(effective) : "—"}</span>
-          <span className="shrink-0 text-[8px] opacity-60">▾</span>
+          <span className="shrink-0 text-[11px] opacity-60">▾</span>
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -112,11 +112,11 @@ function FolderSwitch({
         sideOffset={6}
         onPointerEnter={keepOpen}
         onPointerLeave={closeAfterPointerLeaves}
-        className="w-44 gap-0 overflow-hidden rounded-md border border-border/70 bg-background/95 p-0 font-mono text-[10px] shadow-lg shadow-black/50 backdrop-blur-xl"
+        className="w-52 gap-0 overflow-hidden rounded-md border border-border bg-popover p-0 font-sans text-[12px] shadow-[var(--elev-2)]"
       >
         <div className="flex items-center justify-between border-b border-border/50 px-2.5 py-1.5">
           <span className="uppercase tracking-[0.14em] text-muted-foreground">timeline folders</span>
-          <span className="tabular-nums text-[9px] text-muted-foreground/60">{buckets.length}</span>
+          <span className="tabular-nums text-[11px] text-muted-foreground">{buckets.length}</span>
         </div>
         <div className="max-h-60 overflow-y-auto p-1 [scrollbar-width:thin]">
           {viewRoot ? (
@@ -126,13 +126,13 @@ function FolderSwitch({
                 onSelect(null);
                 setOpen(false);
               }}
-              className="mb-1 flex w-full items-center gap-1.5 rounded-sm border border-primary/25 bg-primary/8 px-2 py-1.5 text-left text-[10px] text-primary transition-colors hover:bg-primary/15"
+              className="mb-1 flex w-full items-center gap-1.5 rounded-sm border border-primary/25 bg-primary/8 px-2 py-1.5 text-left text-[11px] text-primary transition-colors hover:bg-primary/15"
             >
               ← current workspace · {baseName(root)}
             </button>
           ) : null}
           {buckets.length === 0 ? (
-            <div className="px-2 py-3 text-center leading-relaxed text-muted-foreground/70">No workspace timelines recorded yet.</div>
+            <div className="px-2 py-3 text-center leading-relaxed text-muted-foreground">No workspace timelines recorded yet.</div>
           ) : (
             buckets.map((b) => (
               <button
@@ -144,7 +144,7 @@ function FolderSwitch({
                   setOpen(false);
                 }}
                 className={cn(
-                  "group flex w-full items-center gap-1.5 rounded-sm border border-transparent px-2 py-1.5 text-left text-[10px] transition-colors",
+                  "group flex w-full items-center gap-1.5 rounded-sm border border-transparent px-2 py-1.5 text-left text-[11px] transition-colors",
                   b.workspace_id === effective
                     ? "border-primary/35 bg-primary/10 text-primary"
                     : "text-foreground/85 hover:border-border/60 hover:bg-muted/45 hover:text-foreground",
@@ -152,8 +152,8 @@ function FolderSwitch({
               >
                 <HugeiconsIcon icon={Folder01Icon} size={12} strokeWidth={1.65} className="shrink-0 opacity-70" />
                 <span className="min-w-0 flex-1 truncate">{baseName(b.workspace_id)}</span>
-                {b.workspace_id === root ? <span className="shrink-0 text-[8px] uppercase tracking-wide text-primary/80">current</span> : null}
-                <span className="shrink-0 tabular-nums text-[9px] text-muted-foreground/60">{b.event_count}</span>
+                {b.workspace_id === root ? <span className="shrink-0 text-[11px] uppercase tracking-wide text-primary/80">current</span> : null}
+                <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{b.event_count}</span>
               </button>
             ))
           )}
@@ -305,7 +305,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
   }
 
   return (
-    <div className={cn("@container flex h-full min-h-0 min-w-0 flex-col font-mono", inline && "text-[11px]")}>
+    <div className={cn("timeline-view @container flex h-full min-h-0 min-w-0 flex-col font-sans text-[12px]", inline && "timeline-inline")}>
       <PanelHeader
         icon={TimelineListIcon}
         title="Timeline"
@@ -321,22 +321,18 @@ export function TimelineView({ inline }: { inline?: boolean }) {
             >
               {recording ? (
                 <>
-                  {/* Camera-style REC: pulsing red halo + solid core. */}
-                  <span className="relative flex size-1.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
-                    <span className="relative inline-flex size-1.5 rounded-full bg-red-500" />
-                  </span>
-                  <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-red-400 @[480px]:inline">rec</span>
+                  <span aria-hidden="true" className="inline-flex size-1.5 rounded-full bg-destructive" />
+                  <span className="hidden text-[11px] font-medium text-muted-foreground @[480px]:inline">Recording</span>
                 </>
               ) : (
                 <>
                   <span className="inline-flex size-1.5 rounded-full border border-muted-foreground/60" />
-                  <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground @[480px]:inline">off</span>
+                  <span className="hidden text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground @[480px]:inline">off</span>
                 </>
               )}
             </button>
           ) : (
-            <span className="hidden px-1.5 text-[9px] uppercase tracking-[0.14em] text-muted-foreground/60 @[480px]:inline">viewing</span>
+            <span className="hidden px-1.5 text-[11px] uppercase tracking-[0.14em] text-muted-foreground @[480px]:inline">viewing</span>
           )
         }
         actions={
@@ -350,14 +346,14 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               }}
               title="Select successful commands and turn them into a reviewed workflow"
               className={cn(
-                "inline-flex size-6 shrink-0 items-center justify-center rounded-md border transition-colors",
+                "panel-header-action rounded-md border transition-colors",
                 selectingCommands
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border/50 text-muted-foreground hover:border-primary/30 hover:text-foreground",
               )}
               aria-label="Create workflow from Timeline commands"
             >
-              <HugeiconsIcon icon={WorkflowCircle01Icon} size={13} strokeWidth={1.7} />
+              <HugeiconsIcon icon={WorkflowCircle01Icon} size={16} strokeWidth={1.7} />
             </button>
             <TooltipProvider delayDuration={200}>
               <Tooltip>
@@ -365,12 +361,12 @@ export function TimelineView({ inline }: { inline?: boolean }) {
                   <button
                     type="button"
                     aria-label="How the timeline groups your work"
-                    className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+                    className="panel-header-action cursor-help"
                   >
-                    <HugeiconsIcon icon={InformationCircleIcon} size={14} strokeWidth={1.75} />
+                    <HugeiconsIcon icon={InformationCircleIcon} size={16} strokeWidth={1.75} />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" sideOffset={6} className="max-w-56 border border-border/60 bg-zinc-950 text-[10.5px] leading-relaxed text-zinc-100 shadow-lg">
+                <TooltipContent side="bottom" sideOffset={6} className="max-w-56 border border-border bg-popover text-[12px] leading-relaxed text-popover-foreground shadow-[var(--elev-2)]">
                   The timeline groups your work by project: a ⚑ pinned root (header ★ menu)
                   first, then the git repository root, then the current folder. Commands,
                   saves, AI and git events land in whichever bucket you're inside.
@@ -382,7 +378,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               onClick={() => setConfirmClear((value) => !value)}
               disabled={!effectiveRoot || clearing}
               title="Delete this workspace's timeline (cannot be undone)"
-              className="shrink-0 rounded-md border border-border/50 px-1.5 py-0.5 text-[9px] text-muted-foreground transition-colors hover:border-red-400/40 hover:text-red-400"
+              className="shrink-0 rounded-md border border-border/50 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-red-400/40 hover:text-red-400"
             >
               clear
             </button>
@@ -401,28 +397,17 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               onClick={() => { setFilter(f.id); setLimit(200); setSelectedCommandIds(new Set()); setExpandedId(null); }}
               title={f.label}
               aria-pressed={filter === f.id}
-              style={filter === f.id ? {
-                borderColor: "color-mix(in srgb, var(--primary) 82%, var(--border))",
-                backgroundColor: "color-mix(in srgb, var(--primary) 16%, transparent)",
-                color: "var(--primary)",
-                boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--primary) 20%, transparent), 0 0 10px color-mix(in srgb, var(--primary) 10%, transparent)",
-              } : undefined}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.75 text-[9.5px] shadow-sm transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-out hover:-translate-y-px hover:shadow-md active:translate-y-0 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 motion-reduce:transform-none",
-                filter === f.id
-                  ? "animate-in fade-in-0 zoom-in-95"
-                  : "border-border/70 bg-card/70 text-muted-foreground hover:border-primary/35 hover:bg-muted/70 hover:text-foreground",
-              )}
+              className="timeline-filter"
             >
-              <span className={cn("shrink-0 text-[10px] transition-transform duration-150", filter === f.id && "scale-110")}>{f.glyph}</span>
+              <span aria-hidden="true" className="shrink-0 text-[11px]">{f.glyph}</span>
               <span className="truncate">{f.label}</span>
             </button>
           ))}
         </div>
         <input type="search" aria-label="Search loaded timeline events" placeholder="Search loaded events…" value={search}
           onChange={(event) => { setSearch(event.target.value); setSelectedCommandIds(new Set()); }}
-          className="mt-2 w-full min-w-0 rounded-md border border-border/55 bg-background/30 px-2 py-1.5 text-[10px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/45 focus:outline-none" />
-        {confirmClear ? <div role="group" aria-label="Confirm timeline deletion" className="mt-2 space-y-2 rounded-md border border-red-400/30 bg-red-400/[0.04] p-2 text-[10px]">
+          className="mt-2 w-full min-w-0 rounded-md border border-border/55 bg-background/30 px-2 py-1.5 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-primary/45 focus:outline-none" />
+        {confirmClear ? <div role="group" aria-label="Confirm timeline deletion" className="mt-2 space-y-2 rounded-md border border-red-400/30 bg-red-400/[0.04] p-2 text-[11px]">
           <p className="m-0 break-words leading-relaxed">Delete all Timeline entries for <strong>{baseName(effectiveRoot)}</strong>? This cannot be undone. Terminal output and shell history stay intact.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={clearing} onClick={() => setConfirmClear(false)} className="timeline-action timeline-action-neutral">Cancel</button>
@@ -430,7 +415,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
           </div>
         </div> : null}
         {selectingCommands ? (
-          <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/[0.05] px-2 py-1 text-[9.5px]">
+          <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/[0.05] px-2 py-1 text-[11px]">
             <span className="min-w-0 flex-1 text-muted-foreground">
               Select safe commands · oldest first in draft · {selectedCommandIds.size}/100 selected
             </span>
@@ -446,7 +431,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         ) : loading ? (
           <EmptyState text="loading…" />
         ) : error ? (
-          <div role="alert" className="px-3 py-8 text-center text-[10px] text-muted-foreground">
+          <div role="alert" className="px-3 py-8 text-center text-[11px] text-muted-foreground">
             Could not load this timeline.
             <div className="mt-2"><button type="button" className="timeline-action" onClick={() => { setLoading(true); void load(); }}>Retry</button></div>
           </div>
@@ -461,7 +446,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         ) : (
           groups.map((group) => (
             <div key={group.label} className="mb-2">
-              <div className="sticky top-0 z-10 bg-background/95 py-1 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60 backdrop-blur-sm">
+              <div className="sticky top-0 z-10 bg-background/95 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur-sm">
                 {group.label}
               </div>
               {group.events.map((event) => {
@@ -494,7 +479,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         {!loading && !error && events.length >= limit && limit < 1_000 ? <button type="button" onClick={() => setLimit((value) => Math.min(1_000, value + 200))} className="timeline-action my-2 w-full">Load 200 more</button> : null}
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-border/30 px-3 py-2 text-[9px] leading-relaxed text-muted-foreground/65">
+      <div className="shrink-0 space-y-1 border-t border-border/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
         <div>{needle ? `${visibleEvents.length} matches · ${events.length} loaded` : `${events.length} loaded · last 90 days`}{events.length >= 1_000 ? " · latest 1,000 per filter" : ""}</div>
         <div title="Stored locally in ~/.husk/state.sqlite. Expired entries are pruned on the next write.">Local summaries · click an entry for details</div>
       </div>
@@ -503,5 +488,5 @@ export function TimelineView({ inline }: { inline?: boolean }) {
 }
 
 function EmptyState({ text }: { text: string }) {
-  return <div className="px-3 py-8 text-center text-[10px] leading-relaxed text-muted-foreground/60">{text}</div>;
+  return <div className="px-3 py-8 text-center text-[11px] leading-relaxed text-muted-foreground">{text}</div>;
 }

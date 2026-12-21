@@ -12,6 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { LoadingRow } from "@/components/Spinner";
 import { ArrowLeft01Icon, ContainerIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { DockerDetailPanel, type DockerResourceSelection } from "./DockerDetailPanel";
+import "./docker.css";
 
 export type { DockerResourceSelection };
 
@@ -105,7 +106,7 @@ export function DockerView({
       title="Refresh"
       disabled={loading}
       onClick={() => void refresh()}
-      className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.5} />
     </button>
@@ -117,9 +118,9 @@ export function DockerView({
       aria-label="Back to tools"
       title="Back to tools"
       onClick={onBack}
-      className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+      className="panel-header-action text-muted-foreground transition-colors hover:text-foreground"
     >
-      <HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={2} />
+      <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
     </button>
   ) : undefined;
 
@@ -151,19 +152,20 @@ export function DockerView({
 
   return (
     <Modal title="Docker" icon={ContainerIcon} context="Local CLI" onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
-      <details className="mb-2 text-[10px] leading-relaxed text-muted-foreground">
+      <div className="docker-surface docker-browser">
+      <details className="docker-source text-muted-foreground">
         <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Local Docker configuration</summary>
         <p className="mt-1">Uses this computer’s Docker CLI and configured connection, not the active SSH terminal. The configured Docker daemon may be remote.</p>
       </details>
-      {error && <p role="alert" className="rounded border border-destructive/30 p-2 text-[10px] text-muted-foreground">Could not refresh Docker: {error}. Previously loaded data is stale; refresh before opening a resource.</p>}
-      {stale && !error && !loading && (containers.length > 0 || images.length > 0) && <p role="status" className="text-[10px] text-muted-foreground">Waiting for a fresh Docker snapshot. Resource actions are paused.</p>}
+      {error && <p role="alert" className="docker-notice">Could not refresh Docker: {error}. Previously loaded data is stale; refresh before opening a resource.</p>}
+      {stale && !error && !loading && (containers.length > 0 || images.length > 0) && <p role="status" className="docker-meta">Waiting for a fresh Docker snapshot. Resource actions are paused.</p>}
       {available === false ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
-            <HugeiconsIcon icon={ContainerIcon} size={20} className="text-primary" />
+          <div className="flex size-10 items-center justify-center rounded-lg bg-muted">
+            <HugeiconsIcon icon={ContainerIcon} size={20} className="text-muted-foreground" />
           </div>
-          <p className="text-[12px] font-medium text-foreground">Docker not found</p>
-          <p className="max-w-[180px] text-[11px] text-muted-foreground">
+          <p className="docker-title">Docker not found</p>
+          <p className="max-w-[240px] docker-meta">
             Start Docker Desktop and refresh, or install Docker.
           </p>
         </div>
@@ -175,21 +177,18 @@ export function DockerView({
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex gap-0.5">
+          <div className="docker-tabs" aria-label="Docker resources">
             {(["containers", "images"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`rounded-md px-2 py-0.5 text-[10px] capitalize transition-colors ${
-                  tab === t
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                }`}
+                aria-pressed={tab === t}
+                className="capitalize"
               >
                 {t}
                 {t === "containers" && (
-                  <span className="ml-1 text-[9px] text-muted-foreground">
+                  <span className="ml-1 docker-meta">
                     {runningCount}/{containers.length}
                   </span>
                 )}
@@ -202,7 +201,7 @@ export function DockerView({
               {loading && containers.length === 0 ? (
                 <LoadingRow label="Loading containers" />
               ) : containers.length === 0 ? (
-                <p className="py-4 text-center text-[11px] text-muted-foreground">No containers.</p>
+                <p className="py-4 text-center docker-meta">No containers.</p>
               ) : (
                 containers.map((c) => (
                   <button
@@ -212,7 +211,7 @@ export function DockerView({
                     onClick={() =>
                       handleSelect({ kind: "container", id: c.id, name: c.name })
                     }
-                    className="flex flex-col gap-1 rounded-md border border-border/20 bg-card/20 px-2 py-1.5 text-left transition-colors hover:border-border/40 hover:bg-card/40"
+                    className="docker-resource-row"
                   >
                     <div className="flex items-start gap-2">
                       <span
@@ -221,11 +220,11 @@ export function DockerView({
                         }`}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="break-all text-[11px] font-medium leading-tight text-foreground">
+                        <div className="docker-resource-name">
                           {c.name}
                         </div>
-                        <div className="mt-0.5 text-[9.5px] text-muted-foreground">{c.image}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[9.5px] text-muted-foreground">
+                        <div className="mt-0.5 docker-meta docker-identifier">{c.image}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 docker-meta">
                           <span>{c.status}</span>
                           {c.ports && <span>· {c.ports}</span>}
                         </div>
@@ -240,7 +239,7 @@ export function DockerView({
               {loading && images.length === 0 ? (
                 <LoadingRow label="Loading images" />
               ) : images.length === 0 ? (
-                <p className="py-4 text-center text-[11px] text-muted-foreground">No images.</p>
+                <p className="py-4 text-center docker-meta">No images.</p>
               ) : (
                 images.map((im) => (
                   <button
@@ -255,12 +254,12 @@ export function DockerView({
                         tag: im.tag,
                       })
                     }
-                    className="flex flex-col rounded-md border border-border/20 bg-card/20 px-2 py-1.5 text-left transition-colors hover:border-border/40 hover:bg-card/40"
+                    className="docker-resource-row"
                   >
-                    <span className="break-all text-[11px] font-medium text-foreground">
+                    <span className="docker-resource-name docker-identifier">
                       {im.repo}:{im.tag}
                     </span>
-                    <span className="text-[9.5px] text-muted-foreground">
+                    <span className="docker-meta">
                       {im.size} · {im.created}
                     </span>
                   </button>
@@ -270,6 +269,7 @@ export function DockerView({
           )}
         </div>
       )}
+      </div>
     </Modal>
   );
 }

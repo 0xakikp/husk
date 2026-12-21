@@ -141,7 +141,7 @@ async function key(element: HTMLElement, value: string, modifiers: KeyboardEvent
   await act(async () => { element.dispatchEvent(event); });
   return event;
 }
-function mockGeometry(element: HTMLDivElement, width = 806, height = 406) {
+function mockGeometry(element: HTMLDivElement, width = 801, height = 401) {
   vi.spyOn(element.parentElement!, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, width, height));
   const captured = new Set<number>();
   const setPointerCapture = vi.fn((id: number) => { captured.add(id); });
@@ -311,7 +311,7 @@ it("preserves the drag anchor and terminal mounts while using the latest resize 
 });
 
 it("does not begin dragging a split with no usable space", async () => {
-  await render(); const control = separator(); const capture = mockGeometry(control, 6, 406);
+  await render(); const control = separator(); const capture = mockGeometry(control, 1, 401);
   expect((await pointer(control, "pointerdown")).defaultPrevented).toBe(false);
   expect(control.dataset.dragging).toBeUndefined(); expect(capture.setPointerCapture).not.toHaveBeenCalled();
   await pointer(window, "pointermove", { clientX: 390 }); expect(ops.onRatio).not.toHaveBeenCalled();

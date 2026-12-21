@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchSettings, SETTINGS_AREAS } from "./settingsSearch";
+import { searchSettings, SETTINGS_AREAS, SETTINGS_SECTIONS, resolveSettingsArea } from "./settingsSearch";
 
 describe("settings search", () => {
   it.each(["", "  ", "---", "\n\t"])('ignores an empty query "%s"', query => {
@@ -7,21 +7,24 @@ describe("settings search", () => {
   });
 
   it.each([
-    ["scrollback", "config", "scrollback"],
-    ["restore terminal history", "config", "terminalRestoreScrollback"],
-    ["terminal recording", "config", "terminalRestoreScrollback"],
-    ["terminal retention", "config", "terminalScrollbackRetentionDays"],
-    ["delete saved terminal history", "config", "deleteTerminalHistory"],
-    ["minimap", "config", "minimap"],
-    ["terminal font size", "config", "terminal.fontSize"],
-    ["terminal fontsize", "config", "terminal.fontSize"],
-    ["terminal.fontSize", "config", "terminal.fontSize"],
-    ["EDITOR fontSize", "config", "editor.fontSize"],
-    ["line rectangle", "config", "lineHighlight"],
+    ["scrollback", "terminal", "scrollback"],
+    ["restore terminal history", "crash", "terminalRestoreScrollback"],
+    ["terminal recording", "crash", "terminalRestoreScrollback"],
+    ["terminal retention", "crash", "terminalScrollbackRetentionDays"],
+    ["delete saved terminal history", "crash", "deleteTerminalHistory"],
+    ["minimap", "editor", "minimap"],
+    ["terminal font size", "terminal", "terminal.fontSize"],
+    ["terminal fontsize", "terminal", "terminal.fontSize"],
+    ["terminal.fontSize", "terminal", "terminal.fontSize"],
+    ["EDITOR fontSize", "editor", "editor.fontSize"],
+    ["line rectangle", "editor", "lineHighlight"],
     ["wallpaper opacity", "appearance", "appearance.Opacity"],
+    ["Pitch Black", "appearance", "appearance.Theme"],
+    ["graphite", "appearance", "appearance.Theme"],
+    ["dark theme", "appearance", "appearance.Theme"],
     ["AI opacity", "appearance", "appearance.AI opacity"],
     ["personalMemory", "agents", "personalMemory"],
-    ["AI context budget", "agents", "contextBudget"],
+    ["AI context budget", "permissions", "contextBudget"],
     ["default model", "models", "defaultModel"],
   ])('finds "%s" at its specific control', (query, area, target) => {
     expect(searchSettings(query)).toEqual(expect.arrayContaining([expect.objectContaining({ area, target })]));
@@ -32,9 +35,19 @@ describe("settings search", () => {
   });
 
   it("requires all query words and keeps editor/terminal controls separate", () => {
-    expect(searchSettings("terminal font size").map(result => result.target)).toEqual(["terminal.fontSize"]);
+    expect(searchSettings("terminal font size").filter(result => result.target).map(result => result.target)).toEqual(["terminal.fontSize"]);
     expect(searchSettings("editor cursor blink").map(result => result.target)).toEqual(["editor.cursorBlink"]);
     expect(searchSettings("scrollback password")).toEqual([]);
+  });
+
+  it("keeps six focused primary sections and resolves existing control links", () => {
+    expect(SETTINGS_SECTIONS.map(section => section.label)).toEqual(["General", "Appearance", "Terminal", "Editor & Files", "AI", "Privacy & Data"]);
+    expect(resolveSettingsArea("config", "terminal.fontSize")).toBe("terminal");
+    expect(resolveSettingsArea("config", "editor.fontSize")).toBe("editor");
+    expect(resolveSettingsArea("config", "terminalRestoreScrollback")).toBe("crash");
+    expect(resolveSettingsArea("config", "restoreSession")).toBe("config");
+    expect(resolveSettingsArea("agents", "workspaceFileTools")).toBe("permissions");
+    expect(resolveSettingsArea("agents", "globalInstructions")).toBe("agents");
   });
 
   it("prioritizes exact labels and uses unique result identities", () => {
@@ -49,5 +62,20 @@ describe("settings search", () => {
   it("does not index arbitrary credential, path, or prompt contents", () => {
     expect(searchSettings("fixture-private-password-839181")).toEqual([]);
     expect(searchSettings("/fixture/private/workspace" )).toEqual([]);
+  });
+
+  it.each(["Frosted glass", "Neon border glow", "Panel shadows", "Active panel glow", "Panel gaps", "Gap pattern"])("does not offer retired appearance control %s", query => {
+    expect(searchSettings(query)).toEqual([]);
+  });
+
+  it("keeps supported appearance settings searchable", () => {
+    for (const label of ["Animations", "Accent", "Wallpaper enabled", "Conversation text", "Background blur", "Background dim", "Background style", "Background color"]) {
+      expect(searchSettings(label)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ area: "appearance", label }),
+      ]));
+    }
+    expect(searchSettings("Precision layout")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ area: "appearance", label: "Appearance" }),
+    ]));
   });
 });

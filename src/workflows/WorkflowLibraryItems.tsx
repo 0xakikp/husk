@@ -6,6 +6,7 @@ import type { Workflow } from "./store";
 import type { LinkedScript, WorkflowLibrary } from "./library";
 import { workflowRunKey, type WorkflowRunStatus } from "./runStatus";
 import { workflowRunLabel } from "./WorkflowRunOutput";
+import "./workflowLibrary.css";
 
 type Item = { kind: "workflow"; value: Workflow } | { kind: "script"; value: LinkedScript };
 type Props = {
@@ -59,17 +60,17 @@ export function WorkflowLibraryItems(props: Props) {
     const pinLabel = `${pinnedItem ? "Unpin" : "Pin"} ${value.name}`;
     const pin = () => props.onPin(kind, value.id, !pinnedItem);
     return <HuskContextMenu key={`${kind}:${value.id}`}>
-      <HuskContextMenuTrigger asChild><div className="rb-item wf-library-item" data-item-id={value.id} data-item-kind={label} onContextMenu={(event) => event.stopPropagation()}>
-        <button type="button" className="rb-run" title={kind === "script" ? "Review & run local script" : "Review & run"} aria-label={"Review & run " + value.name}
-          onClick={() => item.kind === "workflow" ? props.onRun(item.value) : props.onRunScript(item.value)}><HugeiconsIcon icon={PlayIcon} size={11} strokeWidth={2} /></button>
-        <div className="rb-meta">
-          <span className="rb-name" title={value.name}>{value.name}</span>
-          <span className="rb-steps" title={item.kind === "script" ? item.value.path : label === "command" ? item.value.steps[0] : undefined}>{item.kind === "script" ? "Script · " + item.value.path : label === "command" ? "Command · terminal shell" : `Workflow · ${item.value.steps.length} step${item.value.steps.length === 1 ? "" : "s"}`}</span>
+      <HuskContextMenuTrigger asChild><div className="wf-library-item" data-item-id={value.id} data-item-kind={label} onContextMenu={(event) => event.stopPropagation()}>
+        <button type="button" className="wf-library-action wf-library-review" title={kind === "script" ? "Review & run local script" : "Review & run"} aria-label={"Review & run " + value.name}
+          onClick={() => item.kind === "workflow" ? props.onRun(item.value) : props.onRunScript(item.value)}><HugeiconsIcon icon={PlayIcon} size={16} strokeWidth={1.8} /></button>
+        <div className="wf-library-meta">
+          <span className="wf-library-name" title={value.name}>{value.name}</span>
+          <span className="wf-library-detail" title={item.kind === "script" ? item.value.path : label === "command" ? item.value.steps[0] : undefined}>{item.kind === "script" ? item.value.path : label === "command" ? "Terminal shell" : `${item.value.steps.length} step${item.value.steps.length === 1 ? "" : "s"}`}</span>
         </div>
         <div className="wf-library-item-actions">
-          <button type="button" className="ai-icon" aria-label={pinLabel} title={pinLabel} aria-pressed={pinnedItem} onClick={pin}><HugeiconsIcon icon={pinnedItem ? PinOffIcon : PinIcon} size={12} /></button>
-          {item.kind === "workflow" ? <button type="button" className="ai-icon" title={"Edit " + label} aria-label={"Edit " + value.name} onClick={() => props.onEdit(item.value)}><HugeiconsIcon icon={Edit02Icon} size={12} /></button>
-            : <button type="button" className="ai-icon" disabled={!props.onOpenScript} title="Open original file" aria-label={"Open " + value.name} onClick={() => item.kind === "script" && props.onOpenScript?.(item.value)}><HugeiconsIcon icon={File02Icon} size={12} /></button>}
+          <button type="button" className="wf-library-action" aria-label={pinLabel} title={pinLabel} aria-pressed={pinnedItem} onClick={pin}><HugeiconsIcon icon={pinnedItem ? PinOffIcon : PinIcon} size={16} strokeWidth={1.8} /></button>
+          {item.kind === "workflow" ? <button type="button" className="wf-library-action" title={"Edit " + label} aria-label={"Edit " + value.name} onClick={() => props.onEdit(item.value)}><HugeiconsIcon icon={Edit02Icon} size={16} strokeWidth={1.8} /></button>
+            : <button type="button" className="wf-library-action" disabled={!props.onOpenScript} title="Open original file" aria-label={"Open " + value.name} onClick={() => item.kind === "script" && props.onOpenScript?.(item.value)}><HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.8} /></button>}
         </div>
         {run && <div className="wf-library-run" data-phase={run.phase}>
           <span title={new Date(run.submittedAt).toLocaleString()}>{workflowRunLabel(run)} · {relativeTime(run.completedAt ?? run.submittedAt, now)}</span>
@@ -100,7 +101,7 @@ export function WorkflowLibraryItems(props: Props) {
   return <div className="wf-library-items">
     {groups.filter((group) => group.items.length > 0).map((group) => <section key={group.name} aria-label={group.name}>
       {showHeadings && <h3 className="wf-library-heading">{group.name}<span>{group.items.length}</span></h3>}
-      <div className="rb-list">{group.items.map(renderItem)}</div>
+      <div className="wf-library-list">{group.items.map(renderItem)}</div>
     </section>)}
     {items.length === 0 && needle && <p className="wf-library-empty" role="status">No matching commands, workflows or scripts.</p>}
   </div>;

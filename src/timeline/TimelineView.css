@@ -9,9 +9,9 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--primary) 7%, transparent);
   color: var(--primary);
-  font-size: 10px;
+  font-size:11px;
   line-height: 1.5;
-  transition: background-color 120ms, border-color 120ms;
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 .timeline-action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 14%, transparent);
@@ -22,10 +22,30 @@
   outline-offset: 2px;
 }
 .timeline-action:disabled { cursor: default; opacity: 0.5; }
-.timeline-action-danger { --primary: #f87171; }
+.timeline-action-danger { --primary: var(--destructive); }
 .timeline-action-neutral { --primary: var(--muted-foreground); }
 .timeline-event-toggle:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
 .timeline-event-toggle[aria-expanded="true"] { color: var(--primary); }
+.timeline-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  background: transparent;
+  font: 11px/1.4 var(--font-sans);
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.timeline-filter:hover { background: var(--hover); color: var(--foreground); }
+.timeline-filter[aria-pressed="true"] { border-color: var(--border); background: var(--muted); color: var(--foreground); }
+.timeline-filter:focus-visible { outline: 1px solid var(--primary); outline-offset: 1px; }
+.timeline-event-success { color: #95c4a5; }
+.timeline-event-git { color: #b6a0cf; }
+[data-theme="light"] .timeline-event-success { color: #21683a; }
+[data-theme="light"] .timeline-event-git { color: #7047a0; }
 @media (prefers-reduced-motion: reduce) {
   .timeline-action { transition: none; }
 }

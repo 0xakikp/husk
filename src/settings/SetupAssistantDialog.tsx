@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CompactButton } from "@/components/compact-form";
 
 export type ToolGroup = {
   id: string;
@@ -581,14 +582,15 @@ function InlineToolRow({
       ) : (
         <div className="setup-inline-command">
           <code title={command}>{command}</code>
-          <button
-            type="button"
+          <CompactButton
+            icon
+            variant="ghost"
             onClick={() => onCopyCommand(tool)}
             title={`Copy ${tool.name} install command`}
             aria-label={`Copy ${tool.name} install command`}
           >
-            <HugeiconsIcon icon={Copy01Icon} size={12} aria-hidden="true" />
-          </button>
+            <HugeiconsIcon icon={Copy01Icon} size={16} aria-hidden="true" />
+          </CompactButton>
         </div>
       )}
     </div>
@@ -890,14 +892,15 @@ function ToolCard({
             <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground">
               {cmd}
             </code>
-            <button
-              type="button"
+            <CompactButton
+              icon
+              variant="ghost"
               onClick={() => onCopyCommand(tool, platform)}
-              className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               title="Copy install command"
+              aria-label={`Copy ${tool.name} install command`}
             >
-              <HugeiconsIcon icon={Copy01Icon} size={11} />
-            </button>
+              <HugeiconsIcon icon={Copy01Icon} size={16} aria-hidden="true" />
+            </CompactButton>
           </div>
         </div>
       )}
@@ -941,14 +944,14 @@ export function SetupAssistantBanner({ onOpen }: { onOpen: () => void }) {
             </Button>
           </div>
         </div>
-        <button
-          type="button"
+        <CompactButton
+          icon
+          variant="ghost"
           onClick={() => setPrefs({ setupAssistantDismissed: true })}
-          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Dismiss"
+          aria-label="Dismiss Setup Assistant"
         >
-          <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
-        </button>
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
+        </CompactButton>
       </div>
     </div>
   );

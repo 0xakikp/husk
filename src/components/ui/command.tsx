@@ -37,12 +37,14 @@ function CommandDialog({
   showCloseButton = false,
   onEscapeKeyDown,
   onOpenAutoFocus,
+  inert,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string
   description?: string
   className?: string
   showCloseButton?: boolean
+  inert?: React.ComponentProps<typeof DialogContent>["inert"]
   /** Forwarded to the content layer so Escape can be intercepted (e.g. to close
    *  a nested action menu) by calling preventDefault on the event. */
   onEscapeKeyDown?: React.ComponentProps<typeof DialogContent>["onEscapeKeyDown"]
@@ -59,11 +61,8 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
-          /* Top-centred: inset + mx-auto rather than a centring translate, so the
-             position never depends on a transform. @keyframes hyprland-scale-in
-             below is unlayered and runs `forwards`, so any translate in it would
-             silently outrank these classes. CommandList is capped to keep the
-             bottom edge on screen. */
+          /* Top-centred independently of the small entrance/exit offset.
+             CommandList is capped to keep the bottom edge on screen. */
           /* w-auto is load-bearing: the base sets w-full, and left-0 + right-0 +
              width:100% is over-constrained, so CSS drops `right` and resolves
              mx-auto to 0 — pinning the panel to the left edge. */
@@ -71,13 +70,12 @@ function CommandDialog({
           /* Shared with other ⌘K-reachable panels so they cannot drift apart. */
           PALETTE_SURFACE,
           "w-auto",
-          "[&[data-state=open]]:animate-none", /* suppress radix default zoom */
-          "animate-hyprland-enter",
           className
         )}
-        /* No full-screen blur behind the launcher — the dim alone is enough, and
-           the panel keeps its own frosted backdrop. */
-        overlayClassName="supports-backdrop-filter:backdrop-blur-none"
+        /* Keep terminal text crisp behind the quiet, opaque launcher. */
+        overlayClassName="launcher-backdrop supports-backdrop-filter:backdrop-blur-none"
+        noZoom
+        inert={inert}
         showCloseButton={showCloseButton}
         onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={onOpenAutoFocus}

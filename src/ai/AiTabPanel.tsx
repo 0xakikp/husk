@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   PlusSignIcon,
@@ -9,6 +9,7 @@ import {
   Settings01Icon,
   PencilEdit01Icon,
   FullScreenIcon,
+  Cancel01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "../lib/utils";
 import { TerminalAiComposer } from "../terminal/TerminalAiComposer";
@@ -28,6 +29,8 @@ import {
   type AiSession,
 } from "./sessionStore";
 import { getPendingEdits, subscribePendingEdits } from "./pendingEdits";
+import { getPendingMcpActions, subscribePendingMcpActions } from "./pendingActions";
+import "./AiTabPanel.css";
 
 function groupDate(ts: number): string {
   const d = new Date(ts);
@@ -55,10 +58,34 @@ function fuzzyMatch(query: string, text: string): boolean {
   return true;
 }
 
+const searchText = new WeakMap<object, string>();
+function messageSearchText(message: { content: string }): string {
+  const cached = searchText.get(message);
+  if (cached !== undefined) return cached;
+  const text = message.content.toLocaleLowerCase();
+  searchText.set(message, text);
+  return text;
+}
+
+/** Search every message, not the truncated preview. Cache immutable message
+ * text so typing a query does not copy a whole archive on every keystroke. */
+export function sessionMatchesQuery(session: Pick<AiSession, "name" | "messages">, query: string): boolean {
+  const q = query.trim().toLocaleLowerCase();
+  if (!q || fuzzyMatch(q, session.name)) return true;
+  const words = q.split(/\s+/);
+  return session.messages.some((message) => {
+    const text = messageSearchText(message);
+    return words.every((word) => text.includes(word));
+  });
+}
+
 function sessionPreview(messages: { role: string; content: string }[]): string {
-  const last = [...messages].reverse().find((m) => m.content?.trim());
+  let last: typeof messages[number] | undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].content.trim()) { last = messages[i]; break; }
+  }
   if (!last) return "No messages yet";
-  const text = last.content.trim().split("\n")[0].slice(0, 42);
+  const text = last.content.trim().split("\n")[0].slice(0, 100);
   return text.length < last.content.trim().length ? text + "…" : text;
 }
 
@@ -77,21 +104,92 @@ export function AiTabPanel({
   const [showArchived, setShowArchived] = useState(false);
   const [query, setQuery] = useState("");
   const [focusMode, setFocusMode] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [containerWidth, setContainerWidth] = useState(1000);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [pendingEdits, setPendingEdits] = useState(getPendingEdits);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [pendingActions, setPendingActions] = useState(getPendingMcpActions);
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarOpenerRef = useRef<HTMLElement | null>(null);
+  const renameCancelledRef = useRef(false);
+  const sidebarId = useId();
+  const deleteDescriptionId = useId();
 
   // Resizable session sidebar
   const sidebarRef = useRef<HTMLDivElement>(null);
   const sidebarDragRef = useRef(false);
   const sidebarWidthRef = useRef(prefs.aiSidebarWidth ?? 240);
   const [sidebarWidth, setSidebarWidth] = useState(sidebarWidthRef.current);
+  const maxSidebarWidth = Math.max(160, Math.min(380, containerWidth - 360));
+  const visibleSidebarWidth = Math.min(sidebarWidth, maxSidebarWidth);
+  const sidebarVisible = compact ? drawerOpen : !focusMode;
+  const maxSidebarWidthRef = useRef(maxSidebarWidth);
+  maxSidebarWidthRef.current = maxSidebarWidth;
+
+  // Observe this panel, not the window: Files also changes the usable width.
+  // The composer stays mounted while Chats opens, preserving its draft.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    let wasCompact = false;
+    const update = (width: number) => {
+      if (width <= 0) return;
+      setContainerWidth(width);
+      const nextCompact = width < 680;
+      if (nextCompact && !wasCompact && sidebarRef.current?.contains(document.activeElement)) {
+        requestAnimationFrame(() => panel.querySelector<HTMLButtonElement>(".composer-session-list-btn")?.focus());
+      }
+      wasCompact = nextCompact;
+      setCompact(nextCompact);
+    };
+    update(panel.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => update(entry.contentRect.width));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (compact && drawerOpen) inputRef.current?.focus();
+    if (!compact) setDrawerOpen(false);
+  }, [compact, drawerOpen]);
+
+  useLayoutEffect(() => { if (deleteId) cancelDeleteRef.current?.focus(); }, [deleteId]);
+
+  const focusComposer = () => {
+    requestAnimationFrame(() => panelRef.current?.querySelector<HTMLTextAreaElement>(".composer-textarea")?.focus());
+  };
+  const closeSidebar = () => {
+    setDrawerOpen(false);
+    if (!compact) setFocusMode(true);
+    setDeleteId(null);
+    setEditingId(null);
+    requestAnimationFrame(() => {
+      const opener = sidebarOpenerRef.current;
+      if (opener?.isConnected && !sidebarRef.current?.contains(opener)) opener.focus();
+      else panelRef.current?.querySelector<HTMLButtonElement>(".composer-session-list-btn")?.focus();
+    });
+  };
+  const showSidebar = () => {
+    const opener = document.activeElement;
+    sidebarOpenerRef.current = opener instanceof HTMLElement && opener !== document.body && opener !== document.documentElement ? opener : null;
+    setFocusMode(false);
+    if (compact) setDrawerOpen(true);
+    else requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  const selectSession = (id: string) => {
+    setActiveSessionId(id);
+    if (compact) { setDrawerOpen(false); focusComposer(); }
+  };
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       if (!sidebarDragRef.current || !sidebarRef.current) return;
       const left = sidebarRef.current.getBoundingClientRect().left;
-      const next = Math.min(380, Math.max(160, Math.round(e.clientX - left)));
+      const next = Math.min(maxSidebarWidthRef.current, Math.max(160, Math.round(e.clientX - left)));
       sidebarWidthRef.current = next;
       setSidebarWidth(next);
     };
@@ -111,6 +209,7 @@ export function AiTabPanel({
   }, []);
 
   useEffect(() => subscribePendingEdits(() => setPendingEdits(getPendingEdits())), []);
+  useEffect(() => subscribePendingMcpActions(() => setPendingActions(getPendingMcpActions())), []);
 
   // Ensure a global session exists for the AI tab itself
   useEffect(() => {
@@ -125,7 +224,7 @@ export function AiTabPanel({
   const filtered = useMemo(() => {
     const q = query.trim();
     if (!q) return sessions;
-    return sessions.filter((s) => fuzzyMatch(q, s.name) || fuzzyMatch(q, sessionPreview(s.messages)));
+    return sessions.filter((s) => sessionMatchesQuery(s, q));
   }, [sessions, query]);
 
   const activeList = filtered.filter((s) => !s.archived);
@@ -142,15 +241,37 @@ export function AiTabPanel({
   }, [activeList]);
 
   const startRename = (id: string, name: string) => {
+    renameCancelledRef.current = false;
     setEditingId(id);
     setEditName(name);
   };
 
-  const commitRename = () => {
-    if (editingId && editName.trim()) {
+  const focusSessionRow = (id: string) => requestAnimationFrame(() => {
+    Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>("[data-session-id]") ?? [])
+      .find((row) => row.dataset.sessionId === id)?.querySelector<HTMLButtonElement>("button")?.focus();
+  });
+
+  const commitRename = (restoreFocus = false) => {
+    if (!renameCancelledRef.current && editingId && editName.trim()) {
       updateSession(editingId, (s) => ({ ...s, name: editName.trim() }));
     }
+    if (restoreFocus && editingId) focusSessionRow(editingId);
     setEditingId(null);
+  };
+
+  const deleteTarget = sessions.find((session) => session.id === deleteId);
+  const deleteBlocked = deleteTarget && (
+    deleteTarget.messages.some((message) => message.streaming) || deleteTarget.task?.status === "running"
+      ? "Stop the active response or task before deleting this chat."
+      : pendingEdits.some((edit) => edit.sessionId === deleteTarget.id) || pendingActions.some((action) => action.sessionId === deleteTarget.id)
+        ? "Review or dismiss this chat’s pending changes and actions before deleting it."
+        : deleteTarget.id === "global" && sessions.length === 1
+          ? "The default chat cannot be deleted while it is the only chat."
+          : ""
+  );
+  const cancelDelete = () => {
+    setDeleteId(null);
+    requestAnimationFrame(() => deleteTriggerRef.current?.isConnected ? deleteTriggerRef.current.focus() : inputRef.current?.focus());
   };
 
   const sessionRow = (s: typeof sessions[0], isArchived = false) => {
@@ -172,8 +293,8 @@ export function AiTabPanel({
     /* The active row permanently reserves room for three actions. Derive the
        session chrome from the measured sidebar width so a long status label
        cannot survive into that reserved space while the user drags narrower. */
-    const compactSessionStatus = sidebarWidth < 360;
-    const showTerminalBadge = sidebarWidth >= 280;
+    const compactSessionStatus = compact || visibleSidebarWidth < 360;
+    const showTerminalBadge = !compact && visibleSidebarWidth >= 320;
     const statusLabel = state
       ? compactSessionStatus
         ? state.label === "failure context" ? "!" : state.label.replace(/\s+context$/, "")
@@ -182,6 +303,7 @@ export function AiTabPanel({
     return (
       <div
         key={s.id}
+        data-session-id={s.id}
         className={cn(
           "ai-session-row group relative flex min-w-0 items-start gap-2 rounded-md border px-2 py-1 font-mono text-[11px] transition-all",
           isActive
@@ -192,12 +314,15 @@ export function AiTabPanel({
         {editingId === s.id ? (
           <input
             autoFocus
+            aria-label={`Rename ${s.name}`}
+            maxLength={120}
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
-            onBlur={commitRename}
+            onBlur={() => commitRename()}
             onKeyDown={(e) => {
-              if (e.key === "Enter") commitRename();
-              if (e.key === "Escape") setEditingId(null);
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(true); }
+              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); renameCancelledRef.current = true; setEditingId(null); focusSessionRow(s.id); }
             }}
             className="flex-1 min-w-0 bg-transparent text-foreground outline-none"
           />
@@ -205,7 +330,10 @@ export function AiTabPanel({
           <>
             <button
               type="button"
-              onClick={() => setActiveSessionId(s.id)}
+              onClick={() => selectSession(s.id)}
+              aria-current={isActive ? "true" : undefined}
+              aria-label={`${s.name}${isArchived ? ", archived" : ""}`}
+              title={s.name}
               className="flex flex-1 min-w-0 flex-col items-start text-left"
             >
               <span className="ai-session-row-title flex min-w-0 w-full items-center gap-1.5">
@@ -237,7 +365,7 @@ export function AiTabPanel({
                   </span>
                 )}
               </span>
-              <span className="ml-4 mt-px text-[9px] text-muted-foreground/45 group-hover:text-muted-foreground/60 transition-colors line-clamp-1">
+              <span className="ai-session-preview ml-4 mt-px text-[9px] text-muted-foreground/45 group-hover:text-muted-foreground/60 transition-colors line-clamp-1">
                 {preview}
               </span>
             </button>
@@ -249,8 +377,9 @@ export function AiTabPanel({
                 onClick={() => startRename(s.id, s.name)}
                 className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
                 title="Rename"
+                aria-label={`Rename ${s.name}`}
               >
-                <HugeiconsIcon icon={PencilEdit01Icon} size={9} strokeWidth={1.75} />
+                <HugeiconsIcon icon={PencilEdit01Icon} size={16} strokeWidth={1.75} />
               </button>
               {isArchived ? (
                 <button
@@ -258,26 +387,29 @@ export function AiTabPanel({
                   onClick={() => unarchiveSession(s.id)}
                   className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
                   title="Unarchive"
+                  aria-label={`Unarchive ${s.name}`}
                 >
-                  <HugeiconsIcon icon={Archive02Icon} size={9} strokeWidth={1.75} />
+                  <HugeiconsIcon icon={Archive02Icon} size={16} strokeWidth={1.75} />
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => archiveSession(s.id)}
+                  onClick={() => { archiveSession(s.id); if (isActive) setShowArchived(true); }}
                   className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
                   title="Archive"
+                  aria-label={`Archive ${s.name}`}
                 >
-                  <HugeiconsIcon icon={Archive02Icon} size={9} strokeWidth={1.75} />
+                  <HugeiconsIcon icon={Archive02Icon} size={16} strokeWidth={1.75} />
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => deleteSession(s.id)}
+                onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteId(s.id); }}
                 className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-destructive/15 hover:text-destructive"
                 title="Delete"
+                aria-label={`Delete ${s.name}`}
               >
-                <HugeiconsIcon icon={Delete02Icon} size={9} strokeWidth={1.75} />
+                <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
               </button>
             </div>
           </>
@@ -287,73 +419,110 @@ export function AiTabPanel({
   };
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden">
+    <div ref={panelRef} className="ai-tab-panel relative flex h-full w-full overflow-hidden" data-compact={compact || undefined}>
+      {compact && sidebarVisible && <button type="button" className="ai-session-backdrop" onClick={closeSidebar} tabIndex={-1} aria-label="Close chats" />}
       {/* Session sidebar */}
-      {!focusMode && <div
+      {sidebarVisible && <div
+        key="sessions"
+        id={sidebarId}
         ref={sidebarRef}
         className="ai-session-sidebar relative flex h-full shrink-0 flex-col border-r border-border/50 bg-background/95"
-        style={{ width: sidebarWidth }}
+        style={{ width: compact ? undefined : visibleSidebarWidth }}
+        role={compact ? "dialog" : "complementary"}
+        aria-modal={compact ? true : undefined}
+        aria-label="Chats"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            event.preventDefault(); event.stopPropagation();
+            if (deleteId) cancelDelete(); else closeSidebar();
+          }
+          if (compact && event.key === "Tab") {
+            const controls = Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), [tabindex='0']") ?? []);
+            const first = controls[0], last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          }
+        }}
       >
         {/* drag-to-resize handle */}
-        <div
+        {!compact && <div
           className="husk-resize-seam husk-resize-seam-vertical absolute -right-[6px] top-0 bottom-0 z-30 w-3 cursor-ew-resize touch-none"
+          role="separator"
+          aria-label="Chats sidebar width"
+          aria-orientation="vertical"
+          aria-valuemin={160}
+          aria-valuemax={maxSidebarWidth}
+          aria-valuenow={visibleSidebarWidth}
+          aria-controls={sidebarId}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" ? 160 : event.key === "End" ? maxSidebarWidth
+              : Math.max(160, Math.min(maxSidebarWidth, visibleSidebarWidth + (event.key === "ArrowRight" ? 16 : -16)));
+            sidebarWidthRef.current = next; setSidebarWidth(next); setPrefs({ aiSidebarWidth: next });
+          }}
           onPointerDown={(e) => {
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
             sidebarDragRef.current = true;
           }}
-          title="Drag to resize"
-        />
-        <div className="flex h-9 shrink-0 items-center justify-between border-b border-border/50 px-3">
+          title="Drag or use arrow keys to resize"
+        />}
+        <div className="ai-session-heading flex h-9 shrink-0 items-center justify-between border-b border-border/50 px-3">
           <span className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-foreground tracking-tight">
             <HugeiconsIcon icon={MessageMultiple02Icon} size={13} strokeWidth={1.75} />
-            ai-chats
+            Chats
           </span>
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              onClick={() => setFocusMode(true)}
+              onClick={closeSidebar}
               className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              title="Focus conversation"
+              title={compact ? "Close chats" : "Focus conversation"}
+              aria-label={compact ? "Close chats" : "Focus conversation"}
             >
-              <HugeiconsIcon icon={FullScreenIcon} size={11} strokeWidth={1.75} />
+              <HugeiconsIcon icon={compact ? Cancel01Icon : FullScreenIcon} size={16} strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={() => {
                 const s = createSession({ source: "ai-tab" });
-                setActiveSessionId(s.id);
+                selectSession(s.id);
               }}
               className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
               title="New chat"
+              aria-label="New chat"
             >
-              <HugeiconsIcon icon={PlusSignIcon} size={12} strokeWidth={1.75} />
+              <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
             </button>
           </div>
         </div>
-        <div className="px-2 pt-2">
+        <div className="ai-session-search px-2 pt-2">
           <div className="relative">
             <HugeiconsIcon icon={Search01Icon} size={11} strokeWidth={1.75} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground/40" />
             <input
               ref={inputRef}
               type="text"
+              aria-label="Search chats and messages"
+              maxLength={256}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="/ search sessions…"
+              placeholder="Search chats and messages…"
               className="h-7 w-full box-border rounded-md border border-border/50 bg-muted/20 pl-7 pr-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-primary/50 focus:bg-muted/40 transition-colors"
             />
           </div>
         </div>
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-2">
-          {groupedActive.length === 0 ? (
-            <div className="px-2 py-6 text-center text-[10px] text-muted-foreground/40">
+        <div className="ai-session-list flex-1 overflow-y-auto p-2" aria-label="Conversations">
+          {groupedActive.length === 0 && archivedList.length === 0 ? (
+            <div className="ai-session-empty px-2 py-6 text-center text-[10px] text-muted-foreground/40" role="status">
               {query.trim() ? "No matching chats" : "No chats yet"}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
               {groupedActive.map(([group, items]) => (
                 <div key={group} className="flex flex-col gap-0.5">
-                  <div className="px-2 pb-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/35">
+                  <div className="ai-session-date px-2 pb-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/35">
                     {group}
                   </div>
                   {items.map((s) => sessionRow(s))}
@@ -367,12 +536,14 @@ export function AiTabPanel({
               <button
                 type="button"
                 onClick={() => setShowArchived((v) => !v)}
+                aria-expanded={Boolean(query.trim()) || showArchived}
+                disabled={Boolean(query.trim())}
                 className="flex w-full items-center justify-between px-2 py-1 text-[10px] text-muted-foreground/60 hover:text-foreground transition-colors"
               >
                 <span>Archived ({archivedList.length})</span>
-                <span className="text-[8px]">{showArchived ? "▾" : "▸"}</span>
+                <span className="text-[8px]">{query.trim() || showArchived ? "▾" : "▸"}</span>
               </button>
-              {showArchived && (
+              {(query.trim() || showArchived) && (
                 <div className="flex flex-col gap-0.5 mt-1 opacity-70">
                   {archivedList.map((s) => sessionRow(s, true))}
                 </div>
@@ -380,13 +551,29 @@ export function AiTabPanel({
             </div>
           )}
         </div>
+        {deleteTarget && <div className="ai-session-delete-confirm" role="group" aria-label={`Delete ${deleteTarget.name}?`} aria-describedby={deleteDescriptionId}>
+          <strong>Delete “{deleteTarget.name}”?</strong>
+          <p id={deleteDescriptionId}>{deleteBlocked || "This removes the conversation and its unsent draft. This cannot be undone."}</p>
+          <div>
+            <button ref={cancelDeleteRef} type="button" onClick={cancelDelete}>Cancel</button>
+            <button type="button" className="ai-session-delete-accept" disabled={Boolean(deleteBlocked)} onClick={() => {
+              // Re-check live queues at confirmation, not only the render that
+              // opened this prompt. New proposals must not be orphaned.
+              const current = getSession(deleteTarget.id);
+              if (current.id !== deleteTarget.id || current.messages.some((message) => message.streaming) || current.task?.status === "running"
+                || getPendingEdits().some((edit) => edit.sessionId === current.id)
+                || getPendingMcpActions().some((action) => action.sessionId === current.id)) return;
+              deleteSession(current.id); setDeleteId(null); inputRef.current?.focus();
+            }}>Delete chat</button>
+          </div>
+        </div>}
       </div>}
 
       {/* Chat area */}
       {/* This is a vertical flex boundary for the full composer. Without
           min-h-0, a long transcript can make the composer grow past this pane
           and the AI tab's outer overflow clips its connection footer. */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div key="conversation" className="ai-tab-conversation flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={compact && sidebarVisible ? true : undefined} aria-hidden={compact && sidebarVisible ? true : undefined}>
         {prefs.aiEnabled ? (
           <TerminalAiComposer
             key={activeSession.id}
@@ -395,12 +582,13 @@ export function AiTabPanel({
             registerToggle={false}
             registerOpen={false}
             registerSend={false}
-            onShowSessionList={focusMode ? () => setFocusMode(false) : undefined}
+            onShowSessionList={!sidebarVisible ? showSidebar : undefined}
             onReturnToTerminal={() => onReturnToTerminal(activeSession)}
             onCloseFull={onClose}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+            {!sidebarVisible && <button type="button" className="composer-session-list-btn" onClick={showSidebar}>Chats</button>}
             <div className="composer-avatar-lg opacity-40">✦</div>
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-foreground">AI is disabled</h3>

@@ -1,0 +1,19 @@
+.port-forwards { font-family: var(--font-sans); }
+.port-forward-list { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.port-forward-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+}
+.port-forward-summary { flex: 1 1 160px; min-width: 0; }
+.port-forward-endpoint { color: var(--foreground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.port-forward-type { margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
+.port-forward-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
+.port-forward-remove:hover:not(:disabled) { color: var(--destructive); }
+.port-forward-add { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); }

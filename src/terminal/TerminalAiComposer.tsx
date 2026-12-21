@@ -4,7 +4,6 @@ import {
   Cancel01Icon,
   ComputerTerminal02Icon,
   PlusSignIcon,
-  CommandIcon,
   FullScreenIcon,
   ArrowDownIcon,
   MessageMultiple02Icon,
@@ -25,6 +24,8 @@ import { streamChat } from "../ai/client";
 import { TextBatch } from "../ai/textBatch";
 import { MessageRenderCache } from "./messageRenderCache";
 import { composerKeyAction, previousUserQuestion } from "./composerInput";
+import { createFullComposerConversation } from "./composerConversation";
+import { revealComposerOption, shouldFoldComposerProse, useComposerInputSize, useComposerTranscript } from "./composerViewport";
 import { MODELS } from "../ai/models";
 import { assertAiRequest, beginAiRequest, cancelAiRequest, finishAiRequest, isCurrentAiRequest, type AiRequest } from "../ai/requestLifecycle";
 import { boundConversation, imageInputs, prepareSendContext, reviewSendContext, type PreparedSend, type SendChoices } from "../ai/requestContext";
@@ -148,6 +149,16 @@ type ComposerAttachment = {
   name: string;
   content: string;
   isImage?: boolean;
+};
+
+type ComposerSlashCommand = {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  run: () => void;
+  clearInput?: boolean;
+  focusInput?: boolean;
 };
 
 const PROJECT_LENS_ORIENTATION_PROMPT = "Using the attached Project Lens snapshot, orient me to this project. Explain what it is, its main architecture, how to run, test, and build it, and the relevant current Git state. Cite relative source files for grounded claims, and clearly say what would still need deeper inspection.";
@@ -284,10 +295,10 @@ function MarkdownText({ text, workspaceRoot }: { text: string; workspaceRoot?: s
    response: code, diffs and file trees still render in full below. We only
    fold prose at a paragraph boundary, which avoids cutting a Markdown list or
    sentence in half. */
-function CollapsibleMarkdownText({ text, workspaceRoot }: { text: string; workspaceRoot?: string }) {
+function CollapsibleMarkdownText({ text, workspaceRoot, full = false, streaming = false }: { text: string; workspaceRoot?: string; full?: boolean; streaming?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const lines = text.split("\n");
-  const shouldCollapse = text.length > 1_400 || lines.length > 14;
+  const shouldCollapse = shouldFoldComposerProse(text, full, streaming);
 
   const collapsed = useMemo(() => {
     if (!shouldCollapse) return text;
@@ -684,7 +695,6 @@ export function TerminalAiComposer({
   const agents = useAgents();
   const activeAgent = getActiveAgent();
   const activeAgentName = activeAgent?.name ?? "Husk AI";
-  const activeAgentIcon = activeAgent?.icon ?? "✦";
   const messageAccentClass = getMessageAccentClass(activeAgent?.color);
   const [open, setOpen] = useState(variant === "full");
   const [busy, setBusy] = useState(false);
@@ -727,12 +737,12 @@ export function TerminalAiComposer({
   const attachmentGenerationRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const followTranscriptRef = useRef(true);
   const handleSendRef = useRef<(textOverride?: string, opts?: SendChoices) => Promise<void>>(async () => {});
   const agentDropdownRef = useRef<HTMLDivElement>(null);
   const workspaceScopeRef = useRef<HTMLDivElement>(null);
   const sessionPickerRef = useRef<HTMLDivElement>(null);
   const slashPaletteRef = useRef<HTMLDivElement>(null);
+  const slashListId = useId();
   const [agentDropdownOpen, setAgentDropdownOpen] = useState(false);
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [slashOpen, setSlashOpen] = useState(false);
@@ -767,6 +777,7 @@ export function TerminalAiComposer({
   const session = getSession(sessionId);
   const messages = session.messages;
   const input = session.input;
+  const transcript = useComposerTranscript(scrollRef, sessionId, messages, busy, status, open);
   const workspacePath = normalizeWorkspacePath(session.workspacePath);
   const remoteWorkspace = normalizeRemoteWorkspace(session.remoteWorkspace);
   const workspaceScopePath = remoteWorkspace?.path || workspacePath;
@@ -976,20 +987,7 @@ export function TerminalAiComposer({
      when it is prefilled from a failure strip, and grow naturally while the
      user types. Once it reaches a sensible size, the field itself scrolls so
      the composer never takes over the terminal. */
-  const resizeInput = useCallback(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const maxHeight = variant === "full" ? 160 : 120;
-    textarea.style.height = "auto";
-    const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
-    textarea.style.height = `${nextHeight}px`;
-    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
-  }, [variant]);
-
-  useLayoutEffect(() => {
-    resizeInput();
-  }, [input, open, resizeInput]);
+  useComposerInputSize(textareaRef, input, open, variant === "full" ? 160 : 120, resolveAiConversationFontSize(prefs), variant === "full" ? panelRef : undefined);
 
   const newSession = useCallback(() => {
     attachmentGenerationRef.current++;
@@ -1520,13 +1518,20 @@ export function TerminalAiComposer({
   }, [busy, routedSessionId, sessionId, variant]);
 
   const createDockedChat = useCallback(() => {
+    if (busy || automaticBusy) return;
     const created = createSession({
       name: "New AI Chat",
       source: "terminal",
       workspacePath: activeRemoteTerminal.isRemote ? undefined : currentWorkspacePath || undefined,
     });
     activateDockedSession(created.id, prefs.aiDefaultIncludeTerminal, false);
-  }, [activateDockedSession, activeRemoteTerminal.isRemote, currentWorkspacePath, prefs.aiDefaultIncludeTerminal]);
+  }, [activateDockedSession, activeRemoteTerminal.isRemote, currentWorkspacePath, prefs.aiDefaultIncludeTerminal, busy, automaticBusy]);
+
+  const createConversation = () => {
+    if (busy || automaticBusy) return;
+    if (variant === "full") createFullComposerConversation(getSession(sessionId));
+    else createDockedChat();
+  };
 
   const attachCurrentTerminal = useCallback(() => {
     const selected = getSession(sessionId);
@@ -1586,12 +1591,12 @@ export function TerminalAiComposer({
   // Slash palette commands
   const slashCommands = useMemo(() => {
     const templates = prefs.aiPromptTemplates ?? [];
-    const base = [
-      { id: "/clear", label: "/clear", desc: "Clear context and start fresh", icon: "🧹", run: () => newSession() },
-      { id: "/agent", label: "/agent", desc: "Switch AI agent", icon: "🤖", run: () => setAgentDropdownOpen(true) },
-      { id: "/attach", label: "/attach", desc: "Attach a file", icon: "📎", run: () => handleFileUpload() },
-      { id: "/output", label: "/output", desc: "Attach one command's output", icon: "▶", run: () => setRunPickerOpen(true) },
-      { id: "/project", label: "/project", desc: "Understand the selected workspace with Project Lens", icon: "⌗", run: () => void prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true) },
+    const base: ComposerSlashCommand[] = [
+      { id: "/clear", label: "/clear", desc: "Clear this conversation and its draft", icon: "🧹", run: () => newSession() },
+      { id: "/agent", label: "/agent", desc: "Switch AI agent", icon: "🤖", clearInput: true, focusInput: false, run: () => setAgentDropdownOpen(true) },
+      { id: "/attach", label: "/attach", desc: "Attach a file", icon: "📎", clearInput: true, focusInput: false, run: () => handleFileUpload() },
+      { id: "/output", label: "/output", desc: "Attach one command's output", icon: "▶", clearInput: true, focusInput: false, run: () => setRunPickerOpen(true) },
+      { id: "/project", label: "/project", desc: "Understand the selected workspace with Project Lens", icon: "⌗", clearInput: true, focusInput: false, run: () => void prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true) },
     ];
     templates.forEach((t) => {
       base.push({
@@ -1608,6 +1613,7 @@ export function TerminalAiComposer({
         label: `/${a.name.toLowerCase()}`,
         desc: `Switch to ${a.name} agent`,
         icon: a.icon,
+        clearInput: true,
         run: () => setActiveAgent(a.id),
       });
     });
@@ -1620,6 +1626,19 @@ export function TerminalAiComposer({
     return slashCommands.filter((c) => c.label.toLowerCase().includes(slashQuery) || c.desc.toLowerCase().includes(slashQuery));
   }, [slashQuery, slashCommands]);
 
+  const chooseSlashCommand = (index: number) => {
+    const command = filteredSlash[index];
+    if (!command) return;
+    // Consume control commands before running them, so /project and prompt
+    // templates can write their real prompt without a later clear erasing it.
+    if (command.clearInput) setInput("");
+    setSlashOpen(false);
+    command.run();
+    // File pickers and menus own their next interaction. No delayed focus
+    // timer may pull focus back from a UI they have just opened.
+    if (command.focusInput !== false) textareaRef.current?.focus({ preventScroll: true });
+  };
+
   useEffect(() => {
     if (input.startsWith("/")) {
       setSlashOpen(true);
@@ -1628,6 +1647,39 @@ export function TerminalAiComposer({
       setSlashOpen(false);
     }
   }, [input]);
+
+  useLayoutEffect(() => {
+    if (!slashOpen || !filteredSlash.length) return;
+    const option = document.getElementById(`${slashListId}-${slashIndex}`);
+    // Scroll only the suggestion viewport, never the surrounding conversation.
+    revealComposerOption(option);
+  }, [slashOpen, slashIndex, filteredSlash, slashListId]);
+
+  useLayoutEffect(() => {
+    const wrapper = slashPaletteRef.current;
+    const panel = panelRef.current;
+    const list = document.getElementById(slashListId);
+    if (!slashOpen || !wrapper || !panel || !list) return;
+    const measure = () => {
+      const header = panel.querySelector(".composer-header");
+      const top = header?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top;
+      const available = Math.max(44, Math.floor(wrapper.getBoundingClientRect().top - top - 12));
+      const value = `${available}px`;
+      if (list.style.getPropertyValue("--composer-slash-max-height") !== value) {
+        list.style.setProperty("--composer-slash-max-height", value);
+      }
+      revealComposerOption(document.getElementById(`${slashListId}-${slashIndex}`));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, [slashOpen, slashIndex, slashListId]);
 
   // Auto-focus textarea when composer opens
   useEffect(() => {
@@ -1776,16 +1828,6 @@ export function TerminalAiComposer({
     return subscribeSessions(() => setTick((v) => v + 1));
   }, []);
 
-  useLayoutEffect(() => {
-    const transcript = scrollRef.current;
-    if (!transcript || !followTranscriptRef.current) return;
-
-    /* Streaming changes the final message many times per second. A new smooth
-       scroll for each update makes the whole full-window chat appear to shake.
-       Keep the reader anchored without an animation instead. */
-    transcript.scrollTop = transcript.scrollHeight;
-  }, [messages, busy, status]);
-
   const handleSend = useCallback(async (
     textOverride?: string,
     opts?: SendChoices,
@@ -1858,7 +1900,7 @@ export function TerminalAiComposer({
       if (reviewed.dropped.length) {
         toast({ title: "Context adjusted", message: `Not sent: ${reviewed.dropped.map((item) => item.label).join(", ")}`, variant: "info" });
       }
-      followTranscriptRef.current = true;
+      transcript.followLatest();
       setInput("");
       setSlashOpen(false);
       setStatus("💭 thinking…");
@@ -2700,7 +2742,7 @@ export function TerminalAiComposer({
       setMsgCopiedIdx(key);
       setTimeout(() => setMsgCopiedIdx((current) => (current === key ? null : current)), 1500);
     } catch {
-      // ignore
+      toast({ title: "Could not copy message", variant: "error" });
     }
   };
 
@@ -2885,7 +2927,7 @@ export function TerminalAiComposer({
       )}
       style={{
         ...panelStyle,
-        borderRadius: dockSide ? undefined : gap && variant !== "full" ? '16px' : variant !== "full" ? '16px 16px 0 0' : '0',
+        borderRadius: dockSide ? undefined : gap && variant !== "full" ? '6px' : variant !== "full" ? '6px 6px 0 0' : '0',
         '--composer-opacity': prefs.aiMiniOpacity / 100,
         '--composer-font-size': `${resolveAiConversationFontSize(prefs)}px`,
         '--composer-bg-color': prefs.aiComposerBgColor,
@@ -2933,60 +2975,8 @@ export function TerminalAiComposer({
       )}
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}
       <div className="composer-header">
-        <div className="composer-header-main flex min-w-0 flex-1 items-center gap-2">
-          <span className={cn("composer-avatar shrink-0", activeAgent?.color && `composer-avatar-accent-${activeAgent.color}`)}>
-            {activeAgentIcon}
-          </span>
-          <div ref={agentDropdownRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setAgentDropdownOpen((v) => !v);
-                setSessionPickerOpen(false);
-                setWorkspaceScopeOpen(false);
-              }}
-              className="composer-agent-picker flex h-6 min-w-0 items-center gap-1 rounded border border-border/40 bg-background pl-2 pr-1 text-[11px] font-semibold text-foreground transition-colors hover:border-primary/50"
-            >
-              <span className="composer-agent-picker-label truncate">{activeAgentName}</span>
-              <HugeiconsIcon
-                icon={ArrowDown01Icon}
-                size={11}
-                strokeWidth={1.75}
-                className={cn(
-                  "text-muted-foreground transition-transform",
-                  agentDropdownOpen && "rotate-180",
-                )}
-              />
-            </button>
-            {agentDropdownOpen && (
-              <div className="absolute left-0 top-full z-50 mt-1 min-w-[170px] rounded-lg border border-border/60 bg-background py-1 shadow-lg">
-                {agents.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveAgent(a.id);
-                      setAgentDropdownOpen(false);
-                    }}
-                    className={cn(
-                      "flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors",
-                      activeAgent?.id === a.id
-                        ? "bg-primary/10 text-primary"
-                        : "text-foreground hover:bg-muted/40",
-                    )}
-                  >
-                    <span className={cn("text-[13px]", a.color && `composer-label-accent-${a.color}`)}>{a.icon}</span>
-                    <div className="flex flex-col">
-                      <span className="flex-1 truncate">{a.name}</span>
-                    </div>
-                    {activeAgent?.id === a.id && (
-                      <span className="text-[10px]">✓</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="composer-header-main">
+          <h2 className="composer-title"><span aria-hidden="true">✧</span> Ask Husk</h2>
           <div ref={workspaceScopeRef} className="composer-workspace-scope-wrap relative min-w-0 shrink">
             <button
               type="button"
@@ -3003,6 +2993,7 @@ export function TerminalAiComposer({
                 ? `Workspace scope: ${workspacePath}. Change the folder this chat can use.`
                 : "No workspace selected. Choose a folder to give this chat project context and scoped Husk workspace actions."}
               aria-expanded={workspaceScopeOpen}
+              aria-label={`Chat workspace: ${remoteWorkspace ? remoteWorkspaceLabel(remoteWorkspace) : workspaceDisplayName(workspacePath)}`}
             >
               <HugeiconsIcon icon={Folder01Icon} size={10} strokeWidth={1.75} className="shrink-0" />
               <span className="composer-workspace-scope-full truncate">{remoteWorkspace ? remoteWorkspaceLabel(remoteWorkspace) : workspaceDisplayName(workspacePath)}</span>
@@ -3135,7 +3126,8 @@ export function TerminalAiComposer({
             <button
               type="button"
               className={cn("composer-crumb composer-session-picker-trigger", variant === "docked" && "is-clickable")}
-              title={variant === "docked" ? `${activeAgentName} · ${session.name} — switch conversation` : `${activeAgentName} · ${session.name}`}
+              title={variant === "docked" ? `${session.name} — conversation history` : session.name}
+              aria-label={variant === "docked" ? "Conversation history" : "Current conversation"}
               aria-expanded={variant === "docked" ? sessionPickerOpen : undefined}
               disabled={variant !== "docked"}
               onClick={() => {
@@ -3147,12 +3139,8 @@ export function TerminalAiComposer({
               }}
             >
               <span className="composer-crumb-route">
-                <span className="composer-crumb-prefix">husk://</span>
-                <span className={cn("composer-crumb-accent", activeAgent?.color && `composer-label-accent-${activeAgent.color}`)}>
-                  {activeAgentName.toLowerCase().replace(/\s+/g, "-")}
-                </span>
-                <span className="composer-crumb-sep">/</span>
-                <span className="composer-crumb-session">{session.name.toLowerCase().replace(/\s+/g, "-")}</span>
+                <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span className="composer-crumb-session">{session.name}</span>
               </span>
               {variant === "docked" && (
                 <HugeiconsIcon
@@ -3205,7 +3193,7 @@ export function TerminalAiComposer({
                   ))}
                 </div>
                 <div className="composer-session-menu-actions">
-                  <button type="button" disabled={busy} onClick={createDockedChat}>
+                  <button type="button" disabled={busy || automaticBusy} onClick={createDockedChat}>
                     <HugeiconsIcon icon={PlusSignIcon} size={10} strokeWidth={1.8} /> New chat
                   </button>
                   <button type="button" onClick={handleOpenInAiTab}>
@@ -3215,30 +3203,8 @@ export function TerminalAiComposer({
               </div>
             )}
           </div>
-          <button
-            type="button"
-            className="composer-capability"
-            onClick={() => setInspectorOpen(true)}
-            title={`${provider.label} · ${cfg.model || provider.defaultModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
-          >
-            {capabilityLabel}
-          </button>
-          {/* Show the open file only when it is actually attached as context —
-              displaying it while excluded read as "this is being sent". */}
-          {fileName && includeFile && currentFile && (
-            <>
-              <span className="shrink-0 text-[10px] text-muted-foreground/60">·</span>
-              <span
-                className="flex min-w-0 items-center gap-1 truncate text-[10px] text-primary/80"
-                title={`Attached as context: ${currentFile}`}
-              >
-                <HugeiconsIcon icon={CommandIcon} size={10} strokeWidth={1.5} className="shrink-0" />
-                <span className="truncate">{fileName}</span>
-              </span>
-            </>
-          )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="composer-header-actions">
           <NeedsReviewIndicator sessionId={sessionId} composerRef={panelRef} terminalItems={[
             ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
             ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
@@ -3250,6 +3216,7 @@ export function TerminalAiComposer({
               onClick={onShowSessionList}
               className="composer-session-list-btn"
               title="Show chat list"
+              aria-label="Show chat list"
             >
               <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} />
               <span>Chats</span>
@@ -3261,6 +3228,7 @@ export function TerminalAiComposer({
               onClick={onReturnToTerminal}
               className="composer-session-list-btn composer-return-terminal-btn"
               title="Return to this chat's terminal or workspace"
+              aria-label="Return to terminal"
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={1.75} />
               <span className="composer-return-terminal-label">Terminal</span>
@@ -3271,9 +3239,10 @@ export function TerminalAiComposer({
               type="button"
               onClick={handleOpenInAiTab}
               className="composer-icon-btn"
-              title="Open in AI tab"
+              title="Expand into AI tab"
+              aria-label="Expand chat"
             >
-              <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} />
+              <HugeiconsIcon icon={FullScreenIcon} size={12} strokeWidth={1.75} />
             </button>
           )}
           {variant === "docked" && !dockSide && (
@@ -3282,20 +3251,23 @@ export function TerminalAiComposer({
               onClick={toggleExpand}
               className="composer-icon-btn"
               title={expanded ? "Collapse" : "Expand"}
+              aria-label={expanded ? "Collapse chat" : "Expand chat"}
             >
               <HugeiconsIcon icon={expanded ? ArrowDownIcon : FullScreenIcon} size={12} strokeWidth={1.75} />
             </button>
           )}
           <button
             type="button"
-            onClick={newSession}
+            onClick={createConversation}
+            disabled={busy || automaticBusy}
             className="composer-icon-btn"
-            title="New session"
+            title="New conversation — keeps this chat saved"
+            aria-label="New conversation"
           >
             <HugeiconsIcon icon={PlusSignIcon} size={12} strokeWidth={1.75} />
           </button>
           {variant === "docked" && (
-            <button type="button" onClick={handleClose} className="composer-icon-btn" title="Close">
+            <button type="button" onClick={handleClose} className="composer-icon-btn" title="Close" aria-label="Close chat">
               <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
             </button>
           )}
@@ -3323,9 +3295,9 @@ export function TerminalAiComposer({
             <button type="button" onClick={() => setDismissedWorkspaceChange(workspaceChangeKey)}>keep {workspaceDisplayName(workspacePath)}</button>
             <button
               type="button"
+              disabled={busy || automaticBusy}
               onClick={() => {
-                newSession();
-                setChatWorkspace(currentWorkspacePath);
+                createDockedChat();
               }}
             >
               start fresh
@@ -3354,14 +3326,7 @@ export function TerminalAiComposer({
       <div
         ref={scrollRef}
         className="composer-messages"
-        onScroll={(event) => {
-          const transcript = event.currentTarget;
-          // Do not yank someone back to the newest response while they are
-          // inspecting older output. Near the bottom means they opted in to
-          // live follow again.
-          followTranscriptRef.current =
-            transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 40;
-        }}
+        onScroll={transcript.onScroll}
       >
         {messages.length === 0 ? (
           workspaceScopePath ? (
@@ -3375,15 +3340,15 @@ export function TerminalAiComposer({
             />
           ) : (
             <div className="composer-empty">
-              <div className="wb-empty-glyph">❯</div>
-              <p className="wb-empty-title">what should i do?</p>
-              <p className="wb-empty-sub">ask anything, or choose a workspace above to use Project Lens</p>
+              <div className="wb-empty-glyph" aria-hidden="true">✧</div>
+              <p className="wb-empty-title">What are you working on?</p>
+              <p className="wb-empty-sub">Ask about a command or output. Choose a workspace above to explore your project.</p>
             </div>
           )
         ) : (
           messages.map((msg, i) => messageRenderCache.current.render(msg, [
             sessionId, i, msg.content, msg.kind, msg.role, msg.timestamp, msg.streaming, msg.trace, msg.notice, msg.incomplete,
-            dockSide, activeAgent?.color, activeAgentName, cfg.model, provider.defaultModel,
+            dockSide, variant, activeAgent?.color, activeAgentName, cfg.model, provider.defaultModel,
             workspacePath, copiedIdx, msgCopiedIdx === `${sessionId}:${msg.id ?? i}`,
           ], () => {
             const { copyMessage, editMessage, redoMessage, copyCode, runCommand, openResponseContextMenu, openResponseActionsFromButton } = stableMessageActions;
@@ -3400,7 +3365,7 @@ export function TerminalAiComposer({
               ? new Date(msg.timestamp).toLocaleTimeString(undefined, { hour12: false })
               : "";
             const isCompact =
-              (dockSide || !isUser) &&
+              !isUser &&
               !hasBlocks &&
               !msg.notice &&
               (!msg.trace || Boolean(msg.streaming)) &&
@@ -3505,7 +3470,7 @@ export function TerminalAiComposer({
                       {msg.streaming && !msg.content.trim() && <LoadingIndicator />}
                       <ComposerResponse text={msg.content} messageKey={`${sessionId}:${msg.id ?? i}`} streaming={msg.streaming} incomplete={msg.incomplete}
                         copiedKey={copiedIdx} onCopy={copyCode} onRun={runCommand}
-                        renderText={(text) => <CollapsibleMarkdownText text={text} workspaceRoot={msg.trace?.workspacePath ?? workspacePath} />} />
+                        renderText={(text) => <CollapsibleMarkdownText text={text} workspaceRoot={msg.trace?.workspacePath ?? workspacePath} full={variant === "full"} streaming={Boolean(msg.streaming)} />} />
                     </>
                   )}
                 </div>
@@ -3758,22 +3723,32 @@ export function TerminalAiComposer({
       )}
 
       <div ref={slashPaletteRef} className="composer-input-wrapper">
+        {variant === "full" && transcript.awayFromLatest && messages.length > 0 && !slashOpen && (
+          <button type="button" className="composer-latest-response" onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
+            const restoreInputFocus = document.activeElement === event.currentTarget;
+            transcript.followLatest();
+            // Keyboard activation removes this button. Keep focus useful
+            // without taking it away from a reader who clicked with a mouse.
+            if (restoreInputFocus) textareaRef.current?.focus({ preventScroll: true });
+          }}>
+            Latest response <span aria-hidden="true">↓</span>
+          </button>
+        )}
         {slashOpen && (
-          <div className="composer-slash-palette">
+          <div className="composer-slash-palette" id={slashListId} role="listbox" aria-label="Composer commands">
             {filteredSlash.length === 0 ? (
               <div className="px-3 py-2 text-[10px] text-muted-foreground">No commands</div>
             ) : (
               filteredSlash.map((cmd, idx) => (
                 <button
                   key={cmd.id}
+                  id={`${slashListId}-${idx}`}
+                  role="option"
+                  aria-selected={idx === slashIndex}
+                  tabIndex={-1}
                   type="button"
-                  onClick={() => {
-                    cmd.run();
-                    setSlashOpen(false);
-                    if (cmd.id !== "/attach" && cmd.id !== "/agent") {
-                      setTimeout(() => textareaRef.current?.focus(), 50);
-                    }
-                  }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseSlashCommand(idx)}
                   className={cn(
                     "composer-slash-palette-item",
                     idx === slashIndex && "composer-slash-palette-item-active",
@@ -3924,7 +3899,6 @@ export function TerminalAiComposer({
             </div>
           )}
           <div className="wb-composer-body">
-            <span className="wb-prompt">❯</span>
             <textarea
               ref={textareaRef}
               value={input}
@@ -3935,24 +3909,42 @@ export function TerminalAiComposer({
                 e.preventDefault();
                 if (action === "next") setSlashIndex((i) => (i + 1) % filteredSlash.length);
                 else if (action === "previous") setSlashIndex((i) => (i - 1 + filteredSlash.length) % filteredSlash.length);
-                else if (action === "choose") { filteredSlash[slashIndex]?.run(); setSlashOpen(false); }
+                else if (action === "choose") chooseSlashCommand(slashIndex);
                 else if (action === "dismiss") setSlashOpen(false);
                 else if (action === "send") void handleSend();
                 else if (action === "close") handleClose();
               }}
               aria-label="Message Husk AI"
-              placeholder={activeTask ? "ask, correct a command, or give feedback…" : "ask husk…"}
+              aria-controls={slashOpen ? slashListId : undefined}
+              aria-autocomplete="list"
+              aria-haspopup="listbox"
+              aria-activedescendant={slashOpen && filteredSlash[slashIndex] ? `${slashListId}-${slashIndex}` : undefined}
+              placeholder={activeTask ? "Ask, correct a command, or give feedback…" : "Ask about your code, commands, or output…"}
               rows={1}
               className="composer-textarea"
             />
+          </div>
+          <div className="wb-composer-toolbar">
             <button
               type="button"
               onClick={handleFileUpload}
               className="wb-icon-btn"
               title="Attach file"
+              aria-label="Attach file"
             >
               <HugeiconsIcon icon={AttachmentSquareIcon} size={12} strokeWidth={1.75} />
             </button>
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              className={cn("wb-ctx-inspect", ctxOverBudget && "wb-ctx-inspect-over")}
+              title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached — review exactly what the AI can see`}
+              aria-label={`Inspect context: ${contextItems.length} attached item${contextItems.length === 1 ? "" : "s"}`}
+            >
+              Context · {contextItems.length}
+              {ctxOverBudget && <span aria-label="Over context budget"> !</span>}
+            </button>
+            <span className="wb-toolbar-spacer" />
             {!activeTask && variant === "docked" && activeRemoteTerminal.isRemote ? (
               <button
                 type="button"
@@ -3962,7 +3954,7 @@ export function TerminalAiComposer({
                 title="Run a supervised diagnosis in this SSH terminal"
               >
                 <span aria-hidden="true">▶</span>
-                <span>diagnose</span>
+                <span>Diagnose</span>
               </button>
             ) : !activeTask && (
               <button
@@ -3973,7 +3965,7 @@ export function TerminalAiComposer({
                 title="Start a supervised task in this workspace"
               >
                 <span aria-hidden="true">◆</span>
-                <span>task</span>
+                <span>Task</span>
               </button>
             )}
             <button
@@ -3982,30 +3974,62 @@ export function TerminalAiComposer({
               disabled={!busy && !automaticBusy && !input.trim()}
               className={cn("composer-send-btn", (busy || automaticBusy && !input.trim()) && "is-stop")}
               title={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : "Send"}
+              aria-label={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : "Send message"}
             >
-              {busy || automaticBusy && !input.trim() ? <><HugeiconsIcon icon={StopIcon} size={10} strokeWidth={2} /><span>stop</span></> : "⏎"}
+              {busy || automaticBusy && !input.trim() ? <><HugeiconsIcon icon={StopIcon} size={10} strokeWidth={2} /><span>Stop</span></> : <span aria-hidden="true">↑</span>}
             </button>
           </div>
         </div>
       </div>
 
       <div className="composer-footer">
-        <span className="wb-status-left">
+        <div className="wb-status-left">
+          <div ref={agentDropdownRef} className="composer-agent-menu-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setAgentDropdownOpen((value) => !value);
+                setSessionPickerOpen(false);
+                setWorkspaceScopeOpen(false);
+              }}
+              className="composer-agent-picker"
+              title="Choose an assistant"
+              aria-label={`Choose assistant: ${activeAgentName}`}
+              aria-expanded={agentDropdownOpen}
+            >
+              <span className="composer-agent-picker-label truncate">{activeAgentName}</span>
+              <HugeiconsIcon icon={ArrowDown01Icon} size={10} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            {agentDropdownOpen && (
+              <div className="composer-agent-menu" role="group" aria-label="Choose an assistant"
+                style={{ maxHeight: Math.max(80, Math.min(260, (panelRef.current?.clientHeight ?? 400) - 140)) }}>
+                {agents.map((agent) => (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    onClick={() => { setActiveAgent(agent.id); setAgentDropdownOpen(false); }}
+                    className={cn("composer-agent-option", activeAgent?.id === agent.id && "is-active")}
+                    aria-pressed={activeAgent?.id === agent.id}
+                  >
+                    <span aria-hidden="true">{agent.icon}</span>
+                    <span>{agent.name}</span>
+                    {activeAgent?.id === agent.id && <span aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {/* The status line is the switcher — see ai/ModelSwitcher. */}
           <ModelSwitcher busy={busy || automaticBusy} />
-          <button
-            type="button"
-            onClick={() => setInspectorOpen(true)}
-            className={cn("wb-ctx-inspect", ctxOverBudget && "wb-ctx-inspect-over")}
-            title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached — review exactly what the AI can see`}
-          >
-            <span className="wb-ctx-full">Context: {formatKb(ctxTotalBytes)} / {budgetKb} KB · {contextItems.length} item{contextItems.length === 1 ? "" : "s"} · Inspect ›</span>
-            <span className="wb-ctx-compact">{contextItems.length} ctx ›</span>
-          </button>
-        </span>
-        <span className="wb-status-right">
-          ⌘⏎ send{variant === "docked" ? " · esc close · ctrl+shift+L toggle" : ""}
-        </span>
+        </div>
+        <button
+          type="button"
+          className="composer-capability"
+          onClick={() => setInspectorOpen(true)}
+          title={`${provider.label} · ${cfg.model || provider.defaultModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
+        >
+          Context & access
+        </button>
       </div>
 
       {inspectorOpen && (

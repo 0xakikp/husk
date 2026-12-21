@@ -1,0 +1,62 @@
+/* Infrastructure chrome follows Precision; identifiers and raw output remain mono. */
+.docker-surface {
+  min-width: 0;
+  min-height: 0;
+  font: 13px/1.5 var(--font-sans);
+  color: var(--foreground);
+  container: docker-surface / inline-size;
+}
+.docker-surface, .docker-surface * { box-sizing: border-box; }
+.docker-surface :is(p, h3, pre, dl, dd) { margin: 0; }
+.docker-surface :is(button, input, select) { font-family: inherit; }
+.docker-surface :is(button, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.docker-surface :is(button):disabled { cursor: not-allowed; opacity: .5; }
+.docker-title, .docker-resource-name { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.docker-meta, .docker-source { font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.docker-source { margin-bottom: 10px; }
+.docker-source summary { min-height: 28px; display: flex; align-items: center; }
+.docker-identifier { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.docker-notice { padding: 8px 10px; border-left: 2px solid var(--destructive); font-size: 12px; overflow-wrap: anywhere; }
+.docker-resource-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 0; border-radius: 5px; background: transparent; text-align: left; color: var(--foreground); }
+.docker-resource-row:hover:not(:disabled) { background: var(--muted); }
+.docker-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; flex-shrink: 0; padding: 7px 12px; border-bottom: 1px solid var(--border); }
+.docker-header > :first-child { flex: 1; min-width: 0; }
+.docker-header > :last-child { flex-shrink: 0; }
+.docker-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); }
+.docker-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.docker-icon-action:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
+.docker-actions { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; padding: 8px 12px; }
+.docker-action { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted-foreground); background: transparent; font-size: 12px; }
+.docker-action:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+.docker-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.docker-action[data-danger="true"] { color: var(--destructive); }
+.docker-tabs { display: flex; flex-shrink: 0; gap: 2px; min-width: 0; padding: 0 8px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
+.docker-tabs > button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 5px; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 4px 4px 0 0; background: transparent; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.docker-tabs > button[aria-pressed="true"] { color: var(--foreground); box-shadow: inset 0 -1px var(--primary); }
+.docker-tabs > button:hover { color: var(--foreground); }
+.docker-body { min-width: 0; min-height: 0; flex: 1; padding: 12px; overflow: auto; scrollbar-width: thin; }
+.docker-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.docker-section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.docker-section > h3 { font-size: 13px; font-weight: 600; }
+.docker-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px 16px; min-width: 0; }
+.docker-facts > div { min-width: 0; }
+.docker-facts dt { font-size: 12px; color: var(--muted-foreground); }
+.docker-facts dd { font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+.docker-facts dd[data-code="true"] { font-family: var(--font-mono); font-size: 12px; }
+.docker-labels { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.docker-label { max-width: 100%; padding: 2px 6px; border-radius: 4px; background: var(--muted); overflow-wrap: anywhere; font: 12px/1.5 var(--font-mono); }
+.docker-code { max-width: 100%; max-height: 55dvh; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); font: 12px/1.6 var(--font-mono); tab-size: 2; scrollbar-width: thin; }
+.docker-surface :is(.docker-body, .docker-tabs, .docker-code) { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent) transparent; }
+.docker-surface :is(.docker-body, .docker-tabs, .docker-code)::-webkit-scrollbar { display: block; width: 5px; height: 5px; }
+.docker-surface :is(.docker-body, .docker-tabs, .docker-code)::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted-foreground) 35%, transparent); border-radius: 4px; }
+.docker-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.docker-list-item { min-width: 0; overflow-wrap: anywhere; }
+.docker-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.docker-confirm > p { flex: 1 1 220px; font-size: 12px; overflow-wrap: anywhere; }
+.docker-surface .text-emerald-400 { color: var(--status-success); }
+.docker-surface .text-rose-400 { color: var(--status-error); }
+@container docker-surface (max-width: 360px) {
+  .docker-header { padding-inline: 8px; }
+  .docker-body { padding: 10px; }
+  .docker-actions { padding-inline: 8px; }
+}

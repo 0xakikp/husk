@@ -85,7 +85,9 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
     if (!match) throw new Error(`Missing helper ${name}`);
     return match[0];
   }).join("\n");
-  const run = (setup: string) => execFileSync(shell, [...args, "-c", helpers + "\n" + setup], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C", HOME: "/fixture/home" }, encoding: "utf8", timeout: 4_000 });
+  // OSC 7 includes the working directory. Keep checkout names such as
+  // /private/tmp out of the credential-leak assertions below.
+  const run = (setup: string) => execFileSync(shell, [...args, "-c", helpers + "\n" + setup], { cwd: "/bin", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", HOME: "/fixture/home" }, encoding: "utf8", timeout: 4_000 });
   const output = (setup: string) => run(setup + "\n__husk_report_context");
   const metadata = (text: string) => parseContextOsc(text.match(/\x1b\]781;([^\x1b]*)\x1b\\/)?.[1] ?? "");
   const report = (setup: string) => metadata(output(setup));

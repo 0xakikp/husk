@@ -3,6 +3,7 @@ import { runInActiveTerminal } from "../ai/terminalContext";
 import { detectInstalled } from "../tools";
 import { toast } from "../toast";
 import { Modal } from "../components/Modal";
+import "./ToolsHubDialog.css";
 
 type Tool = {
   id: string;
@@ -52,36 +53,39 @@ export function ToolsHubDialog({ onClose, inline }: { onClose?: () => void; inli
   };
 
   return (
-    <Modal title="CLI tools" onClose={onClose} inline={inline}>
-          <p className="rb-empty" style={{ margin: 0 }}>
+    <Modal title="CLI tools" onClose={onClose} inline={inline} className="cli-tools-dialog">
+          <p className="cli-tools-intro">
             Popular CLI tools — “Install” runs the Homebrew command in the active terminal.
           </p>
-          <div className="rb-list">
+          <div className="cli-tools-list">
             {TOOLS.map((t) => {
               const isInstalled = installed?.has(t.bin) ?? false;
               return (
-                <div key={t.id} className="rb-item">
-                  <div className="rb-meta">
-                    <span className="rb-name">
+                <div key={t.id} className="cli-tool-row">
+                  <div className="cli-tool-meta">
+                    <span className="cli-tool-name">
                       {t.name}
-                      {isInstalled ? <span className="tool-installed">✓ installed</span> : null}
+                      {isInstalled ? <span className="cli-tool-status">Installed</span> : null}
                     </span>
-                    <span className="rb-steps">{t.description}</span>
+                    <span className="cli-tool-description">{t.description}</span>
                   </div>
                   <button
                     type="button"
-                    className="ai-icon"
+                    className="cli-tool-action"
                     title={`Copy: ${t.install}`}
+                    aria-label={`Copy install command for ${t.name}`}
                     onClick={() => {
-                      void navigator.clipboard.writeText(t.install);
-                      toast({ title: "Copied install command", variant: "info" });
+                      void navigator.clipboard.writeText(t.install).then(
+                        () => toast({ title: "Copied install command", variant: "info" }),
+                        () => toast({ title: "Could not copy install command", variant: "error" }),
+                      );
                     }}
                   >
-                    ⧉
+                    Copy
                   </button>
                   {!isInstalled ? (
-                    <button type="button" className="rb-run" title="Install" onClick={() => install(t)}>
-                      ▶
+                    <button type="button" className="cli-tool-action" title={`Run: ${t.install}`} aria-label={`Install ${t.name}`} onClick={() => install(t)}>
+                      Install
                     </button>
                   ) : null}
                 </div>

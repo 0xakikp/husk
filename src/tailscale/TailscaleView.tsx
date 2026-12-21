@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CloudIcon,
@@ -8,16 +8,14 @@ import {
   ArrowLeft01Icon,
   BotIcon,
   ComputerIcon,
-  UserIcon,
-  Tag01Icon,
-  GlobeIcon,
-  Clock01Icon,
 } from "@hugeicons/core-free-icons";
 import { listDevices, type TailscaleDevice } from "./api";
 import { TailscaleSettingsDialog } from "./TailscaleSettingsDialog";
 import { cn } from "@/lib/utils";
 import { toast } from "@/toast";
 import { PanelHeader } from "../shell/PanelHeader";
+import { LoadingRow } from "../components/Spinner";
+import "./tailscale.css";
 
 function DeviceRow({
   device,
@@ -26,59 +24,42 @@ function DeviceRow({
   device: TailscaleDevice;
   onSelect: (device: TailscaleDevice) => void;
 }) {
-  const osIcon =
-    device.os.toLowerCase().includes("linux")
-      ? "🐧"
-      : device.os.toLowerCase().includes("darwin") || device.os.toLowerCase().includes("mac")
-        ? "🍎"
-        : device.os.toLowerCase().includes("windows")
-          ? "🪟"
-          : "💻";
-
   return (
-    <div
-      className={cn(
-        "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-xs transition-colors",
-        device.online
-          ? "border-border/40 bg-card/30 hover:border-border/60 hover:bg-card/50 cursor-pointer"
-          : "border-border/20 bg-card/20 opacity-50 cursor-pointer",
-      )}
+    <button
+      type="button"
+      className="tailscale-device-row"
       onClick={() => onSelect(device)}
-      title={device.online ? `Click to view device details` : "Device offline"}
+      aria-label={`${device.name}, ${device.online ? "online" : "offline"}. View details`}
     >
-      <div className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-md",
-        device.online ? "bg-primary/10" : "bg-muted/20",
-      )}>
-        <span className="text-sm">{osIcon}</span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <span className="text-[12.5px] font-medium text-foreground">{device.name}</span>
+      <HugeiconsIcon icon={ComputerIcon} size={17} strokeWidth={1.5} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="tailscale-device-name">{device.name}</span>
           {device.ssh_enabled && device.online && (
-            <span className="rounded bg-primary/10 px-1.5 py-0 text-[9px] text-primary uppercase tracking-wide">
+            <span className="tailscale-badge">
               SSH
             </span>
           )}
-        </div>
-        <span className="truncate text-[11px] text-muted-foreground">
+        </span>
+        <span className="tailscale-meta tailscale-identifier">
           {device.ipv4}
           {device.tags.length > 0 && ` · ${device.tags.join(", ")}`}
         </span>
-      </div>
+        <span className="tailscale-meta">{device.os} · {device.online ? "Online" : "Offline"}</span>
+      </span>
       <HugeiconsIcon
         icon={ArrowRight01Icon}
         size={14}
         strokeWidth={1.5}
         className="shrink-0 text-muted-foreground"
       />
-      <div
+      <span
         className={cn(
           "size-2 shrink-0 rounded-full",
           device.online ? "bg-emerald-500" : "bg-muted-foreground/30",
         )}
       />
-    </div>
+    </button>
   );
 }
 
@@ -98,23 +79,32 @@ export function TailscaleView({
   const [search, setSearch] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<TailscaleDevice | null>(null);
+  const generation = useRef(0);
+  const inFlight = useRef(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const request = generation.current;
     setLoading(true);
     setError(null);
     try {
       const devs = await listDevices();
+      if (request !== generation.current) return;
       setDevices(devs);
+      setSelectedDevice((current) => current ? devs.find((device) => device.id === current.id) ?? null : null);
     } catch (e) {
+      if (request !== generation.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (request === generation.current) { inFlight.current = false; setLoading(false); }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+    return () => { generation.current += 1; inFlight.current = false; };
+  }, [load]);
 
   const handleConnect = (device: TailscaleDevice) => {
     if (!device.ssh_enabled) {
@@ -130,27 +120,35 @@ export function TailscaleView({
     }
   };
 
+  const query = search.trim().toLowerCase();
   const filtered = devices.filter(
     (d) =>
-      d.name.toLowerCase().includes(search.toLowerCase()) ||
-      d.ipv4.includes(search) ||
-      d.tags.some((t) => t.toLowerCase().includes(search.toLowerCase())),
+      d.name.toLowerCase().includes(query) ||
+      d.ipv4.includes(query) ||
+      d.os.toLowerCase().includes(query) ||
+      d.tags.some((t) => t.toLowerCase().includes(query)),
   );
 
   const onlineCount = devices.filter((d) => d.online).length;
 
   return (
-    <div className={cn("flex h-full flex-col", inline ? "p-2" : "p-4")}>
+    <div className={cn("tailscale-surface flex h-full min-h-0 flex-col", !inline && "p-3")}>
       <PanelHeader icon={CloudIcon} title="Tailscale" context={onlineCount + "/" + devices.length + " online · API"} actions={<>
-        {onBack && <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowLeft01Icon} size={13} /></button>}
-        <button type="button" onClick={load} disabled={loading} aria-label="Refresh Tailscale" title="Refresh" className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"><HugeiconsIcon icon={RefreshIcon} size={13} className={loading ? "animate-spin" : ""} /></button>
-        <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Tailscale settings" title="Settings" className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={Settings01Icon} size={13} /></button>
+        {onBack && <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowLeft01Icon} size={16} /></button>}
+        <button type="button" onClick={load} disabled={loading} aria-label="Refresh Tailscale" title="Refresh" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"><HugeiconsIcon icon={RefreshIcon} size={16} className={loading ? "animate-spin" : ""} /></button>
+        <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Tailscale settings" title="Settings" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={Settings01Icon} size={16} /></button>
       </>} />
 
-      <details className="my-2 text-[10px] leading-relaxed text-muted-foreground">
+      <div className="tailscale-body">
+      <details className="tailscale-source">
         <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Configured Tailscale API</summary>
         <p className="mt-1">Devices come from the tailnet and API credentials in Tailscale settings, not the active terminal’s Tailscale CLI. SSH commands are staged for your review.</p>
       </details>
+
+      {error && <div className="tailscale-error" role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => setSettingsOpen(true)} className="tailscale-text-action">Configure Tailscale</button>
+      </div>}
 
       {selectedDevice ? (
         <DeviceDetailPanel
@@ -164,31 +162,21 @@ export function TailscaleView({
           <div className="relative mb-3">
             <input
               value={search}
+              aria-label="Search Tailscale devices"
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search devices…"
-              className="h-7 w-full rounded-md border border-muted-foreground/25 bg-background py-0 px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-primary"
+              className="tailscale-search"
             />
           </div>
 
           {/* Device list */}
-          <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {error ? (
-              <div className="flex flex-col items-center gap-2 py-6 text-center">
-                <p className="text-xs text-destructive">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="text-xs text-primary hover:underline"
-                >
-                  Configure Tailscale →
-                </button>
-              </div>
-            ) : filtered.length === 0 ? (
+          <div className="tailscale-device-list" aria-busy={loading}>
+            {loading && !devices.length ? <LoadingRow label="Loading devices" /> : error && !devices.length ? null : filtered.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
                 {devices.length === 0 ? "No devices found" : "No matching devices"}
               </p>
             ) : (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1">
                 {filtered.map((device) => (
                   <DeviceRow key={device.id} device={device} onSelect={setSelectedDevice} />
                 ))}
@@ -197,9 +185,10 @@ export function TailscaleView({
           </div>
         </>
       )}
+      </div>
 
       {settingsOpen && (
-        <TailscaleSettingsDialog onClose={() => setSettingsOpen(false)} />
+        <TailscaleSettingsDialog onClose={() => setSettingsOpen(false)} onSaved={() => void load()} />
       )}
     </div>
   );
@@ -214,53 +203,40 @@ function DeviceDetailPanel({
   onBack: () => void;
   onConnect: () => void;
 }) {
-  const osIcon =
-    device.os.toLowerCase().includes("linux")
-      ? "🐧"
-      : device.os.toLowerCase().includes("darwin") || device.os.toLowerCase().includes("mac")
-        ? "🍎"
-        : device.os.toLowerCase().includes("windows")
-          ? "🪟"
-          : "💻";
-
   const rows = [
-    { label: "Name", value: device.name, icon: ComputerIcon },
-    { label: "IPv4", value: device.ipv4, icon: GlobeIcon },
-    { label: "IPv6", value: device.ipv6 || "-", icon: GlobeIcon },
-    { label: "OS", value: device.os, icon: ComputerIcon },
-    { label: "User", value: device.user || "-", icon: UserIcon },
-    { label: "Last seen", value: device.last_seen || "-", icon: Clock01Icon },
-    { label: "Tags", value: device.tags.length ? device.tags.join(", ") : "-", icon: Tag01Icon },
+    { label: "Name", value: device.name },
+    { label: "IPv4", value: device.ipv4 },
+    { label: "IPv6", value: device.ipv6 || "-" },
+    { label: "OS", value: device.os },
+    { label: "User", value: device.user || "-" },
+    { label: "Last seen", value: device.last_seen || "-" },
+    { label: "Tags", value: device.tags.length ? device.tags.join(", ") : "-" },
   ];
 
   return (
-    <div className="flex h-full flex-col gap-3">
+    <div className="tailscale-detail">
       <div className="flex items-center gap-2 border-b border-border/40 pb-2">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           title="Back"
+          aria-label="Back to devices"
         >
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={14} strokeWidth={1.75} />
+          <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={1.75} />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-md",
-            device.online ? "bg-primary/10" : "bg-muted/20",
-          )}>
-            <span className="text-sm">{osIcon}</span>
-          </div>
+          <HugeiconsIcon icon={ComputerIcon} size={18} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-semibold text-foreground">{device.name}</div>
-            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <div className="tailscale-device-name">{device.name}</div>
+            <div className="flex items-center gap-1.5 tailscale-meta">
               <span className={cn(
                 "size-1.5 rounded-full",
                 device.online ? "bg-emerald-500" : "bg-muted-foreground/30",
               )} />
               {device.online ? "Online" : "Offline"}
               {device.ssh_enabled && (
-                <span className="rounded bg-primary/10 px-1 text-[9px] text-primary uppercase">SSH</span>
+                <span className="tailscale-badge">SSH</span>
               )}
             </div>
           </div>
@@ -271,32 +247,29 @@ function DeviceDetailPanel({
         type="button"
         onClick={onConnect}
         disabled={!device.online || !device.ssh_enabled}
-        className="flex items-center justify-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-40"
+        className="tailscale-stage"
       >
         <HugeiconsIcon icon={BotIcon} size={13} strokeWidth={1.75} />
         Stage SSH command
       </button>
 
       {!device.ssh_enabled && (
-        <p className="text-[10px] text-muted-foreground">
+        <p className="tailscale-meta">
           SSH is not enabled for this device. Enable it in the Tailscale admin console.
         </p>
       )}
 
-      <div className="flex flex-col gap-2">
+      <dl className="tailscale-facts">
         {rows.map((r) => (
           <div
             key={r.label}
-            className="flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5"
+            className="tailscale-fact"
           >
-            <HugeiconsIcon icon={r.icon} size={12} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] text-muted-foreground">{r.label}</div>
-              <div className="truncate text-[11px] font-medium text-foreground">{r.value}</div>
-            </div>
+            <dt>{r.label}</dt>
+            <dd data-code={["Name", "IPv4", "IPv6", "Tags"].includes(r.label)}>{r.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }

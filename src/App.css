@@ -1,28 +1,55 @@
 :root {
   color-scheme: dark;
-  --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
-  --font-heading: "Geist Variable", var(--font-sans);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter Variable", sans-serif;
+  --font-heading: var(--font-sans);
   --font-ai: "Space Grotesk Variable", var(--font-sans);
   --font-mono: "JetBrains Mono", "MesloLGL Nerd Font Mono", "Fira Code Variable", monospace;
-  /* husk v1 renders its entire UI chrome in the mono font (body {
-     font-family: var(--font-mono) }) — that's why its settings look monospace.
-     Match it: the picker font (default JetBrains Mono) drives the chrome;
-     AI/headings opt back out via --font-ai / --font-heading where set. */
-  font-family: var(--font-mono);
-  --bg: #000000;
-  /* Pitch black everywhere: the main surfaces are all #000; only interactive
-     bits (inputs, hover, borders) keep a faint elevation so they stay legible. */
-  --bg-2: #000000;
-  --bg-elev: #000000;
-  --bg-input: #1f1f1f;
-  --hover: #1f1f1f;
-  --border: #1f1f1f;
-  --border-2: #2a2a2a;
-  --text: #e5e5e5;
-  --text-strong: #ffffff;
-  --text-muted: #868686;
-  --text-faint: #5a5a5a;
+  /* Interface typography is independent of the user's terminal typeface. */
+  font-family: var(--font-sans);
+  font-size: 13px;
+  --bg: #101317;
+  --bg-2: #171c22;
+  --bg-elev: #202730;
+  --bg-input: #171c22;
+  --hover: #202730;
+  --border: #262e37;
+  --border-2: #343e49;
+  --text: #e6eaf0;
+  --text-strong: #f2f5f8;
+  --text-muted: #9ca8b6;
+  --text-faint: #7f8b99;
+  --status-success: #95c4a5;
+  --status-warning: #dfbb75;
+  --status-error: #f28b95;
   --accent: #11c700;
+  --chrome-surface: var(--bg-2);
+  --chrome-border: var(--border);
+  --chrome-accent: color-mix(in srgb, var(--accent) 18%, #b1c4bb);
+
+  /* Shared component tokens follow the same surface hierarchy. ANSI terminal
+     themes and the user's accent preference remain separate. */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--bg-2);
+  --card-foreground: var(--text);
+  --popover: var(--bg-elev);
+  --popover-foreground: var(--text);
+  --primary: var(--chrome-accent);
+  --primary-foreground: var(--bg);
+  --secondary: var(--bg-elev);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-elev);
+  --muted-foreground: var(--text-muted);
+  --input: var(--bg-input);
+  --ring: var(--chrome-accent);
+  --sidebar: var(--chrome-surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--chrome-accent);
+  --sidebar-primary-foreground: var(--bg);
+  --sidebar-accent: var(--hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--chrome-border);
+  --sidebar-ring: var(--chrome-accent);
 
   /* Elevation scale. There were 11 bespoke drop shadows for what is really three
      levels, several differing by 2px or an opacity step for no reason (.ectx-menu
@@ -36,18 +63,44 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #faf8f5;
-  --bg-2: #f5f0e8;
+  --bg: #fafbfc;
+  --bg-2: #f1f3f6;
   --bg-elev: #ffffff;
   --bg-input: #ffffff;
-  --hover: #f5f0e8;
-  --border: #e7e5e4;
-  --border-2: #d6d3d0;
-  --text: #1c1917;
-  --text-strong: #0c0a09;
-  --text-muted: #78716c;
-  --text-faint: #a8a29e;
+  --hover: #e8edf2;
+  --border: #dce2e8;
+  --border-2: #c3ccd5;
+  --text: #1b2530;
+  --text-strong: #101a25;
+  --text-muted: #65717f;
+  --text-faint: #737f8c;
+  --status-success: #2f6c49;
+  --status-warning: #8a5a00;
+  --status-error: #b42332;
   --accent: #22c55e;
+  --chrome-accent: color-mix(in srgb, var(--accent) 25%, #26523c);
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--bg-elev);
+  --card-foreground: var(--text);
+  --popover: var(--bg-elev);
+  --popover-foreground: var(--text);
+  --primary: var(--chrome-accent);
+  --primary-foreground: #ffffff;
+  --secondary: var(--hover);
+  --secondary-foreground: var(--text);
+  --muted: var(--hover);
+  --muted-foreground: var(--text-muted);
+  --input: var(--bg-input);
+  --ring: var(--chrome-accent);
+  --sidebar: var(--chrome-surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--chrome-accent);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--chrome-border);
+  --sidebar-ring: var(--chrome-accent);
 
   /* Light needs far less shadow: a 0.7-opacity black under a white panel reads as
      dirt. Same geometry, much lower opacity. */
@@ -64,6 +117,7 @@ body,
 }
 
 body {
+  font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -228,44 +282,6 @@ button {
   color: var(--text-strong);
 }
 
-/* A fixed action slot beside the scrolling tabs, not a sticky overlay on them.
-   Unlayered styles also avoid the native-button reset hiding its hover state. */
-.husk-tab-new {
-  color: var(--text-muted);
-}
-.husk-tab-new:hover {
-  background: var(--hover);
-  color: var(--text-strong);
-}
-.husk-tab-new:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* Tab colours are identity cues, not borders around the whole tab. The icon,
-   quiet surface tint and bottom spine all share one colour; inactive tabs keep
-   only the subdued spine so neighbouring colours never form broken corners. */
-.husk-tab-chip[data-tab-color="true"] .tab-identity-icon {
-  color: var(--tab-color);
-}
-
-.husk-tab-chip[data-tab-color="true"][data-active-tab="true"] {
-  background-color: color-mix(in srgb, var(--tab-color) 6%, transparent);
-  box-shadow: inset 0 -5px 10px -13px color-mix(in srgb, var(--tab-color) 45%, transparent);
-}
-
-.husk-tab-chip[data-tab-color="true"][data-active-tab="true"] .husk-tab-color-spine {
-  box-shadow: 0 0 3px color-mix(in srgb, var(--tab-color) 45%, transparent);
-}
-
-.husk-tab-chip[data-tab-color="true"]:not([data-active-tab="true"]):hover {
-  background-color: color-mix(in srgb, var(--tab-color) 5%, transparent);
-}
-
-.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .tab-identity-icon {
-  color: var(--accent);
-}
-
 .terminal-stack {
   flex: 1 1 0%;
   min-height: 0;
@@ -282,13 +298,16 @@ button {
   position: relative;
   height: 100%;
   width: 100%;
-  /* Left inset so terminal text doesn't touch the pane edge. Goes on the
+  /* Reading inset, not an external panel gap. Goes on the
      wrap, NOT on .terminal-host: fitAddon measures the inner container, so
      padding there would corrupt the cols calculation. border-box keeps the
      wrap from overflowing its pane by the padding amount. */
   box-sizing: border-box;
-  padding-left: 8px;
+  padding: 20px 24px 12px;
 }
+
+/* Split panes keep useful columns when several sessions share the workspace. */
+.pane-framed > .terminal-host-wrap { padding: 12px 16px 8px; }
 
 .terminal-host {
   height: 100%;
@@ -443,9 +462,17 @@ button {
 }
 .terminal-logs-action.active { color: var(--accent); }
 .terminal-logs-close {
-  font-size: 13px;
-  padding: 2px 5px 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  padding: 0;
 }
+.terminal-logs-close:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .terminal-logs-filters {
   height: 25px;
   gap: 2px;
@@ -511,42 +538,37 @@ button {
   min-height: 0;
 }
 
-/* Only split terminals get a frame and a compact label. Do not contain,
+/* Only split terminals get a compact label. Do not contain,
    transform or clip the leaf: its fixed terminal menus use viewport space. */
 .pane-framed {
   box-sizing: border-box;
-  border: 1px solid var(--border-2, var(--border));
-  border-radius: 8px;
-  transition: border-color 0.15s;
-}
-
-.pane-framed.focused {
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
+  border: 0;
+  border-radius: 0;
 }
 
 .pane-framed > .terminal-host-wrap {
   height: auto;
-  border-radius: 0 0 7px 7px;
+  border-radius: 0;
 }
 
 .pane-framed .terminal-surface {
-  border-radius: 0 0 7px 0;
+  border-radius: 0;
   overflow: clip;
 }
 
 .pane-header {
   display: flex;
   align-items: center;
-  flex: 0 0 24px;
+  flex: 0 0 30px;
   min-width: 0;
   box-sizing: border-box;
   padding: 0 4px 0 7px;
   gap: 4px;
-  border-radius: 7px 7px 0 0;
-  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  border-bottom: 1px solid var(--chrome-border);
+  background: var(--chrome-surface);
   color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 11px;
 }
 
 .pane-label {
@@ -569,15 +591,15 @@ button {
 .pane-label-icon { flex: 0 0 12px; }
 .pane-label-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-label:hover { color: var(--text); }
-.pane-framed.focused .pane-label-icon { color: var(--accent); }
+.pane-framed.focused .pane-label-icon { color: var(--chrome-accent); }
 .pane-framed.focused .pane-label-text { color: var(--text); }
 .pane-active-label {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--accent);
-  font-size: 9px;
+  color: var(--chrome-accent);
+  font-size: 10px;
 }
 
 .pane-label:focus-visible, .pane-close:focus-visible {
@@ -609,10 +631,15 @@ button {
 }
 
 .pane-divider {
-  flex: 0 0 6px;
-  background: transparent;
+  flex: 0 0 1px;
+  background: var(--chrome-border);
   position: relative;
+  z-index: 2;
 }
+
+/* The visual seam is 1px; its overlaid hit area remains easy to grab. */
+.pane-divider.husk-resize-seam::before { pointer-events: auto; }
+.pane-divider.husk-resize-seam::after { box-shadow: none; }
 
 .pane-divider:focus-visible {
   outline: none;
@@ -622,8 +649,8 @@ button {
 
 .pane-divider.husk-resize-seam:focus-visible::after,
 .pane-divider.husk-resize-seam[data-dragging="true"]::after {
-  background: color-mix(in srgb, var(--accent) 78%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--chrome-accent);
+  box-shadow: none;
 }
 
 .pane-divider.row:focus-visible::after,
@@ -646,9 +673,11 @@ button {
 
 /* ── Pane close button ───────────────────────────────────────────────────── */
 .pane-close {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -656,7 +685,7 @@ button {
   border-radius: 4px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;
@@ -741,67 +770,57 @@ button {
 }
 
 .term-hist {
-  /* Surface tokens so the panel follows the theme. The dark values mirror the
-     spotlight palette exactly (bg-background/70 + border-border/40); the light
-     overrides live in one block below. */
-  --hist-surface: color-mix(in srgb, var(--background, #000) 70%, transparent);
-  --hist-line: color-mix(in srgb, var(--border, #1f1f1f) 40%, transparent);
-  --hist-line-soft: rgba(255, 255, 255, 0.05);
-  --hist-fill-1: rgba(255, 255, 255, 0.03);
-  --hist-fill-2: rgba(255, 255, 255, 0.05);
-  --hist-fill-alt: rgba(255, 255, 255, 0.015);
-  --hist-inset: rgba(255, 255, 255, 0.04);
-  --hist-shadow: var(--elev-3);
-  /* Spotlight positioning: viewport-fixed, top-centered at 12vh, 520px wide —
-     the same recipe as the command palette dialog. */
+  /* Shared Precision surfaces, independent of wallpaper and terminal font. */
+  --hist-surface: var(--bg);
+  --hist-line: var(--chrome-border);
+  --hist-line-soft: var(--chrome-border);
+  --hist-fill-1: var(--chrome-surface);
+  --hist-fill-2: var(--hover);
+  --hist-shadow: 0 12px 38px rgb(0 0 0 / 20%);
   position: fixed;
   top: 12vh;
   left: 0;
   right: 0;
   margin-inline: auto;
-  width: min(520px, calc(100vw - 2rem));
-  max-height: 76vh;
+  width: min(590px, calc(100vw - 24px));
+  max-height: min(76vh, 720px);
+  max-height: min(76dvh, 720px);
   z-index: 100;
   display: flex;
   flex-direction: column;
   background: var(--hist-surface);
   color: var(--text, #e5e5e5);
-  font-family: inherit;
+  font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
-  padding: 10px 10px 6px 10px;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--hist-line);
-  border-radius: 12px;
+  border-radius: 10px;
   box-shadow: var(--hist-shadow);
-  backdrop-filter: blur(24px);
 }
 
-/* ── Search input with icon + clear button ── */
-/* Rounded capsule matching the command palette's search field: the wrapper is
-   the pill, the magnifier sits in an accent chip, and the input inside is bare. */
+/* Flat search header; focus is a crisp bottom edge, never a blurred glow. */
 .term-hist-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  height: 44px;
-  padding: 0 10px;
-  margin-bottom: 6px;
-  border: 1px solid color-mix(in srgb, var(--accent, #11c700) 20%, transparent);
-  border-radius: 999px;
-  background: var(--hist-fill-1);
-  box-shadow: inset 0 1px 0 0 var(--hist-inset);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  height: 51px;
+  padding: 0 15px;
+  margin-bottom: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--chrome-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 
 .term-hist-input-wrap:focus-within {
-  border-color: color-mix(in srgb, var(--accent, #11c700) 60%, transparent);
-  box-shadow:
-    0 0 24px -4px color-mix(in srgb, var(--accent, #11c700) 22%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--accent, #11c700) 18%, transparent),
-    inset 0 1px 0 0 var(--hist-inset);
+  border-bottom-color: var(--chrome-accent);
+  box-shadow: none;
 }
 
 .term-hist-input-chip {
@@ -809,16 +828,9 @@ button {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent, #11c700) 10%, transparent);
-  color: var(--accent, #11c700);
-  transition: background 0.2s ease;
-}
-
-.term-hist-input-wrap:focus-within .term-hist-input-chip {
-  background: color-mix(in srgb, var(--accent, #11c700) 20%, transparent);
+  width: 16px;
+  height: 16px;
+  color: var(--chrome-accent);
 }
 
 .term-hist-input-icon {
@@ -836,14 +848,14 @@ button {
   border-radius: 0;
   padding: 0;
   color: var(--text-strong, #ffffff);
-  caret-color: var(--accent, #11c700);
+  caret-color: var(--chrome-accent);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14px;
   outline: none;
 }
 
 .term-hist-input::placeholder {
-  color: var(--text-faint, #5a5a5a);
+  color: var(--text-muted);
 }
 
 .term-hist-input:focus {
@@ -851,8 +863,7 @@ button {
   box-shadow: none;
 }
 
-/* App.css sets a global *:focus-visible ring with !important, which would draw a
-   hard box inside the capsule. Same escape hatch as the palette's input. */
+/* The header already supplies a visible focus edge. */
 .term-hist-input:focus-visible {
   box-shadow: none !important;
 }
@@ -862,8 +873,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -883,19 +894,20 @@ button {
   background: var(--hist-fill-2);
 }
 
-/* Same chip as the spotlight palette's esc key, pinned inside the capsule. */
+/* Also clickable, so keyboard hints do not replace a usable close control. */
 .term-hist-esc {
-  pointer-events: none;
+  cursor: pointer;
   flex-shrink: 0;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--chrome-border);
+  background: transparent;
+  min-height: 24px;
   padding: 2px 6px;
   font-family: inherit;
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  color: color-mix(in srgb, var(--text-muted, #868686) 60%, transparent);
+  font-size: 10px;
+  color: var(--text-muted);
 }
+.term-hist-esc:hover { background: var(--hover); color: var(--text); }
 
 .term-hist-list {
   flex: 1 1 auto;
@@ -903,8 +915,8 @@ button {
   overflow-x: hidden;
   min-height: 0;
   display: block;
-  padding: 0 2px;
-  min-width: 100%;
+  padding: 0 7px 7px;
+  width: 100%;
   /* Spotlight cap: the CommandList is limited to 60vh so the panel's bottom
      edge stays on screen given the 12vh top anchor. */
   max-height: 60vh;
@@ -918,12 +930,14 @@ button {
   border: none;
   background: transparent;
   color: var(--text, #c8c8c8);
-  font-size: 1em;
+  font-family: var(--history-command-font, var(--font-mono));
+  font-size: 12px;
   line-height: 1.45;
-  padding: 7px 10px 7px 8px;
+  padding: 10px 9px;
+  min-height: 40px;
   margin: 0 0 1px 0;
-  border-radius: 7px;
-  border-left: 3px solid transparent;
+  border-radius: 5px;
+  border-left: 2px solid transparent;
   cursor: pointer;
   white-space: normal;
   overflow-wrap: break-word;
@@ -938,13 +952,8 @@ button {
   color: var(--text-strong, #ffffff);
 }
 
-/* Alternating row tint */
-.term-hist-item.alt {
-  background: var(--hist-fill-alt);
-}
-
 .term-hist-item.active {
-  border-left: 3px solid var(--accent, #11c700);
+  border-left-color: var(--chrome-accent);
   background: var(--hist-fill-2);
   color: var(--text-strong, #ffffff);
   font-weight: 500;
@@ -960,9 +969,7 @@ button {
   color: var(--text-faint, #5a5a5a);
 }
 
-/* Command-type icons carry per-type accent colors, mirroring the spotlight
-   launcher's kind icons. Each type rule sets --hist-icon; hover/selection no
-   longer dims the glyph back to monochrome. */
+/* Shapes identify command families without a competing rainbow of badges. */
 .term-hist-item-icon {
   display: inline-flex;
   align-items: center;
@@ -971,7 +978,7 @@ button {
   height: 15px;
   min-width: 15px;
   margin-top: 1px;
-  color: var(--hist-icon, var(--text-faint, #5a5a5a));
+  color: var(--text-muted);
   transition: color 0.08s ease;
 }
 
@@ -980,16 +987,8 @@ button {
   height: 100%;
 }
 
-.term-hist-item.type-git .term-hist-item-icon { --hist-icon: #b57edc; }    /* violet */
-.term-hist-item.type-ssh .term-hist-item-icon { --hist-icon: #4ec9e2; }    /* cyan */
-.term-hist-item.type-fs .term-hist-item-icon { --hist-icon: #e5b567; }     /* amber */
-.term-hist-item.type-pkg .term-hist-item-icon { --hist-icon: #e2556b; }    /* npm red */
-.term-hist-item.type-docker .term-hist-item-icon { --hist-icon: #4aa3f0; } /* docker blue */
-.term-hist-item.type-cargo .term-hist-item-icon { --hist-icon: #f08c4a; }  /* rust orange */
-.term-hist-item.type-python .term-hist-item-icon { --hist-icon: #d9c23c; } /* python yellow */
-.term-hist-item.type-node .term-hist-item-icon { --hist-icon: #7cc74f; }   /* node green */
-.term-hist-item.type-default .term-hist-item-icon {
-  --hist-icon: color-mix(in srgb, var(--accent, #11c700) 75%, transparent);
+.term-hist-item.active .term-hist-item-icon {
+  color: var(--chrome-accent);
 }
 
 /* Command type accent colors (subtle, only on icon) */
@@ -1007,7 +1006,7 @@ button {
   background: transparent;
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent, #11c700) 70%, transparent);
+  text-decoration-color: var(--chrome-accent);
   text-decoration-thickness: 2px;
   text-underline-offset: 2px;
   padding: 0;
@@ -1017,7 +1016,7 @@ button {
 /* Prefix/word matches get stronger emphasis */
 .term-hist-item.prefix-match mark,
 .term-hist-item.word-match mark {
-  text-decoration-color: var(--accent, #11c700);
+  text-decoration-color: var(--chrome-accent);
   text-decoration-thickness: 2px;
   font-weight: 600;
 }
@@ -1068,11 +1067,11 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 4px 0 4px;
-  margin-top: 2px;
+  padding: 8px 12px;
+  margin-top: 0;
   border-top: 1px solid var(--hist-line-soft);
-  font-size: 0.6em;
-  color: var(--text-faint, #5a5a5a);
+  font-size: 10px;
+  color: var(--text-muted);
   background: transparent;
   flex-shrink: 0;
 }
@@ -1097,12 +1096,11 @@ button {
 
 .term-hist-footer kbd {
   font-family: inherit;
-  font-size: 0.9em;
-  letter-spacing: 0.08em;
-  padding: 2px 6px;
+  font-size: 10px;
+  padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  border: 1px solid var(--chrome-border);
   color: var(--text-muted, #868686);
 }
 
@@ -1190,19 +1188,22 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
   background: transparent;
-  color: #555;
+  color: var(--text-muted);
   border-radius: 4px;
   cursor: pointer;
   transition: color 0.1s ease, background 0.1s ease;
 }
 
 .husk-popover-close:hover {
-  color: #e5e5e5;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-strong);
+  background: var(--hover);
 }
 
 .husk-popover-input {
@@ -1240,6 +1241,7 @@ button {
 }
 
 .husk-popover-item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1270,6 +1272,21 @@ button {
   font-family: inherit;
 }
 
+.husk-popover-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
 .husk-popover-meta {
   flex-shrink: 0;
   font-size: 10px;
@@ -1281,22 +1298,41 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 4px;
-  color: #555;
+  color: var(--text-muted);
   cursor: pointer;
   transition: opacity 0.1s ease, color 0.1s ease, background 0.1s ease;
 }
 
 .husk-popover-item:hover .husk-popover-delete,
+.husk-popover-item:focus-within .husk-popover-delete,
 .husk-popover-item.active .husk-popover-delete {
   opacity: 1;
 }
 
 .husk-popover-delete:hover {
-  color: #ff5f5f;
-  background: rgba(255, 95, 95, 0.12);
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+
+:is(.husk-popover-close, .husk-popover-delete, .ai-icon, .rb-run) > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+:is(.husk-popover-close, .husk-popover-delete, .husk-popover-select, .ai-icon, .rb-run):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (hover: none) {
+  .husk-popover-delete { opacity: 1; }
 }
 
 .husk-popover-empty {
@@ -1334,25 +1370,9 @@ button {
   color: #ff5f5f;
 }
 
-/* Light-mode overrides for husk-popover */
-/* Light theme: the history panel only needs its surface tokens remapped, since
-   every rule above consumes them. Values mirror .husk-popover below so elevated
-   panels stay consistent. The active row picks up an accent tint rather than a
-   white-alpha fill, which would be invisible on a white surface. */
+/* Light mode needs less elevation, not another set of focus/selection colors. */
 :root[data-theme="light"] .term-hist {
-  --hist-surface: var(--bg-elev);
-  --hist-line: var(--border-2);
-  --hist-line-soft: var(--border);
-  --hist-fill-1: var(--bg-2);
-  --hist-fill-2: color-mix(in srgb, var(--accent) 12%, transparent);
-  --hist-fill-alt: rgba(0, 0, 0, 0.02);
-  --hist-inset: transparent;
-}
-
-:root[data-theme="light"] .term-hist-esc,
-:root[data-theme="light"] .term-hist-footer kbd {
-  border-color: var(--border-2);
-  background: var(--bg-2);
+  --hist-shadow: 0 12px 38px rgb(0 0 0 / 10%);
 }
 
 :root[data-theme="light"] .husk-popover {
@@ -2584,19 +2604,21 @@ button {
   color: var(--text-muted);
   cursor: pointer;
   font-size: 14px;
-  width: 26px;
-  height: 26px;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
 .ai-icon:hover {
   background: var(--border);
   color: var(--text-strong);
-  transform: translateY(-1px);
 }
 
 .ai-settings {
@@ -3043,16 +3065,14 @@ button {
   animation: palette-backdrop-in 0.18s ease-out forwards;
 }
 
-/* ── Command palette search capsule ── */
+/* Shared search field fallback; the launcher supplies its own flat header. */
 .command-capsule {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 .command-capsule:focus-within {
-  box-shadow:
-    0 0 24px -4px color-mix(in srgb, var(--accent) 22%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  border-color: var(--chrome-accent);
+  box-shadow: none;
 }
 /* The global *:focus-visible ring would draw a hard box inside the capsule. */
 [data-slot="command-input"]:focus-visible {
@@ -3101,12 +3121,7 @@ button {
   margin-top: 4px;
 }
 
-.modal-actions button,
-.rb-new {
-  /* Shared by the sidebar's "+ New workflow" and by dialog secondary buttons.
-     Translucent to match .rb-item: as a solid fill, .rb-new was the one opaque
-     slab left in a column of see-through cards. On a dialog's opaque card this
-     just reads as a slightly softer button, and .primary keeps its own fill. */
+.modal-actions button {
   background: color-mix(in srgb, var(--bg-input) 55%, transparent);
   color: var(--text);
   border: 1px solid transparent;
@@ -3118,8 +3133,7 @@ button {
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.modal-actions button:hover,
-.rb-new:hover {
+.modal-actions button:hover {
   /* Translucent too, or hovering would flash the solid slab straight back in. */
   background: color-mix(in srgb, var(--hover) 75%, transparent);
   color: var(--text-strong);
@@ -3175,8 +3189,14 @@ button {
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   color: var(--accent);
   cursor: pointer;
-  width: 26px;
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 6px;
   font-size: 11px;
 }
@@ -3196,10 +3216,6 @@ button {
 .rb-steps {
   font-size: 10px;
   color: var(--text-faint);
-}
-
-.rb-new {
-  align-self: flex-start;
 }
 
 .rb-field {

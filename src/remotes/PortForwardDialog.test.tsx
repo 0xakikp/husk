@@ -101,3 +101,21 @@ it("does not overwrite a user action while its native command is pending", () =>
   const result = reconcileForwardActivity([{ ...forward, active: true }], [], new Set([forward.id]));
   expect(result[0].active).toBe(true);
 });
+
+it("uses neutral compact rows and labeled controls without starting or saving a tunnel when the form opens", async () => {
+  await act(async () => root.render(<PortForwardDialog connectionId="connection-1" onClose={() => {}} />));
+  expect(host.querySelector(".port-forward-row")).not.toBeNull();
+  expect(host.querySelector(".port-forward-endpoint")?.textContent).toBe("localhost:8080 → localhost:80");
+  const add = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Add Forward")!;
+  expect(add.className).toContain("compact-button");
+  await act(async () => add.click());
+  const form = host.querySelector(".port-forward-add")!;
+  const labels = [...form.querySelectorAll<HTMLLabelElement>("label")];
+  expect(labels.map(label => label.textContent)).toEqual(["Type", "Local Port", "Remote Host", "Remote Port"]);
+  for (const label of labels) expect(document.getElementById(label.htmlFor)?.className).toContain("compact-control");
+  expect([...fixture.invoke.mock.calls].every(([command]) => command === "port_forward_list")).toBe(true);
+  const cancel = [...form.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Cancel")!;
+  await act(async () => cancel.click());
+  expect(host.querySelector(".port-forward-add")).toBeNull();
+  expect(fixture.forwards).toEqual([forward]);
+});

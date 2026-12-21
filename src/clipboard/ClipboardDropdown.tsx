@@ -20,7 +20,7 @@ export function ClipboardDropdown() {
           type="button"
           aria-label="Clipboard history"
           title="Clipboard history"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground"
+          className="panel-header-action"
         >
           <HugeiconsIcon icon={ClipboardIcon} size={16} strokeWidth={1.75} />
         </button>
@@ -30,11 +30,12 @@ export function ClipboardDropdown() {
           <span className="text-xs font-medium text-foreground">Clipboard history</span>
           <button
             type="button"
-            title="Clear"
+            title="Clear clipboard history"
+            aria-label="Clear clipboard history"
             onClick={clearClips}
-            className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="panel-header-action"
           >
-            <HugeiconsIcon icon={Delete02Icon} size={13} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
           </button>
         </div>
         <div className="max-h-72 overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

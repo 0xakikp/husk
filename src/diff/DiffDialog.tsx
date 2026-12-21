@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { monaco } from "../editor/monacoEnv";
-import { getPrefs } from "../settings/preferences";
+import { huskEditorTheme, monaco } from "../editor/monacoEnv";
+import { getPrefs, usePrefs } from "../settings/preferences";
 import { fontStack } from "../styles/fonts";
 import { readFile } from "../fs";
 
@@ -14,6 +14,7 @@ export function DiffDialog({
   initialRight?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const prefs = usePrefs();
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -22,7 +23,7 @@ export function DiffDialog({
     if (initialLeft) void readFile(initialLeft).then((t) => original.setValue(t)).catch(() => {});
     if (initialRight) void readFile(initialRight).then((t) => modified.setValue(t)).catch(() => {});
     const editor = monaco.editor.createDiffEditor(hostRef.current, {
-      theme: getPrefs().theme === "dark" ? "husk-black" : "vs",
+      theme: huskEditorTheme(getPrefs()),
       automaticLayout: true,
       originalEditable: true,
       renderSideBySide: true,
@@ -37,6 +38,10 @@ export function DiffDialog({
       modified.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    monaco.editor.setTheme(huskEditorTheme(prefs));
+  }, [prefs.theme, prefs.darkTheme, prefs.editorWallpaperOpacity]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>

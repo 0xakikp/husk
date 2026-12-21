@@ -1,6 +1,6 @@
 .composer-code-block.composer-ordered-code-block { overflow: visible; }
-.composer-ordered-code-block > .composer-code-header { border-radius: 8px 8px 0 0; }
-.composer-ordered-code-block > .composer-code-pre { border-radius: 0 0 8px 8px; }
+.composer-ordered-code-block > .composer-code-header { border-radius: 6px 6px 0 0; }
+.composer-ordered-code-block > .composer-code-pre { border-radius: 0 0 6px 6px; }
 .composer-save-menu { position: relative; }
 .composer-save-options {
   position: absolute;

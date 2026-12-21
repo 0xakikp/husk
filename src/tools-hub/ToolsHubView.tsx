@@ -111,8 +111,8 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
   if (managing) return <TooltipProvider delayDuration={350}>
     <div className="tools-hub">
       <PanelHeader icon={PuzzleIcon} title="Custom plugins" actions={
-        <button type="button" aria-label="Back to tools" title="Back to tools" className="tools-hub-menu-button" onClick={() => setManaging(false)}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+        <button type="button" aria-label="Back to tools" title="Back to tools" className="tools-hub-menu-button panel-header-action" onClick={() => setManaging(false)}>
+          <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
         </button>
       } />
       <div className="tools-hub-content tools-hub-manager">
@@ -144,8 +144,8 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
       <PanelHeader icon={PuzzleIcon} title="Tools" status={checking ? <span className="tools-hub-checking" role="status">Checking CLIs…</span> : undefined} actions={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Tools options" className="tools-hub-menu-button">
-              <HugeiconsIcon icon={MoreHorizontalIcon} size={15} strokeWidth={1.75} />
+            <button type="button" aria-label="Tools options" className="tools-hub-menu-button panel-header-action">
+              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.75} />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="border border-border">

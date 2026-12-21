@@ -445,6 +445,7 @@ export function useLauncherItems(
         id: `file-open:${f.remoteHost ? `${f.remoteHost}:` : ""}${f.path}`,
         kind: "file",
         label: f.name,
+        file: { path: f.path, host: f.remoteHost },
         detail: f.remoteHost ? `${f.remoteHost}:${f.path}` : f.path,
         hint: "open",
         keywords: f.path,
@@ -606,6 +607,7 @@ export function useLauncherItems(
         if (openPaths.has(file.path)) continue;
         extra.push({
           id: `file:${file.path}`, kind: "file", label: file.rel, detail: file.path,
+          file: { path: file.rel },
           keywords: file.name, group: "Files", run: () => ctx.openFile(file.path, file.name),
           secondary: { label: "copy path", run: () => copy(file.path) },
           actions: [

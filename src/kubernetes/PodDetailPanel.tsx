@@ -183,9 +183,9 @@ export function PodDetailPanel({
             aria-label="Copy name"
             title="Copy name"
             onClick={() => void navigator.clipboard.writeText(name)}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="k8s-icon-action"
           >
-            <HugeiconsIcon icon={Copy01Icon} size={13} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Copy01Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -193,18 +193,18 @@ export function PodDetailPanel({
             title="Refresh"
             disabled={loading}
             onClick={() => setRefresh((value) => value + 1)}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+            className="k8s-icon-action disabled:opacity-40"
           >
-            <HugeiconsIcon icon={Refresh01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
             aria-label="Close"
             title="Close"
             onClick={onClose}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="k8s-icon-action"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
           </button>
         </div>
         <ConfigSourceCaption source={config} />
@@ -567,7 +567,7 @@ function LogsTab({
           ))}
         </div>
       ) : (
-        <pre className="k8s-code min-h-0 flex-1 rounded-md border border-border/40 bg-muted/20 text-foreground">
+        <pre className="k8s-code min-h-0 flex-1 rounded-md border border-border/40 bg-muted/20 text-foreground" tabIndex={0} aria-label="Container logs">
           {!selected ? "No container is available for logs." : !logs ? "No log output was returned for this container instance." : matching.length === 0 ? "No loaded lines match your search." : matching.join("\n")}
         </pre>
       )}

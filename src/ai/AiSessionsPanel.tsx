@@ -104,7 +104,7 @@ export function AiSessionsPanel({
           className="husk-popover-close"
           aria-label="Close"
         >
-          <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
         </button>
       </div>
 
@@ -113,12 +113,11 @@ export function AiSessionsPanel({
           <div className="husk-popover-empty">No sessions yet</div>
         ) : (
           sessions.map((s) => (
-            <button
+            <div
               key={s.id}
-              type="button"
-              onClick={() => handleSelect(s.id)}
               className="husk-popover-item"
             >
+              <button type="button" className="husk-popover-select" onClick={() => handleSelect(s.id)}>
               <span className="husk-popover-text">
                 <HugeiconsIcon
                   icon={isTabSessionId(s.id) ? ComputerTerminal02Icon : MessageMultiple02Icon}
@@ -131,24 +130,25 @@ export function AiSessionsPanel({
               <span className="husk-popover-meta">
                 {s.messages.length} msgs · {formatDate(s.updatedAt)}
               </span>
+              </button>
               {confirmDeleteId === s.id ? (
                 <span className="husk-popover-delete-confirm">
                   <button type="button" onClick={(e) => handleDelete(s.id, e)}>Delete</button>
                   <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}>Cancel</button>
                 </span>
               ) : (
-                <span
+                <button
+                  type="button"
                   className="husk-popover-delete"
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(s.id); }}
                   title="Delete session"
-                  role="button"
                   aria-label="Delete session"
                 >
-                  <HugeiconsIcon icon={Delete02Icon} size={11} strokeWidth={1.75} />
-                </span>
+                  <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
+                </button>
               )}
-            </button>
+            </div>
           ))
         )}
       </div>

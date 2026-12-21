@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   PauseIcon,
@@ -28,6 +28,8 @@ import {
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
 import { shq } from "../lib/shellQuote";
 import { cn } from "@/lib/utils";
+import { toast } from "../toast";
+import "./docker.css";
 
 export type DockerResourceSelection =
   | { kind: "container"; id: string; name?: string }
@@ -43,9 +45,9 @@ export function DockerDetailPanel({
   onAction?: (fn: () => Promise<unknown>, label: string) => Promise<void>;
 }) {
   if (selection.kind === "container") {
-    return <ContainerDetailPanel selection={selection} onClose={onClose} onAction={onAction} />;
+    return <ContainerDetailPanel key={selection.id} selection={selection} onClose={onClose} onAction={onAction} />;
   }
-  return <ImageDetailPanel selection={selection} onClose={onClose} />;
+  return <ImageDetailPanel key={selection.id} selection={selection} onClose={onClose} />;
 }
 
 function ContainerDetailPanel({
@@ -62,8 +64,14 @@ function ContainerDetailPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"overview" | "logs" | "network" | "volumes" | "inspect" | "stats">("overview");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [acting, setActing] = useState(false);
+  const requestId = useRef(0);
+  const actionInFlight = useRef(false);
+  const mounted = useRef(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const request = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -71,18 +79,22 @@ function ContainerDetailPanel({
         describeContainer(selection.id),
         getContainerStats(selection.id).catch(() => null),
       ]);
+      if (request !== requestId.current) return;
       setDetail(d);
       setStats(s);
     } catch (e) {
+      if (request !== requestId.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (request === requestId.current) setLoading(false);
     }
-  };
+  }, [selection.id]);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
-  }, [selection.id]);
+    return () => { mounted.current = false; requestId.current += 1; };
+  }, [load]);
 
   const sendToTerminal = (cmd: string) => {
     void stageLocalToolCommandWithNotice(cmd);
@@ -91,22 +103,35 @@ function ContainerDetailPanel({
   const name = detail?.name || selection.name || selection.id;
   const state = detail?.state || "";
 
-  const runAction = (fn: () => Promise<unknown>, label: string) => {
-    if (onAction) {
-      void onAction(fn, label);
-    } else {
-      void fn();
+  const runAction = async (fn: () => Promise<unknown>, label: string, removed = false) => {
+    if (actionInFlight.current || loading || !detail || error) return;
+    actionInFlight.current = true;
+    setActing(true);
+    let succeeded = false;
+    const execute = async () => { await fn(); succeeded = true; };
+    try {
+      if (onAction) await onAction(execute, label);
+      else { await execute(); toast({ title: label, variant: "success" }); }
+      if (!mounted.current) return;
+      if (succeeded && removed) onClose();
+      else if (succeeded) await load();
+    } catch (reason) {
+      toast({ title: "Docker action failed", message: reason instanceof Error ? reason.message : String(reason), variant: "error" });
+    } finally {
+      actionInFlight.current = false;
+      if (mounted.current) { setActing(false); setConfirmRemove(false); }
     }
   };
+  const actionsDisabled = loading || acting || !detail || Boolean(error);
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
+    <div className="docker-surface flex h-full flex-col bg-background text-foreground">
+      <div className="docker-header">
         <div className="flex min-w-0 items-center gap-2">
           <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
           <div className="flex min-w-0 flex-col">
-            <span className="truncate text-[12px] font-semibold text-foreground">{name}</span>
-            <span className="truncate text-[10px] text-muted-foreground">
+            <span className="truncate docker-title" title={name}>{name}</span>
+            <span className="truncate docker-meta" title={detail?.image}>
               {detail?.image || "…"} · {state || "…"}
             </span>
           </div>
@@ -116,37 +141,38 @@ function ContainerDetailPanel({
             type="button"
             aria-label="Copy name"
             title="Copy name"
-            onClick={() => void navigator.clipboard.writeText(name)}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            onClick={() => void navigator.clipboard.writeText(name).catch(() => toast({ title: "Could not copy container name", variant: "error" }))}
+            className="docker-icon-action"
           >
-            <HugeiconsIcon icon={Copy01Icon} size={13} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Copy01Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
             aria-label="Refresh"
             title="Refresh"
-            disabled={loading}
+            disabled={loading || acting}
             onClick={() => void load()}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+            className="docker-icon-action disabled:opacity-40"
           >
-            <HugeiconsIcon icon={Refresh01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
             aria-label="Close"
             title="Close"
             onClick={onClose}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="docker-icon-action"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-border/50 px-3 py-2">
+      <div className="docker-actions">
         <ActionButton
           icon={state === "running" ? PauseIcon : PlayIcon}
           label={state === "running" ? "Stop" : "Start"}
+          disabled={actionsDisabled}
           onClick={() =>
             runAction(
               () => (state === "running" ? stopContainer(selection.id) : startContainer(selection.id)),
@@ -157,7 +183,9 @@ function ContainerDetailPanel({
         <ActionButton
           icon={Delete02Icon}
           label="Remove"
-          onClick={() => runAction(() => removeContainer(selection.id), `Removed ${name}`)}
+          disabled={actionsDisabled}
+          danger
+          onClick={() => setConfirmRemove(true)}
         />
         <ActionButton
           icon={ArrowRight01Icon}
@@ -176,7 +204,13 @@ function ContainerDetailPanel({
         />
       </div>
 
-      <div className="flex shrink-0 gap-1 border-b border-border/50 px-2">
+      {confirmRemove && <div className="docker-confirm" role="group" aria-label="Confirm container removal">
+        <p>Remove <strong>{name}</strong>? The container’s writable data will be lost. Images and named volumes are kept.</p>
+        <button type="button" className="docker-action" autoFocus disabled={acting} onClick={() => setConfirmRemove(false)}>Cancel</button>
+        <button type="button" className="docker-action" data-danger="true" disabled={actionsDisabled} onClick={() => void runAction(() => removeContainer(selection.id), `Removed ${name}`, true)}>{acting ? "Removing…" : "Remove container"}</button>
+      </div>}
+
+      <div className="docker-tabs" aria-label="Container details">
         {(
           [
             { id: "overview", label: "Overview", icon: File01Icon },
@@ -191,12 +225,7 @@ function ContainerDetailPanel({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-medium transition-colors",
-              tab === t.id
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            aria-pressed={tab === t.id}
           >
             <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
             {t.label}
@@ -204,7 +233,7 @@ function ContainerDetailPanel({
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="docker-body">
         {loading && !detail ? (
           <div className="flex flex-col gap-3 p-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -218,7 +247,7 @@ function ContainerDetailPanel({
         ) : !detail ? (
           <p className="text-center text-[12px] text-muted-foreground">No data</p>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="docker-stack">
             {tab === "overview" && (
               <>
                 <Section title="Container Info">
@@ -256,7 +285,7 @@ function ContainerDetailPanel({
             )}
 
             {tab === "logs" && (
-              <pre className="max-h-[calc(100vh-220px)] overflow-auto rounded-md border border-border/40 bg-black/40 p-3 font-mono text-[10px] leading-relaxed text-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden]">
+              <pre className="docker-code" tabIndex={0} aria-label="Container logs">
                 {detail.logs || "(no logs)"}
               </pre>
             )}
@@ -280,7 +309,7 @@ function ContainerDetailPanel({
             )}
 
             {tab === "stats" && (
-              <Section title="Live Stats">
+              <Section title="Stats snapshot">
                 {stats ? (
                   <KVGrid
                     rows={[
@@ -299,7 +328,7 @@ function ContainerDetailPanel({
             )}
 
             {tab === "inspect" && (
-              <pre className="max-h-[calc(100vh-220px)] overflow-auto rounded-md border border-border/40 bg-black/40 p-3 font-mono text-[10px] leading-relaxed text-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden]">
+              <pre className="docker-code" tabIndex={0} aria-label="Container inspect output">
                 {detail.inspect}
               </pre>
             )}
@@ -323,23 +352,26 @@ function ImageDetailPanel({
   const [tab, setTab] = useState<"overview" | "history" | "layers" | "inspect">("overview");
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setError(null);
     describeImage(selection.id)
-      .then(setDetail)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
+      .then((value) => { if (!cancelled) setDetail(value); })
+      .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [selection.id]);
 
   const title = detail ? `${detail.repo}:${detail.tag}` : `${selection.repo || "image"}:${selection.tag || ""}`;
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border px-4">
+    <div className="docker-surface flex h-full flex-col bg-background text-foreground">
+      <div className="docker-header">
         <div className="flex min-w-0 items-center gap-2">
           <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
           <div className="flex min-w-0 flex-col">
-            <span className="truncate text-[12px] font-semibold text-foreground">{title}</span>
-            <span className="truncate text-[10px] text-muted-foreground">
+            <span className="truncate docker-title" title={title}>{title}</span>
+            <span className="truncate docker-meta">
               {detail?.size || "…"} · {detail?.architecture || "…"}
             </span>
           </div>
@@ -350,14 +382,14 @@ function ImageDetailPanel({
             aria-label="Close"
             title="Close"
             onClick={onClose}
-            className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="docker-icon-action"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
           </button>
         </div>
       </div>
 
-      <div className="flex shrink-0 gap-1 border-b border-border/50 px-2">
+      <div className="docker-tabs" aria-label="Image details">
         {(
           [
             { id: "overview", label: "Overview", icon: File01Icon },
@@ -370,12 +402,7 @@ function ImageDetailPanel({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-medium transition-colors",
-              tab === t.id
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            aria-pressed={tab === t.id}
           >
             <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
             {t.label}
@@ -383,7 +410,7 @@ function ImageDetailPanel({
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="docker-body">
         {loading && !detail ? (
           <div className="flex flex-col gap-3 p-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -397,7 +424,7 @@ function ImageDetailPanel({
         ) : !detail ? (
           <p className="text-center text-[12px] text-muted-foreground">No data</p>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="docker-stack">
             {tab === "overview" && (
               <>
                 <Section title="Image Info">
@@ -430,10 +457,10 @@ function ImageDetailPanel({
                     detail.history.map((h, i) => (
                       <div
                         key={i}
-                        className="rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5"
+                        className="docker-list-item"
                       >
-                        <div className="text-[11px] text-foreground">{h.command}</div>
-                        <div className="text-[9px] text-muted-foreground">
+                        <div className="docker-identifier">{h.command}</div>
+                        <div className="docker-meta">
                           {h.size} · {h.created}
                         </div>
                       </div>
@@ -450,7 +477,7 @@ function ImageDetailPanel({
             )}
 
             {tab === "inspect" && (
-              <pre className="max-h-[calc(100vh-220px)] overflow-auto rounded-md border border-border/40 bg-black/40 p-3 font-mono text-[10px] leading-relaxed text-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden]">
+              <pre className="docker-code" tabIndex={0} aria-label="Image inspect output">
                 {detail.inspect}
               </pre>
             )}
@@ -465,16 +492,22 @@ function ActionButton({
   icon,
   label,
   onClick,
+  disabled = false,
+  danger = false,
 }: {
   icon: typeof PlayIcon;
   label: string;
   onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1 rounded-md border border-border/20 bg-card/20 px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+      disabled={disabled}
+      data-danger={danger}
+      className="docker-action"
     >
       <HugeiconsIcon icon={icon} size={11} strokeWidth={1.75} />
       {label}
@@ -484,8 +517,8 @@ function ActionButton({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <section className="docker-section">
+      <h3>
         {title}
       </h3>
       {children}
@@ -495,27 +528,27 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function KVGrid({ rows }: { rows: { label: string; value: string }[] }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <dl className="docker-facts">
       {rows.map((r) => (
-        <div key={r.label} className="rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5">
-          <div className="text-[10px] text-muted-foreground">{r.label}</div>
-          <div className="truncate text-[11.5px] font-medium text-foreground">{r.value || "-"}</div>
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          <dd data-code={/^(ID|Name|Image|Repository|Tag|Digest|IP|IP Address|Networks|Command|Entrypoint)$/.test(r.label)}>{r.value || "-"}</dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
 
 function Labels({ labels }: { labels: Record<string, string> }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="docker-labels">
       {Object.entries(labels).length === 0 ? (
-        <span className="text-[11px] text-muted-foreground">No labels</span>
+        <span className="docker-meta">No labels</span>
       ) : (
         Object.entries(labels).map(([k, v]) => (
           <span
             key={k}
-            className="rounded-md border border-border/40 bg-muted/20 px-1.5 py-0.5 text-[10px] text-foreground"
+            className="docker-label"
           >
             {k}: {v}
           </span>
@@ -527,14 +560,14 @@ function Labels({ labels }: { labels: Record<string, string> }) {
 
 function ResourceList({ items, empty }: { items: { label: string }[]; empty: string }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="docker-list">
       {items.length === 0 ? (
-        <span className="text-[11px] text-muted-foreground">{empty}</span>
+        <span className="docker-meta">{empty}</span>
       ) : (
         items.map((item, i) => (
           <div
             key={i}
-            className="rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5 text-[11.5px] text-foreground"
+            className="docker-list-item docker-identifier"
           >
             {item.label}
           </div>

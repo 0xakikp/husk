@@ -1,0 +1,65 @@
+/* An opt-in surface variant, not another layout. Keep these tokens on the root
+   so portalled menus, standalone Settings, tools and plugin views all agree.
+   The dark guard preserves the remembered choice without tinting light mode.
+   Accent, fonts, ANSI colours and personal wallpaper settings remain separate. */
+:root[data-theme="dark"][data-dark-theme="pitch-black"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-2: #000000;
+  --bg-elev: #0e1013;
+  --bg-input: #0b0d0f;
+  --hover: #171a1e;
+  --border: #20242a;
+  --border-2: #343b43;
+  --text: #cdd2d8;
+  --text-strong: #dfe3e8;
+  --text-muted: #989fa9;
+  --text-faint: #858d98;
+  --chrome-surface: var(--bg);
+  --chrome-border: var(--border);
+  --pitch-selection: color-mix(in srgb, var(--chrome-accent) 8%, var(--bg));
+
+  /* Legacy and shared/Tailwind primitives use different names. Both resolve
+     to the same surfaces rather than mixing black and graphite UI islands. */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: #0b0d0f;
+  --card-foreground: var(--text);
+  --popover: var(--bg-elev);
+  --popover-foreground: var(--text);
+  --primary: var(--chrome-accent);
+  --primary-foreground: var(--bg);
+  --secondary: var(--bg-elev);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-elev);
+  --muted-foreground: var(--text-muted);
+  --input: var(--bg-input);
+  --ring: var(--chrome-accent);
+  --sidebar: var(--chrome-surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--chrome-accent);
+  --sidebar-primary-foreground: var(--bg);
+  --sidebar-accent: var(--hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--chrome-border);
+  --sidebar-ring: var(--chrome-accent);
+}
+
+/* Small, purposeful accents. Colour stays on icons and active navigation,
+   never on entire panels. Explicit per-tab identity colours remain intact. */
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .husk-tab-chip[data-active-tab="true"] {
+  background: var(--pitch-selection);
+  color: var(--text-strong);
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
+  height: 1px;
+  border-radius: 0;
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .precision-sidebar-panel .enode.active {
+  background: var(--pitch-selection) !important;
+  color: var(--text-strong) !important;
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .sidebar-rail-button.is-active {
+  background: var(--pitch-selection);
+  color: var(--chrome-accent);
+}

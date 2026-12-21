@@ -92,7 +92,7 @@ export function JobsDialog({ onClose }: { onClose: () => void }) {
                 }
               }}
             />
-            <button type="button" className="rb-run" onClick={() => void run()} title="Run">
+            <button type="button" className="rb-run" onClick={() => void run()} title="Run" aria-label="Run background command">
               ▶
             </button>
           </div>
@@ -111,7 +111,7 @@ export function JobsDialog({ onClose }: { onClose: () => void }) {
                     </span>
                   </button>
                   {!j.exited ? (
-                    <button type="button" className="ai-icon" title="Stop" onClick={() => void bgKill(j.handle).then(refresh)}>
+                    <button type="button" className="ai-icon" title="Stop" aria-label={`Stop ${j.command}`} onClick={() => void bgKill(j.handle).then(refresh)}>
                       ■
                     </button>
                   ) : (
@@ -119,6 +119,7 @@ export function JobsDialog({ onClose }: { onClose: () => void }) {
                       type="button"
                       className="ai-icon"
                       title="Remove"
+                      aria-label={`Remove ${j.command}`}
                       onClick={() => {
                         void bgRemove(j.handle).then(refresh);
                         if (selected === j.handle) setSelected(null);

@@ -5,10 +5,10 @@ import { timelinePresentation } from "./presentation";
 import type { TimelineEvent } from "./store";
 
 const glyphs: Record<string, { glyph: string; color: string }> = {
-  command: { glyph: "✓", color: "text-emerald-400" },
-  command_failed: { glyph: "✕", color: "text-red-400" },
+  command: { glyph: "✓", color: "timeline-event-success" },
+  command_failed: { glyph: "✕", color: "text-destructive" },
   ai: { glyph: "✦", color: "text-primary" },
-  git: { glyph: "⌥", color: "text-violet-400" },
+  git: { glyph: "⌥", color: "timeline-event-git" },
   file: { glyph: "✎", color: "text-muted-foreground" },
 };
 
@@ -42,18 +42,18 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
         ) : null}
         <button type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={onExpand}
           className="timeline-event-toggle group flex min-w-0 flex-1 items-baseline gap-1.5 rounded-md px-1.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60">
-          <time dateTime={date.toISOString()} className="shrink-0 text-[9.5px] tabular-nums text-muted-foreground/65">
+          <time dateTime={date.toISOString()} className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
             {date.toLocaleTimeString(undefined, { hour12: false, hour: "2-digit", minute: "2-digit" })}
           </time>
-          <span aria-hidden="true" className={cn("shrink-0 text-[10px]", color)}>{glyph}</span>
-          <span className="min-w-0 flex-1 truncate text-[10.5px] text-foreground/90">{detail.summary}</span>
-          <span aria-hidden="true" className={cn("shrink-0 text-[10px] text-muted-foreground/50 group-hover:text-primary", expanded && "text-primary")}>{expanded ? "⌄" : "›"}</span>
+          <span aria-hidden="true" className={cn("shrink-0 text-[11px]", color)}>{glyph}</span>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{detail.summary}</span>
+          <span aria-hidden="true" className={cn("shrink-0 text-[11px] text-muted-foreground group-hover:text-primary", expanded && "text-primary")}>{expanded ? "⌄" : "›"}</span>
         </button>
       </div>
       {expanded ? (
-        <div id={detailsId} className="space-y-2 px-2.5 pb-3 pt-1 text-[10px]">
-          <div className="text-[9px] leading-relaxed text-muted-foreground">{date.toLocaleString()}</div>
-          <pre className="m-0 select-text whitespace-pre-wrap break-words rounded border border-border/50 bg-background/35 p-2 font-mono text-[10.5px] leading-relaxed text-foreground [overflow-wrap:anywhere]">{detail.command?.command ?? detail.summary}</pre>
+        <div id={detailsId} className="space-y-2 px-2.5 pb-3 pt-1 text-[11px]">
+          <div className="text-[11px] leading-relaxed text-muted-foreground">{date.toLocaleString()}</div>
+          <pre className="m-0 select-text whitespace-pre-wrap break-words rounded border border-border/50 bg-background/35 p-2 font-mono text-[12px] leading-relaxed text-foreground [overflow-wrap:anywhere]">{detail.command?.command ?? detail.summary}</pre>
           {detail.fields.length > 0 ? <dl className="space-y-1">
             {detail.fields.map(({ label, value }) => <div key={label} className="flex min-w-0 gap-2">
               <dt className="w-14 shrink-0 text-muted-foreground">{label}</dt>
@@ -69,8 +69,8 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
             {copyState === "copied" ? "Copied" : copyState === "copying" ? "Copying…" : detail.copy.label}
           </button> : null}
           <div aria-live="polite" className="sr-only">{copyState === "copied" ? "Copied to clipboard" : ""}</div>
-          {copyState === "error" ? <p role="alert" className="m-0 text-red-400">Could not copy. Try again.</p> : null}
-          <p className="m-0 text-[9px] leading-relaxed text-muted-foreground/75">{detail.note}</p>
+          {copyState === "error" ? <p role="alert" className="m-0 text-destructive">Could not copy. Try again.</p> : null}
+          <p className="m-0 text-[11px] leading-relaxed text-muted-foreground">{detail.note}</p>
         </div>
       ) : null}
     </div>

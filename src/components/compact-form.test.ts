@@ -44,6 +44,12 @@ it("centralizes theme/density and leaves workflow CSS structural instead of over
   const workflow = readFileSync(resolve("src/workflows/workflowUi.css"), "utf8");
   expect(css).toMatch(/\.compact-control\s*\{[^}]*height: 32px/);
   expect(css).toMatch(/\.compact-button\s*\{[^}]*height: 28px/);
+  const icon = css.match(/\.compact-button\.compact-icon-button\s*\{([^}]+)\}/)?.[1];
+  expect(icon).toContain("box-sizing: border-box");
+  expect(icon).toContain("min-width: 28px");
+  expect(icon).toContain("min-height: 28px");
+  expect(icon).toContain("padding: 0");
+  expect(css).toMatch(/\.compact-button svg\s*\{[^}]*width: 16px; height: 16px; flex-shrink: 0/);
   expect(css).toMatch(/\.compact-panel,\s*\.sidebar-sheet-panel\.compact-panel\s*\{[^}]*background: var\(--background\)/);
   expect(css).toMatch(/\.sidebar-sheet-panel\.compact-panel\s*\{[^}]*box-shadow: none/);
   expect(css).toMatch(/\.compact-section\s*\{[^}]*padding: 0; border: 0/);

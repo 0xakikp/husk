@@ -50,6 +50,15 @@ it("does nothing until explicit consent, then renders labelled fields", async ()
   await click("▸alpha"); expect(container.querySelector("dl")?.textContent).toContain("Statusready");
   expect(legacyRun).not.toHaveBeenCalled(); expect(legacyType).not.toHaveBeenCalled();
 });
+it("connects keyboard-selected custom tool tabs to their panel without running commands", async () => {
+  await render();
+  const first = button("First"); const second = button("Second");
+  expect(container.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby")).toBe(first.id);
+  await act(async () => first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  expect(second.getAttribute("aria-selected")).toBe("true"); expect(document.activeElement).toBe(second);
+  expect(container.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby")).toBe(second.id);
+  expect(runView).not.toHaveBeenCalled();
+});
 it("requires a local workspace before running", async () => {
   fixture.cwd = ""; await render(); expect(button("Run view locally").disabled).toBe(true);
   expect(runView).not.toHaveBeenCalled();

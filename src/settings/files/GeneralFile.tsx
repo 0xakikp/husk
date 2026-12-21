@@ -23,11 +23,10 @@ import {
 } from "../config/controls";
 import { BANNERS } from "../config/banners";
 import { useNativeConfigStatus } from "../nativeConfig";
-import { TerminalHistorySettings } from "./TerminalHistorySettings";
 
 const px = (a: number[]) => a.map((n) => ({ value: n, label: `${n}px` }));
 
-export function GeneralFile() {
+export function GeneralFile({ section = "general" }: { section?: "general" | "terminal" | "editor" }) {
   const p = usePrefs();
   const config = useNativeConfigStatus();
   /* Glass TTY VT220 has no bundled faces and no @fontsource package, so the
@@ -43,6 +42,7 @@ export function GeneralFile() {
       <CfgArt lines={BANNERS.config} />
       <CfgBlank />
 
+      {section === "general" && <>
       <CfgSection name="profile" />
       <CfgRow name="name" comment="Optional. Personalizes the terminal welcome; Husk AI uses it sparingly in replies. Stored locally; sent only with AI requests when set. Clear the field to remove it.">
         <CfgText
@@ -58,14 +58,13 @@ export function GeneralFile() {
       <CfgRow name="showWelcomeOnStartup" comment="Show the workspace welcome once when you launch the main app—not when opening tabs or waking your laptop. Independent of session restore and the terminal greeting.">
         <CfgBool value={p.showWelcomeOnStartup} onChange={(showWelcomeOnStartup) => setPrefs({ showWelcomeOnStartup })} />
       </CfgRow>
-      <CfgBlank />
-
-      <CfgSection name="ai" />
-      <CfgRow name="enabled" comment="Toggle all AI features. Hides chat, traces, and shortcuts.">
-        <CfgBool value={p.aiEnabled} onChange={(v) => setPrefs({ aiEnabled: v })} />
+      <CfgRow name="restoreSession" comment="Remember tabs, pane splits, and working directories between launches. Shells restart fresh; commands are never replayed.">
+        <CfgBool value={p.sessionRestoreEnabled} onChange={(v) => setPrefs({ sessionRestoreEnabled: v })} />
       </CfgRow>
       <CfgBlank />
+      </>}
 
+      {section === "editor" && <>
       <CfgSection name="editor" />
       <CfgRow name="vimMode" comment="Vim keybindings in the code editor.">
         <CfgBool value={p.vimMode} onChange={(v) => setPrefs({ vimMode: v })} />
@@ -172,11 +171,13 @@ export function GeneralFile() {
       <CfgRow name="showHiddenFiles" comment="Include dot-prefixed files in the tree.">
         <CfgBool value={p.showHidden} onChange={(v) => setPrefs({ showHidden: v })} />
       </CfgRow>
-      <CfgRow name="restoreSession" comment="Remember tabs, pane splits, and working directories between launches. Shells restart fresh.">
-        <CfgBool value={p.sessionRestoreEnabled} onChange={(v) => setPrefs({ sessionRestoreEnabled: v })} />
+      <CfgRow name="notesDirectory" comment="Leave empty to use ~/.husk/notes/">
+        <CfgText value={p.notesDirectory} onChange={(notesDirectory) => setPrefs({ notesDirectory })} placeholder="~/.husk/notes" />
       </CfgRow>
       <CfgBlank />
+      </>}
 
+      {section === "general" && <>
       <CfgSection name="workflows" />
       <CfgRow
         name="suggestRepeatedRoutines"
@@ -192,18 +193,16 @@ export function GeneralFile() {
           }}
         />
       </CfgRow>
-      {p.workflowSuggestionDismissals.length > 0 ? (
         <CfgRow
           name="ignoredRoutines"
-          comment={`${p.workflowSuggestionDismissals.length} routine${p.workflowSuggestionDismissals.length === 1 ? "" : "s"} will not be suggested again.`}
+          comment={p.workflowSuggestionDismissals.length ? `${p.workflowSuggestionDismissals.length} routine${p.workflowSuggestionDismissals.length === 1 ? "" : "s"} will not be suggested again.` : "No routines are currently ignored."}
         >
-          <CfgAct onClick={() => setPrefs({ workflowSuggestionDismissals: [] })}>clear ignored</CfgAct>
+          <CfgAct disabled={!p.workflowSuggestionDismissals.length} onClick={() => setPrefs({ workflowSuggestionDismissals: [] })}>clear ignored</CfgAct>
         </CfgRow>
-      ) : null}
       <CfgBlank />
+      </>}
 
-      <CfgSection name="terminal" />
-      <TerminalHistorySettings />
+      {section === "terminal" && <>
       <CfgRow name="welcomeBanner" comment="Show a small welcome using your profile name (or HUSK) in fresh local terminals. Stays visible until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded. No commands or shell probes are run.">
         <CfgBool value={p.terminalWelcomeEnabled} onChange={(terminalWelcomeEnabled) => setPrefs({ terminalWelcomeEnabled })} />
       </CfgRow>
@@ -215,6 +214,19 @@ export function GeneralFile() {
           value={p.terminalFontSize}
           onChange={(terminalFontSize) => setPrefs({ terminalFontSize })}
           options={px([11, 12, 13, 14, 16, 18])}
+        />
+      </CfgRow>
+      <CfgRow name="lineHeight" searchId="terminal.lineHeight" comment="Space between terminal rows. Precision uses spacious rows; choose compact to fit more log output.">
+        <CfgEnum<number>
+          value={p.terminalLineHeight}
+          onChange={(terminalLineHeight) => setPrefs({ terminalLineHeight })}
+          options={[
+            { value: 1, label: "Compact · 1.0" },
+            { value: 1.25, label: "Comfortable · 1.25" },
+            { value: 1.5, label: "Relaxed · 1.5" },
+            { value: 1.6, label: "Precision · 1.6" },
+            { value: 2, label: "Double · 2.0" },
+          ]}
         />
       </CfgRow>
       <CfgRow name="theme" comment="Colour palette for terminal output and its welcome greeting; other app chrome stays unchanged.">
@@ -234,14 +246,13 @@ export function GeneralFile() {
           options={fontOptions}
         />
       </CfgRow>
-      {p.aiEnabled ? (
-        <CfgRow name="errorAssist" comment="Show an Explain toast when a command fails.">
+        <CfgRow name="errorAssist" comment={p.aiEnabled ? "Show an Explain toast when a command fails." : "Enable AI in AI → Models to explain failed commands."}>
           <CfgBool
             value={p.terminalAiErrorAssist}
+            disabled={!p.aiEnabled}
             onChange={(v) => setPrefs({ terminalAiErrorAssist: v })}
           />
         </CfgRow>
-      ) : null}
       <details className="settings-advanced-group">
         <summary><span>Advanced terminal</span><small>Font weight, scrollback, and cursor styling</small></summary>
         <div className="settings-advanced-group-content">
@@ -274,14 +285,8 @@ export function GeneralFile() {
           </CfgRow>
         </div>
       </details>
-      <CfgSection name="notes" />
-      <CfgRow name="notesDirectory" comment="Leave empty to use ~/.husk/notes/">
-        <CfgText
-          value={p.notesDirectory}
-          onChange={(notesDirectory) => setPrefs({ notesDirectory })}
-          placeholder="~/.husk/notes"
-        />
-      </CfgRow>
+      <CfgComment>Saved output, retention, and deletion are managed in Privacy &amp; Data. In-memory scrollback above is independent.</CfgComment>
+      </>}
       <CfgBlank />
       <CfgComment>
         {config.error ? `Changes have not been saved: ${config.error}` : config.path
@@ -290,3 +295,6 @@ export function GeneralFile() {
     </ConfigEditor>
   );
 }
+
+export function TerminalFile() { return <GeneralFile section="terminal" />; }
+export function EditorFile() { return <GeneralFile section="editor" />; }

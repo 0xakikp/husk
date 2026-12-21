@@ -1,0 +1,116 @@
+.husk-app-header {
+  box-sizing: border-box;
+  display: flex;
+  position: relative;
+  flex: 0 0 36px;
+  min-width: 0;
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  user-select: none;
+}
+
+/* Native macOS traffic lights remain in their overlay title bar. */
+.husk-app-header-mac { padding-left: 88px; }
+
+.husk-header-brand {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+.husk-header-workspace {
+  display: flex;
+  min-width: 0;
+  max-width: 38%;
+  align-items: center;
+  font-weight: 500;
+}
+.husk-header-workspace > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.husk-header-drag-space { flex: 1 1 24px; align-self: stretch; }
+.husk-header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+
+.husk-header-actions button {
+  box-sizing: border-box;
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.husk-header-actions button:hover { background: var(--hover); color: var(--text-strong); }
+.husk-header-actions button:focus-visible {
+  outline: 2px solid var(--chrome-accent, var(--accent));
+  outline-offset: 1px;
+}
+.husk-header-actions .husk-header-search {
+  justify-content: flex-start;
+}
+.husk-header-search kbd {
+  margin-left: 0;
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 16px;
+}
+.husk-header-actions .husk-header-ai { color: var(--text); }
+.husk-header-ai > svg { color: var(--text-muted); }
+.husk-header-actions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--chrome-accent, var(--accent)) 9%, var(--bg));
+  color: var(--text-strong);
+}
+.husk-header-actions .husk-header-settings { width: 30px; padding: 0; }
+.husk-window-controls { display: flex; flex-shrink: 0; align-self: stretch; margin-right: -12px; }
+.husk-window-controls button {
+  display: flex;
+  width: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.husk-window-controls button:hover { background: var(--hover); color: var(--text-strong); }
+.husk-window-controls button:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -3px; }
+.husk-window-controls .husk-window-close:hover { background: #c42b1c; color: #fff; }
+
+@media (max-width: 760px) {
+  .husk-app-header { gap: 8px; }
+  .husk-header-actions { gap: 4px; }
+  .husk-header-drag-space { flex-basis: 8px; }
+}
+@media (max-width: 600px) {
+  .husk-header-actions .husk-header-search { width: 30px; padding: 0; justify-content: center; }
+  .husk-header-search-label, .husk-header-search kbd { display: none; }
+  .husk-header-workspace { max-width: none; flex: 1 1 auto; }
+  .husk-header-drag-space { flex: 0 1 8px; }
+}
+@media (max-width: 420px) {
+  .husk-header-brand { display: none; }
+  .husk-header-ai > span { display: none; }
+  .husk-header-actions .husk-header-ai { width: 30px; padding: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .husk-header-actions button { transition: none; }
+}

@@ -95,6 +95,8 @@ export type Command = {
   keywords?: string;
   /** Full path, destination, or other context shown for the selected result. */
   detail?: string;
+  /** File presentation only; search labels, ranking, and execution stay unchanged. */
+  file?: { path: string; host?: string };
   /** Human-readable Enter action, also used in the actions menu. */
   primaryLabel?: string;
   confirmation?: CommandConfirmation;
@@ -191,42 +193,42 @@ const ICON_MAP: Record<string, typeof Search01Icon> = {
   "open-authenticator": SecurityCheckIcon,
 };
 
-const KIND_META: Record<LauncherKind, { icon: typeof Search01Icon; className: string }> = {
-  command: { icon: CommandIcon, className: "text-primary bg-primary/10" },
-  note: { icon: NotebookIcon, className: "text-amber-400 bg-amber-500/10" },
-  file: { icon: File01Icon, className: "text-sky-400 bg-sky-500/10" },
-  container: { icon: DatabaseIcon, className: "text-blue-400 bg-blue-500/10" },
-  k8s: { icon: Database01Icon, className: "text-violet-400 bg-violet-500/10" },
-  workflow: { icon: PlayIcon, className: "text-emerald-400 bg-emerald-500/10" },
-  job: { icon: TimeScheduleIcon, className: "text-orange-400 bg-orange-500/10" },
-  remote: { icon: Home01Icon, className: "text-cyan-400 bg-cyan-500/10" },
-  clipboard: { icon: ClipboardIcon, className: "text-pink-400 bg-pink-500/10" },
-  bookmark: { icon: Folder01Icon, className: "text-yellow-400 bg-yellow-500/10" },
-  grep: { icon: ZoomInAreaIcon, className: "text-lime-400 bg-lime-500/10" },
-  code: { icon: CodeIcon, className: "text-teal-400 bg-teal-500/10" },
-  totp: { icon: TimeScheduleIcon, className: "text-rose-400 bg-rose-500/10" },
-  session: { icon: MessageMultiple02Icon, className: "text-indigo-400 bg-indigo-500/10" },
-  wallpaper: { icon: ImageIcon, className: "text-purple-400 bg-purple-500/10" },
-  ai: { icon: SparklesIcon, className: "text-fuchsia-400 bg-fuchsia-500/10" },
+const KIND_META: Record<LauncherKind, { icon: typeof Search01Icon }> = {
+  command: { icon: CommandIcon },
+  note: { icon: NotebookIcon },
+  file: { icon: File01Icon },
+  container: { icon: DatabaseIcon },
+  k8s: { icon: Database01Icon },
+  workflow: { icon: PlayIcon },
+  job: { icon: TimeScheduleIcon },
+  remote: { icon: Home01Icon },
+  clipboard: { icon: ClipboardIcon },
+  bookmark: { icon: Folder01Icon },
+  grep: { icon: ZoomInAreaIcon },
+  code: { icon: CodeIcon },
+  totp: { icon: TimeScheduleIcon },
+  session: { icon: MessageMultiple02Icon },
+  wallpaper: { icon: ImageIcon },
+  ai: { icon: SparklesIcon },
 };
 
-const SCOPE_LABELS: Record<Exclude<LauncherKind, "command"> | "command", { label: string; className: string }> = {
-  command: { label: "Command", className: "text-primary bg-primary/15 border-primary/20" },
-  note: { label: "Notes", className: "text-amber-400 bg-amber-500/15 border-amber-500/20" },
-  file: { label: "Files", className: "text-sky-400 bg-sky-500/15 border-sky-500/20" },
-  container: { label: "Docker", className: "text-blue-400 bg-blue-500/15 border-blue-500/20" },
-  k8s: { label: "Kubernetes", className: "text-violet-400 bg-violet-500/15 border-violet-500/20" },
-  workflow: { label: "Workflows", className: "text-emerald-400 bg-emerald-500/15 border-emerald-500/20" },
-  job: { label: "Jobs", className: "text-orange-400 bg-orange-500/15 border-orange-500/20" },
-  remote: { label: "Remotes", className: "text-cyan-400 bg-cyan-500/15 border-cyan-500/20" },
-  clipboard: { label: "Clipboard", className: "text-pink-400 bg-pink-500/15 border-pink-500/20" },
-  bookmark: { label: "Bookmarks", className: "text-yellow-400 bg-yellow-500/15 border-yellow-500/20" },
-  grep: { label: "Grep", className: "text-lime-400 bg-lime-500/15 border-lime-500/20" },
-  code: { label: "Code", className: "text-teal-400 bg-teal-500/15 border-teal-500/20" },
-  totp: { label: "2FA", className: "text-rose-400 bg-rose-500/15 border-rose-500/20" },
-  session: { label: "Chats", className: "text-indigo-400 bg-indigo-500/15 border-indigo-500/20" },
-  wallpaper: { label: "Wallpaper", className: "text-purple-400 bg-purple-500/15 border-purple-500/20" },
-  ai: { label: "AI", className: "text-fuchsia-400 bg-fuchsia-500/15 border-fuchsia-500/20" },
+const SCOPE_LABELS: Record<LauncherKind, { label: string }> = {
+  command: { label: "Command" },
+  note: { label: "Notes" },
+  file: { label: "Files" },
+  container: { label: "Docker" },
+  k8s: { label: "Kubernetes" },
+  workflow: { label: "Workflows" },
+  job: { label: "Jobs" },
+  remote: { label: "Remotes" },
+  clipboard: { label: "Clipboard" },
+  bookmark: { label: "Bookmarks" },
+  grep: { label: "Grep" },
+  code: { label: "Code" },
+  totp: { label: "2FA" },
+  session: { label: "Chats" },
+  wallpaper: { label: "Wallpaper" },
+  ai: { label: "AI" },
 };
 
 function ScopePill({ kind, onClear }: { kind: LauncherKind; onClear: () => void }) {
@@ -239,7 +241,7 @@ function ScopePill({ kind, onClear }: { kind: LauncherKind; onClear: () => void 
         onClear();
       }}
       aria-label={`Clear ${meta.label} filter`}
-      className={cn("launcher-scope-pill flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", meta.className)}
+      className="launcher-scope-pill flex shrink-0 items-center"
     >
       <span>{meta.label}</span>
       <span className="opacity-50">×</span>
@@ -387,6 +389,28 @@ function HighlightLabel({ text, indices, className }: { text: string; indices: n
   return <span className={cn("truncate", className)}>{nodes}</span>;
 }
 
+function filePresentation(command: Command) {
+  if (command.kind !== "file" || command.status || command.keepOpen) return null;
+  const path = command.file?.path ?? command.label;
+  const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  // A path ending in a separator is not a filename result.
+  if (separator === path.length - 1) return null;
+  const host = command.file?.host ? `${command.file.host}:` : "";
+  const directory = host + path.slice(0, separator + 1);
+  return { path: host + path, directory, name: path.slice(separator + 1) };
+}
+
+function ResultLabel({ command, query }: { command: Command; query: string }) {
+  const file = filePresentation(command);
+  if (!file) return <HighlightLabel text={command.label} indices={getMatchIndices(command.label, query)} className="min-w-0 flex-1" />;
+  const indices = getMatchIndices(file.path, query);
+  const offset = file.directory.length;
+  return <span className="launcher-file-copy">
+    <HighlightLabel text={file.name} indices={indices.filter(index => index >= offset).map(index => index - offset)} className="launcher-file-name" />
+    {file.directory && <HighlightLabel text={file.directory} indices={indices.filter(index => index < offset)} className="launcher-file-directory" />}
+  </span>;
+}
+
 export function CommandPalette({
   open,
   commands,
@@ -431,6 +455,14 @@ export function CommandPalette({
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const generationRef = useRef(0);
+  useLayoutEffect(() => {
+    runningRef.current = false;
+    setRunning(false);
+    return () => { generationRef.current++; };
+  }, [open]);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const [filtersVisible, setFiltersVisible] = useState(false);
@@ -443,6 +475,8 @@ export function CommandPalette({
   const modifier = isMac ? "⌘" : "Ctrl+";
   const historyShortcut = isMac ? "⌥↑" : "Alt+↑";
   const filterShortcut = isMac ? "⌥S" : "Alt+S";
+  const modifierName = isMac ? "Command" : "Control";
+  const alternateName = isMac ? "Option" : "Alt";
 
   // Reset input each time the palette opens
   useEffect(() => {
@@ -458,8 +492,8 @@ export function CommandPalette({
   }, [open]);
 
   useEffect(() => {
-    if (confirmation && !running) cancelRef.current?.focus();
-  }, [confirmation, running]);
+    if (open && confirmation && !running) cancelRef.current?.focus();
+  }, [open, confirmation, running]);
 
   useEffect(() => {
     setExpandedGroups(new Set());
@@ -590,7 +624,12 @@ export function CommandPalette({
     : selectedCommand ? primaryAction(selectedCommand) : null;
   const moreGroup = sortedGroups.find((group) => "more:" + group.name === selectedValue);
 
-  const restoreInputFocus = () => requestAnimationFrame(() => inputRef.current?.focus());
+  const restoreInputFocus = () => {
+    const generation = generationRef.current;
+    requestAnimationFrame(() => {
+      if (openRef.current && generationRef.current === generation) inputRef.current?.focus();
+    });
+  };
   const closeActions = () => {
     setActionTarget(null);
     setRawInput(preActionInputRef.current);
@@ -600,11 +639,12 @@ export function CommandPalette({
   };
   const openActions = () => {
     const command = resolveSelected();
-    if (!command || command.status || runningRef.current) return;
+    if (!openRef.current || !command || command.status || runningRef.current) return;
     preActionInputRef.current = rawInput;
     setActionTarget(command);
     setRawInput("");
     setError(null);
+    restoreInputFocus();
   };
   const cancelConfirmation = () => {
     if (runningRef.current) return;
@@ -614,7 +654,9 @@ export function CommandPalette({
   };
 
   const execute = async (command: Command, action: CommandAction) => {
-    if (runningRef.current || command.status) return;
+    if (!openRef.current || runningRef.current || command.status) return;
+    const generation = generationRef.current;
+    const current = () => openRef.current && generationRef.current === generation;
     runningRef.current = true;
     setRunning(true);
     setError(null);
@@ -623,19 +665,23 @@ export function CommandPalette({
     try {
       await action.run();
       if (!command.keepOpen) recordCommandUse(command.id);
+      if (!current()) return;
       setConfirmation(null);
       if (!command.keepOpen) onClose();
       else restoreInputFocus();
     } catch (cause) {
+      if (!current()) return;
       setError((cause instanceof Error ? cause.message : String(cause)).slice(0, 1000));
       if (!confirmation) restoreInputFocus();
     } finally {
-      runningRef.current = false;
-      setRunning(false);
+      if (current()) {
+        runningRef.current = false;
+        setRunning(false);
+      }
     }
   };
   const requestAction = (command: Command, action: CommandAction) => {
-    if (runningRef.current || command.status) return;
+    if (!openRef.current || runningRef.current || command.status) return;
     setError(null);
     if (action.confirmation) {
       setConfirmation({ command, action });
@@ -658,7 +704,10 @@ export function CommandPalette({
       return;
     }
     setFiltersVisible(true);
-    requestAnimationFrame(() => filtersRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus());
+    const generation = generationRef.current;
+    requestAnimationFrame(() => {
+      if (openRef.current && generationRef.current === generation) filtersRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+    });
   };
   const showMore = (group: typeof sortedGroups[number]) => {
     // Files may contain grep hits. Infer the scope from rows, never the heading.
@@ -680,6 +729,7 @@ export function CommandPalette({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (!openRef.current) { event.preventDefault(); return; }
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (runningRef.current) {
       event.preventDefault();
@@ -726,8 +776,9 @@ export function CommandPalette({
   return (
     <CommandDialog
       open={open}
-      className="launcher-palette sm:max-w-[520px]"
-      onOpenChange={(nextOpen) => { if (!nextOpen && !runningRef.current) onClose(); }}
+      inert={!open}
+      className="launcher-palette"
+      onOpenChange={(nextOpen) => { if (openRef.current && !nextOpen && !runningRef.current) onClose(); }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
         if (runningRef.current) event.preventDefault();
@@ -777,7 +828,7 @@ export function CommandPalette({
             placeholder={actionTarget
               ? "Filter actions for " + actionTarget.label + "…"
               : scopedKind ? "Search " + SCOPE_LABELS[scopedKind].label.toLowerCase() + "…"
-                : "Search everything — notes, files, docker, k8s, workflows…"}
+                : "Search commands, files, and more…"}
             value={rawInput}
             onValueChange={(value) => {
               historyIndexRef.current = -1;
@@ -818,12 +869,21 @@ export function CommandPalette({
             </div>
           )}
           <CommandList>
-            <CommandEmpty>{actionTarget ? "No matching actions." : "No results found."}</CommandEmpty>
+            <CommandEmpty className="launcher-empty">
+              <p>{actionTarget ? "No matching actions." : "No results found."}</p>
+              <p>{actionTarget ? "Try a different action name." : "Try a command, file name, or source such as files:."}</p>
+              {rawInput && <button type="button" className="launcher-empty-clear" disabled={running} onClick={() => {
+                setRawInput("");
+                historyIndexRef.current = -1;
+                setError(null);
+                restoreInputFocus();
+              }}>Clear search</button>}
+            </CommandEmpty>
             {actionTarget ? (
               <CommandGroup heading={"Actions — " + actionTarget.label}>
                 {visibleActions.map((action) => (
                   <CommandItem key={action.index} value={"action:" + action.index} disabled={running} onSelect={() => requestAction(actionTarget, action)}>
-                    <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className={cn("launcher-kind-icon", KIND_META[actionTarget.kind ?? "command"].className)}>
+                    <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className="launcher-kind-icon">
                       <HugeiconsIcon icon={FlashIcon} size={13} strokeWidth={1.5} />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>
@@ -837,15 +897,17 @@ export function CommandPalette({
                   <CommandItem
                     key={command.id}
                     value={command.id}
+                    aria-label={filePresentation(command)?.path}
+                    title={filePresentation(command)?.path}
                     disabled={command.status || running || undefined}
                     onSelect={() => requestAction(command, primaryAction(command))}
                   >
-                    <span aria-hidden="true" data-kind={command.kind ?? "command"} className={cn("launcher-kind-icon", KIND_META[command.kind ?? "command"].className)}>
+                    <span aria-hidden="true" data-kind={command.kind ?? "command"} className="launcher-kind-icon">
                       <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={13} strokeWidth={1.5} />
                     </span>
-                    <HighlightLabel text={command.label} indices={getMatchIndices(command.label, query)} className="min-w-0 flex-1" />
+                    <ResultLabel command={command} query={query} />
                     {command.hint && <span className="launcher-item-hint" title={command.hint}>{command.hint}</span>}
-                    {command.secondary && <CommandShortcut title={command.secondary.label}>{modifier}↵ {command.secondary.label}</CommandShortcut>}
+                    {command.secondary && <CommandShortcut className="launcher-secondary-hint" title={`${command.secondary.label} (${modifierName}+Enter)`}>{modifier}↵ {command.secondary.label}</CommandShortcut>}
                   </CommandItem>
                 ))}
                 {group.hidden > 0 && (
@@ -865,15 +927,14 @@ export function CommandPalette({
           {error && <p role="alert" className="launcher-error border-t border-border px-3 py-2 text-xs text-destructive">{error}</p>}
           <div className="launcher-footer" aria-live="polite">
             {selectedCommand?.detail && <div className="launcher-detail" title={selectedCommand.detail}>{selectedCommand.detail}</div>}
-            <div className="flex items-center gap-3">
-              <span className="min-w-0 truncate">{running ? "Working…" : "↵ " + (selectedAction?.label ?? (moreGroup ? "Show more results" : "Select a result"))}</span>
-              {actionTarget ? <span className="shrink-0">esc back</span> : <>
-                {selectedCommand?.secondary && <span className="min-w-0 truncate">{modifier}↵ {selectedCommand.secondary.label}</span>}
-                {selectedCommand && !selectedCommand.status && <span className="shrink-0">{modifier}. actions</span>}
-              </>}
-              <span className="ml-auto shrink-0">{actionTarget ? visibleActions.length + " actions" : <>
-                <button type="button" className="launcher-sources-toggle" disabled={running} aria-keyshortcuts="Alt+S" aria-expanded={filtersVisible} aria-controls="launcher-source-filters" onClick={() => focusFilters(true)}>{filterShortcut} sources</button>
-                <span className="ml-3" title="Recall recent commands">{historyShortcut}</span>
+            <div className="launcher-footer-actions">
+              <span className="launcher-footer-action">{running ? "Working…" : <><kbd>Enter</kbd>{" "}<span>{selectedAction?.label ?? (moreGroup ? "Show more results" : "Select a result")}</span></>}</span>
+              {actionTarget
+                ? <button type="button" className="launcher-footer-button" disabled={running} onClick={closeActions}><span>Back</span> <kbd>Esc</kbd></button>
+                : selectedCommand && !selectedCommand.status && <button type="button" className="launcher-footer-button" disabled={running} onClick={openActions} aria-keyshortcuts={isMac ? "Meta+." : "Control+."} title={`Actions (${modifierName}+.)`}><span>Actions</span> <kbd aria-hidden="true">{modifier}.</kbd></button>}
+              <span className="launcher-footer-tools">{actionTarget ? visibleActions.length + " actions" : <>
+                <button type="button" className="launcher-sources-toggle" disabled={running} aria-keyshortcuts="Alt+S" aria-expanded={filtersVisible} aria-controls="launcher-source-filters" title={`Sources (${alternateName}+S)`} onClick={() => focusFilters(true)}><span>Sources</span> <kbd aria-hidden="true">{filterShortcut}</kbd></button>
+                <span className="launcher-footer-history" title={`Recall recent commands (${alternateName}+Up / Down)`}><span>Recent</span> <kbd aria-label={`${alternateName}+Up`}>{historyShortcut}</kbd></span>
               </>}</span>
             </div>
           </div>

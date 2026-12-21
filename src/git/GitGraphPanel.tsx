@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { structuredLog } from "./client";
 import { useWorkspaceRoot } from "../workspace/store";
@@ -41,12 +41,12 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
           <h2 className="text-xs font-semibold">Commit history</h2>
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" aria-label="Refresh commit history" title="Refresh commit history" disabled={loading} onClick={refresh} className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40">
-            <HugeiconsIcon icon={Refresh01Icon} size={14} />
+          <button type="button" aria-label="Refresh commit history" title="Refresh commit history" disabled={loading} onClick={refresh} className="panel-header-action">
+            <HugeiconsIcon icon={Refresh01Icon} size={16} />
           </button>
-          <button type="button" onClick={onClose} className="inline-flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close commit history">×</button>
+          <button type="button" onClick={onClose} className="panel-header-action" aria-label="Close commit history"><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>
         </div>
-        <p className="basis-full truncate text-[10px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
+        <p className="basis-full truncate text-[11px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
         <input type="search" aria-label="Search loaded commits" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded commits…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
@@ -57,7 +57,7 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <>
-            <p className="px-2 pb-3 text-[10px] text-muted-foreground">{needle ? `${filtered.length} matches · ` : ""}{entries.length} commits loaded from the current branch</p>
+            <p className="px-2 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} matches · ` : ""}{entries.length} commits loaded from the current branch</p>
             {filtered.length === 0 ? <p className="p-3 text-xs text-muted-foreground">{needle ? "No matching commits in the loaded history." : "No commits yet."}</p> : (
               <ol className="space-y-1">
                 {filtered.map((entry) => {
@@ -66,7 +66,7 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
                   return <li key={entry.hash} className="min-w-0 rounded-md border border-border/50">
                     <button type="button" aria-expanded={open} onClick={() => { setExpanded(open ? null : { workspace, hash: entry.hash }); setCopy(null); }} className="flex w-full min-w-0 flex-col gap-1.5 rounded-md p-3 text-left hover:bg-muted/40 focus-visible:outline focus-visible:outline-primary">
                       <span className="break-words text-xs font-medium">{entry.subject || "(No subject)"}</span>
-                      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground"><span className="font-mono text-primary">{entry.shortHash}</span><span className="min-w-0 break-words">{entry.authorName}</span><time>{entry.date}</time></span>
+                      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground"><span className="font-mono text-primary">{entry.shortHash}</span><span className="min-w-0 break-words">{entry.authorName}</span><time>{entry.date}</time></span>
                     </button>
                     {open && <div className="space-y-2 border-t border-border/50 p-3 text-[11px]">
                       <p className="break-all font-mono text-muted-foreground">{entry.hash}</p>
@@ -82,7 +82,7 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
             )}
             {entries.length >= limit ? <div className="py-4 text-center text-[11px] text-muted-foreground">
               {limit < MAX_COMMITS ? <button type="button" onClick={() => setPage({ workspace, limit: Math.min(MAX_COMMITS, limit + PAGE_SIZE) })} className="git-aux-action">Load {PAGE_SIZE} more commits</button> : <p>Showing the newest {MAX_COMMITS} commits. Older history remains in Git.</p>}
-            </div> : entries.length > 0 ? <p className="py-4 text-center text-[10px] text-muted-foreground">End of current branch history</p> : null}
+            </div> : entries.length > 0 ? <p className="py-4 text-center text-[11px] text-muted-foreground">End of current branch history</p> : null}
           </>
         )}
       </div>

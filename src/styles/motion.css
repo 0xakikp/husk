@@ -1,0 +1,69 @@
+/* Shared motion vocabulary. Only opacity and a small offset animate surfaces;
+   terminal/editor dimensions are never animated by these primitives. */
+:root {
+  --motion-fast: 100ms;
+  --motion-normal: 160ms;
+  --motion-exit: 120ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+  --motion-distance: 4px;
+}
+
+@keyframes husk-surface-in {
+  from { opacity: 0; transform: translateY(var(--motion-distance)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes husk-surface-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(var(--motion-distance)); }
+}
+
+@keyframes husk-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes husk-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Near-zero animations still settle into their final state and emit animationend
+   for presence/unmount lifecycles. Include portals and pseudo-elements, stop
+   repeating effects, and remove delays so disabling motion takes effect now. */
+html[data-motion="off"] {
+  --motion-fast: 0.01ms;
+  --motion-normal: 0.01ms;
+  --motion-exit: 0.01ms;
+  --motion-distance: 0px;
+}
+
+:is(html[data-motion="off"], html[data-motion="off"] *),
+:is(html[data-motion="off"], html[data-motion="off"] *)::before,
+:is(html[data-motion="off"], html[data-motion="off"] *)::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* CSS also covers the first paint, before the preference controller mounts. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0.01ms;
+    --motion-normal: 0.01ms;
+    --motion-exit: 0.01ms;
+    --motion-distance: 0px;
+  }
+
+  :root, :root *, :root::before, :root::after, :root *::before, :root *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

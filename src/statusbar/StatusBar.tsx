@@ -1,24 +1,20 @@
 import { useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Folder01Icon, GitBranchIcon, ArrowRight01Icon, AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { GitBranchIcon, AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import { IS_MAC } from "@/lib/platform";
 import { useWorkspaceRoot } from "../workspace/store";
 import { currentBranch, isRepo } from "../git/client";
-import { useActiveTerminalCwd, useActiveTerminalExit } from "../ai/terminalContext";
+import { useActiveTerminalExit } from "../ai/terminalContext";
+import "./StatusBar.css";
 
 export function StatusBar({
   onExplainError,
-  sidebarOpen,
-  onToggleSidebar,
 }: {
   onExplainError?: () => void;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
 }) {
   const root = useWorkspaceRoot();
-  const cwd = useActiveTerminalCwd();
   const exit = useActiveTerminalExit();
   const [git, setGit] = useState({ root: "", branch: "" });
   const branch = git.root === root ? git.branch : "";
@@ -40,85 +36,31 @@ export function StatusBar({
     };
   }, [root]);
 
-  const name = root ? root.split("/").filter(Boolean).pop() || root : "~";
-  // Live shell cwd from OSC 7 — show the last couple of path segments, full
-  // path on hover.
-  const prettyCwd = (() => {
-    const parts = cwd.split("/").filter(Boolean);
-    if (parts.length === 0) return cwd ? "/" : "";
-    return (parts.length > 2 ? "…/" : "/") + parts.slice(-2).join("/");
-  })();
+  const canExplainError = exit != null && exit !== 0 && Boolean(onExplainError);
+  // Navigation and workspace identity belong to the rail/header. This footer
+  // only adds status that is not already shown there, and no empty chrome.
+  if (!branch && !canExplainError) return null;
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div /* Opaque: chrome frames the content, so the wallpaper should not show through it. */
-      className="flex h-6 shrink-0 items-center gap-3 border-t border-border bg-background px-3 text-[11px] text-muted-foreground select-none">
-        {/* The sidebar's only permanent affordance.
-            Collapsing the sidebar unmounts its rail too, so with no title-bar
-            icon there was nothing on screen saying a file explorer exists — you
-            had to already know Cmd+B or go looking in the launcher. It lives
-            here rather than back in the title bar because the status bar costs
-            the terminal no width, and it names the shortcut, which an icon
-            cannot. Same idea as the "Search ⌘K" chip up top. */}
-        {onToggleSidebar && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={onToggleSidebar}
-                aria-pressed={sidebarOpen}
-                /* Plain text, no icon and no bordered kbd box. Everything else in
-                   this bar is plain text, and a glyph here sat immediately left of
-                   the workspace folder icon — two competing marks in a 24px strip.
-                   The bordered chip treatment belongs to the title bar, where it
-                   has room; down here it reads as furniture. */
-                className={cn(
-                  "shrink-0 transition-colors hover:text-foreground",
-                  sidebarOpen ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                Files{" "}
-                {/* A hint, not a label — dimmed and mono so the eye skips it until
-                    it is looking for it. */}
-                <span className="font-mono opacity-55">{IS_MAC ? "\u2318B" : "Ctrl B"}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={6} className="text-[10.5px]">
-              {sidebarOpen ? "Hide" : "Show"} the file explorer
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <span className="flex items-center gap-1.5">
-          <HugeiconsIcon icon={Folder01Icon} size={12} strokeWidth={1.75} className="opacity-80" />
-          {name}
-        </span>
+      <div className="workspace-status" role="group" aria-label="Workspace status">
         {branch ? (
-          <span className="flex items-center gap-1.5">
-            <HugeiconsIcon icon={GitBranchIcon} size={12} strokeWidth={1.75} className="opacity-80" />
-            {branch}
+          <span className="workspace-status__branch" title={`Workspace Git branch: ${branch}`}>
+            <HugeiconsIcon icon={GitBranchIcon} size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span>{branch}</span>
           </span>
         ) : null}
-        {prettyCwd ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex items-center gap-1.5">
-                <HugeiconsIcon icon={ArrowRight01Icon} size={12} strokeWidth={2} className="text-primary" />
-                {prettyCwd}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{cwd}</TooltipContent>
-          </Tooltip>
-        ) : null}
-        {exit != null && exit !== 0 ? (
+        {canExplainError ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={() => onExplainError?.()}
-                className="ml-auto flex items-center gap-1.5 text-destructive transition-[filter] hover:brightness-125"
+                onClick={onExplainError}
+                className="workspace-status__error"
+                aria-label={`Explain terminal error, exit ${exit}`}
               >
-                <HugeiconsIcon icon={AlertCircleIcon} size={12} strokeWidth={1.75} />
-                {exit} · explain
+                <HugeiconsIcon icon={AlertCircleIcon} size={12} strokeWidth={1.75} aria-hidden="true" />
+                Exit {exit} · Explain
               </button>
             </TooltipTrigger>
             <TooltipContent>Explain this error (AI)</TooltipContent>

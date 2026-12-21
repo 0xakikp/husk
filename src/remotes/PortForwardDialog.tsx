@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   addPortForward,
@@ -9,20 +9,16 @@ import {
   type PortForward,
 } from "../remote/connectionManager";
 import { Modal } from "../components/Modal";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
+import { CompactForm, CompactButton, CompactInput, CompactLabel, CompactSelectTrigger, CompactSelectContent, CompactSelectItem } from "../components/compact-form";
 import {
   Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
 import { Switch } from "../components/ui/switch";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Delete01Icon } from "@hugeicons/core-free-icons";
 import { toast } from "../toast";
+import "./PortForwardDialog.css";
 
 interface PortForwardDialogProps {
   connectionId: string;
@@ -48,6 +44,7 @@ export function PortForwardDialog({
   connectionId,
   onClose,
 }: PortForwardDialogProps) {
+  const fieldId = useId();
   const [forwards, setForwards] = useState<PortForward[]>(
     getPortForwards(connectionId)
   );
@@ -223,7 +220,8 @@ export function PortForwardDialog({
   };
 
   return (
-    <Modal title="Port Forwards" onClose={onClose} className="max-w-md">
+    <Modal compact title="Port Forwards" onClose={onClose} className="max-w-md">
+      <CompactForm className="port-forwards">
 
       {checking && <p className="text-xs text-muted-foreground mb-3">Checking running tunnels…</p>}
       {statusError && <p role="alert" className="text-xs text-destructive mb-3">Could not verify running tunnels. Controls will be available when the connection recovers.</p>}
@@ -234,17 +232,17 @@ export function PortForwardDialog({
         </p>
       )}
 
-      <div className="space-y-2 mb-4">
+      <div className="port-forward-list">
         {forwards.map((pf) => (
           <div
             key={pf.id}
-            className="flex items-center justify-between p-2 rounded bg-accent/50"
+            className="port-forward-row"
           >
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium truncate">
+            <div className="port-forward-summary">
+              <div className="port-forward-endpoint">
                 {getDescription(pf)}
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="port-forward-type">
                 {pf.type === "dynamic"
                   ? "Dynamic (SOCKS5)"
                   : pf.type === "local"
@@ -252,7 +250,7 @@ export function PortForwardDialog({
                     : "Remote forward"}
               </div>
             </div>
-            <div className="flex items-center gap-2 ml-2">
+            <div className="port-forward-actions">
               {checking || statusError ? (
                 <span className="text-xs text-muted-foreground">{checking ? "Checking…" : "Unknown"}</span>
               ) : (
@@ -263,43 +261,44 @@ export function PortForwardDialog({
                   onCheckedChange={() => toggleForward(pf.id)}
                 />
               )}
-              <button
+              <CompactButton icon variant="ghost"
                 onClick={() => removeForward(pf.id)}
                 disabled={checking || statusError || pendingIds.has(pf.id)}
                 aria-label={`Remove ${getDescription(pf)}`}
-                className="text-muted-foreground hover:text-red-500"
+                className="port-forward-remove"
               >
                 <HugeiconsIcon icon={Delete01Icon} size={14} />
-              </button>
+              </CompactButton>
             </div>
           </div>
         ))}
       </div>
 
       {showAdd ? (
-        <div className="space-y-3 p-3 rounded bg-accent/30">
-          <div>
-            <Label>Type</Label>
+        <CompactForm className="port-forward-add">
+          <div className="compact-field">
+            <CompactLabel htmlFor={`${fieldId}-type`}>Type</CompactLabel>
             <Select
               value={type}
               onValueChange={(v: "local" | "remote" | "dynamic") =>
                 setType(v)
               }
             >
-              <SelectTrigger>
+              <CompactSelectTrigger id={`${fieldId}-type`}>
                 <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="local">Local (-L)</SelectItem>
-                <SelectItem value="remote">Remote (-R)</SelectItem>
-                <SelectItem value="dynamic">Dynamic/SOCKS5 (-D)</SelectItem>
-              </SelectContent>
+              </CompactSelectTrigger>
+              <CompactSelectContent>
+                <CompactSelectItem value="local">Local (-L)</CompactSelectItem>
+                <CompactSelectItem value="remote">Remote (-R)</CompactSelectItem>
+                <CompactSelectItem value="dynamic">Dynamic/SOCKS5 (-D)</CompactSelectItem>
+              </CompactSelectContent>
             </Select>
           </div>
 
-          <div>
-            <Label>Local Port</Label>
-            <Input
+          <div className="compact-field">
+            <CompactLabel htmlFor={`${fieldId}-local`}>Local Port</CompactLabel>
+            <CompactInput
+              id={`${fieldId}-local`}
               type="number"
               value={localPort}
               onChange={(e) => setLocalPort(e.target.value)}
@@ -311,17 +310,19 @@ export function PortForwardDialog({
 
           {type !== "dynamic" && (
             <>
-              <div>
-                <Label>Remote Host</Label>
-                <Input
+              <div className="compact-field">
+                <CompactLabel htmlFor={`${fieldId}-host`}>Remote Host</CompactLabel>
+                <CompactInput
+                  id={`${fieldId}-host`}
                   value={remoteHost}
                   onChange={(e) => setRemoteHost(e.target.value)}
                   placeholder="localhost"
                 />
               </div>
-              <div>
-                <Label>Remote Port</Label>
-                <Input
+              <div className="compact-field">
+                <CompactLabel htmlFor={`${fieldId}-remote`}>Remote Port</CompactLabel>
+                <CompactInput
+                  id={`${fieldId}-remote`}
                   type="number"
                   value={remotePort}
                   onChange={(e) => setRemotePort(e.target.value)}
@@ -333,21 +334,22 @@ export function PortForwardDialog({
             </>
           )}
 
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowAdd(false)}>
+          <div className="compact-actions">
+            <CompactButton variant="ghost" onClick={() => setShowAdd(false)}>
               Cancel
-            </Button>
-            <Button size="sm" onClick={handleAdd}>
+            </CompactButton>
+            <CompactButton variant="primary" onClick={handleAdd}>
               Add Forward
-            </Button>
+            </CompactButton>
           </div>
-        </div>
+        </CompactForm>
       ) : (
-        <Button variant="outline" size="sm" onClick={() => setShowAdd(true)}>
+        <CompactButton onClick={() => setShowAdd(true)}>
           <HugeiconsIcon icon={Add01Icon} size={14} className="mr-1" />
           Add Forward
-        </Button>
+        </CompactButton>
       )}
+      </CompactForm>
     </Modal>
   );
 }

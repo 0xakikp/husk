@@ -22,7 +22,7 @@ import { Modal } from "../components/Modal";
 import { toast } from "../toast";
 import { useWorkspaceRoot } from "../workspace/store";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PlayIcon, Add01Icon, WorkflowCircle01Icon, MoreHorizontalIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { PlayIcon, Add01Icon, ComputerTerminal02Icon, Link01Icon, WorkflowCircle01Icon, MoreHorizontalIcon, Search01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuTrigger } from "../components/HuskContextMenu";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -104,9 +104,9 @@ export function RunbooksDialog({ onClose, inline, active = true, onOpenScript }:
   return <>
     {editing ? <Suspense fallback={<div className="compact-body compact-help" role="status">Opening workflow editor…</div>}><WorkflowSidebarEditor /></Suspense> : <Modal icon={WorkflowCircle01Icon} title="Workflows" context={workflows.length + " saved"} onClose={onClose} inline={inline}
       headerActions={<>
-        <button ref={searchButton} type="button" aria-label="Search saved items" title="Search commands, workflows and scripts" aria-expanded={searchOpen} disabled={mode.kind !== "list"} onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }} className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted"><HugeiconsIcon icon={Search01Icon} size={14} /></button>
-        <button type="button" aria-label="New workflow" title="New workflow" disabled={busy || mode.kind !== "list" || editorSession?.busy} onClick={() => editWorkflow(null)} className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted"><HugeiconsIcon icon={Add01Icon} size={14} /></button>
-        <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label="Workflow options" className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-muted"><HugeiconsIcon icon={MoreHorizontalIcon} size={14} /></button></DropdownMenuTrigger>
+        <button ref={searchButton} type="button" aria-label="Search saved items" title="Search commands, workflows and scripts" aria-expanded={searchOpen} disabled={mode.kind !== "list"} onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }} className="panel-header-action text-muted-foreground"><HugeiconsIcon icon={Search01Icon} size={16} /></button>
+        <button type="button" aria-label="New workflow" title="New workflow" disabled={busy || mode.kind !== "list" || editorSession?.busy} onClick={() => editWorkflow(null)} className="panel-header-action text-muted-foreground"><HugeiconsIcon icon={Add01Icon} size={16} /></button>
+        <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label="Workflow options" className="panel-header-action text-muted-foreground"><HugeiconsIcon icon={MoreHorizontalIcon} size={16} /></button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="border border-border"><DropdownMenuItem className={menuItemClass} disabled={busy || mode.kind !== "list" || editorSession?.busy} onSelect={newCommand}>Save command…</DropdownMenuItem><DropdownMenuItem className={menuItemClass} disabled={busy || mode.kind !== "list" || !!libraryError} onSelect={() => void linkScript()}>Link script…</DropdownMenuItem><DropdownMenuItem className={menuItemClass} disabled={busy || mode.kind !== "list"} onSelect={() => setMode({ kind: "import" })}>Import JSON…</DropdownMenuItem><DropdownMenuItem className={menuItemClass} disabled={busy || mode.kind !== "list" || !workflows.length} onSelect={() => void exportFile(workflows)}>Export all workflows…</DropdownMenuItem></DropdownMenuContent>
         </DropdownMenu>
       </>}>
@@ -121,7 +121,7 @@ export function RunbooksDialog({ onClose, inline, active = true, onOpenScript }:
         }}>
         <CompactInput ref={searchInput} autoFocus aria-label="Filter saved items" placeholder="Search saved items…" value={query} onChange={(event) => setQuery(event.target.value)} />
         {query.length > 0 && <button type="button" className="wf-library-search-clear" aria-label="Clear workflow search" title="Clear search"
-          onClick={() => { setQuery(""); searchInput.current?.focus(); }}>×</button>}
+          onClick={() => { setQuery(""); searchInput.current?.focus(); }}><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>}
       </div>}
       {editorSession && <button type="button" className="workflow-sidebar-draft" onClick={resumeWorkflowEditor}>Resume draft <span>{editorSession.workflow.name || (editorSession.workflow.kind === "command" ? "Untitled command" : "Untitled workflow")}</span></button>}
       <div inert={busy || mode.kind !== "list" ? true : undefined}>
@@ -178,9 +178,15 @@ function RunbookList({ suggestions, onNew, onNewCommand, onLinkScript, onReviewS
       </div>}
       <WorkflowLibraryItems {...libraryProps} />
       <div className="wf-library-create">
-        <button type="button" className="rb-new" onClick={onNewCommand}>Save command…</button>
-        <button type="button" className="rb-new" onClick={onNew}>+ New workflow</button>
-        <button type="button" className="rb-new" onClick={onLinkScript}>Link script…</button>
+        <button type="button" onClick={onNewCommand}>
+          <HugeiconsIcon icon={ComputerTerminal02Icon} size={16} aria-hidden="true" />Save command…
+        </button>
+        <button type="button" onClick={onNew}>
+          <HugeiconsIcon icon={Add01Icon} size={16} aria-hidden="true" />New workflow
+        </button>
+        <button type="button" onClick={onLinkScript}>
+          <HugeiconsIcon icon={Link01Icon} size={16} aria-hidden="true" />Link script…
+        </button>
       </div>
     </div></HuskContextMenuTrigger>
     <HuskContextMenuContent title="Workflows">

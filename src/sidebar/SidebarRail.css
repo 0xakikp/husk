@@ -1,6 +1,51 @@
-/* Keep rail colors unlayered so App.css's legacy button reset cannot override
-   selection. Scope this fix to the rail instead of restyling every app button. */
-.sidebar-rail-button { background: transparent; color: var(--muted-foreground); }
-.sidebar-rail-button:hover { background: var(--muted); color: var(--foreground); }
+/* Permanent, height-aware activity rail. Unlayered colors also survive the
+   legacy app button reset; these rules only affect sidebar navigation. */
+.sidebar-rail {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 44px;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
+  width: 44px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 8px 3px;
+  border-right: 1px solid var(--chrome-border, var(--border));
+  background: var(--chrome-surface, var(--bg-2, var(--background)));
+}
+
+.sidebar-rail-button {
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.sidebar-rail-button:hover {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+}
+
 .sidebar-rail-button.is-active,
-.sidebar-rail-button.is-active:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.sidebar-rail-button.is-active:hover {
+  background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 10%, transparent);
+  color: var(--chrome-accent, var(--primary));
+}
+
+.sidebar-rail-button.is-active::before {
+  content: none;
+}
+
+.sidebar-rail-button:focus-visible {
+  outline: 2px solid var(--chrome-accent, var(--primary));
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail-button { transition: none; }
+}

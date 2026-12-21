@@ -42,6 +42,40 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); clearWorkflowRunStatuses(); const session = getWorkflowEditorSession(); if (session) discardWorkflowEditor(session.key); vi.unstubAllGlobals(); });
 async function render(active = true) { await act(async () => { root.render(createElement(RunbooksDialog, { inline: true, active })); await vi.dynamicImportSettled(); }); }
+it("uses one labelled icon-button style for command, workflow and linked-script actions", async () => {
+  fixture.workflows.push({ id: "cmd_1", kind: "command", name: "Dir", steps: ["pwd"] });
+  addLinkedScript({ name: "Environment", path: "/project/scripts/check-env.sh" });
+  await render();
+  const cards = [...container.querySelectorAll(".wf-library-item")];
+  expect(cards).toHaveLength(3);
+  for (const card of cards) {
+    expect(card.classList.contains("rb-item")).toBe(false);
+    expect(card.querySelectorAll("button.wf-library-action")).toHaveLength(3);
+    expect(card.querySelectorAll(".ai-icon, .rb-run")).toHaveLength(0);
+    for (const button of card.querySelectorAll("button.wf-library-action")) {
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+      expect(button.getAttribute("type")).toBe("button");
+      expect(button.querySelector("svg")?.getAttribute("width")).toBe("16");
+      expect(button.querySelector("svg")?.getAttribute("height")).toBe("16");
+    }
+  }
+  expect(container.querySelector<HTMLButtonElement>('[aria-label="Open Environment"]')?.disabled).toBe(true);
+  const commandDetail = container.querySelector('[data-item-id="cmd_1"] .wf-library-detail');
+  expect(commandDetail?.textContent).toBe("Terminal shell");
+  expect(commandDetail?.getAttribute("title")).toBe("pwd");
+  expect(container.querySelector('[data-item-id="wf_1"] .wf-library-detail')?.textContent).toBe("1 step");
+  expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("reserves full icon targets beside a shrinkable name instead of overflowing the rail", () => {
+  const css = readFileSync(resolve("src/workflows/workflowLibrary.css"), "utf8");
+  expect(css).toMatch(/\.wf-library-item\s*\{[^}]*grid-template-columns: 28px minmax\(0,1fr\) 58px;[^}]*min-width: 0/);
+  expect(css).toMatch(/\.wf-library-meta\s*\{[^}]*min-width: 0/);
+  expect(css).toMatch(/\.wf-library-action\s*\{[^}]*box-sizing: border-box;[^}]*width: 28px; height: 28px;[^}]*padding: 0;[^}]*background: transparent/);
+  expect(css).toMatch(/\.wf-library-action > svg\s*\{[^}]*width: 16px; height: 16px/);
+  expect(css).not.toMatch(/\.wf-library-item-actions \.ai-icon/);
+});
+
 it("edits inside the existing workflow rail instead of adding a workspace column", async () => {
   await render(); expect(saveWorkflows).not.toHaveBeenCalled();
   await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Edit Check"]')!.click(); await vi.dynamicImportSettled(); });
@@ -135,6 +169,15 @@ it("exports versioned JSON to a user-chosen file and does nothing on cancellatio
   }
   expect(writeFile).toHaveBeenCalledWith("/exports/backup.json", expect.stringContaining('"version": 1'));
   expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("shows three labeled creation buttons with decorative icons", async () => {
+  await render();
+  const buttons = [...container.querySelectorAll(".wf-library-create > button")];
+  expect(buttons.map(button => button.textContent)).toEqual(["Save command…", "New workflow", "Link script…"]);
+  for (const button of buttons) {
+    expect(button.querySelector('svg[aria-hidden="true"]')?.getAttribute("width")).toBe("16");
+  }
 });
 
 it("opens a new saved-command draft without saving or executing", async () => {
@@ -249,8 +292,8 @@ it("shows Clear only inside a populated search, restores input focus, and suppor
 it("keeps the clear action inside the search input without adding a second row", () => {
   const css = readFileSync(resolve("src/workflows/workflowLibrary.css"), "utf8");
   expect(css).toMatch(/\.wf-library-search\s*\{[^}]*position: relative/);
-  expect(css).toMatch(/\.wf-library-search \.compact-control\s*\{[^}]*padding-right: 34px/);
-  expect(css).toMatch(/\.wf-library-search-clear\s*\{[^}]*position: absolute;[^}]*top: 50%;[^}]*height: 24px/);
+  expect(css).toMatch(/\.wf-library-search \.compact-control\s*\{[^}]*padding-right: 36px/);
+  expect(css).toMatch(/\.wf-library-search-clear\s*\{[^}]*position: absolute;[^}]*top: 50%;[^}]*height: 28px/);
 });
 
 it("pins workflows and scripts without executing or rewriting definitions", async () => {

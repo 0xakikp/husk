@@ -137,14 +137,14 @@ export function PluginPanel({ plugin, onBack, active = true }: {
   };
 
   return <section className="plugin-panel" aria-label={`${plugin.name} custom tool`}>
-    <PanelHeader icon={PuzzleIcon} title={plugin.name} context="Custom tool · Local" actions={<button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="plugin-panel__back"><HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={2} /></button>} />
+    <PanelHeader icon={PuzzleIcon} title={plugin.name} context="Custom tool · Local" actions={<button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="plugin-panel__back panel-header-action"><HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} /></button>} />
     {plugin.views.length > 1 && <div className="plugin-panel__tabs" role="tablist" aria-label="Custom tool views">
-      {plugin.views.map((item, itemIndex) => <button key={`${itemIndex}:${item.title}`} ref={(node) => { tabRefs.current[itemIndex] = node; }} type="button" role="tab" aria-selected={index === itemIndex} aria-controls={panelId} tabIndex={index === itemIndex ? 0 : -1} onClick={() => setViewIndex(itemIndex)} onKeyDown={(event) => {
+      {plugin.views.map((item, itemIndex) => <button key={`${itemIndex}:${item.title}`} id={`${panelId}-tab-${itemIndex}`} ref={(node) => { tabRefs.current[itemIndex] = node; }} type="button" role="tab" aria-selected={index === itemIndex} aria-controls={panelId} tabIndex={index === itemIndex ? 0 : -1} onClick={() => setViewIndex(itemIndex)} onKeyDown={(event) => {
         const next = event.key === "ArrowRight" ? (itemIndex + 1) % plugin.views.length : event.key === "ArrowLeft" ? (itemIndex - 1 + plugin.views.length) % plugin.views.length : event.key === "Home" ? 0 : event.key === "End" ? plugin.views.length - 1 : null;
         if (next == null) return; event.preventDefault(); setViewIndex(next); tabRefs.current[next]?.focus();
       }}>{item.title}</button>)}
     </div>}
-    <div id={panelId} className="plugin-panel__content" aria-busy={busy}>
+    <div id={panelId} className="plugin-panel__content" aria-busy={busy} role={plugin.views.length > 1 ? "tabpanel" : undefined} aria-labelledby={plugin.views.length > 1 ? `${panelId}-tab-${index}` : undefined} tabIndex={plugin.views.length > 1 ? 0 : undefined}>
       <div className="plugin-panel__scope"><span>Local workspace</span><code>{cwd || "No local workspace selected"}</code></div>
       <div className="plugin-panel__source"><span>Exact view command</span><pre>{view?.command || "No view configured"}</pre></div>
       <p className="plugin-panel__notice">Custom commands may change files, services, or data. Review the command and local directory before running. Opening this tool does not execute anything.</p>

@@ -1,4 +1,4 @@
-/* ── Warp Blocks AI composer — terminal-native block UI ────────────────── */
+/* ── Ask Husk — Precision conversation workspace ──────────────────────── */
 /* NOTE: Husk theme vars are HEX — always use color-mix() for opacity,      */
 /* never hsl(var(--x) / y) which is invalid CSS and silently dropped.       */
 
@@ -6,22 +6,32 @@
   --wb-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Do not stack the legacy global accent shadow under keyboard focus. */
+.composer-panel :is(button, select, summary):focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
 /* ── Panel shell ────────────────────────────────────────────────────────── */
 
 .composer-panel {
+  box-sizing: border-box;
   position: relative;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   background: color-mix(in srgb, var(--background) calc(var(--composer-opacity, 0.97) * 100%), transparent);
-  padding: 10px 12px 8px;
+  padding: 10px 14px 12px;
   box-shadow: none;
-  backdrop-filter: blur(var(--composer-bg-blur, 16px));
-  -webkit-backdrop-filter: blur(var(--composer-bg-blur, 16px));
-  border-radius: 10px 10px 0 0;
-  transition: max-height 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(var(--composer-bg-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
+  border-radius: 6px 6px 0 0;
+  /* Dock resizing must stay immediate: interpolating its height repeatedly
+     refits the terminal and makes output and cursor positions jump. */
+  font-family: var(--font-sans);
   font-size: var(--composer-font-size, 13px);
   isolation: isolate;
   transform-origin: bottom center;
@@ -37,12 +47,14 @@
   overflow: hidden;
   border-radius: 0 !important;
   margin: 0 !important;
-  padding: 12px 16px;
-  gap: 10px;
+  padding: 10px 16px 12px;
+  gap: 8px;
+  min-width: 0;
+  container: full-chat / inline-size;
 }
 
 .composer-expanded {
-  transform: scale(1.002);
+  transform: none;
 }
 
 .composer-resize-handle {
@@ -55,7 +67,7 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--border) 60%, transparent);
   cursor: ns-resize;
-  transition: background 0.15s ease, width 0.15s ease;
+  transition: background var(--motion-fast) var(--motion-ease), width var(--motion-fast) var(--motion-ease);
   z-index: 10;
 }
 
@@ -88,19 +100,23 @@
   z-index: -1;
 }
 
-@keyframes composer-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.animate-composer-in {
+  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
 }
 
-.animate-composer-in {
-  animation: composer-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+/* Small menus share the panel's motion rather than appearing abruptly. Their
+   positioning remains immediate, including in narrow dock layouts. */
+.composer-session-menu,
+.composer-workspace-menu,
+.composer-slash-palette,
+.model-switcher-menu,
+.model-switcher-limits {
+  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
+}
+
+.composer-panel :is(.model-switcher-menu, .model-switcher-limits) {
+  backdrop-filter: blur(var(--composer-bg-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
 }
 
 /* ── Right-dock (side panel) ────────────────────────────────────────────── */
@@ -111,7 +127,7 @@
      have only a left border and left-side corners because it sat inside the
      terminal's own bordered, clipped box. */
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   box-shadow: none;
   /* Sized by stretch, NOT by percentage. `height: 100%` measured 236px in a
      216px row: a percentage height needs a definite containing block, and the
@@ -167,7 +183,7 @@
   border-radius: 5px;
   background: color-mix(in srgb, var(--border) 90%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 45%, transparent);
-  transition: height 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  transition: height var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
 }
 
 .composer-resize-handle-side:hover,
@@ -185,17 +201,43 @@
 /* ── Header: agent chip + breadcrumb ────────────────────────────────────── */
 
 .composer-header {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 28px auto;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  gap: 5px 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .composer-header-main {
+  display: contents;
+}
+
+.composer-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
+  margin: 0;
+  grid-column: 1;
+  grid-row: 1;
+  font: 600 13px/1.4 var(--font-sans);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.composer-title > span { color: var(--primary); font-size: 18px; font-weight: 400; }
+
+.composer-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .composer-agent-picker-label {
@@ -203,18 +245,32 @@
 }
 
 .composer-agent-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   max-width: 120px;
+  min-width: 0;
+  min-height: 24px;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--foreground);
+  font: 11px var(--font-sans);
 }
 
 .composer-workspace-scope-wrap {
-  max-width: 132px;
-  flex: 0 1 132px;
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
 }
 
 .composer-session-picker-wrap {
   position: relative;
-  min-width: 56px;
-  flex: 1 1 128px;
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  max-width: 150px;
 }
 
 .composer-crumb {
@@ -222,22 +278,21 @@
   width: 100%;
   min-width: 0;
   align-items: center;
-  gap: 2px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  gap: 5px;
+  border: 0;
+  border-radius: 4px;
   background: transparent;
   padding: 2px 3px;
-  font-family: var(--wb-mono);
-  font-size: 10px;
-  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
-  transition: border-color .14s ease, background .14s ease, color .14s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-crumb.is-clickable {
-  border-color: color-mix(in srgb, var(--border) 72%, transparent);
-  background: color-mix(in srgb, var(--muted) 22%, transparent);
+  background: transparent;
   cursor: pointer;
 }
 
@@ -250,6 +305,8 @@
 
 .composer-crumb-route {
   display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
@@ -273,7 +330,7 @@
 .composer-session-picker-chevron {
   flex: 0 0 auto;
   color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
-  transition: transform .14s ease, color .14s ease;
+  transition: transform var(--motion-normal) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-crumb.is-clickable:hover .composer-session-picker-chevron,
@@ -282,6 +339,7 @@
 }
 
 .composer-session-menu {
+  box-sizing: border-box;
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -295,8 +353,8 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--background) 97%, transparent);
   box-shadow: 0 16px 38px rgba(0, 0, 0, .42);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(var(--composer-bg-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
   font-family: var(--wb-mono);
 }
 
@@ -360,7 +418,7 @@
   padding: 4px 5px;
   color: color-mix(in srgb, var(--foreground) 82%, transparent);
   text-align: left;
-  transition: border-color .13s ease, background .13s ease, color .13s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-session-option:hover,
@@ -435,7 +493,7 @@
   padding: 4px 6px;
   color: color-mix(in srgb, var(--foreground) 80%, transparent);
   font-size: 8.5px;
-  transition: border-color .13s ease, background .13s ease, color .13s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-session-menu-actions button:hover {
@@ -451,20 +509,19 @@
 
 .composer-capability {
   min-width: 0;
-  flex: 0 1 152px;
-  max-width: 152px;
+  flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 28%, transparent);
-  padding: 2px 6px;
-  color: color-mix(in srgb, var(--muted-foreground) 86%, transparent);
-  font-family: var(--wb-mono);
-  font-size: 8.5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 3px 2px;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 10px;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: border-color .15s ease, color .15s ease, background .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
 }
 
 .composer-capability:hover {
@@ -479,18 +536,17 @@
   display: inline-flex;
   width: 100%;
   min-width: 0;
-  max-width: 132px;
   align-items: center;
   gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 22%, transparent);
-  padding: 2px 6px;
-  color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
-  font-family: var(--wb-mono);
-  font-size: 8.5px;
-  line-height: 1.2;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 3px 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.4;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-workspace-scope-compact {
@@ -508,7 +564,7 @@
 }
 
 .composer-workspace-scope.is-scoped {
-  color: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  color: var(--muted-foreground);
 }
 
 .composer-workspace-scope.is-remote {
@@ -516,6 +572,7 @@
 }
 
 .composer-workspace-menu {
+  box-sizing: border-box;
   position: absolute;
   top: calc(100% + 5px);
   left: 0;
@@ -526,8 +583,8 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--background) 96%, transparent);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(var(--composer-bg-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
   padding: 7px;
   font-family: var(--wb-mono);
 }
@@ -640,7 +697,7 @@
   font-family: inherit;
   font-size: 8px;
   text-transform: uppercase;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-workspace-edit-toggle:hover:not(:disabled) {
@@ -669,7 +726,7 @@
   color: color-mix(in srgb, var(--foreground) 90%, transparent);
   font-size: 9.5px;
   text-align: left;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-workspace-menu-item:hover {
@@ -794,7 +851,7 @@
   color: color-mix(in srgb, var(--amber, #f59e0b) 88%, var(--foreground));
   font-family: inherit;
   font-size: 8px;
-  transition: background .15s ease, border-color .15s ease;
+  transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-workspace-moved button:hover {
@@ -803,7 +860,6 @@
 }
 
 @media (max-width: 520px) {
-  .composer-session-picker-wrap,
   .composer-capability {
     display: none;
   }
@@ -870,11 +926,20 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  padding: 0;
+  border-radius: 4px;
   color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+
+:is(.composer-icon-btn, .wb-icon-btn, .project-lens-refresh) > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
 }
 
 .composer-icon-btn:hover {
@@ -893,7 +958,7 @@
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
   font-family: var(--wb-mono);
   font-size: 9px;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-session-list-btn:hover {
@@ -940,19 +1005,19 @@
 .composer-messages {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 10px 3px 14px;
   flex: 1 1 0%;
   min-height: 0;
-  font-size: var(--composer-font-size, 12px);
-  line-height: 1.5;
+  font-size: var(--composer-font-size, 13px);
+  line-height: 1.6;
 }
 
 .composer-full .composer-messages {
   font-size: var(--composer-font-size, 12px);
   line-height: 1.6;
-  gap: 14px;
+  gap: 20px;
 }
 
 .composer-messages::-webkit-scrollbar {
@@ -968,17 +1033,6 @@
   border-radius: 2px;
 }
 
-@keyframes message-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* ── Message timeline ─────────────────────────────────────────────────────
    Normal conversation should read like terminal history rather than a stack of
    browser-chat cards. Code, diffs and proposed edits keep their own stronger
@@ -991,24 +1045,25 @@
   border-radius: 0;
   background: transparent;
   overflow: visible;
-  animation: message-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* Fade once on insertion; never shift long transcripts or streamed text. */
+  animation: husk-fade-in var(--motion-normal) var(--motion-ease) both;
 }
 
 .msg-block-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 0 5px 13px;
+  padding: 0 0 5px;
   background: transparent;
   border-bottom: 0;
-  font-family: var(--wb-mono);
+  font-family: var(--font-sans);
 }
 
 .msg-role {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: capitalize;
 }
 
 .msg-role-user {
@@ -1023,8 +1078,8 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: 9px;
-  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
-  font-family: var(--wb-mono);
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1034,24 +1089,25 @@
   flex: 0 0 auto;
   margin-left: auto;
   color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
-  font-family: var(--wb-mono);
+  font-family: var(--font-sans);
   font-size: 9px;
   white-space: nowrap;
-  transition: opacity 0.14s ease;
+  transition: opacity var(--motion-fast) var(--motion-ease);
 }
 
 .msg-block-body {
-  padding: 3px 0 4px 12px;
+  padding: 0;
   font-size: var(--composer-font-size, 12px);
-  line-height: 1.55;
+  line-height: 1.6;
   color: color-mix(in srgb, var(--foreground) 92%, transparent);
-  border-left: 2px solid transparent;
+  border-left: 0;
+  overflow-wrap: anywhere;
 }
 
 .composer-full .msg-block-body {
   font-size: var(--composer-font-size, 12px);
   line-height: 1.6;
-  padding: 3px 0 5px 13px;
+  padding: 0;
 }
 
 .msg-block-ai .msg-block-body {
@@ -1063,7 +1119,12 @@
 }
 
 .msg-block-user {
-  background: transparent;
+  align-self: flex-end;
+  max-width: 92%;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 8px 8px 2px 8px;
+  background: color-mix(in srgb, var(--muted) 68%, transparent);
 }
 
 .msg-block-user .msg-block-head {
@@ -1082,7 +1143,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 3px;
-  padding: 6px 0 0 13px;
+  padding: 5px 0 0;
   border-top: 0;
   background: transparent;
 }
@@ -1096,7 +1157,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 6px;
-  padding: 5px 0 0 13px;
+  padding: 5px 0 0;
 }
 
 .msg-block-after.has-trace .ai-reply-trace-summary {
@@ -1126,9 +1187,9 @@
 /* Every completed assistant answer carries a terse evidence row. It makes
    context and tool use inspectable without competing with the answer itself. */
 .ai-reply-trace {
-  margin: 5px 0 0 13px;
-  max-width: calc(100% - 13px);
-  font-family: var(--wb-mono);
+  margin: 5px 0 0;
+  max-width: 100%;
+  font-family: var(--font-sans);
 }
 
 .ai-reply-trace-summary {
@@ -1146,7 +1207,7 @@
   font-size: 8.5px;
   line-height: 1.3;
   text-align: left;
-  transition: color .15s ease;
+  transition: color var(--motion-fast) var(--motion-ease);
 }
 
 .ai-reply-trace-summary:hover { color: color-mix(in srgb, var(--foreground) 75%, transparent); }
@@ -1185,7 +1246,7 @@
   margin-top: 3px;
   border-left: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
   padding: 4px 0 4px 8px;
-  animation: composer-trace-in .15s ease-out;
+  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
 }
 
 .ai-reply-trace-detail-row {
@@ -1199,11 +1260,6 @@
 .ai-reply-trace-detail-row > span { color: color-mix(in srgb, var(--muted-foreground) 60%, transparent); }
 .ai-reply-trace-detail-row > strong { min-width: 0; color: color-mix(in srgb, var(--foreground) 78%, transparent); font-weight: 500; overflow-wrap: anywhere; }
 
-@keyframes composer-trace-in {
-  from { opacity: 0; transform: translateY(-2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 .msg-act {
   display: inline-flex;
   align-items: center;
@@ -1215,7 +1271,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   padding: 3px 6px;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .msg-act-icon {
@@ -1247,7 +1303,7 @@
   font-family: var(--wb-mono);
   font-size: 9.5px;
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .msg-details-toggle:hover {
@@ -1271,8 +1327,9 @@
   align-items: center;
   gap: 8px;
   padding: 3px 0 3px 10px;
-  font-family: var(--wb-mono);
-  border-left-width: 2px;
+  flex-wrap: wrap;
+  font-family: var(--font-sans);
+  border-left-width: 0;
 }
 
 .msg-block-compact.msg-block-ai {
@@ -1298,9 +1355,10 @@
   min-width: 0;
   font-size: var(--composer-font-size, 12px);
   color: color-mix(in srgb, var(--foreground) 90%, transparent);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 
 .msg-block-compact .msg-meta {
@@ -1319,7 +1377,7 @@
   opacity: 0;
   transform: translateY(-50%);
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-fast) var(--motion-ease);
 }
 
 .msg-block-compact:hover .msg-compact-actions,
@@ -1482,14 +1540,16 @@
 
 .project-lens-refresh {
   display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 0;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
   color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
-  transition: color .15s ease, background .15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
 }
 
 .project-lens-refresh:hover:not(:disabled) {
@@ -1563,7 +1623,7 @@
   padding: 4px 8px;
   color: color-mix(in srgb, var(--foreground) 82%, transparent);
   font-size: 9.5px;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .project-lens-actions button:hover:not(:disabled) {
@@ -1667,7 +1727,7 @@
   padding: 2px 4px;
   color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
   font-size: 8px;
-  transition: color .15s ease, background .15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
 }
 
 .task-mode-icon-btn:hover {
@@ -1704,7 +1764,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--primary);
-  transition: width .25s ease;
+  transition: width var(--motion-normal) var(--motion-ease);
 }
 
 .task-mode-meta {
@@ -1764,7 +1824,7 @@
   padding: 3px 6px;
   color: color-mix(in srgb, var(--foreground) 74%, transparent);
   font-size: 8px;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .task-mode-actions button:hover {
@@ -1848,7 +1908,7 @@
 .wb-file-ref {
   cursor: pointer;
   color: color-mix(in srgb, var(--primary) 92%, var(--foreground));
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .wb-file-ref:hover {
@@ -1919,11 +1979,11 @@
 /* ── Code blocks ────────────────────────────────────────────────────────── */
 
 .composer-code-block {
-  margin-top: 8px;
+  margin-top: 12px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
-  background: rgba(0, 0, 0, 0.45);
+  background: color-mix(in srgb, var(--muted) 30%, var(--background));
 }
 
 .composer-code-tabs {
@@ -1960,7 +2020,7 @@
   white-space: nowrap;
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
   border-bottom: 2px solid transparent;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-code-tab:hover {
@@ -1980,19 +2040,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 6px 9px;
   background: color-mix(in srgb, var(--muted) 50%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
 }
 
 .composer-code-header .lang {
-  font-family: var(--wb-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: color-mix(in srgb, var(--primary) 85%, transparent);
+  color: var(--muted-foreground);
 }
 
 .composer-code-actions {
@@ -2029,11 +2089,11 @@
   background: color-mix(in srgb, var(--primary) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   padding: 2px 6px;
-  font-family: var(--wb-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 10px;
   font-weight: 600;
   color: var(--primary);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-run-btn:hover {
@@ -2045,14 +2105,14 @@
   align-items: center;
   gap: 3px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--muted) 35%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: transparent;
+  border: 1px solid transparent;
   padding: 2px 6px;
-  font-family: var(--wb-mono);
-  font-size: 9px;
+  font-family: var(--font-sans);
+  font-size: 10px;
   font-weight: 600;
   color: color-mix(in srgb, var(--muted-foreground) 95%, transparent);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-code-header-btn:hover {
@@ -2062,7 +2122,7 @@
 
 .composer-code-pre {
   overflow-x: auto;
-  padding: 8px 10px;
+  padding: 10px 12px;
   font-family: var(--wb-mono);
   font-size: var(--composer-font-size, 12px);
   line-height: 1.45;
@@ -2169,7 +2229,7 @@
   color: color-mix(in srgb, var(--foreground) 88%, transparent);
   font-family: var(--wb-mono);
   font-size: 10px;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-prompt-template-btn:hover {
@@ -2253,7 +2313,7 @@
   font-size: 10px;
   font-weight: 600;
   color: var(--primary-foreground);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-approve-btn:hover {
@@ -2268,7 +2328,7 @@
   font-size: 10px;
   font-weight: 500;
   color: color-mix(in srgb, var(--foreground) 85%, transparent);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-cancel-btn:hover {
@@ -2286,19 +2346,47 @@
 }
 
 .composer-slash-palette {
+  box-sizing: border-box;
   position: absolute;
   bottom: 100%;
   left: 0;
   z-index: 50;
   margin-bottom: 6px;
-  min-width: 180px;
   max-width: 260px;
+  width: min(260px, 100%);
+  min-width: min(180px, 100%);
+  max-height: min(var(--composer-slash-max-height, 280px), 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
   background: var(--card);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   padding: 4px;
 }
+
+/* A scroll recovery action, not another toolbar row. It never changes the
+   transcript height when appearing, and does not compete with suggestions. */
+.composer-latest-response {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 16px);
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  font: 12px/1.4 var(--font-sans);
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
+}
+.composer-latest-response:hover { border-color: var(--primary); background: var(--muted); }
 
 .composer-slash-palette-item {
   display: flex;
@@ -2310,7 +2398,7 @@
   text-align: left;
   font-size: 11px;
   color: color-mix(in srgb, var(--foreground) 92%, transparent);
-  transition: all 0.12s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .composer-slash-palette-item:hover,
@@ -2336,12 +2424,12 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--muted) 40%, transparent);
   overflow: hidden;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
 }
 
 .wb-composer:focus-within {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 50%, transparent);
+  box-shadow: none;
 }
 
 .wb-composer-head {
@@ -2383,7 +2471,7 @@
   color: color-mix(in srgb, var(--primary) 82%, var(--foreground));
   border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
   background: color-mix(in srgb, var(--primary) 7%, var(--background));
-  transition: border-color .14s ease, background .14s ease, color .14s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
 .wb-chip-action:hover {
@@ -2403,7 +2491,7 @@
   align-items: center;
   justify-content: center;
   color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
-  transition: color 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease);
 }
 
 .wb-chip-x:hover {
@@ -2419,8 +2507,52 @@
 .wb-composer-body {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  padding: 9px 11px 3px;
+}
+
+.wb-composer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 7px;
+  min-width: 0;
+}
+
+.wb-toolbar-spacer { flex: 1; }
+
+.composer-agent-menu-wrap { position: relative; flex: 0 1 auto; min-width: 0; }
+.composer-agent-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  width: 190px;
+  max-width: calc(100vw - 36px);
+  max-height: min(260px, 45vh);
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+}
+.composer-agent-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 7px;
+  border-radius: 4px;
+  text-align: left;
+  font: 11px var(--font-sans);
+}
+.composer-agent-option > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.composer-agent-option:hover,
+.composer-agent-option.is-active,
+.composer-agent-picker:hover { background: var(--muted); }
+
+.composer-panel button:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .wb-prompt {
@@ -2437,13 +2569,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 6px;
   flex-shrink: 0;
   color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
   border: 1px solid transparent;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .wb-icon-btn:hover:not(:disabled) {
@@ -2469,12 +2603,13 @@
   outline: none;
   box-shadow: none;
   color: var(--foreground);
-  font-family: var(--wb-mono);
+  font-family: var(--font-sans);
   font-size: var(--composer-font-size, 12px);
   line-height: 1.5;
   /* Height is set from the content in TerminalAiComposer. Keeping this
      unrestricted lets the docked/full limits be applied deliberately there. */
   max-height: none;
+  min-height: 42px;
   padding: 2px 0;
 }
 
@@ -2495,7 +2630,7 @@
 }
 
 .composer-textarea::placeholder {
-  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .composer-send-btn {
@@ -2504,7 +2639,7 @@
   align-items: center;
   justify-content: center;
   min-width: 28px;
-  height: 24px;
+  height: 28px;
   padding: 0 8px;
   border-radius: 6px !important;
   background: color-mix(in srgb, var(--primary) 90%, transparent);
@@ -2512,7 +2647,7 @@
   font-family: var(--wb-mono);
   font-size: 12px;
   font-weight: 700;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
   border: none;
 }
 
@@ -2737,7 +2872,7 @@
   color: var(--text-muted);
   font: inherit;
   font-size: 8.5px;
-  transition: border-color .15s ease, color .15s ease, background .15s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
 }
 
 .terminal-pilot-btn:hover {
@@ -2790,9 +2925,15 @@
   justify-content: space-between;
   gap: 8px;
   padding: 2px 2px 0;
-  font-family: var(--wb-mono);
-  font-size: 9px;
-  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+  flex-wrap: wrap;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.composer-footer .model-switcher-select {
+  min-height: 24px;
+  font: 11px var(--font-sans);
 }
 
 .wb-status-left {
@@ -2809,6 +2950,24 @@
      clipped to zero width. */
   min-width: 0;
   flex: 1 1 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-composer-in,
+  .composer-panel .msg-block { animation: none; }
+  .composer-panel { transition: none; }
+  :is(.composer-loading-dots span, .composer-pulse-dot, .composer-blob, .terminal-pilot-dot) {
+    animation: none !important;
+    opacity: .65;
+    transform: none;
+  }
+}
+
+/* A stationary indicator is still visible beside its loading/status label. */
+html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .composer-blob, .terminal-pilot-dot) {
+  animation: none !important;
+  opacity: .65;
+  transform: none;
 }
 
 .wb-status-right {
@@ -2833,7 +2992,7 @@
   background: transparent;
   color: color-mix(in srgb, var(--foreground) 68%, transparent);
   cursor: pointer;
-  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
 }
 
 .model-switcher-plan-info:hover,
@@ -2874,7 +3033,7 @@
   cursor: pointer;
   text-align: left;
   font-size: 11.5px;
-  transition: border-color .14s ease, background .14s ease, color .14s ease, transform .14s ease;
+  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease);
 }
 
 .model-switcher-option::before {
@@ -2888,7 +3047,7 @@
   background: var(--primary);
   opacity: 0;
   transform: scaleY(.45);
-  transition: opacity .14s ease, transform .14s ease;
+  transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease);
 }
 
 .model-switcher-option:hover,
@@ -2913,14 +3072,11 @@
   color: var(--primary);
 }
 
-/* Compact conversation chrome when the side composer is deliberately narrow.
-   Message text keeps its normal reading size; the space comes from repeated
-   metadata, padding, and action rows. Pointer users reveal actions on hover,
-   while keyboard focus and touch layouts keep every control reachable. */
+/* Narrow docks retain the reading size and reachable message actions. */
 @container (max-width: 640px) {
   .composer-dock-side {
-    gap: 7px;
-    padding: 8px 9px 7px;
+    gap: 8px;
+    padding: 9px 12px 10px;
   }
 
   .composer-dock-side .composer-header {
@@ -2928,7 +3084,7 @@
   }
 
   .composer-dock-side .composer-messages {
-    gap: 8px;
+    gap: 18px;
     padding-right: 2px;
   }
 
@@ -2938,28 +3094,25 @@
 
   .composer-dock-side .msg-block-head {
     gap: 6px;
-    padding: 0 2px 3px 9px;
+    padding: 0 0 5px;
   }
 
   .composer-dock-side .msg-block-body {
-    padding: 1px 0 2px 9px;
-    line-height: 1.5;
+    padding: 0;
+    line-height: 1.6;
   }
 
   .composer-dock-side .msg-block-foot {
-    position: absolute;
-    z-index: 2;
-    top: -3px;
-    right: 0;
+    position: static;
     gap: 1px;
     padding: 1px 2px;
-    border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    border: 0;
     border-radius: 5px;
-    background: color-mix(in srgb, var(--background) 94%, transparent);
-    opacity: 0;
-    transform: translateY(-2px);
-    pointer-events: none;
-    transition: opacity .14s ease, transform .14s ease, border-color .14s ease;
+    background: transparent;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
   }
 
   .composer-dock-side .msg-block:hover .msg-block-foot,
@@ -2970,12 +3123,9 @@
     pointer-events: auto;
   }
 
-  /* The timestamp owns the far-right edge until message actions are needed.
-     The hover toolbar then replaces it instead of permanently consuming chat
-     width, which previously left the clock stranded around the middle. */
   .composer-dock-side .msg-block:not(.msg-block-compact):hover .msg-time,
   .composer-dock-side .msg-block:not(.msg-block-compact):focus-within .msg-time {
-    opacity: 0;
+    opacity: 1;
   }
 
   .composer-dock-side .msg-block-foot .msg-act {
@@ -2990,12 +3140,12 @@
   }
 
   .composer-dock-side .ai-reply-trace {
-    margin: 3px 0 0 9px;
-    max-width: calc(100% - 9px);
+    margin: 3px 0 0;
+    max-width: 100%;
   }
 
   .composer-dock-side .msg-block-after.has-trace {
-    padding: 3px 0 0 9px;
+    padding: 3px 0 0;
   }
 
   .composer-dock-side .ai-reply-trace-summary {
@@ -3014,7 +3164,7 @@
     border: 0;
     border-radius: 3px;
     color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
-    transition: color .14s ease, background .14s ease;
+    transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
   }
 
   .composer-dock-side .ai-reply-trace-summary:hover .ai-reply-trace-summary-details,
@@ -3034,18 +3184,22 @@
   .composer-dock-side .msg-block-compact {
     gap: 6px;
     padding-block: 2px;
-    padding-left: 8px;
+    padding-left: 0;
   }
 
   .composer-dock-side .msg-compact-actions {
     gap: 1px;
+    position: static;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
   }
 }
 
 @media (hover: none), (pointer: coarse) {
   @container (max-width: 640px) {
     .composer-dock-side .msg-block-head {
-      padding-right: 9px;
+      padding-right: 0;
     }
 
     .composer-dock-side .msg-block:not(.msg-block-compact) .msg-time {
@@ -3081,9 +3235,7 @@
    the status line: switch to the same information in a compact, readable
    form. Tooltips and the provider picker still expose every detail. */
 @container (max-width: 440px) {
-  /* In a narrow side composer, the header cannot fit an agent name, a full
-     workspace path, the route, and its actions. Keep the two useful controls
-     explicit, then move their detail into the existing menu/tooltips. */
+  /* The title/actions and workspace/history each own a separate row. */
   .composer-dock-side .composer-header {
     gap: 4px;
   }
@@ -3099,32 +3251,23 @@
 
   .composer-dock-side .composer-workspace-scope-wrap {
     position: static;
-    flex: 0 1 min(96px, 30cqw);
-    max-width: min(96px, 30cqw);
+    max-width: none;
   }
 
   .composer-dock-side .composer-session-picker-wrap {
     position: static;
+    max-width: 120px;
   }
 
   .composer-dock-side .composer-workspace-scope {
     max-width: 100%;
     gap: 3px;
-    padding-inline: 5px;
+    padding-inline: 0;
     white-space: nowrap;
   }
 
-  .composer-dock-side .composer-workspace-scope-full,
-  .composer-dock-side .composer-capability,
-  .composer-dock-side .composer-header-main > .text-muted-foreground\/60,
-  .composer-dock-side .composer-header-main > .text-primary\/80 {
-    display: none;
-  }
-
   .composer-dock-side .composer-workspace-scope-compact {
-    display: inline;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: none;
   }
 
   .composer-dock-side .composer-crumb-prefix {
@@ -3294,9 +3437,45 @@
   font-size: 7px;
 }
 
+/* Local configuration is not proof of a live provider connection. Only an
+   active response uses the activity accent; the status text carries details. */
+.model-switcher-select:not([data-provider-status="streaming"]) .wb-status-dot {
+  color: var(--muted-foreground);
+}
+
 .wb-status-right {
   color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
   white-space: nowrap;
+}
+
+/* Full chat responds to its own pane, including when the main Files sidebar
+   is open. Keep every action reachable rather than clipping the footer. */
+@container full-chat (max-width: 560px) {
+  .composer-full .composer-header { gap: 5px; }
+  .composer-full .composer-header-actions { gap: 1px; }
+  .composer-full .composer-return-terminal-label { display: none; }
+  .composer-full .composer-session-picker-wrap { max-width: 136px; }
+  .composer-full .composer-workspace-scope-wrap { position: static; min-width: 0; }
+  .composer-full .composer-workspace-menu { left: 0; right: auto; width: min(300px, 100%); }
+  .composer-full .composer-footer { gap: 4px 8px; }
+  .composer-full .wb-status-left { position: relative; flex: 1 1 100%; width: 100%; }
+  .composer-full .model-switcher { position: static; flex: 1; }
+  .composer-full .model-switcher-select { max-width: 100%; }
+  .composer-full .model-switcher-menu,
+  .composer-full .model-switcher-limits { left: 0; right: auto; width: min(320px, 100%); max-width: 100%; box-sizing: border-box; }
+  .composer-full .composer-agent-picker { max-width: 100px; }
+  .composer-full .msg-block-foot { flex-wrap: wrap; }
+}
+
+@container full-chat (max-width: 360px) {
+  .composer-full .composer-title { gap: 4px; font-size: 12px; }
+  .composer-full .composer-title > span { font-size: 15px; }
+  .composer-full .composer-session-picker-wrap { max-width: 120px; }
+  .composer-full .composer-session-list-btn { padding-inline: 4px; gap: 3px; }
+  .composer-full .composer-workspace-scope { padding-inline: 2px; }
+  .composer-full .wb-composer-toolbar { gap: 4px; }
+  .composer-full .wb-composer-head,
+  .composer-full .wb-composer-body { padding-inline: 10px; }
 }
 
 /* ── Agent accent label colors ──────────────────────────────────────────── */
@@ -3374,7 +3553,7 @@
 :root[data-theme="light"] .wb-composer:focus-within,
 [data-theme="light"] .wb-composer:focus-within {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 50%, transparent);
+  box-shadow: none;
 }
 
 :root[data-theme="light"] .wb-composer-head,
@@ -3744,12 +3923,12 @@
 }
 
 .wb-ctx-inspect {
-  font-family: var(--wb-mono);
-  font-size: 9px;
-  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--muted-foreground);
   padding: 2px 6px;
   border-radius: 5px;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
   white-space: nowrap;
   /* Truncate rather than vanish in narrow docks; the tooltip carries the
      full "X of Y KB · N items" detail. */
@@ -3778,12 +3957,7 @@
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   border-radius: inherit;
   font-family: var(--wb-mono);
-  animation: ctx-inspector-in 0.14s ease-out;
-}
-
-@keyframes ctx-inspector-in {
-  from { opacity: 0; transform: translateX(8px); }
-  to { opacity: 1; transform: translateX(0); }
+  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
 }
 
 .ctx-inspector-head {
@@ -3892,7 +4066,7 @@
   color: color-mix(in srgb, var(--primary) 80%, transparent);
   padding: 2px 5px;
   border-radius: 4px;
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .ctx-inspector-act:hover {
@@ -3979,7 +4153,7 @@
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   color: color-mix(in srgb, var(--foreground) 85%, transparent);
-  transition: all 0.15s ease;
+  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .ctx-inspector-foot-btn:hover:not(:disabled) {

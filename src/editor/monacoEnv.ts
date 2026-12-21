@@ -4,6 +4,7 @@ import jsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import cssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
 import htmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
 import tsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
+import type { Prefs } from "../settings/preferences";
 
 // Bundle Monaco's web workers locally (no CDN) so it works offline in Tauri.
 self.MonacoEnvironment = {
@@ -28,51 +29,73 @@ self.MonacoEnvironment = {
   },
 };
 
-/**
- * Define the husk-black theme with configurable wallpaper opacity.
- * opacity = 0 means fully opaque black background (no wallpaper visible).
- * opacity = 30 means ~12% black overlay, so wallpaper shows through clearly.
- */
-export function defineHuskTheme(wallpaperOpacity = 0): void {
-  const alpha = Math.max(0, Math.min(255, Math.round((1 - wallpaperOpacity / 100) * 255)));
-  const bg = `#000000${alpha.toString(16).padStart(2, "0")}`;
-  monaco.editor.defineTheme("husk-black", {
-    base: "vs-dark",
+// Monaco requires literal colours rather than CSS variables. Keep these small
+// surface palettes aligned with App.css and appearanceThemes.css (tested).
+const surfaces = {
+  graphite: { name: "husk-graphite", background: "#101317", elevated: "#202730", foreground: "#e6eaf0", faint: "#7f8b99", border: "#262e37", scrollbar: "#343e49" },
+  "pitch-black": { name: "husk-black", background: "#000000", elevated: "#0e1013", foreground: "#cdd2d8", faint: "#858d98", border: "#20242a", scrollbar: "#343b43" },
+  light: { name: "husk-light", background: "#fafbfc", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5" },
+} as const;
+
+function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity = 0): string {
+  const palette = surfaces[appearance];
+  const opacity = Number.isFinite(wallpaperOpacity) ? wallpaperOpacity : 0;
+  const alpha = Math.max(0, Math.min(255, Math.round((1 - opacity / 100) * 255)));
+  const bg = `${palette.background}${alpha.toString(16).padStart(2, "0")}`;
+  const dark = appearance !== "light";
+  monaco.editor.defineTheme(palette.name, {
+    base: dark ? "vs-dark" : "vs",
     inherit: true,
     rules: [],
     colors: {
       "editor.background": bg,
-      "editor.selectionBackground": "#264f7880",
-      "editor.selectionForeground": "#ffffff",
-      "editor.inactiveSelectionBackground": "#264f7840",
+      "editor.foreground": palette.foreground,
+      ...(dark ? {
+        "editor.selectionBackground": "#264f7880",
+        "editor.selectionForeground": "#ffffff",
+        "editor.inactiveSelectionBackground": "#264f7840",
+      } : {}),
       // Monaco inherits a full-width rectangle around the current line. Keep
       // the cursor/selection and line-highlight preference, without that frame.
       "editor.lineHighlightBorder": "#00000000",
       "editorGutter.background": bg,
       "editorLineNumber.background": bg,
-      "editorLineNumber.foreground": "#888888",
+      "editorLineNumber.foreground": palette.faint,
       "minimap.background": bg,
       "editorStickyScroll.background": bg,
-      "editorStickyScrollHover.background": "#0a0a0a",
+      "editorStickyScrollHover.background": palette.elevated,
       "breadcrumb.background": bg,
-      "editorWidget.background": "#0a0a0a",
-      "editorWidget.border": "#1f1f1f",
-      "editorSuggestWidget.background": "#0a0a0a",
-      "editorHoverWidget.background": "#0a0a0a",
+      "editorWidget.background": palette.elevated,
+      "editorWidget.border": palette.border,
+      "editorWidget.foreground": palette.foreground,
+      "editorSuggestWidget.background": palette.elevated,
+      "editorSuggestWidget.border": palette.border,
+      "editorSuggestWidget.foreground": palette.foreground,
+      "editorHoverWidget.background": palette.elevated,
+      "editorHoverWidget.border": palette.border,
+      "editorHoverWidget.foreground": palette.foreground,
+      "menu.background": palette.elevated,
+      "menu.foreground": palette.foreground,
+      "menu.border": palette.border,
       "editorOverviewRuler.background": bg,
-      "scrollbarSlider.background": "#1f1f1f80",
+      "scrollbarSlider.background": `${palette.scrollbar}80`,
     },
   });
+  return palette.name;
 }
 
-defineHuskTheme(0);
+/** Wallpaper visibility affects only the dark canvas, never editor widgets. */
+export function defineHuskTheme(wallpaperOpacity = 0, darkTheme: Prefs["darkTheme"] = "graphite"): string {
+  return defineEditorTheme(darkTheme === "pitch-black" ? "pitch-black" : "graphite", wallpaperOpacity);
+}
 
-// Apply the same quiet current-line treatment in the light editor theme.
-monaco.editor.defineTheme("husk-light", {
-  base: "vs",
-  inherit: true,
-  rules: [],
-  colors: { "editor.lineHighlightBorder": "#00000000" },
-});
+/** All Monaco surfaces share one theme service, including Notes and diffs. */
+export function huskEditorTheme(prefs: Pick<Prefs, "theme" | "darkTheme" | "editorWallpaperOpacity">): string {
+  return prefs.theme === "light" ? "husk-light" : defineHuskTheme(prefs.editorWallpaperOpacity, prefs.darkTheme);
+}
+
+defineHuskTheme(0, "graphite");
+defineHuskTheme(0, "pitch-black");
+defineEditorTheme("light");
 
 export { monaco };

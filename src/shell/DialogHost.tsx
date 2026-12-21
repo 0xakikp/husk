@@ -8,6 +8,7 @@ import type { Command } from "../command-palette/CommandPalette";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TerminalTabsApi } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
+import { useExitPresence } from "../styles/useExitPresence";
 
 const TotpDialog = lazy(() => import("../totp/TotpDialog").then((m) => ({ default: m.TotpDialog })));
 const JobsDialog = lazy(() => import("../jobs/JobsDialog").then((m) => ({ default: m.JobsDialog })));
@@ -134,6 +135,7 @@ export function DialogHost({
   selectFile: (path: string) => void;
   openSettings: () => void;
 }) {
+  const palettePresent = useExitPresence(paletteOpen);
   return (
     <>
       <DialogLayer open={gitHistoryOpen}>
@@ -207,9 +209,9 @@ export function DialogHost({
           onDismiss={onWelcomeDismiss}
         />
       ) : null}
-      {paletteOpen && lazyPanel(
+      {palettePresent && lazyPanel(
         <CommandPalette
-          open
+          open={paletteOpen}
           commands={commands}
           inputValue={paletteInput}
           onInputChange={setPaletteInput}

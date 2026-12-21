@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
+import "./terminalControls.css";
 import { Cancel01Icon, Copy01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
 
 import { suggestNextCommand } from "../ai/assist";
@@ -100,7 +101,7 @@ export function NextStepStrip({
   };
 
   return (
-    <div className="flex h-7 shrink-0 items-center gap-1.5 overflow-x-auto rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-x-auto rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <span className="size-1.5 shrink-0 rounded-full bg-primary shadow-[0_0_5px_hsl(var(--primary)/0.55)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-primary/90">next</span>
       <span className="min-w-0 shrink truncate text-muted-foreground" title={record.command}>
@@ -174,10 +175,11 @@ export function NextStepStrip({
       <button
         type="button"
         onClick={() => dismissNextSteps(leafId)}
-        className="ml-auto shrink-0 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted/45 hover:text-foreground"
+        className="terminal-strip-dismiss ml-auto"
         title="Dismiss next steps"
+        aria-label="Dismiss next steps"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

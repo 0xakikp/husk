@@ -138,7 +138,7 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
           Clipboard history
         </span>
         <button type="button" onClick={onClose} className="husk-popover-close" aria-label="Close">
-          <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
         </button>
       </div>
       <input
@@ -161,27 +161,26 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
           </div>
         ) : (
           filtered.map((it, i) => (
-            <button
+            <div
               key={it.id}
-              type="button"
               className={`husk-popover-item${i === index ? " active" : ""}`}
               onMouseEnter={() => setIndex(i)}
-              onClick={() => choose(i)}
-              title={it.text}
             >
+              <button type="button" className="husk-popover-select" onClick={() => choose(i)} title={it.text}>
               <span className="husk-popover-text">{it.text.length > 120 ? `${it.text.slice(0, 120)}…` : it.text}</span>
               <span className="husk-popover-meta">{formatTime(it.createdAt)}</span>
-              <span
+              </button>
+              <button
+                type="button"
                 className="husk-popover-delete"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => remove(e, it.id)}
                 title="Delete"
-                role="button"
                 aria-label="Delete clipboard item"
               >
-                <HugeiconsIcon icon={Delete02Icon} size={11} strokeWidth={1.75} />
-              </span>
-            </button>
+                <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
+              </button>
+            </div>
           ))
         )}
       </div>

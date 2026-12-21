@@ -9,7 +9,7 @@
 .remember-fix__strip button:first-child > span { color: var(--muted-foreground); }
 .remember-fix__hint { flex: 1; color: var(--muted-foreground); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remember-fix__library-title { min-width: 0; padding: 3px 5px; font-size: 11px; font-weight: 500; }
-.remember-fix__dismiss { margin-left: auto; flex-shrink: 0; min-width: 22px; min-height: 22px; }
+.remember-fix button.remember-fix__dismiss { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; margin-left:auto; flex:0 0 28px; width:28px; height:28px; padding:0; font:18px/1 var(--font-sans); }
 .remember-fix__body { max-height: min(400px, 42vh); overflow: auto; padding: 8px; border-top: 1px solid var(--border); }
 .remember-fix__notice, .remember-fix__meta { margin: 4px 0 7px; line-height: 1.5; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .remember-fix__meta { font-size: 10px; }

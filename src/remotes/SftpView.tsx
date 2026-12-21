@@ -36,6 +36,7 @@ import {
   type SftpConnectionResult,
 } from "../remote/sftpApi";
 import { SftpConnectPanel } from "./SftpConnectPanel";
+import "./SftpView.css";
 import { SftpTransferReview, type SftpTransferDraft } from "./SftpTransferReview";
 import { cn } from "@/lib/utils";
 import { toast } from "../toast";
@@ -133,12 +134,12 @@ function ToolbarButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        "sftp-icon-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         active && "bg-primary/12 text-primary",
         danger && "hover:bg-red-500/10 hover:text-red-400",
       )}
     >
-      <HugeiconsIcon icon={icon} size={14} strokeWidth={1.7} />
+      <HugeiconsIcon icon={icon} size={16} strokeWidth={1.7} />
     </button>
   );
 }
@@ -191,9 +192,9 @@ function TransferQueue({ host, target, transfers }: { host: string; target: stri
   const visible = transfers.slice(0, 4);
 
   return (
-    <section className="shrink-0 border-t border-border/70 bg-muted/[0.09]" aria-label="SFTP transfer queue">
+    <section className="sftp-transfer-queue shrink-0 border-t border-border/70 bg-muted/[0.09]" aria-label="SFTP transfer queue">
       <header className="flex h-8 items-center gap-2 border-b border-border/45 px-3 text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
-        <span className={cn("size-1.5 rounded-full", active ? "bg-primary shadow-[0_0_7px_var(--primary)]" : "bg-muted-foreground/35")} />
+        <span className={cn("size-1.5 rounded-full", active ? "bg-primary" : "bg-muted-foreground/35")} />
         <span className="font-semibold text-foreground/85">Transfer queue</span>
         <span>{active ? `${active} active` : transfers.length ? `${transfers.length} saved` : "idle"}</span>
         {completed ? (
@@ -505,10 +506,10 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background font-mono text-foreground">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-3 py-2">
+    <div className="sftp-panel relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
+      <header className="sftp-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={cn("size-1.5 shrink-0 rounded-full", connected ? "bg-emerald-400 shadow-[0_0_8px_rgba(74,222,128,.7)]" : "bg-red-400")} />
+          <span className={cn("sftp-connection-state size-1.5 shrink-0 rounded-full", connected ? "is-connected" : "is-disconnected")} />
           <span className="truncate text-[11.5px] font-semibold text-foreground" title={label}>{label}</span>
           <span className="hidden text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground/65 sm:inline">SFTP</span>
         </div>
@@ -533,7 +534,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
         </div>
       </header>
 
-      <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/50 px-3 py-1.5 text-[10px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Remote path">
+      <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/50 px-3 py-1.5 text-[11px] [scrollbar-width:thin]" aria-label="Remote path">
         <button type="button" onClick={() => void load(".")} className="shrink-0 rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">~</button>
         {cwd !== "." && (
           <>
@@ -631,9 +632,9 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                           setSelectedPath(entry.path);
                           setContextMenu({ x: Math.min(rect.right - 188, window.innerWidth - 208), y: Math.min(rect.bottom + 2, window.innerHeight - 300), entry });
                         }}
-                        className="inline-flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                        className="sftp-icon-action text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                       >
-                        <HugeiconsIcon icon={MoreHorizontalIcon} size={14} strokeWidth={1.7} />
+                        <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.7} />
                       </button>
                     </td>
                   </tr>
@@ -664,7 +665,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                   }}
                   title={entry.name}
                   className={cn(
-                    "group relative flex min-h-28 cursor-default flex-col rounded-md border border-border/60 bg-card/45 p-2 text-left outline-none transition-[transform,background-color,border-color,box-shadow] duration-150 hover:-translate-y-px hover:border-primary/45 hover:bg-muted/55 hover:shadow-md focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/60",
+                    "group relative flex min-h-28 cursor-default flex-col rounded-md border border-border/60 bg-card/45 p-2 text-left outline-none transition-colors duration-150 hover:border-primary/45 hover:bg-muted/55 focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/60",
                     isSelected && "border-primary/75 bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]",
                   )}
                 >
@@ -681,9 +682,9 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                       setSelectedPath(entry.path);
                       setContextMenu({ x: Math.min(rect.right - 188, window.innerWidth - 208), y: Math.min(rect.bottom + 2, window.innerHeight - 300), entry });
                     }}
-                    className="absolute right-1 top-1 inline-flex size-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                    className="sftp-icon-action absolute right-1 top-1 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                   >
-                    <HugeiconsIcon icon={MoreHorizontalIcon} size={12} />
+                    <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
                   </button>
                 </div>
               );

@@ -18,10 +18,12 @@ function Probe({ name, active }: { name: string; active?: boolean }) {
     createElement("button", { onClick: () => setDraft("retained selection") }, "Set selection"));
 }
 
-vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFileAtLine }: { active: boolean; onOpenFileAtLine?: (path: string, name: string, line: number) => void }) => createElement("div", null,
+vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFileAtLine, onCollapse }: { active: boolean; onOpenFileAtLine?: (path: string, name: string, line: number) => void; onCollapse?: () => void }) => createElement("div", null,
   createElement(Probe, { name: "explorer", active }),
+  createElement("button", { "aria-label": "Collapse Files sidebar", onClick: onCollapse }, "Collapse"),
   createElement("button", { "aria-label": "Open Files search result", onClick: () => onOpenFileAtLine?.("/project/nested/check.ts", "check.ts", 23) }, "Open result")) }));
-vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: () => createElement("nav", { "aria-label": "Sidebar sections" }) }));
+vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void }) => createElement("nav", { "aria-label": "Sidebar sections" },
+  createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files")) }));
 vi.mock("../tools-hub/stageLocalToolCommand", () => ({ stageLocalToolCommandWithNotice: vi.fn() }));
 vi.mock("../git/SourceControlPanel", () => ({ SourceControlPanel: () => createElement(Probe, { name: "source-control" }) }));
 vi.mock("../remotes/RemotesView", () => ({ RemotesView: () => createElement(Probe, { name: "remotes" }) }));
@@ -74,6 +76,136 @@ it("does not mount the remembered view or other tools while initially collapsed"
   expect(lifecycle.mounted).toHaveBeenCalledExactlyOnceWith("docker");
   expect(view("kubernetes")).toBeNull();
   expect(panel().style.display).toBe("");
+});
+
+it("keeps the activity rail outside the collapsible panel and able to reopen it", async () => {
+  await render({ explorerOpen: false });
+  const rail = host.querySelector<HTMLElement>('[aria-label="Sidebar sections"]')!;
+  const files = rail.querySelector<HTMLButtonElement>('[aria-label="Files"]')!;
+  expect(panel().contains(rail)).toBe(false);
+  expect(rail.closest('[style*="display: none"]')).toBeNull();
+  expect(files.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => files.click());
+  expect(props.cycleSidebarView).toHaveBeenCalledExactlyOnceWith("explorer");
+  expect(lifecycle.mounted).not.toHaveBeenCalled();
+});
+
+it("uses flush opaque surfaces regardless of legacy gaps, glass, glow or shadow preferences", async () => {
+  await render({ prefs: { panelGaps: 16, frostedGlass: true, neonBorderGlow: true, panelShadows: true } as Prefs, bgDataUrl: "data:image/png;base64,example" });
+  expect(panel().className).toBe("precision-sidebar-panel");
+  expect(panel().style.margin).toBe("");
+  expect(host.querySelector('[aria-label="Resize sidebar"]')?.className).toContain("precision-sidebar-resize");
+});
+
+it("overlays compact panels within workspace width without mounting hidden destinations", async () => {
+  Object.defineProperty(host, "clientWidth", { configurable: true, value: 280 });
+  await render({ compact: true, explorerWidth: 600 });
+  expect(panel().style.maxWidth).toBe("236px");
+  expect(panel().style.minWidth).toBe("0");
+  expect(host.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
+  expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("236px");
+  expect(host.querySelector(".precision-sidebar-region")?.classList.contains("is-overlay-open")).toBe(true);
+  expect(lifecycle.mounted).toHaveBeenCalledExactlyOnceWith("kubernetes");
+  await render({ explorerOpen: false });
+  expect(host.querySelector('[aria-label="Dismiss sidebar"]')).toBeNull();
+  expect(panel().style.display).toBe("none");
+  expect(lifecycle.unmounted).not.toHaveBeenCalled();
+});
+
+it("dismisses compact navigation from the close control or backdrop without passing the click through", async () => {
+  const onCloseSidebar = vi.fn(); const parentClick = vi.fn();
+  document.addEventListener("click", parentClick);
+  await render({ compact: true, onCloseSidebar });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close sidebar"]')!.click());
+  expect(onCloseSidebar).toHaveBeenCalledOnce();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Files");
+  parentClick.mockClear(); onCloseSidebar.mockClear();
+  const backdrop = host.querySelector<HTMLButtonElement>('[aria-label="Dismiss sidebar"]')!;
+  const pointer = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+  await act(async () => { backdrop.dispatchEvent(pointer); backdrop.click(); });
+  expect(pointer.defaultPrevented).toBe(true);
+  expect(onCloseSidebar).toHaveBeenCalledOnce();
+  expect(parentClick).not.toHaveBeenCalled();
+  expect(props.cycleSidebarView).not.toHaveBeenCalled();
+  document.removeEventListener("click", parentClick);
+});
+
+it("consumes compact Escape, while leaving nested dialogs and desktop Escape alone", async () => {
+  const onCloseSidebar = vi.fn();
+  await render({ compact: true, onCloseSidebar });
+  const input = view("kubernetes")!.querySelector("input")!;
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => input.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(onCloseSidebar).toHaveBeenCalledOnce();
+  onCloseSidebar.mockClear();
+  view("kubernetes")!.setAttribute("role", "dialog");
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(onCloseSidebar).not.toHaveBeenCalled();
+  view("kubernetes")!.removeAttribute("role");
+  await render({ compact: false });
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(onCloseSidebar).not.toHaveBeenCalled();
+});
+
+it("supports compact dismissal through the existing toggle callback when no close callback is supplied", async () => {
+  await render({ compact: true });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Close sidebar"]')!.click());
+  expect(props.cycleSidebarView).toHaveBeenCalledExactlyOnceWith("kubernetes");
+});
+
+it("wires the Files header collapse action and returns focus to visible navigation", async () => {
+  const close = vi.fn();
+  await render({ sidebarView: "explorer", onCloseSidebar: close });
+  const collapse = host.querySelector<HTMLButtonElement>('[aria-label="Collapse Files sidebar"]')!;
+  collapse.focus();
+  await act(async () => collapse.click());
+  expect(close).toHaveBeenCalledOnce();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Files");
+  expect(props.cycleSidebarView).not.toHaveBeenCalled();
+});
+
+it("moves focus out of covered terminal content on compact open and back to visible rail on collapse", async () => {
+  const terminalInput = document.createElement("textarea");
+  document.body.append(terminalInput);
+  try {
+    await render();
+    terminalInput.focus();
+    await render({ compact: true });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Close sidebar");
+    await render({ explorerOpen: false });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Files");
+    await render({ explorerOpen: true });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Close sidebar");
+  } finally { terminalInput.remove(); }
+});
+
+it.each(["dialog", "menu"])("does not steal focus from a focused %s when compact navigation opens", async (role) => {
+  const overlay = document.createElement("div");
+  overlay.setAttribute("role", role);
+  const input = document.createElement("input");
+  overlay.append(input); document.body.append(overlay); input.focus();
+  try {
+    await render({ compact: true });
+    expect(document.activeElement).toBe(input);
+  } finally { overlay.remove(); }
+});
+
+it("cleans up an in-progress resize when the panel collapses", async () => {
+  await render();
+  const resize = host.querySelector('[role="separator"]')!;
+  await act(async () => {
+    resize.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 260, button: 0 }));
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 300 }));
+  });
+  expect(props.setExplorerWidth).toHaveBeenCalledExactlyOnceWith(300);
+  await render({ explorerOpen: false });
+  await act(async () => {
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 340 }));
+    window.dispatchEvent(new MouseEvent("mouseup", { clientX: 340 }));
+  });
+  expect(props.setExplorerWidth).toHaveBeenCalledOnce();
+  expect(props.persistSidebarWidth).not.toHaveBeenCalled();
 });
 
 it("preserves view identity, selection state and scroll across Files visits and complete sidebar collapse", async () => {

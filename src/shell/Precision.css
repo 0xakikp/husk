@@ -1,0 +1,88 @@
+.precision-app {
+  font-family: var(--font-sans);
+}
+
+.precision-content {
+  container: precision-workspace / inline-size;
+}
+
+/* Switching tabs preserves mounted drafts and does not resize either surface. */
+.precision-settings-layer[data-active="true"] {
+  animation: husk-fade-in var(--motion-normal) var(--motion-ease) both;
+}
+
+.precision-file-path {
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-bottom: 1px solid var(--chrome-border);
+  background: var(--chrome-surface);
+}
+
+.precision-breadcrumb {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  font: 11px var(--font-sans);
+  color: var(--text-muted);
+}
+.precision-breadcrumb-parent,
+.precision-breadcrumb-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.precision-breadcrumb-parent { flex: 0 1 auto; }
+.precision-breadcrumb-name { flex: 0 0 auto; max-width: 70%; color: var(--text); }
+
+.precision-surface-row > .composer-dock-side {
+  box-sizing: border-box;
+  border: 0;
+  border-left: 1px solid var(--chrome-border);
+  border-radius: 0;
+  max-width: min(60%, 720px);
+}
+
+.precision-surface-row > .composer-dock-left {
+  border-left: 0;
+  border-right: 1px solid var(--chrome-border);
+}
+
+/* Preserve the terminal size and mounted session on narrow workspaces. AI is
+   a dismissible overlay here; the existing composer close action stays visible. */
+@container precision-workspace (max-width: 680px) {
+  .terminal-host-wrap { padding: 16px 18px 8px; }
+
+  .precision-content .precision-surface-row > .composer-dock-side {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    max-width: 100%;
+    background: var(--bg-elev);
+    box-shadow: var(--elev-2);
+  }
+
+  .precision-surface-row > .composer-dock-left {
+    inset: 0 auto 0 0;
+  }
+
+  .precision-content .precision-surface-row > .composer-dock-side:is([data-bg-style="solid"], [data-bg-style="gradient"]) {
+    background: var(--composer-bg-color, var(--bg-elev));
+  }
+}
+
+.precision-app .workspace-dock {
+  border-radius: 0;
+  border-width: 1px 0 0;
+  box-shadow: none;
+}
+
+.precision-app .husk-resize-seam:hover::after,
+.precision-app .husk-resize-seam:active::after {
+  background: var(--chrome-accent);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .precision-app .husk-resize-seam::after { transition: none; }
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "../toast";
 import { listPorts, stopPortProcess, type PortListener } from "./api";
 import { PanelHeader } from "../shell/PanelHeader";
+import "../tools-hub/UtilityPanel.css";
 
 function listenerUrl(listener: PortListener): string {
   // The utility is for development listeners. `localhost` is the least
@@ -36,6 +37,9 @@ export function PortsView({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirmStop, setConfirmStop] = useState<PortListener | null>(null);
   const [stopping, setStopping] = useState<number | null>(null);
+  const confirmTitle = useId();
+  const refreshTimer = useRef<number | null>(null);
+  const stopButton = useRef<HTMLButtonElement | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -51,6 +55,7 @@ export function PortsView({
 
   useEffect(() => {
     void refresh();
+    return () => { if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current); };
   }, [refresh]);
 
   const visible = useMemo(() => {
@@ -80,7 +85,7 @@ export function PortsView({
       toast({ title: `Stopped ${listener.command}`, message: `Port ${listener.port} is closing.`, variant: "success" });
       setConfirmStop(null);
       setExpanded(null);
-      window.setTimeout(() => void refresh(), 350);
+      refreshTimer.current = window.setTimeout(() => void refresh(), 350);
     } catch (reason) {
       toast({ title: "Could not stop process", message: String(reason), variant: "error" });
     } finally {
@@ -89,59 +94,59 @@ export function PortsView({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="utility-panel">
       <PanelHeader icon={ComputerTerminal02Icon} title="Ports" context={`Local · ${listeners.length} listening`} actions={<>
-        <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground">
-          <HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={2} />
+        <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="utility-icon-button panel-header-action">
+          <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
         </button>
-        <button type="button" disabled={loading} onClick={() => void refresh()} aria-label="Refresh ports" title="Refresh ports" className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground", loading && "animate-spin")}>
-          <HugeiconsIcon icon={RefreshIcon} size={12} strokeWidth={2} />
+        <button type="button" disabled={loading} onClick={() => void refresh()} aria-label="Refresh ports" title="Refresh ports" className="utility-icon-button panel-header-action">
+          <HugeiconsIcon icon={RefreshIcon} className={cn(loading && "animate-spin")} size={16} strokeWidth={2} />
         </button>
       </>} />
 
-      <div className="shrink-0 border-b border-border/30 p-2">
+      <div className="utility-toolbar">
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="filter port, process, or PID"
+          placeholder="Filter port, process, or PID"
           aria-label="Filter local ports"
-          className="box-border h-7 w-full rounded-md border border-border/60 bg-background/70 px-2 font-mono text-[10px] text-foreground outline-none placeholder:text-muted-foreground/65 focus:border-primary/65"
+          className="utility-input"
         />
-        <p className="mb-0 mt-1.5 text-[9px] leading-snug text-muted-foreground">Local TCP listeners only. Stop sends a graceful SIGTERM to the selected process.</p>
+        <p className="utility-help">Local TCP listeners only. Stop sends a graceful SIGTERM to the selected process.</p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="utility-body" aria-busy={loading}>
         {error ? (
-          <div className="rounded-md border border-red-500/30 bg-red-500/5 p-2">
-            <p className="m-0 text-[10px] font-medium text-red-300">Could not inspect local ports</p>
-            <p className="mb-0 mt-1 text-[9px] leading-relaxed text-muted-foreground">{error}</p>
-            <button type="button" onClick={() => void refresh()} className="mt-2 text-[9.5px] text-primary hover:underline">try again</button>
+          <div className="utility-error" role="alert">
+            <p>Could not inspect local ports</p>
+            <p className="utility-help">{error}</p>
+            <button type="button" onClick={() => void refresh()} className="utility-action">Try again</button>
           </div>
         ) : loading && listeners.length === 0 ? (
-          <p className="px-1 py-3 text-center text-[10.5px] text-muted-foreground">Inspecting local listeners…</p>
+          <p role="status" className="utility-empty">Inspecting local listeners…</p>
         ) : visible.length === 0 ? (
-          <p className="px-1 py-3 text-center text-[10.5px] text-muted-foreground">{listeners.length ? "No ports match this filter." : "No local TCP listeners found."}</p>
+          <p role="status" className="utility-empty">{listeners.length ? "No ports match this filter." : "No local TCP listeners found."}</p>
         ) : (
-          <div className="flex flex-col gap-1">
+          <div className="ports-list">
             {visible.map((listener) => {
               const id = `${listener.pid}:${listener.port}:${listener.address}`;
               const isExpanded = expanded === id;
               return (
-                <div key={id} className={cn("overflow-hidden rounded-md border transition-colors", isExpanded ? "border-primary/40 bg-primary/[0.045]" : "border-border/45 bg-card/25 hover:border-border/70")}>
-                  <button type="button" onClick={() => setExpanded(isExpanded ? null : id)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded bg-primary/10 font-mono text-[9px] font-semibold text-primary">:{listener.port}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[10.5px] font-medium text-foreground">{listener.command}</span>
-                      <span className="block truncate text-[9px] text-muted-foreground">{listener.address || "local"} · PID {listener.pid}</span>
+                <div key={id} className="ports-listener" data-expanded={isExpanded}>
+                  <button type="button" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : id)} className="ports-listener-toggle">
+                    <span className="ports-number">:{listener.port}</span>
+                    <span className="ports-process">
+                      <span>{listener.command}</span>
+                      <span>{listener.address || "local"} · PID {listener.pid}</span>
                     </span>
-                    <span className="size-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(74,222,128,.65)]" aria-label="Listening" />
+                    <span className="ports-listening" role="img" aria-label="Listening" />
                   </button>
                   {isExpanded ? (
-                    <div className="flex flex-wrap items-center gap-1 border-t border-border/35 px-2 py-1.5">
-                      <button type="button" onClick={() => onOpenBrowser(listenerUrl(listener))} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[9px] text-primary transition-colors hover:bg-primary/10"><HugeiconsIcon icon={LinkSquare01Icon} size={11} />open</button>
-                      <button type="button" onClick={() => void copyUrl(listener)} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[9px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={Copy01Icon} size={11} />copy URL</button>
-                      <button type="button" title={`Stage without running: curl -I ${listenerUrl(listener)}`} onClick={() => onTypeCommand(`curl -I ${listenerUrl(listener)}`)} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[9px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ComputerTerminal02Icon} size={11} />stage curl</button>
-                      <button type="button" onClick={() => setConfirmStop(listener)} className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-1 text-[9px] text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200"><HugeiconsIcon icon={Cancel01Icon} size={11} />stop</button>
+                    <div className="utility-actions ports-listener-actions">
+                      <button type="button" onClick={() => onOpenBrowser(listenerUrl(listener))} className="utility-action"><HugeiconsIcon icon={LinkSquare01Icon} size={12} />Open</button>
+                      <button type="button" onClick={() => void copyUrl(listener)} className="utility-action"><HugeiconsIcon icon={Copy01Icon} size={12} />Copy URL</button>
+                      <button type="button" title={`Stage without running: curl -I ${listenerUrl(listener)}`} onClick={() => onTypeCommand(`curl -I ${listenerUrl(listener)}`)} className="utility-action"><HugeiconsIcon icon={ComputerTerminal02Icon} size={12} />Stage curl</button>
+                      <button type="button" onClick={(event) => { stopButton.current = event.currentTarget; setConfirmStop(listener); }} className="utility-action utility-action-danger ports-stop"><HugeiconsIcon icon={Cancel01Icon} size={12} />Stop</button>
                     </div>
                   ) : null}
                 </div>
@@ -152,14 +157,16 @@ export function PortsView({
       </div>
 
       {confirmStop ? (
-        <div className="shrink-0 border-t border-red-500/25 bg-red-500/[0.045] p-2">
-          <p className="m-0 text-[10px] font-medium text-foreground">Stop {confirmStop.command} on port {confirmStop.port}?</p>
-          <p className="mb-2 mt-1 text-[9px] leading-snug text-muted-foreground">This asks the local process to exit gracefully. Any active work in it may stop.</p>
-          <div className="flex justify-end gap-1.5">
-            <button type="button" disabled={stopping !== null} onClick={() => setConfirmStop(null)} className="rounded px-2 py-1 text-[9.5px] text-muted-foreground hover:bg-muted">Cancel</button>
-            <button type="button" disabled={stopping !== null} onClick={() => void stop()} className="rounded bg-red-500/90 px-2 py-1 text-[9.5px] text-white hover:bg-red-500 disabled:opacity-60">{stopping ? "Stopping…" : "Stop process"}</button>
+        <section className="ports-confirm" aria-labelledby={confirmTitle} onKeyDown={(event) => {
+          if (event.key === "Escape" && stopping === null) { event.preventDefault(); event.stopPropagation(); setConfirmStop(null); stopButton.current?.focus(); }
+        }}>
+          <p id={confirmTitle}>Stop {confirmStop.command} on port {confirmStop.port}?</p>
+          <p className="utility-help">This asks the local process to exit gracefully. Any active work in it may stop.</p>
+          <div className="utility-actions">
+            <button type="button" autoFocus disabled={stopping !== null} onClick={() => { setConfirmStop(null); stopButton.current?.focus(); }} className="utility-action">Cancel</button>
+            <button type="button" disabled={stopping !== null} onClick={() => void stop()} className="utility-action utility-action-danger">{stopping ? "Stopping…" : "Stop process"}</button>
           </div>
-        </div>
+        </section>
       ) : null}
     </div>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
+import "./terminalControls.css";
 import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
 
 import { typeInActiveTerminal } from "../ai/terminalContext";
@@ -54,7 +55,7 @@ export function TaskStrip({
   };
 
   return (
-    <div className="relative flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px]">
+    <div className="relative terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px]">
       {running ? <span className="absolute inset-x-0 bottom-0 h-px animate-pulse bg-primary/70" /> : null}
       <span className={`size-1.5 shrink-0 rounded-full ${running ? "animate-pulse bg-primary shadow-[0_0_5px_hsl(var(--primary)/0.55)]" : "bg-emerald-400"}`} />
       <span className={`shrink-0 font-semibold uppercase tracking-[0.12em] ${running ? "text-primary/90" : "text-emerald-400"}`}>
@@ -89,10 +90,11 @@ export function TaskStrip({
       <button
         type="button"
         onClick={() => clearTask(leafId)}
-        className="shrink-0 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted/45 hover:text-foreground"
+        className="terminal-strip-dismiss"
         title="Dismiss task status"
+        aria-label="Dismiss task status"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

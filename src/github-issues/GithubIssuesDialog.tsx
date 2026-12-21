@@ -38,7 +38,7 @@ export function GithubIssuesDialog({ onClose }: { onClose: () => void }) {
                   <span className="rb-name">{a.label}</span>
                   <span className="rb-steps">{a.cmd}</span>
                 </div>
-                <button type="button" className="rb-run" title="Run" onClick={() => run(a.cmd)}>
+                <button type="button" className="rb-run" title="Run" aria-label={a.label} onClick={() => run(a.cmd)}>
                   ▶
                 </button>
               </div>

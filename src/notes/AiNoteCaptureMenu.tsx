@@ -184,31 +184,31 @@ export function AiNoteCaptureMenu({
           <>
             <div className="ai-note-menu-label">{target.source === "husk-terminal" ? "TERMINAL" : "RESPONSE"}</div>
             <button type="button" role="menuitem" onClick={() => void copy(markdownToPlainText(target.content), "Response copied")}>
-              <HugeiconsIcon icon={Copy01Icon} size={12} />
+              <HugeiconsIcon icon={Copy01Icon} size={16} />
               <span>Copy</span>
             </button>
             <button type="button" role="menuitem" onClick={() => void copy(target.content, "Markdown copied")}>
-              <HugeiconsIcon icon={Copy01Icon} size={12} />
+              <HugeiconsIcon icon={Copy01Icon} size={16} />
               <span>Copy as Markdown</span>
             </button>
             <div className="ai-note-menu-separator" />
             {selected && (
               <button type="button" role="menuitem" disabled={saving} onClick={() => void saveNew(selected, "selection")}>
-                <HugeiconsIcon icon={NotebookIcon} size={12} />
+                <HugeiconsIcon icon={NotebookIcon} size={16} />
                 <span>Save selection to Vault</span>
               </button>
             )}
             <button type="button" role="menuitem" disabled={saving} onClick={() => void saveNew(target.content, "response")}>
-              <HugeiconsIcon icon={NotebookIcon} size={12} />
+              <HugeiconsIcon icon={NotebookIcon} size={16} />
               <span>Save {selected ? "response" : "to Vault"}</span>
             </button>
             <button type="button" role="menuitem" disabled={saving} onClick={() => void openAppendPicker()}>
-              <HugeiconsIcon icon={NotebookIcon} size={12} />
+              <HugeiconsIcon icon={NotebookIcon} size={16} />
               <span>Append {selected ? "selection" : "to existing note"}…</span>
             </button>
             {commands && (
               <button type="button" role="menuitem" disabled={saving} onClick={() => void saveNew(commands, "commands")}>
-                <HugeiconsIcon icon={CommandIcon} size={12} />
+                <HugeiconsIcon icon={CommandIcon} size={16} />
                 <span>Save commands only</span>
               </button>
             )}
@@ -216,7 +216,7 @@ export function AiNoteCaptureMenu({
               <>
                 <div className="ai-note-menu-separator" />
                 <button type="button" role="menuitem" onClick={() => { onRedo(); onClose(); }}>
-                  <HugeiconsIcon icon={Refresh01Icon} size={12} />
+                  <HugeiconsIcon icon={Refresh01Icon} size={16} />
                   <span>Ask again</span>
                 </button>
               </>
@@ -226,12 +226,12 @@ export function AiNoteCaptureMenu({
           <>
             <div className="ai-note-picker-head">
               <button type="button" onClick={() => setView("actions")} aria-label="Back to response actions">
-                <HugeiconsIcon icon={ArrowLeft01Icon} size={12} />
+                <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
               </button>
               <span>APPEND TO NOTE</span>
             </div>
             <label className="ai-note-picker-search">
-              <HugeiconsIcon icon={Search01Icon} size={11} />
+              <HugeiconsIcon icon={Search01Icon} size={16} />
               <input
                 autoFocus
                 value={query}
@@ -245,7 +245,7 @@ export function AiNoteCaptureMenu({
               ) : filteredNotes.length ? (
                 filteredNotes.slice(0, 40).map((note) => (
                   <button key={note.path} type="button" disabled={saving} onClick={() => void appendTo(note)} title={note.path}>
-                    <HugeiconsIcon icon={NotebookIcon} size={12} />
+                    <HugeiconsIcon icon={NotebookIcon} size={16} />
                     <span>
                       <strong>{note.name.replace(/\.(md|mdx|txt)$/i, "")}</strong>
                       <small>{note.folder}</small>

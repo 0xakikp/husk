@@ -174,7 +174,7 @@ function VaultContextAction({
         danger && huskContextMenuDangerClass,
       )}
     >
-      <HugeiconsIcon icon={icon} size={12} strokeWidth={1.7} className="shrink-0 opacity-80" />
+      <HugeiconsIcon icon={icon} size={16} strokeWidth={1.7} className="shrink-0 opacity-80" />
       <span className="truncate">{label}</span>
     </button>
   );
@@ -795,22 +795,22 @@ export function NotesView({
             <button
               type="button"
               data-vault-item
-              className="flex h-7 w-full items-center gap-1.5 pr-2 text-left font-mono text-[11px] font-medium text-foreground/90 transition-colors hover:bg-muted/45"
+              className="notes-tree-row flex w-full items-center gap-1.5 pr-2 text-left font-sans text-[12px] font-medium text-foreground transition-colors hover:bg-muted/45"
               style={indent}
               onClick={() => toggleExpanded(node.path)}
               onContextMenu={(event) => openVaultContext(event, { kind: "folder", path: node.path, name: node.name, isDirectory: true })}
             >
-              <span className="inline-flex w-3 shrink-0 justify-center text-[9px] text-muted-foreground/60">{isExpanded ? "▾" : "▸"}</span>
-              <img src={folderIconUrl(node.name, !!isExpanded)} className="size-3.5 shrink-0" alt="" draggable={false} />
+              <span className="inline-flex w-3 shrink-0 justify-center text-[11px] text-muted-foreground">{isExpanded ? "▾" : "▸"}</span>
+              <img src={folderIconUrl(node.name, !!isExpanded)} className="h-[16px] w-[16px] shrink-0" alt="" draggable={false} />
               <span className="truncate">{node.name}</span>
-              <span className="ml-auto text-[9px] font-normal text-muted-foreground/50">{notesInTree(node.children)}</span>
+              <span className="ml-auto text-[11px] font-normal text-muted-foreground">{notesInTree(node.children)}</span>
             </button>
           ) : (
             <button
               type="button"
               data-vault-item
               className={cn(
-                "flex h-7 w-full items-center gap-1.5 border-l-2 border-transparent pr-2 text-left font-mono text-[11px] text-foreground/80 transition-colors hover:bg-muted/45 hover:text-foreground",
+                "notes-tree-row flex w-full items-center gap-1.5 border-l-2 border-transparent pr-2 text-left font-sans text-[12px] text-foreground transition-colors hover:bg-muted/45 hover:text-foreground",
                 isActive && "border-primary bg-primary/[0.08] text-foreground",
               )}
               style={indent}
@@ -826,12 +826,12 @@ export function NotesView({
               title={isNoteFile(node.name) ? "Open in editor" : node.name}
             >
               <span className="w-3 shrink-0" />
-              <HugeiconsIcon icon={File02Icon} size={12} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground/65", isActive && "text-primary")} />
+              <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground", isActive && "text-primary")} />
               <span className="truncate">{noteTitle(node.name)}</span>
             </button>
           )}
 
-          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 notes-item-actions">
             {node.isDirectory && (
               <button
                 type="button"
@@ -841,10 +841,11 @@ export function NotesView({
                   setCreateDir(node.path);
                   setShowCreate(true);
                 }}
-                className="rounded p-0.5 bg-[var(--bg-2)] hover:bg-foreground/10"
+                className="notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10"
                 title="New note"
+                aria-label={`New note in ${node.name}`}
               >
-                <HugeiconsIcon icon={PlusSignIcon} size={9} />
+                <HugeiconsIcon icon={PlusSignIcon} size={16} />
               </button>
             )}
             {!node.isDirectory && isNoteFile(node.name) && (
@@ -855,12 +856,13 @@ export function NotesView({
                   togglePin(node.path);
                 }}
                 className={cn(
-                  "rounded p-0.5 bg-[var(--bg-2)] hover:bg-foreground/10",
+                  "notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10",
                   isNotePinned(node.path) && "text-primary opacity-100"
                 )}
                 title={isNotePinned(node.path) ? "Unpin note" : "Pin note"}
+                aria-label={`${isNotePinned(node.path) ? "Unpin" : "Pin"} ${noteTitle(node.name)}`}
               >
-                <HugeiconsIcon icon={PinIcon} size={9} />
+                <HugeiconsIcon icon={PinIcon} size={16} />
               </button>
             )}
             <button
@@ -869,10 +871,11 @@ export function NotesView({
                 e.stopPropagation();
                 handleDelete(node.path, node.name);
               }}
-              className="rounded p-0.5 bg-[var(--bg-2)] hover:bg-foreground/10 text-destructive"
+              className="notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10 text-destructive"
               title="Delete"
+              aria-label={`Delete ${node.name}`}
             >
-              <HugeiconsIcon icon={Delete02Icon} size={9} />
+              <HugeiconsIcon icon={Delete02Icon} size={16} />
             </button>
           </div>
         </div>
@@ -895,28 +898,29 @@ export function NotesView({
              selection aligned with the list while tightening each row's
              vertical rhythm so recents stay compact and scannable. */
           "group mx-1 flex min-h-8 cursor-pointer items-center gap-1.5 border-l-2 border-transparent py-0 pl-2 pr-1 transition-colors hover:bg-muted/45",
-          isActive && !pinnedNote && "rounded-md border border-l-2 border-primary/55 border-l-primary bg-primary/[0.08] shadow-[inset_2px_0_0_var(--primary)]",
+          isActive && !pinnedNote && "rounded-md border-primary bg-muted",
           isActive && pinnedNote && "border-primary bg-primary/[0.08]",
         )}
         onClick={() => handleOpenNote(item.path)}
         onContextMenu={(event) => openVaultContext(event, { kind: "note", path: item.path, name: item.name, isDirectory: false })}
       >
-        <HugeiconsIcon icon={File02Icon} size={13} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground/65", isActive && "text-primary")} />
+        <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground", isActive && "text-primary")} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-[11px] text-foreground">{noteTitle(item.name)}</span>
-          <span className="block truncate text-[9px] leading-3 text-muted-foreground/65">{noteFolder(item.path, notesDirRef.current)}</span>
+          <span className="block truncate font-sans text-[12px] text-foreground">{noteTitle(item.name)}</span>
+          <span className="block truncate text-[11px] leading-3 text-muted-foreground">{noteFolder(item.path, notesDirRef.current)}</span>
         </span>
-        {!pinnedNote && <span className="shrink-0 font-mono text-[9px] text-muted-foreground/55">{lastOpenedLabel(item.openedAt)}</span>}
+        {!pinnedNote && <span className="shrink-0 font-sans text-[11px] text-muted-foreground">{lastOpenedLabel(item.openedAt)}</span>}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             togglePin(item.path);
           }}
-          className={cn("rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground", pinnedNote && "text-primary")}
+          className={cn("notes-icon-action rounded text-muted-foreground notes-item-actions hover:text-foreground", pinnedNote && "text-primary")}
           title={pinnedNote ? "Unpin note" : "Pin note"}
+          aria-label={`${pinnedNote ? "Unpin" : "Pin"} ${noteTitle(item.name)}`}
         >
-          <HugeiconsIcon icon={pinnedNote ? PinOffIcon : PinIcon} size={8} />
+          <HugeiconsIcon icon={pinnedNote ? PinOffIcon : PinIcon} size={16} />
         </button>
       </div>
     );
@@ -927,7 +931,7 @@ export function NotesView({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className={cn("box-border flex h-full min-h-0 flex-col", inline ? "p-2" : "p-4")}>
+      <div className={cn("notes-view box-border flex h-full min-h-0 flex-col font-sans text-[12px]", inline ? "p-2" : "p-4")}>
         {/* Header */}
         <PanelHeader
           icon={NotebookIcon}
@@ -939,16 +943,16 @@ export function NotesView({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex size-6 items-center justify-center rounded text-muted-foreground/60 transition-colors hover:text-foreground"
+                    className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:text-foreground"
                     aria-label="What is this?"
                   >
-                    <HugeiconsIcon icon={InformationCircleIcon} size={14} strokeWidth={1.75} />
+                    <HugeiconsIcon icon={InformationCircleIcon} size={16} strokeWidth={1.75} />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent
                   side="bottom"
                   sideOffset={6}
-                  className="max-w-[220px] border border-border/60 bg-zinc-950 text-zinc-100 text-[10.5px] p-2 shadow-lg"
+                  className="max-w-[220px] border border-border bg-popover text-popover-foreground text-[12px] p-2 shadow-[var(--elev-2)]"
                 >
                   Markdown notes tied to the workspace. Pin important notes, search content, and create new notes from templates.
                 </TooltipContent>
@@ -956,10 +960,11 @@ export function NotesView({
               <button
                 type="button"
                 onClick={() => setShowTemplatePicker(true)}
-                className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
                 title="New note from template"
+                aria-label="New note from template"
               >
-                <HugeiconsIcon icon={File02Icon} size={14} />
+                <HugeiconsIcon icon={File02Icon} size={16} />
               </button>
               {activeNotePath && (
                 <Tooltip>
@@ -968,13 +973,14 @@ export function NotesView({
                       type="button"
                       onClick={() => void handleOrganizeNote()}
                       disabled={organizing}
-                      className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-45"
+                      aria-busy={organizing}
+                      className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-45"
                       aria-label="Organize current note with AI"
                     >
-                      <HugeiconsIcon icon={SparklesIcon} size={14} className={organizing ? "animate-pulse" : undefined} />
+                      <HugeiconsIcon icon={SparklesIcon} size={16} />
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6} className="border border-border/60 bg-zinc-950 text-[10px] text-zinc-100">
+                  <TooltipContent side="bottom" sideOffset={6} className="border border-border/60 bg-popover text-[12px] text-popover-foreground">
                     Organize note · review the Markdown diff before applying
                   </TooltipContent>
                 </Tooltip>
@@ -985,14 +991,14 @@ export function NotesView({
                   type="button"
                   onClick={() => { setSearchActive(true); searchInputRef.current?.focus(); }}
                   className={cn(
-                    "inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
+                    "panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
                     searchActive && "bg-muted/60 text-foreground"
                   )}
                   title="Search notes"
                   aria-label="Search notes"
                   aria-expanded={searchActive}
                 >
-                  <HugeiconsIcon icon={Search01Icon} size={14} />
+                  <HugeiconsIcon icon={Search01Icon} size={16} />
                 </button>
               )}
               <button
@@ -1002,10 +1008,11 @@ export function NotesView({
                   setCreateDir(notesDirRef.current);
                   setShowCreate(true);
                 }}
-                className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
                 title="New note"
+                aria-label="New note"
               >
-                <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2} />
+                <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
               </button>
             </>
           }
@@ -1025,7 +1032,7 @@ export function NotesView({
             searchToggleRef.current?.focus();
           }}>
           <div className="notes-search-field">
-            <HugeiconsIcon icon={Search01Icon} size={12} className="shrink-0 text-muted-foreground" />
+            <HugeiconsIcon icon={Search01Icon} size={16} className="shrink-0 text-muted-foreground" />
             <input
               ref={searchInputRef}
               type="text"
@@ -1064,12 +1071,12 @@ export function NotesView({
               }}
               title={lensMode ? "Use instant text search" : "Search notes by meaning"}
             >
-              <HugeiconsIcon icon={SparklesIcon} size={9} />
+              <HugeiconsIcon icon={SparklesIcon} size={16} />
               Lens
             </button>
           </div>
           {lensMode && (
-            <div className="mt-1 flex items-center px-1 font-mono text-[8px] text-muted-foreground/70">
+            <div className="mt-1 flex items-center px-1 font-sans text-[11px] text-muted-foreground">
               <span className="truncate">Search by meaning · Enter to run</span>
               {search.trim() && (
                 <button
@@ -1084,7 +1091,7 @@ export function NotesView({
               )}
             </div>
           )}
-          {lensNotice && <p className="mt-1 px-1 font-mono text-[8px] leading-3 text-amber-400/75">{lensNotice}</p>}
+          {lensNotice && <p className="notes-lens-notice mt-1 px-1 font-sans text-[11px] leading-relaxed">{lensNotice}</p>}
         </div>
       )}
 
@@ -1094,8 +1101,8 @@ export function NotesView({
         <div className="mb-3 flex flex-col gap-3">
           {pinnedInfo.length > 0 && (
             <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1 px-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/65">
-                <HugeiconsIcon icon={PinIcon} size={8} />
+              <div className="flex items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <HugeiconsIcon icon={PinIcon} size={16} />
                 Pinned
               </div>
               <div>{pinnedInfo.map((item) => renderQuickNote(item, true))}</div>
@@ -1103,10 +1110,10 @@ export function NotesView({
           )}
           {recentsInfo.length > 0 && (
             <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1 px-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/65">
-                <HugeiconsIcon icon={Clock01Icon} size={8} />
+              <div className="flex items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <HugeiconsIcon icon={Clock01Icon} size={16} />
                 Recently opened
-                <span className="ml-auto text-muted-foreground/45">{recentsInfo.length}</span>
+                <span className="ml-auto text-muted-foreground">{recentsInfo.length}</span>
               </div>
               <div>{recentsInfo.map((item) => renderQuickNote(item))}</div>
             </div>
@@ -1116,7 +1123,7 @@ export function NotesView({
 
       {/* Tree / Search results */}
       <div
-        className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
         onContextMenu={(event) => {
           if ((event.target as HTMLElement).closest("[data-vault-item]")) return;
           const target = rootContextTarget();
@@ -1127,7 +1134,7 @@ export function NotesView({
           <div className="py-4 text-center text-[11px] text-muted-foreground">{searching ? (lensMode ? "Searching by meaning…" : "Searching…") : "Loading…"}</div>
         ) : searchIsActive ? (
           (lensMode ? lensResults : searchResults).length === 0 ? (
-            <div className="px-3 py-4 text-center text-[10px] leading-4 text-muted-foreground">
+            <div className="px-3 py-4 text-center text-[11px] leading-4 text-muted-foreground">
               {lensMode ? "Press Enter to search, or try a more specific question." : "No matches."}
             </div>
           ) : lensMode ? (
@@ -1145,14 +1152,14 @@ export function NotesView({
                   onContextMenu={(event) => openVaultContext(event, { kind: "note", path: result.path, name: result.name, isDirectory: false })}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <HugeiconsIcon icon={File02Icon} size={12} className="shrink-0 text-primary" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-[10px] font-medium text-foreground">{noteTitle(result.name)}</span>
-                    <span className="shrink-0 font-mono text-[8px] text-muted-foreground/60">L{result.startLine}</span>
+                    <HugeiconsIcon icon={File02Icon} size={16} className="shrink-0 text-primary" />
+                    <span className="min-w-0 flex-1 truncate font-sans text-[12px] font-medium text-foreground">{noteTitle(result.name)}</span>
+                    <span className="shrink-0 font-sans text-[11px] text-muted-foreground">L{result.startLine}</span>
                   </span>
-                  <span className="truncate pl-[18px] font-mono text-[9px] text-primary/80">§ {result.heading}</span>
-                  <span className="line-clamp-3 pl-[18px] text-[9px] leading-3.5 text-muted-foreground">{result.preview}</span>
+                  <span className="truncate pl-[18px] font-sans text-[11px] text-primary/80">§ {result.heading}</span>
+                  <span className="line-clamp-3 pl-[18px] text-[11px] leading-3.5 text-muted-foreground">{result.preview}</span>
                   {result.matchedTerms.length > 0 && (
-                    <span className="truncate pl-[18px] font-mono text-[8px] text-muted-foreground/50">matched · {result.matchedTerms.join(" · ")}</span>
+                    <span className="truncate pl-[18px] font-sans text-[11px] text-muted-foreground">matched · {result.matchedTerms.join(" · ")}</span>
                   )}
                 </button>
               ))}
@@ -1171,14 +1178,14 @@ export function NotesView({
                   onContextMenu={(event) => openVaultContext(event, { kind: "note", path: r.path, name: r.name, isDirectory: false })}
                 >
                   <div className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={File02Icon} size={12} strokeWidth={1.6} className="shrink-0 text-muted-foreground/65" />
-                    <span className="flex-1 min-w-0 truncate font-mono text-[11px] font-medium text-foreground">{noteTitle(r.name)}</span>
+                    <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className="shrink-0 text-muted-foreground" />
+                    <span className="flex-1 min-w-0 truncate font-sans text-[12px] font-medium text-foreground">{noteTitle(r.name)}</span>
                     {r.matchesContent && (
-                      <span className="text-[8px] px-1 rounded bg-primary/10 text-primary">content</span>
+                      <span className="text-[11px] px-1 rounded bg-primary/10 text-primary">content</span>
                     )}
                   </div>
                   {r.preview && (
-                    <p className="text-[9px] text-muted-foreground line-clamp-2 pl-5">{r.preview}</p>
+                    <p className="text-[11px] text-muted-foreground line-clamp-2 pl-5">{r.preview}</p>
                   )}
                 </div>
               ))}
@@ -1190,9 +1197,9 @@ export function NotesView({
           </div>
         ) : (
           <>
-            <div className="mb-1 flex items-center px-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/65">
+            <div className="mb-1 flex items-center px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               Browse
-              <span className="ml-auto text-muted-foreground/45">{folderCount} folders</span>
+              <span className="ml-auto text-muted-foreground">{folderCount} folders</span>
             </div>
             {filteredTree.map((node) => renderNode(node, 0))}
           </>
@@ -1200,9 +1207,9 @@ export function NotesView({
       </div>
 
       {!searchIsActive && !loading && (
-        <div className="mt-1 flex h-4 shrink-0 items-center border-t border-border/55 px-2 font-mono text-[9px] leading-none text-muted-foreground/60">
+        <div className="mt-1 flex min-h-6 shrink-0 items-center border-t border-border/55 px-2 font-sans text-[11px] leading-none text-muted-foreground">
           <span>{allNotePaths.length} notes</span>
-          <span className="px-1.5 text-muted-foreground/35">·</span>
+          <span className="px-1.5 text-muted-foreground">·</span>
           <span>{folderCount} {folderCount === 1 ? "folder" : "folders"}</span>
           {vaultClipboard && (
             <button
@@ -1212,7 +1219,7 @@ export function NotesView({
               title={`Cancel ${vaultClipboard.operation}: ${vaultClipboard.target.name}`}
             >
               <span className="max-w-20 truncate">{vaultClipboard.operation}: {vaultClipboard.target.name}</span>
-              <HugeiconsIcon icon={Cancel01Icon} size={8} className="shrink-0" />
+              <HugeiconsIcon icon={Cancel01Icon} size={16} className="shrink-0" />
             </button>
           )}
         </div>
@@ -1302,18 +1309,18 @@ export function NotesView({
       {renameTarget && createPortal(
         <div className="sidebar-sheet" onClick={() => setRenameTarget(null)}>
           <div
-            className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)]"
+            className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elev-3)]"
             onClick={(event) => event.stopPropagation()}
           >
             <div data-drag-handle className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-border px-3">
               <span className="truncate text-xs font-medium">Rename {renameTarget.name}</span>
               <button
                 type="button"
-                className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 onClick={() => setRenameTarget(null)}
                 aria-label="Cancel rename"
               >
-                <span className="text-lg leading-none">×</span>
+                <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
               </button>
             </div>
             <div className="flex flex-col gap-3 p-4">
@@ -1331,12 +1338,12 @@ export function NotesView({
                   autoFocus
                 />
                 {!renameTarget.isDirectory && (
-                  <span className="font-mono text-[9px] text-muted-foreground">The current note extension is kept unless you enter another one.</span>
+                  <span className="font-sans text-[11px] text-muted-foreground">The current note extension is kept unless you enter another one.</span>
                 )}
               </div>
               <div className="flex gap-2">
-                <Button size="sm" className="h-7 text-[10px]" onClick={() => void confirmRename()}>Rename</Button>
-                <Button size="sm" variant="ghost" className="h-7 text-[10px]" onClick={() => setRenameTarget(null)}>Cancel</Button>
+                <Button size="sm" className="h-7 text-[11px]" onClick={() => void confirmRename()}>Rename</Button>
+                <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setRenameTarget(null)}>Cancel</Button>
               </div>
             </div>
           </div>
@@ -1352,7 +1359,7 @@ export function NotesView({
             onClick={() => setShowCreate(false)}
           >
             <div
-              className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden"
+              className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elev-3)] overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               <div data-drag-handle className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-border px-3">
@@ -1361,10 +1368,11 @@ export function NotesView({
                 </span>
                 <button
                   type="button"
-                  className="inline-flex size-6 items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   onClick={() => setShowCreate(false)}
+                  aria-label="Close new note"
                 >
-                  <span className="text-lg leading-none">×</span>
+                  <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
                 </button>
               </div>
 
@@ -1376,7 +1384,7 @@ export function NotesView({
                       type="button"
                       onClick={() => setCreateType(t)}
                       className={cn(
-                        "flex-1 rounded-md px-2 py-1 text-[10px] font-medium transition-all",
+                        "flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all",
                         createType === t
                           ? "bg-card text-foreground shadow-sm border border-border/50"
                           : "text-muted-foreground hover:text-foreground"
@@ -1402,10 +1410,10 @@ export function NotesView({
                 </div>
 
                 <div className="flex gap-2 pt-1">
-                  <Button size="sm" className="text-[10px] h-7" onClick={handleCreate}>
+                  <Button size="sm" className="text-[11px] h-7" onClick={handleCreate}>
                     Create
                   </Button>
-                  <Button size="sm" variant="ghost" className="text-[10px] h-7" onClick={() => setShowCreate(false)}>
+                  <Button size="sm" variant="ghost" className="text-[11px] h-7" onClick={() => setShowCreate(false)}>
                     Cancel
                   </Button>
                 </div>
@@ -1423,7 +1431,7 @@ export function NotesView({
             onClick={() => setShowTemplatePicker(false)}
           >
             <div
-              className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col max-h-[80vh]"
+              className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elev-3)] overflow-hidden flex flex-col max-h-[80vh]"
               onClick={(e) => e.stopPropagation()}
             >
               <div data-drag-handle className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-border px-3">
@@ -1437,21 +1445,23 @@ export function NotesView({
                       setShowTemplatePicker(false);
                       startNewTemplate();
                     }}
-                    className="inline-flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-white/10 hover:text-white"
+                    className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     title="Create custom template"
+                    aria-label="Create custom template"
                   >
-                    <HugeiconsIcon icon={PlusSignIcon} size={12} />
+                    <HugeiconsIcon icon={PlusSignIcon} size={16} />
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowTemplatePicker(false)}
-                    className="inline-flex size-6 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white/10 hover:text-white"
+                    aria-label="Close template picker"
+                    className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
-                    <span className="text-lg leading-none">×</span>
+                    <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
-              <div className="p-2 flex flex-col gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="p-2 flex flex-col gap-1 overflow-y-auto [scrollbar-width:thin]">
                 {templates.map((t) => {
                   const isBuiltin = builtinTemplateIds.has(t.id);
                   return (
@@ -1466,28 +1476,30 @@ export function NotesView({
                       >
                         <div className="flex flex-col min-w-0">
                           <span className="text-[11px] font-medium text-foreground truncate">{t.label}</span>
-                          <span className="text-[9px] text-muted-foreground truncate">{t.fileName}</span>
+                          <span className="text-[11px] text-muted-foreground truncate">{t.fileName}</span>
                         </div>
-                        <HugeiconsIcon icon={ArrowRight01Icon} size={10} className="text-muted-foreground shrink-0" />
+                        <HugeiconsIcon icon={ArrowRight01Icon} size={16} className="text-muted-foreground shrink-0" />
                       </button>
-                      <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex items-center gap-0.5 notes-item-actions">
                         {!isBuiltin && (
                           <>
                             <button
                               type="button"
                               onClick={() => startTemplateEdit(t)}
-                              className="rounded p-0.5 hover:bg-foreground/10 text-muted-foreground"
+                              className="notes-icon-action rounded hover:bg-foreground/10 text-muted-foreground"
                               title="Edit"
+                              aria-label={`Edit ${t.label} template`}
                             >
-                              <HugeiconsIcon icon={PencilEdit01Icon} size={10} />
+                              <HugeiconsIcon icon={PencilEdit01Icon} size={16} />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteTemplate(t.id)}
-                              className="rounded p-0.5 hover:bg-foreground/10 text-destructive"
+                              className="notes-icon-action rounded hover:bg-foreground/10 text-destructive"
                               title="Delete"
+                              aria-label={`Delete ${t.label} template`}
                             >
-                              <HugeiconsIcon icon={Cancel01Icon} size={10} />
+                              <HugeiconsIcon icon={Cancel01Icon} size={16} />
                             </button>
                           </>
                         )}
@@ -1504,7 +1516,7 @@ export function NotesView({
                   className="flex items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-muted/50 transition-colors"
                 >
                   <span className="text-[11px] text-muted-foreground">Blank note</span>
-                  <HugeiconsIcon icon={PlusSignIcon} size={10} className="text-muted-foreground" />
+                  <HugeiconsIcon icon={PlusSignIcon} size={16} className="text-muted-foreground" />
                 </button>
               </div>
             </div>
@@ -1520,7 +1532,7 @@ export function NotesView({
             onClick={() => setShowTemplateEditor(false)}
           >
             <div
-              className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col max-h-[80vh]"
+              className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elev-3)] overflow-hidden flex flex-col max-h-[80vh]"
               onClick={(e) => e.stopPropagation()}
             >
               <div data-drag-handle className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-border px-3">
@@ -1529,13 +1541,14 @@ export function NotesView({
                 </span>
                 <button
                   type="button"
-                  className="inline-flex size-6 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white/10 hover:text-white"
+                  className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   onClick={() => setShowTemplateEditor(false)}
+                  aria-label="Close template editor"
                 >
-                  <span className="text-lg leading-none">×</span>
+                  <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
                 </button>
               </div>
-              <div className="p-4 flex flex-col gap-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="p-4 flex flex-col gap-3 overflow-y-auto [scrollbar-width:thin]">
                 <div className="flex flex-col gap-1">
                   <Label className="text-[11px] text-foreground font-medium">Label</Label>
                   <Input
@@ -1549,7 +1562,7 @@ export function NotesView({
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-[11px] text-foreground font-medium">File name</Label>
-                    <span className="text-[9px] text-muted-foreground">{"Use {{date}}, {{time}}, {{timestamp}}"}</span>
+                    <span className="text-[11px] text-muted-foreground">{"Use {{date}}, {{time}}, {{timestamp}}"}</span>
                   </div>
                   <Input
                     value={templateFileName}
@@ -1562,22 +1575,22 @@ export function NotesView({
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-[11px] text-foreground font-medium">Contents</Label>
-                    <span className="text-[9px] text-muted-foreground">{"Supports {{date}}, {{time}}, {{timestamp}}"}</span>
+                    <span className="text-[11px] text-muted-foreground">{"Supports {{date}}, {{time}}, {{timestamp}}"}</span>
                   </div>
                   <textarea
                     value={templateContents}
                     onChange={(e) => setTemplateContents(e.target.value)}
                     placeholder="# Title\n\nBody..."
-                    className="h-48 rounded-md border border-border/50 bg-muted/30 p-2 text-[11px] font-mono text-foreground outline-none focus:border-border/70 resize-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="h-48 rounded-md border border-border/50 bg-muted/30 p-2 text-[12px] font-mono text-foreground outline-none focus:border-border/70 resize-none [scrollbar-width:thin]"
                     spellCheck={false}
                   />
                 </div>
 
                 <div className="flex gap-2 pt-1">
-                  <Button size="sm" className="text-[10px] h-7" onClick={handleSaveTemplate}>
+                  <Button size="sm" className="text-[11px] h-7" onClick={handleSaveTemplate}>
                     {editingTemplateId ? "Update" : "Create"}
                   </Button>
-                  <Button size="sm" variant="ghost" className="text-[10px] h-7" onClick={() => setShowTemplateEditor(false)}>
+                  <Button size="sm" variant="ghost" className="text-[11px] h-7" onClick={() => setShowTemplateEditor(false)}>
                     Cancel
                   </Button>
                 </div>
@@ -1595,25 +1608,26 @@ export function NotesView({
             onClick={() => setEditingFile(null)}
           >
             <div
-              className="w-full max-w-2xl h-[80vh] rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col"
+              className="w-full max-w-2xl h-[80vh] rounded-xl border border-border bg-card text-card-foreground shadow-[var(--elev-3)] overflow-hidden flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
               <div data-drag-handle className="flex h-9 shrink-0 cursor-move items-center justify-between border-b border-border px-3">
                 <div className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={FileEditIcon} size={12} className="text-muted-foreground" />
+                  <HugeiconsIcon icon={FileEditIcon} size={16} className="text-muted-foreground" />
                   <span className="text-xs font-medium truncate">{editingFile.split("/").pop()}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button size="sm" className="h-6 text-[10px]" onClick={handleSaveNote}>
+                  <Button size="sm" className="h-6 text-[11px]" onClick={handleSaveNote}>
                     Save
                   </Button>
                   <button
                     type="button"
-                    className="inline-flex size-6 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white/10 hover:text-white"
+                    className="notes-icon-action rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     onClick={() => setEditingFile(null)}
+                    aria-label="Close note editor"
                   >
-                    <span className="text-lg leading-none">×</span>
+                    <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -1623,7 +1637,7 @@ export function NotesView({
                 <textarea
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
-                  className="flex-1 resize-none bg-background text-foreground text-[12px] font-mono p-3 outline-none border-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className="flex-1 resize-none bg-background text-foreground text-[12px] font-mono p-3 outline-none border-none [scrollbar-width:thin]"
                   spellCheck={false}
                   placeholder="Start typing..."
                 />

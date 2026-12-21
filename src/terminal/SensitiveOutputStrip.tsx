@@ -1,4 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react";
+import "./terminalControls.css";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
 import { clearSensitiveOutput, useSensitiveOutput } from "./sensitiveOutputStore";
@@ -10,7 +11,7 @@ export function SensitiveOutputStrip({ leafId }: { leafId: number | null }) {
   const details = record.reasons.join(", ");
 
   return (
-    <div className="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/30 bg-amber-400/[0.06] px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/30 bg-amber-400/[0.06] px-2.5 font-mono text-[10.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-amber-400 shadow-[0_0_5px_rgba(251,191,36,0.5)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-amber-300">sensitive output</span>
       <span className="min-w-0 truncate text-muted-foreground" title={details}>· not sent to AI automatically</span>
@@ -26,10 +27,11 @@ export function SensitiveOutputStrip({ leafId }: { leafId: number | null }) {
       <button
         type="button"
         onClick={() => clearSensitiveOutput(leafId)}
-        className="shrink-0 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted/45 hover:text-foreground"
+        className="terminal-strip-dismiss"
         title="Dismiss sensitive-output warning"
+        aria-label="Dismiss sensitive-output warning"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

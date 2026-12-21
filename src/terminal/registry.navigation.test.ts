@@ -32,6 +32,7 @@ import {
   setSessionActive, setSessionCallbacks, setSessionVisible,
 } from "./registry";
 import { TerminalScrollbackPersistence } from "./scrollbackPersistence";
+import { getPrefs, setPrefs } from "../settings/preferences";
 
 const leaves: number[] = [];
 const subscriptions: (() => void)[] = [];
@@ -66,6 +67,36 @@ async function setup({ integrated = true, scrollback = 100 } = {}) {
 }
 
 describe("registry terminal navigation without native shell input", () => {
+  it("leaves the renderer palette alone for unrelated changes and updates live colours", async () => {
+    const { session } = await setup();
+    const { userName, accentColor } = getPrefs();
+    const palette = session.term.options.theme;
+    try {
+      setPrefs({ userName: "Display name" });
+      expect(session.term.options.theme).toBe(palette);
+      const cursor = accentColor === "#abcdef" ? "#123456" : "#abcdef";
+      setPrefs({ accentColor: cursor });
+      expect(session.term.options.theme?.cursor).toBe(cursor);
+    } finally {
+      setPrefs({ userName, accentColor });
+    }
+  });
+
+  it("applies row spacing to the live grid without replacing the session or its output", async () => {
+    const previous = getPrefs().terminalLineHeight;
+    const { session, write } = await setup();
+    const connection = session.connection;
+    await write("preserved output\r\n");
+    try {
+      expect(session.term.options.lineHeight).toBe(previous);
+      setPrefs({ terminalLineHeight: 1.25 });
+      expect(session.term.options.lineHeight).toBe(1.25);
+      expect(session.connection).toBe(connection);
+      const lines = Array.from({ length: session.term.buffer.active.length }, (_, index) => session.term.buffer.active.getLine(index)?.translateToString()).join("\n");
+      expect(lines).toContain("preserved output");
+    } finally { setPrefs({ terminalLineHeight: previous }); }
+  });
+
   it("observes restored output before attachment while keeping navigation inactive until its pane enables it", async () => {
     const leaf = ++nextLeaf;
     leaves.push(leaf);

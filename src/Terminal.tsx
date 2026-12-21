@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ITheme } from "@xterm/xterm";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   getPromptPosition,
@@ -9,6 +10,7 @@ import {
 import { getShellHistory, mergeShellHistory, type HistoryRow } from "./shellHistory";
 import { usePrefs } from "./settings/preferences";
 import { buildTerminalTheme } from "./styles/terminalTheme";
+import { useExitPresence } from "./styles/useExitPresence";
 import { captureTerminalTarget } from "./ai/terminalTarget";
 import type { ScreenAiSelection } from "./ai/ScreenAiPopover";
 import { captureScreenCommandTarget, stageScreenCommand, type ScreenCommandTarget } from "./terminal/stageScreenCommand";
@@ -49,6 +51,20 @@ import "@xterm/xterm/css/xterm.css";
 const ScreenAiPopover = lazy(() => import("./ai/ScreenAiPopover").then((module) => ({ default: module.ScreenAiPopover })));
 const TerminalHistoryPanel = lazy(() => import("./TerminalHistory").then((module) => ({ default: module.TerminalHistoryPanel })));
 let screenSelectionSequence = 0;
+
+function synchronizeTerminalTheme(term: ReturnType<TerminalHandle["getTerm"]>, theme: ITheme): void {
+  if (!term) return;
+  const current = term.options.theme;
+  // Reusing a registry session must not keep its old renderer colours after
+  // the surrounding React surface has updated (including a development hot
+  // refresh). Avoid resetting xterm's palette on unrelated view renders.
+  for (const key in theme) {
+    if (current?.[key as keyof ITheme] !== theme[key as keyof ITheme]) {
+      term.options.theme = theme;
+      break;
+    }
+  }
+}
 
 /** A single xterm.js terminal backed by a Rust PTY session.
  *  Terminal lifecycle is managed by the registry; this component only
@@ -102,6 +118,8 @@ export function TerminalView({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyPresent = useExitPresence(historyOpen);
+  const historyGenerationRef = useRef(0);
   /* xterm's native key handler is registered once per terminal session. Keep
      these values in refs so it immediately sees an overlay opened by that
      same native key event, rather than a stale render's state value. */
@@ -123,6 +141,12 @@ export function TerminalView({
     draft: string;
   } | null>(null);
   const prefs = usePrefs();
+  const terminalTheme = useMemo(
+    () => buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", prefs.background?.enabled, prefs.accentColor, prefs.darkTheme),
+    [prefs.terminalTheme, prefs.theme, prefs.background?.enabled, prefs.accentColor, prefs.darkTheme],
+  );
+  const terminalThemeRef = useRef(terminalTheme);
+  terminalThemeRef.current = terminalTheme;
   const [screenSelection, setScreenSelection] = useState<{ selection: ScreenAiSelection; target: ScreenCommandTarget | null } | null>(null);
   const screenOpenRef = useRef(false);
   const [noteCaptureTarget, setNoteCaptureTarget] = useState<AiNoteCaptureTarget | null>(null);
@@ -205,6 +229,7 @@ export function TerminalView({
 
         // Get screen element for click-to-position
         const term = handleRef.current?.getTerm();
+        synchronizeTerminalTheme(term ?? null, terminalThemeRef.current);
         if (term?.element) {
           screenRef.current = term.element.querySelector(".xterm-screen") as HTMLElement | null;
         }
@@ -224,6 +249,12 @@ export function TerminalView({
       handleRef.current = null;
     };
   }, [leafId]);
+
+  useEffect(() => {
+    // Read the live instance rather than only watching preference keys. A
+    // parked/remounted session can outlive the code that built its theme.
+    synchronizeTerminalTheme(handleRef.current?.getTerm() ?? null, terminalTheme);
+  });
 
   // ── Track visibility / focus / active state ───────────────────────────────
   useEffect(() => {
@@ -422,6 +453,7 @@ export function TerminalView({
   };
 
   const openHistory = () => {
+    historyGenerationRef.current++;
     historyTargetRef.current = captureScreenCommandTarget(leafId);
     // Keep the buffer and prompt marker intact. Clearing xterm does not clear
     // readline input and would make subsequent empty-prompt checks unreliable.
@@ -697,7 +729,7 @@ export function TerminalView({
     <div
       ref={hostRef}
       className="terminal-host-wrap"
-      style={{ backgroundColor: buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", prefs.background?.enabled, prefs.accentColor).background }}
+      style={{ backgroundColor: terminalTheme.background }}
       onMouseDown={(e) => {
         handleTerminalMouseDown(e);
         // Search and other overlays own their inputs. Focusing xterm for every
@@ -805,9 +837,11 @@ export function TerminalView({
           </button>
         </div>
       ) : null}
-      {historyOpen ? (
+      {historyPresent && active && historyPtyRef.current === (getSessionHandle(leafId)?.getPtyId() ?? null) ? (
         <Suspense fallback={null}>
         <TerminalHistoryPanel
+          key={historyGenerationRef.current}
+          open={historyOpen}
           entries={historyEntries}
           rows={historyRows}
           terminalId={leafId}

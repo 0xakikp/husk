@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { PanelHeader, type PanelIcon } from "../shell/PanelHeader";
 import { CompactButton } from "./compact-form";
 import { SHEET_HOST_ID, sheetHost, useIsSidebarSheet } from "./sheetHost";
+import "./Modal.css";
 
 /**
  * Shared modal built on Radix Dialog (focus trap, Esc, scroll-lock, a11y),
@@ -50,12 +51,10 @@ export function Modal({
   }, []);
 
   if (inline) {
-    /* No bg here: the sidebar container (SidebarHost) already paints the
-       surface — translucent frosted when a terminal background image is set,
-       near-opaque otherwise. An opaque bg on this root hid the wallpaper
-       behind every rail panel except the file explorer. */
+    /* SidebarHost paints the selected theme surface. Keep inline tools flush
+       with that host instead of introducing a second background or card. */
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={cn("husk-inline-panel flex h-full min-h-0 min-w-0 flex-col", className)}>
         {icon ? (
           <PanelHeader icon={icon} title={title} context={context} actions={headerActions} />
         ) : (
@@ -65,7 +64,7 @@ export function Modal({
             {headerActions ? <div className="ml-auto flex shrink-0 items-center gap-0.5">{headerActions}</div> : null}
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="husk-modal-body min-h-0 min-w-0 flex-1 overflow-y-auto p-2">
           {children}
         </div>
       </div>
@@ -101,9 +100,10 @@ export function Modal({
           onInteractOutside={(e) => e.preventDefault()}
           onPointerDownOutside={(e) => e.preventDefault()}
           className={cn(
+            "husk-dialog",
             asSheet
               ? "sidebar-sheet-panel"
-              : "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100vh-80px)] w-[460px] max-w-[calc(100vw-40px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_24px_70px_rgba(0,0,0,0.7)] duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
+              : "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-32px)] w-[min(460px,calc(100vw-32px))] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-[var(--elev-2)] duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             // A sheet is the panel, so a caller's max-width/rounding would fight it.
             !asSheet && className,
             compact && "compact-panel compact-dialog",
@@ -124,13 +124,13 @@ export function Modal({
                 "font-[family-name:var(--font-heading)] truncate",
                 // Matches the inline panel header, so drilling in does not change
                 // the weight and colour of the thing you are reading.
-                asSheet ? "text-xs font-semibold text-primary" : "text-sm font-medium",
+                asSheet ? "text-xs font-semibold text-foreground" : "text-sm font-medium",
               )}
             >
               {title}
             </DialogPrimitive.Title>
             <DialogPrimitive.Close
-              className="inline-flex size-6 items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Close"
             >
               <span className="text-lg leading-none">×</span>
@@ -138,10 +138,10 @@ export function Modal({
           </div>}
           <div
             className={cn(
-              "no-scrollbar overflow-y-auto",
+              "husk-modal-body min-h-0 min-w-0 overflow-y-auto",
               // flex-1/min-h-0 so the body scrolls inside the panel rather than
               // pushing past it; p-6 is too generous for a 220px column.
-              compact ? "compact-body min-h-0 flex-1" : asSheet ? "min-h-0 flex-1 p-3" : "p-6",
+              compact ? "compact-body min-h-0 flex-1" : asSheet ? "min-h-0 flex-1 p-3" : "p-4",
             )}
           >
             {children}

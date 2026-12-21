@@ -1,0 +1,177 @@
+.precision-sidebar-region {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-height: 0;
+  font-family: var(--font-sans);
+}
+
+.precision-sidebar-panel {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--chrome-surface, var(--bg-2, var(--bg-elev, var(--background))));
+}
+
+/* The sidebar is a quiet navigation surface, not another framed toolbar.
+   Keep breathing room inside it without adding gaps around the workspace. */
+.precision-sidebar-panel .panel-header {
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 0;
+  background: transparent;
+}
+.precision-sidebar-panel .panel-header-icon { display: none; }
+.precision-sidebar-panel .panel-header-title {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.precision-sidebar-panel .panel-header-actions { gap: 2px; }
+.precision-sidebar-panel .explorer { padding: 0; }
+.precision-sidebar-panel .files-tree { padding: 4px 8px 12px; }
+.precision-sidebar-panel .enode {
+  min-height: 29px;
+  gap: 6px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.precision-sidebar-panel .enode:hover {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+}
+.precision-sidebar-panel .enode.active {
+  background: var(--bg-elev) !important;
+  color: var(--foreground) !important;
+}
+.precision-sidebar-panel .explorer-entry-icon { color: var(--text-muted); }
+.precision-sidebar-panel .enode.active .explorer-entry-icon { color: var(--foreground); }
+.precision-sidebar-panel .enode-caret { display: inline-flex; align-items: center; justify-content: center; }
+.precision-sidebar-panel .enode.efile-modified { color: var(--chrome-accent, var(--primary)); }
+.precision-sidebar-panel .enode.efile-new { color: var(--success, #95c4a5); }
+.precision-sidebar-panel .enode.efile-deleted { color: var(--destructive, #e38d8f); }
+.precision-sidebar-panel .enode.is-drop-target {
+  color: var(--chrome-accent, var(--primary));
+  background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--chrome-accent, var(--primary));
+}
+.precision-sidebar-panel .files-tree [data-explorer-node]:focus-visible {
+  outline-color: var(--chrome-accent, var(--primary));
+}
+.precision-sidebar-panel :is(.sidebar-rail-title, .files-tree-message, .files-name-error, .files-search, .git-panel, .git-aux, .git-review-panel, .git-repository-actions) {
+  font-family: var(--font-sans);
+}
+.precision-sidebar-panel .sidebar-rail-title {
+  color: var(--foreground);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.precision-sidebar-panel .files-entry-name { font-weight: 400; }
+.precision-sidebar-panel .files-search { font-size: 12px; }
+.precision-sidebar-panel :is(code, pre, kbd, .files-search-result-path, .files-search-result-text, .tools-hub-folder, .git-repo-path, .git-upstream, .git-branch-picker, .git-file-name) {
+  font-family: var(--font-mono);
+}
+
+.precision-sidebar-resize {
+  flex: 0 0 1px;
+  width: 1px;
+  cursor: col-resize;
+  background: var(--chrome-border, var(--border));
+  outline: none;
+  z-index: 3;
+}
+
+/* The divider itself stays one pixel. Its transparent 11px target is usable
+   without adding a visual gutter, glowing grip or gap between surfaces. */
+.precision-sidebar-resize.husk-resize-seam::before {
+  inset: 0 -5px;
+  pointer-events: auto;
+}
+
+.precision-sidebar-resize.husk-resize-seam::after {
+  inset: 0;
+  width: 1px;
+  height: auto;
+  border-radius: 0;
+  transform: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.precision-sidebar-resize.husk-resize-seam:hover::after,
+.precision-sidebar-resize.husk-resize-seam:active::after,
+.precision-sidebar-resize.husk-resize-seam:focus-visible::after {
+  width: 2px;
+  height: auto;
+  background: var(--chrome-accent, var(--primary));
+  box-shadow: none;
+}
+
+.precision-sidebar-region.is-compact { width: 44px; }
+.precision-sidebar-region.is-overlay-open { z-index: 40; }
+
+.precision-sidebar-region.is-compact .precision-sidebar-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44px;
+  z-index: 2;
+  border-right: 1px solid var(--chrome-border, var(--border));
+}
+
+.precision-sidebar-backdrop {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 44px;
+  width: calc(100vw - 44px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: rgb(0 0 0 / 20%);
+  cursor: default;
+}
+
+.precision-sidebar-compact-toolbar {
+  display: flex;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--chrome-border, var(--border));
+}
+
+.precision-sidebar-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.precision-sidebar-close:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.precision-sidebar-close:focus-visible {
+  outline: 2px solid var(--chrome-accent, var(--primary));
+  outline-offset: 1px;
+}

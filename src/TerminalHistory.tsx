@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { usePrefs } from "./settings/preferences";
@@ -141,6 +141,7 @@ const ICONS: Record<CommandType, React.ReactNode> = {
  * is available; literal terms take priority over approximate fallback matches.
  */
 export function TerminalHistoryPanel({
+  open = true,
   entries,
   rows,
   terminalId,
@@ -150,6 +151,7 @@ export function TerminalHistoryPanel({
   onSelect,
   onClose,
 }: {
+  open?: boolean;
   entries: string[];
   rows?: HistoryRecallRow[];
   terminalId?: string | number;
@@ -177,23 +179,35 @@ export function TerminalHistoryPanel({
   const stagingRef = useRef(false);
   const copyingRef = useRef(false);
   const mountedRef = useRef(true);
+  const openRef = useRef(open);
+  const interactionRef = useRef(0);
   const requestRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  function highlightPointerRow(event: ReactMouseEvent, rowIndex: number): void {
+    if (!openRef.current) return;
+    const previous = pointerRef.current;
+    const next = { x: event.clientX, y: event.clientY };
+    pointerRef.current = next;
+    if (stagingRef.current || (previous?.x === next.x && previous.y === next.y)) return;
+    setIndex(rowIndex);
+  }
 
   /* autoFocus is not reliable against xterm's hidden textarea: Ctrl+R starts
      inside a native xterm key handler, which can retain focus until the next
      frame. Claim it synchronously and once more after that handler finishes. */
   useLayoutEffect(() => {
-    const focusInput = () => inputRef.current?.focus({ preventScroll: true });
-    focusInput();
+    if (!open) return;
+    const focusInput = () => { if (openRef.current) inputRef.current?.focus({ preventScroll: true }); };
+    inputRef.current?.focus({ preventScroll: true });
     const frame = window.requestAnimationFrame(focusInput);
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [open]);
 
-  // Use the user's chosen terminal font so the panel feels native; sizing
-  // follows the spotlight palette (13px rows / 15px input), not the terminal.
+  // Commands retain the terminal typeface; interface labels use the UI font.
   const prefs = usePrefs();
   const fontFamily = fontStack(prefs.fontFamily);
   const historyRows = useMemo(() => rows ?? entries.map((command) => ({ command, timestamp: null, source: "Local shell history" })), [rows, entries]);
@@ -208,7 +222,25 @@ export function TerminalHistoryPanel({
     requestRef.current = null;
     setAiBusy(false);
   }
-  function close(): void { cancelRecall(); onClose(); }
+  function close(): void {
+    if (!openRef.current) return;
+    openRef.current = false;
+    interactionRef.current++;
+    cancelRecall();
+    onClose();
+  }
+
+  useLayoutEffect(() => {
+    openRef.current = open;
+    if (!open) {
+      interactionRef.current++;
+      cancelRecall();
+      stagingRef.current = false;
+      copyingRef.current = false;
+      setStaging(false);
+      setCopyState("idle");
+    }
+  }, [open]);
 
   useEffect(() => {
     cancelRecall(); setAiMatches(null); setAiError(""); setExcluded(new Set()); setIndex(0);
@@ -224,7 +256,7 @@ export function TerminalHistoryPanel({
   useEffect(() => { stageErrorRef.current = null; setStageError(null); setCopyState("idle"); setCopyError(""); }, [terminalId]);
 
   async function findHistoryMatches(): Promise<void> {
-    if (!prefs.aiEnabled || !aiMode || aiBusy || loading) return;
+    if (!openRef.current || !prefs.aiEnabled || !aiMode || aiBusy || loading) return;
     const capturedSnapshot = snapshot;
     const capturedTerminal = terminalId;
     const candidates = reviewedCandidates.map((candidate) => ({ ...candidate }));
@@ -235,7 +267,7 @@ export function TerminalHistoryPanel({
       const result = await requestScreenAssist({
         system: HISTORY_RECALL_SYSTEM, prompt: historyRecallPrompt(query, candidates), signal: controller.signal,
       });
-      if (controller.signal.aborted || requestRef.current !== controller || liveContextRef.current.snapshot !== capturedSnapshot
+      if (!openRef.current || controller.signal.aborted || requestRef.current !== controller || liveContextRef.current.snapshot !== capturedSnapshot
         || liveContextRef.current.terminalId !== capturedTerminal || !liveContextRef.current.aiMode) return;
       setAiMatches(parseHistoryRecall(result, candidates)); setIndex(0);
     } catch (error) {
@@ -271,7 +303,10 @@ export function TerminalHistoryPanel({
      browser focus race. Once the input is the target, its normal key handler
      below owns everything. */
   useLayoutEffect(() => {
+    if (!open) return;
     const captureEarlyHistoryInput = (event: KeyboardEvent) => {
+      if (!openRef.current) return;
+      if (event.isComposing || event.keyCode === 229) return;
       const input = inputRef.current;
       if (!input || event.target === input) return;
       if (panelRef.current?.contains(event.target as Node)) return;
@@ -291,17 +326,19 @@ export function TerminalHistoryPanel({
 
     window.addEventListener("keydown", captureEarlyHistoryInput, true);
     return () => window.removeEventListener("keydown", captureEarlyHistoryInput, true);
-  }, []);
+  }, [open]);
 
   // Close on click outside or Escape
   useEffect(() => {
+    if (!open) return;
     const handleClick = (e: MouseEvent) => {
       if (!panelRef.current?.contains(e.target as Node)) {
         close();
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (!openRef.current) return;
+      if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229 && !e.defaultPrevented) {
         e.preventDefault();
         close();
       }
@@ -315,13 +352,14 @@ export function TerminalHistoryPanel({
       document.removeEventListener("mousedown", handleClick);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [onClose]);
+  }, [onClose, open]);
 
   const choose = async (i: number): Promise<void> => {
-    if (stagingRef.current) return;
+    if (!openRef.current || stagingRef.current) return;
     const cmd = aiMode ? aiMatches?.[i]?.command : scored[i]?.command;
     if (!cmd) return;
     const selectedTerminal = terminalId;
+    const interaction = interactionRef.current;
     stagingRef.current = true;
     stageErrorRef.current = null;
     setStaging(true); setIndex(i); setStageError(null); setCopyState("idle"); setCopyError("");
@@ -330,24 +368,27 @@ export function TerminalHistoryPanel({
       // A refusal must leave both the selected command and search intact.
       await onSelect(cmd);
     } catch (error) {
-      if (mountedRef.current && liveContextRef.current.terminalId === selectedTerminal) {
+      if (mountedRef.current && openRef.current && interactionRef.current === interaction && liveContextRef.current.terminalId === selectedTerminal) {
         const failure = { command: cmd, message: error instanceof Error ? error.message
           : typeof error === "string" && error ? error : "Husk could not stage this command. Return to a fresh shell prompt or copy the command instead." };
         stageErrorRef.current = failure;
         setStageError(failure);
       }
     } finally {
-      stagingRef.current = false;
-      if (mountedRef.current) setStaging(false);
+      if (interactionRef.current === interaction) {
+        stagingRef.current = false;
+        if (mountedRef.current && openRef.current) setStaging(false);
+      }
     }
   };
 
   const copyCommand = async (command: string | undefined, fromError = false): Promise<void> => {
-    if (!command || copyingRef.current) return;
+    if (!openRef.current || !command || copyingRef.current) return;
     const selectedError = fromError ? stageError : null;
     const selectedTerminal = terminalId;
+    const interaction = interactionRef.current;
     if (!fromError) { stageErrorRef.current = null; setStageError(null); }
-    const current = () => mountedRef.current && liveContextRef.current.terminalId === selectedTerminal
+    const current = () => mountedRef.current && openRef.current && interactionRef.current === interaction && liveContextRef.current.terminalId === selectedTerminal
       && (selectedError ? stageErrorRef.current === selectedError : copyTargetRef.current === command);
     copyingRef.current = true;
     setCopyState("copying"); setCopyError("");
@@ -360,7 +401,7 @@ export function TerminalHistoryPanel({
         setCopyError(error instanceof Error ? `Could not copy command: ${error.message}` : "Could not copy command. Please try again.");
       }
     } finally {
-      copyingRef.current = false;
+      if (interactionRef.current === interaction) copyingRef.current = false;
     }
   };
 
@@ -368,17 +409,41 @@ export function TerminalHistoryPanel({
     <>
       <div
         className="term-hist-backdrop"
+        data-state={open ? "open" : "closed"}
+        inert={!open}
+        aria-hidden="true"
         onClick={close}
         onMouseDown={(e) => {
+          if (!openRef.current) return;
           e.preventDefault();
           close();
         }}
       />
       <div
         className="term-hist"
+        data-state={open ? "open" : "closed"}
+        inert={!open}
+        aria-hidden={!open || undefined}
         ref={panelRef}
-        style={{ fontFamily }}
+        role="dialog"
+        aria-modal={open || undefined}
+        aria-label="Command history"
+        style={{ "--history-command-font": fontFamily } as CSSProperties}
         onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (!openRef.current) return;
+          if (event.key !== "Tab") return;
+          const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), summary',
+          )].filter((control) => !control.closest('details:not([open])') || control.tagName === "SUMMARY");
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault(); last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault(); first?.focus();
+          }
+        }}
       >
         <div className="term-hist-input-wrap">
           <span className="term-hist-input-chip">
@@ -389,7 +454,7 @@ export function TerminalHistoryPanel({
           </span>
           <input
             ref={inputRef}
-            autoFocus
+            autoFocus={open}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -402,11 +467,13 @@ export function TerminalHistoryPanel({
             aria-label={aiMode ? "Describe a saved command" : "Search history"}
             role="combobox"
             aria-autocomplete="list"
-            aria-expanded={true}
+            aria-expanded={open}
             aria-controls={listId}
             aria-activedescendant={activeCommand ? `${listId}-${index}` : undefined}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              if (!openRef.current) return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (stagingRef.current && e.key !== "Escape") { e.preventDefault(); return; }
               if (e.key === "ArrowDown" || (e.ctrlKey && e.key.toLowerCase() === "r")) {
                 e.preventDefault();
@@ -442,7 +509,7 @@ export function TerminalHistoryPanel({
               </svg>
             </button>
           )}
-          <kbd className="term-hist-esc">esc</kbd>
+          <button type="button" className="term-hist-esc" aria-label="Close command history" onClick={close}>esc</button>
         </div>
 
         <div className="term-hist-modes" aria-label="History search mode">
@@ -490,8 +557,8 @@ export function TerminalHistoryPanel({
         <div className="term-hist-list" id={listId} role="listbox" aria-label="History results" ref={listRef} aria-busy={staging || loading}>
           {aiMode ? aiMatches && (aiMatches.length ? aiMatches.map((candidate, resultIndex) => <button
             type="button" key={candidate.id} className={`term-hist-item term-hist-recall-result ${resultIndex === index ? "active" : ""}`}
-            id={`${listId}-${resultIndex}`} data-history-index={resultIndex} role="option" aria-selected={resultIndex === index}
-            disabled={staging} title={`Stage this history command: ${candidate.command}`} onMouseEnter={() => { if (!stagingRef.current) setIndex(resultIndex); }} onClick={() => { void choose(resultIndex); }}
+            id={`${listId}-${resultIndex}`} data-history-index={resultIndex} role="option" aria-selected={resultIndex === index} tabIndex={-1}
+            disabled={staging} title={`Stage this history command: ${candidate.command}`} onMouseMove={(event) => highlightPointerRow(event, resultIndex)} onClick={() => { void choose(resultIndex); }}
           ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span><span className="term-hist-recall-stage">stage</span></button>)
             : <div className="term-hist-empty">No strong match in this reviewed sample. Try another description or local search.</div>) : <>
           {scored.length === 0 ? (
@@ -513,6 +580,7 @@ export function TerminalHistoryPanel({
                   key={`${i}-${command}`}
                   type="button"
                   id={`${listId}-${i}`} data-history-index={i} role="option" aria-selected={i === index}
+                  tabIndex={-1}
                   className={[
                     "term-hist-item",
                     i === index ? "active" : "",
@@ -522,7 +590,7 @@ export function TerminalHistoryPanel({
                     `type-${type}`,
                   ].join(" ")}
                   disabled={staging}
-                  onMouseEnter={() => { if (!stagingRef.current) setIndex(i); }}
+                  onMouseMove={(event) => highlightPointerRow(event, i)}
                   onClick={() => { void choose(i); }}
                   title={[command, date?.toLocaleString(), row?.source].filter(Boolean).join("\n")}
                 >
@@ -572,15 +640,15 @@ export function TerminalHistoryPanel({
             <button type="button" className="term-hist-save-command" disabled={staging || loading || !(aiMode ? aiMatches?.[index]?.command : scored[index]?.command)}
               title="Save the highlighted command to Workflows; nothing is staged or run"
               onClick={() => {
-                if (stagingRef.current) return;
+                if (!openRef.current || stagingRef.current) return;
                 const command = aiMode ? aiMatches?.[index]?.command : scored[index]?.command;
                 if (command && captureSavedCommand(command, "terminal-history")) close();
               }}>Save command…</button>
-            <kbd>↑↓</kbd> navigate
+            <span className="term-hist-footer-key"><kbd>↑↓</kbd> navigate</span>
             <span className="term-hist-footer-divider" />
-            <kbd>↵</kbd> {staging ? "staging…" : "stage"}
+            <span className="term-hist-footer-key"><kbd>↵</kbd> {staging ? "staging…" : "stage"}</span>
             <span className="term-hist-footer-divider" />
-            <kbd>Esc</kbd> close
+            <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
           </span>
         </div>
       </div>

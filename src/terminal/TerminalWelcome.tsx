@@ -44,7 +44,7 @@ export function TerminalWelcome({ leafId, restored, status, onDismiss, getRowHei
 
   const { label, glyphs } = buildWelcomeNameArt(prefs.userName);
   const salutation = prefs.userName.trim() ? "Hi," : "Welcome to";
-  const theme = buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", false, prefs.accentColor);
+  const theme = buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", false, prefs.accentColor, prefs.darkTheme);
   const style = {
     "--welcome-accent": theme.cursor,
     "--welcome-blue": theme.blue,

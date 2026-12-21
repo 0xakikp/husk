@@ -53,7 +53,7 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
                 }
               }}
             />
-            <button type="button" className="rb-run" onClick={() => void go()} disabled={busy} title="Suggest">
+            <button type="button" className="rb-run" onClick={() => void go()} disabled={busy} title="Suggest" aria-label="Suggest command">
               ▶
             </button>
           </div>

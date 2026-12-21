@@ -1,0 +1,20 @@
+/* Compact terminal notices keep a full click target around their dismiss glyph. */
+.terminal-action-strip { box-sizing:border-box; min-height:30px; }
+.terminal-strip-dismiss {
+  box-sizing:border-box;
+  display:inline-flex;
+  flex:0 0 28px;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  padding:0;
+  border:0;
+  border-radius:4px;
+  color:var(--text-muted);
+  background:transparent;
+  cursor:pointer;
+}
+.terminal-strip-dismiss svg { width:16px; height:16px; flex-shrink:0; }
+.terminal-strip-dismiss:hover { color:var(--text); background:var(--hover); }
+.terminal-strip-dismiss:focus-visible { outline:1px solid var(--primary); outline-offset:-2px; }

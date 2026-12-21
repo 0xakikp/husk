@@ -9,7 +9,7 @@ sheet.replaceSync(css);
 const rules = [...sheet.cssRules] as CSSStyleRule[];
 
 function declaration(selector: string, property: string): string {
-  const rule = rules.find((candidate) => candidate.selectorText === selector);
+  const rule = rules.find((candidate) => candidate.selectorText.replace(/\s+/g, " ") === selector);
   expect(rule, `Missing full-chat rule: ${selector}`).toBeDefined();
   return rule!.style.getPropertyValue(property).trim();
 }
@@ -44,7 +44,7 @@ describe("full-chat transcript layout boundaries", () => {
     input.innerHTML = `<section class="composer-panel composer-full"><div class="wb-composer">
       <div class="wb-composer-head"></div><div class="wb-composer-body">
         <textarea class="composer-textarea"></textarea><button class="composer-send-btn"></button>
-      </div></div><div class="composer-footer"></div></section>`;
+      </div></div></section>`;
 
     for (const rule of rules) {
       expect(input.querySelectorAll(rule.selectorText), rule.selectorText).toHaveLength(0);
@@ -58,16 +58,13 @@ describe("full-chat transcript layout boundaries", () => {
     expect(source.indexOf('import "./FullChatTranscript.css";')).toBeGreaterThan(baseImport);
   });
 
-  it("places user actions beside their identity while keeping message content on a separate full row", () => {
-    const user = ".composer-full .msg-block-user:not(.msg-block-compact)";
-    expect(declaration(user, "display")).toBe("grid");
-    expect(declaration(`${user} .msg-block-head`, "grid-row")).toBe("1");
-    expect(declaration(`${user} .msg-block-head`, "grid-column")).toBe("1");
-    expect(declaration(`${user} .msg-block-after`, "grid-row")).toBe("1");
-    expect(declaration(`${user} .msg-block-after`, "grid-column")).toBe("2");
-    expect(declaration(`${user} .msg-block-body`, "grid-row")).toBe("2");
-    expect(declaration(`${user} .msg-block-body`, "grid-column")).toBe("1 / -1");
-    expect(declaration(".composer-full .msg-block-user .msg-block-foot", "padding")).toBe("0px");
+  it("centers the transcript and composer on the same readable width without fixed heights", () => {
+    expect(declaration(".composer-full .composer-messages", "max-width")).toBe("760px");
+    const composer = ".composer-full .composer-input-wrapper, .composer-full .composer-footer";
+    expect(declaration(composer, "max-width")).toBe("760px");
+    expect(declaration(composer, "width")).toBe("100%");
+    expect(declaration(composer, "margin-inline")).toBe("auto");
+    expect(declaration(composer, "height")).toBe("");
   });
 
   it("keeps trace and actions adjacent with wrapping, and expanded details below both", () => {

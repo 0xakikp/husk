@@ -10,8 +10,8 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { isRepo, status as gitStatus, currentBranch, branchAheadBehind } from "../git/client";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
-import { usePrefs } from "../settings/preferences";
 import { toast } from "../toast";
+import { shq } from "../lib/shellQuote";
 import { getSessionStatus, subscribeSessionStatus, openTerminalLogs } from "./registry";
 import { getTerminalStatus, subscribeTerminalStatus, type TerminalStatusSnapshot } from "./statusBarState";
 import { STATUS_TOOLS, STATUS_TOOL_LABELS, STATUS_TOOL_CATALOG, canonicalStatusToolId, statusToolOverrides, detectStatusToolSignals, detectCommandToolActivities, commandToolLabel, isCommandToolId } from "./statusBarTools";
@@ -151,7 +151,6 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   leafId: number | null; snapshot: TerminalStatusSnapshot | null; connection: TerminalSessionStatus;
   onSendToTerminal: (text: string) => void; onOpenSourceControl: () => void;
 }) {
-  const prefs = usePrefs();
   const display = useStatusBarPreferences();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -301,11 +300,18 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   };
   const machineText = vitals ? `CPU ${Math.round(vitals.cpu_percent)}% · RAM ${(vitals.mem_used_mb / 1024).toFixed(1)} / ${(vitals.mem_total_mb / 1024).toFixed(1)} GiB` : "Metrics unavailable";
 
-  return <div data-command-bar className={`terminal-status${prefs.panelShadows ? " panel-shadow" : ""}`}
+  return <div data-command-bar className="terminal-status" role="group" aria-label="Focused terminal status"
     onDrop={(event) => {
       event.preventDefault();
-      const files = Array.from(event.dataTransfer.files);
-      if (files.length) onSendToTerminal(files.map((file) => (file as unknown as { path?: string }).path || file.name).join(" "));
+      event.stopPropagation();
+      if (!connected || running || leafId == null) return;
+      const paths = Array.from(event.dataTransfer.files, file => (file as File & { path?: string }).path || file.name);
+      // PTY control characters can submit input even inside shell quotes.
+      if (paths.some(path => /[\x00-\x1f\x7f-\x9f]/.test(path))) {
+        toast({ title: "Cannot insert paths containing control characters", variant: "error" });
+        return;
+      }
+      if (paths.length) onSendToTerminal(paths.map(shq).join(" "));
     }} onDragOver={(event) => event.preventDefault()}>
     <div className="terminal-status__main">
       <button type="button" className="terminal-status__state" data-state={failed ? "failed" : running ? "running" : connected ? "idle" : "unavailable"}

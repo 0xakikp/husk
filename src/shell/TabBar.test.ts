@@ -72,6 +72,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("opens a new terminal without passing the click event as its working directory", async () => {
@@ -185,4 +186,89 @@ it("keeps vertical-wheel navigation on the overflowing tab viewport", async () =
   strip.dispatchEvent(noOverflowWheel);
   expect(noOverflowWheel.defaultPrevented).toBe(false);
   expect(strip.scrollLeft).toBe(80);
+});
+
+it("navigates labeled tabs without activating terminals until Enter or Space is pressed", async () => {
+  const props = crowdedTabBarProps();
+  await act(async () => root.render(createElement(TabBar, props)));
+  const list = container.querySelector('[role="tablist"]')!;
+  expect(list.getAttribute("aria-label")).toBe("Workspace tabs");
+  const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'));
+  const lastTab = tabs[tabs.length - 1];
+  expect(tabs).toHaveLength(22);
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  expect(tabs[0].tabIndex).toBe(0);
+  expect(tabs[1].tabIndex).toBe(-1);
+  expect(tabs[0].title).toBe("Long-running terminal 1");
+  tabs[0].focus();
+  await act(async () => tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  expect(document.activeElement).toBe(tabs[1]);
+  expect(tabs[1].tabIndex).toBe(0);
+  expect(tabs[0].tabIndex).toBe(-1);
+  expect(props.onSelectTerm).not.toHaveBeenCalled();
+  await act(async () => tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+  expect(document.activeElement).toBe(lastTab);
+  expect(props.onSelectAi).not.toHaveBeenCalled();
+  await act(async () => lastTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true })));
+  expect(document.activeElement).toBe(tabs[0]);
+  await act(async () => tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+  expect(document.activeElement).toBe(lastTab);
+  await act(async () => lastTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  expect(props.onSelectAi).toHaveBeenCalledOnce();
+  expect(props.onSelectTerm).not.toHaveBeenCalled();
+});
+
+it("keeps a tab stop when the active auxiliary view does not own a workspace tab", async () => {
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ active: { kind: "git-graph" } }))));
+  const tab = container.querySelector<HTMLElement>('[role="tab"]')!;
+  expect(tab.tabIndex).toBe(0);
+  expect(tab.getAttribute("aria-selected")).toBe("false");
+});
+
+it("activates tabs with Enter or Space and closes only closable tabs with Delete", async () => {
+  const props = crowdedTabBarProps();
+  await act(async () => root.render(createElement(TabBar, props)));
+  const tab = container.querySelector<HTMLElement>('[role="tab"]')!;
+  for (const key of ["Enter", " "]) {
+    await act(async () => tab.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  }
+  expect(props.onSelectTerm).toHaveBeenCalledTimes(2);
+  await act(async () => tab.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+  expect(props.onCloseTerm).toHaveBeenCalledExactlyOnceWith(1);
+  await act(async () => root.render(createElement(TabBar, tabBarProps())));
+  const onlyTab = container.querySelector<HTMLElement>('[role="tab"]')!;
+  const event = new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true });
+  onlyTab.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(false);
+});
+
+it("uses a real close button and does not activate or rename a tab when closing it", async () => {
+  const props = crowdedTabBarProps();
+  await act(async () => root.render(createElement(TabBar, props)));
+  const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));
+  const button = tabs[0].querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!;
+  expect(button.tagName).toBe("BUTTON");
+  expect(button.tabIndex).toBe(0);
+  expect(tabs[1].querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!.tabIndex).toBe(-1);
+  await act(async () => { button.click(); button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+  expect(props.onCloseTerm).toHaveBeenCalledExactlyOnceWith(1);
+  expect(props.onSelectTerm).not.toHaveBeenCalled();
+  expect(container.querySelector('[aria-label="Rename terminal tab"]')).toBeNull();
+});
+
+it("preserves pinned tabs, saved color identities, file paths, and double-click rename", async () => {
+  const props = tabBarProps({
+    termTabs: [{ id: 1, title: "Production", pinned: true, color: "border-l-amber-500", root: { kind: "leaf", id: 1 }, focused: 1 }],
+    openFiles: [{ path: "/workspace/src/index.ts", name: "index.ts" }],
+  });
+  await act(async () => root.render(createElement(TabBar, props)));
+  const tab = container.querySelector<HTMLElement>('[aria-label="Production"]')!;
+  expect(tab.style.getPropertyValue("--tab-color")).toBe("#f59e0b");
+  expect(tab.querySelector('[aria-label="Close tab"]')).toBeNull();
+  expect(container.querySelector<HTMLElement>('[aria-label="index.ts"]')!.title).toBe("/workspace/src/index.ts");
+  await act(async () => tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  const input = container.querySelector<HTMLInputElement>('[aria-label="Rename terminal tab"]')!;
+  expect(input.value).toBe("Production");
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  expect(props.onRenameTerm).toHaveBeenCalledExactlyOnceWith(1, "Production");
 });

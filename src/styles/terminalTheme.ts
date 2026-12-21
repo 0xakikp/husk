@@ -1,4 +1,5 @@
 import type { ITheme } from "@xterm/xterm";
+import type { DarkTheme } from "../settings/preferences";
 
 export type TerminalThemePreset = "husk" | "hacker" | "ocean" | "rose";
 
@@ -8,10 +9,10 @@ export const TERMINAL_THEME_PRESETS: Record<
 > = {
   husk: {
     name: "Husk",
-    bg: "#0c0c0c",
-    fg: "#d4d4d4",
-    cursor: "#11c700",
-    selectionBg: "rgba(17, 199, 0, 0.30)",
+    bg: "#101317",
+    fg: "#e6eaf0",
+    cursor: "#95c4a5",
+    selectionBg: "rgba(149, 196, 165, 0.24)",
   },
   hacker: {
     name: "Hacker",
@@ -57,22 +58,22 @@ type Ansi = {
 
 const ANSI_PALETTES: Record<TerminalThemePreset, Ansi> = {
   husk: {
-    black: "#1f1f1f",
-    red: "#e74c3c",
-    green: "#2ecc71",
-    yellow: "#f1c40f",
-    blue: "#3498db",
-    magenta: "#e91e63",
-    cyan: "#1abc9c",
-    white: "#d4d4d4",
-    brightBlack: "#555555",
-    brightRed: "#ff6b6b",
-    brightGreen: "#4ade80",
-    brightYellow: "#fbbf24",
-    brightBlue: "#60a5fa",
-    brightMagenta: "#f472b6",
-    brightCyan: "#22d3ee",
-    brightWhite: "#ffffff",
+    black: "#202730",
+    red: "#e38d8f",
+    green: "#95c4a5",
+    yellow: "#d9ba77",
+    blue: "#87b7dd",
+    magenta: "#b6a0cf",
+    cyan: "#8ec1bd",
+    white: "#e6eaf0",
+    brightBlack: "#9ca8b6",
+    brightRed: "#f0a6a8",
+    brightGreen: "#b0d6bd",
+    brightYellow: "#e8cf9b",
+    brightBlue: "#a6cdeb",
+    brightMagenta: "#cfbce2",
+    brightCyan: "#add6d2",
+    brightWhite: "#f2f5f8",
   },
   hacker: {
     black: "#0a1a0a",
@@ -130,13 +131,14 @@ const ANSI_PALETTES: Record<TerminalThemePreset, Ansi> = {
   },
 };
 
-/** Build an xterm theme for a preset. In light mode the surface goes white
- *  while the preset's ANSI palette is kept. */
+/** Surface choices never replace the selected ANSI palette. Wallpaper remains
+ * transparent; light and Pitch Black use their workspace's opaque surface. */
 export function buildTerminalTheme(
   preset: TerminalThemePreset,
   dark: boolean,
   transparentBg?: boolean,
   accentColor?: string,
+  darkTheme: DarkTheme = "graphite",
 ): ITheme {
   const p = TERMINAL_THEME_PRESETS[preset] ?? TERMINAL_THEME_PRESETS.husk;
   const ansi = ANSI_PALETTES[preset] ?? ANSI_PALETTES.husk;
@@ -144,7 +146,7 @@ export function buildTerminalTheme(
 
   if (!dark) {
     return {
-      background: transparentBg ? "rgba(0,0,0,0)" : "#ffffff",
+      background: transparentBg ? "rgba(0,0,0,0)" : "#fafbfc",
       foreground: "#1a1a1a",
       cursor: accent,
       cursorAccent: "#ffffff",
@@ -155,7 +157,7 @@ export function buildTerminalTheme(
   }
 
   return {
-    background: transparentBg ? "rgba(0,0,0,0)" : p.bg,
+    background: transparentBg ? "rgba(0,0,0,0)" : darkTheme === "pitch-black" ? "#000000" : p.bg,
     foreground: p.fg,
     cursor: accent,
     cursorAccent: "#0a0a0a",

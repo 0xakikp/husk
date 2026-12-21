@@ -1,0 +1,26 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+describe("Precision utility surfaces", () => {
+  it.each(["src/tools-hub/UtilityPanel.css", "src/tools-hub/ToolsHubView.css", "src/tools-hub/ToolsHubDialog.css", "src/plugins/PluginPanel.css", "src/totp/TotpDialog.css"])("keeps %s theme-token based and UI sans-serif", (path) => {
+    const css = readFileSync(path, "utf8");
+    expect(css).toContain("var(--font-sans)"); expect(css).toContain("var(--muted-foreground)");
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i); expect(css).not.toContain("text-shadow");
+  });
+  it("keeps utilities scrollable and readable without card glows", () => {
+    const css = readFileSync("src/tools-hub/UtilityPanel.css", "utf8");
+    expect(css).toContain("scrollbar-width: thin"); expect(css).toContain("overscroll-behavior: contain");
+    expect(css).toContain("font: 12px/1.6 var(--font-mono)"); expect(css).toContain("var(--status-success)");
+    expect(css).not.toContain("text-shadow"); expect(css).not.toMatch(/box-shadow:\s*0\s+0/);
+  });
+  it("bounds authenticator dialogs in narrow and short viewports", () => {
+    const css = readFileSync("src/totp/TotpDialog.css", "utf8");
+    expect(css).toContain("width: min(420px, calc(100vw - 24px))"); expect(css).toContain("max-height: calc(88dvh - 16px)");
+    expect(css).toContain("max-height: calc(100dvh - 56px)"); expect(css).toContain("scrollbar-width: thin");
+  });
+  it("draws authenticator search focus on its capsule without a second inner rectangle", () => {
+    const css = readFileSync("src/totp/TotpDialog.css", "utf8");
+    expect(css).toContain(".totp-dialog .totp-search-header input:focus-visible { outline: none; box-shadow: none; }");
+    expect(css).toContain(".totp-dialog input:focus-visible");
+    expect(css).toContain("outline: 2px solid var(--ring)");
+  });
+});

@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
+vi.mock("@/components/Modal", () => ({ Modal: ({ children }: { children: ReactNode }) => createElement("div", {}, children) }));
+vi.mock("./api", () => ({ getPrefs: vi.fn(), setPrefs: vi.fn(), testConnection: vi.fn() }));
+vi.mock("@/toast", () => ({ toast: vi.fn() }));
+import { getPrefs, setPrefs, testConnection } from "./api";
+import { TailscaleSettingsDialog } from "./TailscaleSettingsDialog";
+import { toast } from "@/toast";
+
+let host: HTMLDivElement; let root: Root;
+const close = vi.fn(); const saved = vi.fn();
+const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === label)!;
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); vi.clearAllMocks();
+  vi.mocked(getPrefs).mockResolvedValue({ api_key: "fixture-key", tailnet: "example.ts.net" });
+  vi.mocked(setPrefs).mockResolvedValue(); vi.mocked(testConnection).mockResolvedValue(true);
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+async function render() { await act(async () => root.render(createElement(TailscaleSettingsDialog, { onClose: close, onSaved: saved }))); }
+
+it("uses shared theme controls and makes the test persistence explicit", async () => {
+  await render();
+  expect(host.querySelectorAll(".compact-control")).toHaveLength(2);
+  expect(host.querySelector<HTMLInputElement>('[type="password"]')?.value).toBe("fixture-key");
+  expect(button("Save & test")).toBeDefined();
+  expect(host.textContent).toContain("stores these settings before checking API access");
+});
+
+it("disables simultaneous save and test operations", async () => {
+  let resolve!: (value: boolean) => void;
+  vi.mocked(testConnection).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  await render();
+  await act(async () => { button("Save & test").click(); button("Save").click(); });
+  expect(setPrefs).toHaveBeenCalledOnce(); expect(button("Save").disabled).toBe(true);
+  await act(async () => resolve(true)); expect(saved).toHaveBeenCalledOnce(); expect(close).not.toHaveBeenCalled();
+});
+
+it("handles settings-load errors without an unhandled rejection", async () => {
+  vi.mocked(getPrefs).mockRejectedValueOnce(new Error("unavailable"));
+  await render(); expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not load Tailscale settings" }));
+  expect(host.querySelector<HTMLInputElement>("input")?.disabled).toBe(false);
+});

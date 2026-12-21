@@ -79,6 +79,21 @@ it("lists only after approved connection and binds the stable queue to an opaque
   expect(container.textContent).toContain("engineer@resolved.example:2200");
 });
 
+it("uses the shared responsive chrome with labeled controls and visible scrollable content", async () => {
+  vi.mocked(sftpListDir).mockResolvedValueOnce([{ name: "release-notes-production.txt", path: "./release-notes-production.txt", is_dir: false, size: 512 }]);
+  await render(); await click("Connect & browse");
+  expect(container.querySelector(".sftp-panel")).not.toBeNull();
+  expect(container.querySelector("header.sftp-toolbar")).not.toBeNull();
+  expect(container.querySelector(".sftp-connection-state.is-connected")).not.toBeNull();
+  const path = container.querySelector('nav[aria-label="Remote path"]')!;
+  expect(path.classList.contains("overflow-x-auto")).toBe(true);
+  const main = container.querySelector("main")!;
+  expect(main.classList.contains("overflow-auto")).toBe(true);
+  expect(main.className).not.toMatch(/scrollbar-width:none|no-scrollbar|webkit-scrollbar.*hidden/);
+  expect(container.querySelector('[data-sftp-entry]')?.getAttribute("tabindex")).toBe("0");
+  for (const label of ["Upload files", "Upload folder", "New remote folder", "Refresh", "Details view", "Tiles view", "Disconnect SFTP"]) expect(button(label).getAttribute("aria-label")).toBe(label);
+});
+
 it("hiding a connected view deactivates its queue and returning does not reconnect automatically", async () => {
   await render(); await click("Connect & browse");
   const session = vi.mocked(sftpConnect).mock.calls[0][0];

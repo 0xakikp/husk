@@ -62,6 +62,55 @@ it("preserves default local fuzzy search without contacting AI", async () => {
   expect(container.textContent).toContain("stage");
 });
 
+it("exposes a named dialog with a working close control", async () => {
+  await render();
+  const dialog = container.querySelector('[role="dialog"]');
+  expect(dialog?.getAttribute("aria-label")).toBe("Command history");
+  expect(dialog?.getAttribute("aria-modal")).toBe("true");
+  expect((dialog as HTMLElement).style.fontFamily).toBe("");
+  expect((dialog as HTMLElement).style.getPropertyValue("--history-command-font")).not.toBe("");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close command history"]')!.click());
+  expect(close).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
+});
+
+it("keeps tab focus inside history without tabbing through every result", async () => {
+  await render();
+  const field = historyInput();
+  const save = container.querySelectorAll<HTMLButtonElement>(".term-hist-save-command")[1];
+  expect(historyItem().tabIndex).toBe(-1);
+  await act(async () => {
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(document.activeElement).toBe(save);
+  await act(async () => save.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
+  expect(document.activeElement).toBe(field);
+});
+
+it("moves selection with the pointer without undoing keyboard navigation under a stationary pointer", async () => {
+  await render();
+  const hover = () => historyItem(0).dispatchEvent(new MouseEvent("mousemove", { clientX: 20, clientY: 20, bubbles: true }));
+  await act(async () => { hover(); });
+  await act(async () => historyInput().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  expect(historyItem(1).getAttribute("aria-selected")).toBe("true");
+  await act(async () => { hover(); });
+  expect(historyItem(1).getAttribute("aria-selected")).toBe("true");
+  await act(async () => historyItem(0).dispatchEvent(new MouseEvent("mousemove", { clientX: 21, clientY: 20, bubbles: true })));
+  expect(historyItem(0).getAttribute("aria-selected")).toBe("true");
+  expect(select).not.toHaveBeenCalled();
+});
+
+it("does not stage a command or close history while an IME composition is active", async () => {
+  await render();
+  await act(async () => {
+    historyInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+    historyInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+  });
+  expect(select).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
 it("keeps newest-first search order and lets users explicitly choose best match", async () => {
   const history = ["git log --all --decorate --oneline", "sudo git status", "git", "git log"];
   await render(1, history, []); await query("git");

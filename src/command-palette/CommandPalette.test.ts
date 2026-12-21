@@ -41,6 +41,10 @@ function input() { return document.querySelector<HTMLInputElement>("[cmdk-input]
 function items() { return [...document.querySelectorAll<HTMLElement>("[cmdk-item]")]; }
 function item(label: string) { return items().find((row) => row.textContent?.includes(label))!; }
 function button(label: string) { return [...document.querySelectorAll<HTMLButtonElement>("button")].find((row) => row.textContent === label)!; }
+function footerButton(label: string) {
+  return [...document.querySelectorAll<HTMLButtonElement>(".launcher-footer button")]
+    .find((row) => row.textContent?.includes(label))!;
+}
 function sourcesButton() { return document.querySelector<HTMLButtonElement>(".launcher-sources-toggle")!; }
 async function click(element: HTMLElement) { await act(async () => element.click()); await settle(); }
 async function type(value: string) {
@@ -69,26 +73,11 @@ it("renders Chats, Wallpaper, 2FA, and previously unknown producer groups", asyn
   expect(items().map((row) => row.textContent)).toEqual(["Conversation", "Mountain", "Account code", "Future result"]);
 });
 
-it("renders every source with its original coloured icon badge, including default commands", async () => {
-  const colours: Record<LauncherKind, [string, string]> = {
-    command: ["text-primary", "bg-primary/10"],
-    note: ["text-amber-400", "bg-amber-500/10"],
-    file: ["text-sky-400", "bg-sky-500/10"],
-    container: ["text-blue-400", "bg-blue-500/10"],
-    k8s: ["text-violet-400", "bg-violet-500/10"],
-    workflow: ["text-emerald-400", "bg-emerald-500/10"],
-    job: ["text-orange-400", "bg-orange-500/10"],
-    remote: ["text-cyan-400", "bg-cyan-500/10"],
-    clipboard: ["text-pink-400", "bg-pink-500/10"],
-    bookmark: ["text-yellow-400", "bg-yellow-500/10"],
-    grep: ["text-lime-400", "bg-lime-500/10"],
-    code: ["text-teal-400", "bg-teal-500/10"],
-    totp: ["text-rose-400", "bg-rose-500/10"],
-    session: ["text-indigo-400", "bg-indigo-500/10"],
-    wallpaper: ["text-purple-400", "bg-purple-500/10"],
-    ai: ["text-fuchsia-400", "bg-fuchsia-500/10"],
-  };
-  const kinds = Object.keys(colours) as LauncherKind[];
+it("preserves every source icon while using the shared neutral Precision styling", async () => {
+  const kinds: LauncherKind[] = [
+    "command", "note", "file", "container", "k8s", "workflow", "job", "remote",
+    "clipboard", "bookmark", "grep", "code", "totp", "session", "wallpaper", "ai",
+  ];
   await render([
     ...kinds.map((kind) => command("badge-" + kind, { kind, group: kind })),
     command("default-command"),
@@ -97,11 +86,11 @@ it("renders every source with its original coloured icon badge, including defaul
     const badge = item("badge-" + kind).querySelector<HTMLElement>(".launcher-kind-icon");
     expect(badge?.tagName).toBe("SPAN");
     expect(badge?.dataset.kind).toBe(kind);
-    for (const colour of colours[kind]) expect(badge?.classList.contains(colour)).toBe(true);
+    expect(badge?.className).toBe("launcher-kind-icon");
   }
   const defaultBadge = item("default-command").querySelector<HTMLElement>(".launcher-kind-icon");
   expect(defaultBadge?.dataset.kind).toBe("command");
-  for (const colour of colours.command) expect(defaultBadge?.classList.contains(colour)).toBe(true);
+  expect(defaultBadge?.className).toBe("launcher-kind-icon");
 });
 
 it("names the secondary shortcut on its result row and keeps keyboard execution separate", async () => {
@@ -109,9 +98,118 @@ it("names the secondary shortcut on its result row and keeps keyboard execution 
   await render([command("Saved path", { kind: "clipboard", run, secondary: { label: "Copy path", run: copy } })]);
   const shortcut = item("Saved path").querySelector('[data-slot="command-shortcut"]');
   expect(shortcut?.textContent).toMatch(/^(?:⌘|Ctrl\+)↵ Copy path$/);
+  expect(shortcut?.classList.contains("launcher-secondary-hint")).toBe(true);
   await key("Enter", { ctrlKey: true });
   expect(copy).toHaveBeenCalledOnce(); expect(run).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce(); expect(history.record).toHaveBeenCalledWith("Saved path");
+});
+
+it.each([
+  {
+    path: "src/components/Button.tsx",
+    filename: "Button.tsx",
+    directory: "src/components",
+  },
+  {
+    path: "C:\\workspace\\src\\App.tsx",
+    filename: "App.tsx",
+    directory: "C:\\workspace\\src",
+  },
+  {
+    path: "\\\\server\\share\\docs\\README.md",
+    filename: "README.md",
+    directory: "\\\\server\\share\\docs",
+  },
+])("shows a filename and muted directory without changing the destination: $path", async ({ path, filename, directory }) => {
+  const run = vi.fn();
+  await render([command("file-path", { label: path, kind: "file", group: "Files", run })]);
+  const row = items()[0];
+  expect(row.querySelector(".launcher-file-copy")).not.toBeNull();
+  expect(row.querySelector(".launcher-file-name")?.textContent).toBe(filename);
+  expect(row.querySelector(".launcher-file-directory")?.textContent?.replace(/[\\/]$/, "")).toBe(directory);
+  expect(row.getAttribute("aria-label")).toBe(path);
+  expect(row.getAttribute("title")).toBe(path);
+  expect(row.getAttribute("data-value")).toBe("file-path");
+  await key("Enter");
+  expect(run).toHaveBeenCalledOnce();
+  expect(history.record).toHaveBeenCalledWith("file-path");
+});
+
+it("distinguishes open files with the same basename using their path metadata", async () => {
+  await render([
+    command("open-a", {
+      label: "index.ts", kind: "file", group: "Files",
+      file: { path: "/repo/client/index.ts" }, keywords: "/repo/client/index.ts",
+    }),
+    command("open-b", {
+      label: "index.ts", kind: "file", group: "Files",
+      file: { path: "/repo/server/index.ts" }, keywords: "/repo/server/index.ts",
+    }),
+  ]);
+  expect(items().map((row) => row.querySelector(".launcher-file-name")?.textContent)).toEqual(["index.ts", "index.ts"]);
+  expect(items().map((row) => row.querySelector(".launcher-file-directory")?.textContent?.replace(/\/$/, "")))
+    .toEqual(["/repo/client", "/repo/server"]);
+  expect(items().map((row) => row.getAttribute("aria-label")))
+    .toEqual(["/repo/client/index.ts", "/repo/server/index.ts"]);
+  await type("repo/server");
+  expect(items().map((row) => row.getAttribute("data-value"))).toEqual(["open-b"]);
+  expect(items()[0].querySelector(".launcher-file-directory .cmdk-match")?.textContent).toBe("repo/server");
+});
+
+it("keeps the remote host visible when displaying a file basename", async () => {
+  const path = "/srv/app/index.ts";
+  await render([command("remote-file", {
+    label: "index.ts", kind: "file", group: "Files",
+    file: { path, host: "deploy@production" }, detail: "deploy@production:" + path,
+  })]);
+  const row = items()[0];
+  expect(row.querySelector(".launcher-file-name")?.textContent).toBe("index.ts");
+  expect(row.querySelector(".launcher-file-directory")?.textContent).toContain("deploy@production");
+  expect(row.querySelector(".launcher-file-directory")?.textContent).toContain("/srv/app");
+  expect(row.getAttribute("aria-label")).toContain("deploy@production");
+  expect(row.getAttribute("aria-label")).toContain(path);
+  expect(row.getAttribute("title")).toBe(row.getAttribute("aria-label"));
+});
+
+it("projects full-path query highlights into both the directory and filename", async () => {
+  await render([command("component", {
+    label: "src/components/Button.tsx", kind: "file", group: "Files",
+  })]);
+  await type("components/bu");
+  const row = items()[0];
+  expect(row.getAttribute("data-value")).toBe("component");
+  expect(row.querySelector(".launcher-file-directory .cmdk-match")?.textContent).toContain("components");
+  expect(row.querySelector(".launcher-file-name .cmdk-match")?.textContent).toBe("Bu");
+});
+
+it("does not turn file status, retry, code, or grep rows into filename results", async () => {
+  const entries = [
+    command("files:status", { label: "Could not search /workspace", kind: "file", group: "Files", status: true }),
+    command("files:retry", { label: "Retry /workspace search", kind: "file", group: "Files", keepOpen: true }),
+    command("code:result", { label: "src/parser.ts", kind: "code", group: "Code" }),
+    command("grep:result", { label: "src/parser.ts:42", kind: "grep", group: "Files" }),
+  ];
+  await render(entries);
+  expect(document.querySelector(".launcher-file-copy")).toBeNull();
+  for (const entry of entries) {
+    const row = items().find((result) => result.getAttribute("data-value") === entry.id)!;
+    expect(row.textContent).toBe(entry.label);
+  }
+  expect(item("Could not search /workspace").getAttribute("aria-disabled")).toBe("true");
+});
+
+it("limits conditional shortcut styling to result secondary actions", async () => {
+  await render([command("config", {
+    hint: "active terminal",
+    secondary: { label: "Copy path", run: vi.fn() },
+  })]);
+  const row = item("config");
+  expect(row.querySelector(".launcher-item-hint")?.textContent).toBe("active terminal");
+  expect(row.querySelector(".launcher-item-hint")?.classList.contains("launcher-secondary-hint")).toBe(false);
+  expect(row.querySelector(".launcher-secondary-hint")?.textContent).toContain("Copy path");
+  await key(".", { ctrlKey: true });
+  expect(document.querySelector(".launcher-secondary-hint")).toBeNull();
+  expect(items().every((action) => action.querySelector('[data-slot="command-shortcut"]'))).toBe(true);
 });
 
 it("shows available Recent results newest-first, independently of frequency, with no duplicates", async () => {
@@ -135,7 +233,7 @@ it("switches clickable scope filters without losing text, including clicking the
   await render([command("config", { kind: "file", group: "Files" })]);
   expect(sourcesButton().getAttribute("aria-expanded")).toBe("false");
   await type("notes: config");
-  expect(document.querySelector('[aria-label="Clear Notes filter"]')?.classList.contains("text-amber-400")).toBe(true);
+  expect(document.querySelector('[aria-label="Clear Notes filter"]')?.classList.contains("launcher-scope-pill")).toBe(true);
   await click(sourcesButton());
   await click(button("Files")); expect(input().value).toBe("files: config");
   expect(sourcesButton().getAttribute("aria-expanded")).toBe("false");
@@ -206,7 +304,51 @@ it("expands mixed-kind groups in place and shows a real empty state", async () =
   await render(Array.from({ length: 10 }, (_, index) => command("zebra " + index, { kind: index % 2 ? "note" : "file", group: "Mixed" })));
   await click(item("Show 2 more results")); expect(items()).toHaveLength(10);
   await type("xxxxxxxxxx"); expect(items()).toHaveLength(0);
-  expect(document.querySelector("[cmdk-empty]")?.textContent).toBe("No results found.");
+  expect(document.querySelector("[cmdk-empty]")?.textContent).toContain("No results found.");
+  expect(document.querySelector("[cmdk-empty]")?.textContent).toContain("Try a command, file name");
+});
+
+it("clears an empty search, restores input focus, and never executes a result", async () => {
+  const run = vi.fn();
+  await render([command("Open Settings", { run })]);
+  expect(input().placeholder).toBe("Search commands, files, and more…");
+  await type("xxxxxxxxxx");
+  expect(items()).toHaveLength(0);
+  const clear = button("Clear search");
+  expect(clear).toBeDefined();
+  await key("Enter", {}, clear);
+  expect(run).not.toHaveBeenCalled();
+  await click(clear);
+  expect(input().value).toBe("");
+  expect(queryChanged).toHaveBeenLastCalledWith("");
+  expect(document.activeElement).toBe(input());
+  expect(items()).toHaveLength(1);
+  expect(run).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it("keeps action-menu empty states recoverable without leaving the action menu", async () => {
+  const run = vi.fn();
+  await render([command("Settings", { run })]);
+  await key(".", { ctrlKey: true });
+  await type("xxxxxxxxxx");
+  expect(document.querySelector("[cmdk-empty]")?.textContent).toContain("No matching actions.");
+  await click(button("Clear search"));
+  expect(input().placeholder).toContain("Filter actions");
+  expect(items()).toHaveLength(1);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("updates selection on pointer movement without executing, and allows keyboard navigation afterward", async () => {
+  const first = command("first");
+  const second = command("second");
+  await render([first, second]);
+  await act(async () => item("second").dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", clientX: 30, clientY: 80 })));
+  await settle();
+  expect(item("second").getAttribute("aria-selected")).toBe("true");
+  expect(second.run).not.toHaveBeenCalled();
+  await key("ArrowUp");
+  expect(item("first").getAttribute("aria-selected")).toBe("true");
 });
 
 it("supports real Arrow, Tab, Shift+Tab and Enter navigation without reordering the groups", async () => {
@@ -228,11 +370,49 @@ it("does not execute during IME composition", async () => {
   expect(run).not.toHaveBeenCalled(); expect(secondary).not.toHaveBeenCalled();
 });
 
-it("shows the selected full destination and contextual primary and secondary labels", async () => {
+it("shows the full destination and readable primary shortcut without repeating secondary hints", async () => {
   await render([command("thing", { primaryLabel: "Stage command", detail: "/full/project/path/file.ts", secondary: { label: "Copy path", run: vi.fn() } })]);
   const footer = document.querySelector(".launcher-footer")!;
   expect(footer.textContent).toContain("/full/project/path/file.ts");
-  expect(footer.textContent).toContain("↵ Stage command"); expect(footer.textContent).toContain("Copy path");
+  expect(footer.querySelector(".launcher-footer-action kbd")?.textContent).toBe("Enter");
+  expect(footer.textContent).toContain("Stage command");
+  expect(footer.textContent).not.toContain("Copy path");
+  expect(item("thing").querySelector(".launcher-secondary-hint")?.textContent).toContain("Copy path");
+  expect(sourcesButton().textContent).toContain("Sources");
+  expect(sourcesButton().querySelector("kbd")).not.toBeNull();
+  expect(footer.textContent).toContain("Recent");
+});
+
+it("opens Actions and returns with Back without executing or losing the query", async () => {
+  const run = vi.fn(); const copy = vi.fn();
+  await render([command("configuration", { run, secondary: { label: "Copy path", run: copy } })]);
+  await type("config");
+  const actions = footerButton("Actions");
+  expect(actions).toBeDefined();
+  expect(actions.querySelector("kbd")).not.toBeNull();
+  await key("Enter", {}, actions);
+  expect(run).not.toHaveBeenCalled();
+  expect(copy).not.toHaveBeenCalled();
+  // happy-dom does not synthesize a native button click after keydown.
+  await act(async () => actions.focus());
+  await click(actions);
+  expect(input().placeholder).toContain("Filter actions");
+  expect(input().value).toBe("");
+  expect(document.activeElement).toBe(input());
+  expect(item("Copy path")).toBeDefined();
+  const back = footerButton("Back");
+  expect(back).toBeDefined();
+  expect(back.querySelector("kbd")?.textContent).toMatch(/^esc$/i);
+  await key("Enter", {}, back);
+  expect(run).not.toHaveBeenCalled();
+  expect(copy).not.toHaveBeenCalled();
+  await click(back);
+  expect(input().value).toBe("config");
+  expect(input().placeholder).not.toContain("Filter actions");
+  expect(document.activeElement).toBe(input());
+  expect(run).not.toHaveBeenCalled();
+  expect(copy).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
 });
 
 it("opening confirmation runs nothing and focuses Cancel, never the destructive button", async () => {
@@ -295,4 +475,27 @@ it("keepOpen scope rows also stay open when invoked through their actions menu",
   await key(".", { ctrlKey: true }); await key("Enter");
   expect(run).toHaveBeenCalledOnce(); expect(close).not.toHaveBeenCalled(); expect(history.record).not.toHaveBeenCalled();
   expect(input().placeholder).not.toContain("Filter actions");
+});
+
+it.each(["resolve", "reject"])("ignores a stale async %s after closing and reopening", async (outcome) => {
+  let resolve!: () => void;
+  let reject!: (reason: Error) => void;
+  const commands = [command("async", { run: () => new Promise<void>((yes, no) => { resolve = yes; reject = no; }) })];
+  const show = async (open: boolean) => {
+    await act(async () => root.render(createElement(CommandPalette, { open, commands, onClose: close })));
+    await settle();
+  };
+  await show(true);
+  await key("Enter");
+  expect(input().disabled).toBe(true);
+  await show(false);
+  await show(true);
+  await type("async");
+  await act(async () => outcome === "resolve" ? resolve() : reject(new Error("Old failure")));
+  await settle();
+  expect(close).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(input().disabled).toBe(false);
+  expect(input().value).toBe("async");
+  expect(document.activeElement).toBe(input());
 });

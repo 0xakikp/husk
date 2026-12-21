@@ -1,23 +1,54 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 const css = readFileSync(new URL("./TerminalAiComposer.css", import.meta.url), "utf8");
 function rule(selector: string) {
-  const start = css.indexOf(selector + " {");
+  const start = css.indexOf("\n" + selector + " {");
   expect(start, `Missing selector ${selector}`).toBeGreaterThanOrEqual(0);
   return css.slice(start, css.indexOf("}", start) + 1);
 }
 
-it("keeps every pre-existing geometry, typography and resize declaration unchanged", () => {
-  // Characterize the complete pre-flattening stylesheet, excluding paint-only
-  // values. Any future intentional layout/font change must update this baseline.
-  const geometry = css.replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\b(?:background(?:-[a-z-]+)?|box-shadow|text-shadow|border(?:-(?:top|right|bottom|left|block|inline))?-color)\s*:[^;{}]*;/g, "")
-    .replace(/\b(border(?:-(?:top|right|bottom|left|block|inline))?)\s*:\s*([^;{}]*);/g,
-      (_, property: string, value: string) => `${property}: ${value.trim().split(/\s+/).slice(0, 2).join(" ")};`)
-    .replace(/\s+/g, " ").trim();
-  expect(createHash("sha256").update(geometry).digest("hex")).toBe("91b1451a4842d80c827a99450ec66e8ac1a278240a36bd10801ef6071b922931");
+it("uses a two-row header without shrinking away workspace or conversation controls", () => {
+  expect(rule(".composer-header")).toContain("grid-template-columns: minmax(0, 1fr) auto;");
+  expect(rule(".composer-header")).toContain("grid-template-rows: 28px auto;");
+  for (const selector of [".composer-title", ".composer-header-actions"]) expect(rule(selector)).toContain("grid-row: 1;");
+  for (const selector of [".composer-workspace-scope-wrap", ".composer-session-picker-wrap"]) expect(rule(selector)).toContain("grid-row: 2;");
+  expect(rule(".composer-header-main")).toContain("display: contents;");
+  expect(css).not.toMatch(/\.composer-dock-side \.composer-workspace-scope-full\s*,/);
+});
+
+it("retains the resize and scroll boundaries while using system typography for conversation", () => {
+  expect(rule(".composer-panel")).toContain("box-sizing: border-box;");
+  expect(rule(".composer-dock-side")).toContain("overflow: hidden;");
+  expect(rule(".composer-full")).toContain("min-height: 0;");
+  expect(rule(".composer-messages")).toContain("overflow-y: auto;");
+  expect(rule(".composer-messages")).toContain("min-height: 0;");
+  expect(rule(".composer-resize-handle-side")).toContain("width: 9px;");
+  expect(rule(".composer-textarea")).toContain("font-family: var(--font-sans);");
+  expect(rule(".composer-code-pre")).toContain("font-family: var(--wb-mono);");
+  expect(rule(".composer-textarea")).toContain("var(--composer-font-size");
+});
+
+it("keeps conversation history available in narrow windows and anchors menus inside the dock", () => {
+  const declarations = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]+)\}/g)];
+  const pickerRules = declarations.filter(([, selectors]) => selectors.includes(".composer-session-picker-wrap"));
+  expect(pickerRules.length).toBeGreaterThan(0);
+  for (const [, , body] of pickerRules) expect(body).not.toMatch(/display\s*:\s*none/);
+  expect(rule(".composer-header")).toContain("position: relative;");
+  for (const selector of [".composer-session-menu", ".composer-workspace-menu"]) expect(rule(selector)).toContain("box-sizing: border-box;");
+  const narrow = css.slice(css.indexOf("@container (max-width: 440px)", css.indexOf("/* The dock can be deliberately narrow.")));
+  for (const selector of [".composer-dock-side .composer-workspace-scope-wrap", ".composer-dock-side .composer-session-picker-wrap"]) {
+    const start = narrow.indexOf(selector + " {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(narrow.slice(start, narrow.indexOf("}", start))).toContain("position: static;");
+  }
+  for (const selector of [".composer-dock-side .composer-workspace-menu", ".composer-dock-side .composer-session-menu"]) {
+    const start = narrow.indexOf(selector + " {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = narrow.slice(start, narrow.indexOf("}", start));
+    expect(body).toContain("left: 0;");
+    expect(body).toMatch(/width: min\(\d+px, 100%\);/);
+  }
 });
 
 it("uses flat backgrounds in default, saved gradient mode, and both themes", () => {
@@ -39,13 +70,30 @@ it("removes decorative glow from panel, briefing, prompt, status and send action
   expect(rule('[data-theme="light"] .composer-panel')).toContain("box-shadow: none !important;");
 });
 
-it("keeps a neutral idle input border and a crisp visible focus ring", () => {
+it("keeps a neutral idle input border and a single focused border without glow", () => {
   expect(rule(".wb-composer")).toContain("border: 1px solid var(--border);");
   expect(rule('[data-theme="light"] .wb-composer')).toContain("border-color: var(--border);");
   for (const selector of [".wb-composer:focus-within", '[data-theme="light"] .wb-composer:focus-within']) {
     expect(rule(selector)).toContain("border-color: var(--primary);");
-    expect(rule(selector)).toContain("box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 50%, transparent);");
+    expect(rule(selector)).toContain("box-shadow: none;");
   }
+});
+
+it("wires the new header and single composer to existing safety and context controls", () => {
+  const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
+  expect(source).toContain('className="composer-title"');
+  expect(source).not.toContain('className="composer-crumb-prefix"');
+  expect(source.match(/<textarea\b/g)).toHaveLength(1);
+  const toolbar = source.slice(source.indexOf('<div className="wb-composer-toolbar">'), source.indexOf('<div className="composer-footer">'));
+  expect(toolbar).toContain('onClick={handleFileUpload}');
+  expect(toolbar).toContain('onClick={() => setInspectorOpen(true)}');
+  expect(toolbar).toContain('onClick={startTaskMode}');
+  expect(toolbar).toContain('onClick={startRemoteDiagnosis}');
+  expect(toolbar).toContain('"Stop generating"');
+  const footer = source.slice(source.indexOf('<div className="composer-footer">'));
+  expect(footer).toContain('<ModelSwitcher busy={busy || automaticBusy} />');
+  expect(footer).toContain('setActiveAgent(agent.id)');
+  for (const control of ["<NeedsReviewIndicator", "<PendingEditsReview", "<PendingMcpActionsReview", "<ContextInspector", "terminalWorkspaceMoved &&", "validateApprovalTarget"]) expect(source).toContain(control);
 });
 
 it("retains semantic task, stop, connection and streaming accents", () => {

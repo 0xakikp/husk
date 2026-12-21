@@ -20,9 +20,9 @@ import {
   sshDeletePath,
   sshHomeDir,
 } from "../remote/remoteFs";
-import { fileIconUrl, folderIconUrl } from "./iconResolver";
+import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { PanelHeader } from "../shell/PanelHeader";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuCheckboxItem } from "../components/ui/dropdown-menu";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -77,9 +77,9 @@ function ExBtn({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
-      <HugeiconsIcon icon={icon} size={14} strokeWidth={1.5} />
+      <HugeiconsIcon icon={icon} size={16} strokeWidth={1.5} />
     </button>
   );
 }
@@ -90,12 +90,14 @@ export function FileExplorer({
   activeFile,
   remoteHost,
   active = true,
+  onCollapse,
 }: {
   onOpenFile: (path: string, name: string) => void;
   onOpenFileAtLine?: (path: string, name: string, line: number) => void;
   activeFile?: string | null;
   remoteHost?: string | null;
   active?: boolean;
+  onCollapse?: () => void;
 }) {
   const wsRoot = useWorkspaceRoot();
   const termCwd = useActiveTerminalCwd();
@@ -113,7 +115,7 @@ export function FileExplorer({
   const [rootCreate, setRootCreate] = useState<null | "file" | "dir">(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const revealingFromOptions = useRef(false);
+  const focusingContentFromOptions = useRef(false);
   const [gitMap, setGitMap] = useState<Record<string, string>>({});
   const [transferRequest, setTransferRequest] = useState<ExplorerTransferRequest | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
@@ -336,21 +338,31 @@ export function FileExplorer({
         title={<span title={locationDescription}>Files</span>}
         actions={
           <>
-            {!remoteHost && (
-              <ExBtn icon={Search01Icon} label={filterOpen ? "Close search and clear query" : "Search files and contents"} onClick={() => setFilterOpen((v) => !v)} />
-            )}
-            <ExBtn icon={FileAddIcon} label="New file" onClick={() => setRootCreate("file")} />
-            <ExBtn icon={FolderAddIcon} label="New folder" onClick={() => setRootCreate("dir")} />
             <DropdownMenu open={optionsOpen && active} onOpenChange={setOptionsOpen} modal={false}>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="files-options-trigger" aria-label="Files options" aria-description={locationDescription} title={locationDescription}>
-                  <HugeiconsIcon icon={MoreHorizontalIcon} size={14} strokeWidth={1.5} />
+                <button type="button" className="files-options-trigger panel-header-action" aria-label="Files options" aria-description={locationDescription} title={locationDescription}>
+                  <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.5} />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="husk-context-menu files-options-menu" onCloseAutoFocus={(event) => {
-                if (revealingFromOptions.current) { event.preventDefault(); revealingFromOptions.current = false; }
+                if (focusingContentFromOptions.current) { event.preventDefault(); focusingContentFromOptions.current = false; }
               }}>
                 <DropdownMenuLabel className="files-options-location" title={locationDescription}>{displayEntryName(fullLocation)}</DropdownMenuLabel>
+                <DropdownMenuSeparator className="husk-context-menu-separator" />
+                {!remoteHost && <DropdownMenuItem className="husk-context-menu-item" onSelect={() => {
+                  focusingContentFromOptions.current = !filterOpen;
+                  setFilterOpen((value) => !value);
+                }}><HugeiconsIcon icon={Search01Icon} size={14} strokeWidth={1.5} />{filterOpen ? "Close search and clear query" : "Search files and contents"}</DropdownMenuItem>}
+                <DropdownMenuItem className="husk-context-menu-item" onSelect={() => {
+                  focusingContentFromOptions.current = true;
+                  setFilterOpen(false);
+                  setRootCreate("file");
+                }}><HugeiconsIcon icon={FileAddIcon} size={14} strokeWidth={1.5} />New file</DropdownMenuItem>
+                <DropdownMenuItem className="husk-context-menu-item" onSelect={() => {
+                  focusingContentFromOptions.current = true;
+                  setFilterOpen(false);
+                  setRootCreate("dir");
+                }}><HugeiconsIcon icon={FolderAddIcon} size={14} strokeWidth={1.5} />New folder</DropdownMenuItem>
                 <DropdownMenuSeparator className="husk-context-menu-separator" />
                 {!remoteHost && <DropdownMenuCheckboxItem className="husk-context-menu-item" checked={followTerminal} onCheckedChange={(checked) => setFollowTerminal(checked === true)}>Follow local terminal</DropdownMenuCheckboxItem>}
                 <DropdownMenuCheckboxItem className="husk-context-menu-item" checked={showHidden} onCheckedChange={(checked) => setPrefs({ showHidden: checked })}>Show hidden files</DropdownMenuCheckboxItem>
@@ -358,7 +370,7 @@ export function FileExplorer({
                 <DropdownMenuItem className="husk-context-menu-item" onSelect={() => setRefreshKey((k) => k + 1)}>Refresh files</DropdownMenuItem>
                 <DropdownMenuItem className="husk-context-menu-item" onSelect={() => setCollapseKey((value) => value + 1)}>Collapse all</DropdownMenuItem>
                 {activeFile && isExplorerPathWithin(activeFile, root) && <DropdownMenuItem className="husk-context-menu-item" onSelect={() => {
-                  revealingFromOptions.current = true;
+                  focusingContentFromOptions.current = true;
                   setFilterOpen(false);
                   if (activeFile?.split("/").some((part) => part.startsWith("."))) setPrefs({ showHidden: true });
                   setRevealKey((value) => value + 1);
@@ -371,6 +383,7 @@ export function FileExplorer({
                 </>}
               </DropdownMenuContent>
             </DropdownMenu>
+            {onCollapse && <ExBtn icon={SidebarLeftIcon} label="Collapse sidebar" onClick={onCollapse} />}
           </>
         }
       />
@@ -379,6 +392,7 @@ export function FileExplorer({
       {rootCreate ? (
         <EditRow
           depth={0}
+          directory={rootCreate === "dir"}
           placeholder={rootCreate === "dir" ? "New folder name" : "New file name"}
           onSubmit={doRootCreate}
           onCancel={() => setRootCreate(null)}
@@ -527,9 +541,9 @@ function TransferDestinationPicker({
               title="Parent folder"
               disabled={!canGoUp || busy}
               onClick={() => navigate(parentExplorerPath(current))}
-              className="inline-flex size-7 shrink-0 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-primary/35 hover:bg-primary/[0.07] hover:text-primary disabled:pointer-events-none disabled:opacity-30"
+              className="files-parent-action text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={1.7} />
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={1.7} />
             </button>
             <input
               value={pathInput}
@@ -576,7 +590,7 @@ function TransferDestinationPicker({
                       className="flex h-7 w-full min-w-0 items-center gap-2 rounded px-2 text-left text-[10.5px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-35"
                       title={invalid ? "A folder cannot be placed inside itself" : entry.path}
                     >
-                      <img src={folderIconUrl(entry.name, false)} className="size-3.5 shrink-0" alt="" />
+                      <ExplorerEntryIcon name={entry.name} directory />
                       <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                       <span className="text-muted-foreground/45">›</span>
                     </button>
@@ -919,7 +933,7 @@ function Node({
     return (
       <>
         {renaming ? (
-          <EditRow depth={depth} initial={name} icon={fileIconUrl(name)} onSubmit={doRename} onCancel={() => setRenaming(false)} />
+          <EditRow depth={depth} initial={name} onSubmit={doRename} onCancel={() => setRenaming(false)} />
         ) : (
           <button
             ref={row}
@@ -939,7 +953,7 @@ function Node({
             title={`${displayEntryName(path)}${isSymlink ? " · Symbolic link" : ""}`}
           >
             <span className="enode-caret" />
-            <img src={fileIconUrl(name)} className="enode-img" alt="" />
+            <ExplorerEntryIcon name={name} />
             <span className="files-entry-name">{displayEntryName(name)}</span>
             {isSymlink && <span title="Symbolic link" aria-label="Symbolic link">↗</span>}
             {gitBadge ? <span className="enode-git" title={`Git: ${gitBadge}`}>{gitBadge}</span> : null}
@@ -973,7 +987,7 @@ function Node({
   return (
     <div>
       {renaming ? (
-        <EditRow depth={depth} initial={name} icon={folderIconUrl(name, open)} onSubmit={doRename} onCancel={() => setRenaming(false)} />
+        <EditRow depth={depth} initial={name} directory onSubmit={doRename} onCancel={() => setRenaming(false)} />
       ) : (
         <button
           ref={row}
@@ -1007,8 +1021,8 @@ function Node({
           }}
           onDragEnd={() => setDropTarget(false)}
         >
-          <span className="enode-caret">{open ? "▾" : "▸"}</span>
-          <img src={folderIconUrl(name, open)} className="enode-img" alt="" />
+          <span className="enode-caret" aria-hidden="true"><HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} strokeWidth={1.5} /></span>
+          <ExplorerEntryIcon name={name} directory expanded={open} />
           <span className="files-entry-name">{displayEntryName(name)}</span>
           {isSymlink && <span title="Symbolic link" aria-label="Symbolic link">↗</span>}
         </button>
@@ -1016,7 +1030,7 @@ function Node({
       {open ? (
         <div ref={childGroup} role="group">
           {creating ? (
-            <EditRow depth={depth + 1} placeholder={creating === "dir" ? "New folder name" : "New file name"} onSubmit={doCreate} onCancel={() => setCreating(null)} />
+            <EditRow depth={depth + 1} directory={creating === "dir"} placeholder={creating === "dir" ? "New folder name" : "New file name"} onSubmit={doCreate} onCancel={() => setCreating(null)} />
           ) : null}
           {childContent}
         </div>
@@ -1046,14 +1060,14 @@ function EditRow({
   depth,
   initial = "",
   placeholder,
-  icon,
+  directory = false,
   onSubmit,
   onCancel,
 }: {
   depth: number;
   initial?: string;
   placeholder?: string;
-  icon?: string;
+  directory?: boolean;
   onSubmit: (value: string) => void;
   onCancel: () => void;
 }) {
@@ -1062,7 +1076,7 @@ function EditRow({
   return (
     <div className="enode enode-edit" style={{ paddingLeft: 6 + depth * 12 }}>
       <span className="enode-caret" />
-      {icon ? <img src={icon} className="enode-img" alt="" /> : null}
+      <ExplorerEntryIcon name={value || initial || ""} directory={directory} />
       <input
         autoFocus
         className="enode-input"

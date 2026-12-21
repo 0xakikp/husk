@@ -82,12 +82,12 @@ const fixture = vi.hoisted(() => {
     sshRead: vi.fn<(host: string, path: string) => Promise<string>>(),
     sshWrite: vi.fn<(host: string, path: string, text: string) => Promise<void>>(),
     toast: vi.fn(),
-    prefs: { theme: "dark", vimMode: false, editorTabSize: 2 },
+    prefs: { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2 },
   };
 });
 
 vi.mock("./monacoEnv", () => ({
-  defineHuskTheme: vi.fn(),
+  huskEditorTheme: vi.fn((prefs) => prefs.theme === "light" ? "husk-light" : prefs.darkTheme === "pitch-black" ? "husk-black" : "husk-graphite"),
   monaco: {
     editor: {
       create: fixture.create, createModel: fixture.createModel,
@@ -108,6 +108,7 @@ vi.mock("../toast", () => ({ toast: fixture.toast }));
 vi.mock("./EditorContextMenu", () => ({ EditorContextMenu: () => null }));
 
 import { EditorArea, onFileChanged, type EditorRevealTarget, type OpenFile } from "./EditorArea";
+import { monaco } from "./monacoEnv";
 import { onRepositoryFilesChanged } from "./fileChanges";
 import { clearState, getFileState, markDeleted, markModified, markSaved, useFileState } from "./dirtyStore";
 import { applyAiEdit, getEditorDocument, getEditorFile, getEditorSelection, replaceEditorDocument } from "../ai/editorStore";
@@ -141,6 +142,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   fixture.models.clear(); fixture.editors.length = 0;
+  fixture.prefs = { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2 };
   fixture.read.mockReset().mockImplementation(async (path) => `original ${path}\nsecond\nthird`);
   fixture.write.mockReset().mockResolvedValue(undefined);
   fixture.sshRead.mockReset().mockResolvedValue("remote text");
@@ -158,6 +160,30 @@ afterEach(async () => {
   for (const path of fixture.models.keys()) clearState(path);
   clearState(noteA.path); clearState(noteB.path);
   container.remove(); vi.useRealTimers(); vi.unstubAllGlobals();
+});
+
+it("updates appearance without recreating the note editor or losing draft, cursor, scroll, and undo", async () => {
+  await render();
+  const originalEditor = editor(), originalModel = model();
+  originalEditor.state = { line: 2, column: 3, scrollTop: 80 };
+  const initial = originalModel.getValue();
+  originalModel.edit("Unsaved note");
+  for (const [theme, darkTheme, expected] of [
+    ["dark", "pitch-black", "husk-black"],
+    ["light", "pitch-black", "husk-light"],
+    ["dark", "graphite", "husk-graphite"],
+  ]) {
+    fixture.prefs = { ...fixture.prefs, theme, darkTheme };
+    await render();
+    expect(monaco.editor.setTheme).toHaveBeenLastCalledWith(expected);
+    expect(editor()).toBe(originalEditor);
+    expect(model()).toBe(originalModel);
+    expect(originalModel.getValue()).toBe("Unsaved note");
+    expect(originalEditor.state).toEqual({ line: 2, column: 3, scrollTop: 80 });
+    expect(originalModel.isDisposed()).toBe(false);
+  }
+  originalModel.undo();
+  expect(originalModel.getValue()).toBe(initial);
 });
 
 it("preserves per-file cursor, scroll, draft, dirty state, and undo across repeated switches", async () => {

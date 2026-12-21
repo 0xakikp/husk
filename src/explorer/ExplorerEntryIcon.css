@@ -1,0 +1,35 @@
+.explorer-entry-icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  line-height: 1;
+}
+
+.explorer-entry-outline { display: block; }
+.explorer-entry-color { display: none; }
+
+/* Only Pitch Black brings back recognizable file artwork. Applying the image
+   here, not on the hidden element, avoids loading it in the other themes. */
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-outline {
+  display: none;
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: var(--explorer-colored-icon) center / contain no-repeat;
+  filter: saturate(.8) brightness(1.12);
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"]) .explorer-entry-color {
+  filter: saturate(.55) brightness(1.05);
+  opacity: .9;
+}
+
+/* Preserve the system's contrast palette when forced colors are requested. */
+@media (forced-colors: active) {
+  :root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-outline { display: block; }
+  :root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color { display: none; background: none; }
+}

@@ -1,0 +1,18 @@
+.husk-inline-panel,
+.husk-dialog {
+  box-sizing: border-box;
+  min-width: 0;
+  font-family: var(--font-sans);
+  color: var(--foreground);
+}
+
+.husk-modal-body {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.husk-modal-body::-webkit-scrollbar { width: 6px; height: 6px; }
+.husk-modal-body::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 4px; }
+.husk-dialog > [data-drag-handle] { min-width: 0; }
+.husk-dialog > [data-drag-handle] > :first-child { min-width: 0; }

@@ -1,4 +1,11 @@
-.term-hist-modes { display: flex; align-items: center; gap: 5px; margin: 0 3px 7px; font-size: 10px; }
+.term-hist, .term-hist * { box-sizing: border-box; }
+.term-hist[data-state="open"] { animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
+.term-hist[data-state="closed"] { animation: husk-surface-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
+.term-hist-backdrop[data-state="open"] { animation: husk-fade-in var(--motion-normal) var(--motion-ease) both; }
+.term-hist-backdrop[data-state="closed"] { animation: husk-fade-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
+.term-hist .term-hist-input-wrap { transition: border-color var(--motion-fast) var(--motion-ease); }
+.term-hist :is(button, select, summary) { transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
+.term-hist-modes { display: flex; align-items: center; gap: 5px; margin: 0 12px 7px; font-size: 11px; }
 .term-hist-modes button, .term-hist-recall-actions button { border: 1px solid var(--border); border-radius: 5px; padding: 3px 7px; color: var(--muted-foreground); cursor: pointer; }
 .term-hist-modes button[aria-pressed="true"] { color: var(--foreground); background: var(--muted); }
 .term-hist-modes button:hover, .term-hist-recall-actions button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
@@ -6,19 +13,19 @@
 .term-hist-modes { flex-wrap: wrap; }
 .term-hist-sort { display: flex; align-items: center; gap: 5px; margin-left: auto; color: var(--muted-foreground); }
 .term-hist-sort select { min-height: 24px; border: 1px solid var(--border); border-radius: 5px; padding: 2px 5px; background: var(--background); color: var(--foreground); font: inherit; }
-.term-hist-search-hint { flex-shrink: 0; margin: 0 4px 7px; color: var(--muted-foreground); font-size: 10px; line-height: 1.4; }
-.term-hist-load-error { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 0 3px 7px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 11px; line-height: 1.4; }
+.term-hist-search-hint { flex-shrink: 0; margin: 0 14px 10px; color: var(--muted-foreground); font-size: 11px; line-height: 1.4; }
+.term-hist-load-error { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 0 12px 7px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 11px; line-height: 1.4; }
 .term-hist-load-error span { flex: 1; overflow-wrap: anywhere; }
-.term-hist-pagination { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 6px 3px; font-size: 10px; color: var(--muted-foreground); }
+.term-hist-pagination { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 6px 12px; font-size: 11px; color: var(--muted-foreground); }
 .term-hist-pagination span { margin-right: auto; }
 .term-hist-pagination button, .term-hist-load-error button { padding: 3px 7px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); font: inherit; }
 .term-hist-pagination button:hover:not(:disabled), .term-hist-load-error button:hover:not(:disabled) { background: var(--muted); }
 .term-hist-pagination button:disabled, .term-hist-load-error button:disabled { opacity: .4; cursor: default; }
-.term-hist-date { flex-shrink: 0; align-self: center; margin-left: 5px; font-size: 9px; color: var(--muted-foreground); }
+.term-hist-date { flex-shrink: 0; align-self: center; margin-left: 5px; font: 10px var(--font-sans); color: var(--muted-foreground); }
 .term-hist .term-hist-footer { flex-wrap: wrap; gap: 5px; }
 .term-hist .term-hist-footer-hints { flex-wrap: wrap; }
 @media (max-width: 540px) { .term-hist-date { display: none; } }
-.term-hist-recall { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 3px 6px; font-size: 11px; }
+.term-hist-recall { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 8px; font-size: 11px; }
 .term-hist-recall > p { margin: 0 0 7px; color: var(--muted-foreground); line-height: 1.45; }
 .term-hist-recall-review { border: 1px solid var(--border); border-radius: 5px; }
 .term-hist-recall-review summary { cursor: pointer; padding: 5px 7px; color: var(--foreground); }
@@ -28,15 +35,15 @@
 .term-hist-recall-candidates label + label { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .term-hist-recall-candidates input { margin-top: 3px; flex-shrink: 0; accent-color: var(--primary); }
 .term-hist-recall-candidates label > span, .term-hist-recall-result > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.term-hist-recall code, .term-hist-recall-result code { font-family: inherit; font-size: 11px; white-space: pre-wrap; }
-.term-hist-recall small, .term-hist-recall-result small { display: block; color: var(--muted-foreground); font-size: 9px; line-height: 1.4; margin-top: 2px; }
+.term-hist-recall code, .term-hist-recall-result code { font-family: var(--history-command-font, var(--font-mono)); font-size: 11px; white-space: pre-wrap; }
+.term-hist-recall small, .term-hist-recall-result small { display: block; color: var(--muted-foreground); font: 10px/1.4 var(--font-sans); margin-top: 2px; }
 .term-hist-recall-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 7px; font-size: 10px; }
 .term-hist-recall-actions > span { color: var(--muted-foreground); }
 .term-hist-recall-actions button:disabled { cursor: default; opacity: .45; }
 .term-hist-recall-result { display: flex; justify-content: space-between; align-items: center; }
 .term-hist-recall-stage { flex-shrink: 0; color: var(--muted-foreground); font-size: 10px; }
 .term-hist-item:disabled, .term-hist-modes button:disabled { cursor: wait; opacity: .6; }
-.term-hist-stage-error { flex-shrink: 0; max-height: 30vh; overflow-y: auto; margin: 6px 3px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.term-hist-stage-error { flex-shrink: 0; max-height: 30vh; overflow-y: auto; margin: 6px 12px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .term-hist-stage-error strong { font-weight: 600; }
 .term-hist-stage-error p { margin: 4px 0; color: var(--muted-foreground); }
 .term-hist-stage-error code { display: block; max-height: 3em; overflow: auto; margin: 6px 0; white-space: pre-wrap; font: inherit; }
@@ -48,3 +55,32 @@
 .term-hist-save-command { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); font: inherit; cursor: pointer; }
 .term-hist-save-command:hover:not(:disabled) { background: var(--muted); }
 .term-hist-save-command:disabled { opacity: .45; cursor: default; }
+
+.term-hist :is(button, select, summary):focus-visible {
+  outline: 1px solid var(--chrome-accent);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+.term-hist-footer-key { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 400px) {
+  .term-hist-input-wrap { padding-inline: 11px; gap: 8px; }
+  .term-hist-input { font-size: 13px; }
+  .term-hist-modes { margin-inline: 10px; }
+  .term-hist .term-hist-footer-hints { gap: 6px 8px; }
+  .term-hist-footer-divider { display: none; }
+}
+@media (max-height: 520px) {
+  /* Error/review controls must remain reachable even when they exceed the
+     available height. In a short window the whole panel can scroll as well. */
+  .term-hist { top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .term-hist-list { flex: 0 0 auto; max-height: 40dvh; }
+  .term-hist-recall { flex: 0 0 auto; max-height: 40dvh; }
+}
+@media (pointer: coarse) {
+  .term-hist button, .term-hist select { min-height: 36px; }
+  .term-hist .term-hist-item { min-height: 44px; }
+  .term-hist-input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-hist * { transition: none !important; }
+}

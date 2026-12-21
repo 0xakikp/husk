@@ -1,0 +1,224 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  config: { providerId: "openai", model: "gpt-4.1" },
+  keys: {} as Record<string, string>,
+  keyListeners: new Set<() => void>(),
+}));
+vi.mock("./store", () => ({
+  useConfig: () => state.config,
+  getKey: (id: string) => state.keys[id] ?? "",
+  subscribeKeys: (listener: () => void) => {
+    state.keyListeners.add(listener);
+    return () => state.keyListeners.delete(listener);
+  },
+  updateConfig: vi.fn((value) => { state.config = { ...state.config, ...value }; }),
+}));
+vi.mock("./codexCli", () => ({ codexCliModels: vi.fn(async () => []) }));
+vi.mock("./cliProvider", async (load) => ({
+  ...await load<typeof import("./cliProvider")>(),
+  cliAvailable: vi.fn(async () => false),
+}));
+
+import { ModelSwitcher } from "./ModelSwitcher";
+import { cliAvailable } from "./cliProvider";
+import { updateConfig } from "./store";
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  state.config = { providerId: "openai", model: "gpt-4.1" };
+  state.keys = {};
+  state.keyListeners.clear();
+  vi.mocked(cliAvailable).mockReset().mockResolvedValue(false);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+const trigger = () => container.querySelector<HTMLButtonElement>(".model-switcher-select")!;
+const label = () => container.querySelector(".model-switcher-full-label")!.textContent;
+async function render(busy = false) {
+  await act(async () => root.render(createElement(ModelSwitcher, { busy })));
+}
+async function click(element: HTMLElement) {
+  await act(async () => element.click());
+}
+
+it("asks for setup when the selected API provider has no key", async () => {
+  await render();
+  expect(label()).toContain("needs setup");
+  expect(trigger().title).toContain("Add an API key in Settings → AI");
+  expect(trigger().getAttribute("aria-label")).toBe(trigger().title);
+  expect(trigger().title).not.toContain("connected");
+});
+
+it("reacts to key changes without claiming that a configured key was verified", async () => {
+  await render();
+  await act(async () => {
+    state.keys.openai = "example-key-not-a-real-secret";
+    state.keyListeners.forEach((listener) => listener());
+  });
+  expect(label()).toContain("selected");
+  expect(trigger().title).toContain("API key configured; connection and model access are not verified");
+  await act(async () => {
+    delete state.keys.openai;
+    state.keyListeners.forEach((listener) => listener());
+  });
+  expect(label()).toContain("needs setup");
+});
+
+it("does not report a keyless local endpoint as connected", async () => {
+  state.config = { providerId: "local", model: "my-local-model" };
+  await render();
+  expect(label()).toContain("my-local-model · selected");
+  expect(trigger().title).toContain("Endpoint availability is not verified");
+});
+
+it("reports an installed CLI as available, not authenticated or connected", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  vi.mocked(cliAvailable).mockImplementation(async (cli) => cli === "codex");
+  await render();
+  expect(label()).toBe("codex · codex · available");
+  expect(trigger().title).toContain("CLI installed; sign-in and model access are not verified");
+  expect(trigger().title).not.toContain("connected");
+});
+
+it("explains setup for a missing CLI without assuming the user is signed in", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  await render();
+  expect(label()).toBe("codex · codex · needs setup");
+  expect(trigger().title).toContain("Install the codex CLI and sign in");
+});
+
+it("does not flash a missing-CLI warning before installation checks finish", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  vi.mocked(cliAvailable).mockImplementation(() => new Promise(() => {}));
+  await render();
+  expect(label()).toBe("codex · codex · selected");
+  expect(trigger().title).toContain("Checking CLI installation; sign-in is not verified");
+});
+
+it("preserves the streaming state and returns to the evidence-based idle state", async () => {
+  await render(true);
+  expect(label()).toContain("streaming");
+  expect(trigger().title).toContain("A response is in progress");
+  await render(false);
+  expect(label()).toContain("needs setup");
+});
+
+it("uses the latest CLI refresh when an older check completes afterward", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  const checks: Array<(available: boolean) => void> = [];
+  vi.mocked(cliAvailable).mockImplementation((cli) => cli === "codex"
+    ? new Promise<boolean>((resolve) => checks.push(resolve))
+    : Promise.resolve(false));
+  await render();
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(checks).toHaveLength(2);
+  await act(async () => checks[1](true));
+  expect(label()).toContain("available");
+  await act(async () => checks[0](false));
+  expect(label()).toContain("available");
+});
+
+it("restores focus to the picker after choosing a model", async () => {
+  state.keys.openai = "example-key-not-a-real-secret";
+  await render();
+  await click(trigger());
+  expect(trigger().getAttribute("aria-expanded")).toBe("true");
+  const option = container.querySelector<HTMLButtonElement>(".model-switcher-option")!;
+  option.focus();
+  await click(option);
+  expect(updateConfig).toHaveBeenCalled();
+  expect(container.querySelector(".model-switcher-menu")).toBeNull();
+  expect(trigger().getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(trigger());
+});
+
+it("Escape closes only the picker and returns focus to its trigger", async () => {
+  state.keys.openai = "example-key-not-a-real-secret";
+  await render();
+  await click(trigger());
+  container.querySelector<HTMLButtonElement>(".model-switcher-option")!.focus();
+  const parentEscape = vi.fn();
+  container.addEventListener("keydown", parentEscape);
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => document.activeElement!.dispatchEvent(escape));
+  expect(container.querySelector(".model-switcher-menu")).toBeNull();
+  expect(document.activeElement).toBe(trigger());
+  expect(parentEscape).not.toHaveBeenCalled();
+  expect(escape.defaultPrevented).toBe(true);
+});
+
+it("Escape returns focus to the plan button when its explanation closes", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  await render();
+  const plan = container.querySelector<HTMLButtonElement>(".model-switcher-plan-info")!;
+  await click(plan);
+  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(container.querySelector(".model-switcher-limits")).toBeNull();
+  expect(document.activeElement).toBe(plan);
+});
+
+it("fits the provider menu above its trigger inside an offset, short composer", async () => {
+  container.className = "composer-panel";
+  state.keys.openai = "example-key-not-a-real-secret";
+  await render();
+  vi.spyOn(container, "getBoundingClientRect").mockReturnValue({ top: 260 } as DOMRect);
+  vi.spyOn(container.querySelector<HTMLElement>(".model-switcher")!, "getBoundingClientRect").mockReturnValue({ top: 380 } as DOMRect);
+  await click(trigger());
+  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.maxHeight).toBe("104px");
+});
+
+it("resizes an open menu with its pane and disconnects its observer on close", async () => {
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let resized!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resized = callback; }
+    observe = observe;
+    disconnect = disconnect;
+  });
+  container.className = "composer-panel";
+  await render();
+  const switcher = container.querySelector<HTMLElement>(".model-switcher")!;
+  vi.spyOn(container, "getBoundingClientRect").mockReturnValue({ top: 100 } as DOMRect);
+  const bounds = vi.spyOn(switcher, "getBoundingClientRect").mockReturnValue({ top: 500 } as DOMRect);
+  await click(trigger());
+  const menu = container.querySelector<HTMLElement>(".model-switcher-menu")!;
+  expect(menu.style.maxHeight).toBe("320px");
+  expect(observe).toHaveBeenCalledWith(container);
+  expect(observe).toHaveBeenCalledWith(switcher);
+  bounds.mockReturnValue({ top: 190 } as DOMRect);
+  await act(async () => resized());
+  expect(menu.style.maxHeight).toBe("74px");
+  await click(trigger());
+  expect(disconnect).toHaveBeenCalledOnce();
+});
+
+it("updates the plan popover on window resize without requiring ResizeObserver", async () => {
+  vi.stubGlobal("ResizeObserver", undefined);
+  container.className = "composer-panel";
+  state.config = { providerId: "codex", model: "codex" };
+  await render();
+  vi.spyOn(container, "getBoundingClientRect").mockReturnValue({ top: 200 } as DOMRect);
+  const bounds = vi.spyOn(container.querySelector<HTMLElement>(".model-switcher")!, "getBoundingClientRect").mockReturnValue({ top: 430 } as DOMRect);
+  await click(container.querySelector<HTMLButtonElement>(".model-switcher-plan-info")!);
+  const menu = container.querySelector<HTMLElement>(".model-switcher-limits")!;
+  expect(menu.style.maxHeight).toBe("214px");
+  bounds.mockReturnValue({ top: 300 } as DOMRect);
+  await act(async () => window.dispatchEvent(new Event("resize")));
+  expect(menu.style.maxHeight).toBe("84px");
+});

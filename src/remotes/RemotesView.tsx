@@ -241,18 +241,18 @@ export function RemotesView({
           setEditingConn(undefined);
           setShowConnDialog(true);
         }}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={1.5} />
+        <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={1.5} />
       </button>
       <button
         type="button"
         aria-label="Refresh"
         title="Refresh"
         onClick={load}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
-        <HugeiconsIcon icon={Refresh01Icon} size={14} strokeWidth={1.5} />
+        <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.5} />
       </button>
     </div>
   );
@@ -425,7 +425,7 @@ export function RemotesView({
           <>
             <button
               onClick={() => setShowSshConfig((v) => !v)}
-              className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-muted-foreground mb-2 mt-4 hover:text-foreground transition-colors"
+              className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground mb-2 mt-4 hover:text-foreground transition-colors"
             >
               <HugeiconsIcon
                 icon={ArrowDown01Icon}
@@ -433,7 +433,7 @@ export function RemotesView({
                 className={`transition-transform ${showSshConfig ? "rotate-180" : ""}`}
               />
               From ~/.ssh/config ({sshConfigOnly.length})
-              <span className="text-[9px] normal-case opacity-60">— click to import</span>
+              <span className="text-[11px] normal-case">— click to import</span>
             </button>
 
             {showSshConfig && (
@@ -460,14 +460,14 @@ export function RemotesView({
                             {h}
                           </span>
                           {connectedSet.has(h) && (
-                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-green-500" title="Connected" />
+                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[var(--status-success)]" title="Connected" />
                           )}
                         </button>
                         <button
                           type="button"
                           title="Import to Saved"
                           onClick={() => importHost(h)}
-                          className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                          className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                         >
                           <HugeiconsIcon icon={CloudUploadIcon} size={11} strokeWidth={2} />
                         </button>
@@ -476,7 +476,7 @@ export function RemotesView({
                             type="button"
                             title="SFTP"
                             onClick={() => openSftp(h)}
-                            className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                            className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                           >
                             <HugeiconsIcon icon={FolderUploadIcon} size={11} strokeWidth={2} />
                           </button>
@@ -485,7 +485,7 @@ export function RemotesView({
                           type="button"
                           title="Connect terminal"
                           onClick={() => connect(h)}
-                          className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                          className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                         >
                           <HugeiconsIcon icon={PlayIcon} size={11} strokeWidth={2} />
                         </button>

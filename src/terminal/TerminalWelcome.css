@@ -19,18 +19,6 @@
 
 .terminal-surface > .terminal-host { flex: 1; height: auto; }
 
-/* One continuous CRT tint for greeting and shell. A separate xterm vignette
-   creates a dark horizontal band at the boundary even without a border. */
-[data-theme="dark"] .terminal-surface .xterm::after { content: none; }
-[data-theme="dark"] .terminal-surface::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
-  background: radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.4) 100%);
-}
-
 .terminal-welcome-slot { flex: 0 0 auto; min-width: 0; overflow: clip; }
 .terminal-welcome {
   flex: 0 0 auto;
@@ -88,19 +76,24 @@
 .terminal-welcome__hints > span { white-space: nowrap; }
 .terminal-welcome__hints kbd { font: inherit; color: var(--text); }
 .terminal-welcome__dismiss {
-  flex: 0 0 24px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
   align-self: flex-start;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--text-muted);
-  font-size: 16px;
+  font: 18px/1 var(--font-sans);
   cursor: pointer;
 }
 .terminal-welcome__dismiss:hover { color: var(--text); background: var(--hover); }
+.terminal-welcome__dismiss:focus-visible { outline:1px solid var(--primary); outline-offset:2px; }
 
 @container terminal-surface (width < 560px) {
   .terminal-welcome { gap: 14px; padding-block: 10px; }

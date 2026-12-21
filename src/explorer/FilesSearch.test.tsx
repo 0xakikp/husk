@@ -27,6 +27,14 @@ it("searches recursively with explicit name/content and independent hidden/ignor
   await click("Contents"); await render({ includeHidden: true }); await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await advance();
   expect(mock.search).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "contents", includeHidden: true, includeIgnored: true })); expect(host.textContent).toContain("Hidden included");
 });
+it("uses a clear icon instead of a tiny text cross for closing search", async () => {
+  await render();
+  const close = host.querySelector<HTMLButtonElement>(".files-search-close")!;
+  expect(close.getAttribute("aria-label")).toBe("Close search and clear query");
+  expect(close.querySelector("svg")?.getAttribute("width")).toBe("16");
+  await act(async () => close.click());
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
 
 it("aborts stale searches and ignores their late results", async () => {
   const pending = deferred<WorkspaceSearchOutcome>(); mock.search.mockReturnValueOnce(pending.promise); await render(); await input("old"); await advance();

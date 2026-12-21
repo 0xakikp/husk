@@ -1,3 +1,33 @@
+/* Explicit pixel geometry keeps icon controls readable at the compact 13px UI
+   root size and prevents native button padding from squeezing the glyph. */
+.notes-icon-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.notes-icon-action > svg {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+.notes-icon-action:focus-visible { outline: 1px solid var(--primary); outline-offset: -2px; }
+.notes-icon-action:disabled { cursor: default; }
+.notes-tree-row { box-sizing: border-box; height: 28px; min-height: 28px; }
+.notes-item-actions { flex-shrink: 0; }
+.notes-item-actions > .notes-icon-action { background: var(--bg-2); }
+.notes-item-actions > .notes-icon-action:hover { background: var(--hover); }
+.group:hover > .notes-tree-row,
+.group:focus-within > .notes-tree-row { padding-right: 64px; }
+
 /* One shared search surface, not a native input box inside another border.
    These resets are scoped because Husk intentionally omits Tailwind preflight. */
 .notes-search-field {
@@ -32,7 +62,7 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   outline: none;
 }
 
@@ -55,7 +85,7 @@
   border: 1px solid transparent;
   border-radius: 4px;
   color: var(--muted-foreground);
-  font-size: 9px;
+  font-size:11px;
   line-height: 1;
   text-transform: uppercase;
   letter-spacing: .04em;
@@ -67,4 +97,18 @@
   border-color: color-mix(in srgb, var(--primary) 35%, transparent);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   color: var(--primary);
+}
+
+/* Row tools must be discoverable with a keyboard and on touch, not only hover. */
+.notes-item-actions { opacity: 0; transition: opacity var(--motion-fast) var(--motion-ease); }
+.group:hover > .notes-item-actions,
+.group:focus-within > .notes-item-actions,
+.notes-item-actions:focus-visible { opacity: 1; }
+.notes-item-actions button:focus-visible,
+button.notes-item-actions:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
+.notes-lens-notice { color: #d9ba77; }
+[data-theme="light"] .notes-lens-notice { color: #855a08; }
+@media (hover: none), (pointer: coarse) {
+  .notes-item-actions { opacity: 1; }
+  .notes-tree-row { padding-right: 64px; }
 }

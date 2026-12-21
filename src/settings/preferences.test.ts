@@ -43,7 +43,7 @@ describe("preference validation", () => {
     });
     expect(result).toMatchObject({
       terminalFontSize: 13, terminalScrollback: 10_000, zoomLevel: 1,
-      editorMinimap: false, theme: "dark", fontFamily: "iosevka", userName: "Alex",
+      editorMinimap: false, theme: "dark", fontFamily: "system", userName: "Alex",
       editorFontSize: 16, terminalWelcomeEnabled: false, aiContextBudgetKb: 32,
       aiPanelDock: "left", aiMiniFontSize: 12,
     });
@@ -76,7 +76,7 @@ describe("preference validation", () => {
 
   it("validates colors, optional values, enum choices and finite numeric bounds", () => {
     expect(validatePreferences({ accentColor: "url(script)", aiTabColor: "border-l-amber-500", setupAssistantDismissed: "yes", panelGaps: 1000, aiComposerSideWidth: 100_000 }))
-      .toMatchObject({ accentColor: "#11c700", aiTabColor: "border-l-amber-500", setupAssistantDismissed: false, panelGaps: 11, aiComposerSideWidth: 380 });
+      .toMatchObject({ accentColor: "#11c700", aiTabColor: "border-l-amber-500", setupAssistantDismissed: false, panelGaps: 0, aiComposerSideWidth: 380 });
     expect(validatePreferences({ terminalScrollback: 0, editorTabSize: 3, zoomLevel: 1.2, aiContextBudgetKb: 64 }))
       .toMatchObject({ terminalScrollback: 0, editorTabSize: 3, zoomLevel: 1.2, aiContextBudgetKb: 64 });
     expect(validatePreferences({ accentColor: "#AbC", aiComposerBgColor: "#123" }))
@@ -91,6 +91,66 @@ describe("preference validation", () => {
     expect(validatePreferences({}).aiAgents[0].name).toBe("Architect");
     expect(validatePreferences({ aiMiniFontSize: 11 }).aiFontSizeMode).toBe("terminal");
     expect(validatePreferences({ aiMiniFontSize: 15 }).aiFontSizeMode).toBe("custom");
+  });
+});
+
+describe("Precision appearance compatibility", () => {
+  it.each([undefined, null, "dark", "oled", 1, false, {}])("defaults missing or invalid dark surface %j to graphite", (darkTheme) => {
+    expect(validatePreferences({ darkTheme, theme: "light", accentColor: "#445566", fontFamily: "fira" }))
+      .toMatchObject({ darkTheme: "graphite", theme: "light", accentColor: "#445566", fontFamily: "fira" });
+  });
+
+  it("retains the dark variant through light mode and native configuration hydration", () => {
+    const original = getPrefs();
+    vi.mocked(persistNativeConfigSection).mockClear();
+    try {
+      hydratePrefsFromNative({ ...original, theme: "dark", darkTheme: "pitch-black" }, original.aiAgents);
+      expect(preferencesForNativeConfig()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
+      expect(persistNativeConfigSection).not.toHaveBeenCalled();
+      setPrefs({ theme: "light" });
+      expect(getPrefs()).toMatchObject({ theme: "light", darkTheme: "pitch-black" });
+      setPrefs({ theme: "dark" });
+      expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
+      setPrefs({ darkTheme: "graphite" });
+      expect(preferencesForNativeConfig().darkTheme).toBe("graphite");
+    } finally {
+      hydratePrefsFromNative(original, original.aiAgents);
+    }
+  });
+
+  it("defaults to readable Precision typography and validates saved row spacing", () => {
+    expect(validatePreferences({})).toMatchObject({ fontFamily: "system", terminalLineHeight: 1.6 });
+    expect(validatePreferences({ fontFamily: "fira", terminalLineHeight: 1.25 })).toMatchObject({ fontFamily: "fira", terminalLineHeight: 1.25 });
+    for (const value of [0, 3, NaN, Infinity, "1.5"]) expect(validatePreferences({ terminalLineHeight: value }).terminalLineHeight).toBe(1.6);
+  });
+
+  it("defaults to flush panes without legacy panel decoration", () => {
+    expect(validatePreferences({})).toMatchObject({
+      frostedGlass: false, panelGaps: 0, panelGapStyle: "none", panelShadows: false,
+      activePanelGlow: false, neonBorderGlow: false,
+      animationsEnabled: true, background: { enabled: false },
+      aiMiniOpacity: 100, aiMiniBgDim: 0, aiMiniBgBlur: 0, aiComposerBgStyle: "default",
+    });
+  });
+
+  it("retains saved panel values and personal appearance without migrating or writing", () => {
+    const original = getPrefs();
+    const saved = {
+      frostedGlass: true, panelGaps: 11, panelGapStyle: "dots" as const, panelShadows: true,
+      activePanelGlow: true, neonBorderGlow: true, accentColor: "#aa44cc", fontFamily: "fira" as const,
+      aiMiniOpacity: 35, aiMiniBgBlur: 14, aiMiniBgDim: 50, aiComposerBgStyle: "solid" as const, aiComposerBgColor: "#223344",
+      background: { ...original.background, enabled: true, path: "/fixture/wallpaper.png", opacity: 35 },
+    };
+    vi.mocked(persistNativeConfigSection).mockClear();
+    try {
+      expect(validatePreferences(saved)).toMatchObject(saved);
+      hydratePrefsFromNative(saved, original.aiAgents);
+      expect(getPrefs()).toMatchObject(saved);
+      expect(preferencesForNativeConfig()).toMatchObject(saved);
+      expect(persistNativeConfigSection).not.toHaveBeenCalled();
+    } finally {
+      hydratePrefsFromNative(original, original.aiAgents);
+    }
   });
 });
 

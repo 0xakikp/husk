@@ -384,7 +384,7 @@ export function KubernetesView({
       aria-label="Refresh"
       title="Refresh"
       onClick={refreshAll}
-      className="inline-flex size-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >
       <HugeiconsIcon icon={Refresh01Icon} size={16} strokeWidth={1.5} />
     </button>
@@ -396,9 +396,9 @@ export function KubernetesView({
       aria-label="Back to tools"
       title="Back to tools"
       onClick={onBack}
-      className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+      className="panel-header-action text-muted-foreground transition-colors hover:text-foreground"
     >
-      <HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={2} />
+      <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
     </button>
   ) : undefined;
 

@@ -1,10 +1,12 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { AppHeader } from "./shell/AppHeader";
+import { TabBar } from "./shell/TabBar";
+import { useCompactWorkspace } from "./shell/useCompactWorkspace";
 import { DialogHost } from "./shell/DialogHost";
 import { SidebarHost } from "./shell/SidebarHost";
 import { WorkspacePanels } from "./shell/WorkspacePanels";
+import { WorkspaceFooter } from "./shell/WorkspaceFooter";
 import { typeInActiveTerminal } from "./ai/terminalContext";
 import { setWindowFocused } from "./windowFocus";
 import { useTerminalTabs } from "./useTerminalTabs";
@@ -31,7 +33,6 @@ import { getWorkspaceRoot, pickWorkspaceFolder, useWorkspaceRoot } from "./works
 import { useStartupWelcome } from "./welcome/useStartupWelcome";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScope";
 import { useActiveSshHost, setActiveSshHost } from "./remote/store";
-import { StatusBar } from "./statusbar/StatusBar";
 import type { OpenPanelKind } from "./git/types";
 import { readActiveTerminal, getActiveTerminalExit, subscribeTerminalState, focusActiveTerminal, getActiveTerminalPtyId } from "./ai/terminalContext";
 import { openActiveTerminalLogs } from "./terminal/registry";
@@ -56,6 +57,7 @@ import type { ActiveTab, ActiveKind } from "./shell/types";
 import type { K8sResourceSelection } from "./kubernetes/KubernetesView";
 import type { DockerResourceSelection } from "./docker/DockerDetailPanel";
 import "./App.css";
+import "./shell/Precision.css";
 
 /* ── Main App ─────────────────────────────────────────────────────────── */
 
@@ -108,6 +110,7 @@ function reportWallpaper(name: string | null) {
 }
 
 function App() {
+  const compactWorkspace = useCompactWorkspace();
   const workflowCapture = useWorkflowCaptureRequest();
   // One listener for every dialog in the app — drag any of them by its header.
   useDialogDrag();
@@ -148,11 +151,12 @@ function App() {
 
   const cycleSidebarView = useCallback(
     (view: SidebarViewId) => {
-      /* Rail items are view selectors, not toggles. Re-clicking the active
-         icon should leave the panel in place; the dedicated sidebar command
-         and shortcut remain responsible for collapsing it. */
-      if (!explorerOpen) setExplorerOpen(true);
-      if (view !== sidebarView) persistSidebarView(view);
+      if (view === sidebarView && explorerOpen) {
+        setExplorerOpen(false);
+      } else {
+        setExplorerOpen(true);
+        if (view !== sidebarView) persistSidebarView(view);
+      }
     },
     [persistSidebarView, sidebarView, explorerOpen],
   );
@@ -599,7 +603,7 @@ function App() {
       { id: "welcome", label: "Welcome to Husk", keywords: "getting started onboarding first launch startup help", run: showWelcome },
       { id: "settings", label: "Open settings", run: () => { setSettingsOpen(true); setActiveKind("settings"); } },
       { id: "settings-window", label: "Open settings (new window)", run: () => openSettingsWindow() },
-      { id: "runbooks", label: "Open workflows", run: () => { cycleSidebarView("workflows"); } },
+      { id: "runbooks", label: "Open workflows", run: () => { showSidebarView("workflows"); } },
       {
         id: "workflow-from-recent",
         label: "Create workflow from recent commands",
@@ -635,7 +639,7 @@ function App() {
         keywords: "totp otp 2fa mfa auth code token verification",
         run: () => setTotpOpen(true),
       },
-      { id: "tools", label: "Open tools", keywords: "integrations plugins extensions tools kubernetes docker tailscale ports dev tools", run: () => { cycleSidebarView("tools-hub"); } },
+      { id: "tools", label: "Open tools", keywords: "integrations plugins extensions tools kubernetes docker tailscale ports dev tools", run: () => { showSidebarView("tools-hub"); } },
       { id: "cli-tools", label: "Install CLI tools", run: () => setToolsOpen(true) },
       { id: "jobs", label: "Open background jobs", run: () => setJobsOpen(true) },
       { id: "open-clipboard", label: "Open clipboard history", hint: "Ctrl/Cmd+Shift+V", run: () => setClipboardOpen(true) },
@@ -655,11 +659,11 @@ function App() {
         : []),
       { id: "docker", label: "Open Docker", run: () => setDockerOpen(true) },
       { id: "k8s", label: "Open Kubernetes", run: () => showSidebarView("kubernetes") },
-      { id: "remotes", label: "Open Remotes / SSH", run: () => { cycleSidebarView("remotes"); } },
+      { id: "remotes", label: "Open Remotes / SSH", run: () => { showSidebarView("remotes"); } },
       { id: "github", label: "Open GitHub", run: () => setGithubOpen(true) },
       { id: "diff", label: "Open diff viewer", run: () => { setDiffPaths(null); setDiffOpen(true); } },
       { id: "cloud-sync", label: "Cloud sync (export/import)", run: () => setCloudSyncOpen(true) },
-      { id: "source-control", label: "Open source control", run: () => { cycleSidebarView("source-control"); } },
+      { id: "source-control", label: "Open source control", run: () => { showSidebarView("source-control"); } },
       { id: "git-history", label: "Open git history", run: () => setGitHistoryOpen(true) },
       { id: "shortcuts", label: "Keyboard shortcuts", run: () => setShortcutsOpen(true) },
       { id: "check-updates", label: "Check for updates", run: async () => { await checkForUpdates(true); } },
@@ -691,7 +695,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, cycleSidebarView, showWelcome],
+    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome],
   );
 
   // ── Terminal tab universal shortcuts ──
@@ -1191,7 +1195,7 @@ function App() {
 
   return (
     <TooltipProvider>
-      <div className="relative isolate flex h-screen flex-col overflow-hidden text-foreground">
+      <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground">
         {/* The isolated root keeps this negative layer behind Husk's surfaces
             without letting it fall behind the opaque document canvas. */}
         {bgDataUrl && (
@@ -1212,50 +1216,17 @@ function App() {
         )}
 
         <AppHeader
-          tabBarProps={{
-            termTabs: term.tabs,
-            openFiles,
-            active,
-            onSelectTerm: selectTerm,
-            onSelectFile: selectFile,
-            onCloseTerm: term.closeTab,
-            onCloseFile: closeFile,
-            onNewTerm: () => { term.addTab(); },
-            onRenameTerm: term.renameTab,
-            onSetTabColor: term.setTabColor,
-            onPinTerm: term.pinTab,
-            onUnpinTerm: term.unpinTab,
-            onPinFile: pinFile,
-            onUnpinFile: unpinFile,
-            onMoveTerm: term.moveTab,
-            onMoveFile: moveFile,
-            settingsOpen,
-            onSelectSettings: () => setActiveKind("settings"),
-            onCloseSettings: closeSettings,
-            onSelectAi: openAi,
-            onCloseAi: closeAi,
-            aiOpen,
-            onPinAi: () => setPrefs({ aiTabPinned: true }),
-            onUnpinAi: () => setPrefs({ aiTabPinned: false }),
-            onSetAiTabColor: (color) => setPrefs({ aiTabColor: color }),
-            aiPinned: prefs.aiTabPinned,
-            aiColor: prefs.aiTabColor,
-            animationsEnabled: prefs.animationsEnabled,
-          }}
           onOpenSearch={() => setPaletteOpen(true)}
           onOpenSettings={openSettings}
+          onOpenAi={openAi}
+          aiEnabled={prefs.aiEnabled}
           activeKind={activeKind}
         />
 
-        {/* ── Main workspace (manual layout, husk v1 visual) ─────── */}
-        <main
-          className={cn(
-            "zoom-content flex min-h-0 flex-1 overflow-hidden",
-            prefs.panelGaps > 0 && prefs.panelGapStyle !== "none" && activeKind === "file" && `gap-pattern-${prefs.panelGapStyle}`,
-          )}
-          style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined }}
-        >
+        <main className="precision-workspace zoom-content relative flex min-h-0 flex-1 overflow-hidden">
           <SidebarHost
+            compact={compactWorkspace}
+            onCloseSidebar={() => setExplorerOpen(false)}
             explorerOpen={explorerOpen}
             explorerWidth={explorerWidth}
             sidebarView={sidebarView}
@@ -1285,41 +1256,43 @@ function App() {
             sidebarMaxWidth={SIDEBAR_MAX_WIDTH}
             typeInActiveTerminal={typeInActiveTerminal}
           />
-          {/* The breadcrumb belongs to file and terminal surfaces. Full-page AI
-              and Settings views are self-contained, so neither needs a
-              redundant navigation strip above it. */}
+          {/* Moving chrome never replaces the persistent terminal/editor layers. */}
           <WorkflowWorkspace editorVisible={explorerOpen && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
-            className="flex min-h-0 min-w-0 flex-1 flex-col"
-            /* Panel gap between the breadcrumb and the terminal, so they float
-               apart like the sidebar does rather than sitting flush. Set on the
-               column rather than as a margin on either child, so the two cannot
-               double up. */
-            style={{
-              gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined,
-              /* `main` supplies the separation when the sidebar is mounted. If
-                 Cmd+B removes that sibling there is no flex gap to render, so
-                 preserve the same outer gutter on the workspace itself. */
-              marginLeft: !explorerOpen && prefs.panelGaps > 0
-                ? `var(--panel-gaps)`
-                : undefined,
-            }}
+            className="precision-content flex min-h-0 min-w-0 flex-1 flex-col"
           >
-            {activeKind !== "settings" && activeKind !== "ai" && (
-              <div
-                className={cn(
-                  "shrink-0 overflow-hidden rounded-lg border border-[var(--border)]",
-                  prefs.frostedGlass && bgDataUrl
-                    ? "bg-background/50 backdrop-blur-md"
-                    : "bg-background/95",
-                  prefs.neonBorderGlow && "neon-glow",
-                  prefs.panelShadows && "panel-shadow",
-                )}
-                style={{
-                  marginTop: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined,
-                  marginRight: prefs.panelGaps > 0 ? `var(--panel-gaps)` : "8px",
-                }}
-              >
-                <PathBar activeFile={activeKind === "file" ? activeFile : undefined} />
+            <TabBar
+              termTabs={term.tabs}
+              openFiles={openFiles}
+              active={active}
+              onSelectTerm={selectTerm}
+              onSelectFile={selectFile}
+              onCloseTerm={term.closeTab}
+              onCloseFile={closeFile}
+              onNewTerm={() => { term.addTab(); setActiveKind("term"); }}
+              onRenameTerm={term.renameTab}
+              onSetTabColor={term.setTabColor}
+              onPinTerm={term.pinTab}
+              onUnpinTerm={term.unpinTab}
+              onPinFile={pinFile}
+              onUnpinFile={unpinFile}
+              onMoveTerm={term.moveTab}
+              onMoveFile={moveFile}
+              settingsOpen={settingsOpen}
+              onSelectSettings={() => setActiveKind("settings")}
+              onCloseSettings={closeSettings}
+              onSelectAi={openAi}
+              onCloseAi={closeAi}
+              aiOpen={aiOpen}
+              onPinAi={() => setPrefs({ aiTabPinned: true })}
+              onUnpinAi={() => setPrefs({ aiTabPinned: false })}
+              onSetAiTabColor={(color) => setPrefs({ aiTabColor: color })}
+              aiPinned={prefs.aiTabPinned}
+              aiColor={prefs.aiTabColor}
+              animationsEnabled={prefs.animationsEnabled}
+            />
+            {activeKind === "file" && activeFile && (
+              <div className="precision-file-path">
+                <PathBar activeFile={activeFile} />
               </div>
             )}
           <WorkspacePanels
@@ -1348,23 +1321,18 @@ function App() {
             onOpenAi={openAi}
             onReturnFromAi={returnFromAi}
             onCloseAi={closeAi}
-            chromeOccluded={welcomeOpen || paletteOpen || switcherOpen || !!workflowCapture}
+            chromeOccluded={welcomeOpen || paletteOpen || switcherOpen || !!workflowCapture || (compactWorkspace && explorerOpen)}
           />
           </div></WorkflowWorkspace>
         </main>
+        <WorkspaceFooter
+          activeKind={activeKind}
+          activeLeafId={term.tabs.find((tab) => tab.id === term.activeId)?.focused ?? null}
+          onSendToTerminal={typeInActiveTerminal}
+          onOpenSourceControl={() => showSidebarView("source-control")}
+          onExplainError={prefs.aiEnabled ? explainLastError : undefined}
+        />
         {workflowCapture && <Suspense fallback={null}><WorkflowCapture /></Suspense>}
-
-        {/* ── Status bar ─────────────────────────────────────────── */}
-        {/* Chrome, so flush to the window edge like the header. The margins left
-            bands below and beside it where nothing paints, and the wallpaper sits
-            behind everything at z-index -2. */}
-        <div>
-          <StatusBar
-            onExplainError={prefs.aiEnabled ? explainLastError : undefined}
-            sidebarOpen={explorerOpen}
-            onToggleSidebar={toggleSidebar}
-          />
-        </div>
 
         <DialogHost
           aiEnabled={prefs.aiEnabled}

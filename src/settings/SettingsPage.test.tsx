@@ -30,11 +30,14 @@ vi.mock("./files/ModelsFile", () => ({ ModelsFile: () => <div data-setting-key="
 vi.mock("./files/CrashFile", () => ({ CrashFile: () => <div data-privacy>Crash reporting privacy</div> }));
 
 import { SettingsPage } from "./SettingsPage";
+import { getPrefs, hydratePrefsFromNative } from "./preferences";
+const originalPrefs = getPrefs();
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fixture.status = { ready: true, path: "/fixture/config.toml", phase: "saved", error: null, dirty: false, saving: false };
   fixture.drafts = [];
+  hydratePrefsFromNative(originalPrefs, []);
   fixture.confirm.mockReset().mockResolvedValue(true);
   fixture.flush.mockReset().mockResolvedValue(undefined);
   fixture.retry.mockReset().mockResolvedValue(undefined);
@@ -43,15 +46,27 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
-async function render() {
-  await act(async () => { root.render(<SettingsPage onClose={fixture.close} />); await vi.dynamicImportSettled(); });
+async function render(props: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
+  await act(async () => { root.render(<SettingsPage onClose={fixture.close} {...props} />); await vi.dynamicImportSettled(); });
+  await vi.waitFor(async () => {
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(host.querySelector("[data-settings-loading]")).toBeNull();
+  });
 }
 function button(text: string) {
   const result = [...host.querySelectorAll<HTMLButtonElement>("button")].find(node => node.textContent?.includes(text));
   expect(result, `button containing ${text}`).toBeDefined();
   return result!;
 }
-async function click(node: HTMLElement) { await act(async () => { node.click(); await vi.dynamicImportSettled(); }); }
+async function click(node: HTMLElement) {
+  await act(async () => { node.click(); await vi.dynamicImportSettled(); });
+  // A lazy section can introduce another imported component after React's first
+  // commit. Wait for the real form, not the transient Suspense placeholder.
+  await vi.waitFor(async () => {
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(host.querySelector("[data-settings-loading]")).toBeNull();
+  });
+}
 async function search(value: string) {
   const input = host.querySelector<HTMLInputElement>('[aria-label="Search settings"]')!;
   await act(async () => {
@@ -62,11 +77,16 @@ async function search(value: string) {
 function status() { return host.querySelector(".settings-save-status")?.textContent; }
 
 describe("settings page navigation and persistence", () => {
-  it("shows grouped categories, clear current location, and readable initial status", async () => {
+  it("shows six primary sections, utility links, and readable initial status", async () => {
     await render();
-    expect(host.querySelector("h1")?.textContent).toBe("Workspace");
+    expect(host.querySelector("h1")?.textContent).toBe("General");
     expect(host.querySelector('nav[aria-label="Settings areas"]')).not.toBeNull();
-    expect(button("Editor, terminal, and startup").getAttribute("aria-current")).toBe("page");
+    expect(button("General").getAttribute("aria-current")).toBe("page");
+    const close = host.querySelector<HTMLButtonElement>('button[aria-label="Close settings"]')!;
+    expect(close.classList.contains("compact-icon-button")).toBe(true);
+    expect(close.querySelector("svg")?.getAttribute("width")).toBe("16");
+    expect([...host.querySelectorAll('.settings-area-navigation button')].map(node => node.textContent)).toEqual(["General", "Appearance", "Terminal", "Editor & Files", "AI", "Privacy & Data"]);
+    expect([...host.querySelectorAll('.settings-utilities button')].map(node => node.textContent)).toEqual(["Command tools", "About Husk"]);
     expect(status()).toBe("Saved locally");
     expect(host.querySelector('[aria-label="Close settings"]')).not.toBeNull();
   });
@@ -75,7 +95,7 @@ describe("settings page navigation and persistence", () => {
     await render(); fixture.confirm.mockResolvedValue(false);
     await click(button("Appearance"));
     expect(fixture.confirm).toHaveBeenCalledOnce();
-    expect(host.querySelector("h1")?.textContent).toBe("Workspace");
+    expect(host.querySelector("h1")?.textContent).toBe("General");
     fixture.confirm.mockResolvedValue(true);
     await click(button("Appearance"));
     expect(host.querySelector("h1")?.textContent).toBe("Appearance");
@@ -86,7 +106,7 @@ describe("settings page navigation and persistence", () => {
     let decide!: (value: boolean) => void;
     fixture.confirm.mockReturnValue(new Promise(resolve => { decide = resolve; }));
     await render();
-    await act(async () => { button("Appearance").click(); button("AI & Models").click(); });
+    await act(async () => { button("Appearance").click(); button("AI").click(); });
     expect(fixture.confirm).toHaveBeenCalledOnce();
     await act(async () => { decide(true); await vi.dynamicImportSettled(); });
     expect(host.querySelector("h1")?.textContent).toBe("Appearance");
@@ -97,7 +117,7 @@ describe("settings page navigation and persistence", () => {
     host.querySelector("main")!.scrollTop = 350;
     await click(button("Appearance"));
     host.querySelector("main")!.scrollTop = 120;
-    await click(button("Editor, terminal, and startup"));
+    await click(button("General"));
     expect(host.querySelector("main")!.scrollTop).toBe(350);
   });
 
@@ -140,8 +160,30 @@ describe("settings page navigation and persistence", () => {
 });
 
 describe("settings search navigation", () => {
+  it("keeps one responsive navigation tree and switches between categories and bounded search results", async () => {
+    await render();
+    const navigation = host.querySelector<HTMLElement>('.settings-area-navigation')!;
+    expect(host.querySelectorAll('nav[aria-label="Settings areas"]')).toHaveLength(1);
+    expect(host.querySelector(".settings-body")).not.toBeNull();
+    expect(navigation.classList.contains("is-searching")).toBe(false);
+    expect(navigation.querySelectorAll("button")).toHaveLength(6);
+
+    await search("terminal font");
+    expect(navigation.classList.contains("is-searching")).toBe(true);
+    expect(navigation.querySelector(".settings-search-result")).not.toBeNull();
+    expect(navigation.querySelector(".cfgx-nav-group")).toBeNull();
+
+    await search("");
+    expect(navigation.classList.contains("is-searching")).toBe(false);
+    expect(navigation.querySelectorAll("button")).toHaveLength(6);
+    expect(navigation.querySelector('[aria-current="page"]')?.textContent).toContain("General");
+  });
+
   it("finds scrollback, expands Advanced terminal, highlights and focuses the actual select", async () => {
     await render();
+    await click(button("Terminal"));
+    expect(host.querySelector("h1")?.textContent).toBe("Terminal");
+    expect(host.querySelector('.cfg-section[aria-label="Terminal"]')).toBeNull();
     const row = host.querySelector<HTMLElement>('[data-setting-key="scrollback"]')!;
     const details = row.closest("details")!;
     expect(details.open).toBe(false);
@@ -156,7 +198,7 @@ describe("settings search navigation", () => {
   it("targets terminal font size rather than the identically named editor control", async () => {
     await render(); await search("terminal fontsize"); await click(button("Terminal font size"));
     expect(document.activeElement?.closest("[data-setting-key]")?.getAttribute("data-setting-key")).toBe("terminal.fontSize");
-    expect(host.querySelector('[data-setting-key="editor.fontSize"]')?.classList.contains("settings-search-highlight")).toBe(false);
+    expect(host.querySelector('[data-setting-key="editor.fontSize"]')).toBeNull();
   });
 
   it("searches categories and shows an accessible no-results state", async () => {
@@ -169,22 +211,76 @@ describe("settings search navigation", () => {
 
   it("finds a target after a lazily loaded area appears", async () => {
     await render(); await search("default model"); await click(button("Default model"));
-    expect(host.querySelector("h1")?.textContent).toBe("AI & Models");
+    expect(host.querySelector("h1")?.textContent).toBe("AI");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Default model");
   });
 
   it("guards a same-area search that would leave an agent editor, then reveals overview", async () => {
-    await render(); await click(button("Personas and assistant behavior"));
+    await render(); await click(button("AI")); await click(button("Agents"));
     await click(button("Edit fixture agent"));
     expect(host.querySelector("[data-agent-editor]")).not.toBeNull();
     await search("response style");
     fixture.confirm.mockClear().mockResolvedValue(false);
-    await click(button("response Style"));
+    await click(button("Response style"));
     expect(fixture.confirm).toHaveBeenCalledOnce();
     expect(host.querySelector("[data-agent-editor]")).not.toBeNull();
     fixture.confirm.mockResolvedValue(true);
-    await click(button("response Style"));
+    await click(button("Response style"));
     expect(host.querySelector("[data-agent-editor]")).toBeNull();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Response style");
+  });
+});
+
+describe("Precision settings sections", () => {
+  it("shows only general controls initially and preserves the actual moved preferences", async () => {
+    await render();
+    expect(host.querySelector('[data-setting-key="restoreSession"]')).not.toBeNull();
+    expect(host.querySelector('[data-setting-key="terminal.fontSize"]')).toBeNull();
+    expect(host.querySelector('[data-setting-key="showHiddenFiles"]')).toBeNull();
+    expect(host.querySelector('[data-setting-key="terminalRestoreScrollback"]')).toBeNull();
+    await click(button("Terminal"));
+    const fontSize = host.querySelector<HTMLSelectElement>('[data-setting-key="terminal.fontSize"] select')!;
+    await act(async () => { fontSize.value = "16"; fontSize.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(getPrefs().terminalFontSize).toBe(16);
+    await click(button("Editor & Files"));
+    const before = getPrefs().showHidden;
+    await click(host.querySelector<HTMLButtonElement>('[data-setting-key="showHiddenFiles"] button')!);
+    expect(getPrefs().showHidden).toBe(!before);
+    expect(getPrefs().terminalFontSize).toBe(16);
+    expect(host.querySelector('[data-setting-key="terminal.fontSize"]')).toBeNull();
+  });
+
+  it("moves global AI grants into Permissions without bypassing draft checks", async () => {
+    await render(); await click(button("AI")); await click(button("Agents"));
+    fixture.confirm.mockClear().mockResolvedValue(false);
+    await click(button("Permissions"));
+    expect(fixture.confirm).toHaveBeenCalledOnce();
+    expect(host.querySelector('[data-setting-key="workspaceFileTools"]')).toBeNull();
+    fixture.confirm.mockResolvedValue(true);
+    await click(button("Permissions"));
+    const before = getPrefs().aiFileToolsEnabled;
+    await click(host.querySelector<HTMLButtonElement>('[data-setting-key="workspaceFileTools"] button')!);
+    expect(getPrefs().aiFileToolsEnabled).toBe(!before);
+    expect(host.querySelector('[data-setting-key="includeTerminal"]')).not.toBeNull();
+    expect(host.querySelector('.settings-subnavigation [aria-current="page"]')?.textContent).toBe("Permissions");
+  });
+
+  it("searches global AI permissions and saved output in their new pages", async () => {
+    await render(); await search("workspace file tools"); await click(button("Workspace file tools"));
+    expect(document.activeElement?.closest("[data-setting-key]")?.getAttribute("data-setting-key")).toBe("workspaceFileTools");
+    expect(host.querySelector("h1")?.textContent).toBe("AI");
+    await search("terminal retention"); await click(button("Terminal history retention"));
+    expect(document.activeElement?.closest("[data-setting-key]")?.getAttribute("data-setting-key")).toBe("terminalScrollbackRetentionDays");
+    expect(host.querySelector("h1")?.textContent).toBe("Privacy & Data");
+    expect(host.textContent).toContain("plain text, not encrypted");
+    expect(button("Backup & transfer")).toBeDefined();
+  });
+
+  it("opens a legacy control link in its relocated section", async () => {
+    await render({ initialArea: "config", initialTarget: "editor.cursorStyle" });
+    expect(host.querySelector("h1")?.textContent).toBe("Editor & Files");
+    const row = host.querySelector<HTMLElement>('[data-setting-key="editor.cursorStyle"]')!;
+    expect(row.closest("details")?.open).toBe(true);
+    expect(document.activeElement).toBe(row.querySelector("select"));
   });
 });

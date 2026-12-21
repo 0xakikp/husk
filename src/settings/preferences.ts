@@ -11,6 +11,8 @@ export type RenderWhitespace = "none" | "boundary" | "all";
 export type LineHighlight = "none" | "line" | "gutter" | "all";
 export type AiResponseStyle = "concise" | "balanced" | "detailed";
 export type AiFontSizeMode = "terminal" | "custom";
+/** The dark surface is remembered independently of light/dark switching. */
+export type DarkTheme = "graphite" | "pitch-black";
 
 export type BackgroundSettings = {
   enabled: boolean;
@@ -44,6 +46,7 @@ export type PromptTemplate = {
 export type Prefs = {
   // App
   theme: "dark" | "light";
+  darkTheme: DarkTheme;
   zoomLevel: number;
   hasSeenWelcome: boolean;
   /** Show the workspace welcome once per main-app launch, independently of
@@ -56,6 +59,8 @@ export type Prefs = {
 
   // Terminal
   terminalFontSize: number;
+  /** Terminal grid row spacing; applied through xterm so selection and fit agree. */
+  terminalLineHeight: number;
   cursorBlink: boolean;
   terminalCursorStyle: TerminalCursorStyle;
   /** Draw all terminal text at bold weight, not just text the program bolds. */
@@ -132,6 +137,8 @@ export type Prefs = {
   // Appearance
   accentColor: string;
   animationsEnabled: boolean;
+  /** Legacy panel treatment preferences, retained for saved-config and custom
+   * CSS compatibility. The Precision shell always uses flush, unframed panes. */
   frostedGlass: boolean;
   panelGaps: number;
   panelGapStyle: "none" | "dots" | "grid" | "cross" | "gradient";
@@ -177,13 +184,15 @@ export type Prefs = {
 
 const DEFAULT: Prefs = {
   theme: "dark",
+  darkTheme: "graphite",
   zoomLevel: 1,
   hasSeenWelcome: false,
   showWelcomeOnStartup: true,
   userName: "",
-  fontFamily: "iosevka",
+  fontFamily: "system",
 
   terminalFontSize: 13,
+  terminalLineHeight: 1.6,
   cursorBlink: true,
   terminalCursorStyle: "bar",
   terminalBoldFont: false,
@@ -296,19 +305,19 @@ const DEFAULT: Prefs = {
 
   accentColor: "#11c700",
   animationsEnabled: true,
-  frostedGlass: true,
-  panelGaps: 11,
+  frostedGlass: false,
+  panelGaps: 0,
   panelGapStyle: "none",
-  panelShadows: true,
-  activePanelGlow: true,
-  neonBorderGlow: true,
+  panelShadows: false,
+  activePanelGlow: false,
+  neonBorderGlow: false,
   editorWallpaperOpacity: 0,
 
-  aiMiniOpacity: 35,
+  aiMiniOpacity: 100,
   aiFontSizeMode: "terminal",
   aiMiniFontSize: 12,
-  aiMiniBgBlur: 14,
-  aiMiniBgDim: 50,
+  aiMiniBgBlur: 0,
+  aiMiniBgDim: 0,
   aiComposerBgStyle: "default",
   aiComposerBgColor: "#000000",
   aiTabPinned: false,
@@ -323,6 +332,7 @@ const DEFAULT: Prefs = {
 export const PREFS_STORAGE_KEY = "huskv2.prefs.v2";
 
 const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
+  darkTheme: ["graphite", "pitch-black"],
   theme: ["dark", "light"], fontFamily: ["jetbrains", "meslo", "fira", "source", "cascadia", "plex", "iosevka", "hack", "glasstty", "system"],
   terminalCursorStyle: ["block", "bar", "underline"], terminalTheme: ["husk", "hacker", "ocean", "rose"],
   editorWordWrap: ["off", "on", "bounded"], editorCursorStyle: ["line", "block", "underline"],
@@ -334,7 +344,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {
-  zoomLevel: [0.5, 3], terminalFontSize: [8, 48, true], terminalScrollback: [0, 100_000, true],
+  zoomLevel: [0.5, 3], terminalFontSize: [8, 48, true], terminalLineHeight: [1, 2], terminalScrollback: [0, 100_000, true],
   terminalScrollbackRetentionDays: [1, 30, true],
   editorFontSize: [8, 48, true], editorTabSize: [1, 8, true], inspectorHeight: [80, 2000, true],
   panelGaps: [0, 12, true], editorWallpaperOpacity: [0, 50], aiMiniOpacity: [10, 100],

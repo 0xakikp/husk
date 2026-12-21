@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
+import "./terminalControls.css";
 import { Cancel01Icon, Copy01Icon, RepeatIcon, SparklesIcon } from "@hugeicons/core-free-icons";
 
 import { cn } from "../lib/utils";
@@ -119,7 +120,7 @@ export function FailureStrip({
   return (
     <div
       className={cn(
-        "flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-red-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]",
+        "terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-red-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]",
       )}
     >
       <span className="size-1.5 shrink-0 rounded-full bg-red-400 shadow-[0_0_5px_rgba(248,113,113,0.55)]" />
@@ -185,10 +186,11 @@ export function FailureStrip({
       <button
         type="button"
         onClick={() => clearFailure(leafId)}
-        className="shrink-0 rounded-md p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted/45 hover:text-foreground"
+        className="terminal-strip-dismiss"
         title="Dismiss"
+        aria-label="Dismiss"
       >
-        <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

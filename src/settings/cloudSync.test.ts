@@ -25,6 +25,32 @@ beforeEach(() => {
 });
 
 describe("versioned settings backup", () => {
+  it.each(["graphite", "pitch-black"] as const)("round-trips the %s dark theme in preferences and custom appearance presets", (darkTheme) => {
+    const doc = document();
+    doc.preferences.theme = "light";
+    doc.preferences.darkTheme = darkTheme;
+    doc.appearance_presets.items = [{ id: "custom:portable-dark", name: "Portable dark", description: "Fixture", prefs: { theme: "dark", darkTheme, accentColor: "#91adba" } }];
+    const exported = createSettingsBackup(doc, [], []);
+    const restored = parseSettingsBackup(JSON.parse(JSON.stringify(exported)));
+    expect(restored.preferences).toMatchObject({ theme: "light", darkTheme });
+    expect(restored.appearancePresets).toEqual([expect.objectContaining({ id: "custom:portable-dark", prefs: { theme: "dark", darkTheme, accentColor: "#91adba" }, custom: true })]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(applyNativeConfigSections).not.toHaveBeenCalled();
+  });
+
+  it.each(["black", "PITCH-BLACK", "", 1, null])("rejects invalid dark theme enum values before settings mutation: %j", (darkTheme) => {
+    expect(() => parseSettingsBackup({ ...backup(), preferences: { darkTheme } })).toThrow(/darkTheme/);
+    expect(() => parseSettingsBackup({ ...backup(), appearancePresets: [{ id: "custom:invalid", name: "Invalid", prefs: { theme: "dark", darkTheme } }] })).toThrow(/darkTheme/);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(applyNativeConfigSections).not.toHaveBeenCalled();
+  });
+
+  it("keeps backups from before dark-theme variants valid without inserting an explicit variant", () => {
+    const parsed = parseSettingsBackup({ ...backup(), appearancePresets: [{ id: "custom:legacy-appearance", name: "Existing appearance", prefs: { theme: "dark", accentColor: "#91adba" } }] });
+    expect(parsed.preferences).not.toHaveProperty("darkTheme");
+    expect(parsed.appearancePresets[0].prefs).not.toHaveProperty("darkTheme");
+  });
+
   it("never imports or exports consent to save terminal output", () => {
     const doc = document(); doc.preferences.terminalRestoreScrollback = true;
     expect(createSettingsBackup(doc, [], []).preferences).not.toHaveProperty("terminalRestoreScrollback");

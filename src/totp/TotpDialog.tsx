@@ -1,5 +1,6 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useRef, useState, useCallback } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   loadAccounts,
   saveAccounts,
@@ -11,7 +12,6 @@ import { generateCode, parseSecretInput, generateQrDataUrl, parseTotpUri } from 
 import { toast } from "@/toast";
 import { cn } from "@/lib/utils";
 import {
-  PALETTE_BACKDROP,
   PALETTE_CAPSULE,
   PALETTE_CHIP,
   PALETTE_ESC,
@@ -24,6 +24,8 @@ import {
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFileBase64 } from "@/fs";
 import jsQR from "jsqr";
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
+import "./TotpDialog.css";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Search01Icon,
@@ -39,12 +41,12 @@ import {
 /* ── Countdown progress bar ── */
 function CountdownBar({ remaining }: { remaining: number }) {
   const pct = (remaining / 30) * 100;
-  const color = remaining <= 5 ? "bg-destructive" : remaining <= 10 ? "bg-amber-500" : "bg-accent";
+  const color = remaining <= 5 ? "var(--destructive)" : remaining <= 10 ? "var(--status-warning)" : "var(--primary)";
   return (
     <div className="h-[3px] w-full overflow-hidden rounded-full bg-muted">
       <div
-        className={`h-full rounded-full transition-all duration-1000 ease-linear ${color}`}
-        style={{ width: `${pct}%` }}
+        className="totp-countdown"
+        style={{ width: `${pct}%`, background: color }}
       />
     </div>
   );
@@ -53,22 +55,24 @@ function CountdownBar({ remaining }: { remaining: number }) {
 /* ── QR display modal ── */
 function QrModal({ account, onClose }: { account: TotpAccount; onClose: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   useEffect(() => {
-    void generateQrDataUrl(account).then(setUrl);
+    let current = true;
+    void generateQrDataUrl(account).then((value) => { if (current) setUrl(value); }, () => { if (current) setError(true); });
+    return () => { current = false; };
   }, [account]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px]" onClick={onClose}>
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 shadow-[0_24px_70px_rgba(0,0,0,0.7)]" onClick={(e) => e.stopPropagation()}>
-        <p className="text-sm font-medium">
-          {account.issuer ? `${account.issuer} · ` : ""}
-          {account.label}
-        </p>
-        {url ? <img src={url} alt="QR Code" className="rounded-lg" /> : <span className="text-muted-foreground">Generating…</span>}
-        <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>
+    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="totp-qr-backdrop" />
+        <DialogPrimitive.Content className="totp-qr-dialog">
+          <DialogPrimitive.Title>{account.issuer ? `${account.issuer} · ` : ""}{account.label}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="totp-qr-note">This QR code contains your sign-in secret. Keep it private.</DialogPrimitive.Description>
+          {error ? <p role="alert">Could not display this QR code.</p> : url ? <img src={url} alt="Account setup QR code" /> : <span role="status">Generating…</span>}
+          <DialogPrimitive.Close className="totp-quiet-button">Close</DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
@@ -97,24 +101,21 @@ function AccountRow({
   const gen = generateCode(account);
   const [editing, setEditing] = useState(false);
   const [editLabel, setEditLabel] = useState(account.label);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const cancelEdit = useRef(false);
+  const beginEdit = () => { cancelEdit.current = false; setEditLabel(account.label); setEditing(true); };
 
   return (
-    <div
+    <ContextMenu><ContextMenuTrigger asChild><div
       className={`totp-item ${selected ? "totp-item-selected" : ""}`}
       draggable
       onDragStart={() => onDragStart(account.id)}
       onDragOver={(e) => onDragOver(e, account.id)}
       onDrop={(e) => onDrop(e, account.id)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setCtxMenu({ x: e.clientX, y: e.clientY });
-      }}
     >
-      <div className="flex flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className="text-[11px] text-muted-foreground truncate"
+            className="text-[12px] text-muted-foreground truncate"
             title={`${account.issuer ? `${account.issuer} · ` : ""}${account.label}`}
           >
             {account.issuer ? `${account.issuer} · ` : ""}
@@ -122,38 +123,46 @@ function AccountRow({
           </span>
           <button
             type="button"
-            className="text-muted-foreground/60 hover:text-foreground shrink-0"
+            className="totp-icon-action text-muted-foreground hover:text-foreground"
             title="Edit label"
-            onClick={() => setEditing(true)}
+            aria-label={`Edit ${account.label} label`}
+            onClick={beginEdit}
           >
-            <HugeiconsIcon icon={PencilEdit02Icon} size={11} strokeWidth={1.5} />
+            <HugeiconsIcon icon={PencilEdit02Icon} size={16} strokeWidth={1.5} />
           </button>
         </div>
         {editing ? (
           <input
             autoFocus
+            aria-label="Account label"
+            data-totp-editing="true"
             value={editLabel}
             onChange={(e) => setEditLabel(e.target.value)}
             onBlur={() => {
-              onEdit(account.id, editLabel.trim() || account.label);
+              if (!cancelEdit.current) onEdit(account.id, editLabel.trim() || account.label);
               setEditing(false);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") {
+                e.preventDefault(); e.stopPropagation(); cancelEdit.current = true;
                 onEdit(account.id, editLabel.trim() || account.label);
                 setEditing(false);
               } else if (e.key === "Escape") {
+                e.preventDefault(); e.stopPropagation(); cancelEdit.current = true;
                 setEditLabel(account.label);
                 setEditing(false);
               }
             }}
-            className="h-6 w-40 rounded border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+            className="totp-label-input"
           />
         ) : (
           <button
             type="button"
             className="totp-code flex items-center gap-1.5"
             title="Click to copy"
+            aria-label={`Copy code for ${account.label}`}
+            disabled={!gen}
             onClick={() => gen && onCopy(gen.code)}
           >
             {gen ? `${gen.code.slice(0, 3)} ${gen.code.slice(3)}` : "------"}
@@ -167,88 +176,43 @@ function AccountRow({
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            className="flex size-5 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground transition-colors"
+            className="totp-icon-action text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             title="Show QR code"
+            aria-label={`Show QR code for ${account.label}`}
             onClick={() => onShowQr(account)}
           >
-            <HugeiconsIcon icon={QrCodeIcon} size={10} strokeWidth={1.5} />
+            <HugeiconsIcon icon={QrCodeIcon} size={16} strokeWidth={1.5} />
           </button>
           <button
             type="button"
-            className="flex size-5 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground transition-colors"
+            className="totp-icon-action text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             title="Edit label"
-            onClick={() => setEditing(true)}
+            aria-label={`Rename ${account.label}`}
+            onClick={beginEdit}
           >
-            <HugeiconsIcon icon={PencilEdit02Icon} size={10} strokeWidth={1.5} />
+            <HugeiconsIcon icon={PencilEdit02Icon} size={16} strokeWidth={1.5} />
           </button>
           <button
             type="button"
-            className="flex size-5 items-center justify-center rounded text-destructive/70 hover:bg-destructive/15 hover:text-destructive transition-colors"
+            className="totp-icon-action text-destructive/70 hover:bg-destructive/15 hover:text-destructive transition-colors"
             title="Remove"
+            aria-label={`Remove ${account.label}`}
             onClick={() => onDelete(account.id)}
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={10} strokeWidth={1.5} />
+            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* Context menu */}
-      {ctxMenu && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setCtxMenu(null)} />
-          <div
-            className="fixed z-50 min-w-[140px] rounded-lg border border-border bg-popover shadow-xl py-1"
-            style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          >
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-accent"
-              onClick={() => {
-                gen && onCopy(gen.code);
-                setCtxMenu(null);
-              }}
-            >
-              <HugeiconsIcon icon={Copy01Icon} size={12} strokeWidth={1.5} />
-              Copy code
-            </button>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-accent"
-              onClick={() => {
-                onShowQr(account);
-                setCtxMenu(null);
-              }}
-            >
-              <HugeiconsIcon icon={QrCodeIcon} size={12} strokeWidth={1.5} />
-              Show QR
-            </button>
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-foreground hover:bg-accent"
-              onClick={() => {
-                setEditing(true);
-                setCtxMenu(null);
-              }}
-            >
-              <HugeiconsIcon icon={PencilEdit02Icon} size={12} strokeWidth={1.5} />
-              Edit label
-            </button>
-            <div className="my-1 h-px bg-border" />
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-destructive hover:bg-destructive/10"
-              onClick={() => {
-                onDelete(account.id);
-                setCtxMenu(null);
-              }}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.5} />
-              Remove
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+    </div></ContextMenuTrigger>
+      <ContextMenuContent className="totp-context-menu">
+        <ContextMenuItem disabled={!gen} onSelect={() => { if (gen) onCopy(gen.code); }}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy code</ContextMenuItem>
+        <ContextMenuItem onSelect={() => onShowQr(account)}><HugeiconsIcon icon={QrCodeIcon} size={12} />Show QR</ContextMenuItem>
+        <ContextMenuItem onSelect={beginEdit}><HugeiconsIcon icon={PencilEdit02Icon} size={12} />Edit label</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onSelect={() => onDelete(account.id)}><HugeiconsIcon icon={Cancel01Icon} size={12} />Remove</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -265,6 +229,8 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
   const [qrAccount, setQrAccount] = useState<TotpAccount | null>(null);
   const dragIdRef = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => saveAccounts(accounts), [accounts]);
   useEffect(() => {
@@ -298,8 +264,10 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
   };
 
   const handleCopy = useCallback((code: string) => {
-    void writeText(code);
-    toast({ title: "Code copied to clipboard", variant: "success", duration: 2000 });
+    void writeText(code).then(
+      () => toast({ title: "Code copied to clipboard", variant: "success", duration: 2000 }),
+      () => toast({ title: "Could not copy code", message: "Try copying it again.", variant: "error", duration: 3000 }),
+    );
   }, []);
 
   const handleDelete = useCallback((id: string) => {
@@ -445,11 +413,9 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
       (a.issuer ?? "").toLowerCase().includes(search.toLowerCase()),
   );
 
-  /* ── Keyboard navigation ── */
-  useEffect(() => {
-    if (variant !== "dropdown") return;
-    const handler = (e: KeyboardEvent) => {
-      if (filtered.length === 0) return;
+  /* Selection shortcuts belong to search, not every input/button in the dialog. */
+  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.defaultPrevented || e.nativeEvent.isComposing || adding || qrAccount || filtered.length === 0) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedId((prev) => {
@@ -467,31 +433,27 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
         const target = filtered.find((a) => a.id === selectedId) || filtered[0];
         const gen = generateCode(target);
         if (gen) handleCopy(gen.code);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
       }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [filtered, selectedId, handleCopy, onClose, variant]);
+  };
+
+  useEffect(() => {
+    dialogRef.current?.querySelector(".totp-item-selected")?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedId]);
 
   const content = (
     <>
-      {/* The launcher's own input, not a lookalike: same capsule, same accent
-          search circle, same 2.5 padding, so the field you were typing in a
-          moment ago appears to have simply changed what it searches. Export,
-          import and close ride inside it as trailing icons rather than sitting in
-          a separate title bar, which is what made this read as another app. */}
-      <div className="shrink-0 p-2.5">
+      <div className="totp-search-header">
         <div className={PALETTE_CAPSULE}>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent transition-colors duration-200 group-focus-within:bg-accent/20">
+          <span className="totp-search-icon">
             <HugeiconsIcon icon={Search01Icon} strokeWidth={2} className="size-4" />
           </span>
           <input
+            ref={searchRef}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={onSearchKeyDown}
             placeholder="Search 2FA accounts…"
+            aria-label="Search 2FA accounts"
             autoFocus
             className={PALETTE_INPUT}
           />
@@ -500,35 +462,38 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
               type="button"
               onClick={() => setSearch("")}
               title="Clear"
-              className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+              aria-label="Clear search"
+              className="totp-icon-action text-muted-foreground transition-colors hover:text-foreground"
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
+              <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={2} />
             </button>
           ) : null}
           <span className="mx-0.5 h-4 w-px shrink-0 bg-border/50" />
           <button
             type="button"
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="totp-icon-action text-muted-foreground transition-colors hover:text-foreground"
             title="Export accounts"
+            aria-label="Export accounts"
             onClick={handleExport}
           >
-            <HugeiconsIcon icon={Download02Icon} size={13} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Download02Icon} size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="totp-icon-action text-muted-foreground transition-colors hover:text-foreground"
             title="Import accounts"
+            aria-label="Import accounts"
             onClick={handleImport}
           >
-            <HugeiconsIcon icon={Upload02Icon} size={13} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Upload02Icon} size={16} strokeWidth={1.75} />
           </button>
-          <kbd className={PALETTE_ESC}>esc</kbd>
+          <button type="button" className="totp-close" aria-label="Close authenticator" onClick={onClose}><kbd className={PALETTE_ESC}>esc</kbd></button>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto border-t border-border/40 p-1.5" style={{ maxHeight: "60vh" }}>
+      <div className="totp-body">
         {accounts.length === 0 && !adding ? (
-          <p className="px-2 py-6 text-center text-[12px] text-muted-foreground/60">
+          <p className="px-2 py-6 text-center text-[12px] text-muted-foreground">
             No accounts yet — add a base32 secret, scan a QR code, or import a backup.
           </p>
         ) : (
@@ -572,7 +537,7 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
                 placeholder="JBSWY3DPEHPK3PXP"
               />
             </label>
-            {error ? <p className="totp-error">{error}</p> : null}
+            {error ? <p role="alert" className="totp-error">{error}</p> : null}
             <div className="modal-actions">
               <button
                 type="button"
@@ -594,14 +559,14 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
           <div className="flex flex-col">
             <div className={PALETTE_HEADING}>Add</div>
             <button type="button" className={PALETTE_ROW} onClick={() => setAdding(true)}>
-              <span className="flex size-5 shrink-0 items-center justify-center rounded bg-accent/10 text-accent">
+              <span className="totp-add-icon">
                 <HugeiconsIcon icon={PlusSignIcon} size={12} strokeWidth={2} />
               </span>
               <span className="truncate">Add account</span>
               <span className={PALETTE_CHIP}>secret</span>
             </button>
             <button type="button" className={PALETTE_ROW} onClick={handleScanQr}>
-              <span className="flex size-5 shrink-0 items-center justify-center rounded bg-accent/10 text-accent">
+              <span className="totp-add-icon">
                 <HugeiconsIcon icon={QrCodeIcon} size={12} strokeWidth={2} />
               </span>
               <span className="truncate">Scan QR from image</span>
@@ -611,8 +576,6 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
         )}
       </div>
 
-      {/* Same hint bar the launcher carries, so the panel is bounded the same way
-          top and bottom rather than just ending. */}
       <div className={PALETTE_FOOTER}>
         <span className="shrink-0">↵ copy</span>
         <span className="shrink-0">↑↓ select</span>
@@ -627,38 +590,22 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
   );
 
   return (
-    <>
-      {variant === "dropdown" ? (
-        <>
-          <div className="fixed inset-0 z-40" onClick={onClose} />
-          <div
-            className="fixed top-10 right-2 z-50 flex flex-col bg-card border border-border rounded-xl shadow-[0_24px_70px_rgba(0,0,0,0.7)] overflow-hidden animate-dialog-enter"
-            style={{ width: '320px', maxHeight: 'calc(100vh - 56px)' }}
-            role="dialog"
-            aria-label="Authenticator"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {content}
-          </div>
-        </>
-      ) : (
-        /* Wears the launcher's surface, since this is reached from ⌘K.
-           `.modal` centred it with the app's generic dialog chrome, so following
-           "Open authenticator" out of the launcher landed somewhere that looked
-           unrelated to where you just were. Same width, radius, translucency,
-           blur and 12vh anchor as the palette — see components/paletteSurface. */
-        <div className={cn(PALETTE_BACKDROP, "animate-palette-backdrop")} onClick={onClose}>
-          <div
-            className={cn(PALETTE_SURFACE, "max-w-[420px] animate-hyprland-enter flex flex-col")}
-            role="dialog"
-            aria-label="Authenticator"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {content}
-          </div>
-        </div>
-      )}
-      {qrAccount && <QrModal account={qrAccount} onClose={() => setQrAccount(null)} />}
-    </>
+    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="totp-backdrop" />
+        <DialogPrimitive.Content ref={dialogRef} aria-describedby={undefined}
+          className={cn(PALETTE_SURFACE, "totp-dialog", variant === "dropdown" && "totp-dialog-dropdown")}
+          onEscapeKeyDown={(event) => {
+            // Radix listens in capture phase, before the label's own Escape
+            // handler can cancel editing. Let it keep the account list open.
+            if (event.isComposing || (event.target instanceof HTMLElement && event.target.hasAttribute("data-totp-editing"))) event.preventDefault();
+          }}
+          onOpenAutoFocus={(event) => { event.preventDefault(); searchRef.current?.focus(); }}>
+          <DialogPrimitive.Title className="sr-only">Authenticator</DialogPrimitive.Title>
+          {content}
+          {qrAccount && <QrModal account={qrAccount} onClose={() => setQrAccount(null)} />}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

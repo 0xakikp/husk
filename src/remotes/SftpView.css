@@ -1,0 +1,23 @@
+.sftp-panel {
+  min-width: 0;
+  font: 12px/1.5 var(--font-sans);
+  container: sftp-panel / inline-size;
+}
+.sftp-toolbar { flex-wrap: wrap; gap: 6px; }
+.sftp-toolbar > div:last-child { flex-wrap: wrap; margin-left: auto; }
+.sftp-connection-state.is-connected { background: var(--status-success); }
+.sftp-connection-state.is-disconnected { background: var(--status-error); }
+.sftp-panel :is(nav, main) { scrollbar-width: thin; overscroll-behavior: contain; }
+.sftp-panel nav { font-family: var(--font-mono); }
+.sftp-panel th { font: 500 10px/1.5 var(--font-sans); letter-spacing: .04em; }
+.sftp-panel td { font-size: 12px; }
+.sftp-panel :is(code, pre) { font-family: var(--font-mono); }
+.sftp-transfer-queue > header { flex-wrap: wrap; min-height: 32px; height: auto; padding-block: 4px; font-size: 10px; letter-spacing: .04em; }
+.sftp-transfer-queue button { font-size: 11px; }
+@container sftp-panel (max-width: 480px) {
+  .sftp-toolbar > div:first-child { flex-basis: 100%; }
+  .sftp-toolbar > div:last-child { margin-left: 0; }
+  .sftp-transfer-queue > header { gap: 5px; }
+}
+.sftp-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; }
+.sftp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }

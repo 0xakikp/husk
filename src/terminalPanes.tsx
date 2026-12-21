@@ -176,7 +176,8 @@ export function PaneView({ node, paneNumber = 1, ...ops }: { node: Pane; paneNum
   return <SplitView key={`split-${node.id}`} node={node} paneNumber={paneNumber} ops={ops} />;
 }
 
-const SPLIT_GUTTER = 6;
+// Keep in sync with the visible .pane-divider width (the grab area overlays it).
+const SPLIT_GUTTER = 1;
 const clampRatio = (ratio: number) => Math.min(0.85, Math.max(0.15, ratio));
 
 function SplitView({

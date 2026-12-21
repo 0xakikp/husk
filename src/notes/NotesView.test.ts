@@ -101,3 +101,32 @@ it("routes note selection to the dedicated dock callback instead of the generic 
   expect(onOpenNote).toHaveBeenCalledExactlyOnceWith("/notes/Test.md", "Test.md", undefined);
   expect(onOpenFile).not.toHaveBeenCalled();
 });
+
+it("gives Notes header actions readable glyphs and explicit shared icon-control geometry", async () => {
+  await act(async () => root.render(createElement(NotesView, { inline: true })));
+  const actions = [...host.querySelectorAll<HTMLButtonElement>(".panel-header-action")];
+  expect(actions).toHaveLength(4);
+  for (const action of actions) {
+    expect(action.classList.contains("notes-icon-action")).toBe(true);
+    expect(action.getAttribute("aria-label")).toBeTruthy();
+    const icon = action.querySelector("svg")!;
+    expect(icon.getAttribute("width")).toBe("16");
+    expect(icon.getAttribute("height")).toBe("16");
+  }
+  for (const action of host.querySelectorAll<HTMLButtonElement>(".notes-item-actions button")) {
+    expect(action.classList.contains("notes-icon-action")).toBe(true);
+    expect(action.getAttribute("aria-label")).toBeTruthy();
+    expect(action.querySelector("svg")!.getAttribute("width")).toBe("16");
+  }
+});
+
+it("keeps new-note dialog close controls labelled and the same usable size", async () => {
+  await act(async () => root.render(createElement(NotesView, { inline: true })));
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="New note"]')!.click());
+  const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close new note"]')!;
+  expect(close).toBeTruthy();
+  expect(close.classList.contains("notes-icon-action")).toBe(true);
+  expect(close.querySelector("svg")!.getAttribute("width")).toBe("16");
+  await act(async () => close.click());
+  expect(document.querySelector('button[aria-label="Close new note"]')).toBeNull();
+});

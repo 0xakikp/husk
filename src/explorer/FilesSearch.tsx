@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { searchWorkspace, workspaceSearchNotice, type WorkspaceSearchOutcome } from "./search";
 import { displayEntryName } from "./entryNames";
 
@@ -38,7 +40,7 @@ export function FilesSearch({ root, includeHidden, refreshKey, active = true, on
     <div className="files-search-modes" aria-label="Search type">
       <button type="button" aria-pressed={mode === "files"} onClick={() => setMode("files")}>Files</button>
       <button type="button" aria-pressed={mode === "contents"} onClick={() => setMode("contents")}>Contents</button>
-      <button type="button" className="files-search-close" aria-label="Close search and clear query" onClick={onClose}>×</button>
+      <button type="button" className="files-search-close" aria-label="Close search and clear query" onClick={onClose}><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></button>
     </div>
     <input autoFocus type="search" aria-label={mode === "files" ? "Find files by name or path" : "Find text in files"}
       value={query} onChange={(event) => setQuery(event.target.value)}

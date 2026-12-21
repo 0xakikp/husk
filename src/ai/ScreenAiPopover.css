@@ -20,6 +20,7 @@
 .screen-ai-popover header > span { color: var(--text-muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .screen-ai-popover footer { border-top: 1px solid var(--border); justify-content: flex-end; }
 .screen-ai-popover button { color: var(--text-muted); font: inherit; font-size: 10px; padding: 2px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; }
+.screen-ai-popover header > button { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:28px; height:28px; padding:0; font:18px/1 var(--font-sans); }
 .screen-ai-popover button:hover { color: var(--text); background: var(--hover); }
 .screen-ai-popover button:focus-visible, .screen-ai-popover input:focus-visible, .screen-ai-popover summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .screen-ai-popover button:disabled { cursor: default; opacity: .5; }

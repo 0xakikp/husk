@@ -35,23 +35,26 @@ const SLOTS = [
   { id: "tools-hub", label: "Tools", icon: PuzzleIcon },
 ] as const;
 
-export function visibleRailSlots(width: number): number {
-  const capacity = Math.max(1, Math.floor((width - 8) / 32));
+/** 36px targets, 4px between them and 8px top/bottom padding. */
+export function visibleRailSlots(height: number): number {
+  const capacity = Math.max(1, Math.floor((height - 12) / 40));
   return capacity >= SLOTS.length ? SLOTS.length : Math.max(0, capacity - 1);
 }
 
 const buttonClass = (selected: boolean) => cn(
-  "sidebar-rail-button relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors",
-  "focus-visible:ring-1 focus-visible:ring-primary/60",
+  "sidebar-rail-button relative inline-flex shrink-0 cursor-pointer items-center justify-center outline-none",
   selected && "is-active",
 );
 
-export function SidebarRail({ view, onSelectView, changedCount = 0 }: {
+export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true }: {
   view: SidebarViewId;
   onSelectView: (v: SidebarViewId) => void;
   changedCount?: number;
+  panelOpen?: boolean;
 }) {
   const railRef = useRef<HTMLElement>(null);
+  const measuredCount = useRef<number>(SLOTS.length);
+  const displacedFocus = useRef<HTMLElement | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(SLOTS.length);
   const parent = sidebarRailParent(view);
   const visible = SLOTS.slice(0, visibleCount);
@@ -61,36 +64,55 @@ export function SidebarRail({ view, onSelectView, changedCount = 0 }: {
   useLayoutEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
-    const measure = (width: number) => {
-      if (width > 0) setVisibleCount(visibleRailSlots(width));
+    const measure = (height: number) => {
+      if (height <= 0) return;
+      const count = visibleRailSlots(height);
+      if (count === measuredCount.current) return;
+      measuredCount.current = count;
+      displacedFocus.current = rail.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+      setVisibleCount(count);
     };
-    measure(rail.getBoundingClientRect().width);
-    const observer = new ResizeObserver(() => measure(rail.getBoundingClientRect().width));
+    measure(rail.getBoundingClientRect().height);
+    const observer = new ResizeObserver(() => measure(rail.getBoundingClientRect().height));
     observer.observe(rail);
     return () => observer.disconnect();
   }, []);
 
+  useLayoutEffect(() => {
+    const previous = displacedFocus.current;
+    displacedFocus.current = null;
+    const rail = railRef.current;
+    if (!previous || !rail || rail.contains(previous) || document.activeElement !== document.body) return;
+    // Resizing a short window can move the focused destination into More.
+    // Keep keyboard navigation reachable instead of dropping focus into body.
+    const buttons = rail.querySelectorAll<HTMLButtonElement>("[data-rail-button]");
+    (rail.querySelector<HTMLButtonElement>(".is-active") ?? buttons[buttons.length - 1])?.focus();
+  }, [visibleCount]);
+
   const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     const buttons = [...(railRef.current?.querySelectorAll<HTMLButtonElement>("[data-rail-button]") ?? [])];
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (current < 0) return; // Leave portalled overflow-menu keys to Radix.
     event.preventDefault();
+    event.stopPropagation();
     const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-      : (current + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+      : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
     buttons[index]?.focus();
   };
 
   return (
     <TooltipProvider delayDuration={300}>
-      <nav ref={railRef} aria-label="Sidebar sections" onKeyDown={moveFocus}
-        className="flex h-10 shrink-0 items-center justify-around px-1">
+      <nav ref={railRef} aria-label="Sidebar sections" onKeyDownCapture={moveFocus}
+        className="sidebar-rail">
         {visible.map((slot) => (
           <Tooltip key={slot.id}>
             <TooltipTrigger asChild>
               <button type="button" data-rail-button aria-label={slot.label}
-                aria-pressed={slot.id === parent} onClick={() => onSelectView(slot.id)}
-                className={buttonClass(slot.id === parent)}>
+                aria-pressed={panelOpen && slot.id === parent}
+                aria-expanded={panelOpen && slot.id === parent}
+                onClick={() => onSelectView(slot.id)}
+                className={buttonClass(panelOpen && slot.id === parent)}>
                 <HugeiconsIcon icon={slot.icon} size={17} strokeWidth={slot.id === parent ? 1.75 : 1.5} />
                 {slot.id === "source-control" && changedCount > 0 && (
                   <span className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full border border-border bg-card px-1 text-[8.5px] leading-3 text-foreground">
@@ -99,7 +121,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0 }: {
                 )}
               </button>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={8}
+            <TooltipContent side="right" sideOffset={8}
               className="border border-border bg-popover text-[10.5px] text-popover-foreground shadow-lg">
               {slot.label}
             </TooltipContent>
@@ -109,12 +131,12 @@ export function SidebarRail({ view, onSelectView, changedCount = 0 }: {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" data-rail-button
-                aria-label={hiddenActive ? "More sections (" + hiddenActive.label + " active)" : "More sections"}
-                className={buttonClass(!!hiddenActive)}>
+                aria-label={panelOpen && hiddenActive ? "More sections (" + hiddenActive.label + " active)" : "More sections"}
+                className={buttonClass(panelOpen && !!hiddenActive)}>
                 <HugeiconsIcon icon={MoreHorizontalIcon} size={17} strokeWidth={1.75} />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="end" className="border border-border">
+            <DropdownMenuContent side="right" align="start" className="border border-border">
               <DropdownMenuRadioGroup value={parent} onValueChange={(id) => onSelectView(id as SidebarViewId)}>
                 {hidden.map((slot) => (
                   <DropdownMenuRadioItem key={slot.id} value={slot.id} className="rounded-md px-2 py-1.5 text-[11px]">

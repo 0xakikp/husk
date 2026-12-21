@@ -65,8 +65,8 @@ export function ContextInspector({
         <span className={cn("ctx-inspector-total", over && "ctx-inspector-over")}>
           {formatKb(total)} / {budgetKb} KB · {items.length} item{items.length === 1 ? "" : "s"} attached
         </span>
-        <button type="button" onClick={onClose} className="composer-icon-btn" title="Close inspector">
-          <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
+        <button type="button" onClick={onClose} className="composer-icon-btn" title="Close inspector" aria-label="Close inspector">
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
         </button>
       </div>
 

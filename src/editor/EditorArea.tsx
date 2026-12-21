@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { monaco, defineHuskTheme } from "./monacoEnv";
+import { monaco, huskEditorTheme } from "./monacoEnv";
 import { initVimMode } from "monaco-vim";
 import { readFile, writeFile } from "../fs";
 import { recordTimelineEvent } from "../timeline/store";
@@ -20,14 +20,6 @@ import { watchFileChanges, watchRepositoryChanges } from "./fileChanges";
 export { onFileChanged, watchFileChanges } from "./fileChanges";
 
 /* ── External file change notifications ───────────────────────────── */
-
-const monacoTheme = (p: Prefs) => {
-  if (p.theme === "dark") {
-    defineHuskTheme(p.editorWallpaperOpacity);
-    return "husk-black";
-  }
-  return "husk-light";
-};
 
 /** Editor options driven by preferences (theme handled separately). */
 function editorOptions(p: Prefs): monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions {
@@ -201,7 +193,7 @@ export function EditorArea({
     const p = getPrefs();
     const editor = monaco.editor.create(hostRef.current, {
       ...editorOptions(p),
-      theme: monacoTheme(p),
+      theme: huskEditorTheme(p),
       // Explicit observation lets a collapsed dock remain completely dormant.
       automaticLayout: false,
       fixedOverflowWidgets: true,
@@ -368,11 +360,14 @@ export function EditorArea({
     };
   }, []);
 
-  // Apply preference changes (theme + all editor options + tab size).
+  // Monaco's theme is shared across all editors and diff views.
+  useEffect(() => {
+    monaco.editor.setTheme(huskEditorTheme(prefs));
+  }, [prefs.theme, prefs.darkTheme, prefs.editorWallpaperOpacity]);
+
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-    monaco.editor.setTheme(monacoTheme(prefs));
     editor.updateOptions(editorOptions(prefs));
     editor.getModel()?.updateOptions({ tabSize: prefs.editorTabSize, insertSpaces: true });
   }, [prefs]);

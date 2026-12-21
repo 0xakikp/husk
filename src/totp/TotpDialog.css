@@ -1,0 +1,34 @@
+.totp-backdrop { position: fixed; inset: 0; z-index: 100; background: transparent; }
+.totp-dialog { position: fixed; z-index: 101; top: min(12dvh, 80px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; width: min(420px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(88dvh - 16px); color: var(--foreground); font: 12px/1.5 var(--font-sans); animation: husk-surface-in var(--motion-normal) var(--motion-ease); }
+.totp-dialog-dropdown { top: 40px; right: 8px; left: auto; translate: none; width: min(340px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100dvh - 56px); }
+.totp-search-header { flex: 0 0 auto; padding: 10px; }
+.totp-search-icon, .totp-add-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--muted-foreground); }
+.totp-search-header button { min-width: 24px; min-height: 28px; }
+.totp-dialog input { font-family: var(--font-sans); }
+.totp-dialog button:focus-visible, .totp-dialog input:focus-visible, .totp-qr-dialog button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* Search focus is drawn once by the surrounding capsule's focus-within border. */
+.totp-dialog .totp-search-header input:focus-visible { outline: none; box-shadow: none; }
+.totp-dialog button:disabled { opacity: .5; cursor: default; }
+.totp-body { flex: 1; min-height: 0; overflow: auto; padding: 6px; border-top: 1px solid var(--border); scrollbar-width: thin; overscroll-behavior: contain; }
+.totp-dialog .totp-item { padding: 9px 8px; gap: 12px; }
+.totp-dialog .totp-item:hover, .totp-dialog .totp-item-selected { background: var(--muted); }
+.totp-dialog .totp-code { color: var(--foreground); font-size: 19px; line-height: 1.5; }
+.totp-code > svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.totp-dialog .totp-item button { min-height: 24px; }
+.totp-dialog .totp-item button:hover { color: var(--primary); }
+.totp-dialog .totp-remaining { color: var(--muted-foreground); font-size: 11px; }
+.totp-label-input { box-sizing: border-box; height: 28px; width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); background: var(--background); font-size: 12px; }
+.totp-countdown { height: 100%; border-radius: inherit; transition: width 1s linear; }
+.totp-dialog .totp-error { color: var(--destructive); font-size: 12px; }
+.totp-dialog .totp-add { padding: 10px 8px; }
+.totp-dialog .totp-add .rb-field > span { color: var(--muted-foreground); font: 12px var(--font-sans); }
+.totp-context-menu { z-index: 103; }
+.totp-qr-backdrop { position: fixed; inset: 0; z-index: 104; background: color-mix(in srgb, var(--background) 70%, transparent); }
+.totp-qr-dialog { box-sizing: border-box; position: fixed; z-index: 105; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); box-shadow: var(--elev-2); font: 12px/1.5 var(--font-sans); }
+.totp-qr-dialog h2 { margin: 0; font-size: 14px; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+.totp-qr-note { margin: 0; color: var(--muted-foreground); text-align: center; }
+.totp-qr-dialog img { max-width: 100%; height: auto; border-radius: 4px; }
+.totp-quiet-button { min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); }
+.totp-quiet-button:hover { background: var(--muted); }
+.totp-dialog .totp-icon-action { box-sizing: border-box; display: inline-flex; flex: 0 0 28px; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 4px; }
+.totp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }

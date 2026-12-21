@@ -3,7 +3,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { TerminalStack } from "../TerminalStack";
-import { TerminalBottomBar } from "../terminal/TerminalBottomBar";
 import { FailureStrip } from "../terminal/FailureStrip";
 import type { FailureExplainRequest } from "../terminal/FailureStrip";
 import { NextStepStrip } from "../terminal/NextStepStrip";
@@ -14,7 +13,7 @@ import { SensitiveOutputStrip } from "../terminal/SensitiveOutputStrip";
 import { EnvironmentWarningStrip } from "../terminal/EnvironmentWarningStrip";
 import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
-import { focusActiveTerminal, getActiveTerminalPtyId, runInActiveTerminal } from "../ai/terminalContext";
+import { focusActiveTerminal, getActiveTerminalPtyId } from "../ai/terminalContext";
 import { getSessionHandle } from "../terminal/registry";
 import { TerminalLogs } from "../terminal/TerminalLogs";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -52,7 +51,6 @@ export function WorkspacePanels({
   selectedDockerResource,
   setSelectedDockerResource,
   prefs,
-  bgDataUrl,
   openFiles,
   activeFile,
   notesDock,
@@ -231,20 +229,7 @@ export function WorkspacePanels({
   return (
     <div
       ref={workspaceRef}
-      className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg",
-        prefs.panelShadows && "panel-shadow",
-        prefs.activePanelGlow && activeKind === "term" && "active-panel-glow active",
-      )}
-      style={{
-        marginRight: prefs.panelGaps > 0 ? `var(--panel-gaps)` : '8px',
-        marginBottom: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined,
-        marginLeft: prefs.panelGaps > 0 ? '0' : undefined,
-        /* Full-page AI and Settings views intentionally hide the workspace
-           breadcrumb. Give either self-contained panel the same quiet top
-           margin as its bottom edge, without bringing back a redundant path bar. */
-        marginTop: (activeKind === "settings" || activeKind === "ai") && prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined,
-      }}
+      className="precision-panels flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div className="relative flex min-h-0 min-w-0 flex-1">
         {/* Terminal layer */}
@@ -256,28 +241,10 @@ export function WorkspacePanels({
                full-workspace overlay — so opening a pod hid the shell you wanted
                to run commands in. Detail lives in the inspector below instead. */
             activeKind !== "term" && "invisible pointer-events-none",
-            prefs.neonBorderGlow && activeKind === "term" && "neon-glow",
           )}
-          /* Gap on the column, not as a margin on either child, so the two cannot
-             stack into a double-width band. */
-          style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined }}
           aria-hidden={activeKind !== "term"}
         >
-          {/* AI chat is right-dock only: fixed flex-row, no bottom-mode gap spacer. */}
-          {/* The border is what makes the radius visible. The terminal itself is
-              transparent, so the wallpaper shows both inside and outside this
-              panel — without an edge there is nothing for a rounded corner to be
-              seen against, which is why it read as square. Every other panel has
-              one. */}
-          {/* The border, radius and clip belong to the terminal alone, not to a
-              box wrapping both it and the AI dock. While they shared one, the
-              parent's overflow-hidden cut the dock's bottom corner off and its
-              own radius could only ever show on the left two corners. They are
-              two panels now, separated by the panel gap. */}
-          <div
-            className="relative flex min-h-0 flex-1 flex-row"
-            style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined }}
-          >
+          <div className="precision-surface-row relative flex min-h-0 flex-1 flex-row">
             {/* Order follows the setting: a left dock has to come first in the
                 row, not just carry dock="left". */}
             {aiLeft && (
@@ -290,14 +257,8 @@ export function WorkspacePanels({
                 />
               </Suspense>
             )}
-            <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : "6px" }}>
-            <div className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-              /* Split leaves own their frames. An outer frame would join them
-                 back into one box and double the border on the outer edges. */
-              activeRoot?.kind !== "split" && "rounded-lg border border-[var(--border)]",
-              prefs.panelShadows && activeRoot?.kind !== "split" && "panel-shadow",
-            )}>
+            <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <ErrorBoundary
                 fallback={
                   <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
@@ -341,11 +302,6 @@ export function WorkspacePanels({
             leafId={activeLeafId}
             aiEnabled={prefs.aiEnabled}
           />
-          <TerminalBottomBar
-            leafId={activeLeafId}
-            onSendToTerminal={(text: string) => runInActiveTerminal(text)}
-            onOpenSourceControl={onOpenSourceControl}
-          />
         </div>
 
         {/* Editor + AI pane row — AI panel overlays editor so nothing resizes when the panel toggles. */}
@@ -353,11 +309,7 @@ export function WorkspacePanels({
           className={cn(
             "relative min-h-0 min-w-0 flex-1",
             activeKind !== "file" && "invisible pointer-events-none",
-            prefs.neonBorderGlow && activeKind === "file" && "neon-glow",
           )}
-          style={{
-            padding: prefs.panelGaps > 0 ? `var(--panel-gaps)` : '8px',
-          }}
           aria-hidden={activeKind !== "file"}
         >
           {openFiles.length > 0 ? (
@@ -365,10 +317,7 @@ export function WorkspacePanels({
                dock="bottom", so leaving it in a flex-col put the AI panel under
                the editor here while the terminal had it on the right — the same
                panel in two places depending on which tab you were on. */
-            <div
-              className="flex h-full w-full flex-row"
-              style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined }}
-            >
+            <div className="precision-surface-row relative flex h-full w-full flex-row">
               {aiLeft && (
                 <Suspense fallback={null}>
                   <TerminalAiComposer
@@ -378,8 +327,8 @@ export function WorkspacePanels({
                   />
                 </Suspense>
               )}
-              <div ref={fileColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: prefs.panelGaps > 0 ? `var(--panel-gaps)` : "6px" }}>
-                <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background", prefs.neonBorderGlow && activeKind === "file" && "neon-glow", prefs.panelShadows && "panel-shadow", prefs.activePanelGlow && activeKind === "file" && "active-panel-glow active")}>
+              <div ref={fileColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
                   {fullTabNote && <div className="notes-full-tab-header"><NotesEditorControls notes={notesDock} path={fullTabNote.path} fullTab onMove={() => onOpenNote(fullTabNote.path, fullTabNote.name, undefined, "panel")} /></div>}
                   <div ref={fullEditorRef} className="min-h-0 flex-1 overflow-hidden" />
                 </div>
@@ -407,10 +356,7 @@ export function WorkspacePanels({
         {/* AI layer */}
         {activeKind === "ai" && (
           <div
-            className={cn(
-              "absolute inset-0 z-10",
-              prefs.neonBorderGlow && "neon-glow",
-            )}
+            className="absolute inset-0 z-10"
             aria-hidden={activeKind !== "ai"}
           >
             <ErrorBoundary>
@@ -426,15 +372,10 @@ export function WorkspacePanels({
         {settingsOpen ? (
           <div
             className={cn(
-              "absolute inset-0",
-              prefs.frostedGlass && bgDataUrl
-                ? "bg-background/80 backdrop-blur-xl"
-                : "bg-background/95",
+              "precision-settings-layer absolute inset-0 bg-background",
               activeKind !== "settings" && "invisible pointer-events-none",
-              prefs.animationsEnabled && "transition-all duration-200 ease-out",
-              activeKind !== "settings" && prefs.animationsEnabled && "scale-95 opacity-0",
-              prefs.neonBorderGlow && activeKind === "settings" && "neon-glow",
             )}
+            data-active={activeKind === "settings"}
             aria-hidden={activeKind !== "settings"}
           >
             {lazyPanel(<SettingsPage onClose={closeSettings} />, "Settings")}
@@ -447,7 +388,6 @@ export function WorkspacePanels({
             className={cn(
               "absolute inset-0",
               activeKind !== "git-graph" && "invisible pointer-events-none",
-              prefs.neonBorderGlow && activeKind === "git-graph" && "neon-glow",
             )}
             aria-hidden={activeKind !== "git-graph"}
           >
@@ -463,7 +403,6 @@ export function WorkspacePanels({
             className={cn(
               "absolute inset-0",
               activeKind !== "issues" && "invisible pointer-events-none",
-              prefs.neonBorderGlow && activeKind === "issues" && "neon-glow",
             )}
             aria-hidden={activeKind !== "issues"}
           >
@@ -481,7 +420,6 @@ export function WorkspacePanels({
             className={cn(
               "absolute inset-0",
               activeKind !== "web" && "invisible pointer-events-none",
-              prefs.neonBorderGlow && activeKind === "web" && "neon-glow",
             )}
             aria-hidden={activeKind !== "web"}
           >
@@ -511,7 +449,6 @@ export function WorkspacePanels({
               className={cn(
                 "absolute inset-0",
                 (term.activeId !== tab.id || activeKind !== "sftp") && "invisible pointer-events-none",
-                prefs.neonBorderGlow && term.activeId === tab.id && activeKind === "sftp" && "neon-glow",
               )}
               aria-hidden={term.activeId !== tab.id || activeKind !== "sftp"}
             >

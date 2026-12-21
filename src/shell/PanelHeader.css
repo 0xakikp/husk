@@ -1,0 +1,43 @@
+/* Pixel geometry keeps compact actions readable independently of the UI font
+   scale. Zero padding also prevents native button padding squeezing the SVG. */
+.panel-header-actions button {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.panel-header-action,
+.panel-header-actions button:has(> svg:only-child) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 5px;
+}
+
+.panel-header-action > svg,
+.panel-header-actions button:has(> svg:only-child) > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.panel-header-action:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.panel-header-action:focus-visible,
+.panel-header-actions button:focus-visible {
+  outline: 1px solid var(--ring, var(--accent));
+  outline-offset: -1px;
+}
+
+.panel-header-action:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
