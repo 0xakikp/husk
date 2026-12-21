@@ -32,6 +32,7 @@ Most developer tools make you choose a primary surface: an editor with a hidden 
 - Ordinary shell clears keep previous output in scrollback. **Clear screen** redraws a verified shell prompt without submitting its draft; **Erase scrollback…** is a separate confirmed action. Optional **Restore terminal history** saves bounded, local plain-text output between launches—not running processes or commands. Search for it in Settings to opt in, set retention, or delete saved output. See [terminal history](docs/TERMINAL_HISTORY.md) for privacy and recovery limits.
 - Use shell integration to understand command boundaries, current working directory, exit status, and recent command output.
 - Search terminal history and terminal output, get command suggestions, and ask AI to explain a failure or propose a command.
+- Browse long output with the **scroll lens**: drag the right edge to preview, pull left for finer movement, and release to jump. **Latest** follows incoming output; **Reading place** returns after a jump. Press **F6** for keyboard navigation and **?** for help. Command jumps use observed, retained shell boundaries; nothing executes. See [terminal history](docs/TERMINAL_HISTORY.md#navigate-long-output).
 - Start a **Task**, then choose **Terminal steps** when the objective needs investigation in the shell. On an SSH terminal, where a local workspace Task is intentionally unavailable, use **Diagnose** for the same supervised command loop. With an API-backed model or signed-in CLI subscription, Husk runs one narrow, observable command at a time in the terminal you selected, waits for the real result, and adapts the next step. Every command and output remain visible; anything outside the diagnostic allowlist, any protected environment, and any state-changing action stops for explicit approval. The model only plans—Husk owns and validates terminal execution.
 - Open **Beautiful Logs** from `⌘/Ctrl K`: formatted live terminal output appears in a lower inspector split, with filters for all, info, warnings, and errors. It is a focused view of the active terminal—not an endless, separate log archive.
 - Read the bottom bar at a glance: current command state, workspace folder, Git branch and status, CPU, memory, system load, battery, and clock.
@@ -136,6 +137,7 @@ Husk’s first-run defaults are deliberately opinionated: Iosevka typography, th
 | `⌘/Ctrl K` | Open the command palette |
 | `⌘/Ctrl B` | Toggle the sidebar |
 | `⌘/Ctrl F` | Find in terminal output |
+| `F6` | Focus output navigation; selected text keeps its selection actions |
 | `⌘/Ctrl T` | Create a terminal tab |
 | `⌘/Ctrl Shift W` | Close a terminal tab |
 | `⌘/Ctrl Tab` / `⌘/Ctrl Shift Tab` | Move to the next / previous tab |

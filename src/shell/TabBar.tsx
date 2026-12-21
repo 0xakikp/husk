@@ -289,28 +289,29 @@ export function TabBar({
     e.preventDefault();
   };
 
-  // Reveal the active tab when selection changes.
+  // Reveal the active tab when selection or the available strip width changes.
   useEffect(() => {
     const bar = tabBarRef.current;
-    if (!bar) return;
-    const activeTab = bar.querySelector('[data-active-tab="true"]') as HTMLElement | null;
-    if (!activeTab) return;
-    const tabRect = activeTab.getBoundingClientRect();
-
-    /* Reveal the active tab. Selecting a tab with Cmd+1..9 or closing one can
-       leave the selection off-screen now that the strip scrolls. Done by hand
-       rather than scrollIntoView, which also scrolls ancestors vertically. The
-       right margin clears the sticky + button. */
     const strip = scrollRef.current;
-    if (strip) {
+    if (!bar || !strip) return;
+    const revealActiveTab = () => {
+      const activeTab = bar.querySelector<HTMLElement>('[data-active-tab="true"]');
+      if (!activeTab) return;
+      const tabRect = activeTab.getBoundingClientRect();
       const stripRect = strip.getBoundingClientRect();
+      // Only scroll this viewport, never the window or workspace. The new-tab
+      // action has its own slot, so the whole strip is usable tab space.
       if (tabRect.left < stripRect.left) {
         strip.scrollLeft -= stripRect.left - tabRect.left + 8;
-      } else if (tabRect.right > stripRect.right - 32) {
-        strip.scrollLeft += tabRect.right - stripRect.right + 32;
+      } else if (tabRect.right > stripRect.right) {
+        strip.scrollLeft += tabRect.right - stripRect.right + 8;
       }
-    }
-  }, [active, termTabs, openFiles, settingsOpen]);
+    };
+    revealActiveTab();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealActiveTab);
+    observer?.observe(strip);
+    return () => observer?.disconnect();
+  }, [active, termTabs, openFiles, settingsOpen, aiOpen, aiPinned]);
 
   // Horizontal wheel scroll
   useEffect(() => {
@@ -337,10 +338,11 @@ export function TabBar({
   };
 
   return (
+    <div className="husk-tab-bar flex min-w-0 shrink items-center gap-0.5" data-tauri-drag-region>
     <div
       ref={scrollRef}
       data-tauri-drag-region
-      className="relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <div className="flex w-max min-w-full items-center gap-0.5" ref={tabBarRef} onDragOver={handleDragOver}>
         {/* Pinned Husk tab — rendered first when pinned */}
@@ -593,16 +595,20 @@ export function TabBar({
             <span className="truncate">Husk</span>
           </TabChip>
         )}
+      </div>
+    </div>
         <Button
+          type="button"
           variant="ghost"
           size="icon"
-          /* sticky: this button lives inside the scrolling row, so it would
-             scroll out of reach precisely when the most tabs are open. */
-          className="sticky right-0 z-10 size-6 shrink-0 rounded-none bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+          /* Keep the action out of the scrolling viewport: sticky placement
+             covered tab labels and could be clipped in crowded WebKit strips. */
+          className="husk-tab-new size-6 shrink-0 rounded-md p-0"
+          aria-label="New terminal tab"
           title="New tab"
           onClick={() => onNewTerm()}
         >
-          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={1.75} />
+          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={1.75} className="size-3.5 shrink-0" />
         </Button>
 
         {/* Context menu for rename/color/close */}
@@ -744,7 +750,6 @@ export function TabBar({
               document.body,
             )
           : null}
-      </div>
     </div>
   );
 }

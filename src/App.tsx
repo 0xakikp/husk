@@ -429,6 +429,7 @@ function App() {
   useEffect(() => {
     const clamp = (z: number) => Math.min(3, Math.max(0.5, Math.round(z * 10) / 10));
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
@@ -464,6 +465,7 @@ function App() {
 
     const onKey = (e: KeyboardEvent) => {
       if (welcomeOpen) return;
+      if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && hit(e, "b", "KeyB")) {
         /* Cmd/Ctrl+B for the sidebar — VS Code, Zed, Cursor and Sublime all use
            it, and until now the sidebar had no shortcut at all: the title-bar
@@ -696,6 +698,7 @@ function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (welcomeOpen) return;
+      if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       // e.target is not always an Element — a programmatically dispatched event
       // targets window, and reading .tagName off that threw out of a

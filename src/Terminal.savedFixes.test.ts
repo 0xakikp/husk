@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalSessionStatus } from "./terminal/sessionLifecycle";
+import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./terminal/scrollNavigation";
 
 const state = vi.hoisted(() => ({ aiEnabled: false, selected: "", activePtyId: 420, status: { state: "ready" } as TerminalSessionStatus, statusListeners: new Set<() => void>(), handles: new Map<number, Record<string, ReturnType<typeof vi.fn>>>() }));
 vi.mock("./settings/preferences", () => ({ usePrefs: () => ({
@@ -102,6 +103,119 @@ function pendingHistory() {
 }
 const historyCommands = () => [...container.querySelectorAll('[data-history-command]')].map((node) => node.textContent);
 async function openHistory() { await act(async () => vi.mocked(setSessionCallbacks).mock.lastCall![1].onHistoryOpen?.()); }
+
+function controlledAnimationFrames() {
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextId = 0;
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => {
+    const id = ++nextId;
+    pending.set(id, callback);
+    return id;
+  });
+  const cancel = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => { pending.delete(id); });
+  return { pending, cancel, flush: async () => {
+    await act(async () => {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const callback of callbacks) callback(0);
+    });
+  } };
+}
+
+function handleWithNavigation(leafId = 73) {
+  const snapshot: ScrollNavigationSnapshot = {
+    enabled: true, viewportRow: 30, baseRow: 30, rows: 5, atBottom: true,
+    hasNewOutput: false, commands: [], currentCommandId: null, canGoBack: false, notice: null, peek: null,
+  };
+  const navigation = {
+    getSnapshot: () => snapshot, subscribe: () => () => {},
+    setActive: vi.fn(), cancelPeek: vi.fn(),
+  } as unknown as TerminalScrollNavigation;
+  const terminal = Object.assign(handle(leafId), { getNavigation: vi.fn(() => navigation) });
+  return { terminal, navigation };
+}
+
+function expectInputAllowed(callbacks: Parameters<typeof setSessionCallbacks>[1]) {
+  for (const phase of ["keydown", "keypress", "keyup"]) {
+    const event = new KeyboardEvent(phase, { key: "x", bubbles: true, cancelable: true });
+    expect(callbacks.onKey?.(event)).toBeUndefined();
+    expect(event.defaultPrevented).toBe(false);
+  }
+}
+
+it("blocks every native key phase immediately after navigation opens, before its focus frame runs", async () => {
+  const frames = controlledAnimationFrames();
+  await render();
+  const callbacks = vi.mocked(setSessionCallbacks).mock.lastCall![1];
+  expectInputAllowed(callbacks);
+  await act(async () => {
+    callbacks.onNavigationOpen?.();
+    // Check in the same native-event turn, before React commits or the rail can focus.
+    for (const phase of ["keydown", "keypress", "keyup"]) {
+      const event = new KeyboardEvent(phase, { key: "x", bubbles: true, cancelable: true });
+      const stop = vi.spyOn(event, "stopPropagation");
+      expect(callbacks.onKey?.(event)).toBe(false);
+      expect(event.defaultPrevented).toBe(true);
+      expect(stop).toHaveBeenCalledOnce();
+    }
+  });
+  expect(frames.pending.size).toBe(1);
+  expect(state.handles.get(73)!.focus).not.toHaveBeenCalled();
+  // An unavailable rail must release the temporary guard instead of disabling typing.
+  await frames.flush();
+  expectInputAllowed(callbacks);
+  expectNoShellMutation();
+});
+
+it("returns keyboard input to the terminal after navigation focus is cancelled with Escape", async () => {
+  const frames = controlledAnimationFrames();
+  const { terminal, navigation } = handleWithNavigation();
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: true })));
+  const terminalInput = document.createElement("textarea");
+  container.querySelector(".terminal-host")!.append(terminalInput);
+  terminal.focus.mockImplementation(() => terminalInput.focus());
+  const callbacks = vi.mocked(setSessionCallbacks).mock.lastCall![1];
+  await act(async () => callbacks.onNavigationOpen?.());
+  expect(callbacks.onKey?.(new KeyboardEvent("keypress", { key: "x", cancelable: true }))).toBe(false);
+  await frames.flush();
+  const rail = container.querySelector<HTMLInputElement>(".terminal-navigation input[type=range]")!;
+  expect(document.activeElement).toBe(rail);
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => rail.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(navigation.cancelPeek).toHaveBeenCalled();
+  expect(terminal.focus).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(terminalInput);
+  expectInputAllowed(callbacks);
+  expectNoShellMutation();
+});
+
+it("cancels a pending navigation focus request when its pane becomes inactive and restores typing on return", async () => {
+  const frames = controlledAnimationFrames();
+  const { terminal, navigation } = handleWithNavigation();
+  const view = (active: boolean) => createElement("div", {},
+    createElement("button", { "data-next-pane-focus": true }, "Other pane"),
+    createElement(TerminalView, { leafId: 73, active }),
+  );
+  await act(async () => root.render(view(true)));
+  const callbacks = vi.mocked(setSessionCallbacks).mock.lastCall![1];
+  await act(async () => callbacks.onNavigationOpen?.());
+  const pendingFocusFrame = [...frames.pending.keys()][0];
+  const other = container.querySelector<HTMLButtonElement>("[data-next-pane-focus]")!;
+  other.focus();
+  await act(async () => root.render(view(false)));
+  expect(frames.cancel).toHaveBeenCalledWith(pendingFocusFrame);
+  expect(navigation.setActive).toHaveBeenLastCalledWith(false);
+  expect(container.querySelector(".terminal-navigation")).toBeNull();
+  await frames.flush();
+  expect(document.activeElement).toBe(other);
+  expect(terminal.focus).not.toHaveBeenCalled();
+  expectInputAllowed(callbacks);
+  await act(async () => root.render(view(true)));
+  expect(navigation.setActive).toHaveBeenLastCalledWith(true);
+  expectInputAllowed(vi.mocked(setSessionCallbacks).mock.lastCall![1]);
+  expectNoShellMutation();
+});
 
 it("shows current-session history immediately and merges saved history without mutating the shell", async () => {
   const pending = pendingHistory(); vi.mocked(getShellHistory).mockReturnValueOnce(pending.promise);

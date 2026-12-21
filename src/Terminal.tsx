@@ -15,9 +15,9 @@ import { captureScreenCommandTarget, stageScreenCommand, type ScreenCommandTarge
 import { TerminalSelectionActions, type TerminalSelectionSnapshot } from "./terminal/TerminalSelectionActions";
 import { TerminalSessionNotice } from "./terminal/TerminalSessionNotice";
 import { TerminalWelcome } from "./terminal/TerminalWelcome";
+import { TerminalNavigation } from "./terminal/TerminalNavigation";
 import { dismissTerminalWelcome } from "./terminal/terminalWelcomeState";
 import { openSavedFixes } from "./terminal/savedFixesView";
-import { TerminalHistoryPanel } from "./TerminalHistory";
 import { useAutocomplete } from "./terminal/useAutocomplete";
 import { AutocompleteBar } from "./terminal/AutocompleteBar";
 import {
@@ -47,6 +47,7 @@ import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import "@xterm/xterm/css/xterm.css";
 
 const ScreenAiPopover = lazy(() => import("./ai/ScreenAiPopover").then((module) => ({ default: module.ScreenAiPopover })));
+const TerminalHistoryPanel = lazy(() => import("./TerminalHistory").then((module) => ({ default: module.TerminalHistoryPanel })));
 let screenSelectionSequence = 0;
 
 /** A single xterm.js terminal backed by a Rust PTY session.
@@ -129,6 +130,39 @@ export function TerminalView({
   const hostRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLElement | null>(null);
   const mouseDownOnOverlayRef = useRef(false);
+  const navigationBusyRef = useRef(false);
+  const [navigationBusy, setNavigationBusy] = useState(false);
+  const [navigationFocusRequested, setNavigationFocusRequested] = useState(false);
+  const onNavigationBusyChange = useCallback((busy: boolean) => {
+    navigationBusyRef.current = busy;
+    setNavigationBusy(busy);
+  }, []);
+  const openNavigation = useCallback(() => {
+    // Like Find/History, own subsequent keys before the overlay focus commits.
+    navigationBusyRef.current = true;
+    setNavigationBusy(true);
+    setNavigationFocusRequested(true);
+  }, []);
+  const returnFromNavigation = useCallback(() => {
+    navigationBusyRef.current = false;
+    setNavigationBusy(false);
+    handleRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!navigationFocusRequested) return;
+    // Closing the context menu first reactivates the controller. Wait for its
+    // subscribed overlay to commit before looking up the keyboard target.
+    const frame = requestAnimationFrame(() => {
+      setNavigationFocusRequested(false);
+      if (active && !menu && !historyOpen && !searchOpen && !screenSelection && !noteCaptureTarget) {
+        const rail = hostRef.current?.querySelector<HTMLInputElement>(".terminal-navigation input[type=range]");
+        if (rail) { rail.focus(); return; }
+      }
+      onNavigationBusyChange(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [navigationFocusRequested, active, menu, historyOpen, searchOpen, screenSelection, noteCaptureTarget, onNavigationBusyChange]);
 
   const openSearch = useCallback((initialQuery?: string) => {
     // The native xterm key handler runs before React commits the search field.
@@ -230,12 +264,19 @@ export function TerminalView({
         onFocusDirection: (dir) => _onFocusDirection?.(dir),
         onHistoryOpen: () => openHistory(),
         onSearchOpen: openSearch,
+        onNavigationOpen: openNavigation,
         onKey: (e) => {
-          if (e.type !== "keydown") return undefined;
           // An HTML overlay owns input while it is open. Returning false here
           // prevents xterm from receiving keystrokes during the small window
           // before React has committed the state update and moved DOM focus.
-          if (historyOpenRef.current || searchOpenRef.current || screenOpenRef.current) return false;
+          // Cancel every phase: otherwise a later native keypress can bypass a
+          // blocked keydown and send a character to the shell before focus moves.
+          if (historyOpenRef.current || searchOpenRef.current || screenOpenRef.current || navigationBusyRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+          }
+          if (e.type !== "keydown") return undefined;
 
           const isHistoryArrow = e.key === "ArrowUp" || e.key === "ArrowDown";
           if (autoStateRef.current.visible && isHistoryArrow) {
@@ -290,7 +331,7 @@ export function TerminalView({
         },
       });
     }
-  }, [leafId, active, onFocus, onCwd, onCommandComplete, onSplit, _onFocusDirection, sessionReady, openSearch]);
+  }, [leafId, active, onFocus, onCwd, onCommandComplete, onSplit, _onFocusDirection, sessionReady, openSearch, openNavigation]);
 
   useEffect(() => {
     if (!active || !prefs.aiEnabled) { setScreenSelection(null); screenOpenRef.current = false; }
@@ -649,6 +690,9 @@ export function TerminalView({
     });
   };
 
+  const navigation = sessionReady ? handleRef.current?.getNavigation?.() : undefined;
+  const navigationBuffer = handleRef.current?.getTerm()?.buffer.active;
+
   return (
     <div
       ref={hostRef}
@@ -659,6 +703,9 @@ export function TerminalView({
         // Search and other overlays own their inputs. Focusing xterm for every
         // descendant mousedown could leave its key handler suppressing typing.
         if (mouseDownOnOverlayRef.current) return;
+        // Returning to the terminal is explicit input intent. A navigation
+        // button removed after a jump may not have emitted a native blur.
+        onNavigationBusyChange(false);
         onFocus?.();
         if (searchOpenRef.current) closeSearch();
         else handleRef.current?.focus();
@@ -677,6 +724,13 @@ export function TerminalView({
           getRowHeight={() => containerRef.current?.querySelector<HTMLElement>(".xterm-rows > div")?.getBoundingClientRect().height || prefs.terminalFontSize * 1.2}
           onDismiss={() => { onFocus?.(); handleRef.current?.focus(); }} />
         <div ref={containerRef} className="terminal-host" />
+        {navigation && <TerminalNavigation
+          navigation={navigation}
+          active={active && !menu && !screenSelection && !historyOpen && !searchOpen && !noteCaptureTarget}
+          onFocus={onFocus}
+          onReturnFocus={returnFromNavigation}
+          onBusyChange={onNavigationBusyChange}
+        />}
       </div>
       {active && <TerminalSessionNotice
         key={leafId}
@@ -686,7 +740,7 @@ export function TerminalView({
       />}
       <TerminalSelectionActions
         terminal={sessionReady ? handleRef.current?.getTerm() ?? null : null}
-        enabled={active && !menu && !screenSelection && !historyOpen && !searchOpen && !noteCaptureTarget}
+        enabled={active && !navigationBusy && !menu && !screenSelection && !historyOpen && !searchOpen && !noteCaptureTarget}
         aiEnabled={prefs.aiEnabled}
         onAction={(action, snapshot) => {
           if (action === "save") saveTerminalSelection(snapshot.text);
@@ -752,6 +806,7 @@ export function TerminalView({
         </div>
       ) : null}
       {historyOpen ? (
+        <Suspense fallback={null}>
         <TerminalHistoryPanel
           entries={historyEntries}
           rows={historyRows}
@@ -767,6 +822,7 @@ export function TerminalView({
             handleRef.current?.focus();
           }}
         />
+        </Suspense>
       ) : null}
       {menu ? (
         <>
@@ -813,6 +869,12 @@ export function TerminalView({
             }}>Erase scrollback…</button>
             <button type="button" className="ectx-item" onClick={() => { setMenu(null); openSearch(); }}>
               Find…
+            </button>
+            <button type="button" className="ectx-item"
+              disabled={!navigation || navigationBuffer?.type !== "normal" || navigationBuffer.baseY === 0}
+              title="Browse retained output without running anything · F6"
+              onClick={() => { setMenu(null); openNavigation(); }}>
+              Navigate output…
             </button>
             <button type="button" className="ectx-item" onClick={() => { setMenu(null); openHistory(); }}>
               History…

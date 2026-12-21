@@ -71,6 +71,7 @@ import { buildPtySpawnArgs, resolveTerminalLaunchCwd } from "./launchOptions";
 import { installScrollbackClearPolicy } from "./scrollbackClear";
 import { createScrollbackKey } from "./scrollbackIdentity";
 import { createTerminalHistory, type TerminalScrollbackPersistence } from "./scrollbackPersistence";
+import { TerminalScrollNavigation } from "./scrollNavigation";
 import {
   dismissTerminalWelcome, disposeTerminalWelcome, getTerminalWelcome, initializeTerminalWelcome,
   noteTerminalWelcomeCommand, observeTerminalWelcomeCwd, observeTerminalWelcomePrompt, scrollTerminalWelcome,
@@ -92,6 +93,7 @@ export type TerminalHandle = {
   getSelection: () => string | null;
   getLastCommandRun: () => CommandRun | null;
   getRecentHistory: () => HistoryRow[];
+  getNavigation: () => TerminalScrollNavigation;
   clear: () => void;
   canClearScreen: () => boolean;
   eraseScrollback: () => Promise<void>;
@@ -123,6 +125,7 @@ export type TerminalCallbacks = {
   onFocusDirection?: (dir: "left" | "right" | "up" | "down") => void;
   onHistoryOpen?: () => void;
   onSearchOpen?: (query?: string) => void;
+  onNavigationOpen?: () => void;
 };
 
 export type TerminalOutputListener = (data: string) => void;
@@ -189,6 +192,7 @@ type Session = {
   /** Small rolling output sample for live local-server detection. */
   liveOutputTail: string;
   history: TerminalScrollbackPersistence | null;
+  navigation: TerminalScrollNavigation;
 };
 
 /** Keep the native PTY at the same grid size as xterm.
@@ -277,7 +281,13 @@ function fitAttachedSession(session: Session): void {
     const wasFollowingBottom = buffer.viewportY >= buffer.baseY;
     // Apply the validated snapshot, rather than having fit() measure again.
     session.promptTracker.resize(dimensions.cols, () => session.term.resize(dimensions.cols, dimensions.rows));
-    if (wasFollowingBottom) session.term.scrollToBottom();
+    // A larger pane can temporarily fit all retained output, making a paused
+    // reading position numerically equal the bottom. The navigation resize
+    // listener publishes synchronously: consult that fresh semantic state,
+    // not the throttled pre-resize snapshot, before restoring live following.
+    if (wasFollowingBottom && (buffer.type !== "normal" || session.navigation.getSnapshot().atBottom)) {
+      session.term.scrollToBottom();
+    }
   } catch {}
 }
 
@@ -396,6 +406,7 @@ export async function restartSession(leafId: number): Promise<void> {
     session.currentCommand = "";
     session.lastCompletedRun = null;
     session.recentHistory.clear();
+    session.navigation.reset();
     session.workflowSessionId = `term_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
     initializeTerminalStatus(leafId, session.workflowSessionId);
     session.commandStartedAt = 0;
@@ -654,7 +665,9 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     commandStartedAt: 0,
     liveOutputTail: "",
     history: null,
+    navigation: new TerminalScrollNavigation(term),
   };
+  session.navigation.setActive(false);
   sessions.set(leafId, session);
   const clearPolicy = installScrollbackClearPolicy(term);
   session.unlisteners.push(() => clearPolicy.dispose());
@@ -748,6 +761,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       invalidateTerminalConfig(session);
       const code = Number.parseInt(data.split(";")[1] ?? "", 10);
       const exitCode = Number.isNaN(code) ? null : code;
+      session.navigation.finishCommand(exitCode);
       completeTerminalStatusCommand(leafId, exitCode, Date.now());
       if (session.active) setActiveTerminalExit(exitCode);
       const commandOutputStart = session.commandOutputStart;
@@ -914,6 +928,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       }
       session.liveOutputTail = "";
       if (!session.commandStartedAt) session.commandStartedAt = Date.now();
+      session.navigation.startCommand(session.currentCommand, session.commandStartedAt);
       startTerminalStatusCommand(leafId, session.currentCommand, session.commandStartedAt);
       startTask(session.leafId, {
         command: session.currentCommand || (session.active ? getCurrentCommand() : ""),
@@ -994,6 +1009,17 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     // Let TerminalView handle autocomplete keys first
     const handled = session.callbacks.onKey?.(e);
     if (handled === false) return false;
+
+    // F6 moves to local output navigation, not the PTY. Selected terminal
+    // text keeps the existing F6 selection-actions behavior.
+    if (e.type === "keydown" && e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      && session.active && session.navigation.getSnapshot().enabled && !term.hasSelection()
+      && session.callbacks.onNavigationOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      session.callbacks.onNavigationOpen();
+      return false;
+    }
 
     if (e.type === "keydown" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
       e.preventDefault();
@@ -1238,6 +1264,7 @@ function getParkingDiv(): HTMLDivElement {
 export function detachSession(leafId: number): void {
   const session = sessions.get(leafId);
   if (!session) return;
+  session.navigation.setActive(false);
 
   if (session.resizeObserver) {
     session.resizeObserver.disconnect();
@@ -1265,6 +1292,7 @@ export function setSessionVisible(leafId: number, visible: boolean): void {
   if (!session) return;
   const becameVisible = visible && !session.visible;
   session.visible = visible;
+  if (!visible) session.navigation.setActive(false);
   if (visible && session.container) {
     fitAttachedSession(session);
   }
@@ -1410,6 +1438,7 @@ export function getSessionHandle(leafId: number): TerminalHandle | null {
     },
     getLastCommandRun: () => session.lastCompletedRun ? { ...session.lastCompletedRun } : null,
     getRecentHistory: () => session.disposed ? [] : session.recentHistory.snapshot(),
+    getNavigation: () => session.navigation,
     canClearScreen: () => canClearSessionScreen(session),
     clear: () => {
       // Ask only a verified interactive shell to redraw. Never send Ctrl+L
@@ -1428,6 +1457,10 @@ export function getSessionHandle(leafId: number): TerminalHandle | null {
       dismissTerminalWelcome(leafId);
       session.promptTracker.clear();
       session.term.clear();
+      // clear() retains xterm's internal user-scrolling flag. Explicitly
+      // resume live following after erasure, including an empty (row 0) buffer.
+      session.term.scrollToBottom();
+      session.navigation.reset();
     },
     hasRestoredHistory: () => session.history?.restored === true,
     selectAll: () => session.term.selectAll(),
@@ -1483,6 +1516,7 @@ export function disposeSession(leafId: number): void {
 
   session.disposed = true;
   session.recentHistory.clear();
+  session.navigation.dispose();
   creatingSessions.delete(leafId);
   session.history?.dispose();
   disposeTerminalWelcome(leafId);
