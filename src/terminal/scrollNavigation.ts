@@ -293,6 +293,26 @@ export class TerminalScrollNavigation {
     this.observeOutputPosition();
   }
 
+  /** Ordinary scrolling moves immediately and does not replace a saved jump
+   * destination. Preview/command jumps keep their separate Back history. */
+  scrollToRatio(ratio: number) {
+    if (!this.mayNavigate() || !Number.isFinite(ratio)) return;
+    this.scrollToRow(Math.round(clamp(ratio, 1) * this.term.buffer.normal.baseY));
+  }
+
+  scrollBy(deltaRows: number) {
+    if (!this.mayNavigate() || !Number.isFinite(deltaRows)) return;
+    this.scrollToRow(Math.round(this.term.buffer.normal.viewportY + deltaRows));
+  }
+
+  private scrollToRow(row: number) {
+    const destination = clamp(row, this.term.buffer.normal.baseY);
+    this.dropPeek();
+    this.moveViewport(destination, destination >= this.term.buffer.normal.baseY);
+    this.notice = null;
+    this.publish();
+  }
+
   commitPeek() {
     if (!this.mayNavigate() || !this.peek) return;
     if (this.peek.end.isDisposed || !this.peek.target || this.peek.target.isDisposed) {

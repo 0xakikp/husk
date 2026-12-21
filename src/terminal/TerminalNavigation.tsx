@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import type { TerminalScrollNavigation } from "./scrollNavigation";
 import "./TerminalNavigation.css";
 
-const HELP_DISMISSED_KEY = "husk.terminal.scroll-navigation.help-dismissed.v1";
+const HELP_DISMISSED_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
 const RANGE_STEPS = 10_000;
 const clampRatio = (value: number) => Math.max(0, Math.min(1, value));
 const number = (value: number) => Math.round(value).toLocaleString();
@@ -13,6 +13,7 @@ function wasHelpDismissed(): boolean {
 }
 
 type Gesture = {
+  mode: "scroll" | "preview";
   id: number;
   element: HTMLInputElement;
   startX: number;
@@ -30,15 +31,19 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
   onReturnFocus?: () => void;
 }) {
   const state = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
+  const lastRows = useRef(state.rows);
   const [panel, setPanel] = useState<"commands" | "help" | null>(null);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(wasHelpDismissed);
   const [hint, setHint] = useState(false);
   const [precision, setPrecision] = useState(1);
+  const [previewMode, setPreviewMode] = useState(false);
   const gesture = useRef<Gesture | null>(null);
   const surface = useRef<HTMLDivElement>(null);
   const range = useRef<HTMLInputElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const commandButton = useRef<HTMLButtonElement>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
@@ -58,6 +63,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
     const previous = gesture.current;
     gesture.current = null;
     if (previous) {
+      delete previous.element.dataset.dragging;
       try {
         if (previous.element.hasPointerCapture(previous.id)) previous.element.releasePointerCapture(previous.id);
       } catch { /* The pointer or element may already have been detached. */ }
@@ -82,6 +88,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
       setFocused(false);
       setHint(false);
       setPrecision(1);
+      setPreviewMode(false);
     }
   }, [navigation, usable]);
 
@@ -90,8 +97,54 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
   }, [usable, state.atBottom, dismissed]);
 
   useEffect(() => {
-    if (!state.peek && gesture.current) { releasePointer(); setPrecision(1); }
+    if (!state.peek && gesture.current?.mode === "preview") { releasePointer(); setPrecision(1); }
   }, [state.peek]);
+
+  useEffect(() => {
+    if (lastRows.current !== state.rows) cancel();
+    lastRows.current = state.rows;
+  }, [navigation, state.rows]);
+
+  useEffect(() => {
+    const input = range.current;
+    if (!input || !usable) return;
+    let remainder = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || !Number.isFinite(event.deltaY) || event.deltaY === 0
+        || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      const rows = navigation.getSnapshot().rows;
+      const rowHeight = Math.max(1, (surface.current?.getBoundingClientRect().height || rows * 16) / Math.max(1, rows));
+      const delta = event.deltaMode === 1 ? event.deltaY : event.deltaMode === 2 ? event.deltaY * rows : event.deltaY / rowHeight;
+      // Trackpads emit sub-row deltas; preserve them rather than rounding every
+      // event to zero. Reversing direction should respond immediately.
+      if (Math.sign(delta) !== Math.sign(remainder)) remainder = 0;
+      remainder += delta;
+      const step = Math.trunc(remainder);
+      remainder -= step;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+      if (step) navigation.scrollBy(step);
+    };
+    input.addEventListener("wheel", onWheel, { passive: false });
+    return () => input.removeEventListener("wheel", onWheel);
+  }, [navigation, usable]);
+
+  // A live scrollbar gesture has no preview marker for the controller to
+  // invalidate. Stop it when the pane's geometry changes instead of retaining
+  // an obsolete pixel-to-row mapping.
+  useEffect(() => {
+    const element = surface.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    let previous = element.getBoundingClientRect();
+    const observer = new ResizeObserver(() => {
+      const next = element.getBoundingClientRect();
+      if (previous.width !== next.width || previous.height !== next.height) cancel();
+      previous = next;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [navigation, usable]);
 
   useEffect(() => { busyCallback.current?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => {
@@ -127,12 +180,24 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
     introduce();
     setPanel(null);
     event.currentTarget.focus({ preventScroll: true });
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = clampRatio((event.clientY - rect.top) / Math.max(1, rect.height));
-    gesture.current = { id: event.pointerId, element: event.currentTarget, startX: event.clientX, lastY: event.clientY, height: Math.max(1, rect.height), ratio };
-    navigation.beginPeek(ratio);
+    const rect = track.current!.getBoundingClientRect();
+    const thumbRect = thumb.current!.getBoundingClientRect();
+    const height = Math.max(1, rect.height - thumbRect.height);
+    const current = navigation.getSnapshot();
+    // Grabbing the thumb keeps its position; clicking the track centres the
+    // thumb there. Subsequent movement keeps the original grab offset.
+    const onThumb = event.clientY >= thumbRect.top && event.clientY <= thumbRect.bottom;
+    const ratio = onThumb ? clampRatio(current.viewportRow / Math.max(1, current.baseRow))
+      : clampRatio((event.clientY - rect.top - thumbRect.height / 2) / height);
+    const mode = previewMode || event.altKey ? "preview" : "scroll";
+    gesture.current = { mode, id: event.pointerId, element: event.currentTarget, startX: event.clientX, lastY: event.clientY, height, ratio };
     try { event.currentTarget.setPointerCapture(event.pointerId); }
-    catch { cancel(); }
+    catch { cancel(); return; }
+    // Preventing native range interaction can suppress :active in WebViews.
+    // Tie the visual highlight to our captured gesture, including cancellation.
+    event.currentTarget.dataset.dragging = "true";
+    if (mode === "preview") navigation.beginPeek(ratio);
+    else if (!onThumb) navigation.scrollToRatio(ratio);
   }
 
   function movePointer(event: PointerEvent<HTMLInputElement>) {
@@ -140,20 +205,25 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
     const current = gesture.current;
     if (!current || current.id !== event.pointerId) return;
     event.preventDefault();
-    const finer = Math.pow(2, Math.min(8, Math.max(0, current.startX - event.clientX) / 42));
+    const finer = current.mode === "preview" ? Math.pow(2, Math.min(8, Math.max(0, current.startX - event.clientX) / 42)) : 1;
     current.ratio = clampRatio(current.ratio + (event.clientY - current.lastY) / current.height / finer);
     current.lastY = event.clientY;
     setPrecision(finer);
-    navigation.movePeekTo(current.ratio);
+    if (current.mode === "preview") navigation.movePeekTo(current.ratio);
+    else navigation.scrollToRatio(current.ratio);
   }
 
   function finishPointer(event: PointerEvent<HTMLInputElement>) {
     event.stopPropagation();
     if (gesture.current?.id !== event.pointerId) return;
     event.preventDefault();
+    const mode = gesture.current.mode;
     releasePointer();
     setPrecision(1);
-    navigation.commitPeek();
+    if (mode === "preview") navigation.commitPeek();
+    // A normal scrollbar does not take keyboard ownership after the drag.
+    // Restore typing only on an explicit completed gesture, never on cleanup.
+    else onReturnFocus?.();
   }
 
   function rangeKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -166,7 +236,12 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
       if (!wasPeeking) { setHint(false); onReturnFocus?.(); }
       return;
     }
-    if (event.key === "Enter") { event.preventDefault(); releasePointer(); navigation.commitPeek(); return; }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      releasePointer();
+      if (navigation.getSnapshot().peek) navigation.commitPeek();
+      return;
+    }
     const steps: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1, PageUp: -state.rows, PageDown: state.rows };
     if (!(event.key in steps) && event.key !== "Home" && event.key !== "End") return;
     event.preventDefault();
@@ -174,6 +249,11 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
     introduce();
     setPanel(null);
     setPrecision(1);
+    if (!previewMode && !event.altKey && !navigation.getSnapshot().peek) {
+      if (event.key === "Home" || event.key === "End") navigation.scrollToRatio(event.key === "Home" ? 0 : 1);
+      else navigation.scrollBy(steps[event.key]);
+      return;
+    }
     if (!navigation.getSnapshot().peek) navigation.beginPeek();
     if (event.key === "Home" || event.key === "End") navigation.movePeekTo(event.key === "Home" ? 0 : 1);
     else navigation.movePeekBy(steps[event.key]);
@@ -201,6 +281,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
   const commands = state.commands.slice(-200);
   const matches = [...commands].reverse().filter((command) => command.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const ratio = state.peek?.ratio ?? (state.baseRow ? state.viewportRow / state.baseRow : 1);
+  const thumbHeight = `min(100%, max(16px, ${100 * state.rows / Math.max(1, state.baseRow + state.rows)}%))`;
   const previewLine = state.peek?.line ?? state.viewportRow;
   const previous = commands.some((command) => command.line < state.viewportRow);
   const next = commands.some((command) => command.line > state.viewportRow);
@@ -240,29 +321,40 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
       </>}
       {commands.length > 0 && <button ref={commandButton} type="button" aria-expanded={panel === "commands"} aria-controls={`${id}-commands`} title="Jump to retained command output; nothing runs"
         onClick={() => togglePanel("commands")}>Commands <span aria-hidden="true">⌄</span></button>}
+      <button type="button" aria-label="Preview output before jumping" aria-pressed={previewMode}
+        title="Optional preview mode · Alt/Option-drag also previews"
+        onClick={() => { cancel(); setPanel(null); setPreviewMode(!previewMode); range.current?.focus({ preventScroll: true }); }}>Preview</button>
       <button ref={helpButton} type="button" className="terminal-navigation-icon" aria-label="Output navigation help" title="Output navigation help" aria-expanded={panel === "help"} aria-controls={`${id}-help`}
         onClick={() => togglePanel("help")}>?</button>
     </div>
 
     {state.baseRow > 0 && <div className="terminal-navigation-rail">
-      <div className="terminal-navigation-track" aria-hidden="true">
+      <div ref={track} data-terminal-navigation-track="true" className="terminal-navigation-track" aria-hidden="true">
         {commands.slice(-60).map((command) => <span key={command.id} className={`terminal-navigation-mark${command.exitCode !== null && command.exitCode !== 0 ? " is-failed" : ""}`}
           style={{ top: `${clampRatio(command.line / Math.max(1, state.baseRow)) * 100}%` }} />)}
         {state.peek && <span className="terminal-navigation-origin" style={{ top: `${clampRatio(state.viewportRow / state.baseRow) * 100}%` }} />}
-        <span className="terminal-navigation-thumb" style={{ top: `${clampRatio(ratio) * 100}%` }} />
+        <span ref={thumb} data-terminal-navigation-thumb="true" className="terminal-navigation-thumb"
+          style={{ height: thumbHeight, top: `calc(${clampRatio(ratio) * 100}% - ${clampRatio(ratio)} * ${thumbHeight})` }} />
       </div>
       <input ref={range} data-terminal-navigation-rail="true" className="terminal-navigation-range" type="range" min={0} max={RANGE_STEPS} step={1} value={Math.round(clampRatio(ratio) * RANGE_STEPS)}
         aria-label="Browse retained terminal output" aria-orientation="vertical" aria-describedby={`${id}-keys`}
         aria-valuetext={`Retained row ${number(previewLine + 1)}${state.peek ? ", preview only; Enter to jump, Escape to cancel" : ""}`}
-        title="Drag to preview · pull left for precision · release to jump · Esc cancels"
+        title={previewMode ? "Preview mode · pull left for precision · release to jump · Esc cancels" : "Drag to scroll · Alt/Option-drag to preview"}
         onPointerDown={startPointer} onPointerMove={movePointer} onPointerUp={finishPointer}
         onPointerCancel={(event) => { event.stopPropagation(); cancel(); }}
         onLostPointerCapture={(event) => { if (gesture.current?.id === event.pointerId) cancel(); }}
         onKeyDown={rangeKey} onBlur={() => cancel()}
-        onChange={(event) => { introduce(); if (!navigation.getSnapshot().peek) navigation.beginPeek(); navigation.movePeekTo(Number(event.currentTarget.value) / RANGE_STEPS); }} />
+        onChange={(event) => {
+          introduce();
+          const value = Number(event.currentTarget.value) / RANGE_STEPS;
+          if (previewMode || navigation.getSnapshot().peek) {
+            if (!navigation.getSnapshot().peek) navigation.beginPeek();
+            navigation.movePeekTo(value);
+          } else navigation.scrollToRatio(value);
+        }} />
     </div>}
 
-    <span id={`${id}-keys`} className="terminal-navigation-sr">Arrow keys preview one row. Page Up and Page Down preview one screen. Home and End preview retained limits. Enter jumps. Escape or Tab cancels. Browsing does not pause jobs.</span>
+    <span id={`${id}-keys`} className="terminal-navigation-sr">Arrow keys scroll one row. Page Up and Page Down scroll one screen. Home and End reach retained limits. Enable Preview to browse without moving output, then Enter jumps and Escape cancels. Escape returns to typing when no preview is open. Browsing does not pause jobs.</span>
 
     {state.peek && <aside className="terminal-navigation-card terminal-navigation-preview" aria-label="Output destination preview">
       <div className="terminal-navigation-card-heading"><strong>Peek · row {number(state.peek.line + 1)}</strong><span>{precision >= 1.5 ? `${number(precision)}× finer` : "Retained output"}</span></div>
@@ -288,8 +380,9 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
 
     {panel === "help" && <section id={`${id}-help`} className="terminal-navigation-card terminal-navigation-help" aria-label="How to navigate terminal output">
       <div className="terminal-navigation-card-heading"><strong>Browse without losing your place</strong><button type="button" className="terminal-navigation-icon" aria-label="Close navigation help" onClick={closePanel}>×</button></div>
-      <p>Drag the right edge to preview output. Pull left for finer movement. Release to jump; <kbd>Esc</kbd> cancels.</p>
-      <p>Press <kbd>F6</kbd> from the terminal (without a text selection) to focus the edge slider: <kbd>↑</kbd>/<kbd>↓</kbd> move a row, <kbd>Page Up</kbd>/<kbd>Page Down</kbd> move a screen, <kbd>Home</kbd>/<kbd>End</kbd> reach retained limits. <kbd>Enter</kbd> jumps; <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels. Press <kbd>Esc</kbd> again to return to typing.</p>
+      <p>Drag the right-edge scrollbar to move through output immediately. Mouse-wheel and two-finger trackpad scrolling work normally too.</p>
+      <p>Want to look before jumping? Enable <strong>Preview</strong>, or hold <kbd>Alt/Option</kbd> when starting a drag. Pull left for finer movement. Release to jump; <kbd>Esc</kbd> cancels the preview. Ordinary scrolling stays where you leave it.</p>
+      <p>Press <kbd>F6</kbd> from the terminal (without a text selection) to focus the scrollbar: <kbd>↑</kbd>/<kbd>↓</kbd> scroll a row, <kbd>Page Up</kbd>/<kbd>Page Down</kbd> scroll a screen, <kbd>Home</kbd>/<kbd>End</kbd> reach retained limits. In Preview mode these keys only preview; <kbd>Enter</kbd> jumps and <kbd>Esc</kbd> or <kbd>Tab</kbd> cancels. Press <kbd>Esc</kbd> without an open preview to return to typing.</p>
       <p><strong>Latest</strong> follows new output. <strong>Reading place</strong> returns after a jump. Browsing does not pause jobs or execute commands.</p>
       <p className="terminal-navigation-muted">Only output still in this terminal’s scrollback can be visited. Older output and reading places may expire. Command jumps need tracked starts; restored output may not have them.</p>
       {!dismissed && <button type="button" onClick={() => { dismissHint(); closePanel(); }}>Got it</button>}
@@ -297,7 +390,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
 
     {hint && !dismissed && !panel && !state.peek && <aside className="terminal-navigation-card terminal-navigation-hint" aria-label="Terminal navigation tip">
       <div className="terminal-navigation-card-heading"><strong>Explore earlier output</strong><button type="button" className="terminal-navigation-icon" aria-label="Dismiss navigation tip" onClick={dismissHint}>×</button></div>
-      <p>Drag the right edge; pull left for precision. Release to jump, <kbd>Esc</kbd> to cancel. Jobs keep running.</p>
+      <p>Drag the scrollbar to scroll immediately. Enable <strong>Preview</strong> or <kbd>Alt/Option</kbd>-drag to look before jumping. Jobs keep running.</p>
       <div className="terminal-navigation-hint-actions"><button type="button" onClick={() => setPanel("help")}>Keyboard &amp; help</button><button type="button" onClick={dismissHint}>Got it</button></div>
     </aside>}
 

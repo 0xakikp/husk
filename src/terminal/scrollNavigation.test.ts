@@ -35,6 +35,121 @@ describe("viewport-only navigation in real xterm buffers", () => {
     expect(snapshot()).toMatchObject({ enabled: true, baseRow: term.buffer.normal.baseY, atBottom: true, hasNewOutput: false, commands: [] });
   });
 
+  it("scrolls directly to a ratio or by rows without a preview or shell input", async () => {
+    const { term, navigation, write, input } = setup();
+    await write(output());
+    const middle = Math.round(term.buffer.normal.baseY / 2);
+    navigation.scrollToRatio(0.5);
+    expect(term.buffer.normal.viewportY).toBe(middle);
+    expect(navigation.getSnapshot()).toMatchObject({ viewportRow: middle, peek: null, canGoBack: false, atBottom: false });
+    navigation.scrollBy(-3);
+    expect(navigation.getSnapshot().viewportRow).toBe(middle - 3);
+    navigation.scrollBy(1);
+    expect(navigation.getSnapshot().viewportRow).toBe(middle - 2);
+    expect(input).not.toHaveBeenCalled();
+  });
+
+  it("clamps direct scrolling and resumes live following at the bottom", async () => {
+    const { term, navigation, write, snapshot } = setup();
+    await write(output());
+    navigation.scrollToRatio(-2);
+    expect(navigation.getSnapshot()).toMatchObject({ viewportRow: 0, atBottom: false });
+    navigation.scrollBy(-1000);
+    expect(navigation.getSnapshot().viewportRow).toBe(0);
+    await write(output(4, "new"));
+    expect(snapshot().hasNewOutput).toBe(true);
+    navigation.scrollToRatio(2);
+    expect(navigation.getSnapshot()).toMatchObject({ viewportRow: term.buffer.normal.baseY, atBottom: true, hasNewOutput: false });
+    await write(output(4, "newer"));
+    expect(term.buffer.normal.viewportY).toBe(term.buffer.normal.baseY);
+    navigation.scrollBy(-10);
+    navigation.scrollBy(1000);
+    expect(navigation.getSnapshot()).toMatchObject({ viewportRow: term.buffer.normal.baseY, atBottom: true, hasNewOutput: false });
+  });
+
+  it.each(["ratio", "rows"] as const)("direct %s scrolling restores zero-distance native follow after a resize", async method => {
+    const { term, navigation, write, snapshot } = setup();
+    await write(output(12));
+    navigation.scrollBy(-6);
+    term.resize(60, 20);
+    expect(term.buffer.normal.viewportY).toBe(term.buffer.normal.baseY);
+    expect(navigation.getSnapshot().atBottom).toBe(false);
+    if (method === "ratio") navigation.scrollToRatio(1);
+    else navigation.scrollBy(0);
+    await write(output(30, "new"));
+    expect(term.buffer.normal.viewportY).toBe(term.buffer.normal.baseY);
+    expect(snapshot()).toMatchObject({ atBottom: true, hasNewOutput: false });
+  });
+
+  it("preserves a direct-scroll reading position as output grows and trims", async () => {
+    const { term, navigation, write, rowText, snapshot } = setup({ scrollback: 12 });
+    await write(output(20));
+    navigation.scrollToRatio(0.5);
+    const reading = rowText(term.buffer.normal.viewportY);
+    await write(output(3, "new"));
+    expect(rowText(term.buffer.normal.viewportY)).toBe(reading);
+    expect(snapshot()).toMatchObject({ viewportRow: 3, atBottom: false, hasNewOutput: true, canGoBack: false });
+    await write(output(10, "newer"));
+    // Do not flush via snapshot(), which deliberately clears notices.
+    await vi.waitFor(() => expect(navigation.getSnapshot().viewportRow).toBe(0));
+    expect(navigation.getSnapshot()).toMatchObject({ atBottom: false, hasNewOutput: true });
+    expect(navigation.getSnapshot().notice).toContain("oldest available output");
+  });
+
+  it("cancels previews for direct scrolling without replacing the previous reading-place anchor", async () => {
+    const { term, navigation, write } = setup();
+    await write(output());
+    navigation.scrollBy(-10);
+    const reading = term.buffer.normal.viewportY;
+    navigation.latest();
+    navigation.beginPeek(0.75);
+    navigation.scrollToRatio(0.25);
+    expect(navigation.getSnapshot()).toMatchObject({ peek: null, canGoBack: true });
+    navigation.beginPeek(0.5);
+    navigation.scrollBy(1);
+    expect(navigation.getSnapshot()).toMatchObject({ peek: null, canGoBack: true });
+    navigation.back();
+    expect(term.buffer.normal.viewportY).toBe(reading);
+  });
+
+  it("ignores non-finite direct-scroll input without cancelling a valid preview", async () => {
+    const { term, navigation, write } = setup();
+    await write(output());
+    navigation.beginPeek(0.5);
+    const before = navigation.getSnapshot();
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      navigation.scrollToRatio(value);
+      navigation.scrollBy(value);
+    }
+    expect(navigation.getSnapshot()).toBe(before);
+    expect(term.buffer.normal.viewportY).toBe(term.buffer.normal.baseY);
+  });
+
+  it("ignores direct scrolling while inactive, in an alternate screen, or disposed", async () => {
+    const { term, navigation, write, input } = setup();
+    await write(output());
+    const original = term.buffer.normal.viewportY;
+    navigation.setActive(false);
+    navigation.scrollToRatio(0);
+    navigation.scrollBy(-3);
+    expect(term.buffer.normal.viewportY).toBe(original);
+    navigation.setActive(true);
+    await write("\x1b[?1049hfull-screen app");
+    navigation.scrollToRatio(0);
+    navigation.scrollBy(-3);
+    expect(term.buffer.active.viewportY).toBe(0);
+    expect(term.buffer.normal.viewportY).toBe(original);
+    await write("\x1b[?1049l");
+    navigation.dispose();
+    const disposed = navigation.getSnapshot();
+    navigation.scrollToRatio(0);
+    navigation.scrollBy(-3);
+    expect(navigation.getSnapshot()).toBe(disposed);
+    expect(term.buffer.normal.viewportY).toBe(original);
+    expect(term.markers).toHaveLength(0);
+    expect(input).not.toHaveBeenCalled();
+  });
+
   it("peeks through top, middle and bottom without moving, and cancel keeps the viewport", async () => {
     const { term, navigation, write, rowText } = setup();
     await write(output());

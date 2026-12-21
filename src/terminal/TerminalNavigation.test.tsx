@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TerminalNavigation } from "./TerminalNavigation";
 import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./scrollNavigation";
 
-const HELP_KEY = "husk.terminal.scroll-navigation.help-dismissed.v1";
+const HELP_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
 let root: Root;
 let host: HTMLDivElement;
 let outside: HTMLButtonElement;
@@ -34,10 +34,16 @@ function fixture(patch: Partial<ScrollNavigationSnapshot> = {}) {
     const bounded = Math.max(0, Math.min(1, ratio));
     update({ peek: { ...snapshot.peek, ratio: bounded, line: Math.round(bounded * snapshot.peek.spanRows), lines: [`Output at ${Math.round(bounded * snapshot.peek.spanRows)}`] } });
   };
+  const scroll = (row: number) => {
+    const viewportRow = Math.max(0, Math.min(snapshot.baseRow, Math.round(row)));
+    update({ viewportRow, atBottom: viewportRow === snapshot.baseRow, peek: null });
+  };
   const api = {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
     getSnapshot: () => snapshot,
     setActive: vi.fn(),
+    scrollToRatio: vi.fn((ratio: number) => scroll(ratio * snapshot.baseRow)),
+    scrollBy: vi.fn((rows: number) => scroll(snapshot.viewportRow + rows)),
     beginPeek: vi.fn((ratio?: number) => {
       update({ peek: { line: snapshot.viewportRow, lines: ["Preview output"], spanRows: snapshot.baseRow, ratio: snapshot.viewportRow / snapshot.baseRow, expired: false } });
       move(ratio ?? snapshot.viewportRow / snapshot.baseRow);
@@ -97,9 +103,24 @@ async function pointer(target: HTMLElement, type: string, options: PointerEventI
   await act(async () => target.dispatchEvent(event));
   return event;
 }
+async function wheel(target: HTMLElement, options: WheelEventInit = {}) {
+  const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...options });
+  // happy-dom's WheelEvent omits MouseEvent modifier properties.
+  Object.defineProperties(event, { ctrlKey: { value: options.ctrlKey ?? false }, metaKey: { value: options.metaKey ?? false } });
+  await act(async () => target.dispatchEvent(event));
+  return event;
+}
 function preparePointer() {
   const input = rail();
   vi.spyOn(input, "getBoundingClientRect").mockReturnValue({ top: 0, left: 190, width: 20, height: 200, right: 210, bottom: 200, x: 190, y: 0, toJSON: () => ({}) });
+  const track = host.querySelector<HTMLElement>("[data-terminal-navigation-track]")!;
+  const thumb = host.querySelector<HTMLElement>("[data-terminal-navigation-thumb]")!;
+  vi.spyOn(track, "getBoundingClientRect").mockReturnValue({ top: 6, left: 199, width: 2, height: 188, right: 201, bottom: 194, x: 199, y: 6, toJSON: () => ({}) });
+  vi.spyOn(thumb, "getBoundingClientRect").mockImplementation(() => {
+    const snapshot = model.snapshot();
+    const top = 6 + (snapshot.peek?.ratio ?? snapshot.viewportRow / snapshot.baseRow) * 164;
+    return { top, left: 197, width: 6, height: 24, right: 203, bottom: top + 24, x: 197, y: top, toJSON: () => ({}) };
+  });
   const captures = new Set<number>();
   Object.assign(input, {
     setPointerCapture: vi.fn((id: number) => captures.add(id)),
@@ -142,6 +163,19 @@ it("honors remembered dismissal and still offers explicit help", async () => {
   expect(host.querySelector('[aria-label="How to navigate terminal output"]')).not.toBeNull();
 });
 
+it("teaches the changed scrollbar behavior even if the old preview-only help was dismissed", async () => {
+  localStorage.setItem("husk.terminal.scroll-navigation.help-dismissed.v1", "1");
+  model = fixture({ viewportRow: 400, atBottom: false });
+  await render();
+  expect(host.querySelector('[aria-label="Terminal navigation tip"]')).not.toBeNull();
+  await click("Output navigation help");
+  const help = host.querySelector('[aria-label="How to navigate terminal output"]')!;
+  expect(help.textContent).toContain("scrollbar to move through output immediately");
+  expect(help.textContent).toContain("Mouse-wheel and two-finger trackpad scrolling work normally");
+  expect(help.textContent).toContain("Preview");
+  expect(help.textContent).toContain("Alt/Option");
+});
+
 it("continues with an in-memory dismissal when storage reads and writes are blocked", async () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
@@ -154,10 +188,69 @@ it("continues with an in-memory dismissal when storage reads and writes are bloc
   expect(host.querySelector('[aria-label="How to navigate terminal output"]')).not.toBeNull();
 });
 
-it("previews repeated keyboard steps without moving output until Enter", async () => {
+it("scrolls keyboard steps immediately by default without requiring Enter", async () => {
+  await render(); const input = rail();
+  await act(async () => input.focus());
+  await key(input, "ArrowUp"); await key(input, "ArrowUp"); await key(input, "PageUp");
+  expect(model.snapshot().viewportRow).toBe(968);
+  expect(model.api.scrollBy.mock.calls).toEqual([[-1], [-1], [-30]]);
+  expect(model.snapshot().peek).toBeNull();
+  expect(model.api.beginPeek).not.toHaveBeenCalled();
+  expect(input.getAttribute("aria-valuetext")).not.toContain("preview only");
+  await key(input, "Home"); expect(model.snapshot().viewportRow).toBe(0);
+  await key(input, "End"); expect(model.snapshot().viewportRow).toBe(1000);
+  await key(input, "ArrowLeft"); expect(model.snapshot().viewportRow).toBe(999);
+  await key(input, "Enter"); expect(model.api.commitPeek).not.toHaveBeenCalled();
+  await key(input, "Escape"); expect(onReturnFocus).toHaveBeenCalledTimes(1);
+  expect(hostKey).not.toHaveBeenCalled();
+});
+
+it("offers an explicit preview toggle that focuses the rail and can return to normal scrolling", async () => {
+  await render();
+  const toggle = button("Preview output before jumping");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  await click("Preview output before jumping");
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(document.activeElement).toBe(rail());
+  await key(rail(), "PageUp");
+  expect(model.snapshot().viewportRow).toBe(1000);
+  expect(model.snapshot().peek?.line).toBe(970);
+  await click("Preview output before jumping");
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(model.snapshot().peek).toBeNull();
+  await key(rail(), "PageUp");
+  expect(model.snapshot().viewportRow).toBe(970);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+});
+
+it("supports a one-off Alt keyboard preview without enabling persistent preview mode", async () => {
+  await render(); const input = rail(); await act(async () => input.focus());
+  await key(input, "PageUp", { altKey: true });
+  expect(model.snapshot().viewportRow).toBe(1000);
+  expect(model.snapshot().peek?.line).toBe(970);
+  expect(button("Preview output before jumping").getAttribute("aria-pressed")).toBe("false");
+  await key(input, "ArrowUp"); expect(model.snapshot().peek?.line).toBe(969);
+  await key(input, "Escape");
+  await key(input, "ArrowUp"); expect(model.snapshot().viewportRow).toBe(999);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+});
+
+it("does not persist preview mode and returns to direct scrolling when a pane reactivates", async () => {
+  const storage = vi.spyOn(Storage.prototype, "setItem");
+  await render(); await click("Preview output before jumping");
+  expect(button("Preview output before jumping").getAttribute("aria-pressed")).toBe("true");
+  await render(false); await render();
+  expect(button("Preview output before jumping").getAttribute("aria-pressed")).toBe("false");
+  await key(rail(), "PageUp");
+  expect(model.snapshot().viewportRow).toBe(970);
+  expect(model.snapshot().peek).toBeNull();
+  expect(storage).not.toHaveBeenCalled();
+});
+
+it("previews repeated keyboard steps only in optional preview mode until Enter", async () => {
   await render(); const input = rail();
   expect(input.getAttribute("aria-orientation")).toBe("vertical");
-  await act(async () => input.focus());
+  await click("Preview output before jumping");
   await key(input, "ArrowUp"); await key(input, "ArrowUp"); await key(input, "PageUp");
   expect(model.api.beginPeek).toHaveBeenCalledTimes(1);
   expect(model.snapshot().peek?.line).toBe(968);
@@ -174,7 +267,7 @@ it("previews repeated keyboard steps without moving output until Enter", async (
 });
 
 it("cancels preview on Escape, then explicitly returns focus on a second Escape", async () => {
-  await render(); const input = rail(); await act(async () => input.focus());
+  await render(); const input = rail(); await click("Preview output before jumping");
   await key(input, "ArrowUp");
   const escape = await key(input, "Escape");
   expect(escape.defaultPrevented).toBe(true); expect(model.snapshot().peek).toBeNull();
@@ -186,7 +279,7 @@ it("cancels preview on Escape, then explicitly returns focus on a second Escape"
 });
 
 it("lets Tab move focus normally while cancelling an uncommitted preview", async () => {
-  await render(); const input = rail(); await act(async () => input.focus());
+  await render(); const input = rail(); await click("Preview output before jumping");
   await key(input, "PageUp"); const tab = await key(input, "Tab");
   expect(tab.defaultPrevented).toBe(false); expect(model.snapshot().peek).toBeNull();
   await act(async () => outside.focus());
@@ -194,8 +287,21 @@ it("lets Tab move focus normally while cancelling an uncommitted preview", async
   expect(model.api.commitPeek).not.toHaveBeenCalled(); expect(onReturnFocus).not.toHaveBeenCalled();
 });
 
-it("supports native range input changes without resetting the frozen preview span", async () => {
+it("scrolls native range changes immediately using the current scrollback length", async () => {
   await render(); const input = rail();
+  await setInput(input, "2500");
+  expect(model.snapshot().viewportRow).toBe(250);
+  await act(async () => model.update({ baseRow: 2_000 }));
+  await setInput(input, "5000");
+  expect(model.snapshot().viewportRow).toBe(1000);
+  expect(model.api.scrollToRatio.mock.calls).toEqual([[0.25], [0.5]]);
+  expect(model.api.beginPeek).not.toHaveBeenCalled();
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+});
+
+it("supports optional preview range changes without resetting the frozen preview span", async () => {
+  await render(); const input = rail();
+  await click("Preview output before jumping");
   await setInput(input, "2500");
   await act(async () => model.update({ baseRow: 2_000 }));
   await setInput(input, "5000");
@@ -205,23 +311,144 @@ it("supports native range input changes without resetting the frozen preview spa
   expect(model.api.commitPeek).not.toHaveBeenCalled();
 });
 
-it("drags with a preview, slows movement when pulled left, and commits only on release", async () => {
+it("scrolls a normal drag immediately, regardless of Alt changes after it starts", async () => {
+  await render(); const input = preparePointer();
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  await pointer(input, "pointerdown");
+  expect(model.snapshot().viewportRow).toBe(500);
+  expect(model.snapshot().peek).toBeNull();
+  expect(input.setPointerCapture).toHaveBeenCalledWith(7);
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  await pointer(input, "pointermove", { clientX: 116, clientY: 141, altKey: true });
+  expect(model.snapshot().viewportRow).toBe(750);
+  expect(model.api.beginPeek).not.toHaveBeenCalled();
+  await pointer(input, "pointerup", { clientX: 116, clientY: 141 });
+  expect(model.snapshot().viewportRow).toBe(750);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+  expect(input.releasePointerCapture).toHaveBeenCalledWith(7);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  expect(hostPointer).not.toHaveBeenCalled();
+  expect(onReturnFocus).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(outside);
+  expect(onBusy).toHaveBeenLastCalledWith(false);
+});
+
+it("grabs the normal thumb without jumping and preserves its grab offset while dragging", async () => {
+  model = fixture({ viewportRow: 500, atBottom: false });
+  await render(); const input = preparePointer();
+  // The 24px thumb spans y88..112. Grabbing its upper quarter must not center it.
+  await pointer(input, "pointerdown", { clientY: 94 });
+  expect(model.snapshot().viewportRow).toBe(500);
+  await pointer(input, "pointermove", { clientY: 135 });
+  expect(model.snapshot().viewportRow).toBe(750);
+  await pointer(input, "pointerup", { clientY: 135 });
+  expect(model.snapshot().peek).toBeNull();
+  expect(model.api.beginPeek).not.toHaveBeenCalled();
+});
+
+it.each(["pointercancel", "lostpointercapture"])("ends a normal drag on %s without undoing an immediate scroll", async (eventName) => {
   await render(); const input = preparePointer();
   await pointer(input, "pointerdown");
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  await pointer(input, "pointermove", { clientY: 141 });
+  expect(model.snapshot().viewportRow).toBe(750);
+  await pointer(input, eventName);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  await pointer(input, "pointermove", { clientY: 182 });
+  await pointer(input, "pointerup", { clientY: 182 });
+  expect(model.snapshot().viewportRow).toBe(750);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+  expect(onReturnFocus).not.toHaveBeenCalled();
+});
+
+it("ends a normal drag on blur or hide without reverting output or stealing focus", async () => {
+  await render(); const input = preparePointer();
+  await pointer(input, "pointerdown");
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  await act(async () => outside.focus());
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  expect(model.snapshot().viewportRow).toBe(500);
+  expect(onBusy).toHaveBeenLastCalledWith(false);
+  await pointer(input, "pointermove", { clientY: 182 });
+  expect(model.snapshot().viewportRow).toBe(500);
+  await pointer(input, "pointerdown", { clientY: 141 });
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  expect(model.snapshot().viewportRow).toBe(750);
+  await render(false);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  expect(host.querySelector(".terminal-navigation")).toBeNull();
+  expect(model.snapshot().viewportRow).toBe(750);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+  expect(onReturnFocus).not.toHaveBeenCalled();
+  expect(onBusy).toHaveBeenLastCalledWith(false);
+});
+
+it("cancels a normal drag when the pane is resized instead of using stale track geometry", async () => {
+  const original = globalThis.ResizeObserver;
+  let onResize = () => {};
+  const disconnect = vi.fn();
+  globalThis.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) { onResize = () => callback([], this); }
+    observe() {}
+    unobserve() {}
+    disconnect = disconnect;
+  };
+  try {
+    await render(); const input = preparePointer();
+    await pointer(input, "pointerdown");
+    expect(model.snapshot().viewportRow).toBe(500);
+    const surface = host.querySelector<HTMLElement>("[data-terminal-navigation]")!;
+    vi.spyOn(surface, "getBoundingClientRect").mockReturnValue({ top: 0, left: 0, width: 800, height: 300, right: 800, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+    await act(async () => onResize());
+    expect(input.releasePointerCapture).toHaveBeenCalledWith(7);
+    expect(input.hasAttribute("data-dragging")).toBe(false);
+    await pointer(input, "pointermove", { clientY: 141 });
+    await pointer(input, "pointerup", { clientY: 141 });
+    expect(model.snapshot().viewportRow).toBe(500);
+    expect(model.api.commitPeek).not.toHaveBeenCalled();
+    await render(false);
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    globalThis.ResizeObserver = original;
+  }
+});
+
+it("ends a normal drag when the terminal row count changes", async () => {
+  await render(); const input = preparePointer();
+  await pointer(input, "pointerdown");
+  await act(async () => model.update({ rows: 20 }));
+  expect(input.releasePointerCapture).toHaveBeenCalledWith(7);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  await pointer(input, "pointermove", { clientY: 141 });
+  await pointer(input, "pointerup", { clientY: 141 });
+  expect(model.snapshot().viewportRow).toBe(500);
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+});
+
+it("drags with optional Alt preview, preserves its mode, and commits only on release", async () => {
+  await render(); const input = preparePointer();
+  await pointer(input, "pointerdown", { altKey: true });
+  expect(input.getAttribute("data-dragging")).toBe("true");
   expect(model.snapshot().peek?.line).toBe(500); expect(onFocus).toHaveBeenCalledTimes(1);
+  // Releasing Alt during the captured gesture must not change to direct scrolling.
   await pointer(input, "pointermove", { clientX: 200, clientY: 120 });
-  expect(model.snapshot().peek?.line).toBe(600);
+  expect(model.snapshot().peek?.line).toBe(622);
   await pointer(input, "pointermove", { clientX: 116, clientY: 140 });
-  expect(model.snapshot().peek?.line).toBe(625); expect(host.textContent).toContain("4× finer");
+  expect(model.snapshot().peek?.line).toBe(652); expect(host.textContent).toContain("4× finer");
   expect(model.snapshot().viewportRow).toBe(1000); expect(model.api.commitPeek).not.toHaveBeenCalled();
   await pointer(input, "pointerup", { clientX: 116, clientY: 140 });
-  expect(model.api.commitPeek).toHaveBeenCalledTimes(1); expect(model.snapshot().viewportRow).toBe(625);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  expect(model.api.commitPeek).toHaveBeenCalledTimes(1); expect(model.snapshot().viewportRow).toBe(652);
+  expect(model.api.scrollToRatio).not.toHaveBeenCalled();
   expect(input.releasePointerCapture).toHaveBeenCalledWith(7); expect(hostPointer).not.toHaveBeenCalled();
 });
 
 it.each(["pointercancel", "lostpointercapture"])("cancels %s without jumping or returning focus", async (eventName) => {
   await render(); const input = preparePointer();
-  await pointer(input, "pointerdown"); await pointer(input, eventName);
+  await pointer(input, "pointerdown", { altKey: true });
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  await pointer(input, eventName);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   expect(model.snapshot().peek).toBeNull(); expect(model.snapshot().viewportRow).toBe(1000);
   expect(model.api.commitPeek).not.toHaveBeenCalled(); expect(onReturnFocus).not.toHaveBeenCalled();
   await pointer(input, "pointerup"); expect(model.api.commitPeek).not.toHaveBeenCalled();
@@ -232,18 +459,24 @@ it("ignores secondary pointers and cancels safely when capture is unavailable", 
   await pointer(input, "pointerdown", { isPrimary: false });
   await pointer(input, "pointerdown", { button: 2 });
   expect(model.api.beginPeek).not.toHaveBeenCalled();
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   vi.mocked(input.setPointerCapture).mockImplementation(() => { throw new Error("pointer ended"); });
-  await pointer(input, "pointerdown");
+  await pointer(input, "pointerdown", { altKey: true });
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   expect(model.snapshot().peek).toBeNull(); expect(model.api.commitPeek).not.toHaveBeenCalled();
 });
 
-it("cancels a captured gesture on Tab and on an externally closed preview", async () => {
+it.each(["Tab", "Escape"])("cancels a captured gesture on %s and on an externally closed preview", async (cancelKey) => {
   await render(); const input = preparePointer();
-  await pointer(input, "pointerdown"); await key(input, "Tab");
+  await pointer(input, "pointerdown", { altKey: true });
+  expect(input.getAttribute("data-dragging")).toBe("true");
+  await key(input, cancelKey);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   expect(input.releasePointerCapture).toHaveBeenCalledWith(7); expect(model.snapshot().peek).toBeNull();
   await pointer(input, "pointerup"); expect(model.api.commitPeek).not.toHaveBeenCalled();
-  await pointer(input, "pointerdown");
+  await pointer(input, "pointerdown", { altKey: true });
   await act(async () => model.update({ peek: null, notice: "Preview closed because the terminal size changed." }));
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   await pointer(input, "pointerup"); expect(model.api.commitPeek).not.toHaveBeenCalled();
 });
 
@@ -317,7 +550,7 @@ it("caps the picker to 200 landmarks and offers none for restored output without
   expect(button("command 0")).toBeUndefined(); expect(button("command 249")).toBeDefined();
 });
 
-it("contains control keys and pointer events but does not intercept wheel scrolling", async () => {
+it("contains control keys and pointer events but lets wheel events outside the rail pass through", async () => {
   await render(); await click("Output navigation help"); const help = button("Close navigation help");
   await pointer(help, "pointerdown");
   await act(async () => {
@@ -328,14 +561,62 @@ it("contains control keys and pointer events but does not intercept wheel scroll
   await key(help, "k", { metaKey: true });
   expect(hostKey).not.toHaveBeenCalled(); expect(hostPointer).not.toHaveBeenCalled();
   expect(hostMouse).not.toHaveBeenCalled(); expect(hostContext).not.toHaveBeenCalled();
-  const wheel = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 120 });
-  await act(async () => rail().dispatchEvent(wheel));
-  expect(wheel.defaultPrevented).toBe(false); expect(hostWheel).toHaveBeenCalledTimes(1);
+  const event = await wheel(help, { deltaY: 120 });
+  expect(event.defaultPrevented).toBe(false); expect(hostWheel).toHaveBeenCalledTimes(1);
+});
+
+it("scrolls wheel input over the rail with pixel accumulation, line units, and page units", async () => {
+  model = fixture({ viewportRow: 500, atBottom: false });
+  await render(); const input = rail();
+  const surface = host.querySelector<HTMLElement>("[data-terminal-navigation]")!;
+  vi.spyOn(surface, "getBoundingClientRect").mockReturnValue({ top: 0, left: 0, width: 800, height: 300, right: 800, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+  const fraction = await wheel(input, { deltaMode: 0, deltaY: 4 });
+  expect(fraction.defaultPrevented).toBe(true);
+  expect(model.snapshot().viewportRow).toBe(500);
+  await wheel(input, { deltaMode: 0, deltaY: 6 });
+  expect(model.snapshot().viewportRow).toBe(501);
+  await wheel(input, { deltaMode: 1, deltaY: 3 });
+  expect(model.snapshot().viewportRow).toBe(504);
+  await wheel(input, { deltaMode: 2, deltaY: -1 });
+  expect(model.snapshot().viewportRow).toBe(474);
+  expect(model.api.scrollBy.mock.calls).toEqual([[1], [3], [-30]]);
+  expect(model.api.beginPeek).not.toHaveBeenCalled();
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
+  expect(hostWheel).not.toHaveBeenCalled();
+});
+
+it("leaves pinch zoom and horizontal wheel input untouched on the rail", async () => {
+  model = fixture({ viewportRow: 500, atBottom: false });
+  await render(); const input = rail();
+  for (const options of [{ ctrlKey: true, deltaY: 10 }, { metaKey: true, deltaY: 10 }, { deltaX: 20, deltaY: 0 }, { deltaX: 20, deltaY: 5 }, { deltaY: 0 }]) {
+    const event = await wheel(input, options);
+    expect(event.defaultPrevented).toBe(false);
+  }
+  expect(model.api.scrollBy).not.toHaveBeenCalled();
+  expect(model.snapshot().viewportRow).toBe(500);
+});
+
+it("wheel scrolling ends a captured preview without committing it", async () => {
+  model = fixture({ viewportRow: 500, atBottom: false });
+  await render(); const input = preparePointer();
+  await pointer(input, "pointerdown", { altKey: true });
+  await pointer(input, "pointermove", { clientY: 141 });
+  expect(model.snapshot().peek?.line).toBe(750);
+  const event = await wheel(input, { deltaMode: 1, deltaY: -3 });
+  expect(event.defaultPrevented).toBe(true);
+  expect(model.snapshot().peek).toBeNull();
+  expect(model.snapshot().viewportRow).toBe(497);
+  expect(input.releasePointerCapture).toHaveBeenCalledWith(7);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
+  await pointer(input, "pointerup", { clientY: 141 });
+  expect(model.api.commitPeek).not.toHaveBeenCalled();
 });
 
 it("cancels and clears busy when inactive or disabled without moving external focus", async () => {
-  await render(); const input = preparePointer(); await pointer(input, "pointerdown");
+  await render(); const input = preparePointer(); await pointer(input, "pointerdown", { altKey: true });
+  expect(input.getAttribute("data-dragging")).toBe("true");
   await act(async () => outside.focus());
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   expect(model.snapshot().peek).toBeNull(); expect(onBusy).toHaveBeenLastCalledWith(false);
   await click("Output navigation help"); await render(false);
   expect(host.querySelector(".terminal-navigation")).toBeNull();
@@ -348,17 +629,19 @@ it("cancels and clears busy when inactive or disabled without moving external fo
 });
 
 it("unsubscribes, releases capture, and cancels on unmount without focus theft", async () => {
-  await render(); const input = preparePointer(); await pointer(input, "pointerdown");
+  await render(); const input = preparePointer(); await pointer(input, "pointerdown", { altKey: true });
+  expect(input.getAttribute("data-dragging")).toBe("true");
   onFocus.mockClear();
   await act(async () => root.unmount()); mounted = false;
   expect(model.listeners.size).toBe(0); expect(model.snapshot().peek).toBeNull();
   expect(input.releasePointerCapture).toHaveBeenCalledWith(7);
+  expect(input.hasAttribute("data-dragging")).toBe(false);
   expect(onBusy).toHaveBeenLastCalledWith(false); expect(onReturnFocus).not.toHaveBeenCalled(); expect(onFocus).not.toHaveBeenCalled();
 });
 
 it("explains expired previews and displays dismissible inline notices", async () => {
-  model = fixture({ notice: "Reading place expired.", peek: { line: 0, ratio: 0, spanRows: 1000, lines: ["stale secret"], expired: true } });
   await render();
+  await act(async () => model.update({ notice: "Reading place expired.", peek: { line: 0, ratio: 0, spanRows: 1000, lines: ["stale secret"], expired: true } }));
   expect(host.textContent).toContain("This output is no longer retained"); expect(host.textContent).not.toContain("stale secret");
   expect(host.querySelector('[role="status"]')?.textContent).toContain("Reading place expired");
   await click("Dismiss navigation notice"); expect(model.api.clearNotice).toHaveBeenCalledTimes(1);
