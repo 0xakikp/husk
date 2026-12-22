@@ -705,3 +705,9 @@
   .settings-native-form > :not([data-settings-loading]), .model-provider-inspector, .settings-entity-inspector, .mcp-inspector { animation: none; }
   .cfg-bool, .cfg-bool-thumb, .cfg-segment, .cfg-saved, .cfgx-tree-item { transition: none; }
 }
+
+/* Clipboard privacy review: masked entries, one per row. */
+.settings-native-form .cfg-clip-review { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.settings-native-form .cfg-clip-review li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 30px; padding: 4px 0; border-bottom: 1px solid var(--settings-hairline); }
+.settings-native-form .cfg-clip-review code { color: var(--foreground); font-family: var(--font-mono); font-size: 12px; }
+.settings-native-form .cfg-clip-review span { flex: 1 1 auto; color: var(--muted-foreground); font-size: 12px; }

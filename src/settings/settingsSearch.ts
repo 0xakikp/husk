@@ -52,6 +52,7 @@ const workspaceFields = [
   ["showHiddenFiles", "Show hidden files", "explorer dotfiles"],
   ["restoreSession", "Restore session", "tabs pane splits directories startup"],
   ["welcomeBanner", "Terminal welcome greeting", "ascii banner first pane every off"],
+  ["terminal.suggestions", "Command suggestions", "autocomplete autosuggest history dropdown tab zsh-autosuggestions"],
   ["terminal.cursorBlink", "Terminal cursor blink", "caret"],
   ["terminal.fontSize", "Terminal font size", "text pixels"],
   ["terminal.lineHeight", "Terminal line spacing", "row height density compact comfortable relaxed precision"],
@@ -61,11 +62,14 @@ const workspaceFields = [
   ["terminalRestoreScrollback", "Restore terminal history", "scrollback output persistence restart recording plain text credentials privacy"],
   ["terminalScrollbackRetentionDays", "Terminal history retention", "scrollback output days expiration storage limits"],
   ["deleteTerminalHistory", "Delete saved terminal history", "scrollback output archive remove erase clear privacy"],
+  ["clipboardHistory", "Clipboard history", "copy paste saved session off privacy password manager"],
+  ["sensitiveClipboardItems", "Sensitive clipboard items", "secrets tokens keys passwords review remove privacy"],
+  ["clearClipboardHistory", "Clear clipboard history", "delete erase remove privacy"],
   ["terminal.cursorStyle", "Terminal cursor style", "caret shape"],
   ["errorAssist", "Explain failed commands", "terminal AI error assistant"],
   ["notesDirectory", "Notes directory", "vault folder path"],
 ];
-const privacyTargets = new Set(["terminalRestoreScrollback", "terminalScrollbackRetentionDays", "deleteTerminalHistory"]);
+const privacyTargets = new Set(["terminalRestoreScrollback", "terminalScrollbackRetentionDays", "deleteTerminalHistory", "clipboardHistory", "sensitiveClipboardItems", "clearClipboardHistory"]);
 const terminalTargets = new Set(["welcomeBanner", "fontFamily", "boldFont", "scrollback", "errorAssist"]);
 const generalTargets = new Set(["name", "showWelcomeOnStartup", "restoreSession", "suggestRepeatedRoutines", "ignoredRoutines"]);
 const editorTargets = new Set(["vimMode", "minimap", "stickyScroll", "tabSize", "wordWrap", "lineNumbers", "lineHighlight", "whitespace", "ligatures", "bracketColors", "smoothScroll", "formatOnPaste", "showHiddenFiles", "notesDirectory"]);

@@ -16,6 +16,12 @@ export type TerminalWelcomeScope = "first" | "every" | "off";
 /** Interface typeface; "theme" keeps each theme's own (Geist in Carbon). */
 export type InterfaceFont = "theme" | "geist" | "inter" | "system";
 export type InterfaceDensity = "comfortable" | "compact";
+/** Glyph's own history suggestion dropdown in local terminals. A shell-native
+ *  mode is deliberately not offered yet: zsh-autosuggestions is suppressed in
+ *  Glyph sessions because of the phantom-paste bug (see zshrc.zsh). */
+export type TerminalSuggestions = "glyph" | "off";
+/** Clipboard history: kept across launches, this launch only, or not at all. */
+export type ClipboardHistoryMode = "saved" | "session" | "off";
 /** The dark surface is remembered independently of light/dark switching. */
 export type DarkTheme = "graphite" | "pitch-black" | "carbon";
 
@@ -156,6 +162,8 @@ export type Prefs = {
   accentColor: string;
   interfaceFont: InterfaceFont;
   interfaceDensity: InterfaceDensity;
+  terminalSuggestions: TerminalSuggestions;
+  clipboardHistory: ClipboardHistoryMode;
   animationsEnabled: boolean;
   /** Legacy panel treatment preferences, retained for saved-config and custom
    * CSS compatibility. The Precision shell always uses flush, unframed panes. */
@@ -331,6 +339,8 @@ const DEFAULT: Prefs = {
   accentColor: "#11c700",
   interfaceFont: "theme",
   interfaceDensity: "comfortable",
+  terminalSuggestions: "glyph",
+  clipboardHistory: "saved",
   animationsEnabled: true,
   frostedGlass: false,
   panelGaps: 0,
@@ -369,7 +379,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
   terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
-  interfaceDensity: ["comfortable", "compact"], terminalPaddingMode: ["auto", "custom"],
+  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {
