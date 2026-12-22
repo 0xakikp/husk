@@ -113,6 +113,22 @@ Criteria:
 
 Do not build a prompt engine unless the evaluation shows it is needed. Enhanced must work without Oh My Zsh or Powerlevel10k wherever feasible.
 
+## 5a. Glyph Prompt (recorded 22 December 2026)
+
+An optional managed prompt is the concrete product form of §3 and §5. It covers:
+- directory, git branch and status;
+- duration, exit status, and language or runtime indicators;
+- local or remote environment;
+- command spacing, multi-line and minimal or rich layouts;
+- typography and colour.
+
+It is customised in the Appearance Studio, with the same draft and preview model, and offered in first-launch onboarding.
+
+Rules:
+- Choose the architecture after the §5 evaluation of a mature engine, managed configuration and a lightweight native prompt. Do not recreate mature open-source work.
+- Powerlevel10k, Oh My Zsh, Starship and custom prompts are preserved. Managed configuration lives only in Glyph's session layer, is isolated and reversible, and never overwrites personal files.
+- Sequencing: evaluation in Phase 09; implementation with onboarding (08C) and Phase 10A, coordinated with [COMMAND_CENTER.md](COMMAND_CENTER.md#native-terminal-intelligence-recorded-22-december-2026-during-08b).
+
 ## 6. Connected terminal intelligence (Phase 10)
 
 Use only observed shell events (OSC 133 and OSC 7 from the integration layer) for:

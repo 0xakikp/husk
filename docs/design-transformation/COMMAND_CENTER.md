@@ -48,6 +48,102 @@ These are recorded here because they are keyboard-continuity defects of exactly 
 - Sensitive-command exclusions and privacy settings apply.
 - Compatible with native reverse search, Oh My Zsh, Powerlevel10k and fzf. Users choose Glyph-enhanced or native behaviour.
 
+## Native terminal intelligence (recorded 22 December 2026, during 08B)
+
+Three connected capabilities extend the existing engine. None of them is a new engine.
+
+### Existing engine (audited during 08B)
+
+The native engine is preserved, together with its safeguards:
+- `src/terminal/useAutocomplete.ts` and `AutocompleteBar.tsx`: a prefix-match dropdown over 500 unique shell-history entries.
+- The engine reads input from the prompt column (OSC 133) to the cursor and retries once for PTY echo.
+- Keyboard behaviour (`Terminal.tsx`):
+  - Tab inserts the selected suggestion.
+  - Enter runs exactly what was typed.
+  - ↑/↓ move through the dropdown only while it is open; otherwise they recall shell history, and the dropdown is suppressed for 300 ms.
+  - Esc dismisses.
+- zsh-autosuggestions is suppressed in Glyph sessions (`zshrc.zsh`, 3104f81) because of a documented phantom-paste bug (the previous command recalled into the prompt on focus or resize). The suppression also prevents duplicate suggestions. It is scoped to the session and never edits dotfiles. Regression tests are in `zshAutosuggestSuppression.test.ts`.
+- 08B added Settings → Terminal → Suggestions, Glyph or Off. A shell-native mode is **not** offered. It may be considered only after the phantom-paste bug is resolved and regression-tested.
+
+Known limits to refine:
+- History loads once per terminal mount, so there is no refresh.
+- Prefix match only; no recency or frequency ranking.
+- No workspace context.
+- Fixed positioning, with no edge handling.
+- Single line only.
+- No ghost text or partial acceptance.
+- The dropdown is not yet in the CORE style.
+
+### Unified suggestion architecture (binding)
+
+- **One authoritative system.** A single suggestion state, ranking mechanism, presentation controller and acceptance handler, extended from `useAutocomplete`. Command Composer, native shell completions, saved commands, workspace context and optional AI are **providers** feeding it. No second dropdown, engine or terminal key handler.
+- **Responsiveness.**
+  - Local history results appear immediately.
+  - Asynchronous providers, such as completions and AI, merge in later.
+  - Stale requests are cancelled when the input, pane, focus or shell context changes.
+- **Input safety.**
+  - The terminal input path and the phantom-paste safeguards are preserved.
+  - Tab, Enter, the arrows and Escape keep their current meaning.
+  - Input is never intercepted from running commands, interactive TUIs or unsupported shell contexts.
+- **Configuration.** Each provider is optional and independently configurable.
+- **Regression tests required.** Conflicts between autocomplete, Composer, native completion, Ctrl+R, cursor movement, resize and focus changes.
+
+### Command Composer (optional provider)
+
+Command Composer covers:
+- syntax-aware input and recognition of commands and subcommands;
+- contextual flags, argument completion and documentation;
+- multi-line composition;
+- inline validation only where it is reliable;
+- environment-aware warnings;
+- native completion integration;
+- optional natural language to command.
+
+Principles:
+- Local, deterministic and offline first.
+- It is driven by extensible command specifications, starting with git, docker, kubectl, ssh, npm, pnpm and cargo, rather than logic hard-coded into the UI.
+- It preserves quoting, pipes, redirects, substitutions, aliases, functions and expansions.
+- It never claims complete understanding of dynamic shell behaviour.
+- It never executes a command automatically.
+
+### Glyph Recall (Ctrl+R evolution)
+
+Recall extends `TerminalHistory` and `historySearch` with:
+- exact, fuzzy, recency and frequency ranking, workspace-aware and session-aware;
+- success and failure filters;
+- cwd and environment context, saved commands, related saved fixes and output where it was captured;
+- optional intent-based or semantic search, with local indexing first and no unnecessary model dependency.
+
+A selected entry is inserted for review and never executed. Sensitive exclusions and privacy controls apply.
+
+### Shared terminal intelligence
+
+These systems are connected through the existing pieces, with no new store:
+- shell integration (OSC 133 and OSC 7), prompt context and command lifecycle;
+- autocomplete, Composer, history and Recall;
+- session outline, Beautiful Logs, Saved Fixes, workflows and Ask Glyph.
+
+Each item is labelled **observed** (shell events), **inferred** (parsing) or **AI-generated**. No command metadata is fabricated. Terminal content is never sent to a provider automatically.
+
+### Design
+
+- CORE style, instant response, refined dropdowns and fluid transitions.
+- Keyboard first, with predictable focus, accessibility and reduced motion.
+- Terminal DNA preserved: the blinking block cursor and spacious command presentation.
+- Advanced controls appear in context and leave when they are no longer needed.
+- No permanent dashboard.
+
+### Phases
+
+| Phase | Work |
+| --- | --- |
+| 09 | Audit the architecture, shell compatibility, command parsing, history, prompt integration, security and performance. |
+| 10A | Command Composer, the enhanced engine and Recall. |
+| 11 | Validate with real development and infrastructure workflows. |
+| 12 | All three are in the Astra audit. |
+
+Glyph Prompt is coordinated in [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
+
 ## Keyboard continuity
 
 - Audit application, terminal, editor and AI shortcuts for conflicts and inconsistencies.

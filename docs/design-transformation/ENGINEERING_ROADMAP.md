@@ -161,6 +161,14 @@ Recorded on 22 December 2026. Details are in [COMMAND_CENTER.md](COMMAND_CENTER.
 - **10A** adds contextual search, developer actions and enhanced Ctrl+R history. It reuses `TerminalHistory` and the lifecycle markers, and inserts commands for review rather than running them.
 - **12** includes this work in the Astra audit.
 
+## Native terminal intelligence
+
+Recorded on 22 December 2026:
+- Command Composer, Glyph Recall and the unified suggestion architecture: [COMMAND_CENTER.md](COMMAND_CENTER.md#native-terminal-intelligence-recorded-22-december-2026-during-08b).
+- Glyph Prompt: [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
+
+Binding rule: **one** suggestion engine, extended from the existing HUSK autocomplete. Composer, completions, saved commands, workspace and AI are providers into it, and the phantom-paste safeguards stay. Audit in 09, build in 10A, validate in 11, Astra audit in 12.
+
 ## Everyday experience and developer productivity
 
 Recorded on 22 December 2026. The everyday capability matrix and the inventory of existing implementations are in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md). Beautiful Logs is the flagship: it is an existing production feature to preserve and deepen, not a new viewer. **Enhance before reinventing** applies to every row. The inventory found two privacy and compatibility items, both already assigned to Phase 09:
@@ -228,5 +236,6 @@ The question is whether essential work gets done without returning to another ID
 - **AI:** AI coding effectiveness, code review quality, agent orchestration.
 - **Shipping:** upgrade compatibility, packaging, release readiness.
 - **Everyday experience:** Beautiful Logs, command blocks, suggestions, snapshots, activity, smart paste, contextual selection and the other rows in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md).
+- **Native terminal intelligence:** Command Composer, Glyph Prompt and Glyph Recall; one suggestion engine; observed, inferred and AI boundaries.
 - **Command center and keyboard:** palette quality, keyboard responsiveness and focus continuity, and shell compatibility of history and shortcuts. See [COMMAND_CENTER.md](COMMAND_CENTER.md).
 - **Terminal personalization:** onboarding, prompt customization, shell independence, configuration safety and the clean-install experience. See [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
