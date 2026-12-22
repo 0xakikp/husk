@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HUSK / Three studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1840px;background:#101214;color:#ebefef;font:16px/1.55 system-ui,sans-serif;padding:3vw}
+h1,h2,h3{letter-spacing:-.035em;line-height:1.18;margin:16px 0}
+h1{font-size:clamp(36px,5vw,84px);font-weight:520}
+h2{font-size:28px;margin-top:60px}
+p{max-width:76ch;color:#bfcbcd}
+a{color:#b7d8c8;text-underline-offset:4px}
+nav,section{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+nav{font-size:14px}
+strong{letter-spacing:.14em;color:#b7d8c8;font-size:13px}
+section{position:sticky;top:0;background:#101214;padding:12px 0;z-index:1}
+select{background:#21272b;color:white;border:1px solid #586064;padding:8px;font:inherit;border-radius:5px;max-width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:22px}
+img,video{display:block;width:100%;background:#070707;border:1px solid #343b41;margin:14px 0}
+article{min-width:0}
+article p{font-size:15px}
+article a{display:inline-block}
+article a:has(img){display:block}
+article a:hover img{border-color:#b7d8c8}
+i{display:inline-block;padding:14px;min-width:45%;font:14px monospace;background:var(--bg);color:var(--fg);border:1px solid #38434a}
+summary{cursor:pointer}
+@media(max-width:650px){section{position:static}}
+</style>
+<strong>HUSK  /  DESIGN LAB &nbsp; · &nbsp; 04</strong>
+<h1>Three ways back to work.</h1>
+<p>Compare one task in three desktop environments. All studies are interactive browser prototypes with synthetic data. No real shell, storage, AI requests, approvals or network. Click an image for full resolution.</p>
+<nav><a href="../../lab/index.html">Launch lab ↗</a><a href="#baseline">Production</a><a href="#motion">Motion</a><a href="#materials">Materials</a><a href="#findings">Findings</a></nav>
+<section><label>Screen <select id="screen"></select></label>
+<label>Compare <select id="pair"><option>ABC</option><option>AB</option><option>AC</option><option>BC</option><option>A</option><option>B</option><option>C</option></select></label></section>
+<div class="grid" id="comparison"></div>
+<p>In the lab: Option/Alt + ← or → changes direction. Cmd/Ctrl + K searches. Use arrows and Enter to jump. Escape returns Home. Try the state picker, a review decision, switching panes or changing surface density.</p>
+<h2 id="baseline">Production · 0.8.17</h2>
+<p>Actual frontend build at 821c07c, isolated Chrome profile, native services deliberately unavailable. These errors illustrate the disconnected UI; they are not a diagnosis of the desktop app.</p>
+<div class="grid"><a href="baseline.png"><img src="baseline.png" alt="Production Welcome screen"></a><a href="shell.png"><img src="shell.png" alt="Production disconnected terminal"></a></div>
+<h2 id="motion">From Home to a review decision</h2>
+<p>Recorded interactions, not rendered animations. Split → Ask Husk → model picker → reject simulated change → search → light preview. Captured at 12 frames per second; use the lab to judge motion directly.</p>
+<div class="grid" id="movies"></div>
+<h2 id="materials">Type, navigation and material</h2>
+<div class="grid">
+<article><i style="--bg:#0c0f12;--fg:#b7d8c8">0C0F12 / B7D8C8</i><i style="--bg:#151a1f;--fg:#acbac2">151A1F / ACBAC2</i><h2>Obsidian</h2><p>System sans, Menlo output. A compact tool rail expands with labels. A precise inset edge and a named focus state keep the active pane legible.</p></article>
+<article><i style="--bg:#151b26;--fg:#b8ceff">151B26 / B8CEFF</i><i style="--bg:#202937;--fg:#becade">202937 / BECADE</i><h2 style="font:36px Georgia">Atmosphere</h2><p>Georgia headlines and soft blue surfaces. A persistent labeled navigator gives way to icons on smaller windows. Translucency is confined to short-lived menus.</p></article>
+<article><i style="--bg:#030303;--fg:#fffdf3">030303 / FFFDF3</i><i style="--bg:#101010;--fg:#b6b6b2">101010 / B6B6B2</i><h2 style="font:bold 38px Helvetica;letter-spacing:-.07em">Monolith</h2><p>Heavy Helvetica, numbered text destinations and reverse video. No tab strip. Best for a single task; weak simultaneous document visibility.</p></article>
+</div>
+<h2 id="findings">Review checkpoint</h2>
+<p>Obsidian is my recommendation for daily terminal work. Its fixed coordinates and file context reduce reorientation during shell and editor switches. Atmosphere favors long conversations. Monolith has the strongest silhouette but its headings cost working space. None selected.</p>
+<p>Light and dark samples, keyboard checks and reduced-motion tests are included. Compact views need more native testing, particularly wrapped controls, zoom and focus restoration. No native VoiceOver or Retina certification.</p>
+<p>Production startup baseline: entry 237.6 KiB, App 1504.6 KiB. Lab files have no startup import. Browser recordings cannot measure native PTY latency, frame pacing or idle cost.</p>
+<a href="../../../docs/design-transformation/REVIEW.md">Evidence and limitations</a>
+<script>
+const titles=['Startup / Home','Terminal','Split panes','Explorer and editor','Ask Husk','Model selection','Task review','Settings','Appearance','Command palette','Docker','SSH','Notes','Detached chat','Compact · 760 × 550','Wide · 1680 × 1050','Light · split panes']
+const names={A:'Obsidian',B:'Atmosphere',C:'Monolith'}
+const screenPicker=document.querySelector('#screen'),pair=document.querySelector('#pair')
+titles.forEach((title,i)=>screenPicker.add(new Option(title,i)))
+function compare(){
+ const i=+screenPicker.value, suffix=['small','wide','light'][i-14]??i, view=[3,1,2][i-14]??i
+ document.querySelector('#comparison').innerHTML=[...pair.value].map(d=>
+ '<article><h3>'+d+' / '+names[d]+'</h3><a href="'+d+'-'+suffix+'.png"><img src="'+d+'-'+suffix+'.png" alt="'+names[d]+' '+titles[i]+'"></a><a href="../../lab/index.html?d='+d+'&v='+view+(i===16?'&light':'')+'">Try '+names[d]+' ↗</a></article>').join('')
+}
+screenPicker.onchange=pair.onchange=compare
+compare()
+document.querySelector('#movies').innerHTML=Object.entries(names).map(([d,name])=>'<article><h3>'+name+'</h3><video controls preload="none" muted poster="'+d+'-0.png" src="'+d+'.mp4"></video></article>').join('')
+</script></html>
