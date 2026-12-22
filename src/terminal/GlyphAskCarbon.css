@@ -78,8 +78,9 @@
 /* Code sits on the canvas tone with one quiet label row. */
 :root[data-theme="dark"][data-dark-theme="carbon"] .composer-code-block {
   border: 0;
-  border-radius: 9px;
-  background: #101314;
+  border-radius: 4px 9px 9px 4px;
+  background: #1a1f20;
+  box-shadow: inset 2px 0 0 #4c6158; /* CORE's quiet left rule */
 }
 :root[data-theme="dark"][data-dark-theme="carbon"] .composer-code-header {
   padding: 4px 6px 0 12px;
