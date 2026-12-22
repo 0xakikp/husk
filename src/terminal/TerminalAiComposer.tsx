@@ -1548,6 +1548,10 @@ export function TerminalAiComposer({
     else createDockedChat();
   };
 
+  /* Ask about this pane: the request is applied after the render that sees
+     the newly focused pane, so the attach checks that pane's cwd and host. */
+  const [terminalAttachRequest, setTerminalAttachRequest] = useState(0);
+  const handledTerminalAttach = useRef(0);
   const attachCurrentTerminal = useCallback(() => {
     const selected = getSession(sessionId);
     const remote = normalizeRemoteWorkspace(selected.remoteWorkspace);
@@ -1568,6 +1572,12 @@ export function TerminalAiComposer({
     setIncludeTerminal(true);
     toast({ title: "Current terminal attached", variant: "success", duration: 1800 });
   }, [activeRemoteTerminal, activeTerminalCwd, sessionId]);
+
+  useEffect(() => {
+    if (terminalAttachRequest === handledTerminalAttach.current) return;
+    handledTerminalAttach.current = terminalAttachRequest;
+    attachCurrentTerminal();
+  }, [terminalAttachRequest, attachCurrentTerminal]);
 
   const sessionGroups = useMemo(() => {
     const selected = getSession(sessionId);
@@ -1812,10 +1822,14 @@ export function TerminalAiComposer({
 
   useEffect(() => {
     if (!registerOpen) return;
-    return registerComposerOpen((text) => {
+    return registerComposerOpen((text, options) => {
       const chat = detachedChat();
       if (chat) { if (chat.owner === owner) chat.focus(); return; }
       setOpen(true);
+      if (options?.attachTerminal) {
+        setTerminalAttachRequest((count) => count + 1);
+        setTimeout(() => textareaRef.current?.focus(), 50);
+      }
       /* The failure strip parks a failed command's output for attachment.
          Peek (not consume): several composers open at once and each dedupes
          by `at`; the strip clears the slot shortly after. */

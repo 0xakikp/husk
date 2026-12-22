@@ -61,3 +61,13 @@ it("preserves prompt-template/project content and leaves picker focus alone", ()
   expect(agents).toContain("run: () => setActiveAgent(a.id)");
   expect(source).toContain("prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true)");
 });
+
+it("attaches a pane for Ask about this pane through the reviewed attach path, after focus settles", () => {
+  const handler = source.slice(source.indexOf("return registerComposerOpen((text, options) => {"), source.indexOf("sessionId in deps is load-bearing"));
+  expect(handler).toContain("if (options?.attachTerminal) {");
+  expect(handler).toContain("setTerminalAttachRequest((count) => count + 1);");
+  expect(handler).not.toContain("handleSend");
+  const effect = source.slice(source.indexOf("if (terminalAttachRequest === handledTerminalAttach.current) return;"), source.indexOf("const sessionGroups = useMemo"));
+  expect(effect).toContain("attachCurrentTerminal();");
+  expect(effect).toContain("[terminalAttachRequest, attachCurrentTerminal]");
+});

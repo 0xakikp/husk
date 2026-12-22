@@ -16,7 +16,7 @@ import { WorkspaceFooter } from "./shell/WorkspaceFooter";
 import { typeInActiveTerminal } from "./ai/terminalContext";
 import { setWindowFocused } from "./windowFocus";
 import { useTerminalTabs } from "./useTerminalTabs";
-import { openBubble, toggleComposer, sendToComposer } from "./ai/bubbleStore";
+import { openBubble, toggleComposer, sendToComposer, askAboutFocusedTerminal } from "./ai/bubbleStore";
 import { setActiveSessionId, tabSessionId, type AiSession } from "./ai/sessionStore";
 import { resolveTerminalReturn } from "./ai/terminalReturn";
 import { closeEditorFindWidget } from "./ai/editorStore";
@@ -724,6 +724,7 @@ function App() {
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
             { id: "explain", label: "Explain last error (AI)", run: explainLastError },
             { id: "ai-bubble", label: "Toggle AI composer", hint: "Ctrl/Cmd+Shift+L", run: () => toggleComposer() },
+            { id: "ai-ask-pane", label: "Ask about this pane", run: () => askAboutFocusedTerminal() },
             { id: "ai-rebuild-index", label: "AI: Rebuild codebase index", run: async () => {
               const root = getWorkspaceRoot();
               if (!root) throw new Error("Open a workspace folder before rebuilding its index.");

@@ -1,4 +1,6 @@
 import { getSessionHandle } from "./registry";
+import { askAboutFocusedTerminal } from "../ai/bubbleStore";
+import { usePrefs } from "../settings/preferences";
 import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator, HuskContextMenuTrigger } from "../components/HuskContextMenu";
 
 /** Pane chrome is outside xterm: it never becomes terminal output or history. */
@@ -14,9 +16,14 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
   onToggleMaximize?: () => void;
   onMoveToTab?: () => void;
 }) {
+  const aiEnabled = usePrefs().aiEnabled;
   const focusPane = () => {
     onFocus();
     getSessionHandle(leafId)?.focus();
+  };
+  const askAboutPane = () => {
+    focusPane();
+    askAboutFocusedTerminal();
   };
   const toggleSize = () => {
     onToggleMaximize?.();
@@ -55,6 +62,7 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
     </HuskContextMenuTrigger>
     <HuskContextMenuContent title={label} onCloseAutoFocus={(event) => event.preventDefault()}>
       <HuskContextMenuItem onSelect={focusPane}>Focus pane</HuskContextMenuItem>
+      {aiEnabled && <HuskContextMenuItem onSelect={askAboutPane}>Ask about this pane</HuskContextMenuItem>}
       <HuskContextMenuItem onSelect={onOpenLogs}>Open terminal logs</HuskContextMenuItem>
       {onToggleMaximize && <HuskContextMenuItem onSelect={toggleSize}>{maximized ? "Restore split layout" : "Maximize pane"}</HuskContextMenuItem>}
       {onMoveToTab && <HuskContextMenuItem onSelect={onMoveToTab}>Move to new tab</HuskContextMenuItem>}
