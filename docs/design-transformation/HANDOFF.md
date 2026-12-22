@@ -1,6 +1,6 @@
-# Live handoff · 2026-12-22 · Phase 06B visual-approval checkpoint
+# Live handoff · 2026-12-22 · Phase 07 in progress
 
-**Now:** Phase 06B (production experience fidelity) is complete to its checkpoint. **Stop for visual approval; do not start Phase 07.** Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read [shared rules](../../AGENTS.md), then [PHASE06B.md](PHASE06B.md) (discrepancy matrix, evidence, limitations); [PHASE06.md](PHASE06.md) is the prior checkpoint.
+**Now:** Phase 06B accepted as the workspace foundation (not final design acceptance). **Phase 07 approved 2026-12-22 and in progress** (brief: continuity matrix for visual/interaction/motion, Ask Glyph transformation, motion system, genuine animation capture, 06B follow-ups, Phase 07 functional roadmap; Settings redesign and Appearance Studio planned for Phase 08). Stop for review before Phase 08. Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read [shared rules](../../AGENTS.md), then [PHASE06B.md](PHASE06B.md) (discrepancy matrix, evidence, limitations); [PHASE06.md](PHASE06.md) is the prior checkpoint.
 
 **Checkpoints:** Phase 06: af29835, eeb03c5, 044c94a, 2069533. Phase 06B: see `git log` after 2069533 (sandbox isolation, CORE shell structure, responsive yield, branding, evidence and docs commits).
 
