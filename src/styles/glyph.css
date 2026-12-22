@@ -35,9 +35,30 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-glyph] {
-    --glyph-press: 0s;
-    --glyph-change: 0s;
-    --glyph-panel: 0s;
-    --glyph-arrival: 0s;
+    /* 0.01ms, not 0s: presence lifecycles still receive animationend. */
+    --glyph-press: 0.01ms;
+    --glyph-change: 0.01ms;
+    --glyph-panel: 0.01ms;
+    --glyph-arrival: 0.01ms;
   }
+}
+
+/* One motion system under Glyph: the shared --motion-* vocabulary that every
+   surface already uses takes the Glyph timings, so tabs, menus, dialogs and
+   the composer move with the same press/change rhythm and easing. Off and
+   reduced motion zero both sets (the global !important rules still apply). */
+html[data-glyph] {
+  --motion-fast: var(--glyph-press);
+  --motion-normal: var(--glyph-change);
+  --motion-exit: var(--glyph-press);
+  --motion-ease: var(--glyph-ease);
+  --motion-panel: var(--glyph-panel);
+  --motion-arrival: var(--glyph-arrival);
+}
+html[data-glyph][data-motion="off"] {
+  --glyph-press: 0.01ms;
+  --glyph-change: 0.01ms;
+  --glyph-panel: 0.01ms;
+  --glyph-arrival: 0.01ms;
+  --motion-distance: 0px;
 }
