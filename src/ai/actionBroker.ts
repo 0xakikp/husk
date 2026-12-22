@@ -69,7 +69,7 @@ function workspaceScope(context: HuskActionContext, path?: string): WorkspaceSco
       return {
         state: "refused",
         summary: "Remote workspace is not connected",
-        result: `Refused: focus the SSH terminal for ${remote.host} before Husk accesses ${remote.path}.`,
+        result: `Refused: focus the SSH terminal for ${remote.host} before Glyph accesses ${remote.path}.`,
         activity: "remote workspace scope",
       };
     }
@@ -187,7 +187,7 @@ async function proposeEdit(
     }
     return { state: "error", summary: `Could not apply ${label}`, result: `Error: ${applied.reason}. The proposal remains available for review.`, activity };
   }
-  return { state: "queued", summary: `${label} is ready for review`, result: "The file was not changed. Husk queued a diff for review.", activity };
+  return { state: "queued", summary: `${label} is ready for review`, result: "The file was not changed. Glyph queued a diff for review.", activity };
 }
 
 /** Execute or queue one request under the same policy for every provider. */
@@ -326,7 +326,7 @@ export async function executeHuskAction(
           return {
             state: "queued",
             summary: `${actionLabel} needs approval`,
-            result: "Husk queued this integration action for approval. It has not run yet.",
+            result: "Glyph queued this integration action for approval. It has not run yet.",
             activity: actionLabel,
           };
         }

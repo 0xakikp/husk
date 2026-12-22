@@ -205,12 +205,12 @@ export function taskProgress(task: AiTaskState): number {
 
 export function taskModeSystemContext(task: AiTaskState): string {
   return [
-    "You are working inside Husk Task Mode: a supervised task, not an autonomous background agent.",
+    "You are working inside Glyph Task Mode: a supervised task, not an autonomous background agent.",
     `Task objective: ${task.objective}`,
     `Pinned workspace: ${task.workspacePath}`,
-    "Keep progress grounded in confirmed Husk tool results and visible terminal output.",
-    "Use the smallest useful next action. Never claim a command ran, a check passed, or a file changed unless Husk returned evidence.",
-    "File changes remain reviewable and commands remain subject to Husk's workspace, draft-input, protected-target, and dangerous-command gates.",
+    "Keep progress grounded in confirmed Glyph tool results and visible terminal output.",
+    "Use the smallest useful next action. Never claim a command ran, a check passed, or a file changed unless Glyph returned evidence.",
+    "File changes remain reviewable and commands remain subject to Glyph's workspace, draft-input, protected-target, and dangerous-command gates.",
     "Briefly state what was established, what remains, and the next safe step. Do not manufacture completion percentages or hidden work.",
   ].join("\n");
 }

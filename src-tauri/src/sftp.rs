@@ -382,7 +382,7 @@ async fn authenticate(
     }
     if target.auth_type == Some(AuthType::Password) {
         let password = credentials.password.as_ref().filter(|value| !value.is_empty())
-            .ok_or("Enter the SSH password to connect. Husk does not store it")?;
+            .ok_or("Enter the SSH password to connect. Glyph does not store it")?;
         return match session.authenticate_password(&target.username, password).await {
             Ok(AuthResult::Success) => Ok(()),
             _ => Err("SSH password authentication was not accepted. Keyboard-interactive/MFA is not supported in SFTP".into()),
@@ -400,7 +400,7 @@ async fn authenticate(
         }
     }
     if target.auth_type == Some(AuthType::Agent) {
-        return Err(format!("{}. Select a different authentication method explicitly; Husk did not try private-key files", agent_error.unwrap_or("The SSH agent is disabled by this configuration")));
+        return Err(format!("{}. Select a different authentication method explicitly; Glyph did not try private-key files", agent_error.unwrap_or("The SSH agent is disabled by this configuration")));
     }
     let mut key_load_failed = false;
     let mut attempted = false;

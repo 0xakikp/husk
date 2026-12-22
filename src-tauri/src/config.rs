@@ -168,7 +168,7 @@ fn validate_document(document: &Value) -> Result<(), String> {
 
     if version != CONFIG_VERSION {
         return Err(config_error(format!(
-            "config_version {version} is not supported by this Husk build"
+            "config_version {version} is not supported by this Glyph build"
         )));
     }
 

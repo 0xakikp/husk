@@ -74,7 +74,7 @@ impl McpQueue {
         if self.lines.len() >= MAX_QUEUED_LINES
             || self.bytes.saturating_add(bytes) > MAX_QUEUED_BYTES
         {
-            return Err("MCP server produced more output than Husk could safely buffer");
+            return Err("MCP server produced more output than Glyph could safely buffer");
         }
         self.bytes += bytes;
         self.lines.push_back(line);

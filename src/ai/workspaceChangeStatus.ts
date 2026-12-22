@@ -34,7 +34,7 @@ export function workspaceChangeStatusContext({
     .map((edit) => `${relativeLabel(edit.path, workspaceRoot)} (${edit.operation === "create" ? "created" : "updated"})`);
 
   return [
-    "## Current Husk workspace-change status",
+    "## Current Glyph workspace-change status",
     "This is trusted application state captured when the user sent this message. Use it when answering whether a change is done; do not rely only on an earlier assistant reply.",
     waiting.length ? `Waiting for approval: ${waiting.join(", ")}.` : "Waiting for approval: none.",
     completed.length ? `Already applied to disk: ${completed.join(", ")}.` : "Already applied to disk: none.",

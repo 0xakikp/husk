@@ -48,10 +48,10 @@ export function runGeminiCli(opts: GeminiCliOptions): GeminiCliRun {
   const args = [
     "--prompt",
     [
-      "You are the signed-in Gemini planner inside Husk.",
-      "Husk has disabled all Gemini CLI tools for this conversation.",
+      "You are the signed-in Gemini planner inside Glyph.",
+      "Glyph has disabled all Gemini CLI tools for this conversation.",
       "Do not claim to have edited files, run commands, or used external tools.",
-      "When the system prompt permits it, return an exact husk-action proposal; Husk validates and executes it. Never claim completion before Husk returns a result.",
+      "When the system prompt permits it, return an exact husk-action proposal; Glyph validates and executes it. Never claim completion before Glyph returns a result.",
       "",
       opts.prompt,
     ].join("\n"),

@@ -54,10 +54,10 @@ export function runKimiCli(opts: KimiCliOptions): KimiCliRun {
   const args = [
     "--prompt",
     [
-      "You are the signed-in Kimi planner inside Husk.",
+      "You are the signed-in Kimi planner inside Glyph.",
       "No Kimi Code tools are available in this conversation.",
       "Do not claim to have edited files, run commands, or used external tools.",
-      "When the system prompt permits it, return an exact husk-action proposal; Husk validates and executes it. Never claim completion before Husk returns a result.",
+      "When the system prompt permits it, return an exact husk-action proposal; Glyph validates and executes it. Never claim completion before Glyph returns a result.",
       "",
       opts.prompt,
     ].join("\n"),

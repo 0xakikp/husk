@@ -206,24 +206,24 @@ pub fn kimi_cli_start(
     )
 }
 
-const GEMINI_READ_ONLY_POLICY: &str = r#"# Rewritten by Husk before every Gemini subscription request.
+const GEMINI_READ_ONLY_POLICY: &str = r#"# Rewritten by Glyph before every Gemini subscription request.
 # A global deny removes every built-in, extension, and MCP tool from the model.
 [[rule]]
 toolName = "*"
 decision = "deny"
 priority = 999
-denyMessage = "Husk owns actions. Return a husk-action proposal instead of running a tool."
+denyMessage = "Glyph owns actions. Return a husk-action proposal instead of running a tool."
 "#;
 
 const KIMI_READ_ONLY_AGENT: &str = r#"---
 name: husk-action-planner
-description: Tool-free planner for a Husk subscription conversation.
+description: Tool-free planner for a Glyph subscription conversation.
 tools: []
 subagents: []
 ---
-You are the tool-free Kimi planner inside Husk. Answer questions and suggest
+You are the tool-free Kimi planner inside Glyph. Answer questions and suggest
 safe next steps, but do not claim to edit files, run commands, or use external
-tools. When the prompt permits it, return a husk-action proposal; Husk validates
+tools. When the prompt permits it, return a husk-action proposal; Glyph validates
 and runs it under its own review policy.
 "#;
 
@@ -234,7 +234,7 @@ fn write_husk_cli_profile(app: &AppHandle, name: &str, contents: &str) -> Result
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("could not locate Husk application data: {e}"))?
+        .map_err(|e| format!("could not locate Glyph application data: {e}"))?
         .join("cli-profiles");
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("could not create CLI profile directory: {e}"))?;
@@ -247,11 +247,11 @@ fn write_codex_deny_hook(app: &AppHandle) -> Result<String, String> {
     #[cfg(windows)]
     const NAME: &str = "deny-codex-tool.cmd";
     #[cfg(windows)]
-    const CONTENTS: &str = "@echo off\r\necho {\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Husk owns actions; return a husk-action proposal.\"}}\r\n";
+    const CONTENTS: &str = "@echo off\r\necho {\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Glyph owns actions; return a husk-action proposal.\"}}\r\n";
     #[cfg(not(windows))]
     const NAME: &str = "deny-codex-tool.sh";
     #[cfg(not(windows))]
-    const CONTENTS: &str = "#!/bin/sh\nprintf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Husk owns actions; return a husk-action proposal.\"}}'\n";
+    const CONTENTS: &str = "#!/bin/sh\nprintf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Glyph owns actions; return a husk-action proposal.\"}}'\n";
 
     let path = write_husk_cli_profile(app, NAME, CONTENTS)?;
     #[cfg(unix)]

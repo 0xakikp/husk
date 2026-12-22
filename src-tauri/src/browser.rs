@@ -25,7 +25,7 @@ fn normalize_url(input: &str) -> Result<String, String> {
         let parsed: tauri::Url = t.parse().map_err(|e| format!("invalid URL: {e}"))?;
         return match parsed.scheme() {
             "http" | "https" => Ok(parsed.into()),
-            scheme => Err(format!("{scheme}: links cannot open inside Husk")),
+            scheme => Err(format!("{scheme}: links cannot open inside Glyph")),
         };
     }
     if let Some((scheme, _)) = lower.split_once(':') {
@@ -33,7 +33,7 @@ fn normalize_url(input: &str) -> Result<String, String> {
             scheme,
             "file" | "mailto" | "javascript" | "data" | "tel" | "about"
         ) {
-            return Err(format!("{scheme}: links cannot open inside Husk"));
+            return Err(format!("{scheme}: links cannot open inside Glyph"));
         }
     }
 

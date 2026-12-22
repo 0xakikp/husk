@@ -49,7 +49,7 @@ use tauri::Manager;
 fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, MenuBuilder, SubmenuBuilder};
 
-    let app_menu = SubmenuBuilder::new(app, "Husk")
+    let app_menu = SubmenuBuilder::new(app, "Glyph")
         .about(Some(AboutMetadata::default()))
         .separator()
         .services()

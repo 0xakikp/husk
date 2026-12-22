@@ -285,7 +285,7 @@ fn resolve_with_sources(
     includes: &mut impl FnMut(&str, &Path) -> Result<Vec<String>, String>,
 ) -> Result<ResolvedTarget, String> {
     if target.jump_host.as_deref().is_some_and(|value| !value.trim().is_empty() && value != "none") {
-        return Err("SFTP jump hosts are not supported yet. Connect through an explicit local SSH tunnel; Husk did not connect directly".into());
+        return Err("SFTP jump hosts are not supported yet. Connect through an explicit local SSH tunnel; Glyph did not connect directly".into());
     }
     let (embedded_user, host) = target.host.rsplit_once('@').map(|(user, host)| (Some(user), host)).unwrap_or((None, target.host.as_str()));
     let host = host.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(host);

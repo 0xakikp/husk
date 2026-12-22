@@ -165,7 +165,7 @@ fn resolve_source(
         )]
     } else if uses_default {
         vec![home
-            .ok_or("Husk could not find your home directory. Choose a kubeconfig file instead.")?
+            .ok_or("Glyph could not find your home directory. Choose a kubeconfig file instead.")?
             .join(".kube")
             .join("config")]
     } else {
@@ -235,7 +235,7 @@ pub async fn kubernetes_resolve_config(request: ConfigRequest) -> Result<ConfigS
         let inherited = std::env::var_os("KUBECONFIG");
         let home = dirs::home_dir();
         let app_cwd = std::env::current_dir()
-            .map_err(|error| format!("Husk's working directory is unavailable: {error}"))?;
+            .map_err(|error| format!("Glyph's working directory is unavailable: {error}"))?;
         resolve_source(request, inherited.as_deref(), home.as_deref(), &app_cwd)
     })
     .await
@@ -331,7 +331,7 @@ fn kubectl_on_path(path: &OsStr) -> Result<PathBuf, String> {
         { use std::os::unix::fs::PermissionsExt; metadata.permissions().mode() & 0o111 != 0 }
         #[cfg(not(unix))]
         { true }
-    }).ok_or_else(|| "kubectl was not found in Husk's app or login-shell PATH. Install kubectl or check your shell startup PATH.".into())
+    }).ok_or_else(|| "kubectl was not found in Glyph's app or login-shell PATH. Install kubectl or check your shell startup PATH.".into())
 }
 
 /// All inspector reads use the exact resolved source, regardless of subsequent
@@ -352,7 +352,7 @@ pub async fn kubernetes_run_command(
         // Validate the snapshot before resolving a binary through login shell.
         let _ = pinned_command(Path::new("kubectl"), &args, &paths, Path::new(&cwd))?;
         let lookup_cwd = std::env::current_dir()
-            .map_err(|error| format!("Husk's working directory is unavailable: {error}"))?;
+            .map_err(|error| format!("Glyph's working directory is unavailable: {error}"))?;
         let login = login_search_path(&lookup_cwd);
         let search_path = kubernetes_search_path(
             std::env::var_os("PATH").as_deref(),

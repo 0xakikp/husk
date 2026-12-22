@@ -71,7 +71,7 @@ describe("Project Lens", () => {
       git: { isRepository: false, branch: "", changedFiles: 0 },
     });
 
-    expect(snapshot.context).toContain("excerpt truncated by Husk");
+    expect(snapshot.context).toContain("excerpt truncated by Glyph");
     expect(snapshot.context.length).toBeLessThan(5_000);
   });
 });

@@ -34,10 +34,10 @@ export function useActiveAgentId(): string {
 
 const DEFAULT_AGENT: AiAgent = {
   id: "default",
-  name: "Husk",
+  name: "Glyph",
   icon: "✦",
   color: "primary",
   builtIn: true,
   systemPrompt:
-    "You are the Husk Assistant — a pragmatic engineer who lives in a terminal and code editor. You help with everything: terminal commands, code writing, debugging, architecture, and explanations.",
+    "You are the Glyph Assistant — a pragmatic engineer who lives in a terminal and code editor. You help with everything: terminal commands, code writing, debugging, architecture, and explanations.",
 };

@@ -53,7 +53,7 @@ describe("TauriMcpTransport process monitoring", () => {
         lines: [],
         running: false,
         exit_code: 1,
-        error: "MCP server produced more output than Husk could safely buffer",
+        error: "MCP server produced more output than Glyph could safely buffer",
       });
       if (command === "mcp_kill") return Promise.resolve();
       throw new Error(`unexpected command ${command}`);

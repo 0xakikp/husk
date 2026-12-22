@@ -96,10 +96,10 @@ export function buildCodexCliArgs(prompt: string, model?: string): string[] {
   if (model && model !== "codex") args.push("--model", resolveCodexSubscriptionModel(model));
   args.push(
     [
-      "You are the signed-in Codex planner inside Husk.",
+      "You are the signed-in Codex planner inside Glyph.",
       "No Codex tools are available in this conversation.",
       "Do not edit files, run commands, browse, or call connected services yourself.",
-      "When the system prompt permits it, return an exact husk-action proposal; Husk validates and executes it. Never claim an action completed until Husk returns its result.",
+      "When the system prompt permits it, return an exact husk-action proposal; Glyph validates and executes it. Never claim an action completed until Glyph returns its result.",
       "",
       prompt,
     ].join("\n"),
