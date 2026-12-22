@@ -38,6 +38,7 @@ it("waits for verified prompt metadata rather than showing guessed local status"
   await prompt();
   expect(host.querySelector('section[aria-label="Hi, Aki"]')).not.toBeNull();
   expect(host.querySelectorAll("pre")).toHaveLength(3);
+  expect(host.querySelector("pre[data-color]")).toBeNull();
   expect(host.textContent).toContain("Local shell");
   expect(host.textContent).toContain("Ready");
   expect(host.textContent).not.toContain("/Users/aki/husk");

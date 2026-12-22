@@ -30,8 +30,11 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
           className="pane-label"
           aria-label={`Focus ${label}`}
           aria-pressed={active}
-          title={`Focus ${label}`}
+          title={onToggleMaximize
+            ? `Focus ${label} · Double-click to ${maximized ? "restore split layout" : "maximize pane"}`
+            : `Focus ${label}`}
           onClick={focusPane}
+          onDoubleClick={onToggleMaximize ? toggleSize : undefined}
         >
           <svg className="pane-label-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
             <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
@@ -39,14 +42,12 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
           </svg>
           <span className="pane-label-text">{label}</span>
         </button>
-        {onToggleMaximize && (
-          <button type="button" className="pane-maximize" data-maximized={!!maximized} aria-label={`${maximized ? "Restore" : "Maximize"} ${label}`}
-            title={maximized ? "Restore split layout" : "Maximize pane"}
-            onClick={toggleSize}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-              <path d={maximized ? "M2 6h4V2m4 0v4h4M2 10h4v4m4 0v-4h4" : "M2 6V2h4m4 0h4v4M2 10v4h4m4 0h4v-4"} />
+        {onMoveToTab && (
+          <button type="button" className="pane-move" aria-label={`Move ${label} to new tab`}
+            title="Move to new tab" onClick={onMoveToTab}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 13 13 3M4 3h9v9" />
             </svg>
-            {maximized && "Restore"}
           </button>
         )}
         <button type="button" className="pane-close" aria-label={`Close ${label}`} title={`Close ${label}`} onClick={onClose}>×</button>

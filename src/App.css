@@ -331,7 +331,6 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pane-framed .terminal-restore-note > button { margin-left: auto; }
 
 .terminal-host {
   height: 100%;
@@ -381,18 +380,11 @@ button {
 .terminal-restore-ok { color: #86efac; }
 .terminal-restore-bad { color: #fda4af; }
 
-.terminal-restore-note > button {
-  border: 0;
-  background: transparent;
-  padding: 0 1px 0 3px;
-  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .terminal-restore-note {
+    animation: terminal-restore-in .18s ease-out, husk-fade-out .16s ease-in 4.84s forwards;
+  }
 }
-
-.terminal-restore-note > button:hover { color: var(--foreground); }
 
 @keyframes terminal-restore-in {
   from { opacity: 0; transform: translateY(-3px); }
@@ -600,7 +592,7 @@ button {
   flex: 1;
   min-width: 0;
   gap: 6px;
-  height: 20px;
+  height: 100%;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -624,7 +616,7 @@ button {
   background: var(--chrome-accent);
 }
 
-.pane-label:focus-visible, .pane-close:focus-visible, .pane-maximize:focus-visible {
+.pane-label:focus-visible, .pane-close:focus-visible, .pane-move:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
@@ -708,7 +700,7 @@ button {
 }
 
 /* ── Pane header actions ─────────────────────────────────────────────────── */
-.pane-maximize {
+.pane-move {
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
@@ -724,9 +716,9 @@ button {
   font: inherit;
   cursor: pointer;
 }
-.pane-maximize:hover { background: var(--hover); color: var(--text); }
+.pane-move:hover { background: var(--hover); color: var(--text); }
 @media (hover: hover) {
-  .pane-leaf:not(:hover) .pane-header:not(:focus-within) .pane-maximize[data-maximized="false"] { opacity: 0; }
+  .pane-leaf:not(:hover) .pane-header:not(:focus-within) .pane-move { opacity: 0; }
 }
 .pane-close {
   box-sizing: border-box;

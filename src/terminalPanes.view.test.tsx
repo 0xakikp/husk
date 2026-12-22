@@ -156,18 +156,32 @@ it("keeps all nested terminals mounted while one fills the tab and restores the 
   const onToggleMaximize = vi.fn();
   await render(layout, { onToggleMaximize });
   const original = [...host.querySelectorAll("[data-terminal-leaf]")];
-  await act(async () => button("Maximize Terminal 2").click());
+  const doubleClickLabel = () => act(async () => {
+    button("Focus Terminal 2").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  });
+  await doubleClickLabel();
   expect(onToggleMaximize).toHaveBeenCalledWith(22);
   await render(layout, { onToggleMaximize, maximized: true });
   expect(host.querySelectorAll('.pane-slot[style*="display: none"]')).toHaveLength(2);
   expect(separator("row").style.display).toBe("none");
   expect(separator("col").style.display).toBe("none");
-  await act(async () => button("Restore Terminal 2").click());
+  await doubleClickLabel();
+  expect(onToggleMaximize).toHaveBeenCalledTimes(2);
   await render(layout, { onToggleMaximize });
   expect(separator("row").style.display).toBe("");
   expect(separator("col").style.display).toBe("");
   expect(state.unmounts.size).toBe(0);
   original.forEach((element, i) => expect(host.querySelectorAll("[data-terminal-leaf]")[i]).toBe(element));
+});
+
+it("moves the indicated pane from the header without zooming or closing it", async () => {
+  const onMoveToTab = vi.fn();
+  const onToggleMaximize = vi.fn();
+  await render(layout, { onMoveToTab, onToggleMaximize });
+  await act(async () => button("Move Terminal 3 to new tab").click());
+  expect(onMoveToTab).toHaveBeenCalledExactlyOnceWith(33);
+  expect(onToggleMaximize).not.toHaveBeenCalled();
+  expect(ops.onClose).not.toHaveBeenCalled();
 });
 
 it("moves the right-clicked pane, not the focused one", async () => {

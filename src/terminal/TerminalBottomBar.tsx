@@ -353,7 +353,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         onEscapeKeyDown={(event) => { if (catalogOpen) { event.preventDefault(); backToDetails(); } }}>
         {catalogOpen ? <>
           <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__back" onSelect={(event) => { event.preventDefault(); backToDetails(); }}>← Terminal environment</DropdownMenuItem>
-          <DropdownMenuLabel>Add integration<span className="terminal-status-menu__label-hint">Prioritize context</span></DropdownMenuLabel>
+          <DropdownMenuLabel>Add integration<span className="terminal-status-menu__label-hint">Pin tools</span></DropdownMenuLabel>
           <div className="terminal-status-menu__search-wrap"><input ref={catalogInput} className="terminal-status-menu__search" type="search"
             aria-label="Search integrations" placeholder="Search tools, CLIs, categories…" value={catalogQuery}
             onChange={(event) => setCatalogQuery(event.target.value)}
@@ -388,12 +388,12 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
               </div> : null;
             })}
           </div>
-          <p className="terminal-status-menu__note">Pins prioritize known contexts. Unknown targets stay in this menu. Local configuration reads only; no commands or account checks.</p>
+          <p className="terminal-status-menu__note">Select a tool to pin it. This only changes the status bar. Husk won’t install anything, run commands or connect to an account.</p>
         </> : <>
         <div className="terminal-status-menu__identity">
           <div className="terminal-status-menu__heading">
             <span className="terminal-status-menu__emblem" aria-hidden="true"><HugeiconsIcon icon={Globe02Icon} size={14} /></span>
-            <span className="terminal-status-menu__title">Focused terminal</span>
+            <span className="terminal-status-menu__title">Active terminal</span>
             <span className="terminal-status-menu__scope" data-scope={scope} title={target}>{scope === "local" ? "Local" : scope === "remote" ? "Remote" : "Unknown"}</span>
           </div>
           {scope === "remote" && snapshot?.host && <p className="terminal-status-menu__host" title={snapshot.host}>{snapshot.host}</p>}
@@ -409,8 +409,11 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
           </DropdownMenuItem>}
         </div>
         <div className="terminal-status-menu__integrations">
-          <div className="terminal-status-menu__tool-list" role="group" aria-label="Terminal tools">
-            {pinned.length > 0 && <><DropdownMenuLabel>Pinned<span className="terminal-status-menu__label-hint">Context priority · {pinned.length}</span></DropdownMenuLabel>{pinned.map(toolRow)}</>}
+          <div className="terminal-status-menu__tool-list" role="group" aria-label="Terminal tools" aria-describedby={`${summaryId}-help`}>
+            <p className="terminal-status-menu__help" id={`${summaryId}-help`}>
+              Select a tool to pin or unpin it. Pinned tools appear first in the status bar when their target is known.
+            </p>
+            {pinned.length > 0 && <><DropdownMenuLabel>Pinned<span className="terminal-status-menu__label-hint">{pinned.length}</span></DropdownMenuLabel>{pinned.map(toolRow)}</>}
             {(observedTools.length > 0 || pinned.length === 0) && <>
               <DropdownMenuLabel>Observed here<span className="terminal-status-menu__label-hint">Not pinned</span></DropdownMenuLabel>
               {observedTools.length > 0 ? observedTools.map(toolRow) : <p className="terminal-status-menu__empty">Tools appear as you use them here.</p>}
@@ -418,7 +421,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
           </div>
           <DropdownMenuItem ref={addIntegration} className="husk-context-menu-item terminal-status-menu__add" onSelect={(event) => { event.preventDefault(); setCatalogOpen(true); }}><span aria-hidden="true">＋</span>Add integration<span className="terminal-status-menu__add-arrow" aria-hidden="true">›</span></DropdownMenuItem>
         </div>
-        <p className="terminal-status-menu__note" title="Local configuration and command selections—not installed or connected status. Last-command values stay in this menu; remote terminals never inherit local configuration.">Known contexts in the bar. No account or host queries.</p>
+        <p className="terminal-status-menu__note">Husk finds tools in your commands and settings. It doesn’t check whether you’re connected.</p>
         <div className="terminal-status-menu__machine">
           <DropdownMenuLabel>This computer<time className="terminal-status-menu__label-hint">{new Date(clock).toLocaleTimeString([], { hour12: false })}</time></DropdownMenuLabel>
           <p className="terminal-status-menu__machine-note">Local metrics · not the remote host</p>

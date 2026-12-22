@@ -372,6 +372,22 @@ it("activates an inactive split before focusing its terminal when its welcome is
   expectNoShellMutation();
 });
 
+it("dismisses the restore summary automatically without a second close button", async () => {
+  vi.useFakeTimers();
+  try {
+    handle(91);
+    await act(async () => root.render(createElement(TerminalView, { leafId: 91, restored: true })));
+    expect(container.querySelector(".terminal-restore-note button")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(4900); });
+    expect(container.querySelector(".terminal-restore-note")).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(100); });
+    expect(container.querySelector(".terminal-restore-note")).toBeNull();
+    expectNoShellMutation();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("permanently excludes a restored terminal even when its summary prop is later removed", async () => {
   handle(91);
   await act(async () => root.render(createElement(TerminalView, { leafId: 91, restored: true })));

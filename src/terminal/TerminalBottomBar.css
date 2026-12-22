@@ -128,6 +128,7 @@
 .terminal-status-menu__git-sync { flex-shrink: 0; color: var(--text-muted); font-size: 10px; }
 .terminal-status-menu__integrations { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 3px; border: 1px solid var(--border); border-radius: 8px; }
 .terminal-status-menu__tool-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.terminal-status-menu__help { margin: 6px 8px 3px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
 .terminal-status-menu__integrations > .terminal-status-menu__add { flex-shrink: 0; }
 .terminal-status-menu__integrations [data-slot="dropdown-menu-label"] { padding-top: 7px; padding-bottom: 5px; }
 .terminal-status-menu__tool-row { display: grid; grid-template-columns: minmax(85px, 1fr) minmax(0, 1.3fr); align-items: baseline; gap: 8px; width: 100%; }

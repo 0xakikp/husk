@@ -159,6 +159,11 @@ export function TerminalView({
   const screenOpenRef = useRef(false);
   const [noteCaptureTarget, setNoteCaptureTarget] = useState<AiNoteCaptureTarget | null>(null);
   const [restoreNoticeOpen, setRestoreNoticeOpen] = useState(restored);
+  useEffect(() => {
+    if (!restoreNoticeOpen || sessionStatus.state !== "ready") return;
+    const timer = window.setTimeout(() => setRestoreNoticeOpen(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [restoreNoticeOpen, sessionStatus.state]);
   const hostRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLElement | null>(null);
   const mouseDownOnOverlayRef = useRef(false);
@@ -803,7 +808,6 @@ export function TerminalView({
               )}
             </>
           )}
-          <button type="button" onClick={() => setRestoreNoticeOpen(false)} aria-label="Dismiss restored session summary">×</button>
         </div>
       )}
       <AutocompleteBar

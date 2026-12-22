@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fmtShortcut, MOD_KEY } from "../lib/platform";
 import { usePrefs } from "../settings/preferences";
-import { buildTerminalTheme } from "../styles/terminalTheme";
 import type { TerminalSessionStatus } from "./sessionLifecycle";
 import { dismissTerminalWelcome, getTerminalWelcome, subscribeTerminalWelcome } from "./terminalWelcomeState";
 import { buildWelcomeNameArt } from "./welcomeNameArt";
@@ -44,23 +43,16 @@ export function TerminalWelcome({ leafId, restored, status, onDismiss, getRowHei
 
   const { label, glyphs } = buildWelcomeNameArt(prefs.userName);
   const salutation = prefs.userName.trim() ? "Hi," : "Welcome to";
-  const theme = buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", false, prefs.accentColor, prefs.darkTheme);
   const style = {
-    "--welcome-accent": theme.cursor,
-    "--welcome-blue": theme.blue,
-    "--welcome-magenta": theme.magenta,
-    "--welcome-cyan": theme.cyan,
-    "--welcome-mode-ink": prefs.theme === "light" ? "#171717" : "#ffffff",
-    "--welcome-color-weight": prefs.theme === "light" ? "62%" : "90%",
     transform: scrollPixels ? `translateY(-${scrollPixels}px)` : undefined,
-  } as CSSProperties;
+  };
 
   return <div className="terminal-welcome-slot" style={{ height: geometry.height > 0 ? Math.max(0, geometry.height - scrollPixels) : undefined }}>
     <section ref={greetingRef} className="terminal-welcome" style={style} aria-label={`${salutation} ${label}`}>
     <div className="terminal-welcome__identity" title={label}>
       <span className="terminal-welcome__salutation">{salutation}</span>
       {glyphs && <div className="terminal-welcome__art" aria-hidden="true">
-        {glyphs.map((glyph, index) => <pre key={index} data-color={index % 4}>{glyph}</pre>)}
+        {glyphs.map((glyph, index) => <pre key={index}>{glyph}</pre>)}
       </div>}
       <strong className="terminal-welcome__name" data-has-art={!!glyphs}>{label}</strong>
     </div>

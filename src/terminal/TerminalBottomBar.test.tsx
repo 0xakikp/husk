@@ -415,6 +415,9 @@ it("groups terminal actions, integrations and local metrics into distinct sectio
   expect(integrations.textContent).toContain("Add integration");
   const toolList = integrations.querySelector('.terminal-status-menu__tool-list')!;
   expect(toolList).not.toBeNull();
+  const help = document.getElementById(toolList.getAttribute("aria-describedby")!);
+  expect(help?.textContent).toContain("pin or unpin");
+  expect(help?.textContent).toContain("first in the status bar");
   expect(toolList.contains(menu.querySelector('.terminal-status-menu__add'))).toBe(false);
   expect(toolList.contains(machine)).toBe(false);
   expect(toolList.contains(menu.querySelector('.terminal-status-menu__identity'))).toBe(false);
@@ -460,14 +463,13 @@ it("does not repeat an empty observed section when all visible tools are pinned"
   updateStatusBarPreferences({ pinned: ["docker", "aws"], machineMetrics: false });
   await render(); await click(".terminal-status__more");
   const section = host.querySelector(".terminal-status-menu__integrations")!;
-  expect(section.textContent).toContain("Pinned");
-  expect(section.textContent).not.toContain("Observed here");
+  const headings = () => Array.from(section.querySelectorAll('[data-slot="dropdown-menu-label"]'), el => el.firstChild?.textContent);
+  expect(headings()).toEqual(["Pinned"]);
   expect(section.textContent).not.toContain("Observed tools are pinned above");
   expect(section.querySelectorAll("[data-status-tool]")).toHaveLength(2);
   await click('[aria-label="Pin Docker"]'); await click('[aria-label="Pin AWS"]');
-  expect(section.textContent).toContain("Observed here");
+  expect(headings()).toEqual(["Observed here"]);
   expect(section.textContent).toContain("Tools appear as you use them here");
-  expect(section.textContent).not.toContain("Pinned");
 });
 
 it("restores focus to a tool after pinning moves it between observed and pinned groups", async () => {
