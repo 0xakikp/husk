@@ -11,7 +11,9 @@ function rule(selector: string) {
 
 it("uses the Precision surface without colored focus glow or a frosted capsule", () => {
   const surface = rule(".launcher-palette");
-  expect(surface).toContain("max-width: 590px");
+  expect(surface).toContain("max-width: 550px");
+  expect(surface).toContain("top: 7dvh");
+  expect(surface).toContain("max-height: calc(93dvh - 12px)");
   expect(surface).toContain("width: calc(100vw - 24px)");
   expect(surface).toContain("background: var(--bg)");
   expect(surface).toContain("backdrop-filter: none");
@@ -27,7 +29,7 @@ it("uses the Precision surface without colored focus glow or a frosted capsule",
 it("keeps footer controls available on narrow windows and long result lists bounded", () => {
   expect(rule(".launcher-palette .launcher-footer-actions")).toContain("flex-wrap: wrap");
   expect(rule(".launcher-palette .launcher-footer-tools")).toContain("flex-wrap: wrap");
-  expect(rule('.launcher-palette [data-slot="command-list"]')).toContain("max-height: min(64dvh, 560px)");
+  expect(rule('.launcher-palette [data-slot="command-list"]')).toContain("max-height: min(74dvh, 680px)");
   expect(rule('.launcher-palette [cmdk-item][data-selected="true"]')).toContain("border-left-color: var(--chrome-accent)");
   expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)");
 });
@@ -36,7 +38,6 @@ it("pairs restrained entry and exit without scaling or animating list dimensions
   expect(rule('.launcher-palette[data-state="open"]')).toContain("husk-surface-in var(--motion-normal)");
   expect(rule('.launcher-palette[data-state="closed"]')).toContain("husk-surface-out var(--motion-exit)");
   expect(rule('.launcher-palette[data-state="closed"]')).toContain("pointer-events: none");
-  expect(stylesheet).toContain("husk-fade-out var(--motion-exit)");
   expect(stylesheet).not.toContain("scale(");
   expect(rule('.launcher-palette [data-slot="command-list"]')).not.toContain("transition:");
 });

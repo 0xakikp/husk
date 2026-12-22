@@ -136,12 +136,60 @@ function separator(direction: "row" | "col" = "row") {
   const element = host.querySelector<HTMLDivElement>(`.pane-divider.${direction}`);
   expect(element).not.toBeNull(); return element!;
 }
+async function chooseContextAction(target: HTMLElement, label: string) {
+  await act(async () => {
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent === label);
+  expect(item, label).toBeDefined();
+  await act(async () => item!.click());
+}
+
+it("splits the right-clicked header without acting on the focused pane", async () => {
+  await render();
+  await chooseContextAction(button("Focus Terminal 3"), "Split right");
+  expect(ops.onSplit).toHaveBeenCalledExactlyOnceWith(33, "row");
+  expect(ops.onClose).not.toHaveBeenCalled();
+});
+
+it("keeps all nested terminals mounted while one fills the tab and restores the split", async () => {
+  const onToggleMaximize = vi.fn();
+  await render(layout, { onToggleMaximize });
+  const original = [...host.querySelectorAll("[data-terminal-leaf]")];
+  await act(async () => button("Maximize Terminal 2").click());
+  expect(onToggleMaximize).toHaveBeenCalledWith(22);
+  await render(layout, { onToggleMaximize, maximized: true });
+  expect(host.querySelectorAll('.pane-slot[style*="display: none"]')).toHaveLength(2);
+  expect(separator("row").style.display).toBe("none");
+  expect(separator("col").style.display).toBe("none");
+  await act(async () => button("Restore Terminal 2").click());
+  await render(layout, { onToggleMaximize });
+  expect(separator("row").style.display).toBe("");
+  expect(separator("col").style.display).toBe("");
+  expect(state.unmounts.size).toBe(0);
+  original.forEach((element, i) => expect(host.querySelectorAll("[data-terminal-leaf]")[i]).toBe(element));
+});
+
+it("moves the right-clicked pane, not the focused one", async () => {
+  const onMoveToTab = vi.fn();
+  await render(layout, { onMoveToTab });
+  await chooseContextAction(button("Focus Terminal 3"), "Move to new tab");
+  expect(onMoveToTab).toHaveBeenCalledExactlyOnceWith(33);
+  expect(ops.onClose).not.toHaveBeenCalled();
+});
+
+it("sizes only the right-clicked nested split", async () => {
+  await render();
+  await chooseContextAction(separator("col"), "Give bottom two thirds");
+  expect(ops.onRatio).toHaveBeenCalledExactlyOnceWith(200, 1 / 3);
+});
+
 async function key(element: HTMLElement, value: string, modifiers: KeyboardEventInit = {}) {
   const event = new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true, ...modifiers });
   await act(async () => { element.dispatchEvent(event); });
   return event;
 }
-function mockGeometry(element: HTMLDivElement, width = 801, height = 401) {
+function mockGeometry(element: HTMLDivElement, width = 805, height = 405) {
   vi.spyOn(element.parentElement!, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, width, height));
   const captured = new Set<number>();
   const setPointerCapture = vi.fn((id: number) => { captured.add(id); });

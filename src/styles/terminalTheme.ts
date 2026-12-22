@@ -5,35 +5,23 @@ export type TerminalThemePreset = "husk" | "hacker" | "ocean" | "rose";
 
 export const TERMINAL_THEME_PRESETS: Record<
   TerminalThemePreset,
-  { name: string; bg: string; fg: string; cursor: string; selectionBg: string }
+  { name: string; fg: string }
 > = {
   husk: {
     name: "Husk",
-    bg: "#101317",
     fg: "#e6eaf0",
-    cursor: "#95c4a5",
-    selectionBg: "rgba(149, 196, 165, 0.24)",
   },
   hacker: {
     name: "Hacker",
-    bg: "#000000",
     fg: "#00ff00",
-    cursor: "#00ff00",
-    selectionBg: "rgba(0, 255, 0, 0.25)",
   },
   ocean: {
     name: "Ocean",
-    bg: "#0a0e1a",
     fg: "#c7d5f0",
-    cursor: "#00d4ff",
-    selectionBg: "rgba(0, 212, 255, 0.25)",
   },
   rose: {
     name: "Rose",
-    bg: "#0d0208",
     fg: "#ff79c6",
-    cursor: "#ff79c6",
-    selectionBg: "rgba(255, 121, 198, 0.25)",
   },
 };
 
@@ -131,8 +119,15 @@ const ANSI_PALETTES: Record<TerminalThemePreset, Ansi> = {
   },
 };
 
-/** Surface choices never replace the selected ANSI palette. Wallpaper remains
- * transparent; light and Pitch Black use their workspace's opaque surface. */
+// Dark-theme ANSI foregrounds are too pale for the Light terminal surface.
+const LIGHT_ANSI: Ansi = {
+  black: "#202730", red: "#a52c38", green: "#24663f", yellow: "#825504",
+  blue: "#205b99", magenta: "#78449a", cyan: "#156769", white: "#53606c",
+  brightBlack: "#616c77", brightRed: "#be3440", brightGreen: "#187345", brightYellow: "#906000",
+  brightBlue: "#2166b2", brightMagenta: "#8949ac", brightCyan: "#007579", brightWhite: "#394756",
+};
+
+/** The stored palette belongs to Pitch Black, including when another theme is active. */
 export function buildTerminalTheme(
   preset: TerminalThemePreset,
   dark: boolean,
@@ -140,8 +135,6 @@ export function buildTerminalTheme(
   accentColor?: string,
   darkTheme: DarkTheme = "graphite",
 ): ITheme {
-  const p = TERMINAL_THEME_PRESETS[preset] ?? TERMINAL_THEME_PRESETS.husk;
-  const ansi = ANSI_PALETTES[preset] ?? ANSI_PALETTES.husk;
   const accent = accentColor || "#11c700";
 
   if (!dark) {
@@ -152,17 +145,19 @@ export function buildTerminalTheme(
       cursorAccent: "#ffffff",
       selectionBackground: "#b3d9ff",
       selectionForeground: "#000000",
-      ...ansi,
+      ...LIGHT_ANSI,
     };
   }
 
+  const pitchBlack = darkTheme === "pitch-black";
+  const palette = pitchBlack && Object.prototype.hasOwnProperty.call(ANSI_PALETTES, preset) ? preset : "husk";
   return {
-    background: transparentBg ? "rgba(0,0,0,0)" : darkTheme === "pitch-black" ? "#000000" : p.bg,
-    foreground: p.fg,
+    background: transparentBg ? "rgba(0,0,0,0)" : pitchBlack ? "#000000" : "#101317",
+    foreground: TERMINAL_THEME_PRESETS[palette].fg,
     cursor: accent,
     cursorAccent: "#0a0a0a",
     selectionBackground: "rgba(200, 205, 220, 0.15)",
     selectionForeground: "#ffffff",
-    ...ansi,
+    ...ANSI_PALETTES[palette],
   };
 }

@@ -7,6 +7,7 @@ import type { LinkedScript, WorkflowLibrary } from "./library";
 import { workflowRunKey, type WorkflowRunStatus } from "./runStatus";
 import { workflowRunLabel } from "./WorkflowRunOutput";
 import "./workflowLibrary.css";
+import { copyMenuText } from "../components/copyMenuText";
 
 type Item = { kind: "workflow"; value: Workflow } | { kind: "script"; value: LinkedScript };
 type Props = {
@@ -78,6 +79,7 @@ export function WorkflowLibraryItems(props: Props) {
         </div>}
       </div></HuskContextMenuTrigger>
       <HuskContextMenuContent title={value.name}>
+        {run && <HuskContextMenuItem icon={File02Icon} onSelect={() => props.onViewOutput(runKey, value.name)}>View last output</HuskContextMenuItem>}
         <HuskContextMenuItem icon={pinnedItem ? PinOffIcon : PinIcon} onSelect={pin}>{pinnedItem ? "Unpin" : "Pin to top"}</HuskContextMenuItem>
         {item.kind === "workflow" ? <>
           <HuskContextMenuItem icon={PlayIcon} onSelect={() => props.onRun(item.value)}>Review & run…</HuskContextMenuItem>
@@ -92,6 +94,7 @@ export function WorkflowLibraryItems(props: Props) {
         </> : <>
           <HuskContextMenuItem icon={File02Icon} disabled={!props.onOpenScript} onSelect={() => props.onOpenScript?.(item.value)}>Open original file</HuskContextMenuItem>
           <HuskContextMenuItem icon={PlayIcon} onSelect={() => props.onRunScript(item.value)}>Review & run local script…</HuskContextMenuItem>
+          <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyMenuText(item.value.path, "Script path")}>Copy script path</HuskContextMenuItem>
           <HuskContextMenuSeparator />
           <HuskContextMenuItem icon={Delete02Icon} danger onSelect={() => props.onRemoveScript(item.value)}>Remove link…</HuskContextMenuItem>
         </>}

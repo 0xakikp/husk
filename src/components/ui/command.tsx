@@ -66,14 +66,15 @@ function CommandDialog({
           /* w-auto is load-bearing: the base sets w-full, and left-0 + right-0 +
              width:100% is over-constrained, so CSS drops `right` and resolves
              mx-auto to 0 — pinning the panel to the left edge. */
-          "top-[12vh] left-0 right-0 mx-auto translate-x-0 translate-y-0 rounded-xl! p-0",
+          "left-0 right-0 mx-auto translate-x-0 translate-y-0 rounded-xl! p-0",
           /* Shared with other ⌘K-reachable panels so they cannot drift apart. */
           PALETTE_SURFACE,
           "w-auto",
           className
         )}
-        /* Keep terminal text crisp behind the quiet, opaque launcher. */
-        overlayClassName="launcher-backdrop supports-backdrop-filter:backdrop-blur-none"
+        /* Keep modal focus and outside dismissal without mounting the
+           full-window overlay or changing body scroll styles. */
+        showOverlay={false}
         noZoom
         inert={inert}
         showCloseButton={showCloseButton}
@@ -121,9 +122,7 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        /* Plain vh on purpose: a nested min()/calc() arbitrary value silently
-           generated no rule at all, leaving the list uncapped. 60vh plus ~101px
-           of chrome still clears the bottom given the 12vh top anchor. */
+        /* Fallback for other command lists. The launcher caps its own list. */
         "no-scrollbar max-h-[60vh] scroll-py-1 overflow-x-hidden overflow-y-auto p-1.5 outline-none",
         className
       )}

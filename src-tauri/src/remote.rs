@@ -234,6 +234,39 @@ fn ssh_read_dir_impl(host: String, path: String) -> Result<Vec<DirEntry>, String
     parse_dir_entries(&output, &path)
 }
 
+fn parse_properties(output: &str) -> Result<crate::fs::FileProperties, String> {
+    let fields: Vec<_> = output.split_whitespace().collect();
+    let invalid = "Invalid remote file metadata";
+    let [size, modified, mode] = fields.as_slice() else {
+        return Err(invalid.into());
+    };
+    let mode = u16::from_str_radix(mode, 8).map_err(|_| invalid)?;
+    Ok(crate::fs::FileProperties {
+        size: Some(size.parse().map_err(|_| invalid)?),
+        modified: Some(modified.parse().map_err(|_| invalid)?),
+        created: None,
+        mode: Some(format!("{:04o}", mode & 0o7777)),
+        readonly: None,
+        link_target: None,
+    })
+}
+
+#[tauri::command]
+pub async fn ssh_file_properties(
+    host: String,
+    path: String,
+) -> Result<crate::fs::FileProperties, String> {
+    crate::shell::run_blocking_command(move || {
+        validate_remote_path(&path)?;
+        // GNU/BusyBox and BSD stat. Only request numeric metadata, never file contents.
+        let cmd = format!(
+            "target={}; stat -c '%s %Y %a' \"$target\" 2>/dev/null || stat -f '%z %m %Lp' \"$target\"",
+            shq(&path)
+        );
+        parse_properties(&ssh_stdout(&host, &cmd)?)
+    }).await
+}
+
 #[tauri::command]
 pub async fn ssh_read_dir_scoped(
     host: String,
@@ -541,6 +574,15 @@ pub async fn ssh_pwd(host: String) -> Result<String, String> {
 #[cfg(test)]
 mod ai_remote_tests {
     use super::*;
+
+    #[test]
+    fn file_properties_accept_only_numeric_remote_metadata() {
+        let props = parse_properties("1024 1730000000 644\n").unwrap();
+        assert_eq!(props.size, Some(1024));
+        assert_eq!(props.mode.as_deref(), Some("0644"));
+        assert!(parse_properties("0 0 999").is_err());
+        assert!(parse_properties("unexpected banner\n1 2 644").is_err());
+    }
 
     #[test]
     fn oversized_read_is_refused_instead_of_becoming_editable_prefix() {

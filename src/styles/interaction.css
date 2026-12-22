@@ -1,0 +1,47 @@
+/* Two flat tones distinguish the row from the action under the pointer. */
+@media (hover: hover) and (forced-colors: none) {
+  :root {
+    --row-hover-fill: color-mix(in srgb, var(--text) 5%, var(--bg-2));
+    --action-hover-fill: color-mix(in srgb, var(--text) 10%, var(--bg-2));
+  }
+
+  :root :is(
+    .wf-library-item, .wf-library-suggestion, .workflow-sidebar-draft,
+    .enode, .files-search-result, .notes-view [data-vault-item], .notes-open-tab,
+    .remote-connection-row, .git-file-row, .timeline-event-toggle, .ai-session-row,
+    .tools-hub-row, .k8s-browse-row, .docker-resource-row, .tailscale-device-row,
+    .plugin-panel__row-toggle, .ports-listener > button, .totp-item, .dev-tools-modes button,
+    .cfgx-tree-item, .settings-advanced-group > summary, .husk-popover-item, .appearance-preset,
+    .composer-agent-option, .model-switcher-option, .wb-run-item, .composer-slash-palette-item,
+    [data-sftp-entry], .settings-subnavigation button,
+    .husk-tab-chip, .sidebar-rail-button, .workspace-tool-tab
+  ):where(:not(:disabled, [aria-disabled="true"], [inert], [inert] *, .is-drop-target)) {
+    transition: background-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+
+    /* Note actions are siblings layered over the right end of the row. */
+    &:is(:hover, .group:hover > .notes-tree-row):where(:not(
+      :focus-visible, :active, .active, .is-active, .selected, .is-selected, .totp-item-selected,
+      [aria-selected="true"], [aria-pressed="true"], [data-active-tab="true"], [data-selected="true"],
+      .bg-muted, [data-disabled], [data-danger="true"]
+    )) {
+      background-color: var(--row-hover-fill);
+    }
+  }
+
+  .wf-library-item:hover, .wf-library-suggestion:hover {
+    border-color: var(--border-2);
+  }
+
+  :root :is(
+    .wf-library-action, .panel-header-action,
+    .husk-header-actions button, .husk-tab-new, .husk-tab-close,
+    .notes-icon-action, .notes-editor-action, .git-icon-button, .git-file-action,
+    .remote-connection-action, .sftp-icon-action, .k8s-icon-action, .totp-icon-action,
+    .composer-icon-btn, .wb-icon-btn, .timeline-action, .utility-action,
+    .terminal-navigation-icon
+  ):hover:not(:disabled, :focus-visible, :active, [aria-disabled="true"], [inert] *,
+    [aria-pressed="true"], [data-danger="true"], .text-destructive) {
+    background-color: var(--action-hover-fill);
+  }
+}

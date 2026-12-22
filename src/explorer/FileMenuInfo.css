@@ -1,0 +1,36 @@
+.file-menu-info {
+  padding: 4px 6px 7px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--border);
+  font: 11px/1.35 var(--font-sans);
+  color: var(--text-muted);
+}
+.file-menu-summary { display: grid; align-items: center; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 7px; }
+.file-menu-summary :is(strong, small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-menu-summary strong { font-size: 12px; font-weight: 500; color: var(--text-strong); }
+.file-menu-summary small { margin-top: 2px; font-size: 10px; }
+.file-menu-summary button {
+  background: transparent;
+  border: 1px solid var(--border-2);
+  border-radius: 4px;
+  padding: 4px 6px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.file-menu-summary button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--hover);
+  border-color: var(--chrome-accent);
+}
+.file-menu-info dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 10px 0 2px;
+  max-height: min(200px, 35dvh);
+  overflow: auto;
+  user-select: text;
+}
+.file-menu-info dd { margin: 0; color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.file-menu-info dt { font-weight: 400; }
+.file-entry-menu { box-sizing: border-box; width: min(264px, calc(100vw - 16px)); }

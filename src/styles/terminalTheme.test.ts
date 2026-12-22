@@ -12,22 +12,22 @@ describe("Precision terminal surface", () => {
     expect(buildTerminalTheme(preset, false, true).background).toBe("rgba(0,0,0,0)");
   });
 
-  it("preserves explicit alternative themes and the chosen cursor accent with a quiet semantic default palette", () => {
-    expect(buildTerminalTheme("hacker", true).background).toBe("#000000");
-    expect(buildTerminalTheme("ocean", true).background).toBe("#0a0e1a");
-    expect(buildTerminalTheme("rose", true).background).toBe("#0d0208");
+  it("uses the chosen cursor accent with the Graphite palette", () => {
     expect(buildTerminalTheme("husk", true, false, "#87b7dd")).toMatchObject({ cursor: "#87b7dd", green: "#95c4a5", red: "#e38d8f" });
   });
 
-  it.each(["husk", "hacker", "ocean", "rose"] as const)("makes the %s terminal surface truly black while preserving its ANSI colours and custom accent", preset => {
-    const graphite = buildTerminalTheme(preset, true, false, "#87b7dd");
+  it.each([
+    ["husk", "#e6eaf0", "#95c4a5"], ["hacker", "#00ff00", "#00ff41"],
+    ["ocean", "#c7d5f0", "#4ade80"], ["rose", "#ff79c6", "#ff85a2"],
+  ] as const)("uses %s only in Pitch Black", (preset, foreground, green) => {
     const pitchBlack = buildTerminalTheme(preset, true, false, "#87b7dd", "pitch-black");
-    expect(pitchBlack).toEqual({ ...graphite, background: "#000000" });
-    expect(buildTerminalTheme(preset, true, false, "#87b7dd", "graphite")).toEqual(graphite);
+    expect(pitchBlack).toMatchObject({ background: "#000000", foreground, green, cursor: "#87b7dd" });
+    expect(buildTerminalTheme(preset, true)).toEqual(buildTerminalTheme("husk", true));
+    expect(buildTerminalTheme(preset, false, false, undefined, "pitch-black")).toEqual(buildTerminalTheme("husk", false));
   });
 
   it("does not change light mode or saved wallpaper transparency when Pitch Black is remembered", () => {
     expect(buildTerminalTheme("husk", false, false, "#87b7dd", "pitch-black")).toEqual(buildTerminalTheme("husk", false, false, "#87b7dd"));
-    expect(buildTerminalTheme("ocean", true, true, "#87b7dd", "pitch-black")).toEqual(buildTerminalTheme("ocean", true, true, "#87b7dd"));
+    expect(buildTerminalTheme("ocean", true, true, "#87b7dd", "pitch-black")).toMatchObject({ background: "rgba(0,0,0,0)", foreground: "#c7d5f0" });
   });
 });

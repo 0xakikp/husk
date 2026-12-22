@@ -11,7 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const huskContextMenuContentClass =
-  "husk-context-menu z-[100] min-w-[168px] overflow-hidden";
+  "husk-context-menu z-[100] min-w-[168px] overflow-x-hidden overflow-y-auto";
 
 export const huskContextMenuItemClass =
   "husk-context-menu-item flex w-full items-center gap-2 text-left outline-none data-disabled:pointer-events-none data-disabled:opacity-40";

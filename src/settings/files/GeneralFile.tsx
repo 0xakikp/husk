@@ -8,7 +8,6 @@ import type {
   RenderWhitespace,
 } from "../preferences";
 import { FONT_FAMILIES, isFamilyInstalled, type FontFamilyId } from "../../styles/fonts";
-import { TERMINAL_THEME_PRESETS, type TerminalThemePreset } from "../../styles/terminalTheme";
 import {
   ConfigEditor,
   CfgArt,
@@ -227,16 +226,6 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
             { value: 1.6, label: "Precision · 1.6" },
             { value: 2, label: "Double · 2.0" },
           ]}
-        />
-      </CfgRow>
-      <CfgRow name="theme" comment="Colour palette for terminal output and its welcome greeting; other app chrome stays unchanged.">
-        <CfgEnum<TerminalThemePreset>
-          value={p.terminalTheme}
-          onChange={(terminalTheme) => setPrefs({ terminalTheme })}
-          options={(Object.keys(TERMINAL_THEME_PRESETS) as TerminalThemePreset[]).map((preset) => ({
-            value: preset,
-            label: TERMINAL_THEME_PRESETS[preset].name,
-          }))}
         />
       </CfgRow>
       <CfgRow name="fontFamily" comment="Terminal typeface. Ligature support varies by font.">

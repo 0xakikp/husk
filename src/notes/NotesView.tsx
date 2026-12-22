@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo, type MouseEvent as R
 import { cn } from "@/lib/utils";
 import "./NotesView.css";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { copyMenuText } from "../components/copyMenuText";
+import { useMenuPosition } from "../components/useMenuPosition";
 import { Label } from "@/components/ui/label";
 import {
   Tooltip,
@@ -226,6 +227,7 @@ export function NotesView({
   const [recents, setRecents] = useState<RecentNote[]>([]);
   const [activeNotePath, setActiveNotePath] = useState<string | null>(() => getLastViewedNote());
   const [vaultContext, setVaultContext] = useState<VaultContextState | null>(null);
+  const vaultMenuRef = useMenuPosition(vaultContext);
   const [vaultClipboard, setVaultClipboard] = useState<VaultClipboard | null>(null);
   const [renameTarget, setRenameTarget] = useState<VaultContextTarget | null>(null);
   const [renameName, setRenameName] = useState("");
@@ -655,11 +657,9 @@ export function NotesView({
   const openVaultContext = useCallback((event: ReactMouseEvent, target: VaultContextTarget) => {
     event.preventDefault();
     event.stopPropagation();
-    const width = 196;
-    const height = target.kind === "note" ? 278 : target.kind === "folder" ? 324 : 208;
     setVaultContext({
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
+      x: event.clientX,
+      y: event.clientY,
       target,
     });
   }, []);
@@ -773,15 +773,10 @@ export function NotesView({
     }
   }, [applyMovedPath, loadLists, loadTree, renameName, renameTarget, unsavedPathWithin]);
 
-  const copyVaultPath = useCallback(async (path: string) => {
+  const copyVaultText = (value: string, label: string) => {
     setVaultContext(null);
-    try {
-      await writeText(path);
-      toast({ title: "Vault path copied", variant: "success" });
-    } catch (error) {
-      toast({ title: "Could not copy the path", message: String(error), variant: "error" });
-    }
-  }, []);
+    void copyMenuText(value, label);
+  };
 
   const renderNode = (node: FileNode, depth: number) => {
     const isExpanded = expanded.has(node.path) || node.expanded;
@@ -894,10 +889,7 @@ export function NotesView({
         key={item.path}
         data-vault-item
         className={cn(
-          /* Recent notes are list rows, not content-sized chips. Keep the
-             selection aligned with the list while tightening each row's
-             vertical rhythm so recents stay compact and scannable. */
-          "group mx-1 flex min-h-8 cursor-pointer items-center gap-1.5 border-l-2 border-transparent py-0 pl-2 pr-1 transition-colors hover:bg-muted/45",
+          "group mx-1 flex cursor-pointer items-center gap-1.5 border-l-2 border-transparent py-[4px] pl-2 pr-1 transition-colors hover:bg-muted/45",
           isActive && !pinnedNote && "rounded-md border-primary bg-muted",
           isActive && pinnedNote && "border-primary bg-primary/[0.08]",
         )}
@@ -905,9 +897,9 @@ export function NotesView({
         onContextMenu={(event) => openVaultContext(event, { kind: "note", path: item.path, name: item.name, isDirectory: false })}
       >
         <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground", isActive && "text-primary")} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-sans text-[12px] text-foreground">{noteTitle(item.name)}</span>
-          <span className="block truncate text-[11px] leading-3 text-muted-foreground">{noteFolder(item.path, notesDirRef.current)}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+          <span className="truncate font-sans text-[12px] leading-[16px] text-foreground">{noteTitle(item.name)}</span>
+          <span className="truncate text-[11px] leading-[14px] text-muted-foreground">{noteFolder(item.path, notesDirRef.current)}</span>
         </span>
         {!pinnedNote && <span className="shrink-0 font-sans text-[11px] text-muted-foreground">{lastOpenedLabel(item.openedAt)}</span>}
         <button
@@ -1097,15 +1089,15 @@ export function NotesView({
 
       {/* Pinned notes and recent activity stay separate from the folder tree:
           recents answer “what was I working on?”, browse answers “where is it?”. */}
-      {!searchIsActive && !loading && (
-        <div className="mb-3 flex flex-col gap-3">
+      {!searchIsActive && !loading && (pinnedInfo.length > 0 || recentsInfo.length > 0) && (
+        <div className="mb-[14px] min-h-0 max-h-[45%] space-y-[14px] overflow-y-auto [scrollbar-width:thin]">
           {pinnedInfo.length > 0 && (
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1 px-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 <HugeiconsIcon icon={PinIcon} size={16} />
                 Pinned
               </div>
-              <div>{pinnedInfo.map((item) => renderQuickNote(item, true))}</div>
+              <div className="mt-[3px] space-y-[4px]">{pinnedInfo.map((item) => renderQuickNote(item, true))}</div>
             </div>
           )}
           {recentsInfo.length > 0 && (
@@ -1115,7 +1107,7 @@ export function NotesView({
                 Recently opened
                 <span className="ml-auto text-muted-foreground">{recentsInfo.length}</span>
               </div>
-              <div>{recentsInfo.map((item) => renderQuickNote(item))}</div>
+              <div className="mt-[3px] space-y-[4px]">{recentsInfo.map((item) => renderQuickNote(item))}</div>
             </div>
           )}
         </div>
@@ -1239,7 +1231,7 @@ export function NotesView({
             role="menu"
             aria-label={`${vaultContext.target.name} actions`}
             className={cn(huskContextMenuContentClass, "fixed z-[81] w-[196px]")}
-            style={{ left: vaultContext.x, top: vaultContext.y }}
+            ref={vaultMenuRef}
           >
             <div className="husk-context-menu-label truncate">
               {vaultContext.target.kind === "root" ? "Vault" : vaultContext.target.name}
@@ -1281,7 +1273,8 @@ export function NotesView({
                 <VaultContextAction icon={Edit02Icon} label="Rename…" onClick={() => beginRename(vaultContext.target)} />
                 <VaultContextAction icon={Copy01Icon} label="Copy" onClick={() => beginClipboardOperation(vaultContext.target, "copy")} />
                 <VaultContextAction icon={Move01Icon} label="Move…" onClick={() => beginClipboardOperation(vaultContext.target, "move")} />
-                <VaultContextAction icon={Copy01Icon} label="Copy path" onClick={() => void copyVaultPath(vaultContext.target.path)} />
+                <VaultContextAction icon={Copy01Icon} label="Copy name" onClick={() => copyVaultText(vaultContext.target.name, "Name")} />
+                <VaultContextAction icon={Copy01Icon} label="Copy path" onClick={() => copyVaultText(vaultContext.target.path, "Vault path")} />
                 <VaultContextDivider />
                 <VaultContextAction
                   icon={Delete02Icon}
@@ -1298,6 +1291,9 @@ export function NotesView({
               </>
             )}
 
+            {vaultContext.target.kind === "root" && (
+              <VaultContextAction icon={Copy01Icon} label="Copy Vault path" onClick={() => copyVaultText(vaultContext.target.path, "Vault path")} />
+            )}
             {vaultContext.target.kind === "root" && (
               <VaultContextAction icon={Refresh01Icon} label="Refresh Vault" onClick={() => { setVaultContext(null); void loadTree(); }} />
             )}

@@ -99,11 +99,20 @@ it("repairs a stale live renderer on rerender even when preference values did no
 
 it.each(["hacker", "ocean", "rose"])("preserves the selected %s palette and custom cursor accent", async (preset) => {
   state.prefs.terminalTheme = preset;
+  state.prefs.darkTheme = "pitch-black";
   state.prefs.accentColor = "#a78bfa";
   await render();
   expect(rendererTheme).toEqual(expectedTheme());
   expect(rendererTheme.cursor).toBe("#a78bfa");
-  expect(rendererTheme.background).not.toBe("#101317");
+  expect(rendererTheme.background).toBe("#000000");
+  const selected = rendererTheme.foreground;
+  state.prefs = { ...state.prefs, darkTheme: "graphite" };
+  await render();
+  expect(rendererTheme.foreground).toBe("#e6eaf0");
+  state.prefs = { ...state.prefs, darkTheme: "pitch-black" };
+  await render();
+  expect(rendererTheme.foreground).toBe(selected);
+  expect(createSession).toHaveBeenCalledOnce();
 });
 
 it("updates light mode and wallpaper transparency together with the wrapper", async () => {

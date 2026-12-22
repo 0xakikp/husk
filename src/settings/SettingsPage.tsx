@@ -94,6 +94,9 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget }:
       if (!main || main.querySelector("[data-settings-loading]")) return false;
       if (!jump) { main.scrollTop = scrollPositions.current[active] ?? 0; return true; }
       matched = Array.from(main.querySelectorAll<HTMLElement>("[data-setting-key]")).find(node => node.dataset.settingKey === jump.target);
+      if (!matched && active === "appearance" && (jump.target === "theme" || jump.target === "appearance.Terminal palette")) {
+        matched = main.querySelector<HTMLElement>('[data-setting-key="appearance.Theme"]') ?? undefined;
+      }
       if (!matched) return false;
       for (let parent = matched.parentElement; parent && parent !== main; parent = parent.parentElement) {
         if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -123,7 +126,7 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget }:
         <aside className="cfgx-sidebar settings-sidebar flex shrink-0 flex-col border-r border-border">
           <div className="p-2.5"><div className="relative">
             <HugeiconsIcon icon={Search01Icon} size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Search settings" placeholder="Search settings…" value={search} onChange={event => setSearch(event.target.value)} className="h-8 rounded border-border bg-muted/30 py-0 pl-7 pr-2 text-xs" />
+            <Input type="search" aria-label="Search settings" placeholder="Search settings…" value={search} onChange={event => setSearch(event.target.value)} className="h-8 rounded border-border bg-muted/30 py-0 pl-7 pr-2 text-[13px]" />
           </div></div>
           <nav className={`settings-area-navigation min-h-0 flex-1 overflow-y-auto px-1.5 pb-3${searching ? " is-searching" : ""}`} aria-label="Settings areas">
             {searching ? <>

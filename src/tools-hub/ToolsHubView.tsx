@@ -13,6 +13,8 @@ import { PanelHeader } from "../shell/PanelHeader";
 import { PortsView } from "../ports/PortsView";
 import { DevToolsView } from "../dev-tools/DevToolsView";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem } from "../components/HuskContextMenu";
+import { copyMenuText } from "../components/copyMenuText";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import "./ToolsHubView.css";
 
@@ -22,19 +24,26 @@ const TOOLS = [
   { id: "tailscale", bin: null, name: "Tailscale", description: "Tailnet devices and SSH connections", Icon: SiTailscale, brand: "currentColor" },
 ] as const;
 
-function ToolRow({ name, description, icon, onClick, status, detail }: {
+function ToolRow({ name, description, icon, onClick, status, detail, extra }: {
+  extra?: ReactNode;
   name: string; description: string; icon: ReactNode; onClick: () => void; status?: string; detail?: string;
 }) {
-  return <Tooltip>
-    <TooltipTrigger asChild><button type="button" className="tools-hub-row" onClick={onClick}>
+  return <HuskContextMenu><Tooltip>
+    <HuskContextMenuTrigger asChild><TooltipTrigger asChild><button type="button" className="tools-hub-row" onClick={onClick}>
       <span className="tools-hub-icon" aria-hidden="true">{icon}</span>
       <span className="tools-hub-row-title">{name}</span>
       {status && <span className="tools-hub-row-status">{status}</span>}
-    </button></TooltipTrigger>
+    </button></TooltipTrigger></HuskContextMenuTrigger>
     <TooltipContent side="right" sideOffset={8} className="tools-hub-tooltip rounded-md border border-border bg-popover text-popover-foreground">
       <span>{description}{detail && <span className="tools-hub-tooltip-detail">{detail}</span>}</span>
     </TooltipContent>
-  </Tooltip>;
+  </Tooltip>
+    <HuskContextMenuContent title={name}>
+      <HuskContextMenuItem onSelect={onClick}>Open tool</HuskContextMenuItem>
+      {extra}
+      <HuskContextMenuItem onSelect={() => void copyMenuText(name, "Tool name")}>Copy tool name</HuskContextMenuItem>
+    </HuskContextMenuContent>
+  </HuskContextMenu>;
 }
 
 type Props = {
@@ -104,6 +113,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
   const pluginRows = currentCatalog.loaded.flatMap((entry, index) => "plugin" in entry ? [
     <ToolRow key={entry.plugin.id + ":" + index} name={entry.plugin.name} description={entry.plugin.description || entry.plugin.views.length + " views"}
       detail="Custom tool · review its command before running."
+      extra={<HuskContextMenuItem onSelect={() => setManaging(true)}>Manage custom plugins…</HuskContextMenuItem>}
       icon={<HugeiconsIcon icon={PuzzleIcon} size={14} style={{ color: entry.plugin.brand }} />}
       onClick={() => { setManaging(false); setSelected({ plugin: entry.plugin, dir }); }} />,
   ] : []);
@@ -166,6 +176,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
           {checkError && <p className="tools-hub-error" role="alert">{checkError}</p>}
           {TOOLS.map(({ Icon, ...tool }) => <ToolRow key={tool.id} name={tool.name} description={tool.description}
             icon={<Icon size={14} color={tool.brand} />} onClick={() => onSelectView(tool.id)}
+            extra={tool.bin && <HuskContextMenuItem disabled={checking} onSelect={() => void checkTools()}>Check CLIs</HuskContextMenuItem>}
             status={tool.bin && installed && !installed.has(tool.bin) ? "Unavailable" : undefined}
             detail={!tool.bin ? "Uses the API connection configured in Tailscale." : installed
               ? installed.has(tool.bin) ? "Local CLI found; service connection not checked." : tool.bin + " was not found locally. Install it, then check CLIs again."

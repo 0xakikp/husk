@@ -167,7 +167,7 @@ export function AiNoteCaptureMenu({
   }, [notes, query]);
 
   const menuWidth = view === "append" ? 286 : 224;
-  const menuHeight = view === "append" ? 330 : selected && commands ? 260 : 230;
+  const menuHeight = view === "append" ? 330 : 230 + (selected ? 64 : 0) + (commands ? 32 : 0);
   const left = Math.max(8, Math.min(target.x, window.innerWidth - menuWidth - 8));
   const top = Math.max(8, Math.min(target.y, window.innerHeight - menuHeight - 8));
 
@@ -183,6 +183,10 @@ export function AiNoteCaptureMenu({
         {view === "actions" ? (
           <>
             <div className="ai-note-menu-label">{target.source === "husk-terminal" ? "TERMINAL" : "RESPONSE"}</div>
+            {selected && <button type="button" role="menuitem" onClick={() => void copy(selected, "Selection copied")}>
+              <HugeiconsIcon icon={Copy01Icon} size={16} />
+              <span>Copy selection</span>
+            </button>}
             <button type="button" role="menuitem" onClick={() => void copy(markdownToPlainText(target.content), "Response copied")}>
               <HugeiconsIcon icon={Copy01Icon} size={16} />
               <span>Copy</span>

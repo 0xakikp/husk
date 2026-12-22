@@ -13,7 +13,7 @@ export function CrashReportingSection() {
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-0.5">
           <Label>Crash Reporting</Label>
-          <span className="text-[10.5px] leading-relaxed text-muted-foreground">
+          <span className="text-[12px] leading-relaxed text-muted-foreground">
             Send error messages, stack traces, and app/version details. Error text can contain diagnostic information. Changes take effect immediately.
           </span>
         </div>

@@ -1,3 +1,5 @@
+@import "./styles/interaction.css";
+
 :root {
   color-scheme: dark;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter Variable", sans-serif;
@@ -307,7 +309,29 @@ button {
 }
 
 /* Split panes keep useful columns when several sessions share the workspace. */
-.pane-framed > .terminal-host-wrap { padding: 12px 16px 8px; }
+.pane-framed > .terminal-host-wrap { padding: 4px 16px 8px; }
+
+/* Keep a restored split's first prompt clear until the notice disappears. */
+.pane-framed > .terminal-host-wrap:has(> .terminal-restore-note) {
+  padding-top: 28px;
+}
+.pane-framed .terminal-restore-note {
+  top: 0;
+  left: 16px;
+  right: 16px;
+  max-width: none;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  white-space: nowrap;
+}
+.pane-framed .terminal-restore-note > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-framed .terminal-restore-note > button { margin-left: auto; }
 
 .terminal-host {
   height: 100%;
@@ -559,13 +583,12 @@ button {
 .pane-header {
   display: flex;
   align-items: center;
-  flex: 0 0 30px;
+  flex: 0 0 28px;
   min-width: 0;
   box-sizing: border-box;
-  padding: 0 4px 0 7px;
+  padding: 0 8px 0 16px;
   gap: 4px;
-  border-bottom: 1px solid var(--chrome-border);
-  background: var(--chrome-surface);
+  background: transparent;
   color: var(--text-muted);
   font-family: var(--font-sans);
   font-size: 11px;
@@ -593,16 +616,15 @@ button {
 .pane-label:hover { color: var(--text); }
 .pane-framed.focused .pane-label-icon { color: var(--chrome-accent); }
 .pane-framed.focused .pane-label-text { color: var(--text); }
-.pane-active-label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--chrome-accent);
-  font-size: 10px;
+.pane-label[aria-pressed="true"]::after {
+  content: "";
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--chrome-accent);
 }
 
-.pane-label:focus-visible, .pane-close:focus-visible {
+.pane-label:focus-visible, .pane-close:focus-visible, .pane-maximize:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
@@ -631,47 +653,81 @@ button {
 }
 
 .pane-divider {
-  flex: 0 0 1px;
-  background: var(--chrome-border);
+  flex: none;
   position: relative;
   z-index: 2;
 }
 
-/* The visual seam is 1px; its overlaid hit area remains easy to grab. */
+/* Paint only the inset seam. The whole divider remains draggable. */
 .pane-divider.husk-resize-seam::before { pointer-events: auto; }
-.pane-divider.husk-resize-seam::after { box-shadow: none; }
+.pane-divider.husk-resize-seam::after {
+  transform: none;
+  color: var(--chrome-border);
+  background: transparent;
+  border-radius: 0;
+  mask-image: linear-gradient(var(--seam-axis), transparent, black 24px,
+    black calc(100% - 24px), transparent);
+  box-shadow: none;
+  transition: color var(--motion-fast) var(--motion-ease);
+}
 
 .pane-divider:focus-visible {
   outline: none;
-  /* Keep keyboard focus on the small grip, not a full-height neon stripe. */
   box-shadow: none !important;
 }
 
-.pane-divider.husk-resize-seam:focus-visible::after,
-.pane-divider.husk-resize-seam[data-dragging="true"]::after {
-  background: var(--chrome-accent);
+.pane-divider.husk-resize-seam:is(:hover, :active, :focus-visible, [data-dragging="true"])::after {
+  color: color-mix(in srgb, var(--chrome-accent) 60%, var(--chrome-border));
+  background: transparent;
   box-shadow: none;
 }
 
-.pane-divider.row:focus-visible::after,
-.pane-divider.row[data-dragging="true"]::after {
-  height: 72px;
-}
-.pane-divider.col:focus-visible::after,
-.pane-divider.col[data-dragging="true"]::after {
-  width: 72px;
+.pane-divider.husk-resize-seam:focus-visible::after {
+  color: var(--chrome-accent);
 }
 
 .pane-divider.row {
+  --seam-axis: to bottom;
   cursor: col-resize;
 }
-.pane-divider.row::after { max-height: calc(100% - 12px); }
+.pane-divider.row.husk-resize-seam::after {
+  inset: 8px auto 8px 2px;
+  width: 0;
+  border-left: 1px solid;
+  height: auto;
+}
 .pane-divider.col {
+  --seam-axis: to right;
   cursor: row-resize;
 }
-.pane-divider.col::after { max-width: calc(100% - 12px); }
+.pane-divider.col.husk-resize-seam::after {
+  inset: 2px 8px auto;
+  height: 0;
+  border-top: 1px solid;
+  width: auto;
+}
 
-/* ── Pane close button ───────────────────────────────────────────────────── */
+/* ── Pane header actions ─────────────────────────────────────────────────── */
+.pane-maximize {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.pane-maximize:hover { background: var(--hover); color: var(--text); }
+@media (hover: hover) {
+  .pane-leaf:not(:hover) .pane-header:not(:focus-within) .pane-maximize[data-maximized="false"] { opacity: 0; }
+}
 .pane-close {
   box-sizing: border-box;
   flex: 0 0 28px;
@@ -1735,40 +1791,32 @@ button {
 }
 
 .ectx-item {
+  flex-shrink: 0;
   border: none;
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 18px;
   text-align: left;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border-radius: 5px;
   cursor: pointer;
 }
 
 .husk-context-menu-item {
-  min-height: 29px;
+  box-sizing: border-box;
+  min-height: 26px;
   border: none;
   border-radius: 5px;
-  padding: 6px 10px;
+  padding: 4px 8px;
   background: none;
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.35;
-  transition: background-color 100ms ease, color 100ms ease;
-}
-
-.ectx-item:hover,
-.ectx-item:focus-visible,
-.husk-context-menu-item:hover,
-.husk-context-menu-item:focus-visible,
-.husk-context-menu-item[data-highlighted] {
-  background: var(--hover);
-  color: var(--text-strong);
-  outline: none;
 }
 
 .ectx-item:disabled {
@@ -1776,53 +1824,68 @@ button {
   opacity: .42;
 }
 
-.ectx-item:disabled:hover {
-  background: none;
-}
-
-.husk-context-menu-item:disabled:hover,
-.husk-context-menu-item[data-disabled] {
-  background: none;
-}
-
 .husk-context-menu-item svg {
   color: var(--text-muted);
-  transition: color 100ms ease;
+  transition: color var(--motion-fast) var(--motion-ease);
 }
 
-.husk-context-menu-item:hover svg,
-.husk-context-menu-item:focus-visible svg,
-.husk-context-menu-item[data-highlighted] svg {
-  color: var(--accent);
-}
+/* Keep labels stationary. The marker retracts faster than it enters so
+   sweeping through a long menu doesn't leave a trail of selected rows. */
+:is(.ectx-item, .husk-context-menu-item, .ai-note-menu > button,
+    [data-slot="context-menu-item"], [data-slot="context-menu-sub-trigger"],
+    [data-slot="context-menu-checkbox-item"], [data-slot="context-menu-radio-item"]) {
+  position: relative;
+  --menu-marker: var(--primary);
+  --menu-tint: var(--text);
+  --menu-label: var(--text-strong);
+  --menu-speed: calc(var(--motion-fast) * .55);
+  transition: background-color var(--menu-speed) var(--motion-ease), color var(--menu-speed) var(--motion-ease);
 
-.husk-context-menu-item-danger,
-.husk-context-menu-item-danger svg {
-  color: var(--danger, #ff5f68);
-}
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 24% auto 24% 2px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--menu-marker);
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleY(.25);
+    transition: opacity var(--menu-speed) ease, transform var(--menu-speed) var(--motion-ease);
+  }
 
-.husk-context-menu-item-danger:hover,
-.husk-context-menu-item-danger:focus-visible,
-.husk-context-menu-item-danger[data-highlighted] {
-  background: color-mix(in srgb, var(--danger, #ff5f68) 11%, transparent);
-  color: var(--danger, #ff5f68);
-}
+  &:is(.husk-context-menu-item-danger, [data-variant="destructive"]) {
+    --menu-marker: var(--danger, #ff5f68);
+    --menu-tint: var(--menu-marker);
+    --menu-label: var(--menu-marker);
+    color: var(--menu-label);
 
-.husk-context-menu-item-danger:hover svg,
-.husk-context-menu-item-danger:focus-visible svg,
-.husk-context-menu-item-danger[data-highlighted] svg {
-  color: var(--danger, #ff5f68);
+    & svg { color: inherit; }
+  }
+
+  &:is(:hover, :focus-visible, [data-highlighted]):not(:disabled, [data-disabled], [aria-disabled="true"]) {
+    --menu-speed: var(--motion-fast);
+    background-color: color-mix(in srgb, var(--menu-tint) 10%, transparent);
+    color: var(--menu-label);
+    box-shadow: none !important;
+    outline: 1px solid transparent;
+    outline-offset: -1px;
+
+    &::after { opacity: 1; transform: scaleY(1); }
+    & svg { color: var(--menu-marker); }
+    &:active { background-color: color-mix(in srgb, var(--menu-tint) 16%, transparent); }
+  }
 }
 
 .husk-context-menu-label {
   padding: 3px 10px 5px;
   color: color-mix(in srgb, var(--text-muted) 70%, transparent);
   font: inherit;
-  font-size: 9px;
-  font-weight: 650;
-  letter-spacing: .11em;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: normal;
   line-height: 1.2;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .husk-context-menu-separator {

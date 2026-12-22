@@ -2,6 +2,10 @@
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+vi.mock("@tauri-apps/api/core", async importOriginal => ({
+  ...await importOriginal<typeof import("@tauri-apps/api/core")>(), invoke: vi.fn(async () => null),
+}));
 const mock = vi.hoisted(() => ({
   workspace: "/repo", cwd: "/elsewhere", remote: { isRemote: false, host: undefined as string | undefined }, prefs: { showHidden: false },
   read: vi.fn(), home: vi.fn(), createFile: vi.fn(), createDir: vi.fn(), copy: vi.fn(), rename: vi.fn(), trash: vi.fn(),
@@ -120,6 +124,31 @@ it("supports keyboard tree navigation, collapse and revealing a nested active fi
   await option("Collapse all"); expect(row("/repo/src/app.ts")).toBeUndefined();
   await option("Reveal active file"); expect(document.activeElement).toBe(row("/repo/src/app.ts"));
   await option("Collapse all"); expect(row("/repo/src/app.ts")).toBeUndefined();
+});
+
+it("fetches metadata only for the clicked entry and expands properties without opening it", async () => {
+  await render();
+  expect(invoke).not.toHaveBeenCalledWith("file_properties", expect.anything());
+  vi.mocked(invoke).mockResolvedValueOnce({ size: 1536, mode: "0644", modified: 1700000000 });
+  await context("/repo/readme.md");
+  expect(invoke).toHaveBeenCalledWith("file_properties", { path: "/repo/readme.md" });
+  const menu = document.querySelector('[role="menu"]')!;
+  expect(menu.textContent).toContain("1.5 KiB");
+  await click("Properties");
+  expect(menu.textContent).toContain("/repo/readme.md");
+  expect(menu.textContent).toContain("0644");
+  expect(menu.textContent).toContain("Modified");
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
+it("leaves actions available when a file disappears before its metadata arrives", async () => {
+  await render();
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("missing"));
+  await context("/repo/readme.md");
+  await click("Properties");
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain("Unavailable");
+  await click("Open");
+  expect(onOpen).toHaveBeenCalledWith("/repo/readme.md", "readme.md");
 });
 
 it("opens a keyboard context menu and returns focus on Escape without running actions", async () => {

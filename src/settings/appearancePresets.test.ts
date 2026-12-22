@@ -37,11 +37,11 @@ it("keeps the selected image, folder, font and accent when applying Kath", () =>
 });
 
 it("makes Precision a complete opt-in look while retaining personal wallpaper paths", () => {
-  setPrefs({ darkTheme: "pitch-black" });
+  setPrefs({ darkTheme: "pitch-black", terminalTheme: "ocean" });
   applyAppearancePreset(allPresets().find(item => item.id === "husk")!);
   expect(getPrefs()).toMatchObject({
     ...legacyPanel, theme: "dark", darkTheme: "graphite", accentColor: "#95c4a5", fontFamily: "system",
-    terminalFontSize: 13, terminalLineHeight: 1.6, terminalTheme: "husk", terminalCursorStyle: "block", terminalBoldFont: false,
+    terminalFontSize: 13, terminalLineHeight: 1.6, terminalTheme: "ocean", terminalCursorStyle: "block", terminalBoldFont: false,
     aiMiniOpacity: 100, aiMiniBgDim: 0, aiMiniBgBlur: 0, aiComposerBgStyle: "default",
     background: { enabled: false, path: "/fixture/personal.png", dir: "/fixture/wallpapers", fit: "contain" },
   });

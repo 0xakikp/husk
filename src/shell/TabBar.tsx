@@ -14,6 +14,7 @@ import {
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { fileIconUrl } from "../explorer/iconResolver";
+import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TermTab } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
@@ -23,6 +24,8 @@ import {
   huskContextMenuItemClass,
 } from "../components/HuskContextMenu";
 import "./TabBar.css";
+import { copyMenuText } from "../components/copyMenuText";
+import { useMenuPosition } from "../components/useMenuPosition";
 
 /* Session and editor tabs share a calm, compact workspace strip. */
 
@@ -298,8 +301,19 @@ export function TabBar({
   animationsEnabled?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai"; id: number; path?: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai" | "settings" | "strip"; id: number; path?: string } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const menuRef = useMenuPosition(menu);
+  const menuFile = menu?.kind === "file" ? openFiles.find(f => f.path === menu.path) : undefined;
+  const menuTerm = menu?.kind === "term" ? termTabs.find(t => t.id === menu.id) : undefined;
+  useEffect(() => {
+    if (!menu) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [menu]);
   const [editValue, setEditValue] = useState("");
   const canClose = termTabs.length + openFiles.length > 1;
   const tabBarRef = useRef<HTMLDivElement>(null);
@@ -360,7 +374,11 @@ export function TabBar({
   };
 
   return (
-    <div className="husk-tab-bar flex min-w-0 items-center">
+    <div className="husk-tab-bar flex min-w-0 items-center" onContextMenu={(event) => {
+      if (event.defaultPrevented || (event.target as HTMLElement).closest('input, [role="menu"]')) return;
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY, kind: "strip", id: -1 });
+    }}>
     <div
       ref={scrollRef}
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -623,6 +641,10 @@ export function TabBar({
             active={active.kind === "settings"}
             onClick={onSelectSettings}
             onClose={onCloseSettings}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenu({ x: event.clientX, y: event.clientY, kind: "settings", id: -1 });
+            }}
             animate={animationsEnabled}
           >
             <HugeiconsIcon icon={Settings01Icon} size={13} strokeWidth={1.75} className="shrink-0" />
@@ -676,11 +698,42 @@ export function TabBar({
                   }}
                 />
                 <div
-                  className={cn(huskContextMenuContentClass, "fixed z-50 min-w-[160px]")}
-                  style={{ top: menu.y, left: menu.x }}
+                  className={cn(huskContextMenuContentClass, "fixed z-50 min-w-[160px]", menuFile && "file-entry-menu")}
+                  ref={menuRef}
                   role="menu"
                 >
-                  {menu.kind === "term" ? (
+                  {menuFile ? <FileMenuInfo key={menuFile.path} entry={menuFile} /> :
+                    <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Husk" : "Workspace tabs")}</div>}
+                  <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                    onClick={() => { setMenu(null); onNewTerm(); }}>
+                    <HugeiconsIcon icon={PlusSignIcon} size={14} />New terminal
+                  </button>
+                  {menuTerm && <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                    onClick={() => { setMenu(null); void copyMenuText(menuTerm.title, "Tab title"); }}>Copy tab title</button>}
+                  {menuFile && <>
+                    <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                      onClick={() => { setMenu(null); void copyMenuText(menuFile.name, "File name"); }}>Copy file name</button>
+                    <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                      onClick={() => { setMenu(null); void copyMenuText(menuFile.path, "File path"); }}>Copy file path</button>
+                  </>}
+                  <div className="husk-context-menu-separator" />
+                  {menu.kind === "strip" ? (
+                    <>
+                      {termTabs.map(tab => <button key={tab.id} type="button" role="menuitem" className={huskContextMenuItemClass}
+                        onClick={() => { setMenu(null); onSelectTerm(tab.id); }}>
+                        <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} /><span className="max-w-56 truncate">{tab.title}</span>
+                      </button>)}
+                      {openFiles.map(file => <button key={file.path} type="button" role="menuitem" title={file.path} className={huskContextMenuItemClass}
+                        onClick={() => { setMenu(null); onSelectFile(file.path); }}><span className="max-w-56 truncate">{file.name}</span></button>)}
+                      {settingsOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                        onClick={() => { setMenu(null); onSelectSettings(); }}>Settings</button>}
+                      {aiOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                        onClick={() => { setMenu(null); onSelectAi(); }}>Ask Husk</button>}
+                    </>
+                  ) : menu.kind === "settings" ? (
+                    <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                      onClick={() => { setMenu(null); onCloseSettings(); }}>Close Settings</button>
+                  ) : menu.kind === "term" ? (
                     <>
                       <button
                         type="button"
@@ -767,7 +820,9 @@ export function TabBar({
                       />
                     </>
                   )}
-                  {canClose && menu.kind !== "ai" ? (
+                  {menu.kind === "ai" && !aiPinned && <button type="button" role="menuitem" className={huskContextMenuItemClass}
+                    onClick={() => { setMenu(null); onCloseAi(); }}>Close Ask Husk</button>}
+                  {canClose && (menu.kind === "file" || menu.kind === "term") ? (
                     <button
                       type="button"
                       role="menuitem"

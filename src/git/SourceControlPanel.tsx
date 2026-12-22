@@ -3,6 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { FolderGitTwoIcon, GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal } from "../components/Modal";
+import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem } from "../components/HuskContextMenu";
+import { copyMenuText } from "../components/copyMenuText";
 import { PanelHeader } from "../shell/PanelHeader";
 import { getWorkspaceRoot, useWorkspaceRoot } from "../workspace/store";
 import { toast } from "../toast";
@@ -222,14 +224,24 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       {filtered.length === 0 ? <p className="git-filter-empty">No matching files</p> : filtered.map((file) => {
         const code = side === "conflict" ? "!" : side === "staged" ? file.index : file.work === "?" ? "U" : file.work;
         const labelPath = visiblePath(file.path);
-        return <div className="git-file-row" key={file.path}>
+        const changeStage = () => {
+          if (side === "conflict") openConflict(file);
+          else void runAction(side === "staged" ? "Unstaging" : "Staging", (repo) => side === "staged" ? unstageFiles(filePaths(file), repo.repoRoot) : stageReviewed([file], repo));
+        };
+        const stageLabel = side === "conflict" ? "Review marking resolved" : side === "staged" ? "Unstage file" : "Stage file";
+        return <HuskContextMenu key={file.path}>
+          <HuskContextMenuTrigger asChild><div className="git-file-row">
           <span className={`git-file-status git-file-status-${side}`} title={side === "conflict" ? "Unresolved conflict" : `${side === "staged" ? "Index" : "Working tree"}: ${code}`}>{code}</span>
           <button type="button" className="git-file-name" title={file.originalPath ? `${visiblePath(file.originalPath)} → ${labelPath}` : labelPath} aria-label={`View ${side} diff for ${labelPath}`} onClick={() => void showDiff(file, side === "staged")}>{file.originalPath ? "↪ " : ""}{labelPath}</button>
-          <button type="button" className="git-file-action" disabled={disabled} title={side === "conflict" ? "Review marking resolved" : side === "staged" ? "Unstage file" : "Stage file"} aria-label={`${side === "conflict" ? "Resolve" : side === "staged" ? "Unstage" : "Stage"} ${labelPath}`} onClick={() => {
-            if (side === "conflict") openConflict(file);
-            else void runAction(side === "staged" ? "Unstaging" : "Staging", (repo) => side === "staged" ? unstageFiles(filePaths(file), repo.repoRoot) : stageReviewed([file], repo));
-          }}>{side === "staged" ? "−" : side === "conflict" ? "✓" : "+"}</button>
-        </div>;
+          <button type="button" className="git-file-action" disabled={disabled} title={stageLabel} aria-label={`${side === "conflict" ? "Resolve" : side === "staged" ? "Unstage" : "Stage"} ${labelPath}`} onClick={changeStage}>{side === "staged" ? "−" : side === "conflict" ? "✓" : "+"}</button>
+          </div></HuskContextMenuTrigger>
+          <HuskContextMenuContent title={labelPath} className="max-w-72">
+            <HuskContextMenuItem onSelect={() => void showDiff(file, side === "staged")}>View diff</HuskContextMenuItem>
+            <HuskContextMenuItem disabled={disabled} onSelect={changeStage}>{stageLabel}</HuskContextMenuItem>
+            <HuskContextMenuItem onSelect={() => void copyMenuText(file.path, "Repository path")}>Copy relative path</HuskContextMenuItem>
+            {file.originalPath && <HuskContextMenuItem onSelect={() => void copyMenuText(file.originalPath!, "Original path")}>Copy original path</HuskContextMenuItem>}
+          </HuskContextMenuContent>
+        </HuskContextMenu>;
       })}
     </section>;
   }

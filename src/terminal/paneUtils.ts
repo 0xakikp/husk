@@ -1,5 +1,10 @@
 import type { Pane } from "../terminalPanes";
 
+export function findLeaf(node: Pane, id: number): Extract<Pane, { kind: "leaf" }> | undefined {
+  if (node.kind === "leaf") return node.id === id ? node : undefined;
+  return findLeaf(node.a, id) ?? findLeaf(node.b, id);
+}
+
 /** Collect all leaf IDs in a pane tree. */
 export function leafIds(node: Pane): number[] {
   if (node.kind === "leaf") return [node.id];

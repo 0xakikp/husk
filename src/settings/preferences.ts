@@ -189,9 +189,9 @@ const DEFAULT: Prefs = {
   hasSeenWelcome: false,
   showWelcomeOnStartup: true,
   userName: "",
-  fontFamily: "system",
+  fontFamily: "iosevka",
 
-  terminalFontSize: 13,
+  terminalFontSize: 14,
   terminalLineHeight: 1.6,
   cursorBlink: true,
   terminalCursorStyle: "bar",

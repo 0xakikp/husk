@@ -4,11 +4,13 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  max-height: calc(88vh - 12px);
-  max-height: calc(88dvh - 12px);
+  top: 7vh;
+  top: 7dvh;
+  max-height: calc(93vh - 12px);
+  max-height: calc(93dvh - 12px);
   min-height: 0;
   width: calc(100vw - 24px);
-  max-width: 590px;
+  max-width: 550px;
   border: 1px solid var(--chrome-border);
   border-radius: 10px !important;
   background: var(--bg);
@@ -34,9 +36,6 @@
   pointer-events: none;
 }
 
-.launcher-backdrop[data-state="open"] { animation: husk-fade-in var(--motion-normal) var(--motion-ease) both; }
-.launcher-backdrop[data-state="closed"] { animation: husk-fade-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
-
 .launcher-palette [data-slot="command"] {
   padding: 0;
   min-height: 0;
@@ -47,8 +46,8 @@
 .launcher-palette [data-slot="command-list"] {
   min-height: 0;
   flex: 1 1 auto;
-  max-height: min(64vh, 560px);
-  max-height: min(64dvh, 560px);
+  max-height: min(74vh, 680px);
+  max-height: min(74dvh, 680px);
   padding: 6px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-2) transparent;

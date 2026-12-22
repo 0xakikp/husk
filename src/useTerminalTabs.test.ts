@@ -16,6 +16,8 @@ vi.mock("./terminal/registry", () => ({ disposeSession: vi.fn() }));
 vi.mock("./Terminal", () => ({ TerminalView: () => null }));
 
 import { useTerminalTabs, type TerminalTabsApi } from "./useTerminalTabs";
+import { disposeSession } from "./terminal/registry";
+import { findLeaf, leafIds } from "./terminal/paneUtils";
 
 let tabs: TerminalTabsApi;
 let root: Root;
@@ -35,6 +37,7 @@ function lastCwd() {
   return pane.initialCwd;
 }
 beforeEach(() => {
+  vi.clearAllMocks();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   state.cwd = "/fixture/project"; state.home = "/fixture/home";
   localStorage.clear();
@@ -43,6 +46,51 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount()); container.remove(); localStorage.clear();
+});
+
+it("moves the live pane without disposing it, even when the old tab closes", async () => {
+  await render();
+  const first = tabs.tabs[0].focused;
+  await act(async () => tabs.splitLeaf(1, first, "row"));
+  const second = tabs.tabs[0].focused;
+  await act(async () => tabs.splitLeaf(1, second, "col"));
+  const focused = tabs.tabs[0].focused;
+  const moved = findLeaf(tabs.tabs[0].root, second);
+  await act(async () => tabs.moveLeafToTab(1, second));
+  expect(tabs.tabs[1].root).toBe(moved);
+  expect(tabs.activeId).toBe(tabs.tabs[1].id);
+  expect(tabs.tabs[1].focused).toBe(second);
+  expect(tabs.tabs[0].focused).toBe(focused);
+  expect(leafIds(tabs.tabs[0].root)).toEqual([first, focused]);
+  const saved = JSON.parse(localStorage.getItem("huskv2.session.v1")!);
+  expect(saved.activeIndex).toBe(1);
+  expect(saved.tabs[1].root.historyKey).toBe(moved!.historyKey);
+  await act(async () => tabs.closeLeaf(1, second));
+  expect(disposeSession).not.toHaveBeenCalled();
+  await act(async () => tabs.closeTab(1));
+  expect(disposeSession).not.toHaveBeenCalledWith(second);
+  expect(tabs.tabs[0].root).toBe(moved);
+});
+
+it("maximizes temporarily, restores ratios, and leaves a usable source when moving the focused pane", async () => {
+  await render();
+  const first = tabs.tabs[0].focused;
+  await act(async () => tabs.moveLeafToTab(1, first));
+  expect(tabs.tabs).toHaveLength(1);
+  await act(async () => tabs.splitLeaf(1, first, "row"));
+  const second = tabs.tabs[0].focused;
+  await act(async () => tabs.ratioLeaf(1, tabs.tabs[0].root.id, 0.32));
+  const tree = tabs.tabs[0].root;
+  await act(async () => tabs.toggleMaximizeLeaf(1, first));
+  expect(tabs.tabs[0]).toMatchObject({ focused: first, maximized: true });
+  await act(async () => tabs.toggleMaximizeLeaf(1, first));
+  expect(tabs.tabs[0].root).toBe(tree);
+  expect(tabs.tabs[0].maximized).toBe(false);
+  await act(async () => tabs.toggleMaximizeLeaf(1, first));
+  await act(async () => tabs.moveLeafToTab(1, first));
+  expect(tabs.tabs[0]).toMatchObject({ focused: second, maximized: false });
+  expect(tabs.tabs[1].root.id).toBe(first);
+  expect(disposeSession).not.toHaveBeenCalled();
 });
 
 it("does not store an actual React click event as a launch directory or break autosave", async () => {

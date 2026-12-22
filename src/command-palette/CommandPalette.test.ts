@@ -63,6 +63,25 @@ function command(id: string, overrides: Partial<Command> = {}): Command {
   return { id, label: id, group: "General", run: vi.fn(), ...overrides };
 }
 
+it("focuses search without a window overlay or scroll lock and dismisses on Escape", async () => {
+  await render([command("Test")]);
+  expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
+  expect(document.body.hasAttribute("data-scroll-locked")).toBe(false);
+  expect(document.activeElement).toBe(input());
+  await key("Escape");
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("dismisses outside the panel without running the selected command", async () => {
+  const action = command("Test");
+  await render([action]);
+  await act(async () => {
+    document.documentElement.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+  });
+  expect(close).toHaveBeenCalledOnce();
+  expect(action.run).not.toHaveBeenCalled();
+});
+
 it("renders Chats, Wallpaper, 2FA, and previously unknown producer groups", async () => {
   await render([
     command("Conversation", { kind: "session", group: "Chats" }),

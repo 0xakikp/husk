@@ -16,7 +16,7 @@ import {
   type Pane,
 } from "./terminalPanes";
 import { disposeSession } from "./terminal/registry";
-import { leafIds } from "./terminal/paneUtils";
+import { findLeaf, leafIds } from "./terminal/paneUtils";
 import { resolveTerminalLaunchCwd } from "./terminal/launchOptions";
 
 export type TermTab = {
@@ -24,6 +24,8 @@ export type TermTab = {
   title: string;
   root: Pane;
   focused: number;
+  /** Temporary view only. Persist the full split tree for session restore. */
+  maximized?: boolean;
   /** Set once the user manually renames it, so cwd auto-titling stops. */
   renamed?: boolean;
   /** User-assigned color for visual grouping. */
@@ -231,13 +233,38 @@ export function useTerminalTabs() {
 
   const splitLeaf = (tabId: number, leafId: number, dir: "row" | "col") =>
     updateTab(tabId, (t) => {
+      if (!findLeaf(t.root, leafId)) return t;
       const leaf = newLeaf(getActiveTerminalCwd() || home || undefined);
-      return { ...t, root: splitPane(t.root, leafId, dir, () => leaf), focused: leaf.id };
+      return { ...t, root: splitPane(t.root, leafId, dir, () => leaf), focused: leaf.id, maximized: false };
     });
+
+  const toggleMaximizeLeaf = (tabId: number, leafId: number) =>
+    updateTab(tabId, (t) => {
+      if (t.root.kind !== "split" || !findLeaf(t.root, leafId)) return t;
+      return { ...t, focused: leafId, maximized: !(t.maximized && t.focused === leafId) };
+    });
+
+  const moveLeafToTab = (tabId: number, leafId: number) => {
+    const source = tabsRef.current.find(t => t.id === tabId);
+    if (!source || source.root.kind !== "split" || !findLeaf(source.root, leafId)) return;
+    const id = nextId.current++;
+    setTabs(prev => {
+      const tab = prev.find(t => t.id === tabId);
+      if (!tab || tab.root.kind !== "split") return prev;
+      const leaf = findLeaf(tab.root, leafId);
+      if (!leaf) return prev;
+      // Reparent the live leaf, never close it: closeLeaf disposes the PTY.
+      const root = removePane(tab.root, leafId)!;
+      const focused = tab.focused === leafId ? firstLeaf(root) : tab.focused;
+      const remaining = prev.map(t => t === tab ? { ...t, root, focused, maximized: false } : t);
+      return [...remaining, { id, title: leaf.initialCwd ? basename(leaf.initialCwd) : `Terminal ${id}`, root: leaf, focused: leafId }];
+    });
+    setActiveId(id);
+  };
 
   const closeLeaf = useCallback((tabId: number, leafId: number) => {
     const tab = tabsRef.current.find((t) => t.id === tabId);
-    if (!tab) return;
+    if (!tab || !findLeaf(tab.root, leafId)) return;
     const root = removePane(tab.root, leafId);
     // Dispose the closed leaf's terminal
     disposeSession(leafId);
@@ -260,6 +287,7 @@ export function useTerminalTabs() {
     updateTab(tabId, (t) => ({
       ...t,
       root,
+      maximized: false,
       focused: t.focused === leafId ? firstLeaf(root) : t.focused,
     }));
   }, [home]);
@@ -274,8 +302,8 @@ export function useTerminalTabs() {
   const findSiblingLeaf = (node: Pane, leafId: number, dir: "left" | "right" | "up" | "down"): number | null => {
     if (node.kind === "leaf") return null;
     // Check if leafId is in left/top child
-    const inA = containsLeaf(node.a, leafId);
-    const inB = containsLeaf(node.b, leafId);
+    const inA = findLeaf(node.a, leafId);
+    const inB = findLeaf(node.b, leafId);
     if (!inA && !inB) return null;
 
     // If we're looking for a sibling in the same split
@@ -305,11 +333,6 @@ export function useTerminalTabs() {
     }
     return null;
   };
-
-  function containsLeaf(node: Pane, leafId: number): boolean {
-    if (node.kind === "leaf") return node.id === leafId;
-    return containsLeaf(node.a, leafId) || containsLeaf(node.b, leafId);
-  }
 
   const focusLeafDirection = (tabId: number, dir: "left" | "right" | "up" | "down") => {
     const tab = tabsRef.current.find((t) => t.id === tabId);
@@ -408,6 +431,8 @@ export function useTerminalTabs() {
     addTab,
     closeTab,
     splitLeaf,
+    toggleMaximizeLeaf,
+    moveLeafToTab,
     closeLeaf,
     focusLeaf,
     focusLeafDirection,

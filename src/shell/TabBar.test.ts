@@ -75,6 +75,22 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it("lets the tab strip menu reach a hidden tab without creating a terminal", async () => {
+  const props = crowdedTabBarProps();
+  await act(async () => root.render(createElement(TabBar, props)));
+  const strip = container.querySelector(".husk-tab-new")!;
+  await act(async () => strip.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true, cancelable: true, clientX: window.innerWidth, clientY: window.innerHeight,
+  })));
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(parseFloat(menu.style.left)).toBeLessThan(window.innerWidth);
+  const last = [...menu.querySelectorAll("button")].find(button => button.textContent === "Long-running terminal 20")!;
+  await act(async () => last.click());
+  expect(props.onSelectTerm).toHaveBeenCalledExactlyOnceWith(20);
+  expect(props.onNewTerm).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
 it("opens a new terminal without passing the click event as its working directory", async () => {
   // Like useTerminalTabs.addTab, this callback accepts an optional cwd even
   // though TabBar exposes it as a zero-argument action.

@@ -21,7 +21,10 @@ import {
   sshHomeDir,
 } from "../remote/remoteFs";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
+import { FileMenuInfo, type FileMenuEntry } from "./FileMenuInfo";
+import { useMenuPosition } from "../components/useMenuPosition";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { ComputerTerminal02Icon, Delete02Icon, Edit02Icon, File02Icon, Folder01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { PanelHeader } from "../shell/PanelHeader";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuCheckboxItem } from "../components/ui/dropdown-menu";
@@ -742,12 +745,7 @@ function Node({
     e.preventDefault();
     e.stopPropagation();
     row.current?.focus({ preventScroll: true });
-    // Clamp menu position to viewport so it never renders off-screen
-    const MENU_W = 168;
-    const MENU_H = 292; // enough room for copy/move and existing actions
-    const x = Math.min(e.clientX, window.innerWidth - MENU_W - 8);
-    const y = Math.min(e.clientY, window.innerHeight - MENU_H - 8);
-    setMenu({ x: Math.max(8, x), y: Math.max(8, y) });
+    setMenu({ x: e.clientX, y: e.clientY });
   };
 
   const startCreate = (kind: "file" | "dir") => {
@@ -848,13 +846,13 @@ function Node({
     } finally { mutationLock.current = false; }
   };
 
-  const copyPath = async () => {
+  const copyText = async (value: string, label: string) => {
     setMenu(null);
     try {
-      await navigator.clipboard.writeText(path);
-      toast({ title: "Path copied", variant: "success" });
+      await navigator.clipboard.writeText(value);
+      toast({ title: `${label} copied`, variant: "success" });
     } catch (cause) {
-      toast({ title: "Could not copy path", message: String(cause), variant: "error" });
+      toast({ title: `Could not copy ${label.toLowerCase()}`, message: String(cause), variant: "error" });
     }
   };
   const revealInFinder = () => {
@@ -881,17 +879,27 @@ function Node({
 
   const transferItems = onMutated
     ? [
-        { label: "Copy to…", onClick: () => { setMenu(null); onRequestTransfer({ path, name, isDir }, "copy"); } },
-        { label: "Move to…", onClick: () => { setMenu(null); onRequestTransfer({ path, name, isDir }, "move"); } },
+        { label: "Copy to…", icon: Copy01Icon, onClick: () => { setMenu(null); onRequestTransfer({ path, name, isDir }, "copy"); } },
+        { label: "Move to…", icon: Move01Icon, onClick: () => { setMenu(null); onRequestTransfer({ path, name, isDir }, "move"); } },
       ]
     : [];
 
   const mutateItems = onMutated
     ? [
-        { label: "Rename", onClick: () => { setMenu(null); setRenaming(true); } },
-        { label: remoteHost ? "Delete permanently…" : "Move to Trash…", onClick: doDelete },
+        { label: "Rename", icon: Edit02Icon, onClick: () => { setMenu(null); setRenaming(true); } },
+        { label: remoteHost ? "Delete permanently…" : "Move to Trash…", icon: Delete02Icon, onClick: doDelete, danger: true, separate: true },
       ]
     : [];
+
+  const commonActions = () => [
+    ...transferItems,
+    ...mutateItems.slice(0, 1),
+    { label: "Copy name", icon: Copy01Icon, onClick: () => copyText(name, "Name"), separate: true },
+    { label: "Copy path", icon: Link01Icon, onClick: () => copyText(path, "Path") },
+    { label: "Copy parent path", icon: FolderTreeIcon, onClick: () => copyText(parentExplorerPath(path), "Parent path") },
+    ...(!remoteHost ? [{ label: REVEAL_LABEL, icon: Folder01Icon, onClick: revealInFinder }] : []),
+    ...mutateItems.slice(1),
+  ];
 
   const isActive = activeFile === path;
   const dirtyState = !isDir ? getFileState(path) : "clean";
@@ -903,7 +911,7 @@ function Node({
     else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
       event.preventDefault();
       const bounds = event.currentTarget.getBoundingClientRect();
-      setMenu({ x: Math.max(8, Math.min(bounds.left + 20, window.innerWidth - 180)), y: Math.max(8, Math.min(bounds.bottom, window.innerHeight - 310)) });
+      setMenu({ x: bounds.left + 20, y: bounds.bottom });
     } else if (event.key === "ArrowRight" && isDir) {
       event.preventDefault();
       if (!open) setOpen(true);
@@ -965,14 +973,11 @@ function Node({
         {menu ? (
           <ContextMenu
             menu={menu}
+            entry={{ path, name, remoteHost, symlink: isSymlink, git: gitMap[path], unsaved: dirtyState === "modified" }}
             onClose={() => setMenu(null)}
             items={[
-              { label: "Open", onClick: () => { setMenu(null); onOpenFile(path, name); } },
-              ...transferItems,
-              ...mutateItems.slice(0, 1),
-              { label: "Copy path", onClick: copyPath },
-              ...(!remoteHost ? [{ label: REVEAL_LABEL, onClick: revealInFinder }] : []),
-              ...mutateItems.slice(1),
+              { label: "Open", icon: File02Icon, onClick: () => { setMenu(null); onOpenFile(path, name); } },
+              ...commonActions(),
             ]}
           />
         ) : null}
@@ -1038,16 +1043,13 @@ function Node({
       {menu ? (
         <ContextMenu
           menu={menu}
+          entry={{ path, name, directory: true, remoteHost, symlink: isSymlink }}
           onClose={() => setMenu(null)}
           items={[
-            { label: "New File", onClick: () => startCreate("file") },
-            { label: "New Folder", onClick: () => startCreate("dir") },
-            { label: "Use folder in active terminal", onClick: openInTerminal },
-            ...transferItems,
-            ...mutateItems.slice(0, 1),
-            { label: "Copy path", onClick: copyPath },
-            ...(!remoteHost ? [{ label: REVEAL_LABEL, onClick: revealInFinder }] : []),
-            ...mutateItems.slice(1),
+            { label: "New File", icon: FileAddIcon, onClick: () => startCreate("file") },
+            { label: "New Folder", icon: FolderAddIcon, onClick: () => startCreate("dir") },
+            { label: "Use folder in active terminal", icon: ComputerTerminal02Icon, onClick: openInTerminal },
+            ...commonActions(),
           ]}
         />
       ) : null}
@@ -1106,14 +1108,16 @@ function EditRow({
 
 function ContextMenu({
   menu,
+  entry,
   onClose,
   items,
 }: {
   menu: { x: number; y: number };
+  entry: FileMenuEntry;
   onClose: () => void;
-  items: { label: string; onClick: () => void }[];
+  items: { label: string; icon: Parameters<typeof HugeiconsIcon>[0]["icon"]; onClick: () => void; danger?: boolean; separate?: boolean }[];
 }) {
-  const element = useRef<HTMLDivElement>(null);
+  const element = useMenuPosition(menu);
   const close = useRef(onClose);
   close.current = onClose;
   const typeahead = useRef("");
@@ -1121,7 +1125,7 @@ function ContextMenu({
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const menuElement = element.current;
-    menuElement?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    menuElement?.querySelector<HTMLButtonElement>(".ectx-item")?.focus({ preventScroll: true });
     const onFocus = (event: FocusEvent) => { if (event.target instanceof globalThis.Node && !menuElement?.contains(event.target)) close.current(); };
     document.addEventListener("focusin", onFocus);
     return () => {
@@ -1140,7 +1144,7 @@ function ContextMenu({
           onClose();
         }}
       />
-      <div className="ectx-menu files-context-menu" ref={element} style={{ top: menu.y, left: menu.x }} role="menu"
+      <div className="ectx-menu files-context-menu file-entry-menu" ref={element} role="menu" aria-label={displayEntryName(entry.name)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
           const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
@@ -1163,9 +1167,11 @@ function ContextMenu({
           }
           next?.focus({ preventScroll: true }); next?.scrollIntoView?.({ block: "nearest" });
         }}>
+        <FileMenuInfo entry={entry} />
         {items.map((it) => (
-          <button key={it.label} type="button" className="ectx-item" role="menuitem" onClick={it.onClick}
+          <button key={it.label} type="button" className={`ectx-item${it.separate ? " files-menu-group" : ""}${it.danger ? " husk-context-menu-item-danger" : ""}`} role="menuitem" onClick={it.onClick}
             onPointerMove={(event) => { if (event.pointerType !== "touch") event.currentTarget.focus({ preventScroll: true }); }}>
+            <HugeiconsIcon icon={it.icon} size={14} strokeWidth={1.6} aria-hidden="true" />
             {it.label}
           </button>
         ))}

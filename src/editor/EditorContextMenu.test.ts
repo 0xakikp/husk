@@ -37,6 +37,14 @@ async function context(target: HTMLElement) {
   await act(async () => target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 50 })));
 }
 
+it("sends Find to the clicked editor and closes the menu", async () => {
+  await render(); await context(host);
+  const find = [...container.querySelectorAll("button")].find(button => button.textContent === "Find…")!;
+  await act(async () => find.click());
+  expect(editor.trigger).toHaveBeenCalledWith("editor", "actions.find", null);
+  expect(container.querySelector(".menu")).toBeNull();
+});
+
 it("explains the selection captured at right-click, not a later editor selection", async () => {
   await render(); await context(host); text = "a different selection";
   const button = [...container.querySelectorAll("button")].find((element) => element.textContent === "Explain here")!;

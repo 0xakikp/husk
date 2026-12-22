@@ -78,6 +78,20 @@
   text-transform: none;
 }
 .precision-sidebar-panel .files-entry-name { font-weight: 400; }
+/* Keep the theme guard low-specificity so hover, Git and drop states win. */
+:where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel {
+  & .enode { color: color-mix(in srgb, var(--text) 65%, var(--text-muted)); }
+  & .enode:where(.edir) { color: var(--text); }
+  & .edir .files-entry-name { font-weight: 500; }
+  & .enode-caret { color: var(--text-muted); }
+  & .explorer-entry-icon {
+    color: #b5c2d0;
+    &:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: #a6c8e6; }
+    &:where([data-entry-icon="code"]) { color: #92cfc4; }
+    &:where([data-entry-icon="data"], [data-entry-icon="config"]) { color: #d6b780; }
+    &:where([data-entry-icon="image"]) { color: #c5afe2; }
+  }
+}
 .precision-sidebar-panel .files-search { font-size: 12px; }
 .precision-sidebar-panel :is(code, pre, kbd, .files-search-result-path, .files-search-result-text, .tools-hub-folder, .git-repo-path, .git-upstream, .git-branch-picker, .git-file-name) {
   font-family: var(--font-mono);

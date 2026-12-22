@@ -510,16 +510,15 @@ export function CommandPalette({
     if (!open) return;
     const el = inputRef.current;
     if (el) {
-      el.focus();
+      el.focus({ preventScroll: true });
       const end = el.value.length;
       el.setSelectionRange(end, end);
     }
-    // Second pass after paint: the palette is lazy-loaded behind Suspense, so on
-    // the very first open the ref can still be null during this layout pass.
+    // The dialog portal may attach its input after the first layout pass.
     const frame = requestAnimationFrame(() => {
       const later = inputRef.current;
       if (!later || document.activeElement === later) return;
-      later.focus();
+      later.focus({ preventScroll: true });
       const end = later.value.length;
       later.setSelectionRange(end, end);
     });

@@ -21,6 +21,8 @@ describe("settings search", () => {
     ["wallpaper opacity", "appearance", "appearance.Opacity"],
     ["Pitch Black", "appearance", "appearance.Theme"],
     ["graphite", "appearance", "appearance.Theme"],
+    ["terminal theme", "appearance", "appearance.Terminal palette"],
+    ["ocean", "appearance", "appearance.Terminal palette"],
     ["dark theme", "appearance", "appearance.Theme"],
     ["AI opacity", "appearance", "appearance.AI opacity"],
     ["personalMemory", "agents", "personalMemory"],

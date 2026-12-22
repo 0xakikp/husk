@@ -41,8 +41,6 @@
   transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
-.ai-note-menu > button:hover,
-.ai-note-menu > button:focus-visible,
 .ai-note-picker-list > button:hover,
 .ai-note-picker-list > button:focus-visible {
   border-color: color-mix(in srgb, var(--primary) 25%, transparent);

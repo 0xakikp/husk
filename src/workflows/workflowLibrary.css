@@ -20,7 +20,10 @@
 .wf-library-item-actions { display: flex; align-items: center; gap: 2px; }
 .wf-library-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 28px; width: 28px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
 .wf-library-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
-.wf-library-action:hover:not(:disabled) { background: var(--hover); color: var(--text-strong); }
+.wf-library-action, .wf-library-create > button {
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+}
+.wf-library-action:hover:not(:disabled) { background: var(--hover); color: var(--chrome-accent); }
 .wf-library-action:is(.wf-library-review, [aria-pressed="true"]) { color: var(--chrome-accent, var(--primary)); }
 .wf-library-action[aria-pressed="true"] { background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 8%, transparent); }
 .wf-library-action:focus-visible { outline: 1px solid var(--ring, var(--primary)); outline-offset: -1px; }

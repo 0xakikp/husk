@@ -400,6 +400,15 @@ it("targets the clicked leaf, not a different active terminal or global PTY", as
   expect(openSavedFixes).toHaveBeenCalledExactlyOnceWith(91); expectNoShellMutation();
 });
 
+it("copies the clicked pane's last command without writing to either shell", async () => {
+  await render([91, 42]);
+  state.handles.get(91)!.getLastCommandRun.mockReturnValue({ command: "pwd", output: "/work", exitCode: 0, at: 1 });
+  await openMenu(0);
+  await act(async () => menuButton("Copy last command").click());
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("pwd");
+  expectNoShellMutation();
+});
+
 it("keeps standard context actions available with AI disabled", async () => {
   await render(); await openMenu();
   for (const label of ["Copy", "Paste", "Select all", "Clear screen", "Erase scrollback…", "Find…", "History…", "Split right", "Split down", "Close pane", "Saved fixes…"]) expect(menuButton(label).disabled).toBe(false);

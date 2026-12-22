@@ -3,7 +3,7 @@
 export const SETTINGS_AREAS = [
   { id: "config", label: "General", description: "Startup, profile, and everyday behavior", section: "general", keywords: "workspace profile name workflow routine suggestions automation session" },
   { id: "appearance", label: "Appearance", description: "Color, motion, and optional backgrounds", section: "appearance", keywords: "color opacity blur font custom css presets precision layout animations theme graphite pitch black" },
-  { id: "terminal", label: "Terminal", description: "Text, cursor, and live scrollback", section: "terminal", keywords: "font shell output line height size theme welcome banner" },
+  { id: "terminal", label: "Terminal", description: "Text, cursor, and live scrollback", section: "terminal", keywords: "font shell output line height size welcome banner" },
   { id: "editor", label: "Editor & Files", description: "Code editing, browsing, and notes", section: "editor", keywords: "vim hidden minimap tab whitespace explorer notes" },
   { id: "models", label: "Models", description: "Assistant and model access", section: "ai", keywords: "AI api key anthropic openai claude deepseek local endpoint credentials enable" },
   { id: "permissions", label: "Permissions", description: "Context defaults and tool access", section: "ai", keywords: "AI terminal file selection budget consent approval tools" },
@@ -54,7 +54,6 @@ const workspaceFields = [
   ["terminal.cursorBlink", "Terminal cursor blink", "caret"],
   ["terminal.fontSize", "Terminal font size", "text pixels"],
   ["terminal.lineHeight", "Terminal line spacing", "row height density compact comfortable relaxed precision"],
-  ["theme", "Terminal theme", "color palette"],
   ["fontFamily", "Terminal font family", "typeface"],
   ["boldFont", "Terminal bold font", "text weight"],
   ["scrollback", "Terminal scrollback", "history lines"],
@@ -66,13 +65,14 @@ const workspaceFields = [
   ["notesDirectory", "Notes directory", "vault folder path"],
 ];
 const privacyTargets = new Set(["terminalRestoreScrollback", "terminalScrollbackRetentionDays", "deleteTerminalHistory"]);
-const terminalTargets = new Set(["welcomeBanner", "theme", "fontFamily", "boldFont", "scrollback", "errorAssist"]);
+const terminalTargets = new Set(["welcomeBanner", "fontFamily", "boldFont", "scrollback", "errorAssist"]);
 const generalTargets = new Set(["name", "showWelcomeOnStartup", "restoreSession", "suggestRepeatedRoutines", "ignoredRoutines"]);
 const editorTargets = new Set(["vimMode", "minimap", "stickyScroll", "tabSize", "wordWrap", "lineNumbers", "lineHighlight", "whitespace", "ligatures", "bracketColors", "smoothScroll", "formatOnPaste", "showHiddenFiles", "notesDirectory"]);
 const permissionTargets = new Set(["contextBudget", "includeTerminal", "includeCurrentFile", "includeSelection", "workspaceFileTools", "connectedMcpTools"]);
 
 /** Old search/deep-link targets follow their controls to the new sections. */
 export function resolveSettingsArea(area: SettingsAreaId, target?: string): SettingsAreaId {
+  if ((area === "config" || area === "terminal") && target === "theme") return "appearance";
   if (area === "agents" && target && permissionTargets.has(target)) return "permissions";
   if (area !== "config" || !target) return area;
   if (privacyTargets.has(target)) return "crash";
@@ -87,6 +87,7 @@ const entries: SettingsSearchResult[] = [
   ...workspaceFields.map(([target, label, keywords]) => ({ area: resolveSettingsArea("config", target), label, target, keywords })),
   ...appearanceFields.map(label => ({ area: "appearance" as const, label: label === "Enabled" ? "Wallpaper enabled" : label, target: `appearance.${label}`, keywords: `appearance wallpaper composer${label === "Conversation text" ? " custom text size font" : ""}${label === "Theme" ? " graphite pitch black dark light surfaces" : ""}` })),
   ...["responseStyle", "globalInstructions", "personalMemory", "contextBudget", "includeTerminal", "includeCurrentFile", "includeSelection", "workspaceFileTools", "connectedMcpTools", "activeAgent"].map(target => ({ area: resolveSettingsArea("agents", target), label: target.replace(/([a-z])([A-Z])/g, (_, before: string, after: string) => `${before} ${after.toLowerCase()}`).replace(/^./, letter => letter.toUpperCase()), target, keywords: "AI agents" })),
+  { area: "appearance", label: "Terminal palette · Pitch Black", target: "appearance.Terminal palette", keywords: "terminal theme color colour husk hacker ocean rose" },
   { area: "models", label: "Default model", target: "defaultModel", keywords: "AI provider composer" },
   { area: "crash", label: "Crash reporting", target: "crashReporting", keywords: "privacy telemetry sentry consent" },
 ];

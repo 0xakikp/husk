@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { copyMenuText } from "../components/copyMenuText";
+import { useMenuPosition } from "../components/useMenuPosition";
+import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -271,6 +273,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
   const connected = true;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const contextMenuRef = useMenuPosition(contextMenu);
   const [clipboard, setClipboard] = useState<RemoteClipboard | null>(null);
   const [renameTarget, setRenameTarget] = useState<SftpEntry | null>(null);
   const [newName, setNewName] = useState("");
@@ -710,17 +713,22 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
           <div className="fixed inset-0 z-40" onClick={() => setContextMenu(null)} onContextMenu={(event) => { event.preventDefault(); setContextMenu(null); }} />
           <div
             role="menu"
-            className={cn(huskContextMenuContentClass, "fixed z-50 w-48")}
-            style={{ left: Math.max(8, contextMenu.x), top: Math.max(8, contextMenu.y) }}
+            className={cn(huskContextMenuContentClass, "fixed z-50", contextMenu.entry ? "file-entry-menu" : "w-48")}
+            ref={contextMenuRef}
           >
             {contextMenu.entry ? (
               <>
+                <FileMenuInfo key={contextMenu.entry.path} entry={{
+                  name: contextMenu.entry.name, path: contextMenu.entry.path, directory: contextMenu.entry.is_dir,
+                  remoteHost: label, metadata: contextMenu.entry,
+                }} />
                 {contextMenu.entry.is_dir ? <ContextAction icon={Folder01Icon} onClick={() => { openFolder(contextMenu.entry!); setContextMenu(null); }}>Open folder</ContextAction> : null}
                 <ContextAction icon={contextMenu.entry.is_dir ? FolderDownloadIcon : Download01Icon} onClick={() => void handleDownload(contextMenu.entry!)}>Download{contextMenu.entry.is_dir ? " folder" : ""}…</ContextAction>
                 <ContextDivider />
                 <ContextAction icon={Copy01Icon} onClick={() => queueClipboard(contextMenu.entry!, "copy")}>Copy</ContextAction>
                 <ContextAction icon={Move01Icon} onClick={() => queueClipboard(contextMenu.entry!, "move")}>Move</ContextAction>
-                <ContextAction icon={LinkSquare01Icon} onClick={() => { void writeText(contextMenu.entry!.path); toast({ title: "Remote path copied", variant: "success" }); setContextMenu(null); }}>Copy remote path</ContextAction>
+                <ContextAction icon={Copy01Icon} onClick={() => { void copyMenuText(contextMenu.entry!.name, "Name"); setContextMenu(null); }}>Copy name</ContextAction>
+                <ContextAction icon={LinkSquare01Icon} onClick={() => { void copyMenuText(contextMenu.entry!.path, "Remote path"); setContextMenu(null); }}>Copy remote path</ContextAction>
                 <ContextDivider />
                 <ContextAction icon={Edit02Icon} onClick={() => { setRenameTarget(contextMenu.entry!); setNewName(contextMenu.entry!.name); setContextMenu(null); }}>Rename…</ContextAction>
                 <ContextAction icon={Delete02Icon} danger onClick={() => { setDeleteTarget(contextMenu.entry!); setContextMenu(null); }}>Delete{contextMenu.entry.is_dir ? " folder" : ""}…</ContextAction>
@@ -733,6 +741,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                 {clipboard ? <ContextAction icon={ClipboardPasteIcon} onClick={() => void pasteClipboard()}>Paste {clipboard.operation === "copy" ? "copy" : "move"}</ContextAction> : null}
                 <ContextDivider />
                 <ContextAction icon={Refresh01Icon} onClick={() => { void load(cwd); setContextMenu(null); }}>Refresh</ContextAction>
+                <ContextAction icon={LinkSquare01Icon} onClick={() => { void copyMenuText(cwd, "Remote folder path"); setContextMenu(null); }}>Copy folder path</ContextAction>
               </>
             )}
           </div>

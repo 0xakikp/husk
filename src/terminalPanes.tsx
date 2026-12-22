@@ -2,6 +2,8 @@ import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react"
 import { TerminalView } from "./Terminal";
 import { resolveTerminalLaunchCwd } from "./terminal/launchOptions";
 import { TerminalPaneHeader } from "./terminal/TerminalPaneHeader";
+import { findLeaf } from "./terminal/paneUtils";
+import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuTrigger } from "./components/HuskContextMenu";
 import { createScrollbackKey, isScrollbackKey } from "./terminal/scrollbackIdentity";
 
 /** A tab's terminals form a binary tree: leaves are terminals, splits divide
@@ -135,6 +137,9 @@ type Ops = {
   tabActive: boolean;
   focusedId: number;
   multi: boolean;
+  maximized?: boolean;
+  onToggleMaximize?: (leafId: number) => void;
+  onMoveToTab?: (leafId: number) => void;
   onSplit: (leafId: number, dir: "row" | "col") => void;
   onClose: (leafId: number) => void;
   onFocus: (leafId: number) => void;
@@ -148,10 +153,14 @@ type Ops = {
 export function PaneView({ node, paneNumber = 1, ...ops }: { node: Pane; paneNumber?: number } & Ops) {
   if (node.kind === "leaf") {
     const focused = ops.tabActive && ops.focusedId === node.id;
+    const onToggleMaximize = ops.multi && ops.onToggleMaximize ? () => ops.onToggleMaximize?.(node.id) : undefined;
+    const onMoveToTab = ops.multi && ops.onMoveToTab ? () => ops.onMoveToTab?.(node.id) : undefined;
     return (
       <div key={`leaf-${node.id}`} className={`pane-leaf${ops.multi ? " pane-framed" : ""}${focused && ops.multi ? " focused" : ""}`}>
         {ops.multi ? (
           <TerminalPaneHeader leafId={node.id} label={`Terminal ${paneNumber}`} active={focused}
+            maximized={ops.maximized} onToggleMaximize={onToggleMaximize} onMoveToTab={onMoveToTab}
+            onSplit={(dir) => ops.onSplit(node.id, dir)} onOpenLogs={() => ops.onOpenLogs(node.id)}
             onFocus={() => ops.onFocus(node.id)} onClose={() => ops.onClose(node.id)} />
         ) : null}
         <TerminalView
@@ -162,6 +171,9 @@ export function PaneView({ node, paneNumber = 1, ...ops }: { node: Pane; paneNum
           restored={node.restored}
           historyKey={node.historyKey}
           canClose={ops.multi}
+          maximized={ops.maximized}
+          onToggleMaximize={onToggleMaximize}
+          onMoveToTab={onMoveToTab}
           onSplit={(dir) => ops.onSplit(node.id, dir)}
           onClose={() => ops.onClose(node.id)}
           onFocus={() => ops.onFocus(node.id)}
@@ -176,8 +188,8 @@ export function PaneView({ node, paneNumber = 1, ...ops }: { node: Pane; paneNum
   return <SplitView key={`split-${node.id}`} node={node} paneNumber={paneNumber} ops={ops} />;
 }
 
-// Keep in sync with the visible .pane-divider width (the grab area overlays it).
-const SPLIT_GUTTER = 1;
+// Layout and pointer drag math share the same gutter size.
+const SPLIT_GUTTER = 5;
 const clampRatio = (ratio: number) => Math.min(0.85, Math.max(0.15, ratio));
 
 function SplitView({
@@ -269,21 +281,40 @@ function SplitView({
     ops.onRatio(node.id, clampRatio(ratio));
   };
 
+  const slotStyle = (child: Pane, ratio: number) => ({
+    flexGrow: ops.maximized ? 1 : ratio,
+    flexBasis: 0,
+    display: ops.maximized && !findLeaf(child, ops.focusedId) ? "none" : undefined,
+  });
   return (
     <div ref={ref} className={`pane-split ${node.dir}`}>
-      <div id={`terminal-split-${node.id}-first`} className="pane-slot" style={{ flexGrow: node.ratio, flexBasis: 0 }}>
+      <div id={`terminal-split-${node.id}-first`} className="pane-slot" style={slotStyle(node.a, node.ratio)}>
         <PaneView node={node.a} paneNumber={paneNumber} {...ops} />
       </div>
-      <div className={`pane-divider ${node.dir} husk-resize-seam husk-resize-seam-${node.dir === "row" ? "vertical" : "horizontal"}`}
-        role="separator" tabIndex={ops.tabActive ? 0 : -1}
-        aria-label={node.dir === "row" ? "Resize terminals left/right" : "Resize terminals up/down"}
-        aria-orientation={node.dir === "row" ? "vertical" : "horizontal"}
-        aria-controls={`terminal-split-${node.id}-first`}
-        aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(node.ratio * 100)}
-        title={`Drag or use ${node.dir === "row" ? "Left / Right" : "Up / Down"} arrows to resize · Double-click to balance`}
-        onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={resizeWithKey}
-        onDoubleClick={() => { finishDrag(); ops.onRatio(node.id, 0.5); }} />
-      <div className="pane-slot" style={{ flexGrow: 1 - node.ratio, flexBasis: 0 }}>
+      <HuskContextMenu>
+        <HuskContextMenuTrigger asChild>
+          <div className={`pane-divider ${node.dir} husk-resize-seam husk-resize-seam-${node.dir === "row" ? "vertical" : "horizontal"}`}
+            style={{ flexBasis: SPLIT_GUTTER, display: ops.maximized ? "none" : undefined }}
+            role="separator" tabIndex={ops.tabActive ? 0 : -1}
+            aria-label={node.dir === "row" ? "Resize terminals left/right" : "Resize terminals up/down"}
+            aria-orientation={node.dir === "row" ? "vertical" : "horizontal"}
+            aria-controls={`terminal-split-${node.id}-first`}
+            aria-valuemin={15} aria-valuemax={85} aria-valuenow={Math.round(node.ratio * 100)}
+            title={`Drag or use ${node.dir === "row" ? "Left / Right" : "Up / Down"} arrows to resize · Double-click to balance`}
+            onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={resizeWithKey}
+            onDoubleClick={() => { finishDrag(); ops.onRatio(node.id, 0.5); }} />
+        </HuskContextMenuTrigger>
+        <HuskContextMenuContent title={node.dir === "row" ? "Left / right split" : "Top / bottom split"}>
+          {([0.5, 2 / 3, 1 / 3] as const).map((ratio) => (
+            <HuskContextMenuItem key={ratio} onSelect={() => { finishDrag(); ops.onRatio(node.id, ratio); }}>
+              {ratio === 0.5 ? "Balance panes" : ratio > 0.5
+                ? (node.dir === "row" ? "Give left two thirds" : "Give top two thirds")
+                : (node.dir === "row" ? "Give right two thirds" : "Give bottom two thirds")}
+            </HuskContextMenuItem>
+          ))}
+        </HuskContextMenuContent>
+      </HuskContextMenu>
+      <div className="pane-slot" style={slotStyle(node.b, 1 - node.ratio)}>
         <PaneView node={node.b} paneNumber={paneNumber + leafCount(node.a)} {...ops} />
       </div>
     </div>

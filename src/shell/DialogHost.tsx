@@ -4,7 +4,7 @@ import { DialogLayer } from "../components/DialogLayer";
 import { SuggestDialog, ExplainDialog } from "../ai/AssistDialogs";
 import { WelcomeDialog } from "../welcome/WelcomeDialog";
 import { lazyPanel } from "./lazy";
-import type { Command } from "../command-palette/CommandPalette";
+import { CommandPalette, type Command } from "../command-palette/CommandPalette";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TerminalTabsApi } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
@@ -20,7 +20,6 @@ const PreviewDialog = lazy(() => import("../preview/PreviewDialog").then((m) => 
 const CloudSyncDialog = lazy(() => import("../cloud-sync/CloudSyncDialog").then((m) => ({ default: m.CloudSyncDialog })));
 const GitHistoryDialog = lazy(() => import("../git/GitHistoryDialog").then((m) => ({ default: m.GitHistoryDialog })));
 const ShortcutsDialog = lazy(() => import("../shortcuts/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
-const CommandPalette = lazy(() => import("../command-palette/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const ClipboardPanel = lazy(() => import("../clipboard/ClipboardPanel").then((m) => ({ default: m.ClipboardPanel })));
 const QuickSwitcher = lazy(() => import("../switcher/QuickSwitcher").then((m) => ({ default: m.QuickSwitcher })));
 
@@ -209,15 +208,14 @@ export function DialogHost({
           onDismiss={onWelcomeDismiss}
         />
       ) : null}
-      {palettePresent && lazyPanel(
+      {palettePresent && (
         <CommandPalette
           open={paletteOpen}
           commands={commands}
           inputValue={paletteInput}
           onInputChange={setPaletteInput}
           onClose={() => setPaletteOpen(false)}
-        />,
-        "Command Palette",
+        />
       )}
       {clipboardOpen && lazyPanel(
         /* No anchor any more — the clipboard icon it hung off is gone from the

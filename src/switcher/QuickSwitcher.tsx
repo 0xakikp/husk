@@ -141,9 +141,9 @@ export function QuickSwitcher({
                 type="button"
                 onClick={() => commit(i)}
                 className={cn(
-                  "flex flex-col items-center gap-2 rounded-lg border px-3 py-4 text-xs transition-all",
+                  "flex flex-col items-center gap-2 rounded-lg border px-3 py-4 text-xs transition-colors",
                   selected
-                    ? "border-primary bg-primary/10 text-foreground shadow-[0_0_12px_rgba(var(--accent-rgb),0.25)]"
+                    ? "border-primary bg-primary/10 text-foreground"
                     : "border-border/40 bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground",
                 )}
               >

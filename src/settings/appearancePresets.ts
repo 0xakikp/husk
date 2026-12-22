@@ -53,7 +53,6 @@ const BUILTIN: AppearancePreset[] = [
       fontFamily: "system",
       terminalFontSize: 13,
       terminalLineHeight: 1.6,
-      terminalTheme: "husk",
       terminalCursorStyle: "block",
       terminalBoldFont: false,
       animationsEnabled: true,
@@ -110,6 +109,7 @@ export function applyAppearancePreset(preset: AppearancePreset): void {
   const patch: Partial<Prefs> = {};
   const prefs = preset.prefs ?? {};
   for (const key of APPEARANCE_KEYS) {
+    if (key === "terminalTheme" && (prefs.theme !== "dark" || prefs.darkTheme !== "pitch-black")) continue;
     if (Object.prototype.hasOwnProperty.call(prefs, key)) {
       (patch as Record<string, unknown>)[key] = prefs[key];
     }

@@ -31,7 +31,7 @@ describe("resolveAiConversationFontSize", () => {
 
 describe("preference validation", () => {
   it.each([null, false, 2, "settings", [], [null]])("recovers a malformed root %j", (value) => {
-    expect(validatePreferences(value)).toMatchObject({ terminalFontSize: 13, theme: "dark", background: { opacity: 100 } });
+    expect(validatePreferences(value)).toMatchObject({ terminalFontSize: 14, theme: "dark", background: { opacity: 100 } });
   });
 
   it("recovers individual fields without dropping unrelated preferences", () => {
@@ -42,8 +42,8 @@ describe("preference validation", () => {
       aiContextBudgetKb: 999, aiPanelDock: "top", aiMiniFontSize: NaN,
     });
     expect(result).toMatchObject({
-      terminalFontSize: 13, terminalScrollback: 10_000, zoomLevel: 1,
-      editorMinimap: false, theme: "dark", fontFamily: "system", userName: "Alex",
+      terminalFontSize: 14, terminalScrollback: 10_000, zoomLevel: 1,
+      editorMinimap: false, theme: "dark", fontFamily: "iosevka", userName: "Alex",
       editorFontSize: 16, terminalWelcomeEnabled: false, aiContextBudgetKb: 32,
       aiPanelDock: "left", aiMiniFontSize: 12,
     });
@@ -118,8 +118,10 @@ describe("Precision appearance compatibility", () => {
     }
   });
 
-  it("defaults to readable Precision typography and validates saved row spacing", () => {
-    expect(validatePreferences({})).toMatchObject({ fontFamily: "system", terminalLineHeight: 1.6 });
+  it("defaults to Iosevka at 14px without overriding saved terminal typography", () => {
+    expect(validatePreferences({})).toMatchObject({ fontFamily: "iosevka", terminalFontSize: 14, terminalLineHeight: 1.6 });
+    const previous = { fontFamily: "system", terminalFontSize: 13 };
+    expect(validatePreferences(previous)).toMatchObject(previous);
     expect(validatePreferences({ fontFamily: "fira", terminalLineHeight: 1.25 })).toMatchObject({ fontFamily: "fira", terminalLineHeight: 1.25 });
     for (const value of [0, 3, NaN, Infinity, "1.5"]) expect(validatePreferences({ terminalLineHeight: value }).terminalLineHeight).toBe(1.6);
   });

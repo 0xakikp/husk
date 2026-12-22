@@ -16,6 +16,7 @@ import {
 import type { editor as MonacoEditor } from "monaco-editor";
 import { ScreenAiPopover, type ScreenAiSelection } from "../ai/ScreenAiPopover";
 import { usePrefs } from "../settings/preferences";
+import { useMenuPosition } from "../components/useMenuPosition";
 
 let peekSequence = 0;
 
@@ -34,6 +35,7 @@ export function EditorContextMenu({ editor }: EditorContextMenuProps) {
     source: string;
   } | null>(null);
 
+  const menuRef = useMenuPosition(menu);
   const handleContextMenu = useCallback(
     (e: MouseEvent) => {
       // Only show if right-clicking inside the editor host area
@@ -120,7 +122,8 @@ export function EditorContextMenu({ editor }: EditorContextMenuProps) {
     {menu &&
     <div
       className={cn(huskContextMenuContentClass, "fixed z-[200] min-w-[180px]")}
-      style={{ left: menu.x, top: menu.y }}
+      ref={menuRef}
+      role="menu"
       onClick={(e) => e.stopPropagation()}
     >
       {menu.hasSelection && (
@@ -189,6 +192,18 @@ export function EditorContextMenu({ editor }: EditorContextMenuProps) {
         <HugeiconsIcon icon={SelectIcon} size={13} strokeWidth={1.5} />
         Select All
       </button>
+      <div className="husk-context-menu-separator" />
+      {[
+        ["Find…", "actions.find"],
+        ["Replace…", "editor.action.startFindReplaceAction"],
+        ["Go to line…", "editor.action.gotoLine"],
+      ].map(([label, action]) => (
+        <button key={action} type="button" className={huskContextMenuItemClass} onClick={() => {
+          handleClose();
+          editor?.focus();
+          editor?.trigger("editor", action, null);
+        }}>{label}</button>
+      ))}
     </div>
     }
     </>

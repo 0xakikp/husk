@@ -149,6 +149,22 @@ it("offers Graphite, Pitch Black and Light without resetting personal appearance
   expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "graphite" });
 });
 
+it("shows four terminal previews only in Pitch Black and remembers the selected palette", async () => {
+  await render();
+  const palette = () => host.querySelector('[role="radiogroup"][aria-label="Terminal palette"]');
+  expect(palette()).toBeNull();
+  await act(async () => setPrefs({ theme: "dark", darkTheme: "pitch-black" }));
+  expect(palette()?.querySelectorAll("code")).toHaveLength(4);
+  await act(async () => palette()!.querySelector<HTMLInputElement>('[value="rose"]')!.click());
+  expect(getPrefs().terminalTheme).toBe("rose");
+  await act(async () => setPrefs({ theme: "light" }));
+  expect(palette()).toBeNull();
+  await act(async () => setPrefs({ theme: "dark", darkTheme: "graphite" }));
+  expect(palette()).toBeNull();
+  await act(async () => setPrefs({ darkTheme: "pitch-black" }));
+  expect(palette()?.querySelector<HTMLInputElement>("input:checked")?.value).toBe("rose");
+});
+
 it("exposes the optional Pitch Black preset separately from non-destructive theme selection", async () => {
   await render();
   const preset = Array.from(host.querySelectorAll<HTMLButtonElement>(".appearance-preset-apply")).find(button => button.textContent?.includes("Pitch Black"))!;

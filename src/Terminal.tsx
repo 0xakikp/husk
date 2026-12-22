@@ -44,6 +44,8 @@ import { createAiNote } from "./notes/aiCapture";
 import { showVaultCaptureToast } from "./notes/captureToast";
 import { formatTerminalRun, formatTerminalSelection } from "./notes/terminalCapture";
 import { toast } from "./toast";
+import { copyMenuText } from "./components/copyMenuText";
+import { useMenuPosition } from "./components/useMenuPosition";
 import { requestWorkflowCapture } from "./workflows/captureRequest";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import "@xterm/xterm/css/xterm.css";
@@ -79,6 +81,9 @@ export function TerminalView({
   onSplit,
   onClose,
   canClose = false,
+  maximized,
+  onToggleMaximize,
+  onMoveToTab,
   onFocus,
   onOpenLogs,
   onCwd,
@@ -94,6 +99,9 @@ export function TerminalView({
   onSplit?: (dir: "row" | "col") => void;
   onClose?: () => void;
   canClose?: boolean;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
+  onMoveToTab?: () => void;
   onFocus?: () => void;
   onOpenLogs?: (leafId: number) => void;
   onCwd?: (cwd: string) => void;
@@ -466,7 +474,7 @@ export function TerminalView({
 
   // ── Context menu ──────────────────────────────────────────────────────────
   const menuCopy = () => {
-    const sel = menu?.selectedText || handleRef.current?.getSelection();
+    const sel = menu?.exactSelectedText || handleRef.current?.getSelection();
     setMenu(null);
     if (sel) void writeText(sel);
     handleRef.current?.clearSelection();
@@ -704,21 +712,19 @@ export function TerminalView({
     host.style.cursor = inCommandArea ? "text" : "";
   };
 
+  const menuRef = useMenuPosition(menu);
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const exactSelectedText = handleRef.current?.getSelection() || "";
     const selectedText = exactSelectedText.trim();
-    const MENU_W = 220;
-    const MENU_H = selectedText ? 400 : 250;
-    const x = Math.min(e.clientX, window.innerWidth - MENU_W - 8);
-    const y = Math.min(e.clientY, window.innerHeight - MENU_H - 8);
+    const ptyId = handleRef.current?.getPtyId();
     setMenu({
-      x: Math.max(8, x),
-      y: Math.max(8, y),
+      x: e.clientX,
+      y: e.clientY,
       selectedText,
       exactSelectedText,
       recentRun: handleRef.current?.getLastCommandRun() ?? null,
-      draft: getActiveTerminalDraft(),
+      draft: ptyId != null && captureTerminalTarget().ptyId === ptyId ? getActiveTerminalDraft() : "",
     });
   };
 
@@ -868,7 +874,7 @@ export function TerminalView({
               setMenu(null);
             }}
           />
-          <div className="ectx-menu" style={{ top: menu.y, left: menu.x, minWidth: 220, maxHeight: `calc(100dvh - ${menu.y + 8}px)`, overflowY: "auto" }} role="menu">
+          <div className="ectx-menu" ref={menuRef} style={{ minWidth: 220 }} role="menu">
             {prefs.aiEnabled && menu.selectedText && <button type="button" className="ectx-item" onClick={() => openScreenAction("peek")}>Explain here</button>}
             {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Propose a change to one command; nothing runs automatically" onClick={() => openScreenAction("tweak")}>Modify command with AI…</button>}
             {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Text-only review; nothing runs or is sent until requested" onClick={() => openScreenAction("review")}>Review before running…</button>}
@@ -877,6 +883,10 @@ export function TerminalView({
             <button type="button" className="ectx-item" onClick={menuCopy}>
               Copy
             </button>
+            {menu.recentRun?.command && <button type="button" className="ectx-item" onClick={() => {
+              setMenu(null);
+              if (menu.recentRun) void copyMenuText(menu.recentRun.command, "Last command");
+            }}>Copy last command</button>}
             <button type="button" className="ectx-item" onClick={menuPaste}>
               Paste
             </button>
@@ -901,6 +911,7 @@ export function TerminalView({
                 } },
               });
             }}>Erase scrollback…</button>
+            <div className="ectx-separator" role="separator" />
             <button type="button" className="ectx-item" onClick={() => { setMenu(null); openSearch(); }}>
               Find…
             </button>
@@ -916,16 +927,19 @@ export function TerminalView({
             <button type="button" className="ectx-item" onClick={() => { setMenu(null); openSavedFixes(leafId); }}>
               Saved fixes…
             </button>
-            {menu.selectedText ? (
+            {onOpenLogs && <button type="button" className="ectx-item" onClick={() => { setMenu(null); onOpenLogs(leafId); }}>Open terminal logs</button>}
+            {menu.selectedText || menu.recentRun ? (
               <>
                 <div className="ectx-separator" role="separator" />
                 <div className="ectx-label">VAULT</div>
+                {menu.selectedText && <>
                 <button type="button" className="ectx-item is-vault" onClick={() => saveTerminalSelection()}>
                   Save selection to Vault
                 </button>
                 <button type="button" className="ectx-item is-vault" onClick={appendTerminalSelection}>
                   Append selection to existing note…
                 </button>
+                </>}
                 <button
                   type="button"
                   className="ectx-item is-vault"
@@ -937,8 +951,18 @@ export function TerminalView({
                 </button>
               </>
             ) : null}
+            {onToggleMaximize && <button type="button" className="ectx-item" onClick={() => {
+              setMenu(null);
+              onToggleMaximize();
+              handleRef.current?.focus();
+            }}>{maximized ? "Restore split layout" : "Maximize pane"}</button>}
+            {onMoveToTab && <button type="button" className="ectx-item" onClick={() => {
+              setMenu(null);
+              onMoveToTab();
+            }}>Move to new tab</button>}
             {onSplit ? (
               <>
+                <div className="ectx-separator" role="separator" />
                 <button type="button" className="ectx-item" onClick={() => { setMenu(null); onSplit("row"); }}>
                   Split right
                 </button>

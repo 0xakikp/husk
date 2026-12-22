@@ -25,6 +25,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFileBase64 } from "@/fs";
 import jsQR from "jsqr";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu";
+import { copyMenuText } from "../components/copyMenuText";
 import "./TotpDialog.css";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -207,6 +208,7 @@ function AccountRow({
     </div></ContextMenuTrigger>
       <ContextMenuContent className="totp-context-menu">
         <ContextMenuItem disabled={!gen} onSelect={() => { if (gen) onCopy(gen.code); }}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy code</ContextMenuItem>
+        <ContextMenuItem onSelect={() => void copyMenuText(account.label, "Account label")}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy label</ContextMenuItem>
         <ContextMenuItem onSelect={() => onShowQr(account)}><HugeiconsIcon icon={QrCodeIcon} size={12} />Show QR</ContextMenuItem>
         <ContextMenuItem onSelect={beginEdit}><HugeiconsIcon icon={PencilEdit02Icon} size={12} />Edit label</ContextMenuItem>
         <ContextMenuSeparator />

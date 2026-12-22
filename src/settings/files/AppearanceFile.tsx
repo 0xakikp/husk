@@ -20,6 +20,7 @@ import {
   SettingsFieldContext,
 } from "../config/controls";
 import { BANNERS } from "../config/banners";
+import { buildTerminalTheme, TERMINAL_THEME_PRESETS, type TerminalThemePreset } from "../../styles/terminalTheme";
 import {
   BUILT_IN_WALLPAPERS,
   builtInWallpaperPath,
@@ -74,6 +75,7 @@ function AppearanceControl({
 
 export function AppearanceFile() {
   const p = usePrefs();
+  const paletteGroup = useId();
   const aiConversationFontSize = resolveAiConversationFontSize(p);
   /* Custom presets are mirrored from config.toml into the synchronous browser
      cache, so a tick forces the list to re-read after a save or delete. */
@@ -137,13 +139,32 @@ export function AppearanceFile() {
         <section className="appearance-workbench-section" aria-label="Theme and color">
           <header className="appearance-section-head"><h3>Theme &amp; color</h3></header>
           <div className="appearance-control-grid">
-            <AppearanceControl label="Theme" description="Graphite, Pitch Black with coloured file icons, or Light. Your accent and fonts stay unchanged.">
+            <AppearanceControl label="Interface theme" searchId="Theme" description="Pitch Black adds coloured file icons and a choice of terminal palettes.">
               <CfgEnum<DarkTheme | "light">
                 value={p.theme === "light" ? "light" : p.darkTheme}
                 onChange={theme => setPrefs(theme === "light" ? { theme } : { theme: "dark", darkTheme: theme })}
                 options={[{ value: "graphite", label: "Graphite" }, { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" }]}
               />
             </AppearanceControl>
+            {p.theme === "dark" && p.darkTheme === "pitch-black" && (
+              <AppearanceControl label="Terminal palette" description="Colours for terminal text and output in Pitch Black." wide className="appearance-terminal-palette">
+                <div className="terminal-palette-options" role="radiogroup" aria-label="Terminal palette">
+                  {(Object.keys(TERMINAL_THEME_PRESETS) as TerminalThemePreset[]).map(key => {
+                    const sample = buildTerminalTheme(key, true, false, p.accentColor, "pitch-black");
+                    return (
+                      <label key={key}>
+                        <input type="radio" name={paletteGroup} value={key} checked={p.terminalTheme === key}
+                          onChange={() => setPrefs({ terminalTheme: key })} />
+                        {TERMINAL_THEME_PRESETS[key].name}
+                        <code aria-hidden="true" style={{ color: sample.foreground }}>
+                          <span style={{ color: sample.green }}>❯</span> git <span style={{ color: sample.cyan }}>status</span>
+                        </code>
+                      </label>
+                    );
+                  })}
+                </div>
+              </AppearanceControl>
+            )}
             <AppearanceControl label="Accent" description="Used for selection and focused controls." wide className="appearance-accent-control">
               <CfgColor value={p.accentColor} onChange={accentColor => setPrefs({ accentColor })} presets={PRESET_COLORS} />
             </AppearanceControl>

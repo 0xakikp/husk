@@ -39,6 +39,9 @@ export function TerminalStack({
             tabActive={viewActive && t.id === activeId}
             focusedId={t.focused}
             multi={leafCount(t.root) > 1}
+            maximized={t.maximized}
+            onToggleMaximize={leafId => term.toggleMaximizeLeaf(t.id, leafId)}
+            onMoveToTab={leafId => term.moveLeafToTab(t.id, leafId)}
             onSplit={(leafId, dir) => splitLeaf(t.id, leafId, dir)}
             onClose={(leafId) => closeLeaf(t.id, leafId)}
             onFocus={(leafId) => focusLeaf(t.id, leafId)}

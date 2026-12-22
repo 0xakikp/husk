@@ -119,6 +119,54 @@ pub async fn read_dir(path: String) -> Result<Vec<DirEntry>, String> {
     .await
 }
 
+#[derive(Debug, Serialize)]
+pub struct FileProperties {
+    pub size: Option<u64>,
+    pub modified: Option<i64>,
+    pub created: Option<i64>,
+    pub mode: Option<String>,
+    pub readonly: Option<bool>,
+    pub link_target: Option<String>,
+}
+
+fn local_properties(path: &str) -> Result<FileProperties, String> {
+    let path = validate_path(path)?;
+    // Inspect the entry itself, including broken links, without opening the file.
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    let seconds = |time: io::Result<std::time::SystemTime>| {
+        time.ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs() as i64)
+    };
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        Some(format!("{:04o}", meta.permissions().mode() & 0o7777))
+    };
+    #[cfg(not(unix))]
+    let mode = None;
+    Ok(FileProperties {
+        size: meta.is_file().then(|| meta.len()),
+        modified: seconds(meta.modified()),
+        created: seconds(meta.created()),
+        mode,
+        readonly: Some(meta.permissions().readonly()),
+        link_target: if meta.is_symlink() {
+            fs::read_link(path)
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned())
+        } else {
+            None
+        },
+    })
+}
+
+#[tauri::command]
+pub async fn file_properties(path: String) -> Result<FileProperties, String> {
+    crate::shell::run_blocking_command(move || local_properties(&path)).await
+}
+
 #[tauri::command]
 pub fn read_file(path: String) -> Result<String, String> {
     validate_path(&path)?;
@@ -547,6 +595,34 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("husk-fs-{name}-{}-{nonce}", std::process::id()))
+    }
+
+    #[test]
+    fn file_properties_distinguish_files_directories_and_links() {
+        let dir = scratch("properties");
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("empty");
+        fs::write(&file, []).unwrap();
+        assert_eq!(
+            super::local_properties(file.to_str().unwrap())
+                .unwrap()
+                .size,
+            Some(0)
+        );
+        assert_eq!(
+            super::local_properties(dir.to_str().unwrap()).unwrap().size,
+            None
+        );
+        assert!(super::local_properties("../empty").is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.join("link");
+            std::os::unix::fs::symlink("missing", &link).unwrap();
+            let props = super::local_properties(link.to_str().unwrap()).unwrap();
+            assert_eq!(props.link_target.as_deref(), Some("missing"));
+            assert_eq!(props.size, None);
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
