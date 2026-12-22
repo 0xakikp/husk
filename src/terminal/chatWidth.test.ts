@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { expect, it } from "vitest";
-import { chatLayout, countTerminalColumns, terminalMinimum } from "./chatWidth";
+import { describe, expect, it } from "vitest";
+import { CHAT_MAX_WIDTH, CHAT_MIN_WIDTH, chatLayout, countTerminalColumns, sideResizeKey, terminalMinimum } from "./chatWidth";
 
 const auto = (rowWidth: number, viewportWidth: number, columns = 1) => chatLayout({ rowWidth, viewportWidth, columns, mode: "auto", manualWidth: 380 });
 
@@ -46,4 +46,19 @@ it("counts side-by-side terminal columns, not stacked panes or the chat", () => 
   make(0); make(0); make(400); make(900, chat);
   row.append(chat);
   expect(countTerminalColumns(row, chat)).toBe(2);
+});
+
+describe("sideResizeKey", () => {
+  it("grows toward the terminal, clamps, and returns to Auto on Enter or Space", () => {
+    expect(sideResizeKey("ArrowLeft", false, "right", 499)).toBe(515);
+    expect(sideResizeKey("ArrowRight", false, "right", 499)).toBe(483);
+    expect(sideResizeKey("ArrowRight", true, "left", 499)).toBe(563);
+    expect(sideResizeKey("ArrowLeft", true, "right", 600)).toBe(CHAT_MAX_WIDTH);
+    expect(sideResizeKey("ArrowRight", true, "right", 300)).toBe(CHAT_MIN_WIDTH);
+    expect(sideResizeKey("Home", false, "right", 499)).toBe(CHAT_MIN_WIDTH);
+    expect(sideResizeKey("End", false, "left", 499)).toBe(CHAT_MAX_WIDTH);
+    expect(sideResizeKey("Enter", false, "right", 499)).toBe("auto");
+    expect(sideResizeKey(" ", false, "right", 499)).toBe("auto");
+    expect(sideResizeKey("a", false, "right", 499)).toBeNull();
+  });
 });

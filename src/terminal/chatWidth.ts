@@ -48,3 +48,17 @@ export function countTerminalColumns(row: Element | null, exclude?: Element | nu
   }
   return Math.max(1, lefts.size);
 }
+
+/** Keyboard resizing for the dock's separator: the alternative to dragging.
+ *  Arrow keys move the inner edge (16 px, 64 px with Shift) and give a Manual
+ *  width; Enter or Space returns to Auto, like double-clicking the handle. */
+export function sideResizeKey(key: string, shift: boolean, dock: "left" | "right", width: number): number | "auto" | null {
+  if (key === "Enter" || key === " ") return "auto";
+  if (key === "Home") return CHAT_MIN_WIDTH;
+  if (key === "End") return CHAT_MAX_WIDTH;
+  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
+  // The handle sits on the chat's inner edge: left of a right dock, right of a left dock.
+  const grow = dock === "right" ? key === "ArrowLeft" : key === "ArrowRight";
+  const step = shift ? 64 : 16;
+  return Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, Math.round(width) + (grow ? step : -step)));
+}

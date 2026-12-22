@@ -4176,3 +4176,8 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
   color: var(--primary);
 }
+
+/* Keyboard resizing (role="separator"): show where focus is. */
+.composer-resize-handle-side:focus { outline: none; }
+.composer-resize-handle-side:focus-visible { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.composer-resize-handle-side:focus-visible::after { height: 64px; background: var(--primary); }

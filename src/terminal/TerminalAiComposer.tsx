@@ -161,7 +161,7 @@ import {
   type AiTaskEvent,
   type AiTaskState,
 } from "../ai/taskMode";
-import { chatLayout, countTerminalColumns, type ChatLayout } from "./chatWidth";
+import { CHAT_MAX_WIDTH, CHAT_MIN_WIDTH, chatLayout, countTerminalColumns, sideResizeKey, type ChatLayout } from "./chatWidth";
 import "./TerminalAiComposer.css";
 import "./FullChatTranscript.css";
 import "./GlyphAskCarbon.css";
@@ -3064,9 +3064,25 @@ export function TerminalAiComposer({
       {dockSide && (
         <div
           className="composer-resize-handle-side"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`${BRAND.ask} width`}
+          aria-valuemin={CHAT_MIN_WIDTH}
+          aria-valuemax={CHAT_MAX_WIDTH}
+          aria-valuenow={Math.round(sideLayout.width)}
+          aria-valuetext={`${Math.round(sideLayout.width)} pixels, ${prefs.aiComposerSideWidthMode === "auto" ? "Auto" : "Manual"}`}
+          tabIndex={0}
           onMouseDown={startSideResize}
           onDoubleClick={() => setPrefs({ aiComposerSideWidthMode: "auto" })}
-          title={prefs.aiComposerSideWidthMode === "auto" ? "Drag to set a width" : "Drag to resize · Double-click for Auto width"}
+          onKeyDown={(event) => {
+            const next = sideResizeKey(event.key, event.shiftKey, dockLeft ? "left" : "right", sideLayout.width);
+            if (!next) return;
+            event.preventDefault();
+            setPrefs(next === "auto" ? { aiComposerSideWidthMode: "auto" } : { aiComposerSideWidth: next, aiComposerSideWidthMode: "manual" });
+          }}
+          title={prefs.aiComposerSideWidthMode === "auto"
+            ? "Drag or use ←/→ to set a width"
+            : "Drag or use ←/→ to resize · Double-click or Enter for Auto width"}
         />
       )}
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}
