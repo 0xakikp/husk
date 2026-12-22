@@ -28,6 +28,24 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CompactButton } from "@/components/compact-form";
 
+
+/** Host of a script the command downloads and pipes into a shell, if any.
+ *  Such commands run whatever the server returns, with no checksum, so the
+ *  copy confirmation says so. Glyph never runs install commands itself. */
+export function remoteScriptSource(command: string): string | null {
+  const pipesToShell = /\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/.test(command) || /\b(?:ba|z)?sh\s+-c\s+"\$\((?:curl|wget)\b/.test(command);
+  if (!pipesToShell) return null;
+  const url = command.match(/https?:\/\/([^/\s"')]+)/);
+  return url ? url[1] : "a remote server";
+}
+
+function copiedMessage(name: string, command: string): string {
+  const source = remoteScriptSource(command);
+  return source
+    ? `Copied ${name} install command. It downloads and runs a script from ${source}; open the script and review it before running, or use a package manager if you prefer.`
+    : `Copied ${name} install command to clipboard.`;
+}
+
 export type ToolGroup = {
   id: string;
   title: string;
@@ -422,7 +440,7 @@ export function SetupAssistantView({ onBack }: { onBack: () => void }) {
     }
     navigator.clipboard
       .writeText(command)
-      .then(() => setLastOp({ message: `Copied ${tool.name} install command to clipboard.`, ok: true }))
+      .then(() => setLastOp({ message: copiedMessage(tool.name, command), ok: true }))
       .catch(() => setLastOp({ message: `Failed to copy ${tool.name} install command.`, ok: false }));
   };
   const installAll = () => setLastOp({
@@ -648,7 +666,7 @@ export function SetupAssistantDialog({ open, onOpenChange }: { open: boolean; on
     }
     navigator.clipboard
       .writeText(cmd)
-      .then(() => setLastOp({ message: `Copied ${tool.name} install command to clipboard.`, ok: true }))
+      .then(() => setLastOp({ message: copiedMessage(tool.name, cmd), ok: true }))
       .catch(() => setLastOp({ message: `Failed to copy ${tool.name} install command.`, ok: false }));
   };
 
@@ -966,7 +984,7 @@ export function ToolsSetupCard({ onOpen }: { onOpen: () => void }) {
           Recommended tools
         </div>
         <p className="max-w-xl text-[11px] leading-relaxed text-muted-foreground">
-          Browse a curated list of optional CLI tools — eza, bat, fzf, zoxide, lazygit, starship, and more. Glyph detects what you already have and can paste install commands into the active terminal.
+          Browse a curated list of optional CLI tools — eza, bat, fzf, zoxide, lazygit, starship, and more. Glyph detects what you already have and copies install commands for you to review and run yourself. It never runs them.
         </p>
       </div>
       <div className="mt-4 flex items-center gap-3">
