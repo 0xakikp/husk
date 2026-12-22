@@ -1,0 +1,20 @@
+[package]
+name = "husk-core-study"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = {version="2",features=["custom-protocol"]}
+libc="0.2"
+serde={version="1",features=["derive"]}
+portable-pty="0.9"
+tempfile="3"
+block2="0.6"
+objc2="0.6"
+objc2-web-kit={version="0.3",default-features=false,features=["WKWebView","WKSnapshotConfiguration","objc2-app-kit","block2"]}
+objc2-app-kit={version="0.3",default-features=false,features=["NSImage"]}
+objc2-foundation={version="0.3",default-features=false,features=["NSData","NSError","NSValue"]}
