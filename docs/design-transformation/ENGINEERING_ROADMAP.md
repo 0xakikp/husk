@@ -229,6 +229,58 @@ Initial rows to audit:
 
 The question is whether essential work gets done without returning to another IDE. Limitations are documented honestly.
 
+## Connections (recorded 2026-12-23, built in Phase 08B)
+
+Settings gains a **Connections** section, built on the 08A Settings architecture. It is the single place to manage AI engines and external services. Ask Glyph's compact picker reads the same configuration, so there is no second source of truth.
+
+**Constraints:**
+- Glyph stays **account-free and local-first**: no Glyph SSO, registration, cloud authentication or account backend.
+
+**Categories:**
+- **Coding Agents** (Claude Code, Codex, Gemini, Kimi Code and other CLIs).
+- **AI Providers** (API providers, local endpoints, custom compatible providers).
+- **Developer Services** (existing Git hosting integrations).
+- **Tool Connections** (existing MCP servers, where they apply).
+
+**CLI agents:**
+- Show detection, executable path, version, capabilities, model choice where supported, diagnostics, setup guidance, and enable/disable inside Glyph.
+- Authentication status only where it can be read reliably, never fabricated. States: installed, authenticated, ready, unavailable, unknown.
+- Reuse existing CLI sessions and official authentication flows.
+- Never extract, copy or expose CLI tokens. Never install, update or authenticate automatically. Never make a billable request just to check status.
+
+**API providers:**
+- Reuse the existing provider configuration and keychain storage, endpoint settings and connection tests.
+- Show API billing separately from CLI account-based usage.
+- Never show keys in screenshots, logs or diagnostics.
+
+**Safety:**
+- Changing a connection never interrupts a running task or silently switches a conversation's provider.
+- Disabling a connection inside Glyph is distinct from signing out of a CLI or revoking a credential. Glyph never signs users out of external apps.
+- Discovery never sends terminal history, workspace files or credentials.
+- Services that don't exist yet are recorded as future requirements, not built in 08B.
+
+## Multi-account developer identity (recorded 2026-12-23)
+
+**Architecture in 08B:**
+- The Connections data model must allow **several accounts per service**, each with a label, status, default flag and workspace or repository assignments. No single global account is assumed.
+
+**Planned for the professional development and Git work (audit-first, Phase 09 onwards):**
+- Multiple GitHub accounts: connect, label, default, switch, disconnect individually, review granted permissions, assign to workspaces and repositories. Evaluate GitHub CLI multi-account support and per-account API tokens first.
+- A **Git Identity Manager** that inspects:
+  - API identity (account), commit author (name and email) and transport (SSH or HTTPS credentials) as separate things;
+  - remotes;
+  - signing;
+  - repository-specific config.
+  It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval.
+- Workspace-scoped switching and identity inspection in the Command Center, without interrupting terminal sessions or running Git operations.
+- GitLab and GitHub Enterprise are evaluated later, not built early.
+
+**Security:**
+- Platform secure storage; per-account isolation.
+- Tokens, private keys and credential contents are never shown.
+- Account credentials are never shared with AI providers or coding agents automatically.
+- Never change global `gh` authentication silently. Disconnecting inside Glyph never revokes unrelated external sessions.
+
 ## Astra audit scope (Phase 12)
 
 - **Foundations:** architecture, functional continuity, security, performance, accessibility.
@@ -246,3 +298,4 @@ The question is whether essential work gets done without returning to another ID
   - The CORE right dock, its adaptive width and terminal reflow during animation.
   - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
+- **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
