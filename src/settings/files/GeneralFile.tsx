@@ -7,6 +7,7 @@ import type {
   LineHighlight,
   LineNumbers,
   RenderWhitespace,
+  TerminalSuggestions,
   TerminalWelcomeScope,
 } from "../preferences";
 import { openSettingsArea } from "../settingsNavigation";
@@ -210,6 +211,13 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
           value={p.terminalWelcomeScope}
           onChange={(terminalWelcomeScope) => setPrefs({ terminalWelcomeScope })}
           options={[{ value: "first", label: "First pane" }, { value: "every", label: "Every pane" }, { value: "off", label: "Off" }]}
+        />
+      </CfgRow>
+      <CfgRow name="suggestions" searchId="terminal.suggestions" comment="Glyph suggests matching commands from your shell history as you type. Tab inserts a suggestion for you to review; Enter always runs exactly what you typed. zsh-autosuggestions stays paused in Glyph terminals either way, because it can recall old commands into the prompt when a pane is focused or resized. Your shell configuration is not changed.">
+        <CfgEnum<TerminalSuggestions>
+          value={p.terminalSuggestions}
+          onChange={(terminalSuggestions) => setPrefs({ terminalSuggestions })}
+          options={[{ value: "glyph", label: "Glyph" }, { value: "off", label: "Off" }]}
         />
       </CfgRow>
       <CfgRow name="cursorBlink" searchId="terminal.cursorBlink" comment="Blink the terminal cursor.">

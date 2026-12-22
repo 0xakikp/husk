@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getShellHistory } from "../shellHistory";
+import { getPrefs } from "../settings/preferences";
 import { getPromptPosition } from "../ai/terminalContext";
 import type { TerminalHandle } from "./registry";
 
@@ -141,6 +142,11 @@ export function useAutocomplete(
   const scheduleCheck = useCallback(() => {
     clearTimeout(checkTimerRef.current);
     retryCountRef.current = 0;
+    // Settings → Terminal → Suggestions: Off means no dropdown and no work.
+    if (getPrefs().terminalSuggestions === "off") {
+      if (stateRef.current.visible) setState((s) => ({ ...s, visible: false }));
+      return;
+    }
     checkTimerRef.current = window.setTimeout(check, 150);
   }, [check]);
 
