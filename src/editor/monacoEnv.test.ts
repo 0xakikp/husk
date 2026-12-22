@@ -64,10 +64,24 @@ it("matches the app surfaces in Graphite, Pitch Black, and Light instead of forc
   }
 });
 
+it("matches the Carbon surfaces resolved from the Glyph primitives", async () => {
+  await import("./monacoEnv");
+  const { resolveCarbon } = await import("../styles/carbonTokens.fixture");
+  const colors = theme.define.mock.calls.find(([key]) => key === "glyph-carbon")![1].colors;
+  expect(colors["editor.background"]).toBe(`${resolveCarbon("--bg")}ff`);
+  expect(colors["editorWidget.background"]).toBe(resolveCarbon("--bg-elev"));
+  expect(colors["editor.foreground"]).toBe(resolveCarbon("--text"));
+  expect(colors["editorLineNumber.foreground"]).toBe(resolveCarbon("--text-faint"));
+  expect(colors["editorWidget.border"]).toBe(resolveCarbon("--border"));
+  expect(colors["scrollbarSlider.background"]).toBe(`${resolveCarbon("--border-2")}80`);
+});
+
 it("selects the appearance from preferences, including theme changes and older missing dark-theme settings", async () => {
   const { huskEditorTheme } = await import("./monacoEnv");
   expect(huskEditorTheme({ theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0 })).toBe("husk-graphite");
   expect(huskEditorTheme({ theme: "dark", darkTheme: "pitch-black", editorWallpaperOpacity: 0 })).toBe("husk-black");
+  expect(huskEditorTheme({ theme: "dark", darkTheme: "carbon", editorWallpaperOpacity: 0 })).toBe("glyph-carbon");
+  expect(huskEditorTheme({ theme: "light", darkTheme: "carbon", editorWallpaperOpacity: 0 })).toBe("husk-light");
   expect(huskEditorTheme({ theme: "light", darkTheme: "pitch-black", editorWallpaperOpacity: 50 })).toBe("husk-light");
   expect(huskEditorTheme({ theme: "dark", darkTheme: undefined, editorWallpaperOpacity: 0 } as unknown as Parameters<typeof huskEditorTheme>[0])).toBe("husk-graphite");
 });

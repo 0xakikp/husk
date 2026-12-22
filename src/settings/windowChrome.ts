@@ -1,14 +1,20 @@
 import { useEffect } from "react";
 import { fontStack } from "../styles/fonts";
 import { applyMotionPreference, REDUCED_MOTION_QUERY } from "../styles/motion";
-import { usePrefs, type Prefs } from "./preferences";
+import { usePrefs, type DarkTheme, type Prefs } from "./preferences";
+
+const DARK_THEMES: readonly DarkTheme[] = ["graphite", "pitch-black", "carbon"];
 
 /** Both the workspace and standalone Settings use the same live chrome. */
 export function applyWindowChrome(prefs: Prefs, target = document): void {
   const root = target.documentElement;
   applyMotionPreference(prefs.animationsEnabled, target);
   root.dataset.theme = prefs.theme;
-  root.dataset.darkTheme = prefs.darkTheme === "pitch-black" ? "pitch-black" : "graphite";
+  root.dataset.darkTheme = DARK_THEMES.includes(prefs.darkTheme) ? prefs.darkTheme : "graphite";
+  // Glyph primitives (glyph.css) apply with Carbon only, so Graphite, Pitch
+  // Black and Light keep their existing rendering.
+  if (prefs.theme === "dark" && prefs.darkTheme === "carbon") root.dataset.glyph = "carbon";
+  else delete root.dataset.glyph;
   root.style.setProperty("--font-mono", fontStack(prefs.fontFamily));
   root.style.setProperty("--accent", prefs.accentColor);
   const r = parseInt(prefs.accentColor.slice(1, 3), 16);

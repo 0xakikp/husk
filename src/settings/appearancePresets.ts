@@ -65,6 +65,21 @@ const BUILTIN: AppearancePreset[] = [
     background: { enabled: false, opacity: 100, blur: 0 },
   },
   {
+    id: "carbon",
+    name: "Carbon",
+    description: "Glyph's carbon surfaces and Geist interface — keeps your accent, fonts and terminal colours",
+    prefs: {
+      theme: "dark",
+      darkTheme: "carbon",
+      editorWallpaperOpacity: 0,
+      aiMiniOpacity: 100,
+      aiMiniBgBlur: 0,
+      aiMiniBgDim: 0,
+      aiComposerBgStyle: "default",
+    },
+    background: { enabled: false },
+  },
+  {
     id: "pitch-black",
     name: "Pitch Black",
     description: "black surfaces and coloured file icons — keeps your accent, fonts and terminal colours",

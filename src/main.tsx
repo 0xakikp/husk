@@ -22,6 +22,8 @@ import "./styles/fonts.css";
 import "./styles/code-highlight.css";
 import "./App.css";
 import "./styles/appearanceThemes.css";
+import "./styles/glyph.css";
+import "./styles/carbonTheme.css";
 
 // Opted-out launches never load the SDK. The live controller also handles
 // consent changes made in this or another window, including startup races.

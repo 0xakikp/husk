@@ -5,7 +5,7 @@ import type { ITheme } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  prefs: { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "graphite" as "graphite" | "pitch-black", accentColor: "#11c700", background: { enabled: false } },
+  prefs: { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "graphite" as "graphite" | "pitch-black" | "carbon", accentColor: "#11c700", background: { enabled: false } },
   term: null as unknown,
   status: { state: "ready" },
 }));
@@ -148,6 +148,25 @@ it("changes an existing terminal and its wrapper to Pitch Black, light and back 
   state.prefs = { ...state.prefs, darkTheme: "graphite" };
   await render();
   expect(rendererTheme.background).toBe("#101317");
+  expect(createSession).toHaveBeenCalledOnce();
+});
+
+it("switches a live terminal to Carbon by changing only the well, never the palette, cursor or session", async () => {
+  state.prefs.accentColor = "#a78bfa";
+  state.prefs.terminalTheme = "rose";
+  await render();
+  const graphite = { ...rendererTheme };
+  state.prefs = { ...state.prefs, darkTheme: "carbon" };
+  await render();
+  expect(rendererTheme).toEqual(expectedTheme());
+  expect(rendererTheme.background).toBe("#101213");
+  expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#101213");
+  // Original husk ANSI palette, foreground, selection and personal cursor accent.
+  expect({ ...rendererTheme, background: graphite.background }).toEqual(graphite);
+  expect(rendererTheme.cursor).toBe("#a78bfa");
+  state.prefs = { ...state.prefs, darkTheme: "graphite" };
+  await render();
+  expect(rendererTheme).toEqual(graphite);
   expect(createSession).toHaveBeenCalledOnce();
 });
 

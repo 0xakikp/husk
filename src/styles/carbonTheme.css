@@ -1,0 +1,54 @@
+/* Glyph Carbon — the Phase 05 approved material (docs/design-transformation/
+   PHASE05.md), offered as an opt-in dark theme beside Graphite and Pitch Black.
+   Values come from the Glyph primitives in glyph.css, which apply only while
+   the root carries data-glyph (set with Carbon by windowChrome.ts).
+
+   Hierarchy: chrome (header, rail, sidebar, footer) sits on the Carbon
+   surface; the workspace well, terminal and editors on the darker canvas;
+   menus and raised controls on raised. Accent, ANSI colours, terminal font,
+   line height, cursor and wallpaper settings remain the user's. */
+:root[data-theme="dark"][data-dark-theme="carbon"] {
+  color-scheme: dark;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: var(--font-sans);
+  --bg: var(--glyph-canvas);
+  --bg-2: var(--glyph-surface);
+  --bg-elev: var(--glyph-raised);
+  --bg-input: #141718;
+  --hover: var(--glyph-raised);
+  --border: #2a2e2f;
+  --border-2: var(--glyph-line);
+  --text: var(--glyph-text);
+  --text-strong: #f4f5f3;
+  --text-muted: var(--glyph-secondary);
+  /* The study's #84918d is 4.31:1 on raised; this clears AA everywhere. */
+  --text-faint: #8f9997;
+  --chrome-surface: var(--bg-2);
+  --chrome-border: var(--border);
+  /* Carbon's selection/focus colour, gently tinted by the personal accent. */
+  --chrome-accent: color-mix(in srgb, var(--accent) 10%, var(--glyph-accent));
+  --carbon-selection: #304038;
+
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--bg-2);
+  --card-foreground: var(--text);
+  --popover: var(--bg-elev);
+  --popover-foreground: var(--text);
+  --primary: var(--chrome-accent);
+  --primary-foreground: var(--glyph-ink);
+  --secondary: var(--bg-elev);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-elev);
+  --muted-foreground: var(--text-muted);
+  --input: var(--bg-input);
+  --ring: var(--chrome-accent);
+  --sidebar: var(--chrome-surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--chrome-accent);
+  --sidebar-primary-foreground: var(--glyph-ink);
+  --sidebar-accent: var(--hover);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--chrome-border);
+  --sidebar-ring: var(--chrome-accent);
+}

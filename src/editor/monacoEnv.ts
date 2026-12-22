@@ -33,6 +33,7 @@ self.MonacoEnvironment = {
 // surface palettes aligned with App.css and appearanceThemes.css (tested).
 const surfaces = {
   graphite: { name: "husk-graphite", background: "#101317", elevated: "#202730", foreground: "#e6eaf0", faint: "#7f8b99", border: "#262e37", scrollbar: "#343e49" },
+  carbon: { name: "glyph-carbon", background: "#101213", elevated: "#282c2d", foreground: "#e6e8e6", faint: "#8f9997", border: "#2a2e2f", scrollbar: "#393e3e" },
   "pitch-black": { name: "husk-black", background: "#000000", elevated: "#0e1013", foreground: "#cdd2d8", faint: "#858d98", border: "#20242a", scrollbar: "#343b43" },
   light: { name: "husk-light", background: "#fafbfc", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5" },
 } as const;
@@ -86,7 +87,8 @@ function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity =
 
 /** Wallpaper visibility affects only the dark canvas, never editor widgets. */
 export function defineHuskTheme(wallpaperOpacity = 0, darkTheme: Prefs["darkTheme"] = "graphite"): string {
-  return defineEditorTheme(darkTheme === "pitch-black" ? "pitch-black" : "graphite", wallpaperOpacity);
+  const surface = darkTheme === "pitch-black" || darkTheme === "carbon" ? darkTheme : "graphite";
+  return defineEditorTheme(surface, wallpaperOpacity);
 }
 
 /** All Monaco surfaces share one theme service, including Notes and diffs. */
@@ -96,6 +98,7 @@ export function huskEditorTheme(prefs: Pick<Prefs, "theme" | "darkTheme" | "edit
 
 defineHuskTheme(0, "graphite");
 defineHuskTheme(0, "pitch-black");
+defineHuskTheme(0, "carbon");
 defineEditorTheme("light");
 
 export { monaco };

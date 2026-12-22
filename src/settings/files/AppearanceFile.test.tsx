@@ -133,12 +133,12 @@ it("changes the real workspace theme and keeps optional controls in disclosures"
   }
 });
 
-it("offers Graphite, Pitch Black and Light without resetting personal appearance choices", async () => {
+it("offers Carbon, Graphite, Pitch Black and Light without resetting personal appearance choices", async () => {
   await act(async () => setPrefs({ accentColor: "#7788aa", fontFamily: "fira", aiMiniOpacity: 55, background: { ...getPrefs().background, path: builtInWallpaperPath(BUILT_IN_WALLPAPERS[0].id), enabled: true } }));
   const original = structuredClone(getPrefs());
   await render();
   const theme = host.querySelector<HTMLSelectElement>('[data-setting-key="appearance.Theme"] select')!;
-  expect(Array.from(theme.options, option => option.textContent)).toEqual(["Graphite", "Pitch Black", "Light"]);
+  expect(Array.from(theme.options, option => option.textContent)).toEqual(["Carbon", "Graphite", "Pitch Black", "Light"]);
   const choose = async (value: string) => act(async () => { theme.value = value; theme.dispatchEvent(new Event("change", { bubbles: true })); });
   await choose("pitch-black");
   expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "pitch-black" });
@@ -147,6 +147,9 @@ it("offers Graphite, Pitch Black and Light without resetting personal appearance
   expect(getPrefs()).toEqual({ ...original, theme: "light", darkTheme: "pitch-black" });
   await choose("graphite");
   expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "graphite" });
+  await choose("carbon");
+  expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "carbon" });
+  expect(theme.value).toBe("carbon");
 });
 
 it("shows four terminal previews only in Pitch Black and remembers the selected palette", async () => {
@@ -160,6 +163,8 @@ it("shows four terminal previews only in Pitch Black and remembers the selected 
   await act(async () => setPrefs({ theme: "light" }));
   expect(palette()).toBeNull();
   await act(async () => setPrefs({ theme: "dark", darkTheme: "graphite" }));
+  expect(palette()).toBeNull();
+  await act(async () => setPrefs({ darkTheme: "carbon" }));
   expect(palette()).toBeNull();
   await act(async () => setPrefs({ darkTheme: "pitch-black" }));
   expect(palette()?.querySelector<HTMLInputElement>("input:checked")?.value).toBe("rose");

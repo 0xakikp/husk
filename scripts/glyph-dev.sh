@@ -121,6 +121,19 @@ seed_config() {
     chmod 600 "$dev"
     say "seeded preferences from ~/.husk/config.toml (copy)"
   fi
+  # Open the dev profile in Glyph Carbon. Production defaults are unchanged.
+  if [ "${GLYPH_DEV_THEME:-carbon}" != "keep" ]; then
+    node -e '
+      const fs = require("fs");
+      const [file, theme] = process.argv.slice(1);
+      let text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "config_version = 1\n";
+      const line = `darkTheme = ${JSON.stringify(theme)}`;
+      if (/^darkTheme = .*$/m.test(text)) text = text.replace(/^darkTheme = .*$/m, line);
+      else if (/^\[preferences\]$/m.test(text)) text = text.replace(/^\[preferences\]$/m, `[preferences]\n${line}`);
+      else text += `\n[preferences]\n${line}\n`;
+      fs.writeFileSync(file, text, { mode: 0o600 });
+    ' "$dev" "${GLYPH_DEV_THEME:-carbon}"
+  fi
 }
 
 build() {

@@ -34,6 +34,29 @@ afterEach(async () => {
   document.getElementById("husk-custom-css")?.remove();
   delete document.documentElement.dataset.motion;
   delete document.documentElement.dataset.darkTheme;
+  delete document.documentElement.dataset.glyph;
+});
+
+it("enables the Glyph primitives only for dark Carbon, keeping personal accent and terminal font", async () => {
+  applyWindowChrome(fixture.prefs);
+  expect(document.documentElement.dataset.glyph).toBeUndefined();
+  await act(async () => root.render(<Chrome />));
+  fixture.prefs = { ...fixture.prefs, darkTheme: "carbon" };
+  await act(async () => root.render(<Chrome />));
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
+  expect(document.documentElement.dataset.glyph).toBe("carbon");
+  expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#11c700");
+  expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(fontStack(fixture.prefs.fontFamily));
+  fixture.prefs = { ...fixture.prefs, theme: "light" };
+  await act(async () => root.render(<Chrome />));
+  expect(document.documentElement.dataset.glyph).toBeUndefined();
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
+  fixture.prefs = { ...fixture.prefs, theme: "dark", darkTheme: "pitch-black" };
+  await act(async () => root.render(<Chrome />));
+  expect(document.documentElement.dataset.glyph).toBeUndefined();
+  fixture.prefs = { ...fixture.prefs, darkTheme: "unknown" as Prefs["darkTheme"] };
+  applyWindowChrome(fixture.prefs);
+  expect(document.documentElement.dataset.darkTheme).toBe("graphite");
 });
 
 it("applies the same theme, font, accent, panel effects, and custom CSS before mounting", () => {

@@ -12,7 +12,7 @@ export type LineHighlight = "none" | "line" | "gutter" | "all";
 export type AiResponseStyle = "concise" | "balanced" | "detailed";
 export type AiFontSizeMode = "terminal" | "custom";
 /** The dark surface is remembered independently of light/dark switching. */
-export type DarkTheme = "graphite" | "pitch-black";
+export type DarkTheme = "graphite" | "pitch-black" | "carbon";
 
 export type BackgroundSettings = {
   enabled: boolean;
@@ -332,7 +332,7 @@ const DEFAULT: Prefs = {
 export const PREFS_STORAGE_KEY = "huskv2.prefs.v2";
 
 const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
-  darkTheme: ["graphite", "pitch-black"],
+  darkTheme: ["graphite", "pitch-black", "carbon"],
   theme: ["dark", "light"], fontFamily: ["jetbrains", "meslo", "fira", "source", "cascadia", "plex", "iosevka", "hack", "glasstty", "system"],
   terminalCursorStyle: ["block", "bar", "underline"], terminalTheme: ["husk", "hacker", "ocean", "rose"],
   editorWordWrap: ["off", "on", "bounded"], editorCursorStyle: ["line", "block", "underline"],

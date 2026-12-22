@@ -139,11 +139,11 @@ export function AppearanceFile() {
         <section className="appearance-workbench-section" aria-label="Theme and color">
           <header className="appearance-section-head"><h3>Theme &amp; color</h3></header>
           <div className="appearance-control-grid">
-            <AppearanceControl label="Interface theme" searchId="Theme" description="Pitch Black adds coloured file icons and a choice of terminal palettes.">
+            <AppearanceControl label="Interface theme" searchId="Theme" description="Carbon is Glyph's material. Pitch Black adds coloured file icons and a choice of terminal palettes.">
               <CfgEnum<DarkTheme | "light">
                 value={p.theme === "light" ? "light" : p.darkTheme}
                 onChange={theme => setPrefs(theme === "light" ? { theme } : { theme: "dark", darkTheme: theme })}
-                options={[{ value: "graphite", label: "Graphite" }, { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" }]}
+                options={[{ value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" }, { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" }]}
               />
             </AppearanceControl>
             {p.theme === "dark" && p.darkTheme === "pitch-black" && (
@@ -172,8 +172,8 @@ export function AppearanceFile() {
           </div>
         </section>
 
-        <section className="appearance-workbench-section appearance-composer-options" aria-label="Ask Husk appearance">
-          <header className="appearance-section-head"><h3>Ask Husk</h3></header>
+        <section className="appearance-workbench-section appearance-composer-options" aria-label="Ask Glyph appearance">
+          <header className="appearance-section-head"><h3>Ask Glyph</h3></header>
           <div className="appearance-control-grid">
             <AppearanceControl label="Dock" description="Which side the AI panel sits on, in both the terminal and editor."><CfgEnum<"left" | "right"> value={p.aiPanelDock} onChange={(aiPanelDock) => setPrefs({ aiPanelDock })} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} /></AppearanceControl>
             <AppearanceControl

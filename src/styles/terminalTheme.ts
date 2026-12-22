@@ -151,8 +151,11 @@ export function buildTerminalTheme(
 
   const pitchBlack = darkTheme === "pitch-black";
   const palette = pitchBlack && Object.prototype.hasOwnProperty.call(ANSI_PALETTES, preset) ? preset : "husk";
+  // Carbon changes only the well behind the text (glyph.css canvas). Like
+  // Graphite it keeps the original husk ANSI palette, cursor and selection.
+  const background = pitchBlack ? "#000000" : darkTheme === "carbon" ? "#101213" : "#101317";
   return {
-    background: transparentBg ? "rgba(0,0,0,0)" : pitchBlack ? "#000000" : "#101317",
+    background: transparentBg ? "rgba(0,0,0,0)" : background,
     foreground: TERMINAL_THEME_PRESETS[palette].fg,
     cursor: accent,
     cursorAccent: "#0a0a0a",
