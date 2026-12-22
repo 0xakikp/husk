@@ -84,15 +84,21 @@ it("wires the new header and single composer to existing safety and context cont
   expect(source).toContain('className="composer-title"');
   expect(source).not.toContain('className="composer-crumb-prefix"');
   expect(source.match(/<textarea\b/g)).toHaveLength(1);
-  const toolbar = source.slice(source.indexOf('<div className="wb-composer-toolbar">'), source.indexOf('<div className="composer-footer">'));
+  // Phase 07 (CORE native chat.tsx): one field holds context, agent, model,
+  // the Ask/Task mode and Send; the separate footer is gone.
+  expect(source).not.toContain('<div className="composer-footer">');
+  const toolbar = source.slice(source.indexOf('<div className="wb-composer-toolbar">'), source.indexOf('{inspectorOpen && ('));
   expect(toolbar).toContain('onClick={handleFileUpload}');
   expect(toolbar).toContain('onClick={() => setInspectorOpen(true)}');
-  expect(toolbar).toContain('onClick={startTaskMode}');
-  expect(toolbar).toContain('onClick={startRemoteDiagnosis}');
+  expect(toolbar).toContain('<ModelSwitcher busy={busy || automaticBusy} />');
+  expect(toolbar).toContain('setActiveAgent(agent.id)');
+  expect(toolbar).toContain('aria-pressed={askMode === "task"}');
   expect(toolbar).toContain('"Stop generating"');
-  const footer = source.slice(source.indexOf('<div className="composer-footer">'));
-  expect(footer).toContain('<ModelSwitcher busy={busy || automaticBusy} />');
-  expect(footer).toContain('setActiveAgent(agent.id)');
+  const submit = source.slice(source.indexOf("const submit = () => {"), source.indexOf("const submit = () => {") + 400);
+  expect(submit).toContain("startRemoteDiagnosis()");
+  expect(submit).toContain("void startTaskMode()");
+  expect(submit).toContain("void handleSend()");
+  expect(source).toContain('else if (action === "send") submit();');
   for (const control of ["<NeedsReviewIndicator", "<PendingEditsReview", "<PendingMcpActionsReview", "<ContextInspector", "terminalWorkspaceMoved &&", "validateApprovalTarget"]) expect(source).toContain(control);
 });
 

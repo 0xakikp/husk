@@ -1,8 +1,8 @@
-export type ComposerKeyAction = "next" | "previous" | "choose" | "dismiss" | "send" | "close" | null;
+export type ComposerKeyAction = "next" | "previous" | "choose" | "dismiss" | "send" | "stop" | "close" | null;
 
 export function composerKeyAction(
   event: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number },
-  paletteOpen: boolean, choiceCount: number, docked: boolean,
+  paletteOpen: boolean, choiceCount: number, docked: boolean, inFlight = false,
 ): ComposerKeyAction {
   // Safari may report compositionend before the confirming keydown.
   if (event.isComposing || event.keyCode === 229) return null;
@@ -15,6 +15,9 @@ export function composerKeyAction(
     }
   }
   if (event.key === "Enter" && !event.shiftKey) return "send";
+  // Escape stops a request in flight first, so the answer so far stays
+  // visible; a second Escape closes the docked panel as before.
+  if (event.key === "Escape" && inFlight) return "stop";
   if (event.key === "Escape" && docked) return "close";
   return null;
 }

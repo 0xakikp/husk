@@ -1707,7 +1707,7 @@
   letter-spacing: .09em;
 }
 
-.task-mode-marker { color: var(--primary); font-size: 7px; }
+.task-mode-marker { color: var(--primary); }
 .task-mode-spacer { flex: 1; }
 
 .task-mode-status {
@@ -1800,13 +1800,15 @@
 }
 
 .task-mode-stage + .task-mode-stage { border-left: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.task-mode-stage-mark { grid-row: 1 / 3; color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); font-size: 8px; }
+.task-mode-stage-mark { grid-row: 1 / 3; display: inline-flex; align-items: center; color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
 .task-mode-stage strong { overflow: hidden; font-size: 8.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .task-mode-stage > span:last-child { overflow: hidden; color: color-mix(in srgb, var(--muted-foreground) 56%, transparent); font-size: 7.5px; text-overflow: ellipsis; white-space: nowrap; }
 .task-mode-stage.is-active .task-mode-stage-mark,
 .task-mode-stage.is-complete .task-mode-stage-mark { color: var(--primary); }
 .task-mode-stage.is-review .task-mode-stage-mark { color: #eab308; }
 .task-mode-stage.is-failed .task-mode-stage-mark { color: var(--destructive); }
+.composer-warn-icon { display: inline-block; margin-right: 3px; vertical-align: -1px; }
+.ai-reply-trace-summary-details-label { display: inline-flex; align-items: center; gap: 2px; }
 
 .task-mode-actions {
   justify-content: flex-end;

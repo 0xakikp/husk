@@ -44,10 +44,25 @@ export function useComposerInputSize(
   const resize = useCallback(() => {
     const input = inputRef.current;
     if (!input) return;
+    /* Measure the content alone: the stylesheet's min-height (the CORE focus
+       expansion, 51 → 76 px in Carbon) stays the floor and is never baked
+       into the inline height. Restoring the previous height before setting
+       the target lets a CSS height transition grow the field smoothly; with
+       motion off the transition is zero and this is the old instant resize. */
+    const previous = input.style.height;
+    input.style.transition = "none";
+    input.style.minHeight = "0px";
     input.style.height = "auto";
     const height = input.scrollHeight;
+    input.style.minHeight = "";
     const limit = inputHeightLimit(input, maxHeight, inputLayout(input, panelRef?.current));
-    input.style.height = `${Math.min(height, limit)}px`;
+    const target = `${Math.min(height, limit)}px`;
+    if (previous && previous !== "auto") {
+      input.style.height = previous;
+      void input.offsetHeight;
+    }
+    input.style.transition = "";
+    input.style.height = target;
     input.style.overflowY = height > limit ? "auto" : "hidden";
   }, [inputRef, maxHeight, panelRef]);
 

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { PlayIcon } from "@hugeicons/core-free-icons";
 import { suggestCommand, explainError } from "./assist";
 import {
   getActiveTerminalCwd,
@@ -54,7 +56,7 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
               }}
             />
             <button type="button" className="rb-run" onClick={() => void go()} disabled={busy} title="Suggest" aria-label="Suggest command">
-              ▶
+              <HugeiconsIcon icon={PlayIcon} size={12} strokeWidth={1.8} aria-hidden="true" />
             </button>
           </div>
           {busy ? <p className="rb-empty">Thinking…</p> : null}

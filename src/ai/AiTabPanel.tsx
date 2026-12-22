@@ -10,7 +10,11 @@ import {
   PencilEdit01Icon,
   FullScreenIcon,
   Cancel01Icon,
+  ComputerTerminal02Icon,
+  BubbleChatIcon,
+  ArrowRight01Icon,
 } from "@hugeicons/core-free-icons";
+import { GlyphMark } from "../brand/GlyphLogo";
 import { cn } from "../lib/utils";
 import { TerminalAiComposer } from "../terminal/TerminalAiComposer";
 import { usePrefs, setPrefs } from "../settings/preferences";
@@ -345,7 +349,7 @@ export function AiTabPanel({
                       : "text-muted-foreground/40 group-hover:text-muted-foreground"
                   )}
                 >
-                  {isTerminal ? "▸" : "✦"}
+                  <HugeiconsIcon icon={isTerminal ? ComputerTerminal02Icon : BubbleChatIcon} size={12} strokeWidth={1.75} />
                 </span>
                 <span className="truncate font-medium">{s.name}</span>
                 {isTerminal && showTerminalBadge && (
@@ -541,7 +545,7 @@ export function AiTabPanel({
                 className="flex w-full items-center justify-between px-2 py-1 text-[10px] text-muted-foreground/60 hover:text-foreground transition-colors"
               >
                 <span>Archived ({archivedList.length})</span>
-                <span className="text-[8px]">{query.trim() || showArchived ? "▾" : "▸"}</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: query.trim() || showArchived ? "rotate(90deg)" : undefined }} />
               </button>
               {(query.trim() || showArchived) && (
                 <div className="flex flex-col gap-0.5 mt-1 opacity-70">
@@ -589,7 +593,7 @@ export function AiTabPanel({
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
             {!sidebarVisible && <button type="button" className="composer-session-list-btn" onClick={showSidebar}>Chats</button>}
-            <div className="composer-avatar-lg opacity-40">✦</div>
+            <div className="composer-avatar-lg opacity-40"><GlyphMark size={22} /></div>
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-foreground">AI is disabled</h3>
               <p className="max-w-[260px] text-[11px] text-muted-foreground">

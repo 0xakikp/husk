@@ -15,6 +15,16 @@ import {
   NotebookIcon,
   Refresh01Icon,
   MoreHorizontalIcon,
+  ArrowUp02Icon,
+  Alert02Icon,
+  Copy01Icon,
+  Tick02Icon,
+  PencilEdit02Icon,
+  RepeatIcon,
+  PlayIcon,
+  CircleIcon,
+  BubbleChatIcon,
+  ArrowDataTransferHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "../lib/utils";
 import { getPrefs, resolveAiConversationFontSize, usePrefs, setPrefs } from "../settings/preferences";
@@ -53,7 +63,11 @@ import { analyzeCommandFollowup, clearCommandFollowup, commandFollowupBlockReaso
 import { captureTerminalTarget, isCurrentTerminalTarget, type TerminalTarget } from "../ai/terminalTarget";
 import { AppliedEditsActivity, PendingEditsReview } from "../ai/PendingEditsReview";
 import { PendingMcpActionsReview } from "../ai/PendingMcpActionsReview";
-import { getPendingMcpActions, removePendingMcpAction } from "../ai/pendingActions";
+import { getPendingMcpActions, removePendingMcpAction, subscribePendingMcpActions } from "../ai/pendingActions";
+import { useSessionReviewQueue } from "../ai/reviewQueue";
+import { askActivity } from "../ai/askActivity";
+import { GlyphActivity } from "../brand/GlyphActivity";
+import { AskIcon, agentIconData, contextIcon, slashIcon, templateIconData } from "../ai/askIcons";
 import { NeedsReviewIndicator } from "../ai/NeedsReviewIndicator";
 import {
   getAppliedEdits,
@@ -147,6 +161,7 @@ import {
 } from "../ai/taskMode";
 import "./TerminalAiComposer.css";
 import "./FullChatTranscript.css";
+import "./GlyphAskCarbon.css";
 
 type ComposerAttachment = {
   name: string;
@@ -288,7 +303,7 @@ function AiReplyTraceRow({ trace }: { trace: AiReplyTrace }) {
         <span className="ai-reply-trace-sep">·</span>
         <span className="ai-reply-trace-summary-context">{trace.context.length} context</span>
         <span className="ai-reply-trace-summary-details">
-          <span className="ai-reply-trace-summary-details-label">{expanded ? "Hide" : "Details"} {expanded ? "▴" : "▾"}</span>
+          <span className="ai-reply-trace-summary-details-label">{expanded ? "Hide" : "Details"}<HugeiconsIcon icon={ArrowDown01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: expanded ? "rotate(180deg)" : undefined }} /></span>
           <HugeiconsIcon
             icon={MoreHorizontalIcon}
             size={12}
@@ -334,15 +349,13 @@ function AiReplyTraceRow({ trace }: { trace: AiReplyTrace }) {
     </div>
   );
 }
+/** Shown in a reply that has been requested but has no text yet. The mark
+ * animates only while that request is live (it unmounts on completion). */
 function LoadingIndicator() {
   return (
     <span className="composer-loading">
-      <span className="composer-loading-dots">
-        <span />
-        <span />
-        <span />
-      </span>
-      <span>thinking</span>
+      <GlyphActivity state="reading" size={14} />
+      <span>Reading</span>
     </span>
   );
 }
@@ -491,7 +504,7 @@ function TaskModeCard({
   return (
     <section className={cn("task-mode-card", `is-${task.status}`)} aria-label="Task Mode">
       <div className="task-mode-head">
-        <span className="task-mode-marker" aria-hidden="true">◆</span>
+        <GlyphActivity className="task-mode-marker" state={task.status === "running" && busy ? "working" : needsReview ? "review" : "idle"} size={14} />
         <strong>TASK MODE</strong>
         <span className="task-mode-status">{statusLabel}</span>
         <span className="task-mode-spacer" />
@@ -525,7 +538,7 @@ function TaskModeCard({
             {stages.map((stage) => (
               <div key={stage.id} className={cn("task-mode-stage", `is-${stage.state}`)}>
                 <span className="task-mode-stage-mark" aria-hidden="true">
-                  {stage.state === "complete" ? "✓" : stage.state === "failed" ? "×" : stage.state === "review" ? "!" : stage.state === "active" ? "●" : "○"}
+                  <HugeiconsIcon icon={stage.state === "complete" ? Tick02Icon : stage.state === "failed" ? Cancel01Icon : stage.state === "review" ? Alert02Icon : CircleIcon} size={12} strokeWidth={stage.state === "active" ? 3 : 1.8} />
                 </span>
                 <strong>{stage.label}</strong>
                 <span title={stage.detail}>{stage.detail}</span>
@@ -542,7 +555,7 @@ function TaskModeCard({
                 onClick={onRunTerminalSteps}
                 title="Let Glyph investigate this task through the visible terminal"
               >
-                <span aria-hidden="true">▶</span>
+                <HugeiconsIcon icon={PlayIcon} size={12} strokeWidth={1.8} aria-hidden="true" />
                 Terminal steps
               </button>
             )}
@@ -727,6 +740,22 @@ export function TerminalAiComposer({
   const messages = session.messages;
   const input = session.input;
   const transcript = useComposerTranscript(scrollRef, sessionId, messages, busy, status, open);
+  const reviewEdits = useSessionReviewQueue(getPendingEdits, subscribePendingEdits, sessionId);
+  const reviewActions = useSessionReviewQueue(getPendingMcpActions, subscribePendingMcpActions, sessionId);
+  const liveReply = messages.length && messages[messages.length - 1].role === "assistant" && messages[messages.length - 1].streaming
+    ? messages[messages.length - 1] : null;
+  const activity = askActivity({
+    busy,
+    automaticBusy,
+    streamingText: liveReply?.content ?? null,
+    runningTool: liveReply?.trace?.tools.find((tool) => tool.state === "running")?.name ?? null,
+    pendingReviews: reviewEdits.length + reviewActions.length
+      + Number(pendingRun?.sessionId === sessionId) + Number(pendingWorkspaceRun?.sessionId === sessionId)
+      + Number(pendingRemoteRun?.sessionId === sessionId),
+  });
+  /* CORE mode model (design/native/chat.tsx): choose Ask or Task, then Send.
+     Task runs the existing supervised Task Mode (or the SSH diagnosis). */
+  const [askMode, setAskMode] = useState<"ask" | "task">("ask");
   const workspacePath = normalizeWorkspacePath(session.workspacePath);
   const remoteWorkspace = normalizeRemoteWorkspace(session.remoteWorkspace);
   const workspaceScopePath = remoteWorkspace?.path || workspacePath;
@@ -1859,7 +1888,7 @@ export function TerminalAiComposer({
       transcript.followLatest();
       setInput("");
       setSlashOpen(false);
-      setStatus("💭 thinking…");
+      setStatus("thinking…");
       const historyAtSend = getSession(sessionId).messages.filter((message) => !message.streaming);
       appendSessionMessage(sessionId, { role: "user", content: prepared.text, timestamp: Date.now(), ...(images.length ? { images } : {}) });
       appendSessionMessage(sessionId, { id: request.id, role: "assistant", content: "", streaming: true, timestamp: Date.now() });
@@ -2889,6 +2918,20 @@ export function TerminalAiComposer({
           ? { height: `${height}px`, maxHeight: `${height}px` }
           : { maxHeight: computedHeight };
 
+  const remoteDiagnosis = variant === "docked" && activeRemoteTerminal.isRemote;
+  const taskModeArmed = askMode === "task" && !activeTask;
+  const sendLabel = taskModeArmed
+    ? { text: remoteDiagnosis ? "Diagnose" : "Start", title: remoteDiagnosis ? "Start a supervised diagnosis in this SSH terminal" : "Start a supervised task in this workspace" }
+    : { text: "Send", title: "Send message" };
+  /** One Send for both modes; Task keeps its existing supervised flows. */
+  const submit = () => {
+    if (!taskModeArmed) { void handleSend(); return; }
+    if (!input.trim()) return;
+    setAskMode("ask");
+    if (remoteDiagnosis) startRemoteDiagnosis();
+    else void startTaskMode();
+  };
+
   return (
     <div
       ref={panelRef}
@@ -2954,7 +2997,7 @@ export function TerminalAiComposer({
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}
       <div className="composer-header">
         <div className="composer-header-main">
-          <h2 className="composer-title"><span aria-hidden="true">✧</span> Ask Glyph</h2>
+          <h2 className="composer-title"><GlyphActivity state={activity.state} size={15} /> {BRAND.ask}</h2>
           <div ref={workspaceScopeRef} className="composer-workspace-scope-wrap relative min-w-0 shrink">
             <button
               type="button"
@@ -3060,7 +3103,7 @@ export function TerminalAiComposer({
                 </button>
                 {activeRemoteTerminal.isRemote && activeRemoteTerminal.host && !remoteWorkspace && remotePathDraft === null && (
                   <button type="button" className="composer-workspace-menu-item is-remote" onClick={beginRemoteWorkspaceSelection}>
-                    ⇄ Enable a remote folder…
+                    <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={11} strokeWidth={1.75} aria-hidden="true" /> Enable a remote folder…
                   </button>
                 )}
                 {activeRemoteTerminal.isRemote && activeRemoteTerminal.host && remotePathDraft !== null && (
@@ -3152,7 +3195,7 @@ export function TerminalAiComposer({
                             title={`${item.name}${itemRoot ? ` · ${itemRoot}` : " · no workspace"}`}
                           >
                             <span className="composer-session-option-mark" aria-hidden="true">
-                              {isTabSessionId(item.id) ? "▸" : "✦"}
+                              <HugeiconsIcon icon={isTabSessionId(item.id) ? ComputerTerminal02Icon : BubbleChatIcon} size={12} strokeWidth={1.75} />
                             </span>
                             <span className="composer-session-option-copy">
                               <strong>{item.name}</strong>
@@ -3325,7 +3368,7 @@ export function TerminalAiComposer({
             />
           ) : (
             <div className="composer-empty">
-              <div className="wb-empty-glyph" aria-hidden="true">✧</div>
+              <div className="wb-empty-glyph" aria-hidden="true"><GlyphActivity size={22} /></div>
               <p className="wb-empty-title">What are you working on?</p>
               <p className="wb-empty-sub">Ask about a command or output. Choose a workspace above to explore your project.</p>
             </div>
@@ -3353,7 +3396,10 @@ export function TerminalAiComposer({
               !isUser &&
               !hasBlocks &&
               !msg.notice &&
-              (!msg.trace || Boolean(msg.streaming)) &&
+              // A reply in flight keeps the full layout from its first token,
+              // so the author line and Glyph activity mark never jump.
+              !msg.streaming &&
+              !msg.trace &&
               !msg.content.includes("\n") &&
               msg.content.trim().length <= 80;
             if (isCompact) {
@@ -3384,7 +3430,7 @@ export function TerminalAiComposer({
                       aria-label={messageCopied ? "Copied" : "Copy message"}
                       title={messageCopied ? "Copied" : "Copy message"}
                     >
-                      {messageCopied ? "✓" : "⧉"}
+                      <HugeiconsIcon icon={messageCopied ? Tick02Icon : Copy01Icon} size={12} strokeWidth={1.7} aria-hidden="true" />
                     </button>
                     {isUser ? (
                       <button
@@ -3394,7 +3440,7 @@ export function TerminalAiComposer({
                         aria-label="Reuse as draft"
                         title="Copy this message into your draft without changing history"
                       >
-                        ✎
+                        <HugeiconsIcon icon={PencilEdit02Icon} size={12} strokeWidth={1.7} aria-hidden="true" />
                       </button>
                     ) : (
                       <>
@@ -3416,7 +3462,7 @@ export function TerminalAiComposer({
                           aria-label="Ask again"
                           title="Ask this question again using the current chat and context"
                         >
-                          ↻
+                          <HugeiconsIcon icon={RepeatIcon} size={12} strokeWidth={1.7} aria-hidden="true" />
                         </button>
                       </>
                     )}
@@ -3431,6 +3477,7 @@ export function TerminalAiComposer({
                 onContextMenu={!isUser && !msg.streaming ? (event) => openResponseContextMenu(event, msg.content, i) : undefined}
               >
                 <div className="msg-block-head">
+                  {!isUser && <GlyphActivity state={msg.streaming ? (msg.content.trim() ? "streaming" : "reading") : "idle"} size={14} className="msg-author-mark" />}
                   <span
                     className={cn(
                       "msg-role",
@@ -3470,7 +3517,7 @@ export function TerminalAiComposer({
                       aria-label={messageCopied ? "Copied" : "Copy message"}
                       title={messageCopied ? "Copied" : "Copy message"}
                     >
-                      <span className="msg-act-icon" aria-hidden="true">{messageCopied ? "✓" : "⧉"}</span>
+                      <HugeiconsIcon icon={messageCopied ? Tick02Icon : Copy01Icon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
                       <span className="msg-act-label">{messageCopied ? "copied" : "copy"}</span>
                     </button>
                     {isUser ? (
@@ -3481,7 +3528,7 @@ export function TerminalAiComposer({
                         aria-label="Reuse as draft"
                         title="Copy this message into your draft without changing history"
                       >
-                        <span className="msg-act-icon" aria-hidden="true">✎</span>
+                        <HugeiconsIcon icon={PencilEdit02Icon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
                         <span className="msg-act-label">reuse</span>
                       </button>
                     ) : (
@@ -3494,7 +3541,7 @@ export function TerminalAiComposer({
                             aria-label="Save response to Vault"
                             title="Save or append to a Vault note"
                           >
-                            <HugeiconsIcon icon={NotebookIcon} size={10} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
+                            <HugeiconsIcon icon={NotebookIcon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
                             <span className="msg-act-label">save note</span>
                           </button>
                         )}
@@ -3505,7 +3552,7 @@ export function TerminalAiComposer({
                           aria-label="Ask again"
                           title="Ask this question again using the current chat and context"
                         >
-                          <span className="msg-act-icon" aria-hidden="true">↻</span>
+                          <HugeiconsIcon icon={RepeatIcon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
                           <span className="msg-act-label">ask again</span>
                         </button>
                       </>
@@ -3536,7 +3583,7 @@ export function TerminalAiComposer({
                 className="composer-prompt-template-btn"
                 title={t.prompt}
               >
-                <span>{t.icon}</span>
+                <AskIcon data={templateIconData(t.id, t.icon)} fallback={t.icon} size={13} />
                 <span>{t.label}</span>
               </button>
             ))}
@@ -3594,13 +3641,13 @@ export function TerminalAiComposer({
             {pendingRun.environmentReview ? (
               <>
                 <span className="text-[10px] font-medium text-amber-400">
-                  ⚠️ {pendingRun.environmentReview}
+                  <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {pendingRun.environmentReview}
                 </span>
                 <code className="text-[10px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
               </>
             ) : (
               <>
-                <span className="text-[10px] font-medium text-amber-400">⚠️ Dangerous command — approve to run</span>
+                <span className="text-[10px] font-medium text-amber-400"><HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Dangerous command — approve to run</span>
                 <code className="text-[10px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
               </>
             )}
@@ -3620,7 +3667,7 @@ export function TerminalAiComposer({
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
             <span className="text-[10px] font-medium text-amber-400">
-              ⚠️ Context exceeds your {budgetKb} KB limit ({formatKb(budgetPrompt.total)} attached)
+              <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Context exceeds your {budgetKb} KB limit ({formatKb(budgetPrompt.total)} attached)
             </span>
             <span className="text-[9.5px] text-muted-foreground">
               Nothing is cut silently — choose how to proceed.
@@ -3672,7 +3719,7 @@ export function TerminalAiComposer({
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
             <span className="text-[10px] font-medium text-amber-400">
-              ⚠️ {sensitivePrompt.length} item{sensitivePrompt.length === 1 ? "" : "s"} may contain secrets:{" "}
+              <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {sensitivePrompt.length} item{sensitivePrompt.length === 1 ? "" : "s"} may contain secrets:{" "}
               {sensitivePrompt.map((i) => i.label).join(", ")}
             </span>
             <span className="text-[9.5px] text-muted-foreground">
@@ -3740,7 +3787,7 @@ export function TerminalAiComposer({
                   )}
                   onMouseEnter={() => setSlashIndex(idx)}
                 >
-                  <span className="text-[13px]">{cmd.icon}</span>
+                  <AskIcon data={slashIcon(cmd.id) ?? (cmd.id.startsWith("/agent-") ? agentIconData(cmd.id.slice(7), cmd.icon) : templateIconData(cmd.id.slice(1), cmd.icon))} fallback={cmd.icon} size={13} />
                   <div className="flex flex-col">
                     <span className="font-medium">{cmd.label}</span>
                     <span className="composer-slash-palette-item-desc">{cmd.desc}</span>
@@ -3788,6 +3835,12 @@ export function TerminalAiComposer({
               : { title: "Command is no longer interruptible", message: "Nothing was sent. The command may have finished or the terminal changed. Inspect it directly.", variant: "warning" });
           }}
         />
+        {/* CORE progress row (design/native/chat.tsx .progress): the mark and a
+            text label from real request/tool/review state. Always mounted so
+            screen readers hear changes; empty when idle. */}
+        <div className="ask-activity" role="status" aria-live="polite" data-state={activity.state}>
+          {activity.state !== "idle" && <><GlyphActivity state={activity.state} size={15} /><span>{activity.label}</span></>}
+        </div>
         <div className="wb-composer">
           {(chipItems.length > 0 || resumedChatNeedsTerminalChoice) && (
             <div className="wb-composer-head">
@@ -3800,7 +3853,7 @@ export function TerminalAiComposer({
                     item.sensitive && "wb-chip-sensitive",
                   )}
                 >
-                  <span>{item.icon}</span>
+                  <AskIcon data={contextIcon(item.kind, item.icon)} size={12} />
                   {item.preview ? (
                     <button
                       type="button"
@@ -3818,11 +3871,11 @@ export function TerminalAiComposer({
                       className="wb-chip-warn"
                       title={`May contain ${item.sensitiveReasons.join(", ")} — review before sending`}
                     >
-                      ⚠
+                      <HugeiconsIcon icon={Alert02Icon} size={12} strokeWidth={1.7} aria-label="Possibly sensitive" />
                     </span>
                   )}
-                  <button type="button" onClick={() => removeContextItem(item.id)} className="wb-chip-x">
-                    ×
+                  <button type="button" onClick={() => removeContextItem(item.id)} className="wb-chip-x" aria-label={`Remove ${item.label}`} title={`Remove ${item.label}`}>
+                    <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={1.8} aria-hidden="true" />
                   </button>
                 </span>
               ))}
@@ -3889,14 +3942,15 @@ export function TerminalAiComposer({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                const action = composerKeyAction(e.nativeEvent, slashOpen, filteredSlash.length, variant === "docked");
+                const action = composerKeyAction(e.nativeEvent, slashOpen, filteredSlash.length, variant === "docked", busy || automaticBusy);
                 if (!action) return;
                 e.preventDefault();
                 if (action === "next") setSlashIndex((i) => (i + 1) % filteredSlash.length);
                 else if (action === "previous") setSlashIndex((i) => (i - 1 + filteredSlash.length) % filteredSlash.length);
                 else if (action === "choose") chooseSlashCommand(slashIndex);
                 else if (action === "dismiss") setSlashOpen(false);
-                else if (action === "send") void handleSend();
+                else if (action === "send") submit();
+                else if (action === "stop") stop();
                 else if (action === "close") handleClose();
               }}
               aria-label={`Message ${BRAND.ask}`}
@@ -3923,98 +3977,77 @@ export function TerminalAiComposer({
               type="button"
               onClick={() => setInspectorOpen(true)}
               className={cn("wb-ctx-inspect", ctxOverBudget && "wb-ctx-inspect-over")}
-              title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached — review exactly what the AI can see`}
+              title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached · ${provider.label} · ${cfg.model || provider.defaultModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
               aria-label={`Inspect context: ${contextItems.length} attached item${contextItems.length === 1 ? "" : "s"}`}
             >
               Context · {contextItems.length}
               {ctxOverBudget && <span aria-label="Over context budget"> !</span>}
             </button>
-            <span className="wb-toolbar-spacer" />
-            {!activeTask && variant === "docked" && activeRemoteTerminal.isRemote ? (
+            <div ref={agentDropdownRef} className="composer-agent-menu-wrap">
               <button
                 type="button"
-                onClick={startRemoteDiagnosis}
-                disabled={busy || !input.trim()}
-                className="wb-icon-btn wb-diagnose-btn"
-                title="Run a supervised diagnosis in this SSH terminal"
+                onClick={() => {
+                  setAgentDropdownOpen((value) => !value);
+                  setSessionPickerOpen(false);
+                  setWorkspaceScopeOpen(false);
+                }}
+                className="composer-agent-picker"
+                title="Choose an assistant"
+                aria-label={`Choose assistant: ${activeAgentName}`}
+                aria-expanded={agentDropdownOpen}
               >
-                <span aria-hidden="true">▶</span>
-                <span>Diagnose</span>
+                <span className="composer-agent-picker-label truncate">{activeAgentName}</span>
+                <HugeiconsIcon icon={ArrowDown01Icon} size={10} strokeWidth={1.75} aria-hidden="true" />
               </button>
-            ) : !activeTask && (
+              {agentDropdownOpen && (
+                <div className="composer-agent-menu" role="group" aria-label="Choose an assistant"
+                  style={{ maxHeight: Math.max(80, Math.min(260, (panelRef.current?.clientHeight ?? 400) - 140)) }}>
+                  {agents.map((agent) => (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      onClick={() => { setActiveAgent(agent.id); setAgentDropdownOpen(false); }}
+                      className={cn("composer-agent-option", activeAgent?.id === agent.id && "is-active")}
+                      aria-pressed={activeAgent?.id === agent.id}
+                    >
+                      <AskIcon data={agentIconData(agent.id, agent.icon)} fallback={agent.icon} size={13} />
+                      <span>{agent.name}</span>
+                      {activeAgent?.id === agent.id && <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={1.8} aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* The status line is the switcher — see ai/ModelSwitcher. */}
+            <ModelSwitcher busy={busy || automaticBusy} />
+            <span className="wb-toolbar-spacer" />
+            {!activeTask && (
               <button
                 type="button"
-                onClick={startTaskMode}
-                disabled={busy || !input.trim()}
-                className="wb-icon-btn wb-task-btn"
-                title="Start a supervised task in this workspace"
+                onClick={() => setAskMode((mode) => (mode === "task" ? "ask" : "task"))}
+                className={cn("wb-mode-toggle", askMode === "task" && "is-active")}
+                aria-pressed={askMode === "task"}
+                title={remoteDiagnosis
+                  ? "Diagnose mode: Send starts a supervised diagnosis in this SSH terminal"
+                  : "Task mode: Send starts a supervised task in this workspace"}
               >
-                <span aria-hidden="true">◆</span>
-                <span>Task</span>
+                {remoteDiagnosis ? "Diagnose" : "Task"}
               </button>
             )}
             <button
               type="button"
-              onClick={busy || (automaticBusy && !input.trim()) ? stop : () => handleSend()}
+              onClick={busy || (automaticBusy && !input.trim()) ? stop : submit}
               disabled={!busy && !automaticBusy && !input.trim()}
               className={cn("composer-send-btn", (busy || automaticBusy && !input.trim()) && "is-stop")}
-              title={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : "Send"}
-              aria-label={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : "Send message"}
+              title={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : sendLabel.title}
+              aria-label={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : sendLabel.title}
             >
-              {busy || automaticBusy && !input.trim() ? <><HugeiconsIcon icon={StopIcon} size={10} strokeWidth={2} /><span>Stop</span></> : <span aria-hidden="true">↑</span>}
+              {busy || automaticBusy && !input.trim()
+                ? <><HugeiconsIcon icon={StopIcon} size={11} strokeWidth={2} aria-hidden="true" /><span>Stop</span></>
+                : <><span>{sendLabel.text}</span><HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2} aria-hidden="true" /></>}
             </button>
           </div>
         </div>
-      </div>
-
-      <div className="composer-footer">
-        <div className="wb-status-left">
-          <div ref={agentDropdownRef} className="composer-agent-menu-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                setAgentDropdownOpen((value) => !value);
-                setSessionPickerOpen(false);
-                setWorkspaceScopeOpen(false);
-              }}
-              className="composer-agent-picker"
-              title="Choose an assistant"
-              aria-label={`Choose assistant: ${activeAgentName}`}
-              aria-expanded={agentDropdownOpen}
-            >
-              <span className="composer-agent-picker-label truncate">{activeAgentName}</span>
-              <HugeiconsIcon icon={ArrowDown01Icon} size={10} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            {agentDropdownOpen && (
-              <div className="composer-agent-menu" role="group" aria-label="Choose an assistant"
-                style={{ maxHeight: Math.max(80, Math.min(260, (panelRef.current?.clientHeight ?? 400) - 140)) }}>
-                {agents.map((agent) => (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    onClick={() => { setActiveAgent(agent.id); setAgentDropdownOpen(false); }}
-                    className={cn("composer-agent-option", activeAgent?.id === agent.id && "is-active")}
-                    aria-pressed={activeAgent?.id === agent.id}
-                  >
-                    <span aria-hidden="true">{agent.icon}</span>
-                    <span>{agent.name}</span>
-                    {activeAgent?.id === agent.id && <span aria-hidden="true">✓</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {/* The status line is the switcher — see ai/ModelSwitcher. */}
-          <ModelSwitcher busy={busy || automaticBusy} />
-        </div>
-        <button
-          type="button"
-          className="composer-capability"
-          onClick={() => setInspectorOpen(true)}
-          title={`${provider.label} · ${cfg.model || provider.defaultModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
-        >
-          Context & access
-        </button>
       </div>
 
       {inspectorOpen && (

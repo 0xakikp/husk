@@ -13,6 +13,14 @@ it("sends path-led prompts when there is no matching slash command", () => {
 it("keeps Shift+Enter as a newline even with slash suggestions open", () => {
   expect(composerKeyAction({ key: "Enter", shiftKey: true }, true, 2, true)).toBeNull();
 });
+it("stops a request in flight before Escape closes the chat", () => {
+  const escape = { key: "Escape", shiftKey: false };
+  expect(composerKeyAction(escape, false, 0, true, true)).toBe("stop");
+  expect(composerKeyAction(escape, false, 0, false, true)).toBe("stop");
+  expect(composerKeyAction(escape, true, 0, true, true)).toBe("dismiss");
+  expect(composerKeyAction(escape, false, 0, true, false)).toBe("close");
+  expect(composerKeyAction(escape, false, 0, false, false)).toBeNull();
+});
 it("selects real suggestions and dismisses the palette before closing chat", () => {
   expect(composerKeyAction({ key: "Enter", shiftKey: false }, true, 2, true)).toBe("choose");
   expect(composerKeyAction({ key: "Escape", shiftKey: false }, true, 0, true)).toBe("dismiss");

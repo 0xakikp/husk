@@ -127,7 +127,7 @@ function runSubscriptionCli(
         model: cfg.model,
         cwd: cfg.workspacePath ?? null,
         onDelta,
-        onStatus: (name) => onStatus?.(`🛠️ ${name}`),
+        onStatus: (name) => onStatus?.(`tool · ${name}`),
         onNotice: (text) => onStatus?.(`⚠️ ${text}`),
       });
     default:
@@ -189,7 +189,7 @@ export async function streamChat(
         break;
       case "tool-call":
         hasToolActivity = true;
-        onStatus?.(`🛠️ ${event.toolName}`);
+        onStatus?.(`tool · ${event.toolName}`);
         onToolActivity?.({ name: event.toolName, state: "running" });
         break;
       case "tool-result":

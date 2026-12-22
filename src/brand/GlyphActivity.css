@@ -1,0 +1,28 @@
+/* Ask Glyph activity mark. Values from design/native/style.css (.fold,
+   glyph-step): 0.84s reading, 0.62s streaming, stroke delays 0.09s / 0.18s,
+   amber review. Animation only while a real request or tool is running. */
+.glyph-activity {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--glyph-accent, var(--primary));
+}
+.glyph-activity svg { display: block; overflow: visible; }
+.glyph-activity:is([data-state="reading"], [data-state="streaming"], [data-state="working"]) path {
+  animation: glyph-activity-step 0.84s var(--glyph-ease, cubic-bezier(0.18, 0.84, 0.2, 1)) infinite;
+}
+.glyph-activity[data-state="streaming"] path { animation-duration: 0.62s; }
+.glyph-activity path:nth-child(2) { animation-delay: 0.09s; }
+.glyph-activity path:nth-child(3) { animation-delay: 0.18s; }
+.glyph-activity[data-state="review"] { color: #ffc485; }
+
+@keyframes glyph-activity-step {
+  50% { opacity: 0.52; transform: translate(-5px, 5px); }
+}
+
+/* Static mark, never hidden, when motion is unwanted (text stays authoritative). */
+html[data-motion="off"] .glyph-activity path { animation: none !important; transform: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .glyph-activity path { animation: none !important; transform: none; opacity: 1; }
+}

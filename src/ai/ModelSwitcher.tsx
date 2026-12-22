@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AiChipIcon } from "@hugeicons/core-free-icons";
+import { AiChipIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { CLI_SUBSCRIPTION_MODE, PROVIDERS, getProvider, type Provider } from "./providers";
 import { MODELS } from "./models";
 import { updateConfig, useConfig, getKey, subscribeKeys } from "./store";
@@ -248,7 +248,7 @@ export function ModelSwitcher({ busy }: { busy?: boolean }) {
                         aria-current={active ? "true" : undefined}
                       >
                         <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                        {active ? <span className="shrink-0 text-[10px]">✓</span> : null}
+                        {active ? <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={1.9} className="shrink-0" aria-hidden="true" /> : null}
                       </button>
                     );
                   })}
