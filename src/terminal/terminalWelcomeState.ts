@@ -84,6 +84,16 @@ export function dismissTerminalWelcome(leafId: number): void {
   publish(leafId, state, state.snapshot.cwd, false, false);
 }
 
+/** "First pane only": the first fresh pane of this window that would show the
+ * welcome keeps it; later panes do not, even after that pane closes. */
+let firstWelcomeLeaf: number | null = null;
+export function claimFirstTerminalWelcome(leafId: number): boolean {
+  if (firstWelcomeLeaf === null) firstWelcomeLeaf = leafId;
+  return firstWelcomeLeaf === leafId;
+}
+/** Tests only. */
+export function resetFirstTerminalWelcomeForTests(): void { firstWelcomeLeaf = null; }
+
 export function disposeTerminalWelcome(leafId: number): void {
   if (!welcomes.delete(leafId)) return;
   for (const callback of listeners.get(leafId) ?? []) callback();

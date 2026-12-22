@@ -7,7 +7,7 @@ import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./termi
 
 const state = vi.hoisted(() => ({ aiEnabled: false, selected: "", activePtyId: 420, status: { state: "ready" } as TerminalSessionStatus, statusListeners: new Set<() => void>(), handles: new Map<number, Record<string, ReturnType<typeof vi.fn>>>() }));
 vi.mock("./settings/preferences", () => ({ usePrefs: () => ({
-  aiEnabled: state.aiEnabled, terminalWelcomeEnabled: true, userName: "Aki",
+  aiEnabled: state.aiEnabled, terminalWelcomeEnabled: true, terminalWelcomeScope: "every", userName: "Aki",
   terminalTheme: "husk", theme: "dark", accentColor: "#11c700",
 }) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

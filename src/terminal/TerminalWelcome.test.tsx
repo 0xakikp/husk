@@ -4,19 +4,20 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalSessionStatus } from "./sessionLifecycle";
 
-const prefs = vi.hoisted(() => ({ terminalWelcomeEnabled: true, userName: "Aki", terminalTheme: "husk", theme: "dark", accentColor: "#11c700" }));
+const prefs = vi.hoisted(() => ({ terminalWelcomeScope: "every" as "first" | "every" | "off", userName: "Aki", terminalTheme: "husk", theme: "dark", accentColor: "#11c700" }));
 const platform = vi.hoisted(() => ({ modKey: "⌘", separator: "" }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => prefs }));
 vi.mock("../lib/platform", () => ({ get MOD_KEY() { return platform.modKey; }, fmtShortcut: (...parts: string[]) => parts.join(platform.separator) }));
 import { TerminalWelcome } from "./TerminalWelcome";
-import { dismissTerminalWelcome, disposeTerminalWelcome, getTerminalWelcome, initializeTerminalWelcome, noteTerminalWelcomeCommand, observeTerminalWelcomePrompt, scrollTerminalWelcome } from "./terminalWelcomeState";
+import { resetFirstTerminalWelcomeForTests, dismissTerminalWelcome, disposeTerminalWelcome, getTerminalWelcome, initializeTerminalWelcome, noteTerminalWelcomeCommand, observeTerminalWelcomePrompt, scrollTerminalWelcome } from "./terminalWelcomeState";
 
 let root: Root;
 let host: HTMLDivElement;
 const onDismiss = vi.fn();
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  prefs.terminalWelcomeEnabled = true; prefs.userName = "Aki"; prefs.theme = "dark";
+  prefs.terminalWelcomeScope = "every"; prefs.userName = "Aki"; prefs.theme = "dark";
+  resetFirstTerminalWelcomeForTests();
   platform.modKey = "⌘"; platform.separator = "";
   onDismiss.mockClear();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -70,10 +71,21 @@ it.each(["starting", "slow-start", "error", "disconnected", "unresponsive", "exi
 
 it("excludes restored terminals and honors the persistent preference", async () => {
   await prompt(); await render({ restored: true }); expect(host.textContent).toBe("");
-  prefs.terminalWelcomeEnabled = false;
+  prefs.terminalWelcomeScope = "off";
   await render(); expect(host.textContent).toBe("");
-  prefs.terminalWelcomeEnabled = true;
+  prefs.terminalWelcomeScope = "every";
   await render(); expect(host.textContent).toContain("Local shell");
+});
+
+it("shows the first-pane welcome in one pane only, even after that pane closes", async () => {
+  prefs.terminalWelcomeScope = "first";
+  await prompt(); await render(); expect(host.textContent).toContain("Local shell");
+  initializeTerminalWelcome(2); observeTerminalWelcomePrompt(2, "/tmp/relay", true);
+  await render({ leafId: 2 }); expect(host.textContent).toBe("");
+  disposeTerminalWelcome(1);
+  await render({ leafId: 2 }); expect(host.textContent).toBe("");
+  prefs.terminalWelcomeScope = "every";
+  await render({ leafId: 2 }); expect(host.textContent).toContain("Local shell");
 });
 
 it("uses GLYPH only when the Settings name is blank; renders long/non-Latin names as text", async () => {

@@ -413,3 +413,27 @@ describe("startup welcome preference", () => {
     expect(reloaded.getPrefs().hasSeenWelcome).toBe(true);
   });
 });
+
+describe("Phase 08 appearance and welcome preferences", () => {
+  it("gives new profiles the first-pane welcome and keeps existing behaviour", () => {
+    expect(validatePreferences({}).terminalWelcomeScope).toBe("first");
+    expect(validatePreferences({ aiAgents: [] }).terminalWelcomeScope).toBe("first");
+    expect(validatePreferences({ userName: "Alex" }).terminalWelcomeScope).toBe("every");
+    expect(validatePreferences({ terminalWelcomeEnabled: true }).terminalWelcomeScope).toBe("every");
+    expect(validatePreferences({ terminalWelcomeEnabled: false }).terminalWelcomeScope).toBe("off");
+    expect(validatePreferences({ terminalWelcomeScope: "first", terminalWelcomeEnabled: true })).toMatchObject({ terminalWelcomeScope: "first", terminalWelcomeEnabled: true });
+  });
+
+  it("keeps the legacy boolean in agreement and lets a later legacy change win", () => {
+    expect(validatePreferences({ terminalWelcomeScope: "off" }).terminalWelcomeEnabled).toBe(false);
+    expect(validatePreferences({ terminalWelcomeScope: "every", terminalWelcomeEnabled: false }).terminalWelcomeScope).toBe("off");
+    expect(validatePreferences({ terminalWelcomeScope: "off", terminalWelcomeEnabled: true }).terminalWelcomeScope).toBe("every");
+  });
+
+  it("validates new appearance keys and falls back to defaults", () => {
+    const valid = validatePreferences({ terminalLetterSpacing: 1.5, terminalPaddingMode: "custom", terminalPadding: 8, terminalCursorColor: "#abc", interfaceFont: "inter", interfaceDensity: "compact" });
+    expect(valid).toMatchObject({ terminalLetterSpacing: 1.5, terminalPaddingMode: "custom", terminalPadding: 8, terminalCursorColor: "#aabbcc", interfaceFont: "inter", interfaceDensity: "compact" });
+    const invalid = validatePreferences({ terminalLetterSpacing: 9, terminalPaddingMode: "wide", terminalPadding: 3.5, terminalCursorColor: "red", interfaceFont: "comic", interfaceDensity: "tiny" });
+    expect(invalid).toMatchObject({ terminalLetterSpacing: 0, terminalPaddingMode: "auto", terminalPadding: 16, terminalCursorColor: "", interfaceFont: "theme", interfaceDensity: "comfortable" });
+  });
+});

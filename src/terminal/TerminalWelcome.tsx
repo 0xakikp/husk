@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fmtShortcut, MOD_KEY } from "../lib/platform";
 import { usePrefs } from "../settings/preferences";
 import type { TerminalSessionStatus } from "./sessionLifecycle";
-import { dismissTerminalWelcome, getTerminalWelcome, subscribeTerminalWelcome } from "./terminalWelcomeState";
+import { claimFirstTerminalWelcome, dismissTerminalWelcome, getTerminalWelcome, subscribeTerminalWelcome } from "./terminalWelcomeState";
 import { buildWelcomeNameArt } from "./welcomeNameArt";
 import "./TerminalWelcome.css";
 
@@ -19,7 +19,8 @@ export function TerminalWelcome({ leafId, restored, status, onDismiss, getRowHei
     (listener) => subscribeTerminalWelcome(leafId, listener),
     () => getTerminalWelcome(leafId),
   );
-  const shown = prefs.terminalWelcomeEnabled && !restored && status.state === "ready" && !!welcome?.visible;
+  const eligible = prefs.terminalWelcomeScope !== "off" && !restored && status.state === "ready" && !!welcome?.visible;
+  const shown = eligible && (prefs.terminalWelcomeScope === "every" || claimFirstTerminalWelcome(leafId));
   const greetingRef = useRef<HTMLElement>(null);
   const [geometry, setGeometry] = useState({ height: 0, rowHeight: 16 });
   useLayoutEffect(() => {

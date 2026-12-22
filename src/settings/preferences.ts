@@ -11,6 +11,11 @@ export type RenderWhitespace = "none" | "boundary" | "all";
 export type LineHighlight = "none" | "line" | "gutter" | "all";
 export type AiResponseStyle = "concise" | "balanced" | "detailed";
 export type AiFontSizeMode = "terminal" | "custom";
+/** Where the app-rendered terminal welcome appears. */
+export type TerminalWelcomeScope = "first" | "every" | "off";
+/** Interface typeface; "theme" keeps each theme's own (Geist in Carbon). */
+export type InterfaceFont = "theme" | "geist" | "inter" | "system";
+export type InterfaceDensity = "comfortable" | "compact";
 /** The dark surface is remembered independently of light/dark switching. */
 export type DarkTheme = "graphite" | "pitch-black" | "carbon";
 
@@ -72,8 +77,21 @@ export type Prefs = {
   terminalRestoreScrollback: boolean;
   /** Maximum age of saved terminal output, in whole days (1–30). */
   terminalScrollbackRetentionDays: number;
-  /** App-rendered welcome for fresh local shells; never injected into the PTY. */
+  /** App-rendered welcome for fresh local shells; never injected into the PTY.
+   *  Legacy mirror of terminalWelcomeScope (scope !== "off"), kept so older
+   *  builds reading the same config stay coherent. */
   terminalWelcomeEnabled: boolean;
+  /** First pane of a window only, every new local pane, or never. */
+  terminalWelcomeScope: TerminalWelcomeScope;
+  /** Extra horizontal space between terminal cells, in px (xterm letterSpacing). */
+  terminalLetterSpacing: number;
+  /** Auto keeps the contextual insets (single pane, split, narrow); custom
+   *  uses terminalPadding on the left and right of every terminal. */
+  terminalPaddingMode: "auto" | "custom";
+  /** Horizontal padding around the terminal grid in px, when custom. */
+  terminalPadding: number;
+  /** Cursor colour; empty follows the theme. */
+  terminalCursorColor: string;
 
   // Editor
   editorFontSize: number;
@@ -136,6 +154,8 @@ export type Prefs = {
 
   // Appearance
   accentColor: string;
+  interfaceFont: InterfaceFont;
+  interfaceDensity: InterfaceDensity;
   animationsEnabled: boolean;
   /** Legacy panel treatment preferences, retained for saved-config and custom
    * CSS compatibility. The Precision shell always uses flush, unframed panes. */
@@ -201,6 +221,11 @@ const DEFAULT: Prefs = {
   terminalRestoreScrollback: false,
   terminalScrollbackRetentionDays: 7,
   terminalWelcomeEnabled: true,
+  terminalWelcomeScope: "first",
+  terminalLetterSpacing: 0,
+  terminalPaddingMode: "auto",
+  terminalPadding: 16,
+  terminalCursorColor: "",
 
   editorFontSize: 13,
   editorTabSize: 2,
@@ -304,6 +329,8 @@ const DEFAULT: Prefs = {
   },
 
   accentColor: "#11c700",
+  interfaceFont: "theme",
+  interfaceDensity: "comfortable",
   animationsEnabled: true,
   frostedGlass: false,
   panelGaps: 0,
@@ -341,6 +368,8 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   aiFontSizeMode: ["terminal", "custom"], aiContextBudgetKb: [8, 16, 32, 64],
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
+  terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
+  interfaceDensity: ["comfortable", "compact"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {
@@ -350,6 +379,7 @@ const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean
   panelGaps: [0, 12, true], editorWallpaperOpacity: [0, 50], aiMiniOpacity: [10, 100],
   aiMiniFontSize: [9, 18, true], aiMiniBgBlur: [0, 20], aiMiniBgDim: [0, 90],
   aiSidebarWidth: [160, 380, true], aiComposerSideWidth: [280, 620, true],
+  terminalLetterSpacing: [0, 4], terminalPadding: [0, 32, true],
 };
 const PREF_STRING_LIMITS: Partial<Record<keyof Prefs, number>> = {
   userName: 80, activeAgentId: 80, pluginsDir: 8192, notesDirectory: 8192,
@@ -409,6 +439,12 @@ export function validatePreferences(value: unknown): Prefs {
     if (options) valid = options.includes(candidate);
     else if (range) valid = finiteRange(candidate, ...range);
     else if (typeof fallback === "boolean") valid = typeof candidate === "boolean";
+    else if (key === "terminalCursorColor") {
+      if (candidate === "") merged.terminalCursorColor = "";
+      else if (color(candidate)) merged.terminalCursorColor = candidate.length === 4
+        ? `#${candidate.slice(1).split("").map(char => char + char).join("")}` : candidate;
+      continue;
+    }
     else if (["accentColor", "aiComposerBgColor"].includes(key)) {
       if (color(candidate)) {
         (merged as unknown as Record<string, unknown>)[key] = candidate.length === 4
@@ -439,6 +475,18 @@ export function validatePreferences(value: unknown): Prefs {
   if (finiteRange(background.dim, 0, 100) && background.dim > 0) {
     merged.background.opacity = Math.max(10, Math.round(merged.background.opacity * (100 - background.dim) / 100));
   }
+  // Welcome scope (Phase 08): new profiles see the welcome in their first pane
+  // only. Existing profiles keep what they had: the old boolean showed it in
+  // every new local pane, or nowhere when turned off.
+  if (!PREF_ENUMS.terminalWelcomeScope!.includes(current.terminalWelcomeScope)) {
+    const existingProfile = Object.keys(current).some((key) => key !== "aiAgents" && key in DEFAULT);
+    merged.terminalWelcomeScope = !existingProfile ? "first" : current.terminalWelcomeEnabled === false ? "off" : "every";
+  } else if (typeof current.terminalWelcomeEnabled === "boolean" && current.terminalWelcomeEnabled !== (merged.terminalWelcomeScope !== "off")) {
+    // This build always writes the two in agreement, so a disagreement means
+    // the boolean was changed later (an older build or a legacy caller).
+    merged.terminalWelcomeScope = current.terminalWelcomeEnabled ? "every" : "off";
+  }
+  merged.terminalWelcomeEnabled = merged.terminalWelcomeScope !== "off";
   if (current.aiFontSizeMode !== "terminal" && current.aiFontSizeMode !== "custom") {
     merged.aiFontSizeMode = finiteRange(current.aiMiniFontSize, 9, 18, true) && current.aiMiniFontSize !== 11 ? "custom" : "terminal";
   }
@@ -489,7 +537,9 @@ export function getPrefs(): Prefs {
 
 export function setPrefs(patch: Partial<Prefs>): void {
   const previous = preferencesForNativeConfig(state);
-  state = validatePreferences({ ...state, ...patch });
+  const input: Partial<Prefs> = { ...state, ...patch };
+  if (patch.terminalWelcomeScope) input.terminalWelcomeEnabled = patch.terminalWelcomeScope !== "off";
+  state = validatePreferences(input);
   try {
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(state));
   } catch {

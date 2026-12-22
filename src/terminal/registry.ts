@@ -6,8 +6,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getPrefs, subscribePrefs } from "../settings/preferences";
 import { SessionCommandHistory, type HistoryRow } from "../shellHistory";
-import { buildTerminalTheme } from "../styles/terminalTheme";
-import { fontStack } from "../styles/fonts";
+import { terminalOptionsFor } from "./terminalOptions";
 import {
   setActiveTerminalReader,
   setActiveTerminalRunner,
@@ -565,29 +564,7 @@ function parseOsc7Cwd(data: string): string | null {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function buildTermOptions() {
-  const p = getPrefs();
-  return {
-    fontFamily: fontStack(p.fontFamily),
-    fontSize: p.terminalFontSize,
-    lineHeight: p.terminalLineHeight,
-    /* Bold everything, and push what the program already bolds one step
-       further, so SGR-bold text stays distinguishable instead of collapsing
-       into the surrounding weight. */
-    fontWeight: p.terminalBoldFont ? ("bold" as const) : ("normal" as const),
-    fontWeightBold: p.terminalBoldFont ? ("900" as const) : ("bold" as const),
-    cursorBlink: p.cursorBlink,
-    cursorStyle: p.terminalCursorStyle,
-    scrollback: p.terminalScrollback,
-    allowProposedApi: true,
-    allowTransparency: true,
-    theme: buildTerminalTheme(
-      p.terminalTheme,
-      p.theme === "dark",
-      p.background.enabled,
-      p.accentColor,
-      p.darkTheme,
-    ),
-  };
+  return terminalOptionsFor(getPrefs());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1170,12 +1147,18 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   // Settings notifications are global. Avoid repainting and resizing every
   // open PTY for unrelated changes, and coalesce rapid font adjustments.
   let fontFitTimer = 0;
+  // Padding is CSS (window chrome), so it changes the fit like a font does.
+  let appliedPadding = getPrefs().terminalPaddingMode === "custom" ? getPrefs().terminalPadding : -1;
   const applyPreferences = () => {
     const next = buildTermOptions();
+    const padding = getPrefs().terminalPaddingMode === "custom" ? getPrefs().terminalPadding : -1;
     if (next.fontSize !== applied.fontSize || next.lineHeight !== applied.lineHeight ||
-        next.fontFamily !== applied.fontFamily || next.fontWeight !== applied.fontWeight) {
+        next.fontFamily !== applied.fontFamily || next.fontWeight !== applied.fontWeight ||
+        next.letterSpacing !== applied.letterSpacing || padding !== appliedPadding) {
+      appliedPadding = padding;
       term.options.fontSize = next.fontSize;
       term.options.lineHeight = next.lineHeight;
+      term.options.letterSpacing = next.letterSpacing;
       term.options.fontFamily = next.fontFamily;
       term.options.fontWeight = next.fontWeight;
       term.options.fontWeightBold = next.fontWeightBold;
