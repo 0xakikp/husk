@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isGlyphDevProfile } from "../devProfile";
 
 const STORAGE_KEY = "husk:sentry-enabled";
 type SentryModule = typeof import("@sentry/react");
 type SentryClient = ReturnType<SentryModule["init"]>;
 
 function readConsent(): boolean {
+  // The Glyph development profile never reports as a production release.
+  // This is the single consent gate for both the SDK and native reporting.
+  if (isGlyphDevProfile()) return false;
   try {
     // Preserve the existing preference for installations without an explicit
     // choice. If storage itself is unavailable, fail closed.

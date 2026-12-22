@@ -28,3 +28,18 @@ test.each(["success","cancel","save","download","install","restart"])("update %s
   expect(mocks.relaunch).toHaveBeenCalledTimes(["success","restart"].includes(scenario)?1:0);
   if(scenario==="restart")expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({title:"Update installed — restart manually"}));
 });
+
+test("the Glyph development profile never checks or installs updates", async () => {
+  vi.clearAllMocks();
+  vi.stubEnv("VITE_GLYPH_DEV_PROFILE", "1");
+  try {
+    await checkForUpdates();
+    expect(mocks.check).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    await checkForUpdates(true);
+    expect(mocks.check).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Updates are disabled in the Glyph development profile" }));
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

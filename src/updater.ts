@@ -1,4 +1,5 @@
 import { check, type Update } from "@tauri-apps/plugin-updater";
+import { isGlyphDevProfile } from "./devProfile";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { toast } from "@/toast";
@@ -51,6 +52,11 @@ async function install(update: Update) {
 
 export async function checkForUpdates(manual = false): Promise<void> {
   if (checking || installing) return;
+  // An update would replace the isolated dev bundle with a signed HUSK release.
+  if (isGlyphDevProfile()) {
+    if (manual) toast({ title: "Updates are disabled in the Glyph development profile", variant: "info", duration: 4000 });
+    return;
+  }
   checking = true;
   try {
     if (manual) toast({ title: "Checking for updates…", variant: "info", duration: 3000 });

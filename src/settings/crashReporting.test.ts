@@ -18,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.(); dispose = undefined;
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -45,6 +46,17 @@ async function fixture(initial: boolean | null = true, delayed = false) {
 }
 
 describe("crash reporting consent lifecycle", () => {
+  it("never reports from the Glyph development profile, even after opting in", async () => {
+    vi.stubEnv("VITE_GLYPH_DEV_PROFILE", "1");
+    const f = await fixture(true);
+    expect(f.consent.getSentryEnabled()).toBe(false);
+    expect(f.syncNative).toHaveBeenLastCalledWith(false);
+    f.consent.setSentryEnabled(true);
+    expect(f.syncNative).toHaveBeenLastCalledWith(false);
+    await f.start();
+    expect(f.load).not.toHaveBeenCalled();
+    expect(f.init).not.toHaveBeenCalled();
+  });
   it("synchronizes native consent before SDK startup and on every change", async () => {
     const f = await fixture(false);
     expect(f.syncNative).toHaveBeenLastCalledWith(false);

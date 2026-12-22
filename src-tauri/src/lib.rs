@@ -1,6 +1,7 @@
 mod ai_cli;
 mod browser;
 mod config;
+mod dev_profile;
 mod diagnostics;
 mod fs;
 mod workspace_search;

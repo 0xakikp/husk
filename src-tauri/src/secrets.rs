@@ -90,9 +90,12 @@ where
     Ok(f(map))
 }
 
+/// Every Keychain / Credential Manager access goes through here so the Glyph
+/// dev profile can never touch the installed app's entries.
 #[cfg(not(target_os = "linux"))]
 fn entry(service: &str, account: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(service, account).map_err(|e| e.to_string())
+    let service = crate::dev_profile::credential_service(service, crate::dev_profile::active());
+    keyring::Entry::new(&service, account).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -201,7 +204,7 @@ pub async fn secrets_get_all(
         Ok(accounts
             .into_iter()
             .map(|a| {
-                keyring::Entry::new(&service, &a)
+                entry(&service, &a)
                     .ok()
                     .and_then(|e| e.get_password().ok())
             })

@@ -36,3 +36,6 @@ TERMINAL_AUDIT.md
 
 # Claude Code local settings (machine-specific permission allowlists)
 .claude/
+
+# Glyph development launcher output (scripts/glyph-dev.sh)
+/.glyph-dev/
