@@ -60,7 +60,7 @@ export function ComposerResponse({ text, messageKey, streaming = false, incomple
       const rejected = parsed.rejected + parsed.proposals.length - proposals.length;
       return <div key={index}>
         {proposals.map((proposal, proposalIndex) => <AiWorkflowProposalCard key={proposalIndex} proposal={proposal} disabled={streaming || incomplete} />)}
-        {parsed.pending && <p className="composer-workflow-status" role="status">{streaming ? "Preparing workflow proposal…" : "This workflow proposal was incomplete. Ask Husk AI to send it again; no draft was created."}</p>}
+        {parsed.pending && <p className="composer-workflow-status" role="status">{streaming ? "Preparing workflow proposal…" : "This workflow proposal was incomplete. Ask Glyph to send it again; no draft was created."}</p>}
         {!!rejected && <p className="composer-workflow-status" role="status">A workflow proposal could not be reviewed because its format or limits were unsupported. Ask for a smaller, valid workflow; nothing was created or run.</p>}
       </div>;
     }

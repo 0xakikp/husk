@@ -52,7 +52,10 @@ it("shows the workspace once with the full path in its tooltip, without duplicat
   expect(identity.textContent).toBe("precision-workspace");
   expect(identity.title).toBe(mock.workspace);
   expect(identity.hasAttribute("data-tauri-drag-region")).toBe(true);
-  expect(container.querySelector(".husk-header-brand")!.textContent).toBe("HUSK");
+  // Direction F artwork, not typeset text; named once for assistive technology.
+  const brand = container.querySelector(".husk-header-brand")!;
+  expect(brand.textContent).toBe("");
+  expect(brand.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toBe("glyph");
   expect(container.querySelector(".husk-header-brand")!.hasAttribute("data-tauri-drag-region")).toBe(true);
   expect(container.querySelector('[role="tablist"]')).toBeNull();
   expect(container.querySelector("header")!.classList.contains("husk-app-header-mac")).toBe(true);
@@ -65,14 +68,14 @@ it("accepts Windows paths and provides a neutral identity before a workspace is 
   expect(container.querySelector(".husk-header-workspace")!.textContent).toBe("husk");
   mock.workspace = "";
   await act(async () => root.render(createElement(AppHeader, props())));
-  expect(container.querySelector(".husk-header-workspace")!.textContent).toBe("Husk");
+  expect(container.querySelector(".husk-header-workspace")!.textContent).toBe("Glyph");
 });
 
 it("wires the labeled search, AI, and Settings actions without treating buttons as drag regions", async () => {
   const handlers = props();
   await act(async () => root.render(createElement(AppHeader, handlers)));
   const search = container.querySelector<HTMLButtonElement>(".husk-header-search")!;
-  const ai = container.querySelector<HTMLButtonElement>('[aria-label="Ask Husk"]')!;
+  const ai = container.querySelector<HTMLButtonElement>('[aria-label="Ask Glyph"]')!;
   const settings = container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!;
   expect(search.textContent).toContain("Jump to…");
   expect(search.textContent).toContain("⌘K");
@@ -83,12 +86,12 @@ it("wires the labeled search, AI, and Settings actions without treating buttons 
   expect(handlers.onOpenSettings).toHaveBeenCalledOnce();
 });
 
-it("hides Ask Husk when AI is disabled and marks only the current auxiliary view", async () => {
+it("hides Ask Glyph when AI is disabled and marks only the current auxiliary view", async () => {
   await act(async () => root.render(createElement(AppHeader, props({ aiEnabled: false, activeKind: "settings" }))));
-  expect(container.querySelector('[aria-label="Ask Husk"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Ask Glyph"]')).toBeNull();
   expect(container.querySelector('[aria-label="Settings"]')!.getAttribute("aria-pressed")).toBe("true");
   await act(async () => root.render(createElement(AppHeader, props({ activeKind: "ai" }))));
-  expect(container.querySelector('[aria-label="Ask Husk"]')!.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[aria-label="Ask Glyph"]')!.getAttribute("aria-pressed")).toBe("true");
   expect(container.querySelector('[aria-label="Settings"]')!.getAttribute("aria-pressed")).toBe("false");
 });
 

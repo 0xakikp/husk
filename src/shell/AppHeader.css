@@ -25,7 +25,11 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.8px;
+  line-height: 0;
 }
+/* The Direction F lockup is artwork inside a drag region: let the region
+   receive pointer events so the window still moves when dragged by it. */
+.husk-header-brand > svg { display: block; pointer-events: none; }
 .husk-header-workspace {
   display: flex;
   min-width: 0;

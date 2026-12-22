@@ -105,7 +105,7 @@ export function WelcomeDialog({
             <div className={`welcome-start__actions${returning ? " welcome-start__actions--returning" : ""}`} aria-label="Other ways to begin">
               {returning && <button type="button" disabled={folderBusy} onClick={openFolder}><span aria-hidden="true">◉</span>{folderBusy ? "Opening picker…" : "Open folder"}</button>}
               <button type="button" onClick={onOpenTerminal}><span aria-hidden="true">›_</span>Open terminal</button>
-              {prefs.aiEnabled && <button type="button" onClick={onAskHusk}><span aria-hidden="true">✦</span>Ask Husk</button>}
+              {prefs.aiEnabled && <button type="button" onClick={onAskHusk}><span aria-hidden="true">✦</span>Ask Glyph</button>}
               <button type="button" onClick={onOpenSettings}><span aria-hidden="true">⚙</span>Settings</button>
             </div>
             {folderError && <p className="welcome-start__error" role="alert">Could not open the folder picker. Please try again.</p>}

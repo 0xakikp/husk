@@ -126,7 +126,7 @@ export function useChatWindow(source: Source) {
       }));
       if (done) return;
       child = new WebviewWindow(CHAT_WINDOW, {
-        title: "Ask Husk", url: "index.html?view=ask-husk", width: 480, height: 700,
+        title: "Ask Glyph", url: "index.html?view=ask-husk", width: 480, height: 700,
         minWidth: 340, minHeight: 320, resizable: true, focus: true,
       });
       retain(await child.once("tauri://error", () => finish(true)));

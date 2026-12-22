@@ -2852,7 +2852,7 @@ export function TerminalAiComposer({
         requestAnimationFrame(() => textareaRef.current?.focus());
       }
     },
-    error: () => showToast({ title: "Could not open Ask Husk in a separate window", variant: "error" }),
+    error: () => showToast({ title: "Could not open Ask Glyph in a separate window", variant: "error" }),
   });
   if (!open || !prefs.aiEnabled || detached) return null;
 
@@ -2945,7 +2945,7 @@ export function TerminalAiComposer({
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}
       <div className="composer-header">
         <div className="composer-header-main">
-          <h2 className="composer-title"><span aria-hidden="true">✧</span> Ask Husk</h2>
+          <h2 className="composer-title"><span aria-hidden="true">✧</span> Ask Glyph</h2>
           <div ref={workspaceScopeRef} className="composer-workspace-scope-wrap relative min-w-0 shrink">
             <button
               type="button"
@@ -3204,7 +3204,7 @@ export function TerminalAiComposer({
             </button>
           )}
           {variant === "docked" && "__TAURI_INTERNALS__" in window && (
-            <button type="button" className="composer-icon-btn" title="Detach Ask Husk" aria-label="Detach Ask Husk" onClick={detach}>
+            <button type="button" className="composer-icon-btn" title="Detach Ask Glyph" aria-label="Detach Ask Glyph" onClick={detach}>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M7 3H3v10h10V9M7 9l6-6M9 3h4v4" />
               </svg>

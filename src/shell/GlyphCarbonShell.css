@@ -1,0 +1,147 @@
+/* Glyph CORE shell treatment for the production Precision workspace.
+   Phase 06: the approved CORE composition (design/review/phase05/workspace.png)
+   applied to the existing header, rail, sidebar, tabs, workspace and footer —
+   never replacement components. Every rule requires dark Carbon, so Graphite,
+   Pitch Black and Light render exactly as before (GlyphCarbonShell.test.ts).
+
+   Layout contract: chrome on the Carbon surface; the terminal and editors in
+   one canvas "well" with a soft edge; no glows, glass or extra borders. The
+   terminal grid, font, line height and padding are not touched here. */
+
+/* Header · 49px comfortable, CORE search field and Ask Glyph. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-app-header {
+  flex-basis: var(--glyph-header);
+  height: var(--glyph-header);
+  gap: 12px;
+  padding-right: 14px;
+  border-bottom: 0;
+  background: var(--chrome-surface);
+  font-size: 13px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-app-header-mac {
+  padding-left: 84px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-brand {
+  color: var(--text-strong);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-workspace {
+  color: var(--text);
+  font-size: 13px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions {
+  gap: 6px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions button {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  transition:
+    background-color var(--glyph-change) var(--glyph-ease),
+    color var(--glyph-change) var(--glyph-ease);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions .husk-header-search {
+  width: clamp(150px, 22vw, 320px);
+  gap: 8px;
+  background: var(--bg-input);
+  color: var(--text-muted);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-search kbd {
+  margin-left: auto;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-size: 11px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-ai > svg {
+  color: var(--chrome-accent);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions .husk-header-settings {
+  width: 34px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions button[aria-pressed="true"] {
+  background: var(--carbon-selection);
+  color: var(--chrome-accent);
+}
+
+/* Activity rail · borderless, raised selection rather than a tint. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail {
+  flex-basis: 50px;
+  width: 50px;
+  gap: 7px;
+  padding: 10px 7px;
+  border-right: 0;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button {
+  border-radius: 8px;
+  transition:
+    color var(--glyph-change) var(--glyph-ease),
+    background var(--glyph-change) var(--glyph-ease);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button.is-active,
+:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button.is-active:hover {
+  background: var(--bg-elev);
+  color: var(--text-strong);
+}
+
+/* Workspace well · the terminal/editor column sits on canvas with a soft
+   edge, separated from the chrome by space instead of rules. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .precision-workspace {
+  background: var(--chrome-surface);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .precision-content {
+  margin: 0 8px 0 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+/* Tabs · a quiet row above the well; the active tab joins the canvas and
+   carries a short accent cap. Explicit per-tab colours keep their spine. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-bar {
+  flex-basis: 44px;
+  height: 44px;
+  padding: 6px 8px 0;
+  gap: 4px;
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--bg-elev) 45%, var(--chrome-surface));
+  font-size: 13px;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip {
+  height: 38px;
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+  transition:
+    background-color var(--glyph-change) var(--glyph-ease),
+    color var(--glyph-change) var(--glyph-ease);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"] {
+  background: var(--bg);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
+  box-shadow: inset 0 2px 0 var(--chrome-accent);
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
+  opacity: 0;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-rename {
+  height: 38px;
+  border-radius: 8px 8px 0 0;
+}
+
+/* Footer · 30px comfortable, on the chrome surface without a rule. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-status {
+  flex-basis: var(--glyph-footer);
+  min-height: var(--glyph-footer);
+  padding: 0 18px;
+  border-top: 0;
+  font-size: 12px;
+}
+
+/* Sidebar · section rhythm from CORE; content and behaviour unchanged. */
+:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .panel-header {
+  min-height: 52px;
+  padding: 10px 14px 8px;
+}

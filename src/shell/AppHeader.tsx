@@ -4,8 +4,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Search01Icon,
   Settings01Icon,
-  SparklesIcon,
 } from "@hugeicons/core-free-icons";
+import { BRAND } from "../brand/brand";
+import { GlyphLockup, GlyphMark } from "../brand/GlyphLogo";
 import { useWorkspaceRoot } from "../workspace/store";
 import type { ActiveKind } from "./types";
 import "./AppHeader.css";
@@ -60,17 +61,17 @@ export function AppHeader({
   activeKind: ActiveKind;
 }) {
   const workspace = useWorkspaceRoot();
-  const workspaceName = workspace.split(/[\\/]/).filter(Boolean).pop() || workspace || "Husk";
+  const workspaceName = workspace.split(/[\\/]/).filter(Boolean).pop() || workspace || BRAND.name;
 
   return (
     <header
       data-tauri-drag-region
       className={cn("husk-app-header", IS_MAC && "husk-app-header-mac")}
     >
-      <span className="husk-header-brand" data-tauri-drag-region>HUSK</span>
+      <span className="husk-header-brand" data-tauri-drag-region><GlyphLockup height={17} /></span>
       {/* The workspace has one quiet identity in the window chrome. Keep the
           full path available without taking space away from session tabs. */}
-      <div className="husk-header-workspace" title={workspace || "Husk workspace"} data-tauri-drag-region>
+      <div className="husk-header-workspace" title={workspace || `${BRAND.name} workspace`} data-tauri-drag-region>
         <span data-tauri-drag-region>{workspaceName}</span>
       </div>
       <div className="husk-header-drag-space" data-tauri-drag-region />
@@ -91,12 +92,12 @@ export function AppHeader({
             type="button"
             className="husk-header-ai"
             onClick={onOpenAi}
-            aria-label="Ask Husk"
+            aria-label={BRAND.ask}
             aria-pressed={activeKind === "ai"}
-            title="Ask Husk"
+            title={BRAND.ask}
           >
-            <HugeiconsIcon icon={SparklesIcon} size={15} strokeWidth={1.75} />
-            <span>Ask Husk</span>
+            <GlyphMark size={15} />
+            <span>{BRAND.ask}</span>
           </button>
         )}
         <button

@@ -100,7 +100,7 @@ it("updates the startup preference without closing or changing the workspace", a
 it.each([false, true])("hides AI entry points when AI is disabled (returning: %s)", async (returning) => {
   Object.assign(fixtures.prefs, { hasSeenWelcome: returning, aiEnabled: false });
   await render();
-  expect(dialog().textContent).not.toContain("Ask Husk");
+  expect(dialog().textContent).not.toContain("Ask Glyph");
   expect(dialog().textContent).not.toContain("with Husk AI nearby");
   expect(callbacks.onAskHusk).not.toHaveBeenCalled();
 });
@@ -108,7 +108,7 @@ it.each([false, true])("hides AI entry points when AI is disabled (returning: %s
 it("invokes only the chosen terminal, AI, or settings action", async () => {
   await render();
   await click("Open terminal"); expect(callbacks.onOpenTerminal).toHaveBeenCalledOnce();
-  await click("Ask Husk"); expect(callbacks.onAskHusk).toHaveBeenCalledOnce();
+  await click("Ask Glyph"); expect(callbacks.onAskHusk).toHaveBeenCalledOnce();
   await click("Settings"); expect(callbacks.onOpenSettings).toHaveBeenCalledOnce();
   expect(callbacks.onDismiss).not.toHaveBeenCalled();
   expect(callbacks.onOpenFolder).not.toHaveBeenCalled();

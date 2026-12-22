@@ -11,7 +11,6 @@ import {
   PinIcon,
   PlusSignIcon,
   Settings01Icon,
-  SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { fileIconUrl } from "../explorer/iconResolver";
 import { FileMenuInfo } from "../explorer/FileMenuInfo";
@@ -24,6 +23,8 @@ import {
   huskContextMenuItemClass,
 } from "../components/HuskContextMenu";
 import "./TabBar.css";
+import { BRAND } from "../brand/brand";
+import { GlyphMark } from "../brand/GlyphLogo";
 import { copyMenuText } from "../components/copyMenuText";
 import { useMenuPosition } from "../components/useMenuPosition";
 
@@ -420,8 +421,8 @@ export function TabBar({
               setMenu({ x: e.clientX, y: e.clientY, kind: "ai", id: -1 });
             }}
           >
-            <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
-            <span className="truncate">Husk</span>
+            <GlyphMark size={13} className="tab-identity-icon shrink-0" />
+            <span className="truncate">{BRAND.ask}</span>
           </TabChip>
         )}
 
@@ -665,8 +666,8 @@ export function TabBar({
               setMenu({ x: e.clientX, y: e.clientY, kind: "ai", id: -1 });
             }}
           >
-            <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
-            <span className="truncate">Husk</span>
+            <GlyphMark size={13} className="tab-identity-icon shrink-0" />
+            <span className="truncate">{BRAND.ask}</span>
           </TabChip>
         )}
       </div>
@@ -703,7 +704,7 @@ export function TabBar({
                   role="menu"
                 >
                   {menuFile ? <FileMenuInfo key={menuFile.path} entry={menuFile} /> :
-                    <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Husk" : "Workspace tabs")}</div>}
+                    <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}</div>}
                   <button type="button" role="menuitem" className={huskContextMenuItemClass}
                     onClick={() => { setMenu(null); onNewTerm(); }}>
                     <HugeiconsIcon icon={PlusSignIcon} size={14} />New terminal
@@ -728,7 +729,7 @@ export function TabBar({
                       {settingsOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
                         onClick={() => { setMenu(null); onSelectSettings(); }}>Settings</button>}
                       {aiOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
-                        onClick={() => { setMenu(null); onSelectAi(); }}>Ask Husk</button>}
+                        onClick={() => { setMenu(null); onSelectAi(); }}>Ask Glyph</button>}
                     </>
                   ) : menu.kind === "settings" ? (
                     <button type="button" role="menuitem" className={huskContextMenuItemClass}
@@ -821,7 +822,7 @@ export function TabBar({
                     </>
                   )}
                   {menu.kind === "ai" && !aiPinned && <button type="button" role="menuitem" className={huskContextMenuItemClass}
-                    onClick={() => { setMenu(null); onCloseAi(); }}>Close Ask Husk</button>}
+                    onClick={() => { setMenu(null); onCloseAi(); }}>Close Ask Glyph</button>}
                   {canClose && (menu.kind === "file" || menu.kind === "term") ? (
                     <button
                       type="button"

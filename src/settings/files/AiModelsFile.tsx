@@ -7,7 +7,7 @@ export function AiModelsFile() {
   return <>
     <ConfigEditor>
       <CfgSection name="assistant" />
-      <CfgRow name="enableAI" searchId="enabled" comment="Show Ask Husk, AI traces, and shortcuts. Turning this off does not delete your models, agents, or conversations.">
+      <CfgRow name="enableAI" searchId="enabled" comment="Show Ask Glyph, AI traces, and shortcuts. Turning this off does not delete your models, agents, or conversations.">
         <CfgBool value={p.aiEnabled} onChange={aiEnabled => setPrefs({ aiEnabled })} />
       </CfgRow>
     </ConfigEditor>

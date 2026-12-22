@@ -59,7 +59,7 @@ export function ChatWindow() {
     <header>
       <div className="popout-title" title={view?.workspace}>
         <HugeiconsIcon icon={Folder01Icon} size={16} />
-        <strong>{view?.name || "Ask Husk"}</strong>
+        <strong>{view?.name || "Ask Glyph"}</strong>
       </div>
       <button aria-pressed={top} aria-label="Always on top" title="Always on top" onClick={() => {
         void win.setAlwaysOnTop(!top).then(() => setTop(!top)).catch(() => setError("Could not change window priority."));
@@ -91,7 +91,7 @@ export function ChatWindow() {
         Dock to manage attachments, review actions or change models.
       </details>
       <div className="popout-input">
-        <textarea ref={input} autoFocus rows={1} aria-label="Ask Husk" placeholder="Ask Husk…" value={draft}
+        <textarea ref={input} autoFocus rows={1} aria-label="Ask Glyph" placeholder="Ask Glyph…" value={draft}
           readOnly={!view || view.busy || !!view.blocked} onChange={e => {
             setDraft(e.target.value);
             void send({ type: "draft", text: e.target.value, revision: ++revision.current });
