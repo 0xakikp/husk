@@ -287,3 +287,19 @@ it("displays control characters explicitly and never sends such paths to a termi
   expect(host.textContent).toContain("line\\u000afolder"); await context("/repo/line\nfolder"); await click("Use folder in active terminal");
   expect(mock.run).not.toHaveBeenCalled(); expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "This path contains terminal control characters" }));
 });
+
+it("pins a local file into the working set from its menu and unpins it again", async () => {
+  const { getBookmarks, replaceBookmarks } = await import("../bookmarks/store");
+  replaceBookmarks([]);
+  await render({ openFiles: ["/repo/readme.md"] });
+  expect([...host.querySelectorAll(".working-set .working-set-name")].map((node) => node.textContent)).toEqual(["readme.md"]);
+  await context("/repo/readme.md");
+  await click("Add to working set");
+  expect(getBookmarks().map((bookmark) => [bookmark.type, bookmark.path])).toEqual([["file", "/repo/readme.md"]]);
+  expect(host.querySelector('.working-set [aria-label="Pinned"] .working-set-name')?.textContent).toBe("readme.md");
+  await context("/repo/readme.md");
+  await click("Remove from working set");
+  expect(getBookmarks()).toEqual([]);
+  await context("/repo/src");
+  expect(button("Add to working set")).toBeUndefined();
+});

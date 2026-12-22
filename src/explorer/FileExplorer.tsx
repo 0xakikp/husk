@@ -24,7 +24,7 @@ import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
 import { FileMenuInfo, type FileMenuEntry } from "./FileMenuInfo";
 import { useMenuPosition } from "../components/useMenuPosition";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ComputerTerminal02Icon, Delete02Icon, Edit02Icon, File02Icon, Folder01Icon, Link01Icon } from "@hugeicons/core-free-icons";
+import { ComputerTerminal02Icon, Delete02Icon, Edit02Icon, File02Icon, Folder01Icon, Link01Icon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
 import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { PanelHeader } from "../shell/PanelHeader";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuCheckboxItem } from "../components/ui/dropdown-menu";
@@ -41,6 +41,8 @@ import { watchFileChanges, watchRepositoryChanges } from "../editor/fileChanges"
 import { FilesSearch } from "./FilesSearch";
 import { displayEntryName, entryNameError } from "./entryNames";
 import "./FileExplorer.css";
+import { WorkingSet } from "./WorkingSet";
+import { addBookmark, getBookmarks, removeBookmark } from "../bookmarks/store";
 import { Modal } from "../components/Modal";
 import {
   explorerTransferError,
@@ -94,6 +96,7 @@ export function FileExplorer({
   remoteHost,
   active = true,
   onCollapse,
+  openFiles = [],
 }: {
   onOpenFile: (path: string, name: string) => void;
   onOpenFileAtLine?: (path: string, name: string, line: number) => void;
@@ -101,6 +104,8 @@ export function FileExplorer({
   remoteHost?: string | null;
   active?: boolean;
   onCollapse?: () => void;
+  /** Editor tabs, for the working set. */
+  openFiles?: string[];
 }) {
   const wsRoot = useWorkspaceRoot();
   const termCwd = useActiveTerminalCwd();
@@ -446,6 +451,9 @@ export function FileExplorer({
         }}
       />
       </div>
+      {!remoteHost && !filterOpen ? (
+        <WorkingSet root={root} openFiles={openFiles} activeFile={activeFile} changes={gitMap} onOpenFile={onOpenFile} />
+      ) : null}
       {transferRequest ? (
         <TransferDestinationPicker
           request={transferRequest}
@@ -891,6 +899,14 @@ function Node({
       ]
     : [];
 
+  // Working set pins are file bookmarks, so they also appear in Bookmarks.
+  const workingSetAction = () => {
+    const pinned = getBookmarks().find((bookmark) => bookmark.type === "file" && bookmark.path === path);
+    return pinned
+      ? { label: "Remove from working set", icon: PinOffIcon, onClick: () => { setMenu(null); removeBookmark(pinned.id); } }
+      : { label: "Add to working set", icon: PinIcon, onClick: () => { setMenu(null); addBookmark({ type: "file", label: name, path }); } };
+  };
+
   const commonActions = () => [
     ...transferItems,
     ...mutateItems.slice(0, 1),
@@ -898,6 +914,7 @@ function Node({
     { label: "Copy path", icon: Link01Icon, onClick: () => copyText(path, "Path") },
     { label: "Copy parent path", icon: FolderTreeIcon, onClick: () => copyText(parentExplorerPath(path), "Parent path") },
     ...(!remoteHost ? [{ label: REVEAL_LABEL, icon: Folder01Icon, onClick: revealInFinder }] : []),
+    ...(!remoteHost && !isDir ? [workingSetAction()] : []),
     ...mutateItems.slice(1),
   ];
 

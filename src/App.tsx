@@ -534,6 +534,8 @@ function App() {
   notesDockFilesRef.current = notesDock.files;
   const openFilesRef = useRef<OpenFile[]>(openFiles);
   openFilesRef.current = openFiles;
+  // Local editor tabs, for the explorer's working set.
+  const localOpenPaths = useMemo(() => openFiles.filter((file) => !file.remoteHost).map((file) => file.path), [openFiles]);
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const activeFileRef = useRef<string | null>(activeFile);
   activeFileRef.current = activeFile;
@@ -1307,6 +1309,7 @@ function App() {
             prefs={prefs}
             bgDataUrl={bgDataUrl}
             activeFile={activeFile}
+            openFiles={localOpenPaths}
             remoteHost={remoteHost}
             openFile={openFile}
             openLocalFile={openLauncherFile}

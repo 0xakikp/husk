@@ -77,3 +77,10 @@ export function getFrecencyScore(id: string): number {
 export function getCommandHistory(): string[] {
   return [...cache.recent];
 }
+
+/** Read-only view of palette records whose id starts with `prefix`, such as
+ *  `file:`. The working set reads recently opened files from here so it does
+ *  not keep a second recent-files list. */
+export function getCommandRecords(prefix: string): { id: string; count: number; lastUsed: number }[] {
+  return Object.values(cache.records).filter((record) => record.id.startsWith(prefix)).map((record) => ({ ...record }));
+}
