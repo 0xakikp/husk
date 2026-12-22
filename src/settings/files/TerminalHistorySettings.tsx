@@ -59,9 +59,9 @@ export function TerminalHistorySettings() {
     <CfgRow name="savedTerminalHistory" searchId="deleteTerminalHistory"
       comment={confirmDelete ? "Delete all saved terminal history on this device? This cannot be undone. Live terminal output and shell history are not cleared." : "Delete the saved output archive without closing terminals or changing your shell's command history."}>
       {confirmDelete ? <>
-        <CfgAct danger disabled={busy} onClick={() => void deleteHistory()}>{busy ? "deleting…" : "confirm delete history"}</CfgAct>{" "}
-        <CfgAct disabled={busy} onClick={() => { setConfirmDelete(false); setError(""); }}>cancel</CfgAct>
-      </> : <CfgAct danger onClick={() => { setConfirmDelete(true); setStatus(""); setError(""); }}>delete saved terminal history</CfgAct>}
+        <CfgAct danger disabled={busy} onClick={() => void deleteHistory()}>{busy ? "Deleting…" : "Confirm delete history"}</CfgAct>{" "}
+        <CfgAct disabled={busy} onClick={() => { setConfirmDelete(false); setError(""); }}>Cancel</CfgAct>
+      </> : <CfgAct danger onClick={() => { setConfirmDelete(true); setStatus(""); setError(""); }}>Delete saved terminal history</CfgAct>}
     </CfgRow>
     {busy && <CfgComment><span role="status">Deleting saved terminal history…</span></CfgComment>}
     {status && <CfgComment><span role="status">{status}</span></CfgComment>}

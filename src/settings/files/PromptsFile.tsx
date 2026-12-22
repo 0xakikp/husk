@@ -47,7 +47,7 @@ function PromptDirectory({
             <p>Slash commands <span>{templates.length}</span></p>
             <small>Open a template to edit its prompt or change its composer order.</small>
           </div>
-          <CfgAct onClick={onAdd}>+ add template</CfgAct>
+          <CfgAct onClick={onAdd}>Add template</CfgAct>
         </div>
         <div className="settings-entity-grid">
           {templates.map((template, index) => {
@@ -126,8 +126,8 @@ function PromptEditorForm({
         <CfgBlock value={form.prompt} onChange={(prompt) => onChange({ prompt })} placeholder="Prompt text" rows={5} />
       </CfgRow>
       <CfgRow>
-        <CfgAct onClick={onSave}>{editing ? "save changes" : "add template"}</CfgAct>
-        <CfgAct onClick={onCancel}>cancel</CfgAct>
+        <CfgAct onClick={onSave}>{editing ? "Save changes" : "Add template"}</CfgAct>
+        <CfgAct onClick={onCancel}>Cancel</CfgAct>
       </CfgRow>
     </section>
   );
@@ -281,7 +281,7 @@ export function PromptsFile() {
                 setView({ kind: "overview" });
               });
             }}
-            actions={editing ? undefined : <CfgAct onClick={() => startEdit(selectedTemplate)}>edit</CfgAct>}
+            actions={editing ? undefined : <CfgAct onClick={() => startEdit(selectedTemplate)}>Edit</CfgAct>}
           />
           {editing ? (
             <PromptEditorForm
@@ -304,15 +304,15 @@ export function PromptsFile() {
                 <CfgStr>{templates.findIndex((template) => template.id === selectedTemplate.id) + 1}</CfgStr>
               </CfgRow>
               <CfgRow>
-                {templates.findIndex((template) => template.id === selectedTemplate.id) > 0 ? <CfgAct onClick={() => move(templates.findIndex((template) => template.id === selectedTemplate.id), -1)}>↑ move up</CfgAct> : null}
-                {templates.findIndex((template) => template.id === selectedTemplate.id) < templates.length - 1 ? <CfgAct onClick={() => move(templates.findIndex((template) => template.id === selectedTemplate.id), 1)}>↓ move down</CfgAct> : null}
-                <CfgAct onClick={() => remove(selectedTemplate.id)} danger>delete</CfgAct>
+                {templates.findIndex((template) => template.id === selectedTemplate.id) > 0 ? <CfgAct onClick={() => move(templates.findIndex((template) => template.id === selectedTemplate.id), -1)}>↑ Move up</CfgAct> : null}
+                {templates.findIndex((template) => template.id === selectedTemplate.id) < templates.length - 1 ? <CfgAct onClick={() => move(templates.findIndex((template) => template.id === selectedTemplate.id), 1)}>↓ Move down</CfgAct> : null}
+                <CfgAct onClick={() => remove(selectedTemplate.id)} danger>Delete</CfgAct>
               </CfgRow>
             </>
           )}
         </section>
       ) : (
-        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>back to templates</CfgAct></CfgRow>
+        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>Back to templates</CfgAct></CfgRow>
       )}
       </fieldset>
       {busy && <p role="status">Saving prompt templates…</p>}

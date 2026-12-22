@@ -217,7 +217,7 @@ export function McpFile() {
           ) : error ? (
             <>
               <CfgComment>failed to load servers: {error}</CfgComment>
-              <CfgRow><CfgAct onClick={reload}>retry</CfgAct></CfgRow>
+              <CfgRow><CfgAct onClick={reload}>Retry</CfgAct></CfgRow>
             </>
           ) : (
             <McpOverview
@@ -270,7 +270,7 @@ export function McpFile() {
           onDelete={() => handleDelete(selectedServer.id)}
         />
       ) : (
-        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>back to servers</CfgAct></CfgRow>
+        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>Back to servers</CfgAct></CfgRow>
       )}
     </ConfigEditor>
   );
@@ -308,7 +308,7 @@ function McpOverview({
             <p className="mcp-overview-title">Connected services <span>{count}</span></p>
             <p className="mcp-overview-copy">Open a server to inspect or change its configuration.</p>
           </div>
-          <CfgAct onClick={onAdd}>+ connect server</CfgAct>
+          <CfgAct onClick={onAdd}>Connect server</CfgAct>
         </div>
 
         <div className="mcp-summary-list">
@@ -461,8 +461,8 @@ function McpServerInspector({
       actions={
         editing ? undefined : (
           <>
-            <CfgAct onClick={() => void onTest()}>{testing ? "testing…" : "test"}</CfgAct>
-            <CfgAct onClick={() => setEditing(true)}>edit</CfgAct>
+            <CfgAct onClick={() => void onTest()}>{testing ? "Testing…" : "Test"}</CfgAct>
+            <CfgAct onClick={() => setEditing(true)}>Edit</CfgAct>
           </>
         )
       }
@@ -505,7 +505,7 @@ function McpServerInspector({
 
           <div className="mcp-danger-zone">
             <span>Remove this server and disconnect its tools.</span>
-            <CfgAct onClick={() => void onDelete()} danger>disconnect</CfgAct>
+            <CfgAct onClick={() => void onDelete()} danger>Disconnect</CfgAct>
           </div>
         </>
       )}
@@ -556,7 +556,7 @@ function McpHealthRow({ serverId, readOnly }: { serverId: string; readOnly?: boo
         ) : null}
         {checkedAgo ? <CfgStr>checked {checkedAgo}</CfgStr> : null}
         {(health.toolNames?.length ?? 0) > 0 ? (
-          <CfgAct onClick={() => setShowTools((v) => !v)}>{showTools ? "hide tools" : "view tools"}</CfgAct>
+          <CfgAct onClick={() => setShowTools((v) => !v)}>{showTools ? "Hide tools" : "View tools"}</CfgAct>
         ) : null}
       </CfgRow>
       {showTools && health.toolNames ? (
@@ -671,7 +671,7 @@ function GitHubIntegration({
         ) : (
           <>
             <CfgStr>stored in OS keychain</CfgStr>
-            <CfgAct onClick={() => setEditingToken(true)}>replace</CfgAct>
+            <CfgAct onClick={() => setEditingToken(true)}>Replace</CfgAct>
           </>
         )}
       </CfgRow>
@@ -697,9 +697,9 @@ function GitHubIntegration({
       {error ? <CfgComment>GitHub setup failed: {error}</CfgComment> : null}
       {server ? <McpHealthRow serverId={server.id} readOnly={server.readOnly} /> : null}
       <CfgRow>
-        <CfgAct onClick={() => void save()}>{saving ? "connecting…" : server ? "save & test" : "connect & test"}</CfgAct>
-        {server ? <CfgAct onClick={onTest}>{testing ? "testing…" : "test"}</CfgAct> : null}
-        {server ? <CfgAct onClick={() => void disconnect()} danger>disconnect</CfgAct> : null}
+        <CfgAct onClick={() => void save()}>{saving ? "Connecting…" : server ? "Save & test" : "Connect & test"}</CfgAct>
+        {server ? <CfgAct onClick={onTest}>{testing ? "Testing…" : "Test"}</CfgAct> : null}
+        {server ? <CfgAct onClick={() => void disconnect()} danger>Disconnect</CfgAct> : null}
       </CfgRow>
     </section>
   );
@@ -808,7 +808,7 @@ export function McpServerForm({
           </div>
         </details>
         <CfgRow>
-          <CfgAct onClick={onCancel}>cancel</CfgAct>
+          <CfgAct onClick={onCancel}>Cancel</CfgAct>
           <button type="submit" className="cfg-act">[ {editing ? "save changes" : "add server"} ]</button>
         </CfgRow>
         </fieldset>

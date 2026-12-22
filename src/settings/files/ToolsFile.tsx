@@ -29,7 +29,7 @@ export function ToolsFile() {
 
       <CfgSection name="tools" />
       <CfgRow name="setupAssistant" comment="Browse optional CLI tools, check what is installed, and copy install commands.">
-        <CfgAct onClick={() => setShowSetupAssistant(true)}>open setup assistant</CfgAct>
+        <CfgAct onClick={() => setShowSetupAssistant(true)}>Open setup assistant</CfgAct>
       </CfgRow>
     </ConfigEditor>
   );

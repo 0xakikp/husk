@@ -129,7 +129,7 @@ function ProviderBlock({ provider }: { provider: Provider }) {
           }
         >
           <CfgStr>{cliReady ? `${command} CLI detected` : `${command} CLI not on PATH`}</CfgStr>
-          <CfgAct onClick={refreshCli}>{checkingCli ? "checking…" : "refresh"}</CfgAct>
+          <CfgAct onClick={refreshCli}>{checkingCli ? "Checking…" : "Refresh"}</CfgAct>
         </CfgRow>
       ) : provider.keyless ? (
         <CfgRow name="keyless" comment="This provider needs no API key.">
@@ -141,15 +141,15 @@ function ProviderBlock({ provider }: { provider: Provider }) {
             <CfgText secret value={draft} onChange={setDraft} placeholder={`${provider.label} API key`} widthCh={34} />
           </CfgRow>
           <CfgRow>
-            <CfgAct onClick={save}>save</CfgAct>
-            <CfgAct onClick={() => { setEditing(false); setDraft(""); }}>cancel</CfgAct>
-            {apiKey ? <CfgAct onClick={clear} danger>clear</CfgAct> : null}
+            <CfgAct onClick={save}>Save</CfgAct>
+            <CfgAct onClick={() => { setEditing(false); setDraft(""); }}>Cancel</CfgAct>
+            {apiKey ? <CfgAct onClick={clear} danger>Clear</CfgAct> : null}
           </CfgRow>
         </>
       ) : (
         <CfgRow name="apiKey" comment={apiKey ? "Stored in your OS keychain." : "No key set."}>
           <CfgStr>{apiKey ? maskKey(apiKey) : ""}</CfgStr>
-          <CfgAct onClick={startEdit}>{apiKey ? "edit" : "add key"}</CfgAct>
+          <CfgAct onClick={startEdit}>{apiKey ? "Edit" : "Add key"}</CfgAct>
         </CfgRow>
       )}
       {keyError ? <p role="alert" className="px-3 text-xs text-destructive">{keyError}</p> : null}
@@ -400,7 +400,7 @@ export function ModelsFile() {
           onBack={() => setView({ kind: "overview" })}
         />
       ) : (
-        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>back to providers</CfgAct></CfgRow>
+        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>Back to providers</CfgAct></CfgRow>
       )}
     </ConfigEditor>
   );

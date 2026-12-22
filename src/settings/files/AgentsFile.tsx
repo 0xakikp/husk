@@ -70,7 +70,7 @@ function AgentDirectory({
             <p>Agent roster <span>{agents.length}</span></p>
             <small>Open an agent to edit its speciality, prompt, or model override.</small>
           </div>
-          <CfgAct onClick={onAdd}>+ add agent</CfgAct>
+          <CfgAct onClick={onAdd}>Add agent</CfgAct>
         </div>
         <div className="settings-entity-grid">
           {agents.map((agent) => {
@@ -169,8 +169,8 @@ function AgentEditorForm({
         />
       </CfgRow>
       <CfgRow>
-        <CfgAct onClick={onSave}>{editing ? "save changes" : "add agent"}</CfgAct>
-        <CfgAct onClick={onCancel}>cancel</CfgAct>
+        <CfgAct onClick={onSave}>{editing ? "Save changes" : "Add agent"}</CfgAct>
+        <CfgAct onClick={onCancel}>Cancel</CfgAct>
       </CfgRow>
     </fieldset>
   );
@@ -418,8 +418,8 @@ export function AgentsFile() {
             actions={
               editing ? undefined : (
                 <>
-                  <CfgAct onClick={() => startEdit(selectedAgent)}>edit</CfgAct>
-                  <CfgAct onClick={() => duplicate(selectedAgent)}>duplicate</CfgAct>
+                  <CfgAct onClick={() => startEdit(selectedAgent)}>Edit</CfgAct>
+                  <CfgAct onClick={() => duplicate(selectedAgent)}>Duplicate</CfgAct>
                 </>
               )
             }
@@ -450,15 +450,15 @@ export function AgentsFile() {
                 <CfgStr>{selectedAgent.id === p.activeAgentId ? "active" : "available"}{selectedAgent.builtIn ? " · built-in" : " · custom"}</CfgStr>
               </CfgRow>
               <CfgRow>
-                {selectedAgent.id !== p.activeAgentId ? <CfgAct onClick={() => setPrefs({ activeAgentId: selectedAgent.id })}>set active</CfgAct> : null}
-                {selectedAgent.builtIn && isBuiltInOverride(selectedAgent) ? <CfgAct onClick={() => resetBuiltIn(selectedAgent.id)}>reset</CfgAct> : null}
-                {!BUILT_IN_IDS.has(selectedAgent.id) ? <CfgAct onClick={() => remove(selectedAgent.id)} danger>delete</CfgAct> : null}
+                {selectedAgent.id !== p.activeAgentId ? <CfgAct onClick={() => setPrefs({ activeAgentId: selectedAgent.id })}>Set active</CfgAct> : null}
+                {selectedAgent.builtIn && isBuiltInOverride(selectedAgent) ? <CfgAct onClick={() => resetBuiltIn(selectedAgent.id)}>Reset</CfgAct> : null}
+                {!BUILT_IN_IDS.has(selectedAgent.id) ? <CfgAct onClick={() => remove(selectedAgent.id)} danger>Delete</CfgAct> : null}
               </CfgRow>
             </>
           )}
         </section>
       ) : (
-        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>back to agents</CfgAct></CfgRow>
+        <CfgRow><CfgAct onClick={() => setView({ kind: "overview" })}>Back to agents</CfgAct></CfgRow>
       )}
       </fieldset>
       {busy && <p role="status">Saving AI agents…</p>}

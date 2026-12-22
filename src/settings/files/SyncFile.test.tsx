@@ -37,6 +37,12 @@ async function setValue(element: HTMLInputElement | HTMLTextAreaElement | HTMLSe
   });
 }
 
+async function chooseMode(label: string) {
+  const option = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((item) => item.textContent === label);
+  expect(option).toBeTruthy();
+  await act(async () => option!.click());
+}
+
 describe("settings backup UI", () => {
   it("does not claim clipboard success merely from generation", async () => {
     await setValue(container.querySelector('input[type="password"]')!, " fixture passphrase ");
@@ -63,7 +69,7 @@ describe("settings backup UI", () => {
   });
 
   it("requires preview and explicit confirmation, then reports durable import failure", async () => {
-    await setValue(container.querySelector("select")!, "import");
+    await chooseMode("Import");
     await setValue(container.querySelector("textarea")!, "fixture");
     expect(container.textContent).not.toContain("Confirm & merge");
     await click("Review backup");
@@ -77,7 +83,7 @@ describe("settings backup UI", () => {
   });
 
   it("invalidates a preview whenever the passphrase or input changes", async () => {
-    await setValue(container.querySelector("select")!, "import");
+    await chooseMode("Import");
     await click("Review backup");
     expect(container.textContent).toContain("Confirm & merge");
     await setValue(container.querySelector('input[type="password"]')!, "changed passphrase");

@@ -50,13 +50,13 @@ async function change(placeholder: string, value: string) {
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function addDraft() { await click("+ add template"); await change("Label", "New template"); await change("Prompt text", "Draft prompt"); }
+async function addDraft() { await click("Add template"); await change("Label", "New template"); await change("Prompt text", "Draft prompt"); }
 
 describe("prompt template drafts", () => {
   it("validates label and prompt inline before saving", async () => {
-    await click("+ add template"); await click("add template");
+    await click("Add template"); await click("Add template");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Enter a label");
-    await change("Label", "New template"); await click("add template");
+    await change("Label", "New template"); await click("Add template");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Enter prompt text");
     expect(commitNativeConfigSections).not.toHaveBeenCalled();
   });
@@ -68,26 +68,26 @@ describe("prompt template drafts", () => {
     expect(await confirmSettingsNavigation()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(2);
     vi.mocked(confirm).mockResolvedValueOnce(true);
-    await click("cancel");
+    await click("Cancel");
     expect(container.querySelector('[aria-label="Prompt templates"]')).toBeTruthy();
     expect(commitNativeConfigSections).not.toHaveBeenCalled();
     expect(await confirmSettingsNavigation()).toBe(true);
   });
 
   it("does not prompt to abandon an untouched form", async () => {
-    await click("+ add template"); await click("all templates");
+    await click("Add template"); await click("all templates");
     expect(confirm).not.toHaveBeenCalled();
   });
 
   it("preserves failed drafts and retries with the same ID without duplicates", async () => {
     await addDraft();
     vi.mocked(commitNativeConfigSections).mockRejectedValueOnce(new Error("Disk full"));
-    await click("add template");
+    await click("Add template");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Disk full");
     expect((container.querySelector('[placeholder="Prompt text"]') as HTMLTextAreaElement).value).toBe("Draft prompt");
     expect(fixture.templates).toEqual([initial()]);
     const first = vi.mocked(commitNativeConfigSections).mock.calls[0][0].preferences!.aiPromptTemplates as PromptTemplate[];
-    await click("add template");
+    await click("Add template");
     const second = vi.mocked(commitNativeConfigSections).mock.calls[1][0].preferences!.aiPromptTemplates as PromptTemplate[];
     expect(first[1].id).toBe(second[1].id);
     expect(fixture.templates).toHaveLength(2);
@@ -98,9 +98,9 @@ describe("prompt template drafts", () => {
   it("discards a failed draft without enqueuing or applying it", async () => {
     await addDraft();
     vi.mocked(commitNativeConfigSections).mockRejectedValueOnce(new Error("Disk full"));
-    await click("add template");
+    await click("Add template");
     vi.mocked(confirm).mockResolvedValueOnce(true);
-    await click("cancel");
+    await click("Cancel");
     expect(fixture.templates).toEqual([initial()]);
     expect(commitNativeConfigSections).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[role="alert"]')).toBeNull();
@@ -110,7 +110,7 @@ describe("prompt template drafts", () => {
     await addDraft();
     let complete!: () => void;
     vi.mocked(commitNativeConfigSections).mockImplementationOnce((sections) => new Promise((resolve) => { complete = () => resolve(saved(sections)); }));
-    await click("add template");
+    await click("Add template");
     expect(container.querySelector("fieldset")!.disabled).toBe(true);
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Saving prompt");
     expect(await confirmSettingsNavigation()).toBe(false);
@@ -121,17 +121,17 @@ describe("prompt template drafts", () => {
   });
 
   it("preserves unrelated templates and retains edited drafts when the source is removed elsewhere", async () => {
-    await click("/Existing"); await click("edit"); await change("Prompt text", "Edited draft");
+    await click("/Existing"); await click("Edit"); await change("Prompt text", "Edited draft");
     await act(async () => publish([{ ...initial(), id: "other", label: "Other" }]));
     expect((container.querySelector('[placeholder="Prompt text"]') as HTMLTextAreaElement).value).toBe("Edited draft");
-    await click("save changes");
+    await click("Save changes");
     expect(fixture.templates).toEqual(expect.arrayContaining([expect.objectContaining({ id: "other" }), expect.objectContaining({ id: "existing", prompt: "Edited draft" })]));
   });
 
   it("keeps a template present when a delete fails to save", async () => {
     await click("/Existing");
     vi.mocked(commitNativeConfigSections).mockRejectedValueOnce(new Error("Read-only config"));
-    await click("delete");
+    await click("Delete");
     expect(fixture.templates).toEqual([initial()]);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Read-only config");
   });

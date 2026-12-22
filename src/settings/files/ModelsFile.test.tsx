@@ -81,8 +81,9 @@ it("does not show subscription guidance when an API provider is selected", async
   fixture.config = { providerId: "openai", model: "gpt-4.1", baseURL: "" };
   await render();
   expect(host.querySelector('[role="note"]')).toBeNull();
-  expect(host.querySelector("h2")?.textContent).toContain("Providers");
-  expect(host.querySelectorAll("h2")).toHaveLength(1);
+  // Group headings are h2 now; only one of them may describe providers.
+  const providerHeadings = [...host.querySelectorAll("h2")].filter((heading) => /provider/i.test(heading.textContent ?? ""));
+  expect(providerHeadings.map((heading) => heading.textContent)).toEqual([expect.stringContaining("Providers")]);
   expect(host.textContent).not.toContain("Provider access");
 });
 

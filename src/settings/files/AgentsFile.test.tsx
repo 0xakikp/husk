@@ -49,11 +49,11 @@ async function change(placeholder: string, value: string) {
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function addDraft() { await click("+ add agent"); await change("Agent name", "New agent"); await change("You are the …", "Draft instructions"); }
+async function addDraft() { await click("Add agent"); await change("Agent name", "New agent"); await change("You are the …", "Draft instructions"); }
 
 describe("agent settings drafts", () => {
   it("requires name/instructions inline before any native write", async () => {
-    await click("+ add agent"); await click("add agent");
+    await click("Add agent"); await click("Add agent");
     expect(container.textContent).toContain("Enter an agent name");
     expect(container.textContent).toContain("Add instructions");
     expect(saveAiAgentChanges).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe("agent settings drafts", () => {
     ["🤖", "x".repeat(17), "at most 16"],
     ["Use global default", "x".repeat(257), "at most 256"],
   ])("checks the native/runtime limit for %s before saving", async (placeholder, value, error) => {
-    await addDraft(); await change(placeholder, value); await click("add agent");
+    await addDraft(); await change(placeholder, value); await click("Add agent");
     expect(container.textContent).toContain(error);
     expect(saveAiAgentChanges).not.toHaveBeenCalled();
   });
@@ -73,37 +73,37 @@ describe("agent settings drafts", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect((container.querySelector('[placeholder="You are the …"]') as HTMLTextAreaElement).value).toBe("Draft instructions");
     expect(await confirmSettingsNavigation()).toBe(false);
-    vi.mocked(confirm).mockResolvedValueOnce(true); await click("cancel");
+    vi.mocked(confirm).mockResolvedValueOnce(true); await click("Cancel");
     expect(container.querySelector('[aria-label="AI agents"]')).toBeTruthy();
     expect(saveAiAgentChanges).not.toHaveBeenCalled();
     expect(await confirmSettingsNavigation()).toBe(true);
   });
   it("does not prompt when leaving an untouched form", async () => {
-    await click("+ add agent"); await click("all agents"); expect(confirm).not.toHaveBeenCalled();
+    await click("Add agent"); await click("all agents"); expect(confirm).not.toHaveBeenCalled();
   });
   it("keeps failed drafts and retries the same create ID without duplicates", async () => {
     await addDraft();
     vi.mocked(saveAiAgentChanges).mockRejectedValueOnce(new Error("Disk full"));
-    await click("add agent");
+    await click("Add agent");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Disk full");
     expect(fixture.prefs.aiAgents).toEqual([initial()]);
     expect(setPrefs).not.toHaveBeenCalled();
     const first = vi.mocked(saveAiAgentChanges).mock.calls[0][1][1].id;
-    await click("add agent");
+    await click("Add agent");
     expect(vi.mocked(saveAiAgentChanges).mock.calls[1][1][1].id).toBe(first);
     expect(fixture.prefs.aiAgents).toHaveLength(2);
     expect(container.querySelector('[placeholder="You are the …"]')).toBeNull();
   });
   it("discards failed drafts without committing them to runtime", async () => {
-    await addDraft(); vi.mocked(saveAiAgentChanges).mockRejectedValueOnce(new Error("Disk full")); await click("add agent");
-    vi.mocked(confirm).mockResolvedValueOnce(true); await click("cancel");
+    await addDraft(); vi.mocked(saveAiAgentChanges).mockRejectedValueOnce(new Error("Disk full")); await click("Add agent");
+    vi.mocked(confirm).mockResolvedValueOnce(true); await click("Cancel");
     expect(fixture.prefs.aiAgents).toEqual([initial()]); expect(setPrefs).not.toHaveBeenCalled();
   });
   it("locks all actions and navigation during saving, then keeps concurrently edited agents", async () => {
     await addDraft();
     let complete!: () => void;
     vi.mocked(saveAiAgentChanges).mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve; }));
-    await click("add agent");
+    await click("Add agent");
     expect(container.querySelector("fieldset")!.disabled).toBe(true);
     expect(await confirmSettingsNavigation()).toBe(false); expect(confirm).not.toHaveBeenCalled();
     await act(async () => { publish([{ ...initial(), systemPrompt: "External edit" }, { ...initial(), id: "foreign", name: "Foreign" }]); complete(); });
@@ -111,24 +111,24 @@ describe("agent settings drafts", () => {
     expect(await confirmSettingsNavigation()).toBe(true);
   });
   it("keeps the draft visible after its source is removed elsewhere, and can save it again", async () => {
-    await click("Existing"); await click("edit"); await change("You are the …", "Edited instructions");
+    await click("Existing"); await click("Edit"); await change("You are the …", "Edited instructions");
     await act(async () => publish([]));
     expect((container.querySelector('[placeholder="You are the …"]') as HTMLTextAreaElement).value).toBe("Edited instructions");
-    await click("save changes");
+    await click("Save changes");
     expect(saveAiAgentChanges).toHaveBeenCalledWith([], [expect.objectContaining({ id: "existing", systemPrompt: "Edited instructions" })]);
     expect(fixture.prefs.aiAgents).toHaveLength(1);
   });
   it("retains agents when deletion fails and keeps unrelated agents on successful deletion", async () => {
     await click("Existing");
-    vi.mocked(saveAiAgentChanges).mockRejectedValueOnce(new Error("Read-only folder")); await click("delete");
+    vi.mocked(saveAiAgentChanges).mockRejectedValueOnce(new Error("Read-only folder")); await click("Delete");
     expect(fixture.prefs.aiAgents).toEqual([initial()]);
     vi.mocked(saveAiAgentChanges).mockImplementationOnce(async () => publish([initial(), { ...initial(), id: "foreign" }]));
-    await click("delete");
+    await click("Delete");
     expect(fixture.prefs.aiAgents).toEqual([expect.objectContaining({ id: "foreign" })]);
   });
   it("keeps a duplicated long name within the persisted limit", async () => {
     await act(async () => publish([{ ...initial(), name: "n".repeat(80) }]));
-    await click("n".repeat(80)); await click("duplicate");
+    await click("n".repeat(80)); await click("Duplicate");
     const copied = fixture.prefs.aiAgents.find((agent) => agent.id !== "existing")!;
     expect(copied.name.length).toBe(80); expect(copied.name).toMatch(/ Copy$/);
   });
