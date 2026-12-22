@@ -194,6 +194,32 @@ dialog[open]{animation:reveal .16s var(--ease)}
  .composer .row{flex-wrap:wrap}.composer{margin-block:4px}
  .composer select{max-width:42%}
 }
+@media(min-width:961px){[data-act=preview]{display:none}}
+@media(max-width:960px){
+ .studioBody{gap:20px}
+ #studio .bar{overflow:auto}
+ .pane .scroll{padding:14px 16px}
+ .shelf{padding-bottom:6px}
+}
+@media(max-width:680px){
+ .lights,#title [data-act=home],#title [data-act=projects] svg,footer button:nth-of-type(2){display:none}
+ aside{max-width:36vw}
+ .composer select{max-width:100px}
+}
+/* One geometry. No alpha or filtering on the terminal canvas. */
+[data-material=Glass]{--base:#17191c;--panel:#23262a;--raised:#2c3034;--rail:#1d2024;--line:#383d42;--hot:#34393e;--muted:#b0b8bc}
+[data-material=Glass] aside{box-shadow:inset -1px 0 #ffffff08}
+[data-material=Glass] .composer{box-shadow:0 5px 16px #0002}
+@supports(backdrop-filter:blur(12px)){
+ @media(prefers-reduced-transparency:no-preference){
+ [data-material=Glass] dialog{background:rgb(35 38 42 / 94%);backdrop-filter:blur(12px)}
+ }
+}
+[data-material=Noir]{--base:#050505;--panel:#111;--rail:#090909;--raised:#202020;--line:#292929;--hot:#252525;--muted:#b4b4b4;--text:#f2f1eb}
+[data-material=Noir] .active{box-shadow:inset 2px 0 var(--key)}
+[data-material=Noir] .primary{background:var(--text);color:var(--base)}
+[data-material=Noir] dialog{border-color:#464646}
+[data-material=Noir] .identity strong{background:var(--text);color:var(--base)}
 @media(max-width:740px){
  aside{width:190px}.askButton span:not(.glyph),footer button:nth-of-type(3),.find kbd{display:none}
  .bar{padding:0 4px}.context span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

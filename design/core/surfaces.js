@@ -98,9 +98,9 @@ message.oninput=()=>drafts[conversation]=message.value
 
 const studio=$('#studio')
 const menus={
- Material:['Carbon'], Accent:['Sage','Clay','Blue'], Typography:['JetBrains Mono','System mono'], Palette:['Natural','Neutral'], Density:['Comfortable','Compact'], Spacing:['Regular','Generous'], Wallpaper:['None','Linen'], Motion:['System','Reduced'], Focus:['Edge','Fill']
+ Material:['Carbon','Glass','Noir'], Accent:['Sage','Clay','Blue'], Typography:['JetBrains Mono','System mono'], Palette:['Natural','Neutral'], Density:['Comfortable','Compact'], Spacing:['Regular','Generous'], Wallpaper:['None','Linen'], Motion:['System','Reduced'], Focus:['Edge','Fill']
 }
-studio.innerHTML=`<div class="bar"><h2>Appearance</h2><span></span>${button('reset','Reset preview')+button('work','View workspace '+icon('next'))}</div>
+studio.innerHTML=`<div class="bar"><h2>Appearance</h2><span></span>${button('preview','Preview ↓')+button('reset','Reset preview')+button('work','View workspace '+icon('next'))}</div>
 <div class="studio scroll"><div class="studioBody"><div><h1>Appearance</h1><p>Live preview · nothing is saved to Husk.</p>
 <h3>Presets</h3><div class="actions">${button('daily','Everyday')+button('quiet','Quiet')+button('dense','Compact')}</div>
 <div class="options">${Object.entries(menus).map(([key,list])=>`<label id="s${key}">${key}<select aria-label="${key}">${list.map(v=>'<option>'+v+'</option>').join('')}</select></label>`).join('')}
@@ -119,6 +119,7 @@ studio.innerHTML=`<div class="bar"><h2>Appearance</h2><span></span>${button('res
 function applyLook(){
  for(const select of all('.options select'))document.body.dataset[select.getAttribute('aria-label').toLowerCase()]=select.value
  $('.material').textContent=document.body.dataset.material
+ $('.material').title='Preview materials in Appearance'
  $('.demo').style.background='color-mix(in srgb,var(--base) '+$('.options input').value+'%,transparent)'
 }
 studio.oninput=applyLook

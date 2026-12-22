@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HUSK / Three studies</title>
+<title>HUSK / CORE and original studies</title>
 <style>
 *{box-sizing:border-box}
 body{margin:auto;max-width:1840px;background:#101214;color:#ebefef;font:16px/1.55 system-ui,sans-serif;padding:3vw}
@@ -25,6 +25,59 @@ i{display:inline-block;padding:14px;min-width:45%;font:14px monospace;background
 summary{cursor:pointer}
 @media(max-width:650px){section{position:static}}
 </style>
+<strong>HUSK  /  DESIGN LAB &nbsp; · &nbsp; 04B</strong>
+<h1>CORE / The working session</h1>
+<p>One workspace, six connected views. The terminal stays in place as its context changes. This is a local browser study: commands, messages, files, providers and reviews are simulated. No native sessions or real settings.</p>
+<nav><a href="../../core/index.html">Open CORE ↗</a><a href="#core-motion">Interaction films</a><a href="#finishes">Material tests</a><a href="#daily">Compare with production and A–C</a><a href="#original">Original studies</a><a href="../../../docs/design-transformation/CORE.md">Review notes</a></nav>
+<section><label>Inspect <select id="inspect"></select></label><a id="full" href="core/workspace.png">Full resolution ↗</a></section>
+<a id="hero" href="core/workspace.png"><img id="sample" style="max-width:1380px" alt="CORE terminal and Files" src="core/workspace.png"></a>
+<p>Try this: resume a split from Home, focus the dev server, then choose Ask about pane. Switch back to your shell. Search for Appearance with ⌘ K or Ctrl K. Use the sidebar toggle or ⌘ B to reclaim width.</p>
+<h2 id="core-motion">Interaction films</h2>
+<p>Timestamped browser captures encoded at 30 fps. Unchanged frames are held. Not native performance measurements.</p>
+<div class="grid">
+<article><h3>Arrival, split and pane context</h3><video controls muted playsinline preload="none" poster="core/home.png" src="core/session.mp4"></video><a href="core/session.mp4">Watch full size ↗</a></article>
+<article><h3>Task, review and cancellation</h3><video controls muted playsinline preload="none" poster="core/ask.png" src="core/intelligence.mp4"></video><a href="core/intelligence.mp4">Watch full size ↗</a></article>
+<article><h3>Palette and live preview</h3><video controls muted playsinline preload="none" poster="core/studio.png" src="core/appearance.mp4"></video><a href="core/appearance.mp4">Watch full size ↗</a></article>
+</div>
+<h2 id="finishes">One geometry, three materials</h2>
+<div class="grid">
+<article><h3>Carbon</h3><a href="core/Carbon.png"><img src="core/Carbon.png" alt="Carbon workspace"></a><a href="../../core/index.html?view=work&amp;material=Carbon">Explore Carbon ↗</a></article>
+<article><h3>Glass</h3><a href="core/Glass.png"><img src="core/Glass.png" alt="Glass workspace"></a><a href="../../core/index.html?view=work&amp;material=Glass">Explore Glass ↗</a></article>
+<article><h3>Noir</h3><a href="core/Noir.png"><img src="core/Noir.png" alt="Noir workspace"></a><a href="../../core/index.html?view=work&amp;material=Noir">Explore Noir ↗</a></article>
+</div>
+<h2>Inspect the details</h2><div class="grid">
+<article><h3>Project identity</h3><a href="core/identity.png"><img style="width:auto;max-width:100%" src="core/identity.png" alt="Project identity"></a></article>
+<article><h3>Session outline</h3><a href="core/outline.png"><img style="width:auto;max-width:100%" src="core/outline.png" alt="Session outline"></a></article>
+<article><h3>Agent, model and scope</h3><a href="core/composer.png"><img style="width:auto;max-width:100%" src="core/composer.png" alt="Agent, model and scope"></a></article>
+<article><h3>Technical comparison</h3><a href="core/table.png"><img style="width:auto;max-width:100%" src="core/table.png" alt="Technical comparison"></a></article>
+</div>
+<h2>Intelligence · three notation studies</h2>
+<p>We kept the working mark small enough to sit beside a status label. The bars describe stages of a request, not a graph, audio level or estimate of progress.</p>
+<div class="grid">
+<article><h3>Prompt · alternative</h3><code>›_ &nbsp; Thinking</code><p>Already means shell input. Too easy to confuse with a command.</p></article>
+<article><h3>Margin · alternative</h3><code>⌜ &nbsp; Thinking</code><p>Quiet but easily missed when separated from the response.</p></article>
+<article><h3>Three strokes · in the study</h3><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><path stroke="#add6bf" stroke-width="2" d="M3 15l3-11M8 17l5-16M15 12l2-7"/></svg> Thinking<p>The same mark lives beside the pane action and composer. Static text remains authoritative.</p></article>
+</div>
+<h2 id="daily">Same task, different priorities</h2>
+<p>The production frontend shows unavailable native services. A–D use synthetic fixtures. CORE trades some canvas width for a command outline in the wide view. Focus mode drops both side panels.</p><div class="grid">
+<article><h3>Production · 0.8.17</h3><a href="shell.png"><img alt="Production · 0.8.17" src="shell.png"></a></article>
+<article><h3>A / Obsidian</h3><a href="A-1.png"><img alt="A / Obsidian" src="A-1.png"></a></article>
+<article><h3>B / Atmosphere</h3><a href="B-1.png"><img alt="B / Atmosphere" src="B-1.png"></a></article>
+<article><h3>C / Monolith</h3><a href="C-1.png"><img alt="C / Monolith" src="C-1.png"></a></article>
+<article><h3>D / CORE</h3><a href="core/workspace.png"><img alt="D / CORE" src="core/workspace.png"></a></article>
+<article><h3>D / Focus</h3><a href="core/focus.png"><img alt="D / Focus" src="core/focus.png"></a></article>
+</div>
+<script>
+const inspect=document.querySelector('#inspect')
+Object.entries({workspace:'Terminal and Files',home:'Home',split:'Split and context',ask:'Ask Husk',studio:'Appearance',jump:'Command palette',focus:'Focus',wide:'1680 × 1000', 'small-work':'820 × 600 · Terminal','small-ask':'820 × 600 · Ask','small-studio':'820 × 600 · Studio','small-home':'820 × 600 · Home',Carbon:'Carbon',Glass:'Glass',Noir:'Noir'}).forEach(([key,name])=>inspect.add(new Option(name,key)))
+inspect.onchange=()=>{
+ const path='core/'+inspect.value+'.png'
+ document.querySelector('#sample').src=path
+ document.querySelector('#sample').alt=inspect.selectedOptions[0].text
+ document.querySelector('#hero').href=document.querySelector('#full').href=path
+}
+</script>
+<h2 id="original">Phase 04 archive · independent studies</h2>
 <strong>HUSK  /  DESIGN LAB &nbsp; · &nbsp; 04</strong>
 <h1>Three ways back to work.</h1>
 <p>Compare one task in three desktop environments. All studies are interactive browser prototypes with synthetic data. No real shell, storage, AI requests, approvals or network. Click an image for full resolution.</p>

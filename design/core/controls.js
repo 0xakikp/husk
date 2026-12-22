@@ -38,7 +38,11 @@ function focusPane(i){
  selectedPane=split?i:0
  updateWork()
  const target=$('#pane'+selectedPane+' input')
- if(!target.closest('label').hidden)target.focus({preventScroll:true})
+ if(!target.closest('label').hidden){
+   target.focus({preventScroll:true})
+   const scroll=target.closest('.scroll')
+   if(!target.value||target.getBoundingClientRect().bottom>scroll.getBoundingClientRect().bottom)scroll.scrollTop=scroll.scrollHeight
+ }
 }
 function info(title,html){
  detail.innerHTML=`<div class="row"><h2 id="caption">${title}</h2>${tool('dismiss','close','Close')}</div>${html}`
@@ -122,6 +126,7 @@ function act(action){
  case 'quiet':case 'dense':case 'daily':case 'reset':preset(a);break
  case 'fonts':$('#sTypography select').focus();break
  case 'spacing':$('#sSpacing select').focus();break
+ case 'preview':$('.sample').scrollIntoView({block:'start'});$('[data-act=replay]').focus({preventScroll:true});break
  case 'replay':move($('.demo'),{transform:'translateX(18px)',clipPath:'inset(0 0 0 24%)'},340);break
  }
 }
@@ -140,10 +145,11 @@ document.onkeydown=e=>{
 }
 const params=new URLSearchParams(location.search)
 const start=params.get('view')
+if(menus.Material.includes(params.get('material')))$('#sMaterial select').value=params.get('material')
 applyLook()
 show(['work','ask','studio'].includes(start)?start:'home')
 phase('Idle')
 if(current==='home'){
  move($('.hello .word'),{transform:'translateY(24px) scale(1.15)'},420)
- move($('.resume'),{clipPath:'inset(0 0 0 100%)'},360)
+ move($('.mini'),{transform:'translateX(-20px)',clipPath:'inset(0 100% 0 0)'},360)
 }
