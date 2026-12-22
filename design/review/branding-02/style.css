@@ -1,0 +1,44 @@
+*{box-sizing:border-box}
+body{background:#f5f4ef;color:#17191b;margin:0 auto;padding:0 4vw 60px;max-width:1320px;font:15px/1.55 system-ui,sans-serif}
+nav,header,.tab,.toolbar,.dock,.iterations,.family{display:flex;gap:14px;align-items:center}
+nav{padding:24px 0;flex-wrap:wrap;font-size:13px;border-bottom:1px solid #d4d4cf}
+nav strong{margin-right:auto}
+a{color:inherit;text-underline-offset:4px}
+h1,h2,h3{line-height:1.15;font-weight:570;letter-spacing:-.036em;margin:20px 0}
+h1{font-size:clamp(30px,4vw,52px);margin-top:48px}
+h2{font-size:28px}
+h3{font-size:19px}
+p{max-width:74ch;color:#505558;font-size:14px}
+section,footer{margin-top:44px;border-top:1px solid #cccac5;padding-top:16px}
+.overview,video{display:block;width:100%;margin-top:22px}
+.overview{max-width:980px;margin:32px auto}
+details{border-top:1px solid #d4d4cf;padding:12px 0}
+summary,small{font:12px ui-monospace,monospace}
+summary{cursor:pointer;padding:6px 0}
+details a{display:inline-block;font-size:13px;padding:6px}
+.sizes{overflow:auto}
+.dock{padding:6px;gap:6px;width:max-content;border-radius:14px;background:#dfdeda;margin:8px 0}
+.dock small{width:56px;text-align:center}
+span{margin-left:auto}
+.toolbar{padding:12px;background:white;font-size:13px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+article>p{min-height:108px}
+.proof,.paper,.dark,.tile{text-align:center;padding:26px 8px;background:#ecebe6;display:block;margin-top:6px}
+.proof,.paper{background:white}
+.dark,.family{background:#17181a;color:#fff}
+.dark img,.paper img{width:60%}
+.tile small{display:block;text-transform:capitalize}
+.iterations,.family{flex-wrap:wrap;justify-content:space-evenly;padding:26px 10px}
+.iterations{background:#ecebe6}
+.iterations a,figure{display:grid;gap:12px;justify-items:center;margin:0;font-size:13px}
+figure svg{width:84px;height:84px}
+.window{background:#1c1f20;color:#eee;border-radius:12px;font-size:13px;overflow:hidden}
+header,.tab,.reply{padding:13px;gap:8px}
+header b,.window em,.window span,.reply p{color:#b7bcb9;font-style:normal}
+header b{font-size:10px}
+.tab{background:#252829}
+pre,.reply{margin:0;background:#101317;padding:20px}
+pre{font:14px/1.6 Iosevka,monospace}
+i{color:#76cbe0;font-style:normal}
+@media(max-width:930px){.cols{grid-template-columns:1fr;max-width:540px;margin:auto}article>p{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
