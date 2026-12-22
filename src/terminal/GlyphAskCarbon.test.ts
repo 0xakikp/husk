@@ -26,7 +26,7 @@ describe("Ask Glyph Carbon treatment", () => {
         expect(transition).not.toMatch(/\b(?:width|max-height|flex|all)\b/);
       }
       const animation = block.match(/animation:\s*([^;]+);/)?.[1];
-      if (animation) expect(animation).toMatch(/^glyph-ask-[a-z-]+ var\(--glyph-(?:change|panel)\) var\(--glyph-ease\)$/);
+      if (animation && animation !== "none") expect(animation).toMatch(/^glyph-ask-[a-z-]+ var\(--glyph-(?:change|panel)\) var\(--glyph-ease\)$/);
     }
   });
 

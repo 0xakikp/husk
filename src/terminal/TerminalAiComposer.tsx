@@ -734,6 +734,18 @@ export function TerminalAiComposer({
   const sideSignRef = useRef(1);
   const startWidthRef = useRef(0);
   const [sideWidth, setSideWidth] = useState(prefs.aiComposerSideWidth ?? 380);
+  /* Opening a side dock mounts the transcript and refits the terminals beside
+     it, which can occupy the main thread for longer than the reveal itself.
+     Start the reveal after the first painted frame so it is actually seen;
+     a timer covers a window that is not producing frames. */
+  const [revealPhase, setRevealPhase] = useState<"pending" | "run">("run");
+  useLayoutEffect(() => {
+    if (!open || !dockSide) return;
+    setRevealPhase("pending");
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setRevealPhase("run")); });
+    const fallback = window.setTimeout(() => setRevealPhase("run"), 400);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(fallback); };
+  }, [open, dockSide]);
   const sideWidthRef = useRef(sideWidth);
 
   const session = getSession(sessionId);
@@ -2936,6 +2948,7 @@ export function TerminalAiComposer({
     <div
       ref={panelRef}
       data-bg-style={prefs.aiComposerBgStyle}
+      data-reveal={dockSide ? revealPhase : undefined}
       className={cn(
         "composer-panel animate-composer-in",
         expanded && "composer-expanded",

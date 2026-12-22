@@ -18,6 +18,13 @@
 :root[data-theme="dark"][data-dark-theme="carbon"] .composer-dock-side {
   border: 0;
   border-radius: 12px;
+}
+/* The reveal starts after the dock's first painted frame (data-reveal). */
+:root[data-theme="dark"][data-dark-theme="carbon"] .composer-dock-side[data-reveal="pending"] {
+  opacity: 0;
+  animation: none;
+}
+:root[data-theme="dark"][data-dark-theme="carbon"] .composer-dock-side[data-reveal="run"] {
   animation: glyph-ask-reveal var(--glyph-panel) var(--glyph-ease);
 }
 :root[data-theme="dark"][data-dark-theme="carbon"] .composer-full {
@@ -318,7 +325,7 @@
    was measured at one intermediate frame for that reason). */
 @keyframes glyph-ask-reveal { from { opacity: 0; transform: translateX(14px); } }
 /* A left dock reveals from its own edge. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .composer-dock-left {
+:root[data-theme="dark"][data-dark-theme="carbon"] .composer-dock-left[data-reveal="run"] {
   animation-name: glyph-ask-reveal-left;
 }
 @keyframes glyph-ask-reveal-left { from { opacity: 0; transform: translateX(-14px); } }

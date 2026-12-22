@@ -209,3 +209,21 @@
 .workspace-identity-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-identity-text strong { color: var(--text-strong); font-size: 13px; font-weight: 600; }
 .workspace-identity-text small { color: var(--text-muted); font-size: 11px; }
+
+/* Glyph · sidebar arrival (matrix M6). The workspace takes its new width in
+   one step, so terminals refit once and never per frame; only the panel's
+   own paint moves, with compositor properties. Showing the panel restarts
+   the animation because it leaves display: none. Hiding is immediate: the
+   terminal has already reclaimed the space, so a lingering exit would only
+   cover it. Reduced motion and motion off zero the Glyph timings. */
+:root[data-glyph] .precision-sidebar-panel {
+  animation: glyph-sidebar-in var(--glyph-panel) var(--glyph-ease);
+}
+:root[data-glyph] .precision-sidebar-region.is-compact .precision-sidebar-panel {
+  animation-name: glyph-sidebar-sheet-in;
+}
+:root[data-glyph] .precision-sidebar-backdrop {
+  animation: husk-fade-in var(--glyph-change) var(--glyph-ease);
+}
+@keyframes glyph-sidebar-in { from { opacity: 0.35; } }
+@keyframes glyph-sidebar-sheet-in { from { opacity: 0; transform: translateX(-12px); } }
