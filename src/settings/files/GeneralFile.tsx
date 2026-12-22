@@ -7,7 +7,9 @@ import type {
   LineHighlight,
   LineNumbers,
   RenderWhitespace,
+  TerminalWelcomeScope,
 } from "../preferences";
+import { openSettingsArea } from "../settingsNavigation";
 import { FONT_FAMILIES, isFamilyInstalled, type FontFamilyId } from "../../styles/fonts";
 import {
   ConfigEditor,
@@ -197,14 +199,18 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
           name="ignoredRoutines"
           comment={p.workflowSuggestionDismissals.length ? `${p.workflowSuggestionDismissals.length} routine${p.workflowSuggestionDismissals.length === 1 ? "" : "s"} will not be suggested again.` : "No routines are currently ignored."}
         >
-          <CfgAct disabled={!p.workflowSuggestionDismissals.length} onClick={() => setPrefs({ workflowSuggestionDismissals: [] })}>clear ignored</CfgAct>
+          <CfgAct disabled={!p.workflowSuggestionDismissals.length} onClick={() => setPrefs({ workflowSuggestionDismissals: [] })}>Clear ignored</CfgAct>
         </CfgRow>
       <CfgBlank />
       </>}
 
       {section === "terminal" && <>
-      <CfgRow name="welcomeBanner" comment="Show a small welcome using your profile name (or GLYPH) in fresh local terminals. Stays visible until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded. No commands or shell probes are run.">
-        <CfgBool value={p.terminalWelcomeEnabled} onChange={(terminalWelcomeEnabled) => setPrefs({ terminalWelcomeEnabled })} />
+      <CfgRow name="welcomeBanner" comment="A small welcome using your profile name (or GLYPH) in fresh local terminals: only the first one each launch, every new pane, or never. It stays until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded, and no commands or shell probes are run.">
+        <CfgEnum<TerminalWelcomeScope>
+          value={p.terminalWelcomeScope}
+          onChange={(terminalWelcomeScope) => setPrefs({ terminalWelcomeScope })}
+          options={[{ value: "first", label: "First pane" }, { value: "every", label: "Every pane" }, { value: "off", label: "Off" }]}
+        />
       </CfgRow>
       <CfgRow name="cursorBlink" searchId="terminal.cursorBlink" comment="Blink the terminal cursor.">
         <CfgBool value={p.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
@@ -235,6 +241,9 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
           onChange={(fontFamily) => setPrefs({ fontFamily })}
           options={fontOptions}
         />
+      </CfgRow>
+      <CfgRow name="typographyAndCursor" searchId="terminal.studio" comment="Letter spacing, padding, cursor colour and the ANSI palette, with a live terminal preview before you apply.">
+        <CfgAct onClick={() => openSettingsArea("appearance", "appearance.Letter spacing")}>Open Appearance Studio</CfgAct>
       </CfgRow>
         <CfgRow name="errorAssist" comment={p.aiEnabled ? "Show an Explain toast when a command fails." : "Enable AI in AI → Models to explain failed commands."}>
           <CfgBool

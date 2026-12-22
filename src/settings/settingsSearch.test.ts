@@ -18,7 +18,11 @@ describe("settings search", () => {
     ["terminal.fontSize", "terminal", "terminal.fontSize"],
     ["EDITOR fontSize", "editor", "editor.fontSize"],
     ["line rectangle", "editor", "lineHighlight"],
-    ["wallpaper opacity", "appearance", "appearance.Opacity"],
+    ["wallpaper opacity", "appearance", "appearance.Wallpaper opacity"],
+    ["interface font", "appearance", "appearance.Interface font"],
+    ["letter spacing", "appearance", "appearance.Letter spacing"],
+    ["cursor colour", "appearance", "appearance.Cursor colour"],
+    ["compact density", "appearance", "appearance.Density"],
     ["Pitch Black", "appearance", "appearance.Theme"],
     ["graphite", "appearance", "appearance.Theme"],
     ["terminal theme", "appearance", "appearance.Terminal palette"],
@@ -71,7 +75,7 @@ describe("settings search", () => {
   });
 
   it("keeps supported appearance settings searchable", () => {
-    for (const label of ["Animations", "Accent", "Wallpaper enabled", "Conversation text", "Background blur", "Background dim", "Background style", "Background color"]) {
+    for (const label of ["Animations", "Accent colour", "Wallpaper", "Ask Glyph text size", "Ask Glyph background blur", "Ask Glyph background dim", "Ask Glyph background style", "Ask Glyph background colour", "Terminal padding", "Interface density"]) {
       expect(searchSettings(label)).toEqual(expect.arrayContaining([
         expect.objectContaining({ area: "appearance", label }),
       ]));
@@ -79,5 +83,11 @@ describe("settings search", () => {
     expect(searchSettings("Precision layout")).toEqual(expect.arrayContaining([
       expect.objectContaining({ area: "appearance", label: "Appearance" }),
     ]));
+  });
+
+  it("ranks a match in the setting's name above keyword-only matches", () => {
+    expect(searchSettings("density")[0].label).toBe("Interface density");
+    expect(searchSettings("letter")[0].label).toMatch(/letter spacing/i);
+    expect(searchSettings("wallpaper")[0].label).toMatch(/^wallpaper/i);
   });
 });

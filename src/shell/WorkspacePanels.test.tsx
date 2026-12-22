@@ -231,3 +231,21 @@ it("does not open a panel in the background when full tab is the preferred openi
   expect(dock().dataset.expanded).toBe("true");
   expect(api.notes.preferredMode).toBe("tab");
 });
+
+it("never leaves keyboard focus inside a hidden workspace layer", async () => {
+  const { focusActiveTerminal } = await import("../ai/terminalContext");
+  await start();
+  await act(async () => api.openFile("/repo/index.ts", "index.ts"));
+  // The terminal layer is now hidden; focus restored into it is moved away.
+  const hiddenTerminalButton = [...host.querySelectorAll("button")].find((item) => item.textContent === "Open logs")!;
+  await act(async () => hiddenTerminalButton.focus());
+  expect(document.activeElement).not.toBe(hiddenTerminalButton);
+  // Back on the terminal, focus landing in the hidden file layer goes to the terminal.
+  await act(async () => api.returnToTerm());
+  vi.mocked(focusActiveTerminal).mockClear();
+  const fileLayer = host.querySelector<HTMLElement>('[data-workspace-layer][aria-hidden="true"]:not(:has([data-terminal]))')!;
+  const stray = document.createElement("button");
+  fileLayer.append(stray);
+  await act(async () => stray.focus());
+  expect(focusActiveTerminal).toHaveBeenCalledTimes(1);
+});

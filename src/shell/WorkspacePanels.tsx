@@ -15,6 +15,7 @@ import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
 import { useDetachedChat } from "../ai/popout";
 import { focusActiveTerminal, getActiveTerminalPtyId } from "../ai/terminalContext";
+import { SETTINGS_FOCUS_EVENT } from "../settings/settingsNavigation";
 import { getSessionHandle } from "../terminal/registry";
 import { TerminalLogs } from "../terminal/TerminalLogs";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -113,6 +114,23 @@ export function WorkspacePanels({
   // the latest request in the always-mounted workspace, not only in Monaco.
   const [revealTarget, setRevealTarget] = useState<EditorRevealTarget | null>(notesDock.revealTarget);
   const revealSequence = useRef(0);
+  // Inactive layers stay mounted but invisible. Focus restored into one (for
+  // example by a closing dialog returning to a hidden terminal) would send
+  // keystrokes somewhere the user cannot see, so move it to the active layer.
+  const activeKindRef = useRef(activeKind);
+  activeKindRef.current = activeKind;
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('[data-workspace-layer][aria-hidden="true"]')) return;
+      const kind = activeKindRef.current;
+      if (kind === "term") { focusActiveTerminal(); return; }
+      if (target instanceof HTMLElement) target.blur();
+      if (kind === "settings") window.dispatchEvent(new Event(SETTINGS_FOCUS_EVENT));
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
   useEffect(() => {
     const onReveal = (event: Event) => {
       const detail = (event as CustomEvent<{ path?: unknown; line?: unknown }>).detail;
@@ -247,7 +265,7 @@ export function WorkspacePanels({
                to run commands in. Detail lives in the inspector below instead. */
             activeKind !== "term" && "invisible pointer-events-none",
           )}
-          aria-hidden={activeKind !== "term"}
+          data-workspace-layer aria-hidden={activeKind !== "term"}
         >
           <div className="precision-surface-row relative flex min-h-0 flex-1 flex-row">
             {/* Order follows the setting: a left dock has to come first in the
@@ -317,7 +335,7 @@ export function WorkspacePanels({
             "relative min-h-0 min-w-0 flex-1",
             activeKind !== "file" && "invisible pointer-events-none",
           )}
-          aria-hidden={activeKind !== "file"}
+          data-workspace-layer aria-hidden={activeKind !== "file"}
         >
           {openFiles.length > 0 ? (
             /* Row, matching the terminal view. The composer defaults to
@@ -366,7 +384,7 @@ export function WorkspacePanels({
         {activeKind === "ai" && (
           <div
             className="absolute inset-0 z-10"
-            aria-hidden={activeKind !== "ai"}
+            data-workspace-layer aria-hidden={activeKind !== "ai"}
           >
             <ErrorBoundary>
               {lazyPanel(
@@ -385,9 +403,9 @@ export function WorkspacePanels({
               activeKind !== "settings" && "invisible pointer-events-none",
             )}
             data-active={activeKind === "settings"}
-            aria-hidden={activeKind !== "settings"}
+            data-workspace-layer aria-hidden={activeKind !== "settings"}
           >
-            {lazyPanel(<SettingsPage onClose={closeSettings} />, "Settings")}
+            {lazyPanel(<SettingsPage onClose={closeSettings} active={activeKind === "settings"} />, "Settings")}
           </div>
         ) : null}
 
@@ -398,7 +416,7 @@ export function WorkspacePanels({
               "absolute inset-0",
               activeKind !== "git-graph" && "invisible pointer-events-none",
             )}
-            aria-hidden={activeKind !== "git-graph"}
+            data-workspace-layer aria-hidden={activeKind !== "git-graph"}
           >
             <ErrorBoundary>
               {lazyPanel(<GitGraphPanel onClose={closeGitGraph} />, "Commit history")}

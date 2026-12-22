@@ -1,11 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Search01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  Search01Icon, Cancel01Icon, Settings02Icon, PaintBoardIcon, ComputerTerminal01Icon, SourceCodeIcon,
+  AiBrain01Icon, Shield01Icon, Wrench01Icon, InformationCircleIcon,
+} from "@hugeicons/core-free-icons";
 import { Input } from "@/components/ui/input";
 import { CompactButton } from "@/components/compact-form";
 import { SETTINGS_AREAS, SETTINGS_SECTIONS, resolveSettingsArea, searchSettings, type SettingsAreaId } from "./settingsSearch";
 import { confirmSettingsNavigation, useSettingsDraftState } from "./settingsDrafts";
 import { flushNativeConfig, retryNativeConfig, useNativeConfigStatus } from "./nativeConfig";
+import { SETTINGS_FOCUS_EVENT, SETTINGS_NAVIGATE_EVENT, type SettingsNavigateDetail } from "./settingsNavigation";
 import "./config/config-theme.css";
 
 const PAGES = {
@@ -24,27 +28,50 @@ const PAGES = {
   manifest: lazy(() => import("./files/ManifestFile").then(m => ({ default: m.ManifestFile }))),
 };
 
-const navigationPaths: Record<string, string> = {
-  general: "M3 5h18M3 12h18M3 19h18M8 2v6M16 9v6M9 16v6",
-  appearance: "M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 .8-2.8H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3ZM7 10h.01M10 6h.01M15 6h.01M18 10h.01",
-  terminal: "M4 4h16v16H4ZM7 9l3 3-3 3M13 15h4",
-  editor: "M14 3H6v18h12V7ZM14 3v5h4M9 12l-2 2 2 2M14 12l2 2-2 2",
-  ai: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5ZM20 2v4M18 4h4",
-  privacy: "m12 3 8 3v6c0 4-8 9-8 9s-8-5-8-9V6ZM8 12l3 3 5-6",
-  tools: "m5 7 4 5-4 5M12 17h7",
-  about: "M12 8h.01M12 11v6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+const NAVIGATION_ICONS: Record<string, IconSvgElement> = {
+  general: Settings02Icon,
+  appearance: PaintBoardIcon,
+  terminal: ComputerTerminal01Icon,
+  editor: SourceCodeIcon,
+  ai: AiBrain01Icon,
+  privacy: Shield01Icon,
+  tools: Wrench01Icon,
+  about: InformationCircleIcon,
 };
 function NavigationIcon({ section }: { section: string }) {
-  return <svg className="settings-navigation-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={navigationPaths[section]} /></svg>;
+  return <HugeiconsIcon className="settings-navigation-icon" icon={NAVIGATION_ICONS[section]} size={15} strokeWidth={1.6} aria-hidden="true" />;
 }
 
-export function SettingsPage({ onClose, initialArea = "config", initialTarget }: { onClose: () => void | Promise<void>; initialArea?: SettingsAreaId; initialTarget?: string }) {
+/* Primary sections grouped the way people look for them. Route IDs and the
+   six section buttons are unchanged; the group labels are presentation only. */
+const NAVIGATION_GROUPS = [
+  { label: "Workspace", sections: ["general", "appearance", "terminal", "editor"] },
+  { label: "Intelligence", sections: ["ai"] },
+  { label: "Data", sections: ["privacy"] },
+] as const;
+
+/** Navigation is one Tab stop (the current section); Up/Down, Home and End
+ *  move between items. Search results stay individually tabbable. */
+function moveNavigationFocus(event: ReactKeyboardEvent<HTMLElement>) {
+  const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  const items = Array.from(event.currentTarget.closest(".settings-sidebar")?.querySelectorAll<HTMLButtonElement>(".cfgx-tree-item") ?? []);
+  const index = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (!items.length) return;
+  event.preventDefault();
+  const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+    : event.key === "ArrowDown" ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1);
+  items[next]?.focus();
+}
+
+export function SettingsPage({ onClose, initialArea = "config", initialTarget, active: visible = true }: { onClose: () => void | Promise<void>; initialArea?: SettingsAreaId; initialTarget?: string; active?: boolean }) {
   const [active, setActive] = useState<SettingsAreaId>(() => resolveSettingsArea(initialArea, initialTarget));
   const [search, setSearch] = useState("");
   const [jump, setJump] = useState<{ target: string; request: number } | null>(() => initialTarget ? { target: initialTarget, request: Date.now() } : null);
   const [pageRevision, setPageRevision] = useState(0);
   const [closeError, setCloseError] = useState<string | null>(null);
   const content = useRef<HTMLElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const navigationPending = useRef(false);
   const scrollPositions = useRef<Partial<Record<SettingsAreaId, number>>>({});
   const config = useNativeConfigStatus();
@@ -85,6 +112,52 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget }:
     } finally { navigationPending.current = false; }
   }
 
+  // Opening Settings, or returning to its tab, moves keyboard focus into it
+  // (the current section in the navigation), unless a deep link will focus
+  // its own control, and never steals focus from a field the user is typing in.
+  const sidebar = useRef<HTMLElement>(null);
+  const deepLinked = useRef(Boolean(initialTarget));
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!visible) return;
+    const takeFocus = () => {
+      const current = document.activeElement;
+      if (current && current !== document.body && shell.current?.contains(current)) return;
+      if (current instanceof HTMLElement && current.closest("input, textarea, [contenteditable=true]") && !current.closest(".xterm")) return;
+      sidebar.current?.querySelector<HTMLButtonElement>(".cfgx-tree-item.active, .cfgx-tree-item")?.focus({ preventScroll: true });
+    };
+    // Focus can still drop to <body> (a dialog closing onto a removed node).
+    // Keep the Settings search shortcut working then, and only then.
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || (document.activeElement && document.activeElement !== document.body)) return;
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
+      }
+    };
+    window.addEventListener(SETTINGS_FOCUS_EVENT, takeFocus);
+    window.addEventListener("keydown", onWindowKeyDown);
+    if (deepLinked.current) deepLinked.current = false;
+    else takeFocus();
+    return () => {
+      window.removeEventListener(SETTINGS_FOCUS_EVENT, takeFocus);
+      window.removeEventListener("keydown", onWindowKeyDown);
+    };
+  }, [visible]);
+
+  // In-page links (for example Terminal → Appearance Studio).
+  const openAreaRef = useRef(openArea);
+  openAreaRef.current = openArea;
+  useEffect(() => {
+    const onNavigate = (event: Event) => {
+      const detail = (event as CustomEvent<SettingsNavigateDetail>).detail;
+      if (detail && SETTINGS_AREAS.some(area => area.id === detail.area)) void openAreaRef.current(detail.area, detail.target);
+    };
+    window.addEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
+    return () => window.removeEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
+  }, []);
+
   useEffect(() => {
     const main = content.current;
     if (!main) return;
@@ -103,7 +176,7 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget }:
       }
       matched.classList.add("settings-search-highlight");
       matched.scrollIntoView({ block: "center" });
-      (matched.querySelector<HTMLElement>("input, select, textarea, button") ?? matched).focus({ preventScroll: true });
+      (matched.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? matched.querySelector<HTMLElement>("input, select, textarea, button") ?? matched).focus({ preventScroll: true });
       timer = setTimeout(() => matched?.classList.remove("settings-search-highlight"), 2400);
       return true;
     }
@@ -112,40 +185,89 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget }:
     return () => { observer.disconnect(); clearTimeout(timer); matched?.classList.remove("settings-search-highlight"); };
   }, [active, jump]);
 
+  function onShellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    }
+  }
+
+  function onSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (search) setSearch("");
+      else content.current?.focus({ preventScroll: true });
+    } else if (event.key === "Enter" && searching && results[0] && !event.nativeEvent.isComposing) {
+      // Return opens the best match, like the command palette.
+      event.preventDefault();
+      void openArea(results[0].area, results[0].target);
+    } else if (event.key === "ArrowDown" && searching) {
+      event.preventDefault();
+      event.currentTarget.closest(".settings-sidebar")?.querySelector<HTMLButtonElement>(".settings-search-result")?.focus();
+    }
+  }
+
+  const sectionOf = (area: SettingsAreaId) => SETTINGS_AREAS.find(item => item.id === area)!.section;
+  const groupedResults = [...SETTINGS_SECTIONS.map(section => ({ id: section.id as string, label: section.label as string })), { id: "more", label: "More" }]
+    .map(group => ({ ...group, results: results.filter(result => group.id === "more" ? !SETTINGS_SECTIONS.some(section => section.id === sectionOf(result.area)) : sectionOf(result.area) === group.id) }))
+    .filter(group => group.results.length)
+    // Best match first, so the top result shown is the one Return opens.
+    .sort((a, b) => results.indexOf(a.results[0]) - results.indexOf(b.results[0]));
+
   const saveLabel = config.phase === "error" ? "Not saved" : config.phase === "loading" ? "Loading…" : config.saving || drafts.some(draft => draft.busy) ? "Saving…" : config.dirty ? "Changes pending" : drafts.length ? "Unsaved draft" : "Saved locally";
 
+  const busy = config.saving || drafts.some(draft => draft.busy);
+  const saveTone = config.phase === "error" ? "error" : busy || config.dirty || drafts.length ? "pending" : "saved";
+
   return (
-    <div className="settings-shell flex h-full flex-col overflow-hidden bg-background text-foreground">
-      <header className="settings-toolbar">
-        <p>Settings</p>
-        <span className={`settings-save-status${config.error ? " is-error" : ""}`} role="status">{saveLabel}</span>
-        <CompactButton icon variant="ghost" onClick={() => void close()} aria-label="Close settings" className="settings-close"><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></CompactButton>
-      </header>
+    <div ref={shell} className="settings-shell flex h-full flex-col overflow-hidden bg-background text-foreground" onKeyDown={onShellKeyDown}>
       {(config.error || closeError) && <div className="settings-save-error" role="alert"><span>Could not save settings. {config.error || closeError}</span><button type="button" onClick={() => { setCloseError(null); void retryNativeConfig().catch(cause => setCloseError(String(cause))); }}>Retry</button></div>}
       <div className="settings-body flex min-h-0 flex-1 overflow-hidden">
-        <aside className="cfgx-sidebar settings-sidebar flex shrink-0 flex-col border-r border-border">
-          <div className="p-2.5"><div className="relative">
-            <HugeiconsIcon icon={Search01Icon} size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Search settings" placeholder="Search settings…" value={search} onChange={event => setSearch(event.target.value)} className="h-8 rounded border-border bg-muted/30 py-0 pl-7 pr-2 text-[13px]" />
+        <aside ref={sidebar} className="cfgx-sidebar settings-sidebar flex shrink-0 flex-col">
+          <div className="settings-search-bar"><div className="relative">
+            <HugeiconsIcon icon={Search01Icon} size={14} className="settings-search-icon" aria-hidden="true" />
+            <Input ref={searchInput} type="search" aria-label="Search settings" aria-keyshortcuts="Meta+F" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Search settings" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} className="settings-search-input" />
+            <kbd className="settings-search-key" aria-hidden="true">⌘F</kbd>
           </div></div>
-          <nav className={`settings-area-navigation min-h-0 flex-1 overflow-y-auto px-1.5 pb-3${searching ? " is-searching" : ""}`} aria-label="Settings areas">
+          <nav className={`settings-area-navigation min-h-0 flex-1 overflow-y-auto${searching ? " is-searching" : ""}`} aria-label="Settings areas" onKeyDown={moveNavigationFocus}>
             {searching ? <>
               <p className="cfgx-sidebar-kicker" role="status">{results.length} {results.length === 1 ? "result" : "results"}</p>
               {!results.length && <p className="settings-search-empty">No settings match “{search}”.</p>}
-              {results.map(result => <button type="button" key={`${result.area}:${result.target ?? "area"}`} className="cfgx-tree-item settings-search-result" onClick={() => void openArea(result.area, result.target)}><span><span className="block">{result.label}</span><span className="cfgx-tree-detail">{SETTINGS_AREAS.find(area => area.id === result.area)!.label}</span></span></button>)}
-            </> : SETTINGS_SECTIONS.map(section => <button type="button" key={section.id} className={`cfgx-tree-item${activeDef.section === section.id ? " active" : ""}`} aria-current={activeDef.section === section.id ? "page" : undefined} onClick={() => void openArea(section.area)}><NavigationIcon section={section.id} /><span>{section.label}</span></button>)}
+              {groupedResults.map(group => <div key={group.id} className="settings-search-group">
+                <p className="settings-navigation-group" aria-hidden="true">{group.label}</p>
+                {group.results.map(result => <button type="button" key={`${result.area}:${result.target ?? "area"}`} className="cfgx-tree-item settings-search-result" onClick={() => void openArea(result.area, result.target)}><span><span className="block">{result.label}</span><span className="cfgx-tree-detail">{SETTINGS_AREAS.find(area => area.id === result.area)!.label}</span></span></button>)}
+              </div>)}
+            </> : NAVIGATION_GROUPS.map(group => <div key={group.label} className="settings-navigation-section" role="group" aria-label={group.label}>
+              <p className="settings-navigation-group" aria-hidden="true">{group.label}</p>
+              {group.sections.map(id => SETTINGS_SECTIONS.find(section => section.id === id)!).map(section => <button type="button" key={section.id} className={`cfgx-tree-item${activeDef.section === section.id ? " active" : ""}`} aria-current={activeDef.section === section.id ? "page" : undefined} tabIndex={activeDef.section === section.id ? 0 : -1} onClick={() => void openArea(section.area)}><NavigationIcon section={section.id} /><span>{section.label}</span></button>)}
+            </div>)}
           </nav>
-          {!searching && <nav className="settings-utilities" aria-label="Settings utilities">
-            {SETTINGS_AREAS.filter(area => area.id === "tools" || area.id === "manifest").map(area => <button type="button" key={area.id} className={`cfgx-tree-item${active === area.id ? " active" : ""}`} aria-current={active === area.id ? "page" : undefined} onClick={() => void openArea(area.id)}><NavigationIcon section={area.section} /><span>{area.label}</span></button>)}
+          {!searching && <nav className="settings-utilities" aria-label="Settings utilities" onKeyDown={moveNavigationFocus}>
+            {SETTINGS_AREAS.filter(area => area.id === "tools" || area.id === "manifest").map(area => <button type="button" key={area.id} className={`cfgx-tree-item${active === area.id ? " active" : ""}`} aria-current={active === area.id ? "page" : undefined} tabIndex={active === area.id ? 0 : -1} onClick={() => void openArea(area.id)}><NavigationIcon section={area.section} /><span>{area.label}</span></button>)}
           </nav>}
         </aside>
-        <main ref={content} className="settings-native-content min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={activeDef.label}>
-          <div className="settings-native-frame">
+        <main ref={content} tabIndex={-1} className="settings-native-content min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={activeDef.label}>
+          <header className="settings-page-head">
             <div className="settings-native-heading"><h1>{sectionDef.label}</h1><p>{sectionDef.description}</p></div>
+            <span className={`settings-save-status${config.error ? " is-error" : ""}`} data-tone={saveTone} role="status">{saveLabel}</span>
+            <CompactButton icon variant="ghost" onClick={() => void close()} aria-label="Close settings" className="settings-close"><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></CompactButton>
+          </header>
+          <label className="settings-area-select">
+            <span className="sr-only">Settings area</span>
+            <select value={active} onChange={event => void openArea(event.target.value as SettingsAreaId)}>
+              {SETTINGS_SECTIONS.map(section => <optgroup key={section.id} label={section.label}>
+                {SETTINGS_AREAS.filter(area => area.section === section.id).map(area => <option key={area.id} value={area.id}>{area.label}</option>)}
+              </optgroup>)}
+              <optgroup label="More">{SETTINGS_AREAS.filter(area => area.id === "tools" || area.id === "manifest").map(area => <option key={area.id} value={area.id}>{area.label}</option>)}</optgroup>
+            </select>
+          </label>
+          <div className="settings-native-frame">
             {subareas.length > 1 && <nav className="settings-subnavigation" aria-label={`${sectionDef.label} pages`}>
               {subareas.map(area => <button type="button" key={area.id} aria-current={area.id === active ? "page" : undefined} onClick={() => void openArea(area.id)}>{area.label}</button>)}
             </nav>}
-            <div className="settings-native-form"><Suspense fallback={<p data-settings-loading role="status">Loading settings…</p>}><ActiveComponent key={`${active}:${pageRevision}`} /></Suspense></div>
+            <div key={active} className="settings-native-form"><Suspense fallback={<p data-settings-loading role="status">Loading settings…</p>}><ActiveComponent key={`${active}:${pageRevision}`} /></Suspense></div>
           </div>
         </main>
       </div>

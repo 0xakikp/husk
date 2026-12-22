@@ -34,6 +34,8 @@ import { getBuiltInWallpaper, stepWallpaper, randomWallpaper } from "./settings/
 import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
 import { openSettingsWindow } from "./settingsWindow";
+import { useEffectivePrefs } from "./settings/appearancePreview";
+import { focusSettings } from "./settings/settingsNavigation";
 import type { Command } from "./command-palette/CommandPalette";
 import { useClipboardListener } from "./clipboard/useClipboardListener";
 import { getWorkspaceRoot, pickWorkspaceFolder, useWorkspaceRoot } from "./workspace/store";
@@ -270,24 +272,26 @@ function App() {
   }, [setK8sSelection]);
 
   const prefs = usePrefs();
+  // Wallpaper follows an Appearance Studio preview until it is applied.
+  const appearance = useEffectivePrefs();
   useClipboardListener();
 
   // ── Background image (base64 via Rust) ──────────────────────
   const [bgDataUrl, setBgDataUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!prefs.background.enabled || !prefs.background.path) {
+    if (!appearance.background.enabled || !appearance.background.path) {
       setBgDataUrl(null);
       return;
     }
 
-    const builtIn = getBuiltInWallpaper(prefs.background.path);
+    const builtIn = getBuiltInWallpaper(appearance.background.path);
     if (builtIn) {
       setBgDataUrl(builtIn.src);
       return;
     }
 
     let cancelled = false;
-    readFileBase64(prefs.background.path)
+    readFileBase64(appearance.background.path)
       .then((url) => {
         if (!cancelled) setBgDataUrl(url);
       })
@@ -295,7 +299,7 @@ function App() {
         if (!cancelled) setBgDataUrl(null);
       });
     return () => { cancelled = true; };
-  }, [prefs.background.enabled, prefs.background.path]);
+  }, [appearance.background.enabled, appearance.background.path]);
 
 
   useWindowChrome();
@@ -850,6 +854,7 @@ function App() {
   const openSettings = () => {
     setSettingsOpen(true);
     setActiveKind("settings");
+    focusSettings();
   };
   const closingSettings = useRef(false);
   const closeSettings = async (confirmed = false) => {
@@ -1269,12 +1274,12 @@ function App() {
               src={bgDataUrl}
               alt=""
               className={`pointer-events-none fixed inset-0 size-full ${
-                prefs.background.fit === "contain" ? "object-contain" : "object-cover"
+                appearance.background.fit === "contain" ? "object-contain" : "object-cover"
               }`}
               style={{
                 zIndex: -2,
-                opacity: prefs.background.opacity / 100,
-                filter: `blur(${prefs.background.blur}px)`,
+                opacity: appearance.background.opacity / 100,
+                filter: `blur(${appearance.background.blur}px)`,
               }}
             />
           </>

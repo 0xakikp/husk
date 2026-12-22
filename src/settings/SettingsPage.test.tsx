@@ -30,6 +30,8 @@ vi.mock("./files/ModelsFile", () => ({ ModelsFile: () => <div data-setting-key="
 vi.mock("./files/CrashFile", () => ({ CrashFile: () => <div data-privacy>Crash reporting privacy</div> }));
 
 import { SettingsPage } from "./SettingsPage";
+import { SETTINGS_FOCUS_EVENT } from "./settingsNavigation";
+import { searchSettings } from "./settingsSearch";
 import { getPrefs, hydratePrefsFromNative } from "./preferences";
 const originalPrefs = getPrefs();
 let root: Root, host: HTMLDivElement;
@@ -179,7 +181,7 @@ describe("settings search navigation", () => {
     expect(navigation.querySelector('[aria-current="page"]')?.textContent).toContain("General");
   });
 
-  it("finds scrollback, expands Advanced terminal, highlights and focuses the actual select", async () => {
+  it("finds scrollback, expands Advanced terminal, highlights and focuses the actual control", async () => {
     await render();
     await click(button("Terminal"));
     expect(host.querySelector("h1")?.textContent).toBe("Terminal");
@@ -190,9 +192,10 @@ describe("settings search navigation", () => {
     await search("scrollback"); await click(button("Terminal scrollback"));
     expect(details.open).toBe(true);
     expect(row.classList.contains("settings-search-highlight")).toBe(true);
-    expect(document.activeElement).toBe(row.querySelector("select"));
+    // Short choices are a segmented group: focus lands on the chosen option.
+    expect(document.activeElement).toBe(row.querySelector('[role="radio"][aria-checked="true"]'));
     expect(row.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
-    expect(row.querySelector("select")?.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(row.querySelector('[role="radiogroup"]')?.getAttribute("aria-labelledby")).toBeTruthy();
   });
 
   it("targets terminal font size rather than the identically named editor control", async () => {
@@ -281,6 +284,106 @@ describe("Precision settings sections", () => {
     expect(host.querySelector("h1")?.textContent).toBe("Editor & Files");
     const row = host.querySelector<HTMLElement>('[data-setting-key="editor.cursorStyle"]')!;
     expect(row.closest("details")?.open).toBe(true);
-    expect(document.activeElement).toBe(row.querySelector("select"));
+    expect(document.activeElement).toBe(row.querySelector('[role="radio"][aria-checked="true"]'));
+  });
+});
+
+describe("Phase 08A settings shell", () => {
+  it("moves keyboard focus into the current section when opened, but not over a deep-link target", async () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await render();
+    expect(document.activeElement?.textContent).toBe("General");
+    expect(document.activeElement?.closest(".settings-sidebar")).not.toBeNull();
+    await act(async () => root.unmount()); root = createRoot(host);
+    await render({ initialArea: "config", initialTarget: "editor.cursorStyle" });
+    expect(document.activeElement?.closest("[data-setting-key]")?.getAttribute("data-setting-key")).toBe("editor.cursorStyle");
+  });
+
+  it("moves focus back into Settings when its workspace tab becomes active again", async () => {
+    await render({ active: false });
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    await render({ active: false });
+    expect(document.activeElement).toBe(outside);
+    outside.remove(); // the hidden layer's previous focus is gone, as when the terminal layer hides
+    await render({ active: true });
+    expect(document.activeElement?.textContent).toBe("General");
+  });
+
+  it("lists the best match first, so Return opens the result shown at the top", async () => {
+    await render();
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Search settings"]')!;
+    expect(input.getAttribute("autocapitalize")).toBe("off");
+    expect(input.getAttribute("spellcheck")).toBe("false");
+    for (const query of ["density", "spacing", "cursor", "font"]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const best = searchSettings(query)[0];
+      expect(host.querySelector(".settings-search-result")?.textContent, query).toContain(best.label);
+    }
+  });
+
+  it("keeps Command-F working when focus has fallen to the document body", async () => {
+    await render();
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Search settings");
+  });
+
+  it("takes focus when Open settings runs while its tab is already active", async () => {
+    await render();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { window.dispatchEvent(new Event(SETTINGS_FOCUS_EVENT)); });
+    expect(document.activeElement?.textContent).toBe("General");
+  });
+
+  it("groups navigation, moves with arrow keys, and has no duplicate Settings toolbar", async () => {
+    await render();
+    expect(host.querySelector(".settings-toolbar")).toBeNull();
+    expect([...host.querySelectorAll(".settings-navigation-group")].map(node => node.textContent)).toEqual(["Workspace", "Intelligence", "Data"]);
+    expect(host.querySelectorAll(".settings-area-navigation svg")).toHaveLength(6);
+    const items = [...host.querySelectorAll<HTMLButtonElement>(".settings-sidebar .cfgx-tree-item")];
+    expect(items.filter(item => item.tabIndex === 0).map(item => item.textContent)).toEqual(["General"]);
+    items[0].focus();
+    await act(async () => items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement).toBe(items[1]);
+    await act(async () => items[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    await act(async () => items[items.length - 1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it("focuses search with Command-F, clears it with Escape, and groups results by section", async () => {
+    await render();
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Search settings"]')!;
+    await act(async () => host.querySelector(".settings-shell")!.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })));
+    expect(document.activeElement).toBe(input);
+    await search("cursor");
+    const groups = [...host.querySelectorAll(".settings-search-group .settings-navigation-group")].map(node => node.textContent);
+    expect(groups).toEqual(expect.arrayContaining(["Terminal", "Editor & Files"]));
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement?.classList.contains("settings-search-result")).toBe(true);
+    input.focus();
+    await search("interface density");
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await vi.dynamicImportSettled(); });
+    await vi.waitFor(() => expect(host.querySelector("h1")?.textContent).toBe("Appearance"));
+    await search("cursor");
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(input.value).toBe("");
+    expect(host.querySelector(".settings-area-navigation")?.classList.contains("is-searching")).toBe(false);
+  });
+
+  it("offers every area in the narrow-width area picker and respects drafts", async () => {
+    await render();
+    const select = host.querySelector<HTMLSelectElement>(".settings-area-select select")!;
+    expect([...select.options].map(option => option.value).sort()).toEqual(["agents", "appearance", "config", "crash", "editor", "manifest", "mcp", "models", "permissions", "prompts", "sync", "terminal", "tools"]);
+    fixture.confirm.mockClear().mockResolvedValue(false);
+    await act(async () => { select.value = "appearance"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(fixture.confirm).toHaveBeenCalledOnce();
+    expect(host.querySelector("h1")?.textContent).toBe("General");
   });
 });

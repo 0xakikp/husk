@@ -51,7 +51,7 @@ const workspaceFields = [
   ["formatOnPaste", "Editor format on paste", "reindent"],
   ["showHiddenFiles", "Show hidden files", "explorer dotfiles"],
   ["restoreSession", "Restore session", "tabs pane splits directories startup"],
-  ["welcomeBanner", "Terminal welcome greeting", "ascii banner"],
+  ["welcomeBanner", "Terminal welcome greeting", "ascii banner first pane every off"],
   ["terminal.cursorBlink", "Terminal cursor blink", "caret"],
   ["terminal.fontSize", "Terminal font size", "text pixels"],
   ["terminal.lineHeight", "Terminal line spacing", "row height density compact comfortable relaxed precision"],
@@ -82,13 +82,40 @@ export function resolveSettingsArea(area: SettingsAreaId, target?: string): Sett
   if (generalTargets.has(target)) return "config";
   return target.startsWith("editor.") || editorTargets.has(target) ? "editor" : "config";
 }
-const appearanceFields = ["Theme", "Accent", "Enabled", "Fit", "Opacity", "Blur", "Editor opacity", "Wallpaper folder", "Animations", "Dock", "AI opacity", "Conversation text", "Background blur", "Background dim", "Background style", "Background color", "Custom CSS"];
+// Appearance targets: the Studio (previewed, applied together) and the
+// immediate Ask Glyph, wallpaper folder and Custom CSS controls. Terminal
+// font, size, line height, weight and cursor also appear in the Studio, but
+// search sends them to their Terminal page rows so each has one result.
+const appearanceFields: [target: string, label: string, keywords: string][] = [
+  ["Theme", "Theme", "carbon graphite pitch black dark light surfaces material studio"],
+  ["Accent", "Accent colour", "color highlight selection focus"],
+  ["Terminal palette", "ANSI palette · Pitch Black", "terminal theme color colour husk hacker ocean rose"],
+  ["Interface font", "Interface font", "typeface typography geist inter system ui"],
+  ["Density", "Interface density", "compact comfortable spacing rows tabs explorer"],
+  ["Animations", "Animations", "motion reduce transitions"],
+  ["Letter spacing", "Terminal letter spacing", "tracking characters"],
+  ["Terminal padding", "Terminal padding", "inset margin gutter"],
+  ["Cursor colour", "Terminal cursor colour", "caret color"],
+  ["Wallpaper", "Wallpaper", "background image enabled"],
+  ["Wallpaper opacity", "Wallpaper opacity", "background image transparency"],
+  ["Wallpaper blur", "Wallpaper blur", "background image"],
+  ["Wallpaper fit", "Wallpaper fit", "background image cover contain fill"],
+  ["Editor opacity", "Editor transparency", "wallpaper code editor opacity"],
+  ["Wallpaper folder", "Wallpaper folder", "background images cycle switch"],
+  ["Dock", "Ask Glyph dock", "AI panel side left right composer"],
+  ["Conversation text", "Ask Glyph text size", "AI conversation custom font composer"],
+  ["AI opacity", "Ask Glyph opacity", "AI panel transparency composer"],
+  ["AI blur", "Ask Glyph background blur", "AI panel composer"],
+  ["Background dim", "Ask Glyph background dim", "AI panel tint composer"],
+  ["Background style", "Ask Glyph background style", "AI panel solid composer"],
+  ["Background color", "Ask Glyph background colour", "AI panel solid composer"],
+  ["Custom CSS", "Custom CSS", "stylesheet overrides advanced"],
+];
 const entries: SettingsSearchResult[] = [
   ...SETTINGS_AREAS.map(area => ({ area: area.id, label: area.label, keywords: `${area.description} ${area.keywords}` })),
   ...workspaceFields.map(([target, label, keywords]) => ({ area: resolveSettingsArea("config", target), label, target, keywords })),
-  ...appearanceFields.map(label => ({ area: "appearance" as const, label: label === "Enabled" ? "Wallpaper enabled" : label, target: `appearance.${label}`, keywords: `appearance wallpaper composer${label === "Conversation text" ? " custom text size font" : ""}${label === "Theme" ? " graphite pitch black dark light surfaces" : ""}` })),
+  ...appearanceFields.map(([key, label, keywords]) => ({ area: "appearance" as const, label, target: `appearance.${key}`, keywords: `appearance ${keywords}` })),
   ...["responseStyle", "globalInstructions", "personalMemory", "contextBudget", "includeTerminal", "includeCurrentFile", "includeSelection", "workspaceFileTools", "connectedMcpTools", "activeAgent"].map(target => ({ area: resolveSettingsArea("agents", target), label: target.replace(/([a-z])([A-Z])/g, (_, before: string, after: string) => `${before} ${after.toLowerCase()}`).replace(/^./, letter => letter.toUpperCase()), target, keywords: "AI agents" })),
-  { area: "appearance", label: "Terminal palette · Pitch Black", target: "appearance.Terminal palette", keywords: "terminal theme color colour husk hacker ocean rose" },
   { area: "models", label: "Default model", target: "defaultModel", keywords: "AI provider composer" },
   { area: "crash", label: "Crash reporting", target: "crashReporting", keywords: "privacy telemetry sentry consent" },
 ];
@@ -101,5 +128,18 @@ export function searchSettings(query: string): SettingsSearchResult[] {
     const haystack = normalize(`${entry.label} ${entry.target ?? ""} ${entry.keywords} ${area.label}`);
     const compact = haystack.replace(/\s+/g, "");
     return tokens.every(token => haystack.includes(token) || compact.includes(token));
-  }).sort((a, b) => Number(normalize(b.label) === normalize(query)) - Number(normalize(a.label) === normalize(query)));
+  }).map((entry, index) => ({ entry, index, rank: labelRank(entry.label, query, tokens) }))
+    // Matches in the setting's own name outrank keyword-only matches; ties
+    // keep registration order, which follows the page layout.
+    .sort((a, b) => b.rank - a.rank || a.index - b.index)
+    .map(item => item.entry);
+}
+
+function labelRank(label: string, query: string, tokens: string[]): number {
+  const name = normalize(label);
+  const whole = normalize(query).trim();
+  if (name === whole) return 4;
+  if (name.startsWith(whole)) return 3;
+  if (name.split(/\s+/).some(word => word.startsWith(whole))) return 2;
+  return tokens.every(token => name.includes(token)) ? 1 : 0;
 }

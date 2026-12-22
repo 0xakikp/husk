@@ -13,7 +13,8 @@ function rule(selector: string) {
 
 describe("Settings motion", () => {
   it("uses shared timings for controls and disclosure chevrons", () => {
-    expect(rule(".settings-native-form .cfg-bool::after")).toContain("transform var(--motion-normal) var(--motion-ease)");
+    expect(rule(".cfg-bool-thumb")).toContain("transform var(--motion-normal) var(--motion-ease)");
+    expect(rule(".cfg-segment")).toContain("background var(--motion-fast) var(--motion-ease)");
     expect(rule(`${disclosures} > summary::before`)).toContain("transform var(--motion-normal) var(--motion-ease)");
     for (const [, value] of cleanCss.matchAll(/\btransition:\s*([^;]+);/g)) {
       if (value === "none") continue;
