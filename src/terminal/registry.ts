@@ -44,11 +44,7 @@ import { recordTimelineEvent } from "../timeline/store";
 import { EXACT_TIMELINE_COMMAND_FORMAT, safeTimelineCommand } from "../timeline/commandMetadata";
 import { dismissWorkflowSuggestion, refreshWorkflowSuggestion } from "../workflows/suggestions";
 import { getWorkspaceRoot, syncWorkspaceRootToCwd } from "../workspace/store";
-import {
-  setAiPtyWriter as setAiPtyWriterInput,
-  setTerminalLineReader as setTerminalLineReaderInput,
-  interceptTerminalInput,
-} from "../ai/terminalInput";
+import { interceptTerminalInput } from "../ai/terminalInput";
 import { parseBridgeOsc, dispatchBridge } from "../bridge";
 import type { Terminal as XTermType } from "@xterm/xterm";
 import type { SearchAddon as SearchAddonType } from "@xterm/addon-search";
@@ -1057,7 +1053,11 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   // terminal DOM can mount immediately; startup health is published separately.
   session.typingTimer = 0;
   term.onData((data: string) => {
-    const out = interceptTerminalInput(data);
+    // Per-session: the draft is read from, and cleared in, this terminal only.
+    const out = interceptTerminalInput(data, {
+      readDraft: () => session.promptTracker.position() === null ? null : readPromptDraft(session),
+      write: (input) => writeSessionInput(session, input),
+    });
     if (out === null) return;
     writeSessionInput(session, out);
     collapseFailure(leafId);
@@ -1370,20 +1370,6 @@ export function setSessionActive(leafId: number, active: boolean): void {
       if (session.active && !session.disposed) session.callbacks.onSearchOpen?.(q);
     });
 
-    setTerminalLineReaderInput(() => {
-      const buf = session.term.buffer.active;
-      /* baseY + cursorY, not cursorY. cursorY is relative to the top of the
-         viewport, while getLine() indexes the whole buffer including
-         scrollback — so as soon as anything scrolled, this read some unrelated
-         line from the top of the history and `/ai ` was never found. It only
-         ever worked in a terminal that had not scrolled yet. */
-      return buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? "";
-    });
-
-    setAiPtyWriterInput((data: string) => {
-      writeSessionInput(session, data);
-    });
-
     setFocusTerminalFn(() => session.term.focus());
 
     if (session.cwd) {
@@ -1570,8 +1556,6 @@ export function disposeSession(leafId: number): void {
     setActiveTerminalCwd("");
     setActiveTerminalExit(null);
     setActiveRemoteTerminal({ isRemote: false });
-    setAiPtyWriterInput(null);
-    setTerminalLineReaderInput(null);
     setFocusTerminalFn(null);
     setTerminalTyping(false);
   }

@@ -71,3 +71,25 @@ it("attaches a pane for Ask about this pane through the reviewed attach path, af
   expect(effect).toContain("attachCurrentTerminal();");
   expect(effect).toContain("[terminalAttachRequest, attachCurrentTerminal]");
 });
+
+it("takes and returns the keyboard through the shared ownership rules, never on a timer", () => {
+  const block = source.slice(source.indexOf("const returnFocusRef = useRef<HTMLElement | null>(null);"), source.indexOf("}, [open, registerSend]);"));
+  expect(block).toContain("useLayoutEffect(() => {");
+  expect(block).toContain("returnFocusRef.current = captureReturnFocus(panelRef.current);");
+  expect(block).toContain("if (!modalOwnsInput(panelRef.current)) textareaRef.current?.focus({ preventScroll: true });");
+  expect(block).toContain("if (surfaceOwnsInput(panelRef.current)) restoreInputOwner(previous, registerSend ? focusActiveTerminal : undefined);");
+  expect(block).not.toContain("setTimeout");
+  expect(source).not.toContain("setTimeout(() => textareaRef.current?.focus(), 80)");
+});
+
+it("sends to a provider only from the composer's own Enter or Send", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  expect(app).toContain("setAiQueryListener((query) => {\n      openComposer(query);");
+  expect(app).not.toContain("sendToComposer(");
+});
+
+it("turns off autocorrect so commands are not rewritten and Escape is not swallowed", () => {
+  const textarea = source.slice(source.indexOf('className="composer-textarea"'), source.indexOf("</div>", source.indexOf('className="composer-textarea"')));
+  expect(textarea).toContain('autoCorrect="off"');
+  expect(textarea).toContain('autoCapitalize="off"');
+});

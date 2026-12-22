@@ -53,10 +53,12 @@ import {
   subscribeTerminalCommandRuns,
   subscribeTerminalState,
   interruptTerminalRun,
+  focusActiveTerminal,
   useActiveTerminalCwd,
   useActiveRemoteTerminal,
   type CommandRun,
 } from "../ai/terminalContext";
+import { captureReturnFocus, modalOwnsInput, restoreInputOwner, surfaceOwnsInput } from "../shell/inputOwnership";
 import { TerminalPilot } from "./TerminalPilot";
 import { CommandFollowupBar } from "./CommandFollowupBar";
 import { analyzeCommandFollowup, clearCommandFollowup, commandFollowupBlockReason, getCommandFollowup, isManualCommandAnalysis, pauseCommandFollowup, trackCommandFollowup, useCommandFollowup } from "../ai/commandFollowup";
@@ -1706,13 +1708,24 @@ export function TerminalAiComposer({
     return () => observer.disconnect();
   }, [slashOpen, slashIndex, slashListId]);
 
-  // Auto-focus textarea when composer opens
-  useEffect(() => {
-    if (open) {
-      const id = setTimeout(() => textareaRef.current?.focus(), 80);
-      return () => clearTimeout(id);
+  /* Input ownership (src/shell/inputOwnership.ts). Opening takes the keyboard
+     in the same commit as the request, not on a timer, so fast typing is never
+     split between the terminal and the composer; an open modal keeps it.
+     Closing hands the keyboard back to its previous owner, or to the active
+     terminal, instead of leaving it on <body> where keys go nowhere. */
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) {
+      returnFocusRef.current = captureReturnFocus(panelRef.current);
+      if (!modalOwnsInput(panelRef.current)) textareaRef.current?.focus({ preventScroll: true });
+    } else if (!open && wasOpenRef.current) {
+      const previous = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (surfaceOwnsInput(panelRef.current)) restoreInputOwner(previous, registerSend ? focusActiveTerminal : undefined);
     }
-  }, [open]);
+    wasOpenRef.current = open;
+  }, [open, registerSend]);
 
   // Close header and slash dropdowns when clicking outside.
   useEffect(() => {
@@ -4023,6 +4036,11 @@ export function TerminalAiComposer({
               placeholder={activeTask ? "Ask, correct a command, or give feedback…" : "Ask about your code, commands, or output…"}
               rows={1}
               className="composer-textarea"
+              /* Commands and code: macOS autocorrect rewrites them, and its
+                 suggestion bubble swallows the first Escape that would close
+                 the panel and hand the keyboard back. */
+              autoCorrect="off"
+              autoCapitalize="off"
             />
           </div>
           <div className="wb-composer-toolbar">

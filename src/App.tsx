@@ -16,7 +16,7 @@ import { WorkspaceFooter } from "./shell/WorkspaceFooter";
 import { typeInActiveTerminal } from "./ai/terminalContext";
 import { setWindowFocused } from "./windowFocus";
 import { useTerminalTabs } from "./useTerminalTabs";
-import { openBubble, toggleComposer, sendToComposer, askAboutFocusedTerminal } from "./ai/bubbleStore";
+import { openBubble, openComposer, toggleComposer, askAboutFocusedTerminal } from "./ai/bubbleStore";
 import { setActiveSessionId, tabSessionId, type AiSession } from "./ai/sessionStore";
 import { resolveTerminalReturn } from "./ai/terminalReturn";
 import { closeEditorFindWidget } from "./ai/editorStore";
@@ -414,8 +414,10 @@ function App() {
   }, []);
 
   useEffect(() => {
+    // `/ai question` at a shell prompt stages the question for review in the
+    // composer; it is sent only when the user presses Enter there.
     setAiQueryListener((query) => {
-      sendToComposer(query);
+      openComposer(query);
     });
     return () => setAiQueryListener(null);
   }, []);
