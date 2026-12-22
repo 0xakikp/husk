@@ -32,10 +32,15 @@ STATE="$ROOT/.glyph-dev/operator-app"
 front() { osascript -e 'tell application "System Events" to get unix id of first process whose frontmost is true' 2>/dev/null; }
 front_bundle() { osascript -e 'tell application "System Events" to get bundle identifier of first process whose frontmost is true' 2>/dev/null; }
 F=$(front)
-if [ "$F" != "$PID" ] && ! pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$F"; then front_bundle > "$STATE"; fi
+# Never record an evidence app as the operator's app (08B: a sandbox pid that
+# differed from the matched pid once overwrote the state with the sandbox's
+# own bundle, so the guard "returned" focus to the sandbox itself).
+is_evidence_bundle() { case "$1" in com.akikp.husk.glyph-dev.*|*husk-core-study*|"") return 0 ;; *) return 1 ;; esac; }
+FB=$(front_bundle)
+if [ "$F" != "$PID" ] && ! pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$F" && ! is_evidence_bundle "$FB"; then printf '%s\n' "$FB" > "$STATE"; fi
 guard() {
-  local f; f=$(front)
-  if pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$f" && [ -s "$STATE" ]; then
+  local f fb; f=$(front); fb=$(front_bundle)
+  if { pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$f" || is_evidence_bundle "$fb"; } && [ -s "$STATE" ] && ! is_evidence_bundle "$(cat "$STATE")"; then
     osascript -e "tell application id \"$(cat "$STATE")\" to activate" >/dev/null 2>&1 || true
     echo "sb: $1 activated itself; returned focus to $(cat "$STATE")" >&2
   fi
