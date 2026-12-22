@@ -89,7 +89,7 @@ it("renders Chats, Wallpaper, 2FA, and previously unknown producer groups", asyn
     command("Account code", { kind: "totp", group: "2FA" }),
     command("Future result", { group: "New source" }),
   ]);
-  expect(items().map((row) => row.textContent)).toEqual(["Conversation", "Mountain", "Account code", "Future result"]);
+  expect(items().map((row) => row.textContent)).toEqual(["Conversation", "Account code", "Mountain", "Future result"]);
 });
 
 it("preserves every source icon while using the shared neutral Precision styling", async () => {
@@ -517,4 +517,14 @@ it.each(["resolve", "reject"])("ignores a stale async %s after closing and reope
   expect(input().disabled).toBe(false);
   expect(input().value).toBe("async");
   expect(document.activeElement).toBe(input());
+});
+
+it("orders groups by their best match while typing and keeps scopes last", async () => {
+  const { orderPaletteGroups } = await import("./CommandPalette");
+  const ranks: Record<string, number> = { Wallpaper: 40, General: 90, Files: 10, Scopes: 99, "Ask AI": 99 };
+  const rank = (name: string) => ranks[name] ?? 0;
+  expect(orderPaletteGroups(["Wallpaper", "Scopes", "Files", "General", "Ask AI"], rank, true))
+    .toEqual(["General", "Wallpaper", "Files", "Scopes", "Ask AI"]);
+  expect(orderPaletteGroups(["Wallpaper", "Scopes", "Files", "General", "Mystery"], rank, false))
+    .toEqual(["Files", "General", "Wallpaper", "Mystery", "Scopes"]);
 });

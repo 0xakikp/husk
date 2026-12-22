@@ -129,13 +129,14 @@ const GROUP_ORDER = [
   "Kubernetes",
   "Remotes",
   "Chats",
-  "Wallpaper",
   "2FA",
   "AI",
   "General",
   "View",
   "Tools",
   "Git",
+  /* Ornamental choices sit below every command group when nothing is typed. */
+  "Wallpaper",
   "Other",
   /* Deliberately near the end: cmdk auto-selects the first row, so putting scope
      suggestions on top would mean typing "doc" and pressing Enter scoped you to
@@ -144,6 +145,22 @@ const GROUP_ORDER = [
   "Scopes",
   "Ask AI",
 ];
+
+/** Group order: the fixed order with nothing typed; with a query, groups follow
+ * their best match so a strong command is never buried under a weak source.
+ * Scope suggestions and Ask AI stay last, because cmdk selects the first row. */
+export function orderPaletteGroups(names: readonly string[], bestRank: (name: string) => number, hasQuery: boolean): string[] {
+  const fixed = (name: string) => { const index = GROUP_ORDER.indexOf(name); return index < 0 ? GROUP_ORDER.length - 2 : index; };
+  const pinned = new Set(["Scopes", "Ask AI"]);
+  return [...names].sort((a, b) => {
+    if (pinned.has(a) !== pinned.has(b)) return pinned.has(a) ? 1 : -1;
+    if (hasQuery && !pinned.has(a)) {
+      const difference = bestRank(b) - bestRank(a);
+      if (difference) return difference;
+    }
+    return fixed(a) - fixed(b);
+  });
+}
 
 /** Rows shown per source before the rest is folded behind its scope token. */
 const GROUP_CAP = 8;
@@ -582,10 +599,11 @@ export function CommandPalette({
       groups.set(command.group, group);
     }
     // Unknown producer groups must remain reachable, too.
-    const names = [
-      ...GROUP_ORDER.filter((name) => groups.has(name)),
-      ...[...groups.keys()].filter((name) => !GROUP_ORDER.includes(name)),
-    ];
+    const names = orderPaletteGroups(
+      [...groups.keys()],
+      (name) => Math.max(0, ...groups.get(name)!.filter((command) => !command.status).map((command) => command.rank)),
+      Boolean(query.trim()),
+    );
     const result = names.map((name) => {
       const all = groups.get(name)!;
       const results = all.filter((command) => !command.status);

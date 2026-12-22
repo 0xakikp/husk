@@ -2,11 +2,12 @@ import { useToasts, dismissToast } from "./store";
 
 export function ToastContainer() {
   const toasts = useToasts();
-  if (toasts.length === 0) return null;
+  // The region stays mounted (empty, zero-sized) so assistive technology is
+  // already observing it when a toast arrives; errors interrupt as alerts.
   return (
-    <div className="toast-container">
+    <div className="toast-container" role="region" aria-label="Notifications" aria-live="polite" aria-relevant="additions">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast toast-${t.variant}`}>
+        <div key={t.id} className={`toast toast-${t.variant}`} role={t.variant === "error" ? "alert" : "status"}>
           <div className="toast-body">
             <div className="toast-title">{t.title}</div>
             {t.message ? <div className="toast-msg">{t.message}</div> : null}

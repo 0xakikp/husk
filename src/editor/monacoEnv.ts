@@ -52,9 +52,11 @@ function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity =
       "editor.background": bg,
       "editor.foreground": palette.foreground,
       ...(dark ? {
-        "editor.selectionBackground": "#264f7880",
+        // Carbon selects in its own green-grey (CORE selection #304038);
+        // other dark palettes keep the established blue.
+        "editor.selectionBackground": appearance === "carbon" ? "#304038" : "#264f7880",
         "editor.selectionForeground": "#ffffff",
-        "editor.inactiveSelectionBackground": "#264f7840",
+        "editor.inactiveSelectionBackground": appearance === "carbon" ? "#30403880" : "#264f7840",
       } : {}),
       // Monaco inherits a full-width rectangle around the current line. Keep
       // the cursor/selection and line-highlight preference, without that frame.

@@ -72,7 +72,7 @@ export function TerminalWelcome({ leafId, restored, status, onDismiss, getRowHei
       className="terminal-welcome__dismiss"
       tabIndex={scrollPixels ? -1 : 0}
       aria-label="Dismiss terminal welcome"
-      title="Dismiss welcome · disable for new terminals in Settings → Workspace → terminal"
+      title="Dismiss welcome · disable for new terminals in Settings → Terminal → welcome banner"
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => { event.stopPropagation(); dismissTerminalWelcome(leafId); onDismiss(); }}
