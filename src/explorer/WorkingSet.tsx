@@ -68,7 +68,7 @@ function Row({ item, active, onOpenFile }: { item: WorkingSetItem; active: boole
       <button type="button" className="working-set-open" title={item.path} aria-current={active ? "true" : undefined} onClick={() => onOpenFile(item.path, item.name)}>
         <ExplorerEntryIcon name={item.name} />
         <span className="working-set-name">{item.name}</span>
-        <span className="working-set-detail">{item.detail}</span>
+        {item.detail ? <span className="working-set-detail">{item.detail}</span> : null}
       </button>
       {item.bookmarkId ? (
         <button type="button" className="working-set-unpin" aria-label={`Remove ${item.name} from working set`} title="Remove from working set"

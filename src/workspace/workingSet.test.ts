@@ -23,7 +23,7 @@ describe("buildWorkingSet", () => {
       changes: { [`${root}/src/router.ts`]: "M", [`${root}/src/cache.ts`]: "M", [`${root}/old.ts`]: "D", [`${root}/new.ts`]: "?" },
     });
     expect(set.pinned.map((item) => [item.name, item.detail, item.bookmarkId])).toEqual([["router.ts", "src", "p1"]]);
-    expect(set.open.map((item) => item.name)).toEqual(["README.md"]);
+    expect(set.open.map((item) => [item.name, item.detail])).toEqual([["README.md", ""]]);
     expect(set.recent.map((item) => [item.name, item.detail])).toEqual([["cache.test.ts", "tests"]]);
     expect(set.suggested.map((item) => [item.name, item.detail])).toEqual([["new.ts", "Untracked"], ["cache.ts", "Modified"]]);
   });

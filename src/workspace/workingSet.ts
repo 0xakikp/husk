@@ -29,7 +29,7 @@ function relative(root: string, path: string): string {
   const base = root.replace(/[\\/]+$/, "");
   const rest = path.slice(base.length + 1);
   const parent = rest.split(/[\\/]/).slice(0, -1).join("/");
-  return parent || ".";
+  return parent; // Files at the workspace root need no folder hint.
 }
 
 export function buildWorkingSet(input: {
