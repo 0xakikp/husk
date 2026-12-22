@@ -1,11 +1,11 @@
 {
-  "productName": "Husk CORE Study",
+  "productName": "Glyph CORE Study",
   "identifier": "dev.husk.lab.nativecore",
   "build": { "frontendDist": "dist" },
   "app": {
     "windows": [
       {
-        "title": "Husk CORE · Local study",
+        "title": "Glyph CORE · Local study",
         "width": 1280,
         "height": 790,
         "minWidth": 740,
@@ -31,5 +31,5 @@
       ]
     }
   },
-  "bundle": { "active": false, "icon": ["../../src-tauri/icons/32x32.png"] }
+  "bundle": { "active": false, "icon": ["../glyph/icons/32x32.png"] }
 }

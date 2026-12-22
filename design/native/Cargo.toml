@@ -18,5 +18,5 @@ toml="1"
 block2="0.6"
 objc2="0.6"
 objc2-web-kit={version="0.3",default-features=false,features=["WKWebView","WKSnapshotConfiguration","objc2-app-kit","block2"]}
-objc2-app-kit={version="0.3",default-features=false,features=["NSImage"]}
+objc2-app-kit={version="0.3",default-features=false,features=["NSImage","NSApplication","NSDockTile"]}
 objc2-foundation={version="0.3",default-features=false,features=["NSData","NSError","NSValue"]}

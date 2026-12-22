@@ -22,9 +22,11 @@ const answers = [
 export function Fold({ state = "Idle" }: { state?: string }) {
   return (
     <span className="fold" data-state={state} aria-hidden>
-      <i />
-      <i />
-      <i />
+      <svg viewBox="0 0 100 100" width="17" fill="currentColor">
+        <path d="M7 68V43C7 20 20 7 44 7H59L39 27Q27 29 27 43V48Z" />
+        <path d="M8 80L38 50Q42 46 42 40V36L72 6H94L67 33Q61 39 61 46V50L17 94H8Z" />
+        <path d="M93 31V57C93 80 80 93 56 93H31L51 73H56C67 73 73 67 73 56V51Z" />
+      </svg>
     </span>
   );
 }
@@ -122,7 +124,7 @@ export function Chat({
     <section className="chat" hidden={!visible}>
       <div className="head">
         <Fold state={phase} />
-        <strong>Ask Husk</strong>
+        <strong>Ask Glyph</strong>
         <small>relay / {titles[index]}</small>
         <button
           data-id="dock"
@@ -132,7 +134,7 @@ export function Chat({
         >
           {wide ? "Dock" : "Expand"}
         </button>
-        <button aria-label="Close Ask Husk" data-id="back" onClick={close}>
+        <button aria-label="Close Ask Glyph" data-id="back" onClick={close}>
           ×
         </button>
       </div>
@@ -142,7 +144,7 @@ export function Chat({
           <p className="question">{questions[index]}</p>
           <div className="author">
             <Fold />
-            Husk <small>Code · fixture response</small>
+            Glyph <small>Code · fixture response</small>
           </div>
           <Response text={answers[index]} />
           {index === 0 && (
@@ -213,7 +215,7 @@ export function Chat({
             ))}
           </div>
           <textarea
-            aria-label="Ask Husk message"
+            aria-label="Ask Glyph message"
             placeholder="Ask about relay…"
             value={thread.draft}
             onChange={(e) => {

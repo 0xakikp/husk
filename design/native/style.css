@@ -3,40 +3,37 @@
 }
 :root {
   color-scheme: dark;
-  --mat: #1c1f20;
-  --well: #101213;
-  --text: #e6e8e6;
-  --quiet: #a5aeae;
-  --soft: #282c2d;
-  --accent: #b4dbbe;
-  --ink: #18251e;
-  --mono: "JetBrains Mono", monospace;
-  --spring: cubic-bezier(0.18, 0.84, 0.2, 1);
+}
+[data-glyph] {
+  --mat: var(--glyph-surface);
+  --well: var(--glyph-canvas);
+  --text: var(--glyph-text);
+  --quiet: var(--glyph-secondary);
+  --soft: var(--glyph-raised);
+  --accent: var(--glyph-accent);
+  --ink: var(--glyph-ink);
+  --mono: var(--glyph-literal);
+  --spring: var(--glyph-ease);
 }
 body {
   margin: 0;
-  background: var(--mat);
-  color: var(--text);
+  background: #1c1f20;
   overflow: hidden;
 }
 .app {
+  color: var(--text);
+  background: var(--mat);
   display: grid;
-  grid-template-rows: 49px minmax(0, 1fr) 30px;
-  font:
-    14px/1.48 "Geist Variable",
-    sans-serif;
+  grid-template-rows: var(--glyph-header) minmax(0, 1fr) var(--glyph-footer);
+  font: 14px/1.48 var(--glyph-ui);
   height: 100vh;
-  --height: 33px;
-  --pad: 20px;
+  --height: var(--glyph-row);
+  --pad: var(--glyph-pad);
 }
 .inter {
   font-family: "Inter Variable", sans-serif;
 }
-.compact {
-  --height: 28px;
-  --pad: 14px;
-  grid-template-rows: 42px minmax(0, 1fr) 28px;
-}
+
 header,
 footer,
 .head,
@@ -602,7 +599,7 @@ summary {
   margin-right: 2px;
 }
 .app:not(.withSide) .work {
-  animation: unfold 0.22s var(--spring);
+  animation: unfold var(--glyph-panel) var(--spring);
 }
 @keyframes unfold {
   from {
@@ -669,26 +666,33 @@ summary {
   justify-content: center;
   color: var(--accent);
 }
-.fold i {
-  height: 13px;
-  width: 3px;
-  background: currentColor;
-  transform: skew(-20deg);
-  border-radius: 2px;
+.brand img {
+  animation: glyph-arrive var(--glyph-arrival) var(--spring);
 }
-.fold i:nth-child(2) {
-  height: 7px;
-  transform: skew(20deg);
+@keyframes glyph-arrive {
+  from {
+    opacity: 0.35;
+    transform: translateX(-4px);
+  }
 }
-[data-state="Reading"] i,
-[data-state="Streaming"] i {
-  animation: respond 0.6s alternate infinite;
+[data-state="Reading"] path,
+[data-state="Streaming"] path {
+  animation: glyph-step 0.84s var(--spring) infinite;
 }
-[data-state="Streaming"] i:nth-child(2) {
-  animation-delay: 0.13s;
+[data-state="Streaming"] path {
+  animation-duration: 0.62s;
 }
-[data-state="Streaming"] i:nth-child(3) {
-  animation-delay: 0.26s;
+.fold path:nth-child(2) {
+  animation-delay: 0.09s;
+}
+.fold path:nth-child(3) {
+  animation-delay: 0.18s;
+}
+@keyframes glyph-step {
+  50% {
+    opacity: 0.52;
+    transform: translate(-5px, 5px);
+  }
 }
 [data-state="Review"] {
   color: #ffc485;
@@ -706,7 +710,7 @@ dialog::backdrop {
   background: #0003;
 }
 dialog[open] {
-  animation: enter 0.14s var(--spring);
+  animation: enter var(--glyph-change) var(--spring);
 }
 dialog p {
   margin: 14px 0;

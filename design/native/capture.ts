@@ -72,6 +72,16 @@ function field(value: string) {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 export async function capture() {
+  // Only --capture exits the app after this run. Don't mix physical input
+  // with the scripted sequence in its temporary, real PTYs.
+  const isolate = (event: Event) => {
+    if (!event.isTrusted) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  for (const type of ["keydown", "beforeinput", "paste", "drop"]) {
+    window.addEventListener(type, isolate, true);
+  }
   try {
     stats.profile = profile;
     await until(() => shells.has(0) && text().includes("❯"), "no prompt");
@@ -150,6 +160,19 @@ export async function capture() {
     await click("density");
     const first = term();
     await click("inspect");
+    if (profile === "core") {
+      await until(
+        () => find("[data-run]")?.textContent?.includes("Exit 0"),
+        "command boundary",
+      );
+      const original = term();
+      find("[data-run]")!.click();
+      assert(
+        term() === original && document.activeElement === original.textarea,
+        "outline return",
+      );
+      stats.observedRuns = shells.get(0)!.runs.length;
+    }
     await click("bookmark");
     await snap("outline");
     await click("inspect");

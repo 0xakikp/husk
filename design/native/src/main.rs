@@ -129,6 +129,22 @@ fn main() {
     }
     let mut workspace = Some(tmp);
     tauri::Builder::default()
+        .setup(|_| {
+            use objc2::{AnyThread, MainThreadMarker};
+            use objc2_app_kit::{NSApplication, NSImage};
+            use objc2_foundation::NSData;
+            let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
+            let data = NSData::with_bytes(include_bytes!("../../glyph/icons/icon.icns"));
+            let icon =
+                NSImage::initWithData(NSImage::alloc(), &data).ok_or("Invalid Glyph icon")?;
+            // Main thread, retained NSImage; process-local only.
+            unsafe { app.setApplicationIconImage(Some(&icon)) };
+            if recording() {
+                let size = app.dockTile().size();
+                println!("GLYPH_DOCK {}x{} pt", size.width, size.height);
+            }
+            Ok(())
+        })
         .manage(pty::PtyState::default())
         .invoke_handler(tauri::generate_handler![
             pty::pty_spawn,

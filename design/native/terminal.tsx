@@ -44,9 +44,57 @@ const legacyOptions = {
   },
 };
 
+type Run = {
+  marker: import("@xterm/xterm").IMarker;
+  sequence: number;
+  exit?: number;
+};
+export function RunOutline({ pane }: { pane: number }) {
+  const [, update] = useState(0);
+  useEffect(() => {
+    const refresh = () => update((v) => v + 1);
+    window.addEventListener("glyph-outline", refresh);
+    return () => window.removeEventListener("glyph-outline", refresh);
+  }, []);
+  const shell = shells.get(pane);
+  const retained =
+    shell?.runs
+      .filter((r) => !r.marker.isDisposed)
+      .slice(-6)
+      .reverse() ?? [];
+  return (
+    <>
+      <h3>Recent commands</h3>
+      {!retained.length && <p>No retained command markers.</p>}
+      {retained.map((run) => (
+        <button
+          key={run.sequence}
+          data-run={run.sequence}
+          onClick={() => {
+            if (shell && !run.marker.isDisposed) {
+              shell.term.scrollToLine(run.marker.line);
+              shell.term.focus();
+            }
+          }}
+        >
+          Run {run.sequence}
+          <span>
+            {run.exit === undefined ? "No result" : "Exit " + run.exit}
+          </span>
+        </button>
+      ))}
+    </>
+  );
+}
 export const shells = new Map<
   number,
-  { term: Terminal; id: number; fit: () => void; input: (s: string) => void }
+  {
+    term: Terminal;
+    id: number;
+    fit: () => void;
+    input: (s: string) => void;
+    runs: Run[];
+  }
 >();
 export const cleanup = () =>
   Promise.all(
@@ -80,6 +128,40 @@ export function Shell({
     const addon = new FitAddon();
     term.loadAddon(addon);
     term.open(el);
+    // For navigation only. Shell markers are not authorization or Task evidence.
+    const runs: Run[] = [];
+    let sequence = 0,
+      current: Run | undefined;
+    let refresh = 0;
+    const changed = () => {
+      if (disposed || refresh) return;
+      refresh = requestAnimationFrame(() => {
+        refresh = 0;
+        window.dispatchEvent(new Event("glyph-outline"));
+      });
+    };
+    const listener = term.parser.registerOscHandler(133, (data) => {
+      if (term.buffer.active.type !== "normal") return false;
+      if (data === "C") {
+        const marker = term.registerMarker();
+        if (marker) {
+          current = { marker, sequence: ++sequence };
+          marker.onDispose(changed);
+          runs.push(current);
+          if (runs.length > 40) runs.shift()?.marker.dispose();
+          changed();
+        }
+      } else if (current && /^D;\d{1,3}$/.test(data)) {
+        current.exit = Number(data.slice(2));
+        current = undefined;
+        changed();
+      }
+      return false;
+    });
+    close.push(() => {
+      listener.dispose();
+      cancelAnimationFrame(refresh);
+    });
     const fail = (e: unknown) => {
       if (!disposed) setNotice(String(e));
     };
@@ -153,7 +235,7 @@ export function Shell({
       });
       await invoke("pty_resize", { id, cols: term.cols, rows: term.rows });
       if (disposed) return;
-      shells.set(index, { term, id, fit, input });
+      shells.set(index, { term, id, fit, input, runs });
       setNotice("");
     };
     void bind().catch(fail);

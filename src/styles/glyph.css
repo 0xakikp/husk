@@ -1,0 +1,43 @@
+/* Phase 05 opt-in Carbon primitives. Deliberately independent of xterm options. */
+[data-glyph] {
+  --glyph-canvas: #101213;
+  --glyph-surface: #1c1f20;
+  --glyph-raised: #282c2d;
+  --glyph-text: #e6e8e6;
+  --glyph-secondary: #a5aeae;
+  --glyph-accent: #b4dbbe;
+  --glyph-ink: #18251e;
+  --glyph-line: #393e3e;
+  --glyph-ui: "Geist Variable", system-ui, sans-serif;
+  --glyph-literal: "JetBrains Mono", monospace;
+  --glyph-row: 33px;
+  --glyph-pad: 20px;
+  --glyph-header: 49px;
+  --glyph-footer: 30px;
+  --glyph-press: 90ms;
+  --glyph-change: 160ms;
+  --glyph-panel: 220ms;
+  --glyph-arrival: 420ms;
+  --glyph-ease: cubic-bezier(0.18, 0.84, 0.2, 1);
+}
+[data-glyph][data-density="compact"] {
+  --glyph-row: 28px;
+  --glyph-pad: 14px;
+  --glyph-header: 42px;
+  --glyph-footer: 28px;
+}
+[data-glyph] :is(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid var(--glyph-accent);
+  outline-offset: -2px;
+}
+[data-glyph] .xterm textarea:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-glyph] {
+    --glyph-press: 0s;
+    --glyph-change: 0s;
+    --glyph-panel: 0s;
+    --glyph-arrival: 0s;
+  }
+}

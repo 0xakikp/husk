@@ -13,12 +13,14 @@ import {
   ArrowDown01Icon,
   TimelineListIcon,
 } from "@hugeicons/core-free-icons";
-import { Shell, shells, configure, profile } from "./terminal";
+import { Shell, shells, configure, profile, RunOutline } from "./terminal";
 import { Chat, Fold, titles } from "./chat";
 import { capture } from "./capture";
 import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
+import "../../src/styles/glyph.css";
+import brand from "../glyph/master/dark.svg";
 import "./style.css";
 
 const docs = [
@@ -151,8 +153,8 @@ function App() {
     dialog.current?.querySelector("input")?.focus();
   }
   const actions: [string, () => void][] = [
-    ["Ask Husk", () => ask("chat")],
-    ["Dock Ask Husk", () => ask("both")],
+    ["Ask Glyph", () => ask("chat")],
+    ["Dock Ask Glyph", () => ask("both")],
     ["New terminal", newTab],
     ["Split terminal", divide],
     [
@@ -234,19 +236,18 @@ function App() {
     wide ? "fullChat" : "",
   ].join(" ");
   return (
-    <div className={"app " + style}>
+    <div
+      data-glyph=""
+      data-density={compact ? "compact" : "comfortable"}
+      className={"app " + style}
+    >
       <header data-tauri-drag-region="">
         <button className="brand" onClick={() => terminal()}>
-          <svg viewBox="0 0 26 24" width="24">
-            <path
-              fill="currentColor"
-              d="M2 3h5v10l5-5v6l-5 5v3H2zm22 18h-5V11l-5 5v-6l5-5V2h5z"
-            />
-          </svg>
-          HUSK
+          <img width="80" src={brand} alt="Glyph" />
         </button>
         <button
           data-id="side"
+          aria-expanded={left}
           aria-label="Toggle sidebar"
           onClick={toggleSidebar}
         >
@@ -260,7 +261,7 @@ function App() {
           <Icon k="search" /> Jump to… <kbd>⌘ K</kbd>
         </button>
         <button data-id="ask" onClick={() => (wide ? terminal() : ask("chat"))}>
-          <Fold /> Ask Husk
+          <Fold /> Ask Glyph
         </button>
         <button
           data-id="pair"
@@ -410,6 +411,7 @@ function App() {
               <div className="tabs">
                 {tabs.map((t, i) => (
                   <button
+                    aria-current={active === t.id && !file ? "page" : undefined}
                     data-id={"tab" + i}
                     className={active === t.id && !file ? "current" : ""}
                     key={t.id}
@@ -448,6 +450,7 @@ function App() {
               </button>
               <button
                 data-id="focus"
+                aria-pressed={solo}
                 onClick={() => {
                   inspect(false);
                   maximize(!solo);
@@ -523,6 +526,7 @@ function App() {
                   >
                     ↓ Latest output
                   </button>
+                  <RunOutline pane={tab.selected} />
                   <h3>Saved positions</h3>
                   <button
                     data-id="bookmark"
@@ -558,7 +562,7 @@ function App() {
                   <p>Positions expire as scrollback clears.</p>
                   <button onClick={() => ask("chat")}>
                     <Fold />
-                    Open Ask Husk
+                    Open Ask Glyph
                   </button>
                 </section>
               )}
@@ -587,11 +591,15 @@ function App() {
       <footer>
         <span>CORE · Native study</span>
         <span>Real zsh · temporary cwd</span>
-        <span>Ask Husk offline</span>
+        <span>Ask Glyph offline</span>
         <button data-id="type" onClick={() => typeface(!inter)}>
           {inter ? "Inter" : "Geist"}
         </button>
-        <button data-id="density" onClick={() => density(!compact)}>
+        <button
+          data-id="density"
+          aria-pressed={compact}
+          onClick={() => density(!compact)}
+        >
           {compact ? "Compact" : "Comfortable"}
         </button>
       </footer>
