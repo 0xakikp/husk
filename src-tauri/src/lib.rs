@@ -120,6 +120,15 @@ pub fn run() {
                 eprintln!("husk: could not install the app menu ({e}); using the default");
             }
 
+            // Glyph Dev sandbox (debug builds only): keep painting while the
+            // operator's own windows cover it, so evidence never needs focus.
+            #[cfg(target_os = "macos")]
+            if dev_profile::sandbox() {
+                if let Some(window) = app.get_webview_window("main") {
+                    dev_profile::keep_rendering_when_occluded(&window);
+                }
+            }
+
             Ok(())
         })
         .manage(PtyState::default())
@@ -238,6 +247,9 @@ pub fn run() {
             secrets::secrets_set,
             secrets::secrets_delete,
             secrets::secrets_get_all,
+            dev_profile::dev_profile_info,
+            dev_profile::dev_sandbox_clipboard_read,
+            dev_profile::dev_sandbox_clipboard_write,
             jobs::shell_bg_spawn,
             jobs::shell_bg_logs,
             jobs::shell_bg_kill,

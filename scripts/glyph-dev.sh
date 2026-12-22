@@ -8,6 +8,12 @@
 #   scripts/glyph-dev.sh attach    # run in this terminal with logs on stdout
 #   scripts/glyph-dev.sh status    # paths, build state and running instances
 #
+#   GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch
+#                                  # sandbox profile for automation and evidence:
+#                                  # synthetic home, fixture project, no SSH,
+#                                  # Kubernetes, Docker, cloud or AI credentials,
+#                                  # profile-local clipboard
+#
 # Never touches the installed HUSK app, ~/.husk, its app-data/WebKit stores or
 # its Keychain items. Release builds ignore GLYPH_DEV_PROFILE.
 set -euo pipefail
@@ -15,8 +21,22 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/.glyph-dev"
 REAL_HOME="${GLYPH_DEV_REAL_HOME:-$HOME}"
-PROFILE="${GLYPH_DEV_PROFILE_DIR:-$REAL_HOME/.glyph-dev}"
+if [ "${GLYPH_DEV_SANDBOX:-0}" = "1" ]; then
+  # Outside the real home so no captured path carries the account name.
+  PROFILE="${GLYPH_DEV_PROFILE_DIR:-/private/tmp/glyph-dev-sandbox}"
+else
+  PROFILE="${GLYPH_DEV_PROFILE_DIR:-$REAL_HOME/.glyph-dev}"
+fi
 DEV_HOME="$PROFILE/home"
+# A sandbox profile is marked once and stays a sandbox: the marker, not the
+# caller's environment, decides, so the wrapper app can never fall back to a
+# mirrored home.
+SANDBOX_MARK="$PROFILE/glyph-sandbox"
+if [ -f "$SANDBOX_MARK" ]; then SANDBOX=1
+elif [ "${GLYPH_DEV_SANDBOX:-0}" = "1" ]; then
+  [ ! -e "$DEV_HOME" ] || { printf '[glyph-dev] error: %s\n' "$PROFILE is an existing non-sandbox profile" >&2; exit 1; }
+  SANDBOX=1
+else SANDBOX=0; fi
 # WebKit keys localStorage by bundle identifier and ignores HOME, so every
 # profile gets its own wrapper identity. These identifiers belong to the dev
 # wrappers only; the production bundle identifier is unchanged.
@@ -84,6 +104,7 @@ no_filter() { return 1; }
 
 prepare_profile() {
   [ "$DEV_HOME" != "$REAL_HOME" ] || die "profile home must differ from the real home"
+  if [ "$SANDBOX" = "1" ]; then prepare_sandbox; return; fi
   mkdir -p "$DEV_HOME"
   chmod 700 "$PROFILE"
   mirror_children "$REAL_HOME" "$DEV_HOME" is_excluded_home_entry
@@ -99,6 +120,54 @@ prepare_profile() {
     mirror_children "$REAL_HOME/Library" "$DEV_HOME/Library" is_library_store
   fi
   seed_config
+}
+
+# Synthetic home: nothing from the real home is linked or copied except the
+# powerlevel10k theme code (no personal configuration), so the terminal keeps
+# its production prompt structure. Everything below is fixture data.
+prepare_sandbox() {
+  local h="$DEV_HOME"
+  mkdir -p "$h"
+  chmod 700 "$PROFILE"
+  [ -f "$SANDBOX_MARK" ] || printf 'Glyph Dev sandbox profile. See DEV_PROFILE.md.\n' > "$SANDBOX_MARK"
+  mkdir -p "$h/Library/Application Support" "$h/Library/Caches" "$h/Library/Logs" \
+    "$h/.config/gh" "$h/.docker" "$h/.kube" "$h/.ssh" "$h/.husk" "$h/projects"
+  chmod 700 "$h/.ssh" "$h/.husk"
+  [ -f "$h/.ssh/config" ] || printf '# Glyph sandbox: no hosts.\n' > "$h/.ssh/config"
+  [ -f "$h/.docker/config.json" ] || printf '{}\n' > "$h/.docker/config.json"
+  : >> "$h/.kube/config"
+  chmod 600 "$h/.ssh/config" "$h/.kube/config"
+  [ -f "$h/.gitconfig" ] || printf '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$h/.gitconfig"
+  if [ ! -f "$h/.zshrc" ]; then
+    local theme="$REAL_HOME/.oh-my-zsh/custom/themes/powerlevel10k" f
+    if [ -f "$theme/powerlevel10k.zsh-theme" ]; then
+      for f in powerlevel10k.zsh-theme powerlevel9k.zsh-theme internal/p10k.zsh internal/icons.zsh \
+        internal/worker.zsh internal/parser.zsh internal/configure.zsh gitstatus/gitstatus.plugin.zsh gitstatus/install; do
+        mkdir -p "$(dirname "$h/.p10k-theme/$f")"
+        cp "$theme/$f" "$h/.p10k-theme/$f"
+      done
+      sed 's#\$HUSK_USER_ZDOTDIR/theme#$HOME/.p10k-theme#' "$ROOT/design/native/src/prompt.zsh" > "$h/.zshrc"
+    else
+      printf "PS1='%%F{cyan}%%1~%%f %%F{magenta}❯%%f '\n" > "$h/.zshrc"
+    fi
+  fi
+  if [ ! -f "$h/.husk/config.toml" ]; then
+    cat > "$h/.husk/config.toml" <<'TOML'
+config_version = 1
+
+[preferences]
+darkTheme = "carbon"
+showWelcomeOnStartup = false
+fontFamily = "iosevka"
+terminalFontSize = 14
+terminalLineHeight = 1.6
+terminalCursorStyle = "block"
+terminalScrollback = 50000
+TOML
+    chmod 600 "$h/.husk/config.toml"
+  fi
+  [ -d "$h/projects/relay/.git" ] || HOME="$h" GIT_CONFIG_GLOBAL="$h/.gitconfig" GIT_CONFIG_NOSYSTEM=1 \
+    "$ROOT/design/phase06/tools/fixture.sh" "$h/projects" >/dev/null
 }
 
 is_library_store() {
@@ -157,6 +226,10 @@ build() {
   ' "$ROOT/src-tauri/tauri.conf.json" "$OUT/dist" "$overlay"
   say "debug binary (real production Rust) — first build can take several minutes"
   (cd "$ROOT" && "$tauri" build --debug --no-bundle --config "$overlay")
+  # Record exactly which binary embeds this frontend. A plain `cargo build`
+  # writes the same path but loads devUrl (possibly another checkout's dev
+  # server), so it must never be wrapped.
+  shasum -a 256 "$ROOT/src-tauri/target/debug/husk" | cut -d' ' -f1 > "$OUT/binary.sha256"
   assemble_app
   say "built: $APP"
 }
@@ -164,6 +237,8 @@ build() {
 assemble_app() {
   local binary="$ROOT/src-tauri/target/debug/husk" contents="$APP/Contents"
   [ -x "$binary" ] || die "missing $binary"
+  [ "$(shasum -a 256 "$binary" | cut -d' ' -f1)" = "$(cat "$OUT/binary.sha256" 2>/dev/null)" ] \
+    || die "target/debug/husk was not produced by scripts/glyph-dev.sh build; rebuild"
   case "$APP" in "$OUT"/*) rm -rf "$APP" ;; *) die "refusing to replace $APP" ;; esac
   mkdir -p "$contents/MacOS" "$contents/Resources"
   cp "$binary" "$contents/MacOS/husk"
@@ -176,6 +251,21 @@ export GLYPH_DEV_PROFILE_DIR="$PROFILE"
 "$ROOT/scripts/glyph-dev.sh" prepare-profile >/dev/null
 export GLYPH_DEV_PROFILE=1
 export HOME="\$GLYPH_DEV_PROFILE_DIR/home"
+if [ -f "\$GLYPH_DEV_PROFILE_DIR/glyph-sandbox" ]; then
+  # Sandbox: rebuild the environment from an allowlist so no inherited agent
+  # socket, cloud profile or context reaches the app or its shells.
+  exec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin USER="\$USER" LOGNAME="\$USER" SHELL=/bin/zsh \
+    TMPDIR="\${TMPDIR:-/tmp}" LANG=en_US.UTF-8 HOME="\$HOME" \
+    GLYPH_DEV_PROFILE=1 GLYPH_DEV_SANDBOX=1 GLYPH_DEV_PROFILE_DIR="\$GLYPH_DEV_PROFILE_DIR" \
+    GLYPH_DEV_SANDBOX_CLIPBOARD="\${GLYPH_DEV_SANDBOX_CLIPBOARD:-glyph sandbox clipboard}" \
+    DOCKER_HOST="unix://\$GLYPH_DEV_PROFILE_DIR/no-docker.sock" DOCKER_CONFIG="\$HOME/.docker" \
+    KUBECONFIG="\$HOME/.kube/config" AWS_CONFIG_FILE="\$HOME/.aws/config" \
+    AWS_SHARED_CREDENTIALS_FILE="\$HOME/.aws/credentials" GH_CONFIG_DIR="\$HOME/.config/gh" \
+    CLOUDSDK_CONFIG="\$HOME/.config/gcloud" AZURE_CONFIG_DIR="\$HOME/.azure" \
+    XDG_CONFIG_HOME="\$HOME/.config" GIT_CONFIG_NOSYSTEM=1 \
+    /bin/bash -c 'cd "\${1:-\$HOME/projects/relay}" && shift && exec "\$@"' _ \
+    "\${GLYPH_DEV_START_DIR:-}" "\$(dirname "\$0")/husk" "\$@"
+fi
 # Finder/open start apps in /; begin in the profile home like a login shell,
 # or in GLYPH_DEV_START_DIR (fixture projects for evidence captures).
 if [ -n "\${GLYPH_DEV_START_DIR:-}" ]; then cd "\$GLYPH_DEV_START_DIR"
@@ -216,11 +306,35 @@ launch() {
   prepare_profile
   # open(1) does not inherit this shell's environment; forward the knobs.
   local args=() name
-  for name in GLYPH_DEV_SEED_CONFIG GLYPH_DEV_AI_CLI GLYPH_DEV_START_DIR; do
+  for name in GLYPH_DEV_SEED_CONFIG GLYPH_DEV_AI_CLI GLYPH_DEV_START_DIR GLYPH_DEV_SANDBOX_CLIPBOARD; do
     [ -n "${!name:-}" ] && args+=(--env "$name=${!name}")
   done
+  # The sandbox opens in the background (-g) so automation never takes the
+  # operator's focus; input is posted to its process only (DEV_PROFILE.md).
+  local previous=""
+  if [ "$SANDBOX" = "1" ]; then
+    args+=(-g)
+    previous=$(frontmost_bundle)
+  fi
   open ${args[@]+"${args[@]}"} "$APP"
+  # tao activates the app once at launch regardless of -g; hand focus back to
+  # the operator's app as soon as that happens.
+  if [ -n "$previous" ] && [ "$previous" != "$BUNDLE_ID" ]; then
+    local i
+    for i in $(seq 1 100); do
+      if [ "$(frontmost_bundle)" = "$BUNDLE_ID" ]; then
+        osascript -e "tell application id \"$previous\" to activate" >/dev/null 2>&1 || true
+        sleep 0.3
+        [ "$(frontmost_bundle)" = "$BUNDLE_ID" ] || { say "returned focus to $previous"; break; }
+      fi
+      sleep 0.1
+    done
+  fi
   say "launched $DISPLAY_NAME ($BUNDLE_ID, profile $PROFILE)"
+}
+
+frontmost_bundle() {
+  osascript -e 'tell application "System Events" to get bundle identifier of first process whose frontmost is true' 2>/dev/null || true
 }
 
 # Re-wrap when the debug binary is newer than this profile's bundle.
@@ -244,7 +358,8 @@ status() {
   echo "profile      $PROFILE"
   echo "dev HOME     $DEV_HOME"
   echo "bundle id    $BUNDLE_ID (wrapper only; production stays com.akikp.husk)"
-  echo "keychain     glyph-dev.<service> (production service names untouched)"
+  echo "keychain     $( [ "$SANDBOX" = 1 ] && echo glyph-dev-sandbox || echo glyph-dev).<service> (production service names untouched)"
+  echo "sandbox      $( [ "$SANDBOX" = 1 ] && echo 'yes (synthetic home, no integrations, local clipboard)' || echo no)"
   echo "AI CLI auth  $( [ "${GLYPH_DEV_AI_CLI:-0}" = 1 ] && echo linked || echo 'not linked (GLYPH_DEV_AI_CLI=1 to link at next profile prepare)')"
   echo "running      $(running_pids | tr '\n' ' ')"
 }

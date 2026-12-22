@@ -15,7 +15,8 @@ for(const [i,row] of rows.entries()){
   links++
  }
 }
-const map={diagnostics:'66',ai_cli:'52',pty:'7,8',terminal_context:'18',fs:'20,21,23,55',workspace_search:'22',config:'53,63',browser:'30',remote:'43,54',sftp:'44',mcp:'57',shell:'26,35,39',git_patch:'25',kubeconfig:'40,41',ports:'38',secrets:'37,51,57',jobs:'34',shell_history:'12',timeline:'31,32,33',vitals:'18',port_forward:'45',tailscale:'42'}
+const map={diagnostics:'66',ai_cli:'52',pty:'7,8',terminal_context:'18',fs:'20,21,23,55',workspace_search:'22',config:'53,63',browser:'30',remote:'43,54',sftp:'44',mcp:'57',shell:'26,35,39',git_patch:'25',kubeconfig:'40,41',ports:'38',secrets:'37,51,57',jobs:'34',shell_history:'12',timeline:'31,32,33',vitals:'18',port_forward:'45',tailscale:'42',dev_profile:'11,37,66'}
+// dev_profile: debug-only Glyph Dev isolation (sandbox clipboard, Keychain namespace, profile info); every command refuses outside a debug sandbox.
 const handler=fs.readFileSync('../../src-tauri/src/lib.rs','utf8').split('generate_handler![')[1].split(']')[0]
 const commands=handler.split(',').map(s=>s.trim()).filter(Boolean)
 const lines=commands.map(command=>{

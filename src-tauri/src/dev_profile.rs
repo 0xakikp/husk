@@ -28,6 +28,97 @@ pub fn credential_service(service: &str, dev_profile: bool) -> String {
     }
 }
 
+pub const SANDBOX_SERVICE_PREFIX: &str = "glyph-dev-sandbox.";
+
+/// The credential service for the running process. The sandbox gets its own
+/// namespace so it never sees credentials saved in the personal dev profile.
+pub fn current_credential_service(service: &str) -> String {
+    if sandbox() {
+        format!("{SANDBOX_SERVICE_PREFIX}{service}")
+    } else {
+        credential_service(service, active())
+    }
+}
+
+pub const SANDBOX_ENV: &str = "GLYPH_DEV_SANDBOX";
+pub const SANDBOX_CLIPBOARD_ENV: &str = "GLYPH_DEV_SANDBOX_CLIPBOARD";
+
+/// Sandbox evidence profile: synthetic home, no personal integrations, and a
+/// profile-local clipboard instead of the system pasteboard.
+pub fn sandbox() -> bool {
+    active() && std::env::var(SANDBOX_ENV).as_deref() == Ok("1")
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevProfileInfo {
+    pub active: bool,
+    pub sandbox: bool,
+}
+
+#[tauri::command]
+pub fn dev_profile_info() -> DevProfileInfo {
+    DevProfileInfo { active: active(), sandbox: sandbox() }
+}
+
+static SANDBOX_CLIPBOARD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn sandbox_clipboard_seed() -> String {
+    std::env::var(SANDBOX_CLIPBOARD_ENV).unwrap_or_else(|_| "glyph sandbox clipboard".to_string())
+}
+
+/// Read the sandbox clipboard. Refused outside the sandbox, so production
+/// never has a second clipboard.
+#[tauri::command]
+pub fn dev_sandbox_clipboard_read() -> Result<String, String> {
+    if !sandbox() {
+        return Err("sandbox clipboard is unavailable".into());
+    }
+    let mut slot = SANDBOX_CLIPBOARD.lock().map_err(|e| e.to_string())?;
+    Ok(slot.get_or_insert_with(sandbox_clipboard_seed).clone())
+}
+
+#[tauri::command]
+pub fn dev_sandbox_clipboard_write(text: String) -> Result<(), String> {
+    if !sandbox() {
+        return Err("sandbox clipboard is unavailable".into());
+    }
+    *SANDBOX_CLIPBOARD.lock().map_err(|e| e.to_string())? = Some(text);
+    Ok(())
+}
+
+/// WebKit stops rendering a page whose window is fully covered. The sandbox
+/// is driven without activation (targeted input, window-id captures), so it
+/// opts out through WKWebView's `_setWindowOcclusionDetectionEnabled:`.
+/// Only ever called for the sandbox; a WebKit without the selector is left
+/// unchanged.
+#[cfg(target_os = "macos")]
+pub fn keep_rendering_when_occluded(window: &tauri::WebviewWindow) {
+    use std::ffi::{c_char, c_void};
+    if !sandbox() {
+        return;
+    }
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+    let _ = window.with_webview(|webview| unsafe {
+        let view = webview.inner();
+        if view.is_null() {
+            return;
+        }
+        let responds: unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void) -> bool =
+            std::mem::transmute(objc_msgSend as *const ());
+        let set: unsafe extern "C" fn(*mut c_void, *const c_void, bool) =
+            std::mem::transmute(objc_msgSend as *const ());
+        let selector = sel_registerName(c"_setWindowOcclusionDetectionEnabled:".as_ptr());
+        if responds(view, sel_registerName(c"respondsToSelector:".as_ptr()), selector) {
+            set(view, selector, false);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,6 +127,18 @@ mod tests {
     fn production_service_names_are_unchanged() {
         assert_eq!(credential_service("husk", false), "husk");
         assert_eq!(credential_service("husk.ai.anthropic", false), "husk.ai.anthropic");
+    }
+
+    #[test]
+    fn sandbox_clipboard_is_refused_without_the_sandbox() {
+        // Tests never run with GLYPH_DEV_SANDBOX set.
+        assert!(!sandbox());
+        assert!(dev_sandbox_clipboard_read().is_err());
+        assert!(dev_sandbox_clipboard_write("x".into()).is_err());
+        assert!(!dev_profile_info().sandbox);
+        // Outside any dev profile the production service name is unchanged.
+        assert_eq!(current_credential_service("husk"), credential_service("husk", active()));
+        assert!(!SANDBOX_SERVICE_PREFIX.starts_with(SERVICE_PREFIX));
     }
 
     #[test]

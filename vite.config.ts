@@ -23,7 +23,19 @@ export default defineConfig(async () => ({
   },
 
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: [
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+      /* Glyph Dev builds only (scripts/glyph-dev.sh): clipboard access goes
+         through a shim that can switch to the sandbox profile's local
+         clipboard. Production builds resolve the real plugin. */
+      // @ts-expect-error process is a nodejs global
+      ...(process.env.VITE_GLYPH_DEV_PROFILE === "1"
+        ? [{
+            find: /^@tauri-apps\/plugin-clipboard-manager$/,
+            replacement: fileURLToPath(new URL("./src/clipboard/sandboxClipboard.ts", import.meta.url)),
+          }]
+        : []),
+    ],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

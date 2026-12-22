@@ -94,7 +94,7 @@ where
 /// dev profile can never touch the installed app's entries.
 #[cfg(not(target_os = "linux"))]
 fn entry(service: &str, account: &str) -> Result<keyring::Entry, String> {
-    let service = crate::dev_profile::credential_service(service, crate::dev_profile::active());
+    let service = crate::dev_profile::current_credential_service(service);
     keyring::Entry::new(&service, account).map_err(|e| e.to_string())
 }
 

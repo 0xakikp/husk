@@ -1,3 +1,4 @@
+import { initDevProfile } from "./devProfile";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {
@@ -59,6 +60,9 @@ window.addEventListener("focus", restoreBodyInteractivity);
 const isSettings = new URLSearchParams(location.search).get("view") === "settings";
 
 async function startApplication() {
+  // Glyph Dev sandbox only: swap in the profile-local clipboard before any
+  // window can read or poll the system pasteboard. No-op in production builds.
+  await initDevProfile();
   if (new URLSearchParams(location.search).get("view") === "ask-husk") {
     const { ChatWindow } = await import("./ai/ChatWindow");
     ReactDOM.createRoot(document.getElementById("root")!).render(<ChatWindow />);
