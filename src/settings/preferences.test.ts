@@ -45,7 +45,7 @@ describe("preference validation", () => {
       terminalFontSize: 14, terminalScrollback: 10_000, zoomLevel: 1,
       editorMinimap: false, theme: "dark", fontFamily: "iosevka", userName: "Alex",
       editorFontSize: 16, terminalWelcomeEnabled: false, aiContextBudgetKb: 32,
-      aiPanelDock: "left", aiMiniFontSize: 12,
+      aiPanelDock: "right", aiMiniFontSize: 12,
     });
   });
 
@@ -435,5 +435,23 @@ describe("Phase 08 appearance and welcome preferences", () => {
     expect(valid).toMatchObject({ terminalLetterSpacing: 1.5, terminalPaddingMode: "custom", terminalPadding: 8, terminalCursorColor: "#aabbcc", interfaceFont: "inter", interfaceDensity: "compact" });
     const invalid = validatePreferences({ terminalLetterSpacing: 9, terminalPaddingMode: "wide", terminalPadding: 3.5, terminalCursorColor: "red", interfaceFont: "comic", interfaceDensity: "tiny" });
     expect(invalid).toMatchObject({ terminalLetterSpacing: 0, terminalPaddingMode: "auto", terminalPadding: 16, terminalCursorColor: "", interfaceFont: "theme", interfaceDensity: "comfortable" });
+  });
+});
+
+describe("Phase 08B side-by-side width mode", () => {
+  it("keeps a width the user dragged to, and uses Auto otherwise", () => {
+    expect(validatePreferences({ aiComposerSideWidth: 520 }).aiComposerSideWidthMode).toBe("manual");
+    expect(validatePreferences({ aiComposerSideWidth: 380 }).aiComposerSideWidthMode).toBe("auto");
+    expect(validatePreferences({}).aiComposerSideWidthMode).toBe("auto");
+    expect(validatePreferences({ aiComposerSideWidth: 520, aiComposerSideWidthMode: "auto" }).aiComposerSideWidthMode).toBe("auto");
+    expect(validatePreferences({ aiComposerSideWidthMode: "wide" }).aiComposerSideWidthMode).toBe("auto");
+  });
+});
+
+describe("Phase 08B CORE dock side", () => {
+  it("docks Ask Glyph on the right for new profiles and keeps a stored side", () => {
+    expect(validatePreferences({}).aiPanelDock).toBe("right");
+    expect(validatePreferences({ aiPanelDock: "left" }).aiPanelDock).toBe("left");
+    expect(validatePreferences({ aiPanelDock: "right" }).aiPanelDock).toBe("right");
   });
 });

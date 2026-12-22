@@ -77,6 +77,11 @@ export function AppearanceFile() {
           <header className="appearance-section-head"><h3>Ask Glyph</h3></header>
           <div className="appearance-control-grid">
             <AppearanceControl label="Dock" description="Which side the AI panel sits on, in both the terminal and editor."><CfgEnum<"left" | "right"> value={p.aiPanelDock} onChange={(aiPanelDock) => setPrefs({ aiPanelDock })} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} /></AppearanceControl>
+            <AppearanceControl label="Side-by-side width" description={p.aiComposerSideWidthMode === "auto"
+              ? "Auto fits the chat to the window, explorer and terminal splits, and keeps the terminal usable. Drag the chat's edge to choose a width."
+              : `Manual keeps ${p.aiComposerSideWidth}px, narrowed only when the terminal needs room. Double-click the chat's edge, or choose Auto, to return.`}>
+              <CfgEnum<"auto" | "manual"> value={p.aiComposerSideWidthMode} onChange={(aiComposerSideWidthMode) => setPrefs({ aiComposerSideWidthMode })} options={[{ value: "auto", label: "Auto" }, { value: "manual", label: "Manual" }]} />
+            </AppearanceControl>
             <AppearanceControl
               label="Conversation text"
               description={p.aiFontSizeMode === "terminal"

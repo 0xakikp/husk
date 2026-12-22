@@ -1,0 +1,49 @@
+// @vitest-environment happy-dom
+import { expect, it } from "vitest";
+import { chatLayout, countTerminalColumns, terminalMinimum } from "./chatWidth";
+
+const auto = (rowWidth: number, viewportWidth: number, columns = 1) => chatLayout({ rowWidth, viewportWidth, columns, mode: "auto", manualWidth: 380 });
+
+it("matches CORE's paired width, clamp(410px, 39vw, 680px), when the row has room", () => {
+  // 1280 window with the explorer hidden: the row is the window minus the rail.
+  expect(auto(1225, 1280)).toEqual({ layout: "side", width: 499 });
+  expect(auto(1900, 1960)).toEqual({ layout: "side", width: 680 });
+  expect(auto(1000, 1000)).toEqual({ layout: "side", width: 410 });
+});
+
+it("yields to the terminal's minimum before going below CORE's width", () => {
+  // Explorer visible in a 1280 window: 990 − 480 leaves 510, enough for 499.
+  expect(auto(990, 1280)).toEqual({ layout: "side", width: 499 });
+  // 860 − 480 leaves 380, so the chat narrows below 410.
+  expect(auto(860, 1000)).toEqual({ layout: "side", width: 380 });
+});
+
+it("gives split terminals more room", () => {
+  expect(terminalMinimum(1)).toBe(480);
+  expect(terminalMinimum(3)).toBe(600);
+  // Three columns in a 990 px row keep 600; the chat takes the remaining 390.
+  expect(auto(990, 1280, 3)).toEqual({ layout: "side", width: 390 });
+});
+
+it("becomes a dedicated full-width chat when the terminal cannot keep its minimum", () => {
+  expect(auto(700, 760)).toEqual({ layout: "overlay", width: 700 });
+  expect(chatLayout({ rowWidth: 850, viewportWidth: 900, columns: 3, mode: "manual", manualWidth: 500 })).toEqual({ layout: "overlay", width: 850 });
+});
+
+it("keeps a saved manual width and narrows it only when the row cannot hold it", () => {
+  expect(chatLayout({ rowWidth: 1600, viewportWidth: 1660, columns: 1, mode: "manual", manualWidth: 520 })).toEqual({ layout: "side", width: 520 });
+  expect(chatLayout({ rowWidth: 900, viewportWidth: 960, columns: 1, mode: "manual", manualWidth: 520 })).toEqual({ layout: "side", width: 420 });
+});
+
+it("counts side-by-side terminal columns, not stacked panes or the chat", () => {
+  const row = document.createElement("div");
+  const chat = document.createElement("div");
+  const make = (left: number, parent: Element = row) => {
+    const pane = document.createElement("div"); pane.className = "pane-leaf";
+    pane.getBoundingClientRect = () => ({ left, width: 300, top: 0, height: 100, right: left + 300, bottom: 100, x: left, y: 0, toJSON() {} });
+    parent.append(pane);
+  };
+  make(0); make(0); make(400); make(900, chat);
+  row.append(chat);
+  expect(countTerminalColumns(row, chat)).toBe(2);
+});

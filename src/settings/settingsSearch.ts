@@ -107,6 +107,7 @@ const appearanceFields: [target: string, label: string, keywords: string][] = [
   ["Editor opacity", "Editor transparency", "wallpaper code editor opacity"],
   ["Wallpaper folder", "Wallpaper folder", "background images cycle switch"],
   ["Dock", "Ask Glyph dock", "AI panel side left right composer"],
+  ["Side-by-side width", "Ask Glyph width", "AI panel side by side auto manual resize chat width"],
   ["Conversation text", "Ask Glyph text size", "AI conversation custom font composer"],
   ["AI opacity", "Ask Glyph opacity", "AI panel transparency composer"],
   ["AI blur", "Ask Glyph background blur", "AI panel composer"],

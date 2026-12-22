@@ -202,6 +202,9 @@ export type Prefs = {
    *  takes over from there. */
   aiPanelDock: "left" | "right";
   aiComposerSideWidth: number;
+  /** Side-by-side chat width: "auto" adapts to the row; "manual" keeps
+   *  aiComposerSideWidth. Profiles that saved a custom width migrate to manual. */
+  aiComposerSideWidthMode: "auto" | "manual";
 
   // Setup assistant
   setupAssistantDismissed?: boolean;
@@ -360,8 +363,10 @@ const DEFAULT: Prefs = {
   aiTabPinned: false,
   aiTabColor: undefined,
   aiSidebarWidth: 240,
-  aiPanelDock: "left",
+  // CORE places Ask Glyph on the right. Profiles that stored a side keep it.
+  aiPanelDock: "right",
   aiComposerSideWidth: 380,
+  aiComposerSideWidthMode: "auto",
   setupAssistantDismissed: false,
 
   notesDirectory: "",
@@ -379,7 +384,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
   terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
-  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
+  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {
@@ -484,6 +489,11 @@ export function validatePreferences(value: unknown): Prefs {
   // Preserve the old wallpaper brightness migration, but not invalid dim input.
   if (finiteRange(background.dim, 0, 100) && background.dim > 0) {
     merged.background.opacity = Math.max(10, Math.round(merged.background.opacity * (100 - background.dim) / 100));
+  }
+  // Side-by-side width (Phase 08B): a width the user dragged to stays theirs.
+  // 380 was the old default, so only a different saved number means manual.
+  if (!PREF_ENUMS.aiComposerSideWidthMode!.includes(current.aiComposerSideWidthMode)) {
+    merged.aiComposerSideWidthMode = finiteRange(current.aiComposerSideWidth, 280, 620) && Math.round(current.aiComposerSideWidth) !== 380 ? "manual" : "auto";
   }
   // Welcome scope (Phase 08): new profiles see the welcome in their first pane
   // only. Existing profiles keep what they had: the old boolean showed it in

@@ -46,7 +46,7 @@ let height: number;
 const observers = new Set<ResizeObserverCallback>();
 let api: { open: (path: string, name: string, line?: number, mode?: NotesOpeningMode) => void; openFile: (path: string, name: string) => void; notes: NotesDockApi; fullFiles: OpenFile[]; selectDetails: () => void; returnToTerm: () => void };
 
-function Harness({ split = false }: { split?: boolean }) {
+function Harness({ split = false, dock = "left" }: { split?: boolean; dock?: "left" | "right" }) {
   const notes = useNotesDock();
   const [kind, setKind] = useState<ActiveKind>("term");
   const [files, setFiles] = useState<OpenFile[]>([]);
@@ -68,7 +68,7 @@ function Harness({ split = false }: { split?: boolean }) {
     ? { kind: "split", id: 3, dir: "row", ratio: 0.5, a: { kind: "leaf", id: 1 }, b: { kind: "leaf", id: 2 } }
     : { kind: "leaf", id: 1 } }], activeId: 1 } as Props["term"]}
     activeKind={kind} selectedK8sResource={selection} setSelectedK8sResource={setSelection} selectedDockerResource={null} setSelectedDockerResource={() => {}}
-    prefs={{ aiPanelDock: "left", panelGaps: 8 } as Props["prefs"]} bgDataUrl={null} openFiles={files} activeFile={activeFile} notesDock={notes} onOpenNote={open}
+    prefs={{ aiPanelDock: dock, panelGaps: 8 } as Props["prefs"]} bgDataUrl={null} openFiles={files} activeFile={activeFile} notesDock={notes} onOpenNote={open}
     settingsOpen={false} openPanel={null} closeSettings={() => {}} closeGitGraph={() => {}} closeIssues={() => {}} closeSftp={() => {}} closeBrowser={() => {}}
     onOpenBrowser={() => {}} onOpenSourceControl={() => {}} onOpenAi={() => {}} onReturnFromAi={() => {}} onCloseAi={() => {}} chromeOccluded={false} />;
 }
@@ -248,4 +248,14 @@ it("never leaves keyboard focus inside a hidden workspace layer", async () => {
   fileLayer.append(stray);
   await act(async () => stray.focus());
   expect(focusActiveTerminal).toHaveBeenCalledTimes(1);
+});
+
+it("keeps one Ask Glyph instance when the dock changes side, so its state survives", async () => {
+  await act(async () => root.render(<Harness dock="right" />));
+  const composers = () => host.querySelectorAll("[data-ai]");
+  expect(composers()).toHaveLength(1);
+  const before = composers()[0];
+  await act(async () => root.render(<Harness dock="left" />));
+  expect(composers()).toHaveLength(1);
+  expect(composers()[0]).toBe(before);
 });

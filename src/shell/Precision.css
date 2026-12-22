@@ -44,9 +44,24 @@
 }
 
 .precision-surface-row > .composer-dock-left {
+  order: -1;
   border-left: 0;
   border-right: 1px solid var(--chrome-border);
 }
+
+/* Auto width (08B): when the terminal cannot keep its minimum beside the
+   chat, Ask Glyph becomes a dedicated full-width chat over the row. The
+   terminal keeps its size and session underneath; closing the chat returns. */
+.precision-content .precision-surface-row > .composer-dock-side.composer-dock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: auto !important;
+  max-width: none;
+  border: 0;
+  background: var(--bg-elev);
+}
+.precision-content .precision-surface-row > .composer-dock-overlay > .composer-resize-handle-side { display: none; }
 
 /* Preserve the terminal size and mounted session on narrow workspaces. AI is
    a dismissible overlay here; the existing composer close action stays visible. */

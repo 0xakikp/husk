@@ -159,6 +159,7 @@ import {
   type AiTaskEvent,
   type AiTaskState,
 } from "../ai/taskMode";
+import { chatLayout, countTerminalColumns, type ChatLayout } from "./chatWidth";
 import "./TerminalAiComposer.css";
 import "./FullChatTranscript.css";
 import "./GlyphAskCarbon.css";
@@ -734,6 +735,10 @@ export function TerminalAiComposer({
   const sideSignRef = useRef(1);
   const startWidthRef = useRef(0);
   const [sideWidth, setSideWidth] = useState(prefs.aiComposerSideWidth ?? 380);
+  /* Auto width (Phase 08B): measure the row this chat shares with the
+     terminal and lay out from it (src/terminal/chatWidth.ts). */
+  const [rowFit, setRowFit] = useState<{ rowWidth: number; viewportWidth: number; columns: number } | null>(null);
+  const [draggingSide, setDraggingSide] = useState(false);
   /* Opening a side dock mounts the transcript and refits the terminals beside
      it, which can occupy the main thread for longer than the reveal itself.
      Start the reveal after the first painted frame so it is actually seen;
@@ -747,6 +752,26 @@ export function TerminalAiComposer({
     return () => { cancelAnimationFrame(frame); window.clearTimeout(fallback); };
   }, [open, dockSide]);
   const sideWidthRef = useRef(sideWidth);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const row = panel?.parentElement;
+    if (!open || !dockSide || !panel || !row || typeof ResizeObserver === "undefined") { setRowFit(null); return; }
+    let observer: ResizeObserver | null = null;
+    const watched = new Set<Element>();
+    const measure = () => {
+      const next = { rowWidth: row.clientWidth, viewportWidth: window.innerWidth, columns: countTerminalColumns(row, panel) };
+      setRowFit((old) => old && old.rowWidth === next.rowWidth && old.viewportWidth === next.viewportWidth && old.columns === next.columns ? old : next);
+      // A split resizes the existing pane, so watching panes (not terminal
+      // output) is enough to notice new columns; pick up new panes each time.
+      for (const pane of Array.from(row.querySelectorAll(".pane-leaf"))) {
+        if (!watched.has(pane) && !panel.contains(pane)) { watched.add(pane); observer?.observe(pane); }
+      }
+    };
+    observer = new ResizeObserver(measure);
+    observer.observe(row);
+    measure();
+    return () => observer?.disconnect();
+  }, [open, dockSide]);
 
   const session = getSession(sessionId);
   const messages = session.messages;
@@ -2509,7 +2534,9 @@ export function TerminalAiComposer({
     const onUp = () => {
       if (!sideDraggingRef.current) return;
       sideDraggingRef.current = false;
-      setPrefs({ aiComposerSideWidth: sideWidthRef.current });
+      setDraggingSide(false);
+      // Dragging chooses a manual width; double-clicking the handle returns to Auto.
+      setPrefs({ aiComposerSideWidth: sideWidthRef.current, aiComposerSideWidthMode: "manual" });
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -2527,6 +2554,9 @@ export function TerminalAiComposer({
     sideSignRef.current = dockLeft ? -1 : 1;
     startXRef.current = e.clientX;
     startWidthRef.current = panelRef.current?.clientWidth ?? sideWidthRef.current;
+    sideWidthRef.current = startWidthRef.current;
+    setSideWidth(startWidthRef.current);
+    setDraggingSide(true);
   };
 
   const handleClose = () => {
@@ -2907,6 +2937,9 @@ export function TerminalAiComposer({
   if (!open || !prefs.aiEnabled || detached) return null;
 
   const gap = prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined;
+  const sideLayout: ChatLayout = draggingSide || !rowFit
+    ? { layout: "side", width: sideWidth }
+    : chatLayout({ rowWidth: rowFit.rowWidth, viewportWidth: rowFit.viewportWidth, columns: rowFit.columns, mode: prefs.aiComposerSideWidthMode, manualWidth: sideWidth });
 
   const computedHeight = expanded
     ? 'min(70vh, 520px)'
@@ -2925,7 +2958,7 @@ export function TerminalAiComposer({
            An inline `height: 100%` measured 236px inside a 216px row, because a
            percentage height needs a definite containing block and the row's
            comes from `flex: 1`. Only the width is this component's business. */
-        ? { width: sideWidth, flexShrink: 0 }
+        ? { width: sideLayout.width, flexShrink: 0 }
         : height !== null
           ? { height: `${height}px`, maxHeight: `${height}px` }
           : { maxHeight: computedHeight };
@@ -2955,6 +2988,7 @@ export function TerminalAiComposer({
         variant === "full" && "composer-full",
         dockSide && "composer-dock-side",
         dockLeft && "composer-dock-left",
+        dockSide && sideLayout.layout === "overlay" && "composer-dock-overlay",
         dragOver && "composer-drag-over",
         messageAccentClass,
         className
@@ -3004,7 +3038,8 @@ export function TerminalAiComposer({
         <div
           className="composer-resize-handle-side"
           onMouseDown={startSideResize}
-          title="Drag to resize"
+          onDoubleClick={() => setPrefs({ aiComposerSideWidthMode: "auto" })}
+          title={prefs.aiComposerSideWidthMode === "auto" ? "Drag to set a width" : "Drag to resize · Double-click for Auto width"}
         />
       )}
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}

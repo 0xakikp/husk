@@ -268,19 +268,6 @@ export function WorkspacePanels({
           data-workspace-layer aria-hidden={activeKind !== "term"}
         >
           <div className="precision-surface-row relative flex min-h-0 flex-1 flex-row">
-            {/* Order follows the setting: a left dock has to come first in the
-                row, not just carry dock="left". */}
-            {aiLeft && (
-              <Suspense fallback={null}>
-                <TerminalAiComposer
-                  sessionId={tabSessionId(term.activeId)}
-                  onOpenInAiTab={onOpenAi}
-                  registerSend={true}
-                  onDockChat={onDockChat}
-                  dock="left"
-                />
-              </Suspense>
-            )}
             <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <ErrorBoundary
@@ -298,17 +285,18 @@ export function WorkspacePanels({
             </div>
             <div ref={terminalDockRef} style={{ display: "contents" }} />
             </div>
-            {!aiLeft && (
-              <Suspense fallback={null}>
-                <TerminalAiComposer
-                  sessionId={tabSessionId(term.activeId)}
-                  onOpenInAiTab={onOpenAi}
-                  registerSend={true}
-                  onDockChat={onDockChat}
-                  dock="right"
-                />
-              </Suspense>
-            )}
+            {/* One composer for both sides: switching the dock moves it with CSS
+                `order` (Precision.css) instead of mounting another instance, so
+                drafts, attachments, pending approvals and running tasks stay. */}
+            <Suspense fallback={null}>
+              <TerminalAiComposer
+                sessionId={tabSessionId(term.activeId)}
+                onOpenInAiTab={onOpenAi}
+                registerSend={true}
+                onDockChat={onDockChat}
+                dock={aiLeft ? "left" : "right"}
+              />
+            </Suspense>
           </div>
           <FailureStrip
             leafId={activeLeafId}
@@ -343,16 +331,6 @@ export function WorkspacePanels({
                the editor here while the terminal had it on the right — the same
                panel in two places depending on which tab you were on. */
             <div className="precision-surface-row relative flex h-full w-full flex-row">
-              {aiLeft && (
-                <Suspense fallback={null}>
-                  <TerminalAiComposer
-                    sessionId={tabSessionId(term.activeId)}
-                    onOpenInAiTab={onOpenAi}
-                    onDockChat={onDockChat}
-                    dock="left"
-                  />
-                </Suspense>
-              )}
               <div ref={fileColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
                   {fullTabNote && <div className="notes-full-tab-header"><NotesEditorControls notes={notesDock} path={fullTabNote.path} fullTab onMove={() => onOpenNote(fullTabNote.path, fullTabNote.name, undefined, "panel")} /></div>}
@@ -360,16 +338,14 @@ export function WorkspacePanels({
                 </div>
                 <div ref={fileDockRef} style={{ display: "contents" }} />
               </div>
-              {!aiLeft && (
-                <Suspense fallback={null}>
-                  <TerminalAiComposer
-                    sessionId={tabSessionId(term.activeId)}
-                    onOpenInAiTab={onOpenAi}
-                    onDockChat={onDockChat}
-                    dock="right"
-                  />
-                </Suspense>
-              )}
+              <Suspense fallback={null}>
+                <TerminalAiComposer
+                  sessionId={tabSessionId(term.activeId)}
+                  onOpenInAiTab={onOpenAi}
+                  onDockChat={onDockChat}
+                  dock={aiLeft ? "left" : "right"}
+                />
+              </Suspense>
             </div>
           ) : (
             <div className="h-full w-full flex flex-col items-center justify-center gap-3 text-muted-foreground">
