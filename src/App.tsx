@@ -1,8 +1,14 @@
+import { BRAND } from "./brand/brand";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AppHeader } from "./shell/AppHeader";
+import { AppHeader, headerContext } from "./shell/AppHeader";
+import type { PaneControls } from "./shell/TabBar";
+import { leafIds } from "./terminal/paneUtils";
+import { enterFocus, leaveFocus, type FocusRestore } from "./shell/focusMode";
+import { globalTabShortcutAllowed } from "./shell/shortcutScope";
+import { SPLIT_YIELD_QUERY, showSidebarState, sidebarVisible, sidebarYields, toggleSidebarState } from "./shell/sidebarYield";
 import { TabBar } from "./shell/TabBar";
-import { useCompactWorkspace } from "./shell/useCompactWorkspace";
+import { useCompactWorkspace, useMediaQuery } from "./shell/useCompactWorkspace";
 import { DialogHost } from "./shell/DialogHost";
 import { SidebarHost } from "./shell/SidebarHost";
 import { WorkspacePanels } from "./shell/WorkspacePanels";
@@ -66,7 +72,8 @@ export type { ActiveTab } from "./shell/types";
 
 export type { OpenPanelKind } from "./git/types";
 
-const SIDEBAR_DEFAULT_WIDTH = 220;
+// CORE aside width at a 1280px window (clamp(216px, 19vw, 292px)); stored widths win.
+const SIDEBAR_DEFAULT_WIDTH = 240;
 const WorkflowCapture = lazy(() => import("./workflows/WorkflowCapture").then((module) => ({ default: module.WorkflowCapture })));
 const SIDEBAR_MIN_WIDTH = 220;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -117,6 +124,17 @@ function App() {
   useDialogDrag();
 
   const [explorerOpen, setExplorerOpen] = useState(true);
+  /* CORE responsive priority (shell/sidebarYield.ts). The yield inputs are
+     known only after the terminal state below, so callbacks read refs. */
+  const splitYieldWidth = useMediaQuery(SPLIT_YIELD_QUERY);
+  const [sidebarOverride, setSidebarOverride] = useState(false);
+  const sidebarYieldRef = useRef(false);
+  const sidebarStateRef = useRef({ open: true, override: false });
+  sidebarStateRef.current = { open: explorerOpen, override: sidebarOverride };
+  const applySidebarState = useCallback((next: { open: boolean; override: boolean }) => {
+    setExplorerOpen(next.open);
+    setSidebarOverride(next.override);
+  }, []);
   const [explorerWidth, setExplorerWidth] = useState(readSidebarWidth);
   const sidebarWidthWriteTimerRef = useRef(0);
   const [sidebarView, setSidebarView] = useState<SidebarViewId>(readSidebarView);
@@ -147,28 +165,29 @@ function App() {
   }, []);
 
   const toggleSidebar = useCallback(() => {
-    setExplorerOpen((v) => !v);
-  }, []);
+    applySidebarState(toggleSidebarState(sidebarStateRef.current, sidebarYieldRef.current));
+  }, [applySidebarState]);
 
   const cycleSidebarView = useCallback(
     (view: SidebarViewId) => {
-      if (view === sidebarView && explorerOpen) {
-        setExplorerOpen(false);
+      const yielding = sidebarYieldRef.current;
+      if (view === sidebarView && sidebarVisible(sidebarStateRef.current, yielding)) {
+        applySidebarState({ open: false, override: false });
       } else {
-        setExplorerOpen(true);
+        applySidebarState(showSidebarState(yielding));
         if (view !== sidebarView) persistSidebarView(view);
       }
     },
-    [persistSidebarView, sidebarView, explorerOpen],
+    [applySidebarState, persistSidebarView, sidebarView],
   );
 
   /** Show a sidebar view unconditionally (never toggles it closed). */
   const showSidebarView = useCallback(
     (view: SidebarViewId) => {
-      setExplorerOpen(true);
+      applySidebarState(showSidebarState(sidebarYieldRef.current));
       persistSidebarView(view);
     },
-    [persistSidebarView],
+    [applySidebarState, persistSidebarView],
   );
 
   /* Suggestions/Timeline drafts share the Workflows rail. Revealing that editor
@@ -532,7 +551,7 @@ function App() {
     if (target.kind === "reconnect-remote") {
       toast({
         title: "SSH terminal was closed",
-        message: `Reconnect to ${target.host} from Remotes, then return to this chat. Husk did not open an unrelated terminal.`,
+        message: `Reconnect to ${target.host} from Remotes, then return to this chat. Glyph did not open an unrelated terminal.`,
         variant: "warning",
         duration: 6000,
         action: {
@@ -580,9 +599,57 @@ function App() {
     }
   }, [activeKind]);
 
+  /* CORE Focus mode: hide the sidebar and solo the focused pane. Restore puts
+     back exactly what Focus changed — the sidebar if it was open, and the
+     maximize only if Focus applied it — on the tab where it was applied. */
+  const [focusMode, setFocusMode] = useState(false);
+  const focusRestore = useRef<FocusRestore | null>(null);
+  const toggleFocusMode = () => {
+    if (!focusMode) {
+      const { restore, maximize } = enterFocus(term.tabs.find((t) => t.id === term.activeId), explorerOpen);
+      if (maximize) term.toggleMaximizeLeaf(maximize.id, maximize.focused);
+      focusRestore.current = restore;
+      setExplorerOpen(false);
+      setFocusMode(true);
+    } else {
+      const { unmaximize, reopenSidebar } = leaveFocus(focusRestore.current, term.tabs);
+      focusRestore.current = null;
+      if (unmaximize) term.toggleMaximizeLeaf(unmaximize.id, unmaximize.focused);
+      if (reopenSidebar) setExplorerOpen(true);
+      setFocusMode(false);
+    }
+    if (activeKind === "term") requestAnimationFrame(() => focusActiveTerminal());
+  };
+  const toggleFocusModeRef = useRef(toggleFocusMode);
+  toggleFocusModeRef.current = toggleFocusMode;
+
+  const activeTermTab = term.tabs.find((t) => t.id === term.activeId);
+  const yieldingSidebar = sidebarYields(
+    splitYieldWidth,
+    compactWorkspace,
+    activeKind === "term" && activeTermTab?.root.kind === "split" && !activeTermTab.maximized,
+  );
+  sidebarYieldRef.current = yieldingSidebar;
+  useEffect(() => { if (!yieldingSidebar) setSidebarOverride(false); }, [yieldingSidebar]);
+  const sidebarShown = sidebarVisible({ open: explorerOpen, override: sidebarOverride }, yieldingSidebar);
+  const paneControls: PaneControls | null = activeKind === "term" && activeTermTab ? {
+    panes: leafIds(activeTermTab.root).length,
+    focusMode,
+    outlineOpen: sidebarShown && sidebarView === "timeline",
+    onSplit: () => term.splitLeaf(activeTermTab.id, activeTermTab.focused, "row"),
+    onSwitchPane: () => {
+      const ids = leafIds(activeTermTab.root);
+      const next = ids[(ids.indexOf(activeTermTab.focused) + 1) % ids.length];
+      term.focusLeaf(activeTermTab.id, next);
+    },
+    onToggleFocus: toggleFocusMode,
+    onToggleOutline: () => cycleSidebarView("timeline"),
+  } : null;
+
   const commands: Command[] = useMemo(
     () => [
       { id: "explorer", label: "Toggle file explorer", keywords: "sidebar panel files", run: () => toggleSidebar() },
+      { id: "focus-mode", label: "Toggle focus mode", keywords: "focus solo maximize restore distraction sidebar pane", run: () => toggleFocusModeRef.current() },
       {
         id: "wall-next",
         label: "Next wallpaper",
@@ -603,7 +670,7 @@ function App() {
       },
       { id: "browser", label: "Open browser", keywords: "web internet page url chrome", run: () => openBrowser() },
       { id: "open-folder", label: "Open folder…", run: async () => { await pickWorkspaceFolder(); } },
-      { id: "welcome", label: "Welcome to Husk", keywords: "getting started onboarding first launch startup help", run: showWelcome },
+      { id: "welcome", label: `Welcome to ${BRAND.name}`, keywords: "getting started onboarding first launch startup help", run: showWelcome },
       { id: "settings", label: "Open settings", run: () => { setSettingsOpen(true); setActiveKind("settings"); } },
       { id: "settings-window", label: "Open settings (new window)", run: () => openSettingsWindow() },
       { id: "runbooks", label: "Open workflows", run: () => { showSidebarView("workflows"); } },
@@ -707,16 +774,11 @@ function App() {
       if (welcomeOpen) return;
       if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
       if (!(e.metaKey || e.ctrlKey)) return;
-      // e.target is not always an Element — a programmatically dispatched event
-      // targets window, and reading .tagName off that threw out of a
-      // capture-phase listener.
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const tag = target?.tagName.toLowerCase() ?? "";
-      const isEditing = tag === "input" || tag === "textarea" || tag === "select" || !!target?.isContentEditable;
-      const isTerminalFocused = !!target?.closest(".xterm");
-      // Allow terminal shortcuts even when xterm's textarea is focused;
-      // skip only for genuine form inputs outside the terminal.
-      if (isEditing && !isTerminalFocused) return;
+      // Terminal shortcuts work from xterm's textarea; form fields keep their
+      // keys; Monaco lets only ⌘1–9 tab switching through (shortcutScope.ts).
+      // e.target is not always an Element — a programmatically dispatched
+      // event targets window — and the helper handles that.
+      if (!globalTabShortcutAllowed(e.target, e)) return;
 
       const key = e.key.toLowerCase();
       if (key === "t") {
@@ -1220,17 +1282,21 @@ function App() {
 
         <AppHeader
           onOpenSearch={() => setPaletteOpen(true)}
-          onOpenSettings={openSettings}
           onOpenAi={openAi}
           aiEnabled={prefs.aiEnabled}
           activeKind={activeKind}
+          sidebarOpen={sidebarShown}
+          onToggleSidebar={toggleSidebar}
+          context={headerContext(activeKind, activeFile, remoteHost)}
         />
 
         <main className="precision-workspace zoom-content relative flex min-h-0 flex-1 overflow-hidden">
           <SidebarHost
+            onOpenSettings={openSettings}
+            settingsActive={activeKind === "settings"}
             compact={compactWorkspace}
             onCloseSidebar={() => setExplorerOpen(false)}
-            explorerOpen={explorerOpen}
+            explorerOpen={sidebarShown}
             explorerWidth={explorerWidth}
             sidebarView={sidebarView}
             prefs={prefs}
@@ -1260,7 +1326,7 @@ function App() {
             typeInActiveTerminal={typeInActiveTerminal}
           />
           {/* Moving chrome never replaces the persistent terminal/editor layers. */}
-          <WorkflowWorkspace editorVisible={explorerOpen && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
+          <WorkflowWorkspace editorVisible={sidebarShown && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
             className="precision-content flex min-h-0 min-w-0 flex-1 flex-col"
           >
             <TabBar
@@ -1292,6 +1358,7 @@ function App() {
               aiPinned={prefs.aiTabPinned}
               aiColor={prefs.aiTabColor}
               animationsEnabled={prefs.animationsEnabled}
+              paneControls={paneControls}
             />
             {activeKind === "file" && activeFile && (
               <div className="precision-file-path">

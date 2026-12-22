@@ -50,3 +50,26 @@ export function sendToComposer(text: string): void {
 export function openComposer(text?: string): void {
   composerOpenFns.forEach((fn) => fn(text));
 }
+
+/* ── Docked composer visibility (terminal composer only) ──
+   The title bar's Side by side control mirrors whether the terminal's docked
+   Ask Glyph composer is open; toggleComposer() remains the only way to change
+   it, so the shortcut, palette and title bar all drive the same state. */
+
+let composerOpen = false;
+const composerOpenListeners = new Set<() => void>();
+
+export function reportComposerOpen(open: boolean): void {
+  if (composerOpen === open) return;
+  composerOpen = open;
+  composerOpenListeners.forEach((fn) => fn());
+}
+
+export function isComposerOpen(): boolean {
+  return composerOpen;
+}
+
+export function subscribeComposerOpen(fn: () => void): () => void {
+  composerOpenListeners.add(fn);
+  return () => { composerOpenListeners.delete(fn); };
+}

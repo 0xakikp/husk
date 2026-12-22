@@ -1,3 +1,4 @@
+import { BRAND } from "../brand/brand";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -84,7 +85,7 @@ import {
   totalBytes,
   type AiContextItem,
 } from "../ai/contextItems";
-import { registerComposerToggle, registerComposerOpen, registerComposerSend } from "../ai/bubbleStore";
+import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen } from "../ai/bubbleStore";
 import { getEditorFile, getEditorSelection } from "../ai/editorStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, readFileBase64, readFileScoped } from "../fs";
@@ -307,9 +308,9 @@ function AiReplyTraceRow({ trace }: { trace: AiReplyTrace }) {
             <span>access</span>
             <strong>{trace.mode === "subscription"
               ? trace.workspaceAutoApply
-                ? "signed-in · Husk actions · auto-apply enabled"
-                : "signed-in · Husk actions · reviewed changes"
-              : "API · Husk actions · reviewed changes"}</strong>
+                ? "signed-in · Glyph actions · auto-apply enabled"
+                : "signed-in · Glyph actions · reviewed changes"
+              : "API · Glyph actions · reviewed changes"}</strong>
           </div>
           <div className="ai-reply-trace-detail-row">
             <span>workspace</span>
@@ -539,7 +540,7 @@ function TaskModeCard({
                 className="is-terminal"
                 disabled={terminalStepsDisabled}
                 onClick={onRunTerminalSteps}
-                title="Let Husk investigate this task through the visible terminal"
+                title="Let Glyph investigate this task through the visible terminal"
               >
                 <span aria-hidden="true">▶</span>
                 Terminal steps
@@ -630,9 +631,17 @@ export function TerminalAiComposer({
   const prefs = usePrefs();
   const agents = useAgents();
   const activeAgent = getActiveAgent();
-  const activeAgentName = activeAgent?.name ?? "Husk AI";
+  const activeAgentName = activeAgent?.name ?? BRAND.ask;
   const messageAccentClass = getMessageAccentClass(activeAgent?.color);
   const [open, setOpen] = useState(variant === "full");
+  /* The terminal's docked composer (the one that registers send) drives the
+     title bar's Side by side state. */
+  const reportsOpen = registerSend && variant === "docked";
+  useEffect(() => {
+    if (!reportsOpen) return;
+    reportComposerOpen(open);
+  }, [open, reportsOpen]);
+  useEffect(() => () => { if (reportsOpen) reportComposerOpen(false); }, [reportsOpen]);
   useEffect(() => {
     if (!detached) setPopoutError("");
     else if (detached.privacy && detached.owner !== owner && variant === "docked") setOpen(false);
@@ -835,7 +844,7 @@ export function TerminalAiComposer({
     if (!activeRemoteTerminal.isRemote || !host) {
       toast({
         title: "Focus an SSH terminal first",
-        message: "Husk only enables a remote folder for the SSH host currently visible in the terminal.",
+        message: "Glyph only enables a remote folder for the SSH host currently visible in the terminal.",
         variant: "info",
       });
       return;
@@ -861,7 +870,7 @@ export function TerminalAiComposer({
     const path = normalizeRemotePath(remotePathDraft ?? "");
     if (!activeRemoteTerminal.isRemote || !host) {
       setRemotePathDraft(null);
-      toast({ title: "SSH terminal changed", message: "Husk did not enable remote access. Focus the intended SSH terminal and try again.", variant: "warning" });
+      toast({ title: "SSH terminal changed", message: "Glyph did not enable remote access. Focus the intended SSH terminal and try again.", variant: "warning" });
       return;
     }
     if (!path) {
@@ -873,7 +882,7 @@ export function TerminalAiComposer({
       .then(() => {
         const active = getActiveRemoteTerminal();
         if (!active.isRemote || active.host !== host) {
-          throw new Error("The active SSH terminal changed while Husk checked this folder.");
+          throw new Error("The active SSH terminal changed while Glyph checked this folder.");
         }
         setRemoteChatWorkspace({ kind: "ssh", host, path });
         setRemotePathDraft(null);
@@ -1250,7 +1259,7 @@ export function TerminalAiComposer({
         icon: "⇄",
         label: `remote · ${remoteWorkspaceLabel(remoteWorkspace)}`,
         source: `${remoteWorkspace.host}:${remoteWorkspace.path}`,
-        preview: `Explicit SSH workspace\nHost: ${remoteWorkspace.host}\nFolder: ${remoteWorkspace.path}\nAccess remains brokered by Husk and requires this SSH terminal to be active.`,
+        preview: `Explicit SSH workspace\nHost: ${remoteWorkspace.host}\nFolder: ${remoteWorkspace.path}\nAccess remains brokered by Glyph and requires this SSH terminal to be active.`,
         removable: false,
       }));
     } else if (workspacePath) {
@@ -1974,7 +1983,7 @@ export function TerminalAiComposer({
 
     /* Timeline: AI request metadata only — provider, model and context size.
        The prompt and the reply are never recorded. */
-    recordTimelineEvent("ai", `Asked ${agent.name || "Husk AI"} · ${provider.label} · ${modelId}`, {
+    recordTimelineEvent("ai", `Asked ${agent.name || BRAND.ask} · ${provider.label} · ${modelId}`, {
       contextBytes: totalBytes(sendItems),
       contextItems: sendItems.length,
       mode: provider.kind === "cli" ? "subscription" : "api",
@@ -2078,7 +2087,7 @@ export function TerminalAiComposer({
                 return next;
               });
               toast({
-                title: "Husk rejected an invalid action request",
+                title: "Glyph rejected an invalid action request",
                 message: "Nothing was run or changed.",
                 variant: "error",
                 duration: 4500,
@@ -2150,7 +2159,7 @@ export function TerminalAiComposer({
             });
           }
           if (parsedActions.rejected) {
-            toast({ title: "Ignored an invalid Husk action proposal", message: "Husk accepts only explicit, scoped action requests.", variant: "error", duration: 4500 });
+            toast({ title: "Ignored an invalid Glyph action proposal", message: "Glyph accepts only explicit, scoped action requests.", variant: "error", duration: 4500 });
           }
           const completed = actionResults.filter((item) => item.state === "complete" || item.state === "error" || item.state === "refused");
           if (!completed.length) {
@@ -2526,7 +2535,7 @@ export function TerminalAiComposer({
     }
     if (activeRemote.isRemote) {
       if (!activeRemote.host) {
-        toast({ title: "Remote host is unknown", message: "Reconnect with ssh or mosh so Husk can bind this command to the visible host.", variant: "warning" });
+        toast({ title: "Remote host is unknown", message: "Reconnect with ssh or mosh so Glyph can bind this command to the visible host.", variant: "warning" });
         return "blocked";
       }
       if (!remoteWorkspace && !options?.supervisedRemote) {
@@ -2632,7 +2641,7 @@ export function TerminalAiComposer({
       setPendingWorkspaceRun((current) => current ? { ...current, terminalCwd: currentCwd } : null);
       toast({
         title: "Terminal folder changed",
-        message: "Husk still did not run the command. Check the updated location and choose again.",
+        message: "Glyph still did not run the command. Check the updated location and choose again.",
         variant: "info",
       });
       return;
@@ -2648,7 +2657,7 @@ export function TerminalAiComposer({
     const active = getActiveRemoteTerminal();
     if (!active.isRemote || active.host !== pendingRemoteRun.host) {
       setPendingRemoteRun(null);
-      toast({ title: "SSH terminal changed", message: "Husk did not run the command. Review it again in the intended remote terminal.", variant: "warning" });
+      toast({ title: "SSH terminal changed", message: "Glyph did not run the command. Review it again in the intended remote terminal.", variant: "warning" });
       return;
     }
     if (writeCommandToActiveTerminal(pendingRemoteRun.command, `${active.host} (SSH)`, pendingRemoteRun.command)) {
@@ -2777,7 +2786,7 @@ export function TerminalAiComposer({
   const capabilityLabel = prefs.aiFileToolsEnabled && !workspacePath && !remoteWorkspace
     ? `${providerAccessLabel} · select workspace${prefs.aiMcpToolsEnabled ? " + integrations" : ""}`
     : prefs.aiFileToolsEnabled || prefs.aiMcpToolsEnabled
-      ? `${providerAccessLabel} · Husk actions · ${[prefs.aiFileToolsEnabled && (remoteWorkspace ? "remote workspace" : "workspace"), prefs.aiMcpToolsEnabled && "integrations"].filter(Boolean).join(" + ")}`
+      ? `${providerAccessLabel} · Glyph actions · ${[prefs.aiFileToolsEnabled && (remoteWorkspace ? "remote workspace" : "workspace"), prefs.aiMcpToolsEnabled && "integrations"].filter(Boolean).join(" + ")}`
       : `${providerAccessLabel} · chat only`;
 
   const startTaskTerminalSteps = () => {
@@ -2960,7 +2969,7 @@ export function TerminalAiComposer({
                 ? `Remote workspace: ${remoteWorkspace.host}:${remoteWorkspace.path}. Access is available only while that SSH terminal is active.`
                 : workspacePath
                 ? `Workspace scope: ${workspacePath}. Change the folder this chat can use.`
-                : "No workspace selected. Choose a folder to give this chat project context and scoped Husk workspace actions."}
+                : "No workspace selected. Choose a folder to give this chat project context and scoped Glyph workspace actions."}
               aria-expanded={workspaceScopeOpen}
               aria-label={`Chat workspace: ${remoteWorkspace ? remoteWorkspaceLabel(remoteWorkspace) : workspaceDisplayName(workspacePath)}`}
             >
@@ -2990,7 +2999,7 @@ export function TerminalAiComposer({
                 ) : (
                   <p className="composer-workspace-empty">
                     {activeRemoteTerminal.isRemote
-                      ? `Terminal-only SSH session${activeRemoteTerminal.host ? ` on ${activeRemoteTerminal.host}` : ""}. Husk can use attached terminal output, but cannot browse remote files.`
+                      ? `Terminal-only SSH session${activeRemoteTerminal.host ? ` on ${activeRemoteTerminal.host}` : ""}. Glyph can use attached terminal output, but cannot browse remote files.`
                       : "General chat. No project memory or local file tools are attached."}
                   </p>
                 )}
@@ -3069,7 +3078,7 @@ export function TerminalAiComposer({
                         if (event.key === "Escape") setRemotePathDraft(null);
                       }}
                     />
-                    <small>Use an absolute path. Husk will confine remote reads and reviewed changes to this folder.</small>
+                    <small>Use an absolute path. Glyph will confine remote reads and reviewed changes to this folder.</small>
                     <div>
                       <button type="button" onClick={() => setRemotePathDraft(null)}>cancel</button>
                       <button type="button" className="is-primary" disabled={remotePathLoading} onClick={confirmRemoteWorkspaceSelection}>
@@ -3252,8 +3261,8 @@ export function TerminalAiComposer({
               type="button"
               onClick={onCloseFull}
               className="composer-icon-btn"
-              title="Close Husk view"
-              aria-label="Close Husk view"
+              title="Close Glyph view"
+              aria-label="Close Glyph view"
             >
               <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
             </button>
@@ -3541,7 +3550,7 @@ export function TerminalAiComposer({
             <span className="text-[10px] font-medium text-amber-400">Run this on SSH host {pendingRemoteRun.host}?</span>
             <code className="text-[10px] text-foreground/80" title={pendingRemoteRun.command}>{pendingRemoteRun.command}</code>
             <span className="text-[9.5px] text-muted-foreground">
-              This chat has terminal access only. Husk will run the command in the visible SSH terminal once, without enabling remote file access.
+              This chat has terminal access only. Glyph will run the command in the visible SSH terminal once, without enabling remote file access.
             </span>
           </div>
           <div className="composer-pending-run-actions flex items-center gap-1">
@@ -3562,7 +3571,7 @@ export function TerminalAiComposer({
               <span><strong>Terminal</strong><code title={pendingWorkspaceRun.terminalCwd}>{pendingWorkspaceRun.terminalCwd}</code></span>
             </div>
             <span className="text-[9.5px] text-muted-foreground">
-              Husk stopped before running anything. Global command? Run it here once without changing the chat workspace.
+              Glyph stopped before running anything. Global command? Run it here once without changing the chat workspace.
             </span>
           </div>
           <div className="composer-pending-run-actions flex items-center gap-1">
@@ -3890,7 +3899,7 @@ export function TerminalAiComposer({
                 else if (action === "send") void handleSend();
                 else if (action === "close") handleClose();
               }}
-              aria-label="Message Husk AI"
+              aria-label={`Message ${BRAND.ask}`}
               aria-controls={slashOpen ? slashListId : undefined}
               aria-autocomplete="list"
               aria-haspopup="listbox"

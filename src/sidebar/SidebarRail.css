@@ -49,3 +49,8 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar-rail-button { transition: none; }
 }
+
+/* Settings sits at the foot of the rail (CORE); it is never folded into More. */
+.sidebar-rail-settings {
+  margin-top: auto;
+}

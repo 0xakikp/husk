@@ -115,3 +115,17 @@ it("preserves keyboard focus when a resize moves the focused destination into or
   await act(async () => resize());
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Tools");
 });
+
+it("keeps Settings at the foot of the rail and out of More", async () => {
+  expect(visibleRailSlots(292, 1)).toBe(5);
+  expect(visibleRailSlots(332, 1)).toBe(7);
+  const settings = vi.fn();
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenSettings: settings, settingsActive: true })));
+  const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
+  const last = buttons[buttons.length - 1];
+  expect(last.getAttribute("aria-label")).toBe("Settings");
+  expect(last.getAttribute("aria-pressed")).toBe("true");
+  expect(last.classList.contains("sidebar-rail-settings")).toBe(true);
+  await act(async () => last.click());
+  expect(settings).toHaveBeenCalledOnce();
+});

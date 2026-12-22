@@ -2,9 +2,11 @@ import { cn } from "@/lib/utils";
 import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/lib/platform";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  FolderTreeIcon,
   Search01Icon,
-  Settings01Icon,
 } from "@hugeicons/core-free-icons";
+import { useSyncExternalStore } from "react";
+import { isComposerOpen, subscribeComposerOpen, toggleComposer } from "../ai/bubbleStore";
 import { BRAND } from "../brand/brand";
 import { GlyphLockup, GlyphMark } from "../brand/GlyphLogo";
 import { useWorkspaceRoot } from "../workspace/store";
@@ -47,33 +49,69 @@ function WindowControls() {
   );
 }
 
+/** The breadcrumb's second segment: what the work area is showing. */
+export function headerContext(activeKind: ActiveKind, activeFile: string | null, remoteHost: string | null): string {
+  switch (activeKind) {
+    case "file": return activeFile?.split(/[\\/]/).filter(Boolean).pop() || "Editor";
+    case "ai": return BRAND.ask;
+    case "settings": return "Settings";
+    case "git-graph": return "Git graph";
+    case "issues": return "Issues";
+    case "sftp": return "SFTP";
+    case "web": return "Browser";
+    default: return remoteHost ? remoteHost : "Local workspace";
+  }
+}
+
+/* CORE title bar: brand, sidebar toggle and a workspace / context breadcrumb
+   on the left; Jump to…, Ask Glyph and the Side by side pairing on the right.
+   Settings lives at the foot of the rail. */
 export function AppHeader({
   onOpenSearch,
-  onOpenSettings,
   onOpenAi,
   aiEnabled,
   activeKind,
+  sidebarOpen,
+  onToggleSidebar,
+  context,
 }: {
   onOpenSearch: () => void;
-  onOpenSettings: () => void;
   onOpenAi: () => void;
   aiEnabled: boolean;
   activeKind: ActiveKind;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  context: string;
 }) {
   const workspace = useWorkspaceRoot();
   const workspaceName = workspace.split(/[\\/]/).filter(Boolean).pop() || workspace || BRAND.name;
+  const paired = useSyncExternalStore(subscribeComposerOpen, isComposerOpen);
 
   return (
     <header
       data-tauri-drag-region
       className={cn("husk-app-header", IS_MAC && "husk-app-header-mac")}
     >
-      <span className="husk-header-brand" data-tauri-drag-region><GlyphLockup height={17} /></span>
+      <span className="husk-header-brand" data-tauri-drag-region><GlyphLockup height={22} /></span>
+      <button
+        type="button"
+        className="husk-header-sidebar"
+        onClick={onToggleSidebar}
+        aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+        aria-expanded={sidebarOpen}
+        title={`${sidebarOpen ? "Hide" : "Show"} sidebar (${IS_MAC ? "⌘B" : "Ctrl+B"})`}
+      >
+        <HugeiconsIcon icon={FolderTreeIcon} size={17} strokeWidth={1.65} />
+      </button>
       {/* The workspace has one quiet identity in the window chrome. Keep the
           full path available without taking space away from session tabs. */}
-      <div className="husk-header-workspace" title={workspace || `${BRAND.name} workspace`} data-tauri-drag-region>
-        <span data-tauri-drag-region>{workspaceName}</span>
-      </div>
+      <nav className="husk-header-crumb" aria-label="Location" data-tauri-drag-region>
+        <div className="husk-header-workspace" title={workspace || `${BRAND.name} workspace`} data-tauri-drag-region>
+          <span data-tauri-drag-region>{workspaceName}</span>
+        </div>
+        <span className="husk-header-crumb-separator" aria-hidden="true" data-tauri-drag-region>/</span>
+        <span className="husk-header-context" aria-current="location" data-tauri-drag-region>{context}</span>
+      </nav>
       <div className="husk-header-drag-space" data-tauri-drag-region />
       <div className="husk-header-actions">
         <button
@@ -100,16 +138,17 @@ export function AppHeader({
             <span>{BRAND.ask}</span>
           </button>
         )}
-        <button
-          type="button"
-          className="husk-header-settings"
-          onClick={onOpenSettings}
-          aria-label="Settings"
-          aria-pressed={activeKind === "settings"}
-          title="Settings"
-        >
-          <HugeiconsIcon icon={Settings01Icon} size={16} strokeWidth={1.75} />
-        </button>
+        {aiEnabled && (
+          <button
+            type="button"
+            className="husk-header-pair"
+            onClick={() => toggleComposer()}
+            aria-pressed={paired}
+            title={`${paired ? "Hide" : "Show"} ${BRAND.ask} beside the terminal (${IS_MAC ? "⌘⇧L" : "Ctrl+Shift+L"})`}
+          >
+            {paired ? "Hide chat" : "Side by side"}
+          </button>
+        )}
       </div>
       {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls />}
     </header>

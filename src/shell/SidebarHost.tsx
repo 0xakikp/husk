@@ -1,3 +1,4 @@
+import { WorkspaceIdentity } from "./WorkspaceIdentity";
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
@@ -36,6 +37,8 @@ const VIEW_IDS: SidebarViewId[] = [
 ];
 
 export function SidebarHost({
+  onOpenSettings,
+  settingsActive = false,
   explorerOpen,
   explorerWidth,
   sidebarView,
@@ -94,6 +97,8 @@ export function SidebarHost({
   sidebarMinWidth: number;
   sidebarMaxWidth: number;
   typeInActiveTerminal: (text: string) => boolean;
+  onOpenSettings?: () => void;
+  settingsActive?: boolean;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -166,7 +171,8 @@ export function SidebarHost({
         event.stopPropagation();
         closeSidebar();
       }}>
-      <SidebarRail view={sidebarView} panelOpen={explorerOpen} onSelectView={cycleSidebarView} />
+      <SidebarRail view={sidebarView} panelOpen={explorerOpen} onSelectView={cycleSidebarView}
+        onOpenSettings={onOpenSettings} settingsActive={settingsActive} />
       {compact && explorerOpen && <button
         type="button"
         className="precision-sidebar-backdrop"
@@ -198,6 +204,7 @@ export function SidebarHost({
         </div>}
         {/* Everything in here is "inside the sidebar", so any Modal a view
             opens renders as a panel sheet rather than a centred dialog. */}
+        <WorkspaceIdentity remoteHost={remoteHost} />
         <SidebarSheetContext.Provider value={true}>
         {/* Every visited view stays mounted and is hidden with display:none when
             another is selected or the entire sidebar is collapsed.

@@ -1,0 +1,35 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { globalTabShortcutAllowed } from "./shortcutScope";
+
+function inside(className: string, tag = "textarea") {
+  const host = document.createElement("div");
+  host.className = className;
+  const field = document.createElement(tag);
+  host.append(field);
+  document.body.append(host);
+  return field;
+}
+const digit = { code: "Digit2", shiftKey: false, altKey: false };
+
+describe("global tab shortcut scope", () => {
+  it("allows shortcuts outside editable fields and inside the terminal", () => {
+    expect(globalTabShortcutAllowed(document.body, { code: "KeyT", shiftKey: false, altKey: false })).toBe(true);
+    expect(globalTabShortcutAllowed(window, digit)).toBe(true);
+    expect(globalTabShortcutAllowed(inside("xterm"), { code: "KeyT", shiftKey: false, altKey: false })).toBe(true);
+  });
+
+  it("lets ⌘1–9 switch tabs from the Monaco editor but nothing else", () => {
+    const editor = inside("monaco-editor");
+    expect(globalTabShortcutAllowed(editor, digit)).toBe(true);
+    expect(globalTabShortcutAllowed(editor, { code: "Digit0", shiftKey: false, altKey: false })).toBe(false);
+    expect(globalTabShortcutAllowed(editor, { code: "KeyT", shiftKey: false, altKey: false })).toBe(false);
+    expect(globalTabShortcutAllowed(editor, { ...digit, shiftKey: true })).toBe(false);
+    expect(globalTabShortcutAllowed(editor, { ...digit, altKey: true })).toBe(false);
+  });
+
+  it("keeps form fields' keys", () => {
+    expect(globalTabShortcutAllowed(inside("settings-form", "input"), digit)).toBe(false);
+    expect(globalTabShortcutAllowed(inside("notes", "select"), digit)).toBe(false);
+  });
+});

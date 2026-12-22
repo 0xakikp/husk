@@ -288,3 +288,36 @@ it("preserves pinned tabs, saved color identities, file paths, and double-click 
   await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   expect(props.onRenameTerm).toHaveBeenCalledExactlyOnceWith(1, "Production");
 });
+
+it("shows the pane count in a split terminal tab's label and accessible name", async () => {
+  const split = { kind: "split" as const, id: 9, dir: "row" as const, ratio: 0.5, a: { kind: "leaf" as const, id: 1 }, b: { kind: "leaf" as const, id: 2 } };
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ termTabs: [{ id: 1, title: "relay", root: split, focused: 2 }] }))));
+  const tab = container.querySelector<HTMLElement>('[role="tab"]')!;
+  expect(tab.getAttribute("aria-label")).toBe("relay, 2 panes");
+  expect(tab.querySelector(".husk-tab-panes")!.textContent).toBe(" · 2");
+});
+
+it("offers CORE pane actions only when given, wired to the supplied handlers", async () => {
+  await act(async () => root.render(createElement(TabBar, tabBarProps())));
+  expect(container.querySelector(".husk-tab-actions")).toBeNull();
+  const controls = {
+    panes: 1, focusMode: false, outlineOpen: false,
+    onSplit: vi.fn(), onSwitchPane: vi.fn(), onToggleFocus: vi.fn(), onToggleOutline: vi.fn(),
+  };
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ paneControls: controls }))));
+  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>(".husk-tab-actions button")];
+  expect(buttons().map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Split", "Focus", "Session outline"]);
+  // "+" stays next to the tabs, before the layout actions.
+  expect(container.querySelector(".husk-tab-new")!.nextElementSibling!.classList.contains("husk-tab-actions")).toBe(true);
+  await act(async () => buttons().forEach((b) => b.click()));
+  expect(controls.onSplit).toHaveBeenCalledOnce();
+  expect(controls.onSwitchPane).not.toHaveBeenCalled();
+  expect(controls.onToggleFocus).toHaveBeenCalledOnce();
+  expect(controls.onToggleOutline).toHaveBeenCalledOnce();
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ paneControls: { ...controls, panes: 2, focusMode: true, outlineOpen: true } }))));
+  expect(buttons().map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Switch pane", "Restore", "Session outline"]);
+  expect(buttons()[1].getAttribute("aria-pressed")).toBe("true");
+  expect(buttons()[2].getAttribute("aria-pressed")).toBe("true");
+  await act(async () => buttons()[0].click());
+  expect(controls.onSwitchPane).toHaveBeenCalledOnce();
+});

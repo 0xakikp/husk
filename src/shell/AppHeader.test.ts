@@ -19,15 +19,16 @@ vi.mock("@/lib/platform", () => ({
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => mock }));
 
-import { AppHeader } from "./AppHeader";
+import { AppHeader, headerContext } from "./AppHeader";
+import { registerComposerToggle, reportComposerOpen } from "../ai/bubbleStore";
 
 let container: HTMLDivElement;
 let root: Root;
 
 function props(overrides: Partial<ComponentProps<typeof AppHeader>> = {}): ComponentProps<typeof AppHeader> {
   return {
-    onOpenSearch: vi.fn(), onOpenSettings: vi.fn(), onOpenAi: vi.fn(),
-    aiEnabled: true, activeKind: "term", ...overrides,
+    onOpenSearch: vi.fn(), onOpenAi: vi.fn(), onToggleSidebar: vi.fn(),
+    aiEnabled: true, activeKind: "term", sidebarOpen: true, context: "Local workspace", ...overrides,
   };
 }
 
@@ -71,28 +72,62 @@ it("accepts Windows paths and provides a neutral identity before a workspace is 
   expect(container.querySelector(".husk-header-workspace")!.textContent).toBe("Glyph");
 });
 
-it("wires the labeled search, AI, and Settings actions without treating buttons as drag regions", async () => {
+it("wires the sidebar toggle, search and AI actions without treating buttons as drag regions", async () => {
   const handlers = props();
   await act(async () => root.render(createElement(AppHeader, handlers)));
+  const sidebar = container.querySelector<HTMLButtonElement>('[aria-label="Hide sidebar"]')!;
   const search = container.querySelector<HTMLButtonElement>(".husk-header-search")!;
   const ai = container.querySelector<HTMLButtonElement>('[aria-label="Ask Glyph"]')!;
-  const settings = container.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!;
+  expect(sidebar.getAttribute("aria-expanded")).toBe("true");
   expect(search.textContent).toContain("Jump to…");
   expect(search.textContent).toContain("⌘K");
-  for (const button of [search, ai, settings]) expect(button.hasAttribute("data-tauri-drag-region")).toBe(false);
-  await act(async () => { search.click(); ai.click(); settings.click(); });
+  for (const button of [sidebar, search, ai]) expect(button.hasAttribute("data-tauri-drag-region")).toBe(false);
+  await act(async () => { sidebar.click(); search.click(); ai.click(); });
+  expect(handlers.onToggleSidebar).toHaveBeenCalledOnce();
   expect(handlers.onOpenSearch).toHaveBeenCalledOnce();
   expect(handlers.onOpenAi).toHaveBeenCalledOnce();
-  expect(handlers.onOpenSettings).toHaveBeenCalledOnce();
+  // Settings moved to the foot of the rail (CORE); the title bar has none.
+  expect(container.querySelector('[aria-label="Settings"]')).toBeNull();
+  await act(async () => root.render(createElement(AppHeader, props({ sidebarOpen: false }))));
+  expect(container.querySelector('[aria-label="Show sidebar"]')!.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("hides Ask Glyph when AI is disabled and marks only the current auxiliary view", async () => {
-  await act(async () => root.render(createElement(AppHeader, props({ aiEnabled: false, activeKind: "settings" }))));
+it("shows a workspace / context breadcrumb", async () => {
+  await act(async () => root.render(createElement(AppHeader, props({ context: "router.ts" }))));
+  const crumb = container.querySelector('nav[aria-label="Location"]')!;
+  expect(crumb.textContent).toBe("precision-workspace/router.ts");
+  expect(crumb.querySelector('[aria-current="location"]')!.textContent).toBe("router.ts");
+  expect(headerContext("term", null, null)).toBe("Local workspace");
+  expect(headerContext("term", null, "prod-1")).toBe("prod-1");
+  expect(headerContext("file", "/w/src/router.ts", null)).toBe("router.ts");
+  expect(headerContext("ai", null, null)).toBe("Ask Glyph");
+  expect(headerContext("settings", null, null)).toBe("Settings");
+});
+
+it("pairs Ask Glyph beside the terminal through the real composer toggle and mirrors its state", async () => {
+  const toggle = vi.fn();
+  const stop = registerComposerToggle(toggle);
+  await act(async () => root.render(createElement(AppHeader, props())));
+  const pair = container.querySelector<HTMLButtonElement>(".husk-header-pair")!;
+  expect(pair.textContent).toBe("Side by side");
+  expect(pair.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => pair.click());
+  expect(toggle).toHaveBeenCalledOnce();
+  await act(async () => reportComposerOpen(true));
+  expect(pair.textContent).toBe("Hide chat");
+  expect(pair.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => reportComposerOpen(false));
+  stop();
+});
+
+it("hides Ask Glyph and the pairing control when AI is disabled and marks only the current view", async () => {
+  await act(async () => root.render(createElement(AppHeader, props({ aiEnabled: false }))));
   expect(container.querySelector('[aria-label="Ask Glyph"]')).toBeNull();
-  expect(container.querySelector('[aria-label="Settings"]')!.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector(".husk-header-pair")).toBeNull();
   await act(async () => root.render(createElement(AppHeader, props({ activeKind: "ai" }))));
   expect(container.querySelector('[aria-label="Ask Glyph"]')!.getAttribute("aria-pressed")).toBe("true");
-  expect(container.querySelector('[aria-label="Settings"]')!.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => root.render(createElement(AppHeader, props({ activeKind: "term" }))));
+  expect(container.querySelector('[aria-label="Ask Glyph"]')!.getAttribute("aria-pressed")).toBe("false");
 });
 
 it("preserves custom minimize, maximize, restore, and close controls off macOS", async () => {

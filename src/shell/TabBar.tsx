@@ -11,7 +11,9 @@ import {
   PinIcon,
   PlusSignIcon,
   Settings01Icon,
+  TimelineListIcon,
 } from "@hugeicons/core-free-icons";
+import { leafIds } from "../terminal/paneUtils";
 import { fileIconUrl } from "../explorer/iconResolver";
 import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import type { OpenFile } from "../editor/EditorArea";
@@ -271,6 +273,7 @@ export function TabBar({
   aiPinned,
   aiColor,
   animationsEnabled,
+  paneControls = null,
 }: {
   termTabs: TermTab[];
   openFiles: OpenFile[];
@@ -298,6 +301,8 @@ export function TabBar({
   onUnpinAi: () => void;
   onSetAiTabColor?: (color: string | undefined) => void;
   aiPinned: boolean;
+  /** CORE workspace controls for the active terminal tab; null elsewhere. */
+  paneControls?: PaneControls | null;
   aiColor?: string;
   animationsEnabled?: boolean;
 }) {
@@ -407,10 +412,10 @@ export function TabBar({
           if (scrollRef.current) revealTabInStrip(tabs[next], scrollRef.current);
         }}
       >
-        {/* Pinned Husk tab — rendered first when pinned */}
+        {/* Pinned Ask Glyph tab — rendered first when pinned */}
         {aiOpen && aiPinned && (
           <TabChip
-            label="Husk"
+            label={BRAND.ask}
             active={active.kind === "ai"}
             onClick={onSelectAi}
             animate={animationsEnabled}
@@ -518,7 +523,7 @@ export function TabBar({
           ) : (
             <TabChip
               key={`t${t.id}`}
-              label={t.title}
+              label={leafIds(t.root).length > 1 ? `${t.title}, ${leafIds(t.root).length} panes` : t.title}
               active={active.kind === "term" && active.id === t.id}
               onClick={() => onSelectTerm(t.id)}
               onClose={t.pinned ? undefined : canClose ? () => onCloseTerm(t.id) : undefined}
@@ -571,6 +576,11 @@ export function TabBar({
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
               <span className="truncate">{t.title}</span>
+              {leafIds(t.root).length > 1 && (
+                <span className="husk-tab-panes" aria-hidden="true">
+                  {" · "}{leafIds(t.root).length}
+                </span>
+              )}
             </TabChip>
           ),
         )}
@@ -654,7 +664,7 @@ export function TabBar({
         ) : null}
         {aiOpen && !aiPinned && (
           <TabChip
-            label="Husk"
+            label={BRAND.ask}
             active={active.kind === "ai"}
             onClick={onSelectAi}
             onClose={onCloseAi}
@@ -685,6 +695,7 @@ export function TabBar({
         >
           <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
         </Button>
+        {paneControls && <PaneActions controls={paneControls} />}
 
         {/* Context menu for rename/color/close */}
         {menu
@@ -858,6 +869,54 @@ export function TabBar({
               document.body,
             )
           : null}
+    </div>
+  );
+}
+
+export type PaneControls = {
+  panes: number;
+  focusMode: boolean;
+  outlineOpen: boolean;
+  onSplit: () => void;
+  onSwitchPane: () => void;
+  onToggleFocus: () => void;
+  onToggleOutline: () => void;
+};
+
+/* CORE tab-row actions for the active terminal: Split becomes Switch pane once
+   the tab is split, Focus solos the work (Restore undoes it), and the outline
+   opens the session Timeline. Each drives the real pane and sidebar state. */
+function PaneActions({ controls }: { controls: PaneControls }) {
+  const split = controls.panes > 1;
+  return (
+    <div className="husk-tab-actions" role="group" aria-label="Terminal layout">
+      <button
+        type="button"
+        className="husk-tab-action"
+        onClick={split ? controls.onSwitchPane : controls.onSplit}
+        title={split ? "Move focus to the next pane" : "Split terminal (⌘D)"}
+      >
+        {split ? "Switch pane" : "Split"}
+      </button>
+      <button
+        type="button"
+        className="husk-tab-action"
+        aria-pressed={controls.focusMode}
+        onClick={controls.onToggleFocus}
+        title={controls.focusMode ? "Restore the sidebar and panes" : "Focus the current pane"}
+      >
+        {controls.focusMode ? "Restore" : "Focus"}
+      </button>
+      <button
+        type="button"
+        className="husk-tab-action husk-tab-action-icon"
+        aria-label="Session outline"
+        aria-pressed={controls.outlineOpen}
+        onClick={controls.onToggleOutline}
+        title="Session outline"
+      >
+        <HugeiconsIcon icon={TimelineListIcon} size={17} strokeWidth={1.65} />
+      </button>
     </div>
   );
 }

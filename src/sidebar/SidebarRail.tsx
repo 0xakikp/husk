@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   FolderTreeIcon, FolderGitTwoIcon, DatabaseIcon, WorkflowCircle01Icon,
-  PuzzleIcon, NotebookIcon, TimelineListIcon, MoreHorizontalIcon,
+  PuzzleIcon, NotebookIcon, TimelineListIcon, MoreHorizontalIcon, Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -35,9 +35,10 @@ const SLOTS = [
   { id: "tools-hub", label: "Tools", icon: PuzzleIcon },
 ] as const;
 
-/** 36px targets, 4px between them and 8px top/bottom padding. */
-export function visibleRailSlots(height: number): number {
-  const capacity = Math.max(1, Math.floor((height - 12) / 40));
+/** 36px targets, 4px between them and 8px top/bottom padding. `reserved`
+ *  slots (Settings at the foot of the rail) are never folded into More. */
+export function visibleRailSlots(height: number, reserved = 0): number {
+  const capacity = Math.max(1, Math.floor((height - 12) / 40) - reserved);
   return capacity >= SLOTS.length ? SLOTS.length : Math.max(0, capacity - 1);
 }
 
@@ -46,12 +47,16 @@ const buttonClass = (selected: boolean) => cn(
   selected && "is-active",
 );
 
-export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true }: {
+export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true, onOpenSettings, settingsActive = false }: {
   view: SidebarViewId;
   onSelectView: (v: SidebarViewId) => void;
   changedCount?: number;
   panelOpen?: boolean;
+  /** CORE keeps Settings at the foot of the rail. */
+  onOpenSettings?: () => void;
+  settingsActive?: boolean;
 }) {
+  const reserved = onOpenSettings ? 1 : 0;
   const railRef = useRef<HTMLElement>(null);
   const measuredCount = useRef<number>(SLOTS.length);
   const displacedFocus = useRef<HTMLElement | null>(null);
@@ -66,7 +71,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
     if (!rail) return;
     const measure = (height: number) => {
       if (height <= 0) return;
-      const count = visibleRailSlots(height);
+      const count = visibleRailSlots(height, reserved);
       if (count === measuredCount.current) return;
       measuredCount.current = count;
       displacedFocus.current = rail.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -76,7 +81,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
     const observer = new ResizeObserver(() => measure(rail.getBoundingClientRect().height));
     observer.observe(rail);
     return () => observer.disconnect();
-  }, []);
+  }, [reserved]);
 
   useLayoutEffect(() => {
     const previous = displacedFocus.current;
@@ -146,6 +151,21 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+        )}
+        {onOpenSettings && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" data-rail-button aria-label="Settings" aria-pressed={settingsActive}
+                onClick={onOpenSettings}
+                className={cn(buttonClass(settingsActive), "sidebar-rail-settings")}>
+                <HugeiconsIcon icon={Settings01Icon} size={17} strokeWidth={settingsActive ? 1.75 : 1.5} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={8}
+              className="border border-border bg-popover text-[10.5px] text-popover-foreground shadow-lg">
+              Settings
+            </TooltipContent>
+          </Tooltip>
         )}
       </nav>
     </TooltipProvider>

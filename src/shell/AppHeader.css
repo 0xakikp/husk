@@ -84,7 +84,6 @@
   background: color-mix(in srgb, var(--chrome-accent, var(--accent)) 9%, var(--bg));
   color: var(--text-strong);
 }
-.husk-header-actions .husk-header-settings { width: 30px; padding: 0; }
 .husk-window-controls { display: flex; flex-shrink: 0; align-self: stretch; margin-right: -12px; }
 .husk-window-controls button {
   display: flex;
@@ -99,12 +98,47 @@
 .husk-window-controls button:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -3px; }
 .husk-window-controls .husk-window-close:hover { background: #c42b1c; color: #fff; }
 
+/* CORE title bar structure: sidebar toggle and workspace / context crumb. */
+.husk-header-sidebar {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.husk-header-sidebar:hover { background: var(--hover); color: var(--text-strong); }
+.husk-header-sidebar:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: 1px; }
+.husk-header-crumb { display: flex; min-width: 0; max-width: 46%; align-items: center; gap: 8px; }
+.husk-header-crumb .husk-header-workspace { max-width: none; flex: 0 1 auto; }
+.husk-header-crumb-separator { flex: 0 0 auto; color: var(--text-faint, var(--text-muted)); }
+.husk-header-context {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .husk-header-crumb-separator, .husk-header-context { display: none; }
+}
 @media (max-width: 760px) {
   .husk-app-header { gap: 8px; }
   .husk-header-actions { gap: 4px; }
   .husk-header-drag-space { flex-basis: 8px; }
 }
 @media (max-width: 600px) {
+  .husk-header-actions .husk-header-pair { display: none; }
   .husk-header-actions .husk-header-search { width: 30px; padding: 0; justify-content: center; }
   .husk-header-search-label, .husk-header-search kbd { display: none; }
   .husk-header-workspace { max-width: none; flex: 1 1 auto; }
@@ -116,5 +150,5 @@
   .husk-header-actions .husk-header-ai { width: 30px; padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .husk-header-actions button { transition: none; }
+  .husk-header-actions button, .husk-header-sidebar { transition: none; }
 }
