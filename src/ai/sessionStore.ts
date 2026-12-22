@@ -105,7 +105,7 @@ function setStorageStatus(state: SessionStorageStatus["state"], error?: unknown)
   if (state === "error" && !storageToast && typeof window !== "undefined") {
     storageToast = toast({
       title: "Chat changes have not been saved",
-      message: `${message || "Chat storage is unavailable."} Keep Husk open while saving is retried.`,
+      message: `${message || "Chat storage is unavailable."} Keep Glyph open while saving is retried.`,
       variant: "error",
       duration: 0,
       action: { label: "Retry save", onClick: () => { void flushSessionPersistence(); } },
@@ -132,7 +132,7 @@ function restoreSession(value: unknown): AiSession | null {
     ...message,
     id: message.id || `${session.id}-restored-${index}`,
     streaming: false,
-    ...(message.streaming ? { incomplete: true, notice: message.notice || "This response was interrupted when Husk closed. Any partial code needs review before use." } : {}),
+    ...(message.streaming ? { incomplete: true, notice: message.notice || "This response was interrupted when Glyph closed. Any partial code needs review before use." } : {}),
     // A process cannot continue a tool after a restart. Do not leave stale
     // running indicators that imply a command is still being supervised.
     trace: message.trace && {
@@ -303,7 +303,7 @@ function installPersistenceLifecycle() {
       if (closeToast) dismissToast(closeToast);
       const detail = (error instanceof Error ? error.message : String(error)).slice(0, 500);
       closeToast = toast({
-        title: "Husk could not close",
+        title: "Glyph could not close",
         message: `${detail} ${guardUnavailable ? "Close protection could not be restored. Keep this window open and retry here." : "The window was kept open. Retry to save pending chats and close safely."}`,
         variant: "error", duration: 0,
         action: { label: "Retry close", onClick: () => { void closeAfterSave(); } },

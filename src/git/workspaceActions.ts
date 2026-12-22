@@ -129,7 +129,7 @@ export async function saveStash(options: { message: string; includeUntracked: bo
   // stash internally builds pathspecs to clean saved untracked files. A global
   // literal-pathspec setting breaks that cleanup on Apple Git. This operation
   // accepts no user-supplied paths; only the message is passed as literal argv.
-  return runGit(["--no-literal-pathspecs", "stash", "push", ...(options.includeUntracked ? ["--include-untracked"] : []), "-m", options.message.trim() || "Husk saved work"], cwd, mutation);
+  return runGit(["--no-literal-pathspecs", "stash", "push", ...(options.includeUntracked ? ["--include-untracked"] : []), "-m", options.message.trim() || "Glyph saved work"], cwd, mutation);
 }
 
 export async function inspectStash(oid: string, cwd: string): Promise<string> {

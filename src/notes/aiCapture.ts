@@ -101,7 +101,7 @@ function appendContents(path: string, content: string, metadata: AiCaptureMetada
   const title = cleanTitleCandidate(metadata.title || "") || inferCaptureTitle(content, metadata.kind);
   const label = metadata.source === "husk-terminal"
     ? metadata.kind === "commands" ? `Terminal command · ${title}` : `Terminal selection · ${title}`
-    : metadata.kind === "commands" ? "Commands saved from Husk" : `Saved from Husk AI · ${title}`;
+    : metadata.kind === "commands" ? "Commands saved from Glyph" : `Saved from Ask Glyph · ${title}`;
   if (/\.txt$/i.test(path)) {
     return `\n\n---\n\n${label}\n\n${markdownToPlainText(content)}\n`;
   }
@@ -178,11 +178,11 @@ async function guardedReplace(path: string, expected: string, replacement: strin
   const openDocument = getEditorDocument(path);
   if (openDocument) {
     const applied = await replaceEditorDocument(path, expected, replacement);
-    if (!applied) throw new Error("The note changed before Husk could update it. Try again.");
+    if (!applied) throw new Error("The note changed before Glyph could update it. Try again.");
     return;
   }
   const current = await readFile(path);
-  if (current !== expected) throw new Error("The note changed before Husk could update it. Try again.");
+  if (current !== expected) throw new Error("The note changed before Glyph could update it. Try again.");
   await writeFile(path, replacement);
 }
 
@@ -209,7 +209,7 @@ export async function undoVaultCapture(undo: VaultCaptureUndo): Promise<void> {
     }
     const current = await readFile(undo.path);
     if (current !== undo.expected) {
-      throw new Error("The note has changed, so Husk left the newer content untouched.");
+      throw new Error("The note has changed, so Glyph left the newer content untouched.");
     }
     await deletePath(undo.path);
     return;

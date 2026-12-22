@@ -32,7 +32,7 @@ export function openSessionDatabase<T extends { id: string }>(
     let expired = false;
     const timeout = setTimeout(() => {
       expired = true;
-      reject(new Error("Chat storage is busy. Close another Husk window and retry."));
+      reject(new Error("Chat storage is busy. Close another Glyph window and retry."));
     }, 8000);
     request.onupgradeneeded = () => {
       const db = request.result;

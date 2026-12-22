@@ -236,7 +236,7 @@ describe("session archive migration and recovery", () => {
     expect(nativeWindow.closed).toBe(false); expect(nativeWindow.destroy).not.toHaveBeenCalled();
     expect(store.getSessionStorageStatus().state).toBe("saved");
     const { toast } = await import("../toast/store");
-    const notice = vi.mocked(toast).mock.calls.map(([value]) => value).find((value) => value.title === "Husk could not close");
+    const notice = vi.mocked(toast).mock.calls.map(([value]) => value).find((value) => value.title === "Glyph could not close");
     expect(notice?.action?.label).toBe("Retry close");
     store.setSessionInput("global", "typed after failed close");
     notice!.action!.onClick();

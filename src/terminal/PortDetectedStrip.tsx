@@ -47,7 +47,7 @@ export function PortDetectedStrip({
         type="button"
         onClick={() => onOpenBrowser(primary)}
         className="shrink-0 rounded-md px-1.5 py-0.5 text-sky-400/90 transition-colors hover:bg-sky-400/10 hover:text-sky-300"
-        title={`Open ${primary} in Husk's browser`}
+        title={`Open ${primary} in Glyph's browser`}
       >
         open
       </button>

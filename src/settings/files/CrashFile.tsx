@@ -21,7 +21,7 @@ export function CrashFile() {
       <CfgSection name="telemetry" />
       <CfgRow
         name="crashReporting"
-        comment="Send error messages, stack traces, and app/version details to help improve Husk. Error text can contain diagnostic information. Changes take effect immediately in every open window."
+        comment="Send error messages, stack traces, and app/version details to help improve Glyph. Error text can contain diagnostic information. Changes take effect immediately in every open window."
       >
         <CfgBool value={enabled} onChange={(value) => {
           if (!setSentryEnabled(value)) toast({ variant: "error", title: "Privacy choice could not be saved", message: "Reporting is off in this window. Retry to save the choice for other windows and future launches." });

@@ -1,3 +1,4 @@
+import { BRAND } from "../brand/brand";
 // Existing route IDs stay valid; primary navigation groups related pages instead
 // of turning each feature into another top-level category.
 export const SETTINGS_AREAS = [
@@ -13,7 +14,7 @@ export const SETTINGS_AREAS = [
   { id: "tools", label: "Command tools", description: "CLI tools and setup", section: "tools", keywords: "install eza bat fzf" },
   { id: "sync", label: "Backup & transfer", description: "Encrypted export and import", section: "privacy", keywords: "privacy data sync cloud backup passphrase" },
   { id: "crash", label: "Privacy", description: "Saved output, retention, and crash reporting", section: "privacy", keywords: "data terminal history telemetry sentry errors consent" },
-  { id: "manifest", label: "About Husk", description: "Version, updates, and support", section: "about", keywords: "manifest license github" },
+  { id: "manifest", label: `About ${BRAND.name}`, description: "Version, updates, and support", section: "about", keywords: "manifest license github" },
 ] as const;
 export type SettingsAreaId = typeof SETTINGS_AREAS[number]["id"];
 export const SETTINGS_SECTIONS = [

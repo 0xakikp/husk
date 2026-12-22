@@ -139,7 +139,7 @@ export function parseSettingsBackup(value: unknown): SettingsBackup {
   const ai: SettingsBackup["ai"] = {};
   if (aiRaw.providerId !== undefined) {
     ai.providerId = text(aiRaw.providerId, "AI provider", 100);
-    if (!PROVIDERS.some((provider) => provider.id === ai.providerId)) throw new Error("This backup uses an AI provider not supported by this Husk version.");
+    if (!PROVIDERS.some((provider) => provider.id === ai.providerId)) throw new Error("This backup uses an AI provider not supported by this Glyph version.");
   }
   if (aiRaw.model !== undefined) {
     ai.model = text(aiRaw.model, "AI model", 300);
@@ -225,7 +225,7 @@ export async function prepareSettingsImport(blob: string, passphrase: string): P
   const warnings = [BACKUP_EXCLUSIONS, "Existing items are kept. Matching setting fields and item IDs are updated. Local paths may need changing on another computer."];
   if (legacy) {
     const raw = record(value);
-    if (!hasOwn(raw, "huskv2.bookmarks")) throw new Error("This legacy backup has no supported data. Export a new backup from current Husk. No settings changed.");
+    if (!hasOwn(raw, "huskv2.bookmarks")) throw new Error("This legacy backup has no supported data. Export a new backup from current Glyph. No settings changed.");
     const bookmarks = raw["huskv2.bookmarks"];
     if (typeof bookmarks !== "string") throw new Error("This legacy backup has no bookmark data. No settings changed.");
     const supported = list(JSON.parse(bookmarks), "legacy bookmarks", 2000).filter((entry) => record(entry).type !== "command");

@@ -133,7 +133,7 @@ export function ExplainDialog({
           {sensitive && !approved ? (
             <div className="flex flex-col gap-3">
               <p className="m-0 text-[12px] leading-relaxed text-amber-300/90">
-                This output may contain a token, password, or another secret. Husk has not sent it to the AI provider.
+                This output may contain a token, password, or another secret. Glyph has not sent it to the AI provider.
               </p>
               <div className="assist-actions">
                 <button type="button" onClick={() => setApproved(true)}>Analyze anyway</button>

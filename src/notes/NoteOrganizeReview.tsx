@@ -98,7 +98,7 @@ export function NoteOrganizeReview({
         <div ref={hostRef} className="min-h-0 flex-1" />
         <footer className="flex h-12 shrink-0 items-center gap-2 border-t border-border px-4">
           <span className="mr-auto max-w-[60%] font-sans text-[11px] text-muted-foreground">
-            Husk will apply only this reviewed version. If the note changed meanwhile, it will stop instead of overwriting it.
+            Glyph will apply only this reviewed version. If the note changed meanwhile, it will stop instead of overwriting it.
           </span>
           <button
             type="button"

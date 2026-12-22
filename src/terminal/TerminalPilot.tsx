@@ -150,14 +150,14 @@ export function TerminalPilot({
     setPilotState("waiting", "Running in the visible terminal…");
     if (!runInTargetTerminal(step.command)) {
       waitingCommandRef.current = null;
-      updateStep(step.id, { state: "approval", reviewReason: "Husk could not send this command to the selected terminal." });
-      setPilotState("paused", "Husk could not send the command. Check that the terminal is open and focused.");
+      updateStep(step.id, { state: "approval", reviewReason: "Glyph could not send this command to the selected terminal." });
+      setPilotState("paused", "Glyph could not send the command. Check that the terminal is open and focused.");
       return;
     }
     waitTimerRef.current = window.setTimeout(() => {
       if (waitingCommandRef.current !== step.command.trim()) return;
       stoppedRef.current = true;
-      setPilotState("paused", "Husk is still waiting for this terminal command. No further command will run automatically; inspect the terminal, then start terminal steps again if needed.");
+      setPilotState("paused", "Glyph is still waiting for this terminal command. No further command will run automatically; inspect the terminal, then start terminal steps again if needed.");
     }, 90_000);
   }, [clearWaitTimer, getTargetPtyId, isTerminalRunning, runInTargetTerminal, setPilotState, updateStep]);
 
@@ -186,7 +186,7 @@ export function TerminalPilot({
       if (stoppedRef.current || controller.signal.aborted || planningRef.current !== controller) return;
       const decision = parseTerminalPilotDecision(response);
       if (!decision) {
-        setPilotState("paused", "Husk received an invalid next-step response and stopped before running anything else.");
+        setPilotState("paused", "Glyph received an invalid next-step response and stopped before running anything else.");
         return;
       }
       if (decision.action === "done") {

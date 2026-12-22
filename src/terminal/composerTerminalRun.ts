@@ -6,7 +6,7 @@ import { toast } from "../toast";
 const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; message: string; variant: "info" | "warning" | "error" }> = {
   "no-terminal": {
     title: "No active terminal",
-    message: "Open and focus a terminal before running a command from Husk.",
+    message: "Open and focus a terminal before running a command from Glyph.",
     variant: "error",
   },
   "terminal-unavailable": {
@@ -21,12 +21,12 @@ const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; m
   },
   "input-present": {
     title: "Terminal input is waiting",
-    message: "Husk did not run this command because it could join text already at the prompt. Clear or submit that input, then try again.",
+    message: "Glyph did not run this command because it could join text already at the prompt. Clear or submit that input, then try again.",
     variant: "warning",
   },
   "prompt-unverified": {
     title: "Shell prompt is not verified",
-    message: "Husk cannot verify an empty shell prompt. Return to a fresh prompt or copy the command instead.",
+    message: "Glyph cannot verify an empty shell prompt. Return to a fresh prompt or copy the command instead.",
     variant: "warning",
   },
   "write-failed": {
@@ -41,7 +41,7 @@ export function notifyTerminalFolderUnavailable(): void {
     ? TERMINAL_RUN_FAILURES["no-terminal"]
     : {
       title: "Terminal folder is unknown",
-      message: "Husk cannot verify this terminal's working folder. Return to a fresh shell prompt before running this workspace command.",
+      message: "Glyph cannot verify this terminal's working folder. Return to a fresh shell prompt before running this workspace command.",
       variant: "warning",
     });
 }

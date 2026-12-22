@@ -99,7 +99,7 @@ describe("stash workflows", () => {
     mock.snapshot.mockResolvedValue(repo({ files: [dirty] })); await saveStash({ message: "My work", includeUntracked: false }, "/repo");
     expect(mock.git).toHaveBeenLastCalledWith(["--no-literal-pathspecs", "stash", "push", "-m", "My work"], "/repo", expect.anything());
     await saveStash({ message: "", includeUntracked: true }, "/repo");
-    expect(mock.git).toHaveBeenLastCalledWith(["--no-literal-pathspecs", "stash", "push", "--include-untracked", "-m", "Husk saved work"], "/repo", expect.anything());
+    expect(mock.git).toHaveBeenLastCalledWith(["--no-literal-pathspecs", "stash", "push", "--include-untracked", "-m", "Glyph saved work"], "/repo", expect.anything());
     expect(mock.git.mock.calls.some(([args]) => args.includes("--all"))).toBe(false);
   });
   it("blocks unsaved models, conflicts, first commits and unselected untracked-only changes", async () => {

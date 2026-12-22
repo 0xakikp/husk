@@ -42,7 +42,7 @@ export function SyncFile() {
         <CfgRow name="mode" comment="Export a portable backup, or review one before merging it.">
           <CfgEnum value={mode} onChange={(next) => { setMode(next); setBlob(""); setPreview(null); setFeedback(null); }} options={[{ value: "export", label: "Export" }, { value: "import", label: "Import" }]} />
         </CfgRow>
-        <CfgRow name="passphrase" comment="At least 8 characters. Remember it: Husk cannot recover a forgotten passphrase.">
+        <CfgRow name="passphrase" comment="At least 8 characters. Remember it: Glyph cannot recover a forgotten passphrase.">
           <CfgText secret value={passphrase} onChange={(value) => { setPassphrase(value); setPreview(null); setFeedback(null); if (mode === "export") setBlob(""); }} placeholder="Your backup passphrase" widthCh={28} />
         </CfgRow>
         {mode === "export" ? (
@@ -85,7 +85,7 @@ export function SyncFile() {
                 setPreview(null);
                 setBlob("");
                 setPassphrase("");
-                report("Backup merged. Existing items were kept; restart Husk to refresh every open window.");
+                report("Backup merged. Existing items were kept; restart Glyph to refresh every open window.");
               })}>[ Confirm & merge settings ]</button></CfgRow>
             </section>}
           </>

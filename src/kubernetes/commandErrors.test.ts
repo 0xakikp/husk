@@ -5,7 +5,7 @@ describe("missing Kubernetes exec credential helpers", () => {
   it.each(["aws", '"aws"', "'aws'", "/opt/homebrew/bin/aws", '"C:\\Program Files\\Amazon\\AWSCLIV2\\aws.exe"'])
   ("recognizes a missing AWS executable %s", command => {
     const raw = `E0929 memcache.go:265] couldn't get API list: getting credentials: exec: executable ${command} not found\n`;
-    expect(missingCredentialHelper(raw.repeat(3))).toMatchObject({ title: "AWS CLI unavailable to Husk" });
+    expect(missingCredentialHelper(raw.repeat(3))).toMatchObject({ title: "AWS CLI unavailable to Glyph" });
     const message = kubernetesCommandError(raw.repeat(3));
     expect(message).toContain("Authentication could not start");
     expect(message).toContain("login-shell PATH");
@@ -15,7 +15,7 @@ describe("missing Kubernetes exec credential helpers", () => {
 
   it.each(["kubelogin", "gke-gcloud-auth-plugin", "aws-iam-authenticator"])("names other missing helpers safely: %s", executable => {
     expect(missingCredentialHelper(`getting credentials: exec: executable ${executable} not found`)).toMatchObject({ executable });
-    expect(kubernetesCommandError(`getting credentials: exec: executable ${executable} not found`)).toContain(`“${executable}” unavailable to Husk`);
+    expect(kubernetesCommandError(`getting credentials: exec: executable ${executable} not found`)).toContain(`“${executable}” unavailable to Glyph`);
   });
 
   it.each([

@@ -606,7 +606,7 @@ function TransferDestinationPicker({
         <div className="border-t border-border/60 pt-2">
           <div className="mb-2 min-h-7 text-[9px] leading-relaxed text-muted-foreground">
             {conflict
-              ? `“${request.source.name}” already exists here. Husk will not overwrite it.`
+              ? `“${request.source.name}” already exists here. Glyph will not overwrite it.`
               : validationError ?? `${actionLabel} · ${joinExplorerPath(current, request.source.name)}`}
           </div>
           <div className="flex gap-2">
@@ -823,7 +823,7 @@ function Node({
     try {
       const ok = await ask(
         remoteHost
-          ? `Permanently delete "${displayEntryName(name)}" on ${remoteHost}?\n${displayEntryName(path)}\n${isDir ? "The folder and all its contents will be removed. " : ""}This does not use Trash and cannot be undone in Husk.`
+          ? `Permanently delete "${displayEntryName(name)}" on ${remoteHost}?\n${displayEntryName(path)}\n${isDir ? "The folder and all its contents will be removed. " : ""}This does not use Trash and cannot be undone in Glyph.`
           : `Move "${displayEntryName(name)}" to Trash?\n${displayEntryName(path)}\nYou can restore it using your system Trash.`,
         { title: remoteHost ? "Delete permanently" : "Move to Trash", kind: "warning" },
       );

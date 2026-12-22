@@ -245,7 +245,7 @@ export async function undoAppliedEdit(edit: AppliedEdit): Promise<ApplyResult> {
     try {
       const current = await sshReadFileScoped(edit.remoteHost, edit.workspaceRoot, edit.path);
       if (current !== edit.after) {
-        return { ok: false, path: edit.path, reason: "the remote file changed after Husk applied this edit, so it cannot be undone safely" };
+        return { ok: false, path: edit.path, reason: "the remote file changed after Glyph applied this edit, so it cannot be undone safely" };
       }
       if (edit.operation === "create") await sshDeleteFileScoped(edit.remoteHost, edit.workspaceRoot, edit.path);
       else if (edit.before !== null) await sshWriteFileScoped(edit.remoteHost, edit.workspaceRoot, edit.path, edit.before);
@@ -263,7 +263,7 @@ export async function undoAppliedEdit(edit: AppliedEdit): Promise<ApplyResult> {
       return {
         ok: false,
         path: edit.path,
-        reason: "the file changed after Husk applied this edit, so it cannot be undone safely",
+        reason: "the file changed after Glyph applied this edit, so it cannot be undone safely",
       };
     }
     if (edit.operation === "create") {

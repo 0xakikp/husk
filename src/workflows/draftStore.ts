@@ -40,7 +40,7 @@ export function workflowDraftFromSuggestion(suggestion: WorkflowSuggestion): Wor
   const first = suggestion.steps[0]?.split(/\s+/).slice(0, 2).join(" ") || "routine";
   return {
     name: `${first} workflow`,
-    description: `Created from a routine Husk noticed ${suggestion.occurrences} times in this workspace.`,
+    description: `Created from a routine Glyph noticed ${suggestion.occurrences} times in this workspace.`,
     steps: suggestion.steps,
     stopOnError: true,
     source: "suggestion",

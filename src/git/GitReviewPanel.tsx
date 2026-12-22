@@ -117,7 +117,7 @@ function ReviewPanel({ snapshot, mode, onClose, workspace }: GitReviewPanelProps
           {provider.webUrl && <div className="git-review-browser-actions">
             <button type="button" onClick={() => { void browse(reviewListUrl(provider)); }}>Open {provider.kind === "gitlab" ? "merge" : "pull"} requests ↗</button>
             {createUrl && <button type="button" onClick={() => { void browse(createUrl); }}>Prepare {provider.kind === "gitlab" ? "merge" : "pull"} request ↗</button>}
-            <p className="git-review-note">Opens a browser form for branch {branch}. Publish the branch first, then choose and verify the target there. Husk does not create the request.</p>
+            <p className="git-review-note">Opens a browser form for branch {branch}. Publish the branch first, then choose and verify the target there. Glyph does not create the request.</p>
           </div>}
           {browserError && <p role="alert">{browserError}</p>}
         </div>}

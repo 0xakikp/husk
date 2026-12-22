@@ -86,7 +86,7 @@ describe("settings page navigation and persistence", () => {
     expect(close.classList.contains("compact-icon-button")).toBe(true);
     expect(close.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect([...host.querySelectorAll('.settings-area-navigation button')].map(node => node.textContent)).toEqual(["General", "Appearance", "Terminal", "Editor & Files", "AI", "Privacy & Data"]);
-    expect([...host.querySelectorAll('.settings-utilities button')].map(node => node.textContent)).toEqual(["Command tools", "About Husk"]);
+    expect([...host.querySelectorAll('.settings-utilities button')].map(node => node.textContent)).toEqual(["Command tools", "About Glyph"]);
     expect(status()).toBe("Saved locally");
     expect(host.querySelector('[aria-label="Close settings"]')).not.toBeNull();
   });

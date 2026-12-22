@@ -69,7 +69,7 @@ export function SftpConnectPanel({ reference, sessionKey, active, onConnected, o
           {preview && target.host !== preview.hostname && <p className="compact-hint break-all">SSH alias: {target.host}</p>}
           <p className="compact-hint">Authentication: {target.authType === "agent" ? "SSH agent" : target.authType === "key" ? "Private key" : target.authType === "password" ? "Password" : "SSH config / available keys"}{target.identityFile ? ` · ${target.identityFile}` : ""}</p>
           <CompactButton compact variant="ghost" disabled={busy || loading} onClick={() => { request.current++; setPending(null); setVerified(false); setPassword(""); setPassphrase(""); setError(""); void sftpDisconnect(sessionKey).catch(() => {}); refresh(); }}>Refresh connection details</CompactButton>
-          {target.jumpHost && <p role="status" className="compact-error">Jump host: {target.jumpHost}. SFTP through jump hosts is not supported yet; Husk will not bypass it.</p>}
+          {target.jumpHost && <p role="status" className="compact-error">Jump host: {target.jumpHost}. SFTP through jump hosts is not supported yet; Glyph will not bypass it.</p>}
           <p className="compact-hint">Connect opens a separate SSH/SFTP session and lists its starting folder. It does not reuse your terminal login, sudo privileges or current directory. No automatic uploads, sync or AI sharing.</p>
         </div>
         {target.authType === "password" ? <div className="compact-field">

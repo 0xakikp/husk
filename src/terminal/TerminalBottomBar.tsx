@@ -388,7 +388,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
               </div> : null;
             })}
           </div>
-          <p className="terminal-status-menu__note">Select a tool to pin it. This only changes the status bar. Husk won’t install anything, run commands or connect to an account.</p>
+          <p className="terminal-status-menu__note">Select a tool to pin it. This only changes the status bar. Glyph won’t install anything, run commands or connect to an account.</p>
         </> : <>
         <div className="terminal-status-menu__identity">
           <div className="terminal-status-menu__heading">
@@ -421,7 +421,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
           </div>
           <DropdownMenuItem ref={addIntegration} className="husk-context-menu-item terminal-status-menu__add" onSelect={(event) => { event.preventDefault(); setCatalogOpen(true); }}><span aria-hidden="true">＋</span>Add integration<span className="terminal-status-menu__add-arrow" aria-hidden="true">›</span></DropdownMenuItem>
         </div>
-        <p className="terminal-status-menu__note">Husk finds tools in your commands and settings. It doesn’t check whether you’re connected.</p>
+        <p className="terminal-status-menu__note">Glyph finds tools in your commands and settings. It doesn’t check whether you’re connected.</p>
         <div className="terminal-status-menu__machine">
           <DropdownMenuLabel>This computer<time className="terminal-status-menu__label-hint">{new Date(clock).toLocaleTimeString([], { hour12: false })}</time></DropdownMenuLabel>
           <p className="terminal-status-menu__machine-note">Local metrics · not the remote host</p>

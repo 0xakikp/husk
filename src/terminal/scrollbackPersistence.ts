@@ -122,7 +122,7 @@ export class TerminalScrollbackPersistence {
       }
     } catch {
       this.blocked = true;
-      this.warn("Previous output could not be restored. The shell will still start; the saved snapshot has not been replaced. Restart Husk to retry restoring it.");
+      this.warn("Previous output could not be restored. The shell will still start; the saved snapshot has not been replaced. Restart Glyph to retry restoring it.");
     } finally { this.initialized = true; }
   }
 

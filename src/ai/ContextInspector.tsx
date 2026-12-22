@@ -123,7 +123,7 @@ export function ContextInspector({
             <span className="ctx-inspector-tool-name">Model</span>
             <span className="ctx-inspector-tool-state">
               {tools.providerLabel} · {tools.modelLabel}
-              {tools.providerKind === "cli" ? " · subscription · Husk actions" : " · API · Husk actions"}
+              {tools.providerKind === "cli" ? " · subscription · Glyph actions" : " · API · Glyph actions"}
             </span>
           </div>
           <div className="ctx-inspector-tool-row">

@@ -593,7 +593,7 @@ export function AiTabPanel({
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-foreground">AI is disabled</h3>
               <p className="max-w-[260px] text-[11px] text-muted-foreground">
-                Enable AI in Settings to use Husk AI chat, command suggestions, and inline assistance.
+                Enable AI in Settings to use Ask Glyph chat, command suggestions, and inline assistance.
               </p>
             </div>
             <button

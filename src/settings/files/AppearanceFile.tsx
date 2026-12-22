@@ -276,7 +276,7 @@ export function AppearanceFile() {
             <div className="appearance-wallpaper-status-preview" style={previewImage ? { backgroundImage: `url("${previewImage}")` } : undefined} />
             <div>
               <strong>{fileName ?? "No image selected"}</strong>
-              <small>{selectedBuiltIn ? "Built into Husk" : bg.path ? "From this device" : "Choose a Husk wallpaper or an image from your machine"}</small>
+              <small>{selectedBuiltIn ? "Built into Glyph" : bg.path ? "From this device" : "Choose a Glyph wallpaper or an image from your machine"}</small>
             </div>
           </div>
           {previewError && <p role="status">Wallpaper preview unavailable. Choose the image again if it has moved.</p>}
@@ -286,7 +286,7 @@ export function AppearanceFile() {
           <details className="settings-advanced-group appearance-wallpaper-advanced">
           <summary><span>More wallpaper options</span><small>Built-in images, effects, and folder cycling</small></summary>
           <div className="settings-advanced-group-content">
-          <div className="cfg-wallpaper-gallery appearance-wallpaper-gallery" role="list" aria-label="Husk built-in wallpapers">
+          <div className="cfg-wallpaper-gallery appearance-wallpaper-gallery" role="list" aria-label="Glyph built-in wallpapers">
             {BUILT_IN_WALLPAPERS.map((wallpaper) => {
               const selected = selectedBuiltIn?.id === wallpaper.id;
               return (

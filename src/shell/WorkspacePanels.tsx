@@ -20,6 +20,7 @@ import { TerminalLogs } from "../terminal/TerminalLogs";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { toast } from "../toast";
 import { lazyPanel } from "./lazy";
+import { BRAND } from "@/brand/brand";
 import { WorkspaceDock } from "./WorkspaceDock";
 import { PersistentEditor } from "./PersistentEditor";
 import { NotesEditorControls, NotesOpenTabs } from "../notes/NotesEditorChrome";
@@ -370,7 +371,7 @@ export function WorkspacePanels({
             <ErrorBoundary>
               {lazyPanel(
                 <AiTabPanel onReturnToTerminal={onReturnFromAi} onClose={onCloseAi} />,
-                "Husk",
+                BRAND.ask,
               )}
             </ErrorBoundary>
           </div>

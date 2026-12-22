@@ -126,7 +126,7 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
           <label className="git-action-checkbox"><input type="checkbox" checked={reviewed} disabled={disabled || !selectedRemote} onChange={(event) => setReviewed(event.target.checked)} />I reviewed the remote and destination.</label>
           <button type="submit" disabled={disabled || !selectedRemote || !destination.trim() || !reviewed}>Publish branch</button>
         </form>
-        {!loading && !remotes.length && <p className="git-action-hint">No remote configured. Add one in the terminal, then refresh. Husk never creates a hosted repository automatically.</p>}
+        {!loading && !remotes.length && <p className="git-action-hint">No remote configured. Add one in the terminal, then refresh. Glyph never creates a hosted repository automatically.</p>}
         <div className="git-action-separator" />
         <label>Track an existing remote branch<select aria-label="Existing upstream branch" value={upstreamRef} disabled={disabled} onChange={(event) => setUpstreamRef(event.target.value)}><option value="">Choose a fetched remote branch…</option>{remoteBranches.map((branch) => <option key={branch.ref} value={branch.ref}>{display(branch.name)}</option>)}</select></label>
         <button type="button" disabled={disabled || !upstreamRef} onClick={() => void submit("Setting upstream", (fresh) => setBranchUpstream(snapshot.branch, upstreamRef, fresh.repoRoot))}>Set upstream · local only</button>

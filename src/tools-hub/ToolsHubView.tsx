@@ -126,7 +126,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
         </button>
       } />
       <div className="tools-hub-content tools-hub-manager">
-        <p className="tools-hub-help">Load local JSON definitions. Only run commands from authors you trust; Husk asks before running a view.</p>
+        <p className="tools-hub-help">Load local JSON definitions. Only run commands from authors you trust; Glyph asks before running a view.</p>
         <div className="tools-hub-management-actions">
           <button type="button" className="tools-hub-text-button" disabled={picking} onClick={() => void pickDir()}>{picking ? "Choosing…" : dir ? "Change folder" : "Choose folder"}</button>
           {dir && <button type="button" className="tools-hub-text-button" disabled={currentCatalog.loading || picking} onClick={() => setRevision((value) => value + 1)}>Reload plugins</button>}
@@ -143,7 +143,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
           </section>}
         {dir && <div className="tools-hub-disconnect">
           <button type="button" className="tools-hub-text-button" disabled={picking} onClick={() => { setPrefs({ pluginsDir: "" }); setFolderError(null); }}>Clear folder selection</button>
-          <p className="tools-hub-help">Removes the folder from Husk. Files on disk are not deleted.</p>
+          <p className="tools-hub-help">Removes the folder from Glyph. Files on disk are not deleted.</p>
         </div>}
       </div>
     </div>

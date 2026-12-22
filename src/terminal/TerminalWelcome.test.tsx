@@ -76,9 +76,9 @@ it("excludes restored terminals and honors the persistent preference", async () 
   await render(); expect(host.textContent).toContain("Local shell");
 });
 
-it("uses HUSK only when the Settings name is blank; renders long/non-Latin names as text", async () => {
+it("uses GLYPH only when the Settings name is blank; renders long/non-Latin names as text", async () => {
   await prompt();
-  for (const [name, label, glyphs] of [["  ", "HUSK", 4], ["അഖിൽ", "അഖിൽ", 0], ["a very long display name", "a very long display name", 0]] as const) {
+  for (const [name, label, glyphs] of [["  ", "GLYPH", 5], ["അഖിൽ", "അഖിൽ", 0], ["a very long display name", "a very long display name", 0]] as const) {
     prefs.userName = name;
     await render();
     expect(host.querySelector("section")?.getAttribute("aria-label")).toBe(`${name.trim() ? "Hi," : "Welcome to"} ${label}`);

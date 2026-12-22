@@ -14,10 +14,10 @@ export function missingCredentialHelper(message: string): MissingCredentialHelpe
   const isAws = /^aws(?:\.exe)?$/i.test(executable);
   return {
     executable,
-    title: isAws ? "AWS CLI unavailable to Husk" : `Authentication helper “${executable}” unavailable to Husk`,
+    title: isAws ? "AWS CLI unavailable to Glyph" : `Authentication helper “${executable}” unavailable to Glyph`,
     guidance: isAws
-      ? "Husk could not find the AWS CLI required by this kubeconfig. If it works in your terminal, restart Husk after checking your login-shell PATH. Otherwise install the AWS CLI. Profile selection and AWS login are separate checks."
-      : `Husk could not find the “${executable}” credential helper required by this kubeconfig. Make it available on your login-shell PATH, then restart Husk.`,
+      ? "Glyph could not find the AWS CLI required by this kubeconfig. If it works in your terminal, restart Glyph after checking your login-shell PATH. Otherwise install the AWS CLI. Profile selection and AWS login are separate checks."
+      : `Glyph could not find the “${executable}” credential helper required by this kubeconfig. Make it available on your login-shell PATH, then restart Glyph.`,
   };
 }
 

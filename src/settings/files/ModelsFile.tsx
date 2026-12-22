@@ -164,7 +164,7 @@ function ProviderBlock({ provider }: { provider: Provider }) {
         <CfgBool value={isCli ? cliReady : provider.keyless || !!apiKey} disabled onChange={() => {}} />
       </CfgRow>
       {isCli ? (
-        <CfgComment>Signed-in CLI models propose actions; Husk validates and runs enabled workspace and integration actions under the same review rules as API models.</CfgComment>
+        <CfgComment>Signed-in CLI models propose actions; Glyph validates and runs enabled workspace and integration actions under the same review rules as API models.</CfgComment>
       ) : null}
     </>
   );

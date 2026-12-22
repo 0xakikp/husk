@@ -1,3 +1,4 @@
+import { BRAND } from "../../brand/brand";
 import { usePrefs, setPrefs } from "../preferences";
 import type {
   WordWrap,
@@ -43,11 +44,11 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
 
       {section === "general" && <>
       <CfgSection name="profile" />
-      <CfgRow name="name" comment="Optional. Personalizes the terminal welcome; Husk AI uses it sparingly in replies. Stored locally; sent only with AI requests when set. Clear the field to remove it.">
+      <CfgRow name="name" comment="Optional. Personalizes the terminal welcome; Ask Glyph uses it sparingly in replies. Stored locally; sent only with AI requests when set. Clear the field to remove it.">
         <CfgText
           value={p.userName}
           onChange={(userName) => setPrefs({ userName })}
-          placeholder="What should Husk call you?"
+          placeholder={`What should ${BRAND.name} call you?`}
           widthCh={28}
         />
       </CfgRow>
@@ -180,7 +181,7 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       <CfgSection name="workflows" />
       <CfgRow
         name="suggestRepeatedRoutines"
-        comment="Notice repeated successful command sequences in the local Timeline and offer a new workflow—or a reviewed update when an existing workflow keeps gaining steps. If Timeline recording is off for a workspace, Husk does not learn routines there. Terminal output, files, and separate environment state are not analysed; credential-bearing commands are redacted."
+        comment="Notice repeated successful command sequences in the local Timeline and offer a new workflow—or a reviewed update when an existing workflow keeps gaining steps. If Timeline recording is off for a workspace, Glyph does not learn routines there. Terminal output, files, and separate environment state are not analysed; credential-bearing commands are redacted."
       >
         <CfgBool
           value={p.workflowSuggestionsEnabled}
@@ -202,7 +203,7 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       </>}
 
       {section === "terminal" && <>
-      <CfgRow name="welcomeBanner" comment="Show a small welcome using your profile name (or HUSK) in fresh local terminals. Stays visible until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded. No commands or shell probes are run.">
+      <CfgRow name="welcomeBanner" comment="Show a small welcome using your profile name (or GLYPH) in fresh local terminals. Stays visible until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded. No commands or shell probes are run.">
         <CfgBool value={p.terminalWelcomeEnabled} onChange={(terminalWelcomeEnabled) => setPrefs({ terminalWelcomeEnabled })} />
       </CfgRow>
       <CfgRow name="cursorBlink" searchId="terminal.cursorBlink" comment="Blink the terminal cursor.">

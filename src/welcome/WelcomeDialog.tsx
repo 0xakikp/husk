@@ -1,3 +1,4 @@
+import { BRAND } from "../brand/brand";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { setPrefs, usePrefs } from "../settings/preferences";
@@ -55,7 +56,7 @@ export function WelcomeDialog({
 
   const nameField = (
     <label className="welcome-start__name">
-      <span>What should Husk call you? <small>Optional</small></span>
+      <span>What should {BRAND.name} call you? <small>Optional</small></span>
       <input value={userName} onChange={(event) => setPrefs({ userName: event.target.value })} placeholder="Your display name" maxLength={48} autoComplete="given-name" />
       <small>Saved locally. When you use AI, your name is shared with your chosen model to personalize replies.</small>
     </label>
@@ -82,14 +83,14 @@ export function WelcomeDialog({
           }}
         >
           <header className="welcome-start__header">
-            <span><i aria-hidden="true" /> HUSK / WELCOME</span>
+            <span><i aria-hidden="true" /> {BRAND.name.toUpperCase()} / WELCOME</span>
             <Dialog.Close className="welcome-start__close" aria-label="Close welcome" title="Close welcome (Esc)">×</Dialog.Close>
           </header>
           <div className="welcome-start__body">
             <div className="welcome-start__intro">
               <Dialog.Title className="welcome-start__title">{returning ? `Welcome back${name ? `, ${name}` : ""}.` : "Your workspace starts here."}</Dialog.Title>
               <Dialog.Description className="welcome-start__description">
-                {returning ? "Pick up where you left off, or open another project." : `Open a project for your terminals, files, and notes${prefs.aiEnabled ? "—with Husk AI nearby" : ""}.`}
+                {returning ? "Pick up where you left off, or open another project." : `Open a project for your terminals, files, and notes${prefs.aiEnabled ? `—with ${BRAND.ask} nearby` : ""}.`}
               </Dialog.Description>
             </div>
             {!returning && nameField}

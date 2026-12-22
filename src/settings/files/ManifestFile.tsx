@@ -1,3 +1,4 @@
+import { BRAND } from "../../brand/brand";
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -63,17 +64,17 @@ export function ManifestFile() {
   return (
     <ConfigEditor>
       <div className="about-workbench">
-        <section className="about-profile" aria-label="About Husk">
+        <section className="about-profile" aria-label={`About ${BRAND.name}`}>
           <header className="about-profile-header">
             <div className="about-hero-mark" aria-hidden="true">
               <img src="/logo.png" alt="" draggable={false} />
             </div>
             <div className="about-hero-copy">
-              <p className="about-kicker">HUSK</p>
+              <p className="about-kicker">{BRAND.name.toUpperCase()}</p>
               <h2>Terminal-native workspace</h2>
               <p>Build, operate, and understand your systems from one terminal-native workspace.</p>
               <div className="about-build-line" aria-label="Build information">
-                <span>Husk {version || "…"}</span>
+                <span>{BRAND.name} {version || "…"}</span>
                 <i />
                 <span>{platformLabel()}</span>
                 <i />
@@ -88,7 +89,7 @@ export function ManifestFile() {
 
           <div className="about-profile-divider" />
 
-          <section className="about-profile-section" aria-label="Husk capabilities">
+          <section className="about-profile-section" aria-label={`${BRAND.name} capabilities`}>
             <p className="about-kicker">AT A GLANCE</p>
             <div className="about-capability-strip">
               {CAPABILITIES.map((capability) => (
@@ -136,7 +137,7 @@ export function ManifestFile() {
           <details className="about-guide-disclosure">
             <summary>
               <span>
-                <b>Learn Husk</b>
+                <b>Learn {BRAND.name}</b>
                 <small>A practical guide to terminals, AI, workspace safety, and connected tools.</small>
               </span>
             </summary>
@@ -148,11 +149,11 @@ export function ManifestFile() {
                 </li>
                 <li>
                   <b>Use AI with a clear boundary</b>
-                  <span>API models and signed-in subscriptions use the same Husk workspace rules, review flow, and visible actions. The difference is only how the provider connects.</span>
+                  <span>API models and signed-in subscriptions use the same {BRAND.name} workspace rules, review flow, and visible actions. The difference is only how the provider connects.</span>
                 </li>
                 <li>
                   <b>Run supervised terminal steps</b>
-                  <span>Start a local Task, then let Husk investigate through narrow terminal commands. On SSH, use Diagnose instead. Each command runs visibly, Husk waits for the result, and anything that could change your system requires approval.</span>
+                  <span>Start a local Task, then let {BRAND.name} investigate through narrow terminal commands. On SSH, use Diagnose instead. Each command runs visibly, {BRAND.name} waits for the result, and anything that could change your system requires approval.</span>
                 </li>
                 <li>
                   <b>Connect tools deliberately</b>
@@ -179,10 +180,10 @@ export function ManifestFile() {
           </section>
 
           <footer className="about-footer">
-            <p>Husk is open source under the MIT License.</p>
+            <p>{BRAND.name} is open source under the MIT License.</p>
             <div>
               <button type="button" onClick={() => void openUrl(FEEDBACK_URL)}>report an issue ↗</button>
-              <button type="button" onClick={() => void openUrl(BUY_ME_A_COFFEE_URL)}>support Husk ↗</button>
+              <button type="button" onClick={() => void openUrl(BUY_ME_A_COFFEE_URL)}>support {BRAND.name} ↗</button>
             </div>
           </footer>
           <section className="about-profile-section" aria-label="Troubleshooting">

@@ -116,7 +116,7 @@ export async function refineWorkflowDraft(
   }
   const refined = parsed.steps.map((step) => step.trim());
   if (refined.some((step, index) => firstProgram(step) !== firstProgram(steps[index]))) {
-    throw new Error("The model changed a workflow executable, so Husk rejected the refinement.");
+    throw new Error("The model changed a workflow executable, so Glyph rejected the refinement.");
   }
   if (refined.some((step) => /\n|\r|\0/.test(step) || scanForSecrets("workflow step", step).length > 0)) {
     throw new Error("The model returned an unsafe or sensitive workflow step.");

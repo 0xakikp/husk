@@ -48,7 +48,7 @@ export interface WelcomeNameArt {
 
 /** Preserve the configured name; use plain text when compact art cannot fit it. */
 export function buildWelcomeNameArt(name: string): WelcomeNameArt {
-  const label = name.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, "").trim() || "HUSK";
+  const label = name.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, "").trim() || "GLYPH";
   if (!/^[A-Za-z0-9 ]{1,12}$/.test(label)) return { label, glyphs: null };
 
   return {

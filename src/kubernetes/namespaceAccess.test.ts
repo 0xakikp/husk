@@ -67,7 +67,7 @@ describe("explicit namespace permission checks", () => {
     const stderr = "E0929 memcache.go:265] couldn't get API list: getting credentials: exec: executable aws not found\n".repeat(4);
     mockInvoke.mockResolvedValue({ ...ok("no"), stderr, exit_code: 1 });
     expect(await checkNamespaceAccess("team-a", ["pods"], scope)).toEqual([{
-      resource: "pods", allowed: null, error: "AWS CLI unavailable to Husk",
+      resource: "pods", allowed: null, error: "AWS CLI unavailable to Glyph",
       errorHint: expect.stringContaining("permissions were not checked"), diagnostics: stderr.trim(),
     }]);
   });
@@ -75,7 +75,7 @@ describe("explicit namespace permission checks", () => {
   it("classifies missing helper errors from a rejected command too", async () => {
     mockInvoke.mockRejectedValue("getting credentials: exec: executable gke-gcloud-auth-plugin not found");
     expect(await checkNamespaceAccess("team-a", ["pods"], scope)).toEqual([expect.objectContaining({
-      allowed: null, error: "Authentication helper “gke-gcloud-auth-plugin” unavailable to Husk",
+      allowed: null, error: "Authentication helper “gke-gcloud-auth-plugin” unavailable to Glyph",
       errorHint: expect.stringContaining("permissions were not checked"),
     })]);
   });

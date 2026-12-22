@@ -61,7 +61,7 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
       {isCommand && <p className="compact-help wf-command-shell-notice">Runs directly in this terminal’s shell. Aliases and functions must already be loaded here. Commands such as cd or export can change this shell’s state.</p>}
       {scriptPath && <section className="wf-script-source" aria-label="Linked script">
         <h3>Linked local file</h3><code>{scriptPath}</code>
-        <p className="compact-help">Runs the current file in the directory shown above. The file must be executable and use a valid shebang. Husk does not change permissions, copy its contents, or send it to AI.</p>
+        <p className="compact-help">Runs the current file in the directory shown above. The file must be executable and use a valid shebang. Glyph does not change permissions, copy its contents, or send it to AI.</p>
         {onOpenScript && <CompactButton compact disabled={busy} onClick={onOpenScript}>Open original file</CompactButton>}
       </section>}
       {inputs.length > 0 && <section><h3>Runtime inputs</h3><div className="wf-input-grid">{inputs.map((input) => <CompactLabel key={input.name} className="compact-field wf-field"><span>{input.label}{input.required ? " *" : " (optional)"}</span>
@@ -73,7 +73,7 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
           <h3>{compiled ? isCommand ? "Command" : "Commands" : "Complete inputs to preview"} {!isCommand && <span className="wf-run-count">{displaySteps.length}</span>}</h3>
           {!isCommand && <span className="wf-run-policy">{workflow.stopOnError === false ? "Continues on error" : "Stops on error"}</span>}
         </div>
-        {hasSecret && <><p className="compact-help wf-warning">Secret values are not saved in Husk workflow definitions, but the submitted command can appear in shell history, process arguments, and terminal output.</p><CompactLabel className="compact-check wf-check"><input type="checkbox" checked={showSecrets} onChange={(event) => setShowSecrets(event.target.checked)} />Reveal secrets in preview</CompactLabel></>}
+        {hasSecret && <><p className="compact-help wf-warning">Secret values are not saved in Glyph workflow definitions, but the submitted command can appear in shell history, process arguments, and terminal output.</p><CompactLabel className="compact-check wf-check"><input type="checkbox" checked={showSecrets} onChange={(event) => setShowSecrets(event.target.checked)} />Reveal secrets in preview</CompactLabel></>}
         <ol className="wf-run-steps" role="list" aria-label="Steps in execution order">
           {displaySteps.map((step, index) => <li className="wf-run-step" key={index}>
             <span className="wf-run-step-number" aria-hidden="true">{index + 1}</span>
@@ -83,7 +83,7 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
       </section>
       {validation && <p role="alert" className="compact-error wf-error">{validation}</p>}{error && <p role="alert" className="compact-error wf-error">{error}</p>}
       <details className="wf-run-details"><summary>Execution details</summary>
-        <p className="compact-help">{isCommand ? "Sends exactly the reviewed command and Enter to the target shown above, without a child-shell wrapper. Husk does not load or discover aliases or shell configuration. Verify the command is appropriate for this shell and host. Only run commands you trust." : <>Runs in one POSIX sh process on the target. Directory/environment changes carry between steps, not back to your prompt. {workflow.stopOnError === false ? "Continues after a failed step." : "Stops when a step returns a nonzero exit status."} Each step’s final status determines success. Only run workflows you trust.</>}</p>
+        <p className="compact-help">{isCommand ? "Sends exactly the reviewed command and Enter to the target shown above, without a child-shell wrapper. Glyph does not load or discover aliases or shell configuration. Verify the command is appropriate for this shell and host. Only run commands you trust." : <>Runs in one POSIX sh process on the target. Directory/environment changes carry between steps, not back to your prompt. {workflow.stopOnError === false ? "Continues after a failed step." : "Stops when a step returns a nonzero exit status."} Each step’s final status determines success. Only run workflows you trust.</>}</p>
         {compiled && <><h3>Exact submitted command{hasSecret && !showSecrets ? " (hidden until secrets are revealed)" : ""}</h3>{(!hasSecret || showSecrets) && <pre>{compiled.command}</pre>}</>}
       </details>
     </CompactForm>

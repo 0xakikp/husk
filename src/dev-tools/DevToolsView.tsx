@@ -95,7 +95,7 @@ export function DevToolsView({ onBack }: { onBack: () => void }) {
               <button type="button" aria-pressed={!decode} onClick={() => setDecode(false)} className="utility-action">encode</button>
               <button type="button" aria-pressed={decode} onClick={() => setDecode(true)} className="utility-action">decode</button>
             </>
-          ) : mode === "jwt" ? <span>Decode only; no signature verification.</span> : <span>Nothing is sent outside Husk.</span>}
+          ) : mode === "jwt" ? <span>Decode only; no signature verification.</span> : <span>Nothing is sent outside Glyph.</span>}
         </div>
 
         {expectsInput ? (

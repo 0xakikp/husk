@@ -52,7 +52,7 @@ export async function organizeNoteWithAi(name: string, source: string): Promise<
   const organized = cleanOrganizedMarkdown(raw);
   const maximum = Math.max(24_000, source.length * 5);
   if (organized.length > maximum) {
-    throw new Error("The organized note was unexpectedly large, so Husk rejected it.");
+    throw new Error("The organized note was unexpectedly large, so Glyph rejected it.");
   }
   return organized;
 }

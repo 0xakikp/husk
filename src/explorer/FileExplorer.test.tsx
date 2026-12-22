@@ -205,7 +205,7 @@ it("makes remote permanent deletion and local-only search scope explicit", async
   mock.sshRead.mockResolvedValue([entry("/home/prod/log.txt")]); await render({ remoteHost: "prod" });
   await options(); expect(document.body.textContent).toContain("recursive search is local only");
   await key(document.activeElement!, "Escape"); await settleMenuFocus(); await context("/home/prod/log.txt"); await click("Delete permanently…");
-  expect(mock.ask).toHaveBeenCalledWith(expect.stringContaining("cannot be undone in Husk"), expect.anything()); expect(mock.sshDelete).toHaveBeenCalledWith("prod", "/home/prod/log.txt");
+  expect(mock.ask).toHaveBeenCalledWith(expect.stringContaining("cannot be undone in Glyph"), expect.anything()); expect(mock.sshDelete).toHaveBeenCalledWith("prod", "/home/prod/log.txt");
 });
 
 it("keeps Files options keyboard-accessible and closes them when the sidebar is hidden", async () => {

@@ -316,8 +316,8 @@ export function AgentsFile() {
       {view.kind === "overview" ? (
         <>
       <CfgSection name="ai" />
-      <CfgComment>Every agent inherits Husk product knowledge and current model access. Its own prompt adds its speciality and tone.</CfgComment>
-      <CfgComment>Custom agents and edited built-ins are saved as Markdown files in ~/.husk/agents/ and survive reinstalling Husk.</CfgComment>
+      <CfgComment>Every agent inherits Glyph product knowledge and current model access. Its own prompt adds its speciality and tone.</CfgComment>
+      <CfgComment>Custom agents and edited built-ins are saved as Markdown files in ~/.husk/agents/ and survive reinstalling Glyph.</CfgComment>
       <CfgBlank />
 
       <CfgSection name="defaults" />
@@ -332,7 +332,7 @@ export function AgentsFile() {
           onChange={(aiResponseStyle) => setPrefs({ aiResponseStyle })}
         />
       </CfgRow>
-      <CfgRow name="globalInstructions" comment="Applied to every Husk AI chat. For example: preferred language, stack, or how you want answers structured.">
+      <CfgRow name="globalInstructions" comment="Applied to every Ask Glyph chat. For example: preferred language, stack, or how you want answers structured.">
         <CfgBlock
           value={p.aiGlobalInstructions}
           onChange={(aiGlobalInstructions) => setPrefs({ aiGlobalInstructions: aiGlobalInstructions.slice(0, MAX_GLOBAL_INSTRUCTIONS_CHARS) })}

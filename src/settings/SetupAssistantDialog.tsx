@@ -449,7 +449,7 @@ export function SetupAssistantView({ onBack }: { onBack: () => void }) {
         <HugeiconsIcon icon={ToolsIcon} size={15} strokeWidth={1.75} aria-hidden="true" />
         <div>
           <h2 id="setup-assistant-title">Setup Assistant</h2>
-          <p>Find optional command-line tools Husk can use, then copy their install commands.</p>
+          <p>Find optional command-line tools Glyph can use, then copy their install commands.</p>
         </div>
       </div>
 
@@ -921,7 +921,7 @@ export function SetupAssistantBanner({ onOpen }: { onOpen: () => void }) {
             Enhance your terminal
           </div>
           <p className="max-w-md text-[11px] leading-relaxed text-muted-foreground">
-            Husk works best with a modern shell setup. Install optional tools like eza, fzf, starship, and zoxide to get the most out of the terminal.
+            Glyph works best with a modern shell setup. Install optional tools like eza, fzf, starship, and zoxide to get the most out of the terminal.
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <Button
@@ -966,7 +966,7 @@ export function ToolsSetupCard({ onOpen }: { onOpen: () => void }) {
           Recommended tools
         </div>
         <p className="max-w-xl text-[11px] leading-relaxed text-muted-foreground">
-          Browse a curated list of optional CLI tools — eza, bat, fzf, zoxide, lazygit, starship, and more. Husk detects what you already have and can paste install commands into the active terminal.
+          Browse a curated list of optional CLI tools — eza, bat, fzf, zoxide, lazygit, starship, and more. Glyph detects what you already have and can paste install commands into the active terminal.
         </p>
       </div>
       <div className="mt-4 flex items-center gap-3">

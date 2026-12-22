@@ -75,7 +75,7 @@ export class TerminalContextCapture {
     if (this.rejectedMetadata) return { available: false, reason: "This shell could not provide supported local context metadata." };
     const value = this.capture;
     if (!value || !this.promptComplete || value.generation !== scope.generation || value.cwd !== scope.cwd || !scope.cwd) {
-      return { available: false, reason: "Context metadata is unavailable. Return to a fresh local prompt with Husk shell integration." };
+      return { available: false, reason: "Context metadata is unavailable. Return to a fresh local prompt with Glyph shell integration." };
     }
     const { generation: _generation, ...metadata } = value;
     return { available: true, leafId: scope.leafId, ptyId: scope.ptyId, ...metadata };

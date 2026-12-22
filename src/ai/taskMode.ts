@@ -191,7 +191,7 @@ export function deriveAiTaskStages(task: AiTaskState): AiTaskStage[] {
 
   return [
     { id: "context", label: "Context", state: contextState, detail: hasProject ? "Project Lens ready" : "Workspace pinned" },
-    { id: "work", label: "Work", state: workState, detail: tools ? `${tools} Husk action${tools === 1 ? "" : "s"}` : responses ? `${responses} response${responses === 1 ? "" : "s"}` : requests ? "AI working" : "Not started" },
+    { id: "work", label: "Work", state: workState, detail: tools ? `${tools} Glyph action${tools === 1 ? "" : "s"}` : responses ? `${responses} response${responses === 1 ? "" : "s"}` : requests ? "AI working" : "Not started" },
     { id: "changes", label: "Changes", state: changesState, detail: proposed ? `${proposed} to review` : applied ? `${applied} applied` : "No file changes" },
     { id: "verify", label: "Checks", state: verifyState, detail: runningCheck?.label ?? (failedCheck ? `${failedCheck.label} failed` : passedCheck ? `${passedCheck.label} passed` : lastChange ? "Run after latest change" : "Not run") },
   ];

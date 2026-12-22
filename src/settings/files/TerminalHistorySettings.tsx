@@ -45,13 +45,13 @@ export function TerminalHistorySettings() {
         if (!terminalRestoreScrollback) void deleteHistory();
       }} />
     </CfgRow>
-    <CfgComment>Saved output may contain credentials or other sensitive data. It is stored as plain text, not encrypted by Husk.</CfgComment>
+    <CfgComment>Saved output may contain credentials or other sensitive data. It is stored as plain text, not encrypted by Glyph.</CfgComment>
     <CfgComment>Up to 10,000 rows or 1 MiB of output per pane, within a 20 MiB total limit. Oldest saved output is removed when limits are reached.</CfgComment>
     {prefs.terminalRestoreScrollback && !prefs.sessionRestoreEnabled && <CfgComment>
       <span role="status">Output recording is on, but restoring it at launch also requires Restore session. Your session-restore preference has not been changed.</span>
     </CfgComment>}
     <CfgRow name="terminalHistoryRetention" searchId="terminalScrollbackRetentionDays"
-      comment="Expire inactive snapshots this many days after their last save. Checked when history is accessed and periodically while Husk is open. Live terminal scrollback is unchanged.">
+      comment="Expire inactive snapshots this many days after their last save. Checked when history is accessed and periodically while Glyph is open. Live terminal scrollback is unchanged.">
       <CfgEnum<number> value={prefs.terminalScrollbackRetentionDays}
         onChange={(terminalScrollbackRetentionDays) => setPrefs({ terminalScrollbackRetentionDays })}
         options={retentionOptions.map((value) => ({ value, label: `${value} day${value === 1 ? "" : "s"}` }))} />

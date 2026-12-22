@@ -197,8 +197,8 @@ export function ModelSwitcher({ busy }: { busy?: boolean }) {
             setOpen(false);
           }}
           aria-expanded={limitsOpen}
-          aria-label={`How ${cliLabel(provider)} subscription access works in Husk`}
-          title={`See how ${cliLabel(provider)} subscription access works in Husk`}
+          aria-label={`How ${cliLabel(provider)} subscription access works in Glyph`}
+          title={`See how ${cliLabel(provider)} subscription access works in Glyph`}
           className="model-switcher-plan-info"
         >
           <HugeiconsIcon icon={AiChipIcon} size={16} strokeWidth={1.7} aria-hidden="true" />
@@ -228,8 +228,8 @@ export function ModelSwitcher({ busy }: { busy?: boolean }) {
                   </div>
                   {p.kind === "cli" && (
                     <p className="px-2.5 pb-1 text-[9.5px] leading-snug text-amber-500/80">
-                      Same Husk action policy — the signed-in CLI proposes,
-                      then Husk validates and runs enabled actions.
+                      Same Glyph action policy — the signed-in CLI proposes,
+                      then Glyph validates and runs enabled actions.
                     </p>
                   )}
                   {/* A provider with no registered models still needs to be

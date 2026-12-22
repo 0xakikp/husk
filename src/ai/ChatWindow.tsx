@@ -19,7 +19,7 @@ export function ChatWindow() {
   const follow = useRef(true);
   const win = getCurrentWindow();
   const send = (action: ChatInput) => win.emitTo("main", CHAT_INPUT, action)
-    .catch(() => setError("Could not reach Husk. Keep the main window open."));
+    .catch(() => setError("Could not reach Glyph. Keep the main window open."));
 
   useEffect(() => {
     let disposed = false;
@@ -33,7 +33,7 @@ export function ChatWindow() {
       if (disposed) return stop();
       unlisten = stop;
       void send({ type: "ready" });
-    }).catch(() => setError("Could not connect to Husk."));
+    }).catch(() => setError("Could not connect to Glyph."));
     return () => { disposed = true; unlisten?.(); };
   }, []);
   const chrome = view?.chrome;
@@ -67,16 +67,16 @@ export function ChatWindow() {
       <button aria-pressed={view?.privacy} aria-label="Privacy mode" title="Privacy mode · Hide chat in the main window" onClick={() => void send({ type: "privacy" })}>
         <HugeiconsIcon icon={SecurityCheckIcon} size={16} /><span>Privacy</span>
       </button>
-      <button className="popout-dock" title="Return chat to Husk" onClick={() => void send({ type: "attach" })}>
+      <button className="popout-dock" title="Return chat to Glyph" onClick={() => void send({ type: "attach" })}>
         <HugeiconsIcon icon={SidebarLeftIcon} size={15} />Dock
       </button>
     </header>
-    {view?.privacy && <aside>Chat hidden in Husk. Share only the main window, not this display.</aside>}
+    {view?.privacy && <aside>Chat hidden in Glyph. Share only the main window, not this display.</aside>}
     <div className="popout-thread" ref={list} onScroll={e => {
       const el = e.currentTarget;
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     }}>
-      {!view ? "Connecting to Husk…" : !view.messages.length ? "What can I help you with?" : null}
+      {!view ? "Connecting to Glyph…" : !view.messages.length ? "What can I help you with?" : null}
       {view?.messages.map((m, i) => <ChatMessage key={i} {...m} />)}
     </div>
     <footer>

@@ -370,7 +370,7 @@ export function TerminalHistoryPanel({
     } catch (error) {
       if (mountedRef.current && openRef.current && interactionRef.current === interaction && liveContextRef.current.terminalId === selectedTerminal) {
         const failure = { command: cmd, message: error instanceof Error ? error.message
-          : typeof error === "string" && error ? error : "Husk could not stage this command. Return to a fresh shell prompt or copy the command instead." };
+          : typeof error === "string" && error ? error : "Glyph could not stage this command. Return to a fresh shell prompt or copy the command instead." };
         stageErrorRef.current = failure;
         setStageError(failure);
       }

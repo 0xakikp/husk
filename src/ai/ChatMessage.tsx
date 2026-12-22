@@ -1,6 +1,8 @@
+import { BRAND } from "../brand/brand";
+import { GlyphMark } from "../brand/GlyphLogo";
 import { memo, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Copy01Icon, SparklesIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { parseComposerResponseParts } from "../terminal/composerResponseParts";
 import { MarkdownText } from "./MarkdownText";
@@ -40,13 +42,13 @@ export const ChatMessage = memo(function ChatMessage({
   const user = role === "user";
   return <article data-user={user}>
     <div className="popout-author">
-      {!user && <HugeiconsIcon icon={SparklesIcon} size={15} />}
-      {user ? "You" : "Husk"}
+      {!user && <GlyphMark size={15} />}
+      {user ? "You" : BRAND.name}
     </div>
     {user ? <div className="popout-question">{content}</div> :
       parseComposerResponseParts(content).map((part, index) => {
         if (part.kind === "code") return <Snippet key={index} lang={part.lang} code={part.code} />;
-        if (part.kind === "workflow") return <aside key={index}>Dock to review this workflow in Husk.</aside>;
+        if (part.kind === "workflow") return <aside key={index}>Dock to review this workflow in {BRAND.name}.</aside>;
         const text = part.text.trim();
         return text && <MarkdownText key={index} text={text} />;
       })}

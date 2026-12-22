@@ -260,7 +260,7 @@ export function createScrollbackArchive(config: {
       let expired = false;
       const timer = setTimeout(() => {
         expired = true;
-        reject(new Error("Terminal history storage timed out. Close other Husk windows and retry."));
+        reject(new Error("Terminal history storage timed out. Close other Glyph windows and retry."));
       }, timeoutMs);
       request.onupgradeneeded = () => {
         if (expired) { request.transaction?.abort(); return; }

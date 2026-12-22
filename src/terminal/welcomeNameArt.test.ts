@@ -9,10 +9,10 @@ describe("buildWelcomeNameArt", () => {
     expect(result.glyphs).toEqual(buildWelcomeNameArt("AKI7").glyphs);
   });
 
-  it.each(["", "  \n\t ", "\u0000\u202e\u2066"])("uses HUSK for an empty display name: %j", (name) => {
+  it.each(["", "  \n\t ", "\u0000\u202e\u2066"])("uses GLYPH for an empty display name: %j", (name) => {
     const result = buildWelcomeNameArt(name);
-    expect(result.label).toBe("HUSK");
-    expect(result.glyphs).toHaveLength(4);
+    expect(result.label).toBe("GLYPH");
+    expect(result.glyphs).toHaveLength(5);
   });
 
   it.each([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"])("renders %s in exactly three columns and five rows", (name) => {

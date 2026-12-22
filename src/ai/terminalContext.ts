@@ -1,3 +1,4 @@
+import { BRAND } from "../brand/brand";
 import { useSyncExternalStore } from "react";
 
 import { isWindowFocused } from "../windowFocus";
@@ -308,11 +309,11 @@ export function clearCurrentCommand(): void {
       : `Command completed in ${durationSec}s`;
 
     if (Notification.permission === "granted") {
-      void new Notification("Husk — Command finished", { body });
+      void new Notification(`${BRAND.name} — Command finished`, { body });
     } else if (Notification.permission !== "denied") {
       Notification.requestPermission().then((perm) => {
         if (perm === "granted") {
-          void new Notification("Husk — Command finished", { body });
+          void new Notification(`${BRAND.name} — Command finished`, { body });
         }
       });
     }

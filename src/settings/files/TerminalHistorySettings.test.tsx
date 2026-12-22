@@ -31,7 +31,7 @@ it("shows opt-in privacy, retention and storage limits without opening or deleti
   await render();
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   expect(host.textContent).toContain("current and future terminal output");
-  expect(host.textContent).toContain("plain text, not encrypted by Husk");
+  expect(host.textContent).toContain("plain text, not encrypted by Glyph");
   expect(host.textContent).toContain("may contain credentials");
   expect(host.textContent).toContain("commands are never replayed");
   expect(host.textContent).toContain("10,000 rows or 1 MiB");

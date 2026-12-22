@@ -476,7 +476,7 @@ function McpServerInspector({
       ) : (
         <>
           <CfgSection name="connection" />
-          <CfgRow name="command" comment="Executable Husk runs when the AI needs this integration.">
+          <CfgRow name="command" comment="Executable Glyph runs when the AI needs this integration.">
             <CfgStr>{server.command}</CfgStr>
           </CfgRow>
           <CfgRow name="enabled" comment="Load this server's tools into an API-key-backed AI model.">
@@ -565,7 +565,7 @@ function McpHealthRow({ serverId, readOnly }: { serverId: string; readOnly?: boo
           comment={
             readOnly
               ? "Read-only mode: the server exposes these reads; create/merge/delete operations are disabled by the integration."
-              : "Tools Husk can call after this server is enabled. Non-read-only requests are shown for approval before they run."
+              : "Tools Glyph can call after this server is enabled. Non-read-only requests are shown for approval before they run."
           }
         >
           <CfgBlock
@@ -588,8 +588,8 @@ function IntegrationAccessNotice() {
     <aside className="settings-integration-notice" role="note">
       <span className="settings-integration-notice-mark" aria-hidden="true">i</span>
       <p>
-        <strong>Husk owns connected-tool access.</strong>
-        Enable an integration here, then enable Connected MCP tools in Settings → Agents. API models call the Husk Action Broker directly; signed-in CLI models submit a validated proposal to the same broker. Read-only calls can run in place; other calls require approval.
+        <strong>Glyph owns connected-tool access.</strong>
+        Enable an integration here, then enable Connected MCP tools in Settings → Agents. API models call the Glyph Action Broker directly; signed-in CLI models submit a validated proposal to the same broker. Read-only calls can run in place; other calls require approval.
       </p>
     </aside>
   );
@@ -686,7 +686,7 @@ function GitHubIntegration({
           <Switch checked={server.enabled} onCheckedChange={onToggle} />
         </CfgRow>
       ) : null}
-      <CfgRow name="status" comment="Test starts the official MCP server and lists the tools Husk can use.">
+      <CfgRow name="status" comment="Test starts the official MCP server and lists the tools Glyph can use.">
         <CfgStr>{server ? (server.enabled ? "configured" : "configured · disabled") : "not connected"}</CfgStr>
         {testResult ? (
           <span className={testResult.ok ? "cfg-num" : "cfg-hint"} style={testResult.ok ? undefined : { color: "#f87171" }}>
@@ -802,7 +802,7 @@ export function McpServerForm({
             <CfgRow name="environment" comment="Optional KEY=value entries, one per line. Token, secret, password, and API-key values are moved to your OS keychain automatically.">
               <textarea aria-label="Server environment variables" className="mcp-inline-textarea" value={env} onChange={(e) => setEnv(e.target.value)} placeholder={`LOG_LEVEL=debug\nAPI_TOKEN=stored securely`} rows={4} />
             </CfgRow>
-            <CfgRow name="workingDirectory" comment="Optional directory where Husk starts the server.">
+            <CfgRow name="workingDirectory" comment="Optional directory where Glyph starts the server.">
               <Input aria-label="Server working directory" className="mcp-inline-input" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/path/to/dir" />
             </CfgRow>
           </div>

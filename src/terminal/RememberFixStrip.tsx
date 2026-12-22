@@ -116,8 +116,8 @@ function FixMemoryContent({ leafId, store, candidate, matches, saved, libraryReq
       <p className="remember-fix__notice">Local memory only. Nothing is sent to AI, staged, or executed.</p>
       <details className="remember-fix__storage">
         <summary>Storage &amp; retention</summary>
-        <p>Saved in Husk’s local app storage on this device, not in Vault, your project folder or the remote host. Fixes are not synced between devices or sent to AI.</p>
-        <p>No automatic expiry. Saved fixes survive app restarts until you delete them or clear Husk’s app data. Closing this panel does not delete anything.</p>
+        <p>Saved in Glyph’s local app storage on this device, not in Vault, your project folder or the remote host. Fixes are not synced between devices or sent to AI.</p>
+        <p>No automatic expiry. Saved fixes survive app restarts until you delete them or clear Glyph’s app data. Closing this panel does not delete anything.</p>
         <p>{saved.length} of {MAX_REMEMBERED_FIXES} fixes saved · {MAX_FIX_MEMORY_BYTES / 1024} KB total limit. When full, new saves are blocked; older fixes are not automatically removed.</p>
         <p>Stored: title, notes, selected commands, directory/host, timestamps and an error fingerprint. The error excerpt is optional. Successful command output is never saved.</p>
       </details>

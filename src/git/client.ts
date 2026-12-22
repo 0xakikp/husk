@@ -34,14 +34,14 @@ async function gitOutput(
     throw new GitCommandError(out.stderr.trim() || out.stdout.trim() || `Git failed (exit ${out.exit_code}).`, out);
   }
   if (out.truncated && !options.allowTruncated) {
-    throw new GitCommandError("Git returned more data than Husk can safely display. The result is incomplete; narrow the request or use the terminal.", out);
+    throw new GitCommandError("Git returned more data than Glyph can safely display. The result is incomplete; narrow the request or use the terminal.", out);
   }
   return out;
 }
 
 async function git(args: string[], cwd?: string | null, options?: Parameters<typeof gitOutput>[2]): Promise<string> {
   const out = await gitOutput(args, cwd, options);
-  return out.stdout + (out.truncated ? "\n… Git output truncated by Husk.\n" : "");
+  return out.stdout + (out.truncated ? "\n… Git output truncated by Glyph.\n" : "");
 }
 
 /** Shared native-argv transport for the Git workflow modules. Callers supply
@@ -233,7 +233,7 @@ export async function diffUntrackedFile(path: string, cwd?: string | null): Prom
   // --no-index uses 1 for differences, but also for inaccessible files. Do not
   // present a vanished/unreadable untracked file as an empty successful diff.
   if (out.exit_code === 1 && !out.stdout) throw new GitCommandError(out.stderr.trim() || "Git could not preview this untracked file. Refresh its status and try again.", out);
-  return out.stdout + (out.truncated ? "\n… Git output truncated by Husk.\n" : "");
+  return out.stdout + (out.truncated ? "\n… Git output truncated by Glyph.\n" : "");
 }
 
 export type BlameLine = { hash: string; author: string; date: string; line: string };

@@ -60,7 +60,7 @@ export class TerminalKubeconfigCapture {
     if (this.rejectedMetadata) return { available: false, reason: "This shell could not provide a supported local KUBECONFIG value. Check the exported path or choose a kubeconfig file instead." };
     const value = this.capture;
     if (!value || !this.promptComplete || value.generation !== scope.generation || value.cwd !== scope.cwd || !scope.cwd) {
-      return { available: false, reason: "Kubeconfig metadata is unavailable. Open a new local terminal with Husk shell integration, then return to an empty prompt." };
+      return { available: false, reason: "Kubeconfig metadata is unavailable. Open a new local terminal with Glyph shell integration, then return to an empty prompt." };
     }
     return { available: true, leafId: scope.leafId, ptyId: scope.ptyId, cwd: scope.cwd, kubeconfig: value.kubeconfig, defaultKubeconfigPath: value.defaultKubeconfigPath, capturedAt: value.capturedAt };
   }

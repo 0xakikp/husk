@@ -135,7 +135,7 @@ it("cancels a pending connection without accepting a late success", async () => 
 
 it("does not bypass a configured jump host", async () => {
   await render(true, encodeSftpTarget({ ...target, jumpHost: "bastion.example" }));
-  expect(container.textContent).toContain("Husk will not bypass it");
+  expect(container.textContent).toContain("Glyph will not bypass it");
   expect(button("Connect & browse").disabled).toBe(true);
   await click("Connect & browse"); expect(sftpConnect).not.toHaveBeenCalled();
 });

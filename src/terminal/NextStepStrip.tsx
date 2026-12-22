@@ -77,7 +77,7 @@ export function NextStepStrip({
     if (record.sensitive) {
       toast({
         title: "Output may contain secrets",
-        message: "Husk did not send it for a next-step suggestion. Use Ask AI to review the attachment first.",
+        message: "Glyph did not send it for a next-step suggestion. Use Ask AI to review the attachment first.",
         variant: "info",
       });
       return;
@@ -164,7 +164,7 @@ export function NextStepStrip({
           <button
             type="button"
             onClick={askAi}
-            title="Open Husk chat with this command and its output attached"
+            title="Open Glyph chat with this command and its output attached"
             className="rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-muted/45 hover:text-foreground"
           >
             Ask AI
