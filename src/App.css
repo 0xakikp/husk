@@ -4252,3 +4252,11 @@ button {
 [data-bubble-model].open .model-dropdown {
   display: block;
 }
+
+/* Custom terminal padding (Settings → Appearance). Auto keeps the contextual
+   insets above; a custom value replaces only the left and right inset of every
+   terminal, so the grid refits once when the setting is applied. */
+html[data-terminal-padding="custom"] .terminal-host-wrap {
+  padding-left: var(--terminal-pad-x) !important;
+  padding-right: var(--terminal-pad-x) !important;
+}

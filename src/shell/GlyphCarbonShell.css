@@ -115,8 +115,8 @@
 /* Tabs · a quiet row above the well; the active tab joins the canvas and
    carries a short accent cap. Explicit per-tab colours keep their spine. */
 :root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-bar {
-  flex-basis: 42px;
-  height: 42px;
+  flex-basis: var(--glyph-tab);
+  height: var(--glyph-tab);
   padding: 5px 9px 0;
   gap: 4px;
   border-bottom: 0;
@@ -268,7 +268,7 @@
   text-transform: uppercase;
 }
 :root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .enode {
-  min-height: 31px;
+  min-height: var(--glyph-node);
   border-radius: 7px;
   color: color-mix(in srgb, var(--text) 86%, var(--chrome-surface));
   font-family: var(--font-sans);

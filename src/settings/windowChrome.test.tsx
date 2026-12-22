@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Prefs } from "./preferences";
 const fixture = vi.hoisted(() => ({ prefs: {} as Prefs }));
-vi.mock("./preferences", () => ({ usePrefs: () => fixture.prefs }));
+vi.mock("./preferences", () => ({ usePrefs: () => fixture.prefs, getPrefs: () => fixture.prefs, subscribePrefs: () => () => {} }));
 import { applyWindowChrome, useWindowChrome } from "./windowChrome";
 import { fontStack } from "../styles/fonts";
 let root: Root, host: HTMLDivElement;

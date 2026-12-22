@@ -14,6 +14,8 @@
   --glyph-pad: 20px;
   --glyph-header: 49px;
   --glyph-footer: 30px;
+  --glyph-tab: 42px;
+  --glyph-node: 31px;
   --glyph-press: 90ms;
   --glyph-change: 160ms;
   --glyph-panel: 220ms;
@@ -25,6 +27,8 @@
   --glyph-pad: 14px;
   --glyph-header: 42px;
   --glyph-footer: 28px;
+  --glyph-tab: 36px;
+  --glyph-node: 26px;
 }
 [data-glyph] :is(button, input, textarea, select, a):focus-visible {
   outline: 2px solid var(--glyph-accent);
