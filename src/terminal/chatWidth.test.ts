@@ -6,33 +6,33 @@ const auto = (rowWidth: number, viewportWidth: number, columns = 1) => chatLayou
 
 it("matches CORE's paired width, clamp(410px, 39vw, 680px), when the row has room", () => {
   // 1280 window with the explorer hidden: the row is the window minus the rail.
-  expect(auto(1225, 1280)).toEqual({ layout: "side", width: 499 });
-  expect(auto(1900, 1960)).toEqual({ layout: "side", width: 680 });
-  expect(auto(1000, 1000)).toEqual({ layout: "side", width: 410 });
+  expect(auto(1225, 1280)).toMatchObject({ layout: "side", width: 499 });
+  expect(auto(1900, 1960)).toMatchObject({ layout: "side", width: 680 });
+  expect(auto(1000, 1000)).toMatchObject({ layout: "side", width: 410 });
 });
 
 it("yields to the terminal's minimum before going below CORE's width", () => {
   // Explorer visible in a 1280 window: 990 − 480 leaves 510, enough for 499.
-  expect(auto(990, 1280)).toEqual({ layout: "side", width: 499 });
+  expect(auto(990, 1280)).toMatchObject({ layout: "side", width: 499 });
   // 860 − 480 leaves 380, so the chat narrows below 410.
-  expect(auto(860, 1000)).toEqual({ layout: "side", width: 380 });
+  expect(auto(860, 1000)).toMatchObject({ layout: "side", width: 380 });
 });
 
 it("gives split terminals more room", () => {
   expect(terminalMinimum(1)).toBe(480);
   expect(terminalMinimum(3)).toBe(600);
   // Three columns in a 990 px row keep 600; the chat takes the remaining 390.
-  expect(auto(990, 1280, 3)).toEqual({ layout: "side", width: 390 });
+  expect(auto(990, 1280, 3)).toMatchObject({ layout: "side", width: 390 });
 });
 
 it("becomes a dedicated full-width chat when the terminal cannot keep its minimum", () => {
-  expect(auto(700, 760)).toEqual({ layout: "overlay", width: 700 });
-  expect(chatLayout({ rowWidth: 850, viewportWidth: 900, columns: 3, mode: "manual", manualWidth: 500 })).toEqual({ layout: "overlay", width: 850 });
+  expect(auto(700, 760)).toMatchObject({ layout: "overlay", width: 700 });
+  expect(chatLayout({ rowWidth: 850, viewportWidth: 900, columns: 3, mode: "manual", manualWidth: 500 })).toMatchObject({ layout: "overlay", width: 850 });
 });
 
 it("keeps a saved manual width and narrows it only when the row cannot hold it", () => {
-  expect(chatLayout({ rowWidth: 1600, viewportWidth: 1660, columns: 1, mode: "manual", manualWidth: 520 })).toEqual({ layout: "side", width: 520 });
-  expect(chatLayout({ rowWidth: 900, viewportWidth: 960, columns: 1, mode: "manual", manualWidth: 520 })).toEqual({ layout: "side", width: 420 });
+  expect(chatLayout({ rowWidth: 1600, viewportWidth: 1660, columns: 1, mode: "manual", manualWidth: 520 })).toMatchObject({ layout: "side", width: 520 });
+  expect(chatLayout({ rowWidth: 900, viewportWidth: 960, columns: 1, mode: "manual", manualWidth: 520 })).toMatchObject({ layout: "side", width: 420 });
 });
 
 it("counts side-by-side terminal columns, not stacked panes or the chat", () => {
@@ -61,4 +61,12 @@ describe("sideResizeKey", () => {
     expect(sideResizeKey(" ", false, "right", 499)).toBe("auto");
     expect(sideResizeKey("a", false, "right", 499)).toBeNull();
   });
+});
+
+it("reports the widest the panel can be and keeps keyboard widths within it", () => {
+  expect(auto(1225, 1280)).toMatchObject({ layout: "side", width: 499, max: 620 });
+  expect(auto(916, 1280)).toMatchObject({ layout: "side", width: 436, max: 436 });
+  expect(sideResizeKey("ArrowLeft", true, "right", 436, 436)).toBe(436);
+  expect(sideResizeKey("End", false, "right", 436, 436)).toBe(436);
+  expect(sideResizeKey("ArrowRight", false, "right", 436, 436)).toBe(420);
 });

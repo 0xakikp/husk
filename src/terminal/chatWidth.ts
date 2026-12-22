@@ -19,7 +19,9 @@ export const TERMINAL_MIN_WIDTH = 480;
 export const TERMINAL_COLUMN_MIN_WIDTH = 200;
 
 export type ChatWidthMode = "auto" | "manual";
-export type ChatLayout = { layout: "side" | "overlay"; width: number };
+/** `max` is the widest the side panel can be right now: the Manual maximum,
+ *  reduced so the terminal keeps its minimum width. */
+export type ChatLayout = { layout: "side" | "overlay"; width: number; max: number };
 
 export function terminalMinimum(columns: number): number {
   return Math.max(TERMINAL_MIN_WIDTH, Math.max(1, Math.floor(columns)) * TERMINAL_COLUMN_MIN_WIDTH);
@@ -30,11 +32,11 @@ export function terminalMinimum(columns: number): number {
 export function chatLayout(input: { rowWidth: number; viewportWidth?: number; columns: number; mode: ChatWidthMode; manualWidth: number }): ChatLayout {
   const row = Math.max(0, Math.floor(input.rowWidth));
   const room = row - terminalMinimum(input.columns);
-  if (room < CHAT_MIN_WIDTH) return { layout: "overlay", width: row };
+  if (room < CHAT_MIN_WIDTH) return { layout: "overlay", width: row, max: row };
   const wanted = input.mode === "manual"
     ? Math.min(CHAT_MAX_WIDTH, Math.max(CHAT_MIN_WIDTH, Math.round(input.manualWidth)))
     : Math.min(AUTO_MAX_WIDTH, Math.max(AUTO_MIN_WIDTH, Math.round((input.viewportWidth ?? row) * AUTO_RATIO)));
-  return { layout: "side", width: Math.max(CHAT_MIN_WIDTH, Math.min(wanted, room)) };
+  return { layout: "side", width: Math.max(CHAT_MIN_WIDTH, Math.min(wanted, room)), max: Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, room)) };
 }
 
 /** Terminal columns side by side in a row: panes whose left edges differ. */
@@ -52,13 +54,15 @@ export function countTerminalColumns(row: Element | null, exclude?: Element | nu
 /** Keyboard resizing for the dock's separator: the alternative to dragging.
  *  Arrow keys move the inner edge (16 px, 64 px with Shift) and give a Manual
  *  width; Enter or Space returns to Auto, like double-clicking the handle. */
-export function sideResizeKey(key: string, shift: boolean, dock: "left" | "right", width: number): number | "auto" | null {
+export function sideResizeKey(key: string, shift: boolean, dock: "left" | "right", width: number, max = CHAT_MAX_WIDTH): number | "auto" | null {
+  const limit = Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, max));
   if (key === "Enter" || key === " ") return "auto";
   if (key === "Home") return CHAT_MIN_WIDTH;
-  if (key === "End") return CHAT_MAX_WIDTH;
+  if (key === "End") return limit;
   if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
   // The handle sits on the chat's inner edge: left of a right dock, right of a left dock.
   const grow = dock === "right" ? key === "ArrowLeft" : key === "ArrowRight";
   const step = shift ? 64 : 16;
-  return Math.max(CHAT_MIN_WIDTH, Math.min(CHAT_MAX_WIDTH, Math.round(width) + (grow ? step : -step)));
+  // Never store a width wider than can be shown: the terminal keeps its minimum.
+  return Math.max(CHAT_MIN_WIDTH, Math.min(limit, Math.round(width) + (grow ? step : -step)));
 }

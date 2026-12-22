@@ -754,6 +754,14 @@ export function TerminalAiComposer({
     return () => { cancelAnimationFrame(frame); window.clearTimeout(fallback); };
   }, [open, dockSide]);
   const sideWidthRef = useRef(sideWidth);
+  /* The saved width can change outside a drag (keyboard resizing, Settings,
+     another window). Follow it, except mid-drag where the pointer leads. */
+  useEffect(() => {
+    const saved = prefs.aiComposerSideWidth;
+    if (sideDraggingRef.current || typeof saved !== "number") return;
+    sideWidthRef.current = saved;
+    setSideWidth(saved);
+  }, [prefs.aiComposerSideWidth]);
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const row = panel?.parentElement;
@@ -2965,7 +2973,7 @@ export function TerminalAiComposer({
 
   const gap = prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined;
   const sideLayout: ChatLayout = draggingSide || !rowFit
-    ? { layout: "side", width: sideWidth }
+    ? { layout: "side", width: sideWidth, max: CHAT_MAX_WIDTH }
     : chatLayout({ rowWidth: rowFit.rowWidth, viewportWidth: rowFit.viewportWidth, columns: rowFit.columns, mode: prefs.aiComposerSideWidthMode, manualWidth: sideWidth });
 
   const computedHeight = expanded
@@ -3068,14 +3076,14 @@ export function TerminalAiComposer({
           aria-orientation="vertical"
           aria-label={`${BRAND.ask} width`}
           aria-valuemin={CHAT_MIN_WIDTH}
-          aria-valuemax={CHAT_MAX_WIDTH}
+          aria-valuemax={sideLayout.max}
           aria-valuenow={Math.round(sideLayout.width)}
           aria-valuetext={`${Math.round(sideLayout.width)} pixels, ${prefs.aiComposerSideWidthMode === "auto" ? "Auto" : "Manual"}`}
           tabIndex={0}
           onMouseDown={startSideResize}
           onDoubleClick={() => setPrefs({ aiComposerSideWidthMode: "auto" })}
           onKeyDown={(event) => {
-            const next = sideResizeKey(event.key, event.shiftKey, dockLeft ? "left" : "right", sideLayout.width);
+            const next = sideResizeKey(event.key, event.shiftKey, dockLeft ? "left" : "right", sideLayout.width, sideLayout.max);
             if (!next) return;
             event.preventDefault();
             setPrefs(next === "auto" ? { aiComposerSideWidthMode: "auto" } : { aiComposerSideWidth: next, aiComposerSideWidthMode: "manual" });

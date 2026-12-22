@@ -274,7 +274,7 @@ it("uses a real close button and does not activate or rename a tab when closing 
   await act(async () => tabs[1].click());
   expect(props.onSelectTerm).toHaveBeenCalledOnce();
   expect(props.onCloseTerm).not.toHaveBeenCalled();
-  props.onSelectTerm.mockClear();
+  vi.mocked(props.onSelectTerm).mockClear();
   await act(async () => { button.click(); button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
   expect(props.onCloseTerm).toHaveBeenCalledExactlyOnceWith(1);
   expect(props.onSelectTerm).not.toHaveBeenCalled();

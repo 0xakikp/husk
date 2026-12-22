@@ -93,3 +93,13 @@ it("turns off autocorrect so commands are not rewritten and Escape is not swallo
   expect(textarea).toContain('autoCorrect="off"');
   expect(textarea).toContain('autoCapitalize="off"');
 });
+
+it("follows a saved side width that changes outside a drag, so keyboard resizing moves the panel", () => {
+  const sync = source.slice(source.indexOf("const saved = prefs.aiComposerSideWidth;"), source.indexOf("}, [prefs.aiComposerSideWidth]);"));
+  expect(sync).toContain("if (sideDraggingRef.current || typeof saved !== \"number\") return;");
+  expect(sync).toContain("setSideWidth(saved);");
+  const handle = source.slice(source.indexOf('className="composer-resize-handle-side"'), source.indexOf("{dragOver &&", source.indexOf('className="composer-resize-handle-side"')));
+  expect(handle).toContain('role="separator"');
+  expect(handle).toContain("tabIndex={0}");
+  expect(handle).toContain("sideResizeKey(event.key, event.shiftKey, dockLeft ? \"left\" : \"right\", sideLayout.width, sideLayout.max)");
+});
