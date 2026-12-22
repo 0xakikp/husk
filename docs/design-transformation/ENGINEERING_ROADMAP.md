@@ -171,9 +171,9 @@ Binding rule: **one** suggestion engine, extended from the existing HUSK autocom
 
 ## Everyday experience and developer productivity
 
-Recorded on 22 December 2026. The everyday capability matrix and the inventory of existing implementations are in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md). Beautiful Logs is the flagship: it is an existing production feature to preserve and deepen, not a new viewer. **Enhance before reinventing** applies to every row. The inventory found two privacy and compatibility items, both already assigned to Phase 09:
-- clipboard history has no secret filtering;
-- the bundled zsh layer force-disables a user's own zsh-autosuggestions.
+Recorded on 22 December 2026. The everyday capability matrix and the inventory of existing implementations are in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md). Beautiful Logs is the flagship: it is an existing production feature to preserve and deepen, not a new viewer. **Enhance before reinventing** applies to every row. The inventory found two privacy and compatibility items:
+- clipboard history had no secret filtering. **Remediated in 08B** ([PHASE08B.md](PHASE08B.md) §Clipboard);
+- Glyph pauses zsh-autosuggestions inside its own sessions. **This is intentional** (corrected in 08B): Glyph's native suggestion dropdown replaces it, and pausing it fixed the phantom-paste bug (commit 3104f81). The pause is scoped to Glyph sessions and never edits the user's dotfiles. Regression tests now lock this in. An optional shell-native mode may come later, but only after the phantom-paste issue is fixed and covered by regression tests.
 
 ## Professional development capability matrix (filled in Phase 09)
 
@@ -239,3 +239,10 @@ The question is whether essential work gets done without returning to another ID
 - **Native terminal intelligence:** Command Composer, Glyph Prompt and Glyph Recall; one suggestion engine; observed, inferred and AI boundaries.
 - **Command center and keyboard:** palette quality, keyboard responsiveness and focus continuity, and shell compatibility of history and shortcuts. See [COMMAND_CENTER.md](COMMAND_CENTER.md).
 - **Terminal personalization:** onboarding, prompt customization, shell independence, configuration safety and the clean-install experience. See [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
+- **Phase 08B security, shell and experience items:**
+  - Clipboard privacy: private markers, best-effort secret skip, modes, no silent deletion, no automatic AI use.
+  - zsh-autosuggestions: the pause stays scoped to Glyph sessions and covered by real-zsh tests; no second engine.
+  - The Setup Assistant never runs remote scripts.
+  - The CORE right dock, its adaptive width and terminal reflow during animation.
+  - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
+- **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.

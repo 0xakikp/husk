@@ -1,61 +1,83 @@
-# Live handoff · 2026-12-22 · Phase 08A checkpoint, stopped for review
+# Live handoff · 2026-12-23 · Phase 08B partial checkpoint, stopped for review
 
 **Now:**
-- Phase 08A (Settings and Appearance Studio) is committed locally and **stopped for operator visual review before Phase 08B**.
-- Read [PHASE08A.md](PHASE08A.md) for what landed, the evidence, the defects found natively and the limitations.
+- Phase 08B is committed locally as a **partial checkpoint, stopped for operator review**. Phase 08C waits for approval.
+- Read [PHASE08B.md](PHASE08B.md) for what landed, the security findings, the evidence, the incident and the plan for the remaining items.
 - Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 
-**Roadmap recorded, not started.** Requirements only; no implementation beyond 08A:
-- [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md): phases 09–13, audit first, Astra scope.
-- [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md): onboarding, Terminal Studio, shell independence.
-- [COMMAND_CENTER.md](COMMAND_CENTER.md): ⌘K, Ctrl+R, keyboard continuity.
-- [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md): an everyday capability matrix built from the existing code, with Beautiful Logs as the flagship to enhance rather than replace.
+**Done in 08B:**
+- Clipboard privacy.
+- zsh suggestion setting, with the session-scoped pause kept and tested.
+- Setup Assistant source warnings.
+- CORE right dock with adaptive width.
+- Working set.
+- Ask about this pane.
+- Command outline with End jump.
+- Workflow from observed commands.
+- Editor tab continuation.
 
-**Approved for 08B, not started:** adaptive side-by-side chat with Auto width, and Working set.
+**Not started in 08B** (plan in PHASE08B):
+- Detached Ask Glyph parity; Task Mode card; approval layouts and navigation.
+- Context review; model and provider controls; conversation navigation.
+- Pane-specific conversations; adaptive inspector.
+- Notes and conversations in the working set.
+
+**Roadmap recorded, not started:**
+- [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md): phases 09–13; native terminal intelligence (one engine, local-first); Astra scope.
+- [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
+- [COMMAND_CENTER.md](COMMAND_CENTER.md): includes Command Composer, Glyph Recall and the audit of the existing autocomplete.
+- [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md).
 
 **Checkpoints:**
 - Phase 06: af29835, eeb03c5, 044c94a, 2069533.
 - Phase 06B: up to 3987cb9.
 - Phase 07: 25d86da … b87dc39.
-- Phase 08A: the commits after b87dc39, through the docs and evidence commits that carry this handoff.
+- Phase 08A: through b305846 (accepted).
+- Phase 08B: a0a1c21 … the docs commit that carries this handoff.
 
 **Launch for review:**
-- Sandbox: `GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch`, then ⌘K → "Open settings" → Appearance.
+- Sandbox: `GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch`.
 - Personal dev profile: `scripts/glyph-dev.sh run`.
 - Contract and resets: [DEV_PROFILE.md](DEV_PROFILE.md).
 
 **Evidence:**
 - tsc is clean.
-- Vitest: 319 files, 4,263 passed / 2 skipped.
-- Rust: 216.
-- Coverage: 68 rows / 150 references / 131 commands (128 + 3 sandbox).
+- Vitest: 330 files, 4,312 passed / 2 skipped.
+- Rust: 218.
+- Coverage: 68 rows / 150 references / 132 commands (128 + 3 sandbox + `clipboard_signal`).
 - round02, updater, updates.test and the diff check pass.
-- Captures and two 60 fps recordings with timing reports are in `design/review/phase08a/`.
+- Captures and one 60 fps recording are in `design/review/phase08b/`.
 
 **Findings for the operator:**
-- **Awaiting review:** the Settings and Studio visuals, compact density geometry, and the Studio's split between window preview and stage.
-- **Not verified:**
-  - Focus rings (Glyph is never the key window during automation).
-  - VoiceOver order, IME and 200% zoom.
-  - The OS Reduce Motion setting.
-  - Returning to the Settings tab with ⌘1 or ⌘2, which is unit-tested only.
+- **Awaiting decision:**
+  - Clipboard encryption at rest (a storage migration).
+  - Per-pane conversations (a key change).
+  - Per-conversation model choice.
+- **Not verified natively:**
+  - Drag to Manual width and double-click back to Auto.
+  - Changing dock side with a draft in place.
+  - Pinning from the explorer menu.
+  - Focus rings, VoiceOver, IME, zoom and Reduce Motion.
   - Windows and Linux.
-- **Flagged for Phase 09:**
-  - Clipboard history has no secret filtering.
-  - The zsh layer force-disables a user's own zsh-autosuggestions.
-  - The Setup Assistant lists some pipe-to-shell install commands. They are copied, never run.
+- **Pre-existing:** the palette highlighted a wallpaper before the matching file for "README".
 
 **Automation:**
-- Sandbox only, through `design/phase06b/tools/sb.sh`: pid-targeted keys, window-id shots, and `record` for continuous capture.
-- Never use region capture. Review every frame before committing.
-- Driving lesson: keys typed while the chat is closed go to the sandbox shell. Open the chat first.
-- 08A lesson: the focus guard can re-activate the operator's app in the middle of a sequence. Take a screenshot after each palette or tab change before typing, and confirm persisted values in `/private/tmp/glyph-dev-sandbox/home/.husk/config.toml`.
+- Sandbox only, through `design/phase06b/tools/sb.sh`: pid-targeted keys, window-id shots, and `record`. Never use region capture.
+- 08B lessons:
+  - Window-relative clicks did not reach the app, so drive by keys.
+  - `⌘⇧T` gives the terminal keyboard focus; then F6 focuses the output rail and Shift+Tab reaches Commands.
+  - `⌘⇧L` toggles the chat, and the profile remembers it open. Take a screenshot before typing.
+  - The sandbox AI endpoint is `127.0.0.1:1234` and is normally not running.
 
-**Processes:** this session started the sandbox Glyph Dev and quits it at the end. No fixture server was used in 08A. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and were left alone.
+**Processes:** this session started the sandbox Glyph Dev and quits it at the end. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and were left alone.
 
-**Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs, App.tsx (08A adds `useEffectivePrefs` and `focusSettings`), AppHeader.tsx/.css and GeneralFile.tsx (08A changes the welcome banner row).
+**Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in:
+- lib.rs: 08B adds `clipboard_guard`.
+- App.tsx: 08B adds editor continuation, the working set paths and Ask about this pane.
+- GeneralFile.tsx: 08B adds the Suggestions row.
+- AppHeader.tsx/.css.
 
-**Next action:** operator visual review of PHASE08A. Phase 08B needs explicit approval.
+**Next action:** operator review of PHASE08B.
 
 **Open gates:**
 - Naming clearance, repository migration, signed-upgrade lab, release/signing.

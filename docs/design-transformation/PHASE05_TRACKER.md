@@ -161,3 +161,17 @@ Settings and Appearance Studio ([PHASE08A.md](PHASE08A.md)). No capability was r
 | Workspace | Focus never stays in a hidden layer; Settings takes focus when shown or reopened | Unit: WorkspacePanels, SettingsPage |
 | 3 | Palette "Open settings" while Settings is active now focuses Settings | Unit: SettingsPage (focus event) · native |
 
+
+## Phase 08B continuity · 2026-12-23
+
+Approval and security follow-up ([PHASE08B.md](PHASE08B.md)). No capability was removed. The command map adds one native command, `clipboard_signal` (row 29): coverage reports 68 rows, 150 references and 132 commands (128 original + 3 sandbox + 1).
+
+| ID | Phase 08B change | Regression evidence |
+|---|---|---|
+| Clipboard (29) | Private-marker skip, secret-pattern skip, Saved / This launch / Off, masked review, confirmed clear; nothing deleted by a mode change | Rust clipboard_guard · unit store, listener, ClipboardPrivacySettings |
+| Terminal suggestions | Glyph / Off setting; zsh pause unchanged and locked in | Unit useAutocomplete, zshAutosuggestSuppression (real zsh) |
+| Ask Glyph dock | Right default for new profiles, saved sides kept; CORE Auto width, Manual, overlay; single instance | Unit chatWidth, preferences, WorkspacePanels · native width captures and recording |
+| Explorer | Working set; Add to / Remove from working set | Unit workingSet, WorkingSet, FileExplorer · native capture |
+| Terminal outline | Output size, duration, End jump, Save as workflow | Unit scrollNavigation (real xterm), TerminalNavigation · native captures |
+| Ask about this pane | Pane menu and palette; attach for review only | Unit TerminalPaneHeader, bubbleStore, composer · native capture |
+| Continuation | Editor tabs reopen per workspace (paths only) | Unit editorContinuation · native relaunch capture |
