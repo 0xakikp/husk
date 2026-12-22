@@ -112,6 +112,11 @@ history, Docker containers) that profile isolation cannot hide. Scope queries
 (`files:`) before capturing, keep the window size fixed during region
 recordings, and review every frame before committing.
 
+### Phase 07 additions
+
+- `design/phase06b/tools/sb.sh glyph record SECS OUT.mov [FPS]` runs `.glyph-dev/record` (built from `design/phase07/tools/record.swift`): continuous ScreenCaptureKit capture of the sandbox window only, no cursor, never takes focus. It writes frames with their real timestamps and `OUT.timing.json` (frame count, interval percentiles). Do not convert stills into video and present them as motion. Window focus stays with the operator's editor, so focus-dependent states cannot be captured this way.
+- `design/phase07/tools/fixture-ai.mjs` is an OpenAI-compatible fixture on 127.0.0.1:1234 (`GLYPH_FIXTURE_CHUNK_MS` sets pacing). Point the production **Local / OpenAI-compatible** provider at `http://127.0.0.1:1234/v1` in the sandbox only. Replies state that they are fixtures. Never configure it in a personal profile or present it as model output.
+
 ## Sandbox profile
 
 Phase 06B. Use it for captures, recordings and any automated interaction. It is a separate profile kind, selected at creation time:

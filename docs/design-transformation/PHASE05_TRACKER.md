@@ -130,3 +130,21 @@ Experience fidelity (see [PHASE06B.md](PHASE06B.md)). Production components were
 | 20 | Explorer header and rows per CORE | Native captures |
 | 46, 47 | Ask Glyph copy; docked composer reports its open state | Unit bubbleStore, AppHeader |
 | 63, 64, 66 | User-visible Husk copy → Glyph (bucket A); prompts unchanged (bucket B) | Updated copy tests |
+
+## Phase 07 continuity · 2026-12-22
+
+Experience continuity (see [PHASE07.md](PHASE07.md) and [EXPERIENCE_MATRIX.md](EXPERIENCE_MATRIX.md)). No capability removed; the command map is unchanged (131). AI evidence uses the production Local / OpenAI-compatible provider against a 127.0.0.1 fixture in the sandbox; no row is closed by fixture evidence alone.
+
+| ID | Phase 07 change | Regression evidence |
+|---|---|---|
+| 3 | Groups follow best match while typing; scopes and Ask AI last; wallpapers below commands | Unit orderPaletteGroups, CommandPalette |
+| 23 | Carbon editor selection `#304038` | Unit monacoEnv suite |
+| 46 | Composer field and options row per CORE; paired reveal after first paint; Escape stops in flight | Unit appearance, GlyphAskCarbon, composerInput · native recordings |
+| 49 | Replies in flight keep the full layout; Carbon code block | Unit FullChatTranscript · native capture |
+| 50 | Icon per context kind, labelled remove, sensitive marker | Unit appearance · native capture |
+| 51, 53 | Model and assistant selection moved into the field; assistant identity reads Glyph in prompts | Unit ModelSwitcher, agents · native capture |
+| 56 | Activity row reports Needs review from pending edits, actions and approvals | Unit askActivity |
+| 58, 59 | Ask/Task (Diagnose) mode toggle with one Send; Task card icons | Unit appearance (submit routes) |
+| 65 | Shared motion tokens take Glyph timings; reduced motion zeroes both; sidebar arrival | Unit SidebarHost.motion, GlyphAskCarbon · 60 fps recordings |
+| 63, 66 | Native errors and the macOS app menu read Glyph | cargo test 216 |
+| 2 | Toasts in a mounted polite region, errors as alerts | Unit ToastContainer |
