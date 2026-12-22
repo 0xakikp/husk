@@ -102,7 +102,12 @@ service starts with `glyph-dev.`. Nothing else needs cleaning.
 
 ## Evidence tooling
 
-`design/phase06/tools/`: `window.swift` locates only the Glyph Dev window,
+`design/phase06/tools/`: `evidence-profile.sh` recreates the neutral evidence profile and relay fixture, `window.swift` locates only the Glyph Dev window,
 `capture.sh shot|record` captures it (Screen Recording permission), `drive.sh`
 sends keystrokes (Accessibility permission). Captures must not include other
 windows or personal data.
+
+Palette and recordings: the command palette shows real system data (clipboard
+history, Docker containers) that profile isolation cannot hide. Scope queries
+(`files:`) before capturing, keep the window size fixed during region
+recordings, and review every frame before committing.

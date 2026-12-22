@@ -1,15 +1,21 @@
-# Live handoff · 2026-12-22 · Phase 05 only
+# Live handoff · 2026-12-22 · Phase 06 review checkpoint
 
-**Now:** Local design consolidation, updater repair and cross-agent handoff. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly in VS Code, **not** its parent. Read [shared rules](../../AGENTS.md) first. Confirm prior writer stopped. No concurrent agents.
+**Now:** Phase 06 production integration is complete to its review checkpoint; **stop here** until the operator reviews. Writer: Claude Code (operator confirmed the Codex → Claude Code transition; Astra audits later). Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read [shared rules](../../AGENTS.md), then [PHASE06.md](PHASE06.md).
 
-**Checkpoints:** 316bbcc preserves earlier rounds and preflight, a48b173 local updater, 495b1d2 assets, 34ed1de last implementation (native Carbon, Direction F, command outline and captures). Parent main 821c07c has unrelated uncommitted Home, jobs, settings, shell header, native vitals/storage and work/ changes. Leave them untouched. Design tree expected clean after documentation checkpoint; verify actual status. No implementation running.
+**Checkpoints:** af29835 dev launcher and isolation · eeb03c5 Carbon theme · 044c94a Glyph identity and CORE shell · the next docs commit holds evidence, tracker and this handoff. Last implementation commit: 044c94a.
 
-**Next:** Phase 05 review gate. After verifying status and approvals, open `design/review/phase05/index.html` with the operator. Check the live Dock using `cd design/native` then `./target/debug/husk-core-study`; see runbook below if a rebuild is needed. Record findings. Do not start Phase 06. Then prioritize accessibility review and authorized signed upgrade lab before any public cutover.
+**Launch for review:** `scripts/glyph-dev.sh run`. The first launch creates `~/.glyph-dev` from a copy of `~/.husk/config.toml` set to Carbon. Contract and reset: [DEV_PROFILE.md](DEV_PROFILE.md). Evidence profile: `design/phase06/tools/evidence-profile.sh`, then the launch line in that script's header.
 
-Shared instructions, runbook, design reference and tracker complete. 106 local references resolved; 68 rows and 9 innovations checked. Production Vite build passed in temporary output (chunk warnings; no bundle budget test). Updater fixtures reran successfully. Default routes, session ownership and terminal preferences remain production-owned; preserve Direction F / Obsidian, lowercase glyph, Ask Glyph and Carbon.
+**Evidence:** tsc clean; Vitest 4,200 passed / 2 skipped (baseline 4,187); Rust 215 (baseline 213); coverage 68/150/128 unchanged; round02, updater fixtures and updates.test pass; diff check clean. Native macOS debug captures in `design/review/phase06/{before,after}`; results table in PHASE06 §5. Launch-to-window 3.4–3.8 s and RSS about 140 MB (debug, relative only).
 
-**References:** [Design and roadmap](PHASE05.md) · [68 groups, 128 commands, 9 innovations](PHASE05_TRACKER.md) · [review board](../../design/review/phase05/index.html) · [assets](../../design/glyph/README.md) · [build/test/capture](WORKFLOW.md) · [updater](../UPDATER.md) · [rename plan](GLYPH_REPOSITORY_MIGRATION.md). Source: design/native/{main,terminal,chat}.tsx, capture.ts, src/styles/glyph.css, src/updater.ts, scripts/updates.mjs, .github/workflows/release.yml. Real PTY, offline chat; no replacement production shell.
+**Findings for the operator:** ⌘1–9 and ⌘T do nothing while Monaco has focus (pre-existing guard, App.tsx:715–719). The palette shows real clipboard and Docker data, which isolation cannot hide (capture rules in DEV_PROFILE). The theme switch through the native select still needs a manual check. Terminal welcome art and AI prompts still say Husk (Phase 07 inventory).
 
-**Evidence:** Production tsc and Cargo check passed; Vitest 4,186 passed, 2 skipped; Rust 213 passed. Signature fixtures, updater and version checks passed. Study tsc/Vite/Cargo built; 16 Rust tests passed. Capture passed after isolating trusted input in automation only (one earlier run received unexpected extra input; origin unknown). See Phase 05 evidence. Parent Node PID 4668 listening on localhost:1430 at inspection, leave alone. No lab server required; capture exited. Recheck before use.
+**Automation cautions:** `drive.sh` refuses input unless Glyph Dev is frontmost (operator typing reached the dev terminal once). Check focus before typing text (one scripted line landed in Monaco and was undone; fixture verified on disk). Never resize during region recordings. Review frames before committing media.
 
-**Open:** Wait for explicit Phase 06 approval. Public naming clearance, repository migration execution, release and signing tests are separate gates. No signing credential available for real upgrade; feed still broken. Live Dock, VoiceOver, multi-platform and soak checks outstanding. No push or install.
+**Processes:** No Glyph Dev instance running. Local evidence profile and its WebKit store were deleted after capture (it held clipboard history); recreate with the script. The parent checkout's `pnpm tauri dev` (1430) and installed `/Applications/husk.app` belong to the operator and were left alone.
+
+**Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect small merges in lib.rs (`mod dev_profile;`) and AppHeader.tsx (brand line next to the parent's Home button).
+
+**Next action:** operator review of PHASE06. Phase 07 needs explicit approval; proposal in PHASE06 §9.
+
+**Open gates:** naming clearance (launcher icons stay HUSK in `src-tauri/icons`), repository migration, signed-upgrade lab, release/signing, VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider. No push, tag, release, version change or installed-app change.

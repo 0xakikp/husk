@@ -92,3 +92,25 @@ None integrated into production. Each requires its own end-to-end regression pas
 | I9 · Partial keyboard checks | Accessible continuity · native and browser | Keep visual anchors during transitions, one-load startup identity only, zero interaction delay. Require reduced motion, tab order, VoiceOver, visible focus, contrast, 1×/2× and 200% zoom tests. |
 
 Carbon is the selected baseline. The outline retains up to 40 markers per pane and displays the last six, not a durable command history. Future integration must use production session generations and existing retention rules. Shell markers never confer execution permission.
+
+## Phase 06 continuity · 2026-12-22
+
+Production integration (see [PHASE06.md](PHASE06.md)). "Carbon integrated" means the production component now carries the Glyph treatment with its implementation unchanged. Rows not listed are untouched and remain reachable in Glyph Dev. Native evidence is macOS debug only; no row is closed yet.
+
+| ID | Phase 06 integration | Regression evidence |
+|---|---|---|
+| 2 | Header lockup, Ask Glyph, Carbon header/rail/footer; drag region kept | Unit (AppHeader, shell scope) · native captures |
+| 3 | Palette restyled by tokens only | Native `files:` search → open |
+| 5 | AI tab renamed; Carbon tab row | Native ⌘T, ⌘1 (terminal focus); ⌘1–9 inert from Monaco (pre-existing, Phase 07) |
+| 6, 7 | Unchanged code; Carbon well only | Native ⌘D split, three PTYs, resize 900–1600 without output loss; theme switch keeps session (unit) |
+| 8 | Unchanged | Native "layout restored · fresh shell", no replay |
+| 9, 10 | Unchanged; Carbon terminal background #101213, husk ANSI | Unit live switch; native before/after fidelity |
+| 20 | Carbon sidebar surface | Native tree in fixture |
+| 23 | Monaco `glyph-carbon` theme | Unit alignment; native editor capture |
+| 46, 47 | Ask Glyph copy (composer, detached window, Welcome); behaviour untouched | Unit Welcome; native composer "needs setup" |
+| 63, 64 | Carbon option and preset; Ask Glyph section | Unit picker/preset; native Settings reached; select popup manual check open |
+| 65 | Geist interface font in Carbon; terminal typography independent | Unit tokens, shell CSS guard |
+| 66 | Crash reporting forced off in dev profile only | Unit consent |
+| 68 | Dev build never checks or installs updates; production updater unchanged | Unit; fixtures pass; signed upgrade still open |
+
+Innovations: none integrated beyond Carbon (I8 partially: Carbon as a reversible appearance choice with the terminal intact). I1–I7 and I9 remain at their Phase 05 status.
