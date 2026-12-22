@@ -1,5 +1,7 @@
 # Glyph · repository and local checkout migration
 
+Phase 05 note: Direction F is approved locally. The earlier automation findings below describe the released baseline. [Local repair](../UPDATER.md) is not deployed. The signed bridge, legacy URL and redirect checks, external dependency review, public naming clearance and explicit migration authorization are still open. The parent checkout has live development work and a nested worktree. Do not move either.
+
 **Plan only · 2026-12-22. Execution on hold until final branding approval, updater continuity, a verified backup and a quiet maintenance window.** Preserve the same GitHub repository and its license. No new repository, transfer, history rewrite, force push, release, tag change or version bump. No public changes during design.
 
 ## Read-only preflight

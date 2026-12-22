@@ -1,0 +1,1 @@
+Read [AGENTS.md](AGENTS.md) first. It is the shared engineering authority. Then read [the live handoff](docs/design-transformation/HANDOFF.md) and follow its linked runbook and phase references. Confirm the previous writer has stopped before editing.

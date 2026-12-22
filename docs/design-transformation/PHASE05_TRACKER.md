@@ -1,0 +1,94 @@
+# Glyph · implementation ledger
+
+[Required original gates, paths and dependencies](../../design/preflight/continuity.md) · [128 commands mapped by group](../../design/preflight/native-commands.tsv). Same IDs. Checked via `node design/preflight/coverage.cjs`: 68 groups, 150 source references, 128 registered commands. Process relaunch is a plugin permission, not another custom handler.
+
+Implementation refers to the existing baseline or the named partial improvement. Integration is against production, not the study. Regression column records targeted evidence only; fixture and study results do not close a group. Before closing each row, attach platform/build and results for **all** original checks including failure paths. Preserve separate Home work.
+
+| ID | Group | Implementation | Integration | Regression |
+|---|---|---|---|---|
+| 1 | First run, profile, Welcome replay, setup | Retain baseline | Pending | Pending |
+| 2 | Native chrome, menu, window movement, sidebar, status and keyboard routing | Baseline + partial study | Pending | Focus return · study only |
+| 3 | Command palette, recent/pinned sources, paths, shortcuts, quick switch | Baseline + partial study | Pending | Palette return · study only |
+| 4 | Workspace roots, folder selection, project switching | Baseline + design only | Pending | Pending |
+| 5 | Tab create, select, pin, rename, reorder, close, overflow | Retain baseline | Pending | Pending |
+| 6 | Nested splits, resize, pane focus, zoom, move pane to tab | Baseline + partial study | Pending | Split and Focus · study only |
+| 7 | PTY spawn, attach, ACK, write queue, resize, capture, exit | Baseline + partial study | Pending | Real PTY and resize · study only |
+| 8 | Wake, reconnect, session restoration and checkpoints | Retain baseline | Pending | Pending |
+| 9 | Shell initialization, login profile, markers, cwd, command status and helpers | Baseline + partial study | Pending | OSC boundaries · study only |
+| 10 | Typography, rendering, ANSI, cursor, welcome art, terminal pet | Baseline + partial study | Pending | Density invariant · study only |
+| 11 | Selection, clipboard paste, links, right-click, autocomplete and draft staging | Baseline + partial study | Pending | Selection and paste · study only |
+| 12 | Command history, saved shell history, Ctrl+R and output find | Retain baseline | Pending | Pending |
+| 13 | Scrollback, clear vs erase, archived output, retention and recovery | Baseline + partial study | Pending | 2k lines retained · study only |
+| 14 | Scrollbar, preview scrub, reading place, latest, command jumps | Baseline + partial study | Pending | Outline navigation · study only |
+| 15 | Beautiful Logs, levels, frozen Explore, tables, charts, headings | Retain baseline | Pending | Pending |
+| 16 | Failure hints, retry, saved fixes and library | Retain baseline | Pending | Pending |
+| 17 | Environment, sensitive output, port, Git, task and next-step strips | Retain baseline | Pending | Pending |
+| 18 | Bottom bar, pinned/detected tools, context details and system vitals | Retain baseline | Pending | Pending |
+| 19 | Home, resume, recent work, notes, bookmarks, jobs, disk exploration | Separate experiment | Await merge review | Pending |
+| 20 | Files tree, follow/pin root, hidden, refresh, reveal, properties | Retain baseline | Pending | Pending |
+| 21 | Create, copy, move, rename, Trash and delete | Retain baseline | Pending | Pending |
+| 22 | Recursive file and content search | Retain baseline | Pending | Pending |
+| 23 | Monaco tabs, pin, dirty save, Vim, minimap, find/replace, typography | Baseline + design only | Pending | Pending |
+| 24 | Preview, diffs and proposed edits | Retain baseline | Pending | Pending |
+| 25 | Git status, staged vs working, hunk staging, conflicts and diffs | Baseline + design only | Pending | Pending |
+| 26 | Git commit, branches, upstream, stash, incoming/outgoing, pull and push | Retain baseline | Pending | Pending |
+| 27 | History graph, issue links, GitHub PR/checks and GitLab review | Retain baseline | Pending | Pending |
+| 28 | Vault Markdown, folders, recent, search, dock, editor, AI notes | Retain baseline | Pending | Pending |
+| 29 | Bookmarks and clipboard history | Retain baseline | Pending | Pending |
+| 30 | Embedded browser, history, open external, bounds and visibility | Retain baseline | Pending | Pending |
+| 31 | Timeline search, detail, paging, copy and workspace clear | Retain baseline | Pending | Pending |
+| 32 | Commands, pins, aliases, linked scripts, workflow drafts and inputs | Baseline + design only | Pending | Pending |
+| 33 | Workflow inference, append, timeline capture, AI code selection | Retain baseline | Pending | Pending |
+| 34 | Background jobs, logs, stop and removal | Retain baseline | Pending | Pending |
+| 35 | Tools hub, helper detection/setup, missing CLI, custom JSON plugins | Retain baseline | Pending | Pending |
+| 36 | Developer tools: JSON, JWT, Base64, URL, UUID, time | Retain baseline | Pending | Pending |
+| 37 | Authenticator, secret storage and timed codes | Retain baseline | Pending | Pending |
+| 38 | Listening ports and stop review | Retain baseline | Pending | Pending |
+| 39 | Docker containers, images, detail, stats, logs and lifecycle | Retain baseline | Pending | Pending |
+| 40 | Kubernetes config, namespace, access and resource navigation | Retain baseline | Pending | Pending |
+| 41 | Pods, owner chains, services, ingress, jobs, storage, logs, YAML and explain | Retain baseline | Pending | Pending |
+| 42 | Tailscale devices, settings, connectivity and SSH handoff | Retain baseline | Pending | Pending |
+| 43 | SSH config/hosts, remote shells, remote file roots and scoped operations | Retain baseline | Pending | Pending |
+| 44 | SFTP preview, host verification, navigation, transfer, progress and cancel | Retain baseline | Pending | Pending |
+| 45 | Port forwards and lifecycle | Retain baseline | Pending | Pending |
+| 46 | Docked, paired and full Chat, named sessions and composer drafts | Baseline + partial study | Pending | Offline draft · study only |
+| 47 | Detachable Ask, privacy, always-on-top and redock | Retain baseline | Pending | Pending |
+| 48 | Transactional archive, retry queue, migration and close flush | Retain baseline | Pending | Pending |
+| 49 | Markdown, tables, code, copy/save/run, terminal return and follow-up | Retain baseline | Pending | Pending |
+| 50 | Context inspector, chips, selection, command results, files and images | Baseline + design only | Pending | Pending |
+| 51 | Providers, access mode, model selection, API tool loops, local models | Retain baseline | Pending | Pending |
+| 52 | Signed-in Claude Code, Codex, Gemini CLI, Kimi Code | Retain baseline | Pending | Pending |
+| 53 | Personas, agent files, prompts, model overrides, instructions, memory | Retain baseline | Pending | Pending |
+| 54 | Project Lens, local/remote workspace, references, codebase index | Retain baseline | Pending | Pending |
+| 55 | Action Broker, scoped reads/edits, auto-apply opt-in, diffs and undo | Retain baseline | Pending | Pending |
+| 56 | Needs you, pending reviews, allow/reject, navigation and cancellation | Baseline + design only | Pending | Pending |
+| 57 | MCP servers, GitHub integration, tools and permissions | Retain baseline | Pending | Pending |
+| 58 | Task objectives, stages, checks, pause, resume, finish and stop | Baseline + design only | Pending | Pending |
+| 59 | Terminal Pilot, Task terminal steps and SSH Diagnose | Retain baseline | Pending | Pending |
+| 60 | AI Peek, Explain here, Ask more, save excerpt, screen selection | Retain baseline | Pending | Pending |
+| 61 | Command review, tweak, staging, shell suggestions, explain failure | Retain baseline | Pending | Pending |
+| 62 | History recall and Log Highlights | Retain baseline | Pending | Pending |
+| 63 | Settings search, saved state, dedicated window, drafts | Baseline + design only | Pending | Pending |
+| 64 | Appearance, Graphite, Pitch Black, Light, accents and presets | Baseline + design only | Pending | Pending |
+| 65 | Typography, density, wallpaper cycling, panels, effects and motion | Baseline + partial study | Pending | UI density · study only |
+| 66 | Privacy, permissions, retention, diagnostics and crash reporting | Retain baseline | Pending | Pending |
+| 67 | Encrypted backup/transfer, restore preview and exclusions | Retain baseline | Pending | Pending |
+| 68 | About, update checks, restart, release and installation continuity | Updater repaired locally | Local build only | Fixtures pass; signed upgrade open |
+
+## Approved incremental improvements
+
+None integrated into production. Each requires its own end-to-end regression pass.
+
+| ID | Work and evidence | Acceptance gate |
+|---|---|---|
+| I1 · Design only | Resume a workspace rather than rerun it · browser Home and parent W | Map a split miniature to saved identities and fresh-shell checkpoints. One deliberate resume restores layout and selected pane; no replay, network or disk scan on arrival. Link jobs, recent notes, machine health and explicit storage exploration only after parent merge review. |
+| I2 · Real OSC navigation study | Session outline · native bookmark, browser change links | Index retained command boundaries by session and generation. Jump to actual output, then inspect a changed file or draft a follow-up without rescanning logs. Disable expired anchors; label temporal association rather than implying causation. No independent history store. |
+| I3 · Native split study | Focus and return · native | Preserve active editor, pane, scroll position, draft and selection across split, palette, Focus and sidebar. Restore prior layout and keyboard target in one action. No extra PTY, resize storm or accidental detach. |
+| I4 · Partial responsive study | Shared contextual inspector · browser and native | Use one optional secondary area for outline, changed files, logs or review. Drop secondary detail before compressing the terminal. Test around 960/1152 CSS px, zoom, narrow vertical split and side-by-side fallback. Restore user intent when width returns. |
+| I5 · Offline fixture | Ask about pane · browser plus paired native chat fixture | Freeze source ID, host, cwd and range as an inspectable, removable chip. Move between paired, full and detached views without copying hidden context. One prompt, one request, one review owner. Reject stale targets. |
+| I6 · Simulated | Review without losing place · simulated | Link Needs you to the requesting action and return to its source after explicit review. Track Task stages and optional mark motion from existing lifecycle only. Verify no unrelated approval, no fake activity, no loss on cancellation. |
+| I7 · Design only | Stable navigation and workflow handoff · browser | Keep rail and workspace identity while sidebar changes to conversations, project switcher or preferences. Carry observed commands into an editable workflow preview. No automatic selection, saving or execution. |
+| I8 · Partial density study | Appearance rehearsal · browser and native | Preview typography, Quiet/Dense/Daily settings and motion in place with revert. Carbon provisional; Glass/Noir exploratory. Switching Geist/Inter, density or material leaves the terminal font, line height, scrollback, padding, zoom and ANSI intact. |
+| I9 · Partial keyboard checks | Accessible continuity · native and browser | Keep visual anchors during transitions, one-load startup identity only, zero interaction delay. Require reduced motion, tab order, VoiceOver, visible focus, contrast, 1×/2× and 200% zoom tests. |
+
+Carbon is the selected baseline. The outline retains up to 40 markers per pane and displays the last six, not a durable command history. Future integration must use production session generations and existing retention rules. Shell markers never confer execution permission.
