@@ -56,6 +56,11 @@ window.addEventListener("focus", restoreBodyInteractivity);
 const isSettings = new URLSearchParams(location.search).get("view") === "settings";
 
 async function startApplication() {
+  if (new URLSearchParams(location.search).get("view") === "ask-husk") {
+    const { ChatWindow } = await import("./ai/ChatWindow");
+    ReactDOM.createRoot(document.getElementById("root")!).render(<ChatWindow />);
+    return;
+  }
   const legacyPrefs = getPrefs();
   const [loaded] = await Promise.all([
     readNativeConfig(),

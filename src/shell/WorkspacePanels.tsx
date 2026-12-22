@@ -13,6 +13,7 @@ import { SensitiveOutputStrip } from "../terminal/SensitiveOutputStrip";
 import { EnvironmentWarningStrip } from "../terminal/EnvironmentWarningStrip";
 import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
+import { useDetachedChat } from "../ai/popout";
 import { focusActiveTerminal, getActiveTerminalPtyId } from "../ai/terminalContext";
 import { getSessionHandle } from "../terminal/registry";
 import { TerminalLogs } from "../terminal/TerminalLogs";
@@ -65,6 +66,7 @@ export function WorkspacePanels({
   onOpenBrowser,
   onOpenSourceControl,
   onExplainFailure,
+  onDockChat,
   onOpenAi,
   onReturnFromAi,
   onCloseAi,
@@ -92,6 +94,7 @@ export function WorkspacePanels({
   onOpenBrowser: (url: string) => void;
   onOpenSourceControl: () => void;
   onExplainFailure?: (request: FailureExplainRequest) => void;
+  onDockChat?: (route: string, kind: "term" | "file") => void;
   onOpenAi: () => void;
   onReturnFromAi: (session: AiSession) => void;
   onCloseAi: () => void;
@@ -101,6 +104,7 @@ export function WorkspacePanels({
 }) {
   const aiLeft = prefs.aiPanelDock === "left";
   const [logsLeafId, setLogsLeafId] = useState<number | null>(null);
+  const detached = useDetachedChat();
   const [dockTab, setDockTab] = useState<"notes" | "logs" | "details">("notes");
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
@@ -253,6 +257,7 @@ export function WorkspacePanels({
                   sessionId={tabSessionId(term.activeId)}
                   onOpenInAiTab={onOpenAi}
                   registerSend={true}
+                  onDockChat={onDockChat}
                   dock="left"
                 />
               </Suspense>
@@ -280,6 +285,7 @@ export function WorkspacePanels({
                   sessionId={tabSessionId(term.activeId)}
                   onOpenInAiTab={onOpenAi}
                   registerSend={true}
+                  onDockChat={onDockChat}
                   dock="right"
                 />
               </Suspense>
@@ -298,10 +304,10 @@ export function WorkspacePanels({
           <PortDetectedStrip leafId={activeLeafId} onOpenBrowser={onOpenBrowser} />
           <GitActivityStrip leafId={activeLeafId} onOpenSourceControl={onOpenSourceControl} />
           {prefs.workflowSuggestionsEnabled ? <WorkflowSuggestionStrip leafId={activeLeafId} /> : null}
-          <NextStepStrip
+          {!detached?.privacy && <NextStepStrip
             leafId={activeLeafId}
             aiEnabled={prefs.aiEnabled}
-          />
+          />}
         </div>
 
         {/* Editor + AI pane row — AI panel overlays editor so nothing resizes when the panel toggles. */}
@@ -323,6 +329,7 @@ export function WorkspacePanels({
                   <TerminalAiComposer
                     sessionId={tabSessionId(term.activeId)}
                     onOpenInAiTab={onOpenAi}
+                    onDockChat={onDockChat}
                     dock="left"
                   />
                 </Suspense>
@@ -339,6 +346,7 @@ export function WorkspacePanels({
                   <TerminalAiComposer
                     sessionId={tabSessionId(term.activeId)}
                     onOpenInAiTab={onOpenAi}
+                    onDockChat={onDockChat}
                     dock="right"
                   />
                 </Suspense>

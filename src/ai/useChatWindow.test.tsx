@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CHAT_VIEW, CHAT_WINDOW, detachedChat, transcript, type ChatInput } from "./popout";
+import { useChatWindow } from "./useChatWindow";
+
+const native = vi.hoisted(() => ({
+  events: new Map<string, () => void>(), emit: vi.fn(async () => {}),
+  receive: (_: { payload: ChatInput }) => {}, same: true, focus: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    listen: async (_: string, callback: typeof native.receive) => { native.receive = callback; return () => {}; },
+    setFocus: native.focus,
+  }),
+}));
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  WebviewWindow: class {
+    emitTo = native.emit;
+    async once(name: string, fn: () => void) {
+      native.events.set(name, fn);
+      return () => native.events.delete(name);
+    }
+    async close() { native.events.get("tauri://destroyed")?.(); }
+  },
+}));
+vi.mock("./terminalTarget", () => ({
+  captureTerminalTarget: () => ({ ptyId: 42 }), isCurrentTerminalTarget: () => native.same,
+}));
+const source: Parameters<typeof useChatWindow>[0] = {
+  owner: "dock", route: "tab-1", conversation: "1", enabled: true, name: "Demo",
+  workspace: "/app", messages: [], input: "draft", busy: false, context: [], blocked: "",
+  chrome: { theme: "dark", darkTheme: "graphite", accentColor: "#abcdef", fontFamily: "iosevka", animationsEnabled: true },
+  edit: vi.fn(), send: vi.fn(async () => {}), stop: vi.fn(), close: vi.fn(), error: vi.fn(),
+};
+let root: ReturnType<typeof createRoot>;
+let open: ReturnType<typeof useChatWindow>;
+function Host() { open = useChatWindow(source); return null; }
+function receive(payload: ChatInput) { native.receive({ payload }); }
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  native.same = true;
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Host />));
+  await open();
+  receive({ type: "ready" });
+  vi.advanceTimersByTime(1);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  expect(detachedChat()).toBeNull();
+});
+
+it("keeps drafts ordered, forwards a send once and docks without cancelling", async () => {
+  expect(native.emit).toHaveBeenCalledWith(CHAT_WINDOW, CHAT_VIEW, expect.objectContaining({ input: "draft" }));
+  receive({ type: "draft", text: "edited", revision: 2 });
+  receive({ type: "draft", text: "old", revision: 1 });
+  expect(source.edit).toHaveBeenCalledExactlyOnceWith("edited");
+  receive({ type: "send", text: "edited", revision: 3 });
+  receive({ type: "send", text: "edited", revision: 3 });
+  expect(source.send).toHaveBeenCalledExactlyOnceWith("edited");
+  receive({ type: "attach" });
+  expect(source.close).toHaveBeenCalledWith(false);
+  expect(source.stop).not.toHaveBeenCalled();
+});
+it("never sends to a different terminal and keeps chat hidden on private close", () => {
+  native.same = false;
+  receive({ type: "send", text: "test", revision: 1 });
+  expect(source.send).not.toHaveBeenCalled();
+  receive({ type: "privacy" });
+  native.events.get("tauri://destroyed")!();
+  expect(source.close).toHaveBeenCalledWith(true);
+});
+it("only projects visible text, not attachments or internal metadata", () => {
+  const [message] = transcript([{ role: "user", content: "hello", images: [{ dataUrl: "hidden" }], id: "internal" }]);
+  expect(JSON.parse(JSON.stringify(message))).toEqual({ role: "user", content: "hello" });
+});

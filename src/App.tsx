@@ -11,11 +11,12 @@ import { typeInActiveTerminal } from "./ai/terminalContext";
 import { setWindowFocused } from "./windowFocus";
 import { useTerminalTabs } from "./useTerminalTabs";
 import { openBubble, toggleComposer, sendToComposer } from "./ai/bubbleStore";
-import { setActiveSessionId, type AiSession } from "./ai/sessionStore";
+import { setActiveSessionId, tabSessionId, type AiSession } from "./ai/sessionStore";
 import { resolveTerminalReturn } from "./ai/terminalReturn";
 import { closeEditorFindWidget } from "./ai/editorStore";
 import { checkForUpdates } from "./updater";
 import { setAiQueryListener } from "./ai/terminalInput";
+import { detachedChat } from "./ai/popout";
 import type { OpenFile } from "./editor/EditorArea";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
 import { useWindowChrome } from "./settings/windowChrome";
@@ -413,6 +414,7 @@ function App() {
       }
       if (exit === lastSeenExit) return; // same error, don't re-toast
       lastSeenExit = exit;
+      if (detachedChat()?.privacy) return;
       const output = readActiveTerminal();
       toast({
         title: `Command failed (exit ${exit})`,
@@ -519,6 +521,7 @@ function App() {
   const [aiOpen, setAiOpen] = useState(true);
 
   const openAi = useCallback(() => {
+    if (detachedChat()) { detachedChat()?.focus(); return; }
     setAiOpen(true);
     setActiveKind("ai");
   }, []);
@@ -1318,6 +1321,11 @@ function App() {
             onOpenBrowser={openBrowser}
             onOpenSourceControl={() => showSidebarView("source-control")}
             onExplainFailure={prefs.aiEnabled ? setExplainCtx : undefined}
+            onDockChat={(route, kind) => {
+              const original = term.tabs.find(tab => tabSessionId(tab.id) === route);
+              if (original) term.setActiveId(original.id);
+              setActiveKind(kind);
+            }}
             onOpenAi={openAi}
             onReturnFromAi={returnFromAi}
             onCloseAi={closeAi}

@@ -86,6 +86,11 @@ pub fn run() {
     let _diagnostics = diagnostics::init();
     tauri::Builder::default()
         .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(chat) = window.get_webview_window("ask-husk") {
+                    let _ = chat.close();
+                }
+            }
             if let tauri::WindowEvent::Focused(true) = event {
                 let _ = window.show();
             }

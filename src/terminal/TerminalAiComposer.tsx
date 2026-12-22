@@ -92,7 +92,9 @@ import { sshPwd, sshReadDirScoped } from "../remote/remoteFs";
 import { buildMcpTools, getMcpToolMeta } from "../mcp/tools";
 import { buildBuiltinTools, mergeTools } from "../ai/builtinTools";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { toast } from "../toast";
+import { toast as showToast } from "../toast";
+import { detachedChat, useDetachedChat } from "../ai/popout";
+import { useChatWindow } from "../ai/useChatWindow";
 import { getWorkspaceRunDecision } from "./commandRun";
 import { notifyTerminalFolderUnavailable, runComposerTerminalCommand } from "./composerTerminalRun";
 import { ComposerResponse } from "./ComposerResponse";
@@ -105,7 +107,7 @@ import {
   normalizeWorkspacePath,
   workspaceDisplayName,
 } from "../ai/workspaceScope";
-import { parseWorkspaceFileReference } from "../ai/fileReferences";
+import { MarkdownText } from "../ai/MarkdownText";
 import {
   AiMessage,
   type AiReplyTrace,
@@ -214,81 +216,6 @@ function hasFileDrag(dataTransfer: DataTransfer): boolean {
 
 function getMessageAccentClass(color?: string) {
   return color ? `composer-message-accent-${color}` : "";
-}
-
-function renderInline(text: string, workspaceRoot?: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g;
-  let last = 0;
-  let key = 0;
-  for (const m of text.matchAll(regex)) {
-    const idx = m.index ?? 0;
-    if (idx > last) nodes.push(text.slice(last, idx));
-    const tok = m[0];
-    if (tok.startsWith("**")) {
-      nodes.push(<strong key={key++} className="wb-md-bold">{tok.slice(2, -2)}</strong>);
-    } else if (tok.startsWith("`")) {
-      const value = tok.slice(1, -1);
-      const ref = parseWorkspaceFileReference(value);
-      const root = normalizeWorkspacePath(workspaceRoot);
-      if (ref && root) {
-        const path = `${root}/${ref.relativePath}`;
-        nodes.push(
-          <button
-            key={key++}
-            type="button"
-            className="wb-inline-code wb-file-ref"
-            title={`Open ${ref.relativePath}${ref.line ? ` at line ${ref.line}` : ""}`}
-            onClick={() => window.dispatchEvent(new CustomEvent("husk:open-ai-file", { detail: { path, line: ref.line } }))}
-          >
-            {value}
-          </button>,
-        );
-      } else {
-        nodes.push(<code key={key++} className="wb-inline-code">{value}</code>);
-      }
-    } else {
-      nodes.push(<em key={key++}>{tok.slice(1, -1)}</em>);
-    }
-    last = idx + tok.length;
-  }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
-}
-
-function MarkdownText({ text, workspaceRoot }: { text: string; workspaceRoot?: string }) {
-  const lines = text.split("\n");
-  return (
-    <div className="wb-md">
-      {lines.map((line, i) => {
-        const trimmed = line.trim();
-        const bullet = trimmed.match(/^[-*]\s+(.*)$/);
-        const numbered = trimmed.match(/^(\d+)\.\s+(.*)$/);
-        if (bullet) {
-          return (
-            <div key={i} className="wb-md-li">
-              <span className="wb-md-marker">•</span>
-              <span className="wb-md-li-text">{renderInline(bullet[1], workspaceRoot)}</span>
-            </div>
-          );
-        }
-        if (numbered) {
-          return (
-            <div key={i} className="wb-md-li">
-              <span className="wb-md-marker">{numbered[1]}.</span>
-              <span className="wb-md-li-text">{renderInline(numbered[2], workspaceRoot)}</span>
-            </div>
-          );
-        }
-        if (!trimmed) return <div key={i} className="wb-md-gap" />;
-        return (
-          <div key={i} className="wb-md-p">
-            {renderInline(line, workspaceRoot)}
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 /* Keep lengthy explanations readable without hiding the useful parts of a
@@ -636,7 +563,8 @@ function TaskModeCard({
 }
 
 export function TerminalAiComposer({
-  sessionId: routedSessionId,
+  sessionId: activeRoute,
+  onDockChat,
   onOpenInAiTab,
   onShowSessionList,
   onReturnToTerminal,
@@ -650,6 +578,7 @@ export function TerminalAiComposer({
 }: {
   sessionId: string;
   onOpenInAiTab?: () => void;
+  onDockChat?: (route: string, kind: "term" | "file") => void;
   /** Present only for the full AI tab while its session list is focused away. */
   onShowSessionList?: () => void;
   /** Leaves the full AI surface open in the tab strip and returns to the terminal. */
@@ -666,6 +595,13 @@ export function TerminalAiComposer({
   /* A dock normally follows its terminal's `tab-N` chat. Selecting history is
      only a view-level override: it never renames, copies, or rebinds the saved
      conversation. Switching terminal tabs returns to that tab's own chat. */
+  const owner = useId();
+  const detached = useDetachedChat();
+  const [popoutError, setPopoutError] = useState("");
+  const routedSessionId = detached?.owner === owner ? detached.route : activeRoute;
+  const toast = (options: Parameters<typeof showToast>[0]) => {
+    if (!detachedChat()?.privacy) return showToast(options);
+  };
   const [dockedSessionId, setDockedSessionId] = useState(routedSessionId);
   const sessionId = variant === "docked" ? dockedSessionId : routedSessionId;
   const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
@@ -697,6 +633,10 @@ export function TerminalAiComposer({
   const activeAgentName = activeAgent?.name ?? "Husk AI";
   const messageAccentClass = getMessageAccentClass(activeAgent?.color);
   const [open, setOpen] = useState(variant === "full");
+  useEffect(() => {
+    if (!detached) setPopoutError("");
+    else if (detached.privacy && detached.owner !== owner && variant === "docked") setOpen(false);
+  }, [detached, owner, variant]);
   const [busy, setBusy] = useState(false);
   /* Session updates also arrive for draft keystrokes. This revision refreshes
      external context chips, but must not drive transcript scrolling (that made
@@ -1725,7 +1665,7 @@ export function TerminalAiComposer({
   // project root once; historical conversations intentionally stay unscoped
   // until the user chooses a folder, rather than being rebound to today's cwd.
   useEffect(() => {
-    if (isTabSessionId(sessionId)) {
+    if (isTabSessionId(sessionId) && routedSessionId === activeRoute) {
       const tabId = parseInt(sessionId.slice(4), 10);
       const ensured = ensureSession(sessionId, {
         name: tabSessionName(sessionId),
@@ -1737,7 +1677,7 @@ export function TerminalAiComposer({
         updateSession(sessionId, (current) => ({ ...current, workspacePath: currentWorkspacePath }));
       }
     }
-  }, [activeRemoteTerminal.isRemote, sessionId, currentWorkspacePath]);
+  }, [activeRemoteTerminal.isRemote, sessionId, currentWorkspacePath, routedSessionId, activeRoute]);
 
   useEffect(() => {
     setDismissedWorkspaceChange(null);
@@ -1788,12 +1728,18 @@ export function TerminalAiComposer({
 
   useEffect(() => {
     if (!registerToggle) return;
-    return registerComposerToggle(() => setOpen((v) => !v));
+    return registerComposerToggle(() => {
+      const chat = detachedChat();
+      if (chat) { if (chat.owner === owner) chat.focus(); return; }
+      setOpen(v => !v);
+    });
   }, []);
 
   useEffect(() => {
     if (!registerOpen) return;
     return registerComposerOpen((text) => {
+      const chat = detachedChat();
+      if (chat) { if (chat.owner === owner) chat.focus(); return; }
       setOpen(true);
       /* The failure strip parks a failed command's output for attachment.
          Peek (not consume): several composers open at once and each dedupes
@@ -1815,6 +1761,7 @@ export function TerminalAiComposer({
   useEffect(() => {
     if (!registerSend) return;
     return registerComposerSend((text) => {
+      if (detachedChat()) { detachedChat()?.focus(); return; }
       setOpen(true);
       setInput(text);
       setTimeout(() => {
@@ -2257,7 +2204,10 @@ export function TerminalAiComposer({
       if (!isCurrentAiRequest(request)) return;
       taskResponseFailed = true;
       const msg = e instanceof Error ? e.message : String(e);
-      if (!replyStarted) toast({ title: "Could not send message", message: msg, variant: "error" });
+      if (!replyStarted) {
+        if (detachedChat()?.owner === owner) setPopoutError(msg);
+        else toast({ title: "Could not send message", message: msg, variant: "error" });
+      }
       setMessages((prev) => {
         const next = [...prev];
         const last = next[next.length - 1];
@@ -2885,7 +2835,26 @@ export function TerminalAiComposer({
     setPilotRequest({ id: Date.now(), task: objective });
   };
 
-  if (!open || !prefs.aiEnabled) return null;
+  const detach = useChatWindow({
+    owner, route: activeRoute, conversation: session.conversationId || session.id,
+    enabled: prefs.aiEnabled, name: session.name, workspace: workspaceScopePath || "",
+    messages, input, busy: busy || automaticBusy,
+    context: detached?.owner === owner ? contextItems.map(item => item.label) : [],
+    blocked: sensitivePrompt || budgetPrompt || pendingRun || pendingRemoteRun || pendingWorkspaceRun || pendingTaskStart
+      ? "Dock chat to review the pending request." : popoutError,
+    chrome: { theme: prefs.theme, darkTheme: prefs.darkTheme, fontFamily: prefs.fontFamily,
+      accentColor: prefs.accentColor, animationsEnabled: prefs.animationsEnabled },
+    edit: setInput, send: handleSend, stop,
+    close: hide => {
+      setOpen(!hide);
+      if (!hide) {
+        onDockChat?.(routedSessionId, registerSend ? "term" : "file");
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
+    },
+    error: () => showToast({ title: "Could not open Ask Husk in a separate window", variant: "error" }),
+  });
+  if (!open || !prefs.aiEnabled || detached) return null;
 
   const gap = prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined;
 
@@ -3232,6 +3201,13 @@ export function TerminalAiComposer({
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={1.75} />
               <span className="composer-return-terminal-label">Terminal</span>
+            </button>
+          )}
+          {variant === "docked" && "__TAURI_INTERNALS__" in window && (
+            <button type="button" className="composer-icon-btn" title="Detach Ask Husk" aria-label="Detach Ask Husk" onClick={detach}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M7 3H3v10h10V9M7 9l6-6M9 3h4v4" />
+              </svg>
             </button>
           )}
           {variant === "docked" && onOpenInAiTab && (

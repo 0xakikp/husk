@@ -1,0 +1,113 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon, Folder01Icon, PinIcon, SecurityCheckIcon, SidebarLeftIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { ChatMessage } from "./ChatMessage";
+import { applyWindowChrome } from "../settings/windowChrome";
+import { getPrefs } from "../settings/preferences";
+import { CHAT_VIEW, CHAT_INPUT, type ChatInput, type ChatView } from "./popout";
+import "./ChatWindow.css";
+
+export function ChatWindow() {
+  const [view, setView] = useState<ChatView>();
+  const [draft, setDraft] = useState("");
+  const [top, setTop] = useState(false);
+  const [error, setError] = useState("");
+  const revision = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const follow = useRef(true);
+  const win = getCurrentWindow();
+  const send = (action: ChatInput) => win.emitTo("main", CHAT_INPUT, action)
+    .catch(() => setError("Could not reach Husk. Keep the main window open."));
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void win.isAlwaysOnTop().then(setTop).catch(() => {});
+    void win.listen<ChatView>(CHAT_VIEW, ({ payload }) => {
+      if (disposed || payload.revision < revision.current) return;
+      setDraft(payload.input);
+      setView(payload);
+    }).then(stop => {
+      if (disposed) return stop();
+      unlisten = stop;
+      void send({ type: "ready" });
+    }).catch(() => setError("Could not connect to Husk."));
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
+  const chrome = view?.chrome;
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [draft]);
+  useLayoutEffect(() => {
+    if (chrome) applyWindowChrome({ ...getPrefs(), ...chrome });
+  }, [chrome?.theme, chrome?.darkTheme, chrome?.fontFamily, chrome?.accentColor, chrome?.animationsEnabled]);
+  useLayoutEffect(() => {
+    if (list.current && follow.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [view?.messages]);
+
+  function submit() {
+    if (!view || view.blocked || view.busy || !draft.trim()) return;
+    follow.current = true;
+    void send({ type: "send", text: draft, revision: ++revision.current });
+  }
+  return <main className="chat-popout">
+    <header>
+      <div className="popout-title" title={view?.workspace}>
+        <HugeiconsIcon icon={Folder01Icon} size={16} />
+        <strong>{view?.name || "Ask Husk"}</strong>
+      </div>
+      <button aria-pressed={top} aria-label="Always on top" title="Always on top" onClick={() => {
+        void win.setAlwaysOnTop(!top).then(() => setTop(!top)).catch(() => setError("Could not change window priority."));
+      }}><HugeiconsIcon icon={PinIcon} size={16} /></button>
+      <button aria-pressed={view?.privacy} aria-label="Privacy mode" title="Privacy mode · Hide chat in the main window" onClick={() => void send({ type: "privacy" })}>
+        <HugeiconsIcon icon={SecurityCheckIcon} size={16} /><span>Privacy</span>
+      </button>
+      <button className="popout-dock" title="Return chat to Husk" onClick={() => void send({ type: "attach" })}>
+        <HugeiconsIcon icon={SidebarLeftIcon} size={15} />Dock
+      </button>
+    </header>
+    {view?.privacy && <aside>Chat hidden in Husk. Share only the main window, not this display.</aside>}
+    <div className="popout-thread" ref={list} onScroll={e => {
+      const el = e.currentTarget;
+      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    }}>
+      {!view ? "Connecting to Husk…" : !view.messages.length ? "What can I help you with?" : null}
+      {view?.messages.map((m, i) => <ChatMessage key={i} {...m} />)}
+    </div>
+    <footer>
+      {(error || view?.blocked) && <aside role="status">{error || view?.blocked}</aside>}
+      <details>
+        <summary>
+          <HugeiconsIcon icon={ArrowDown01Icon} size={13} />
+          <span title={view?.workspace}>{view?.workspace || "General chat"}</span>
+          <span>Context · {view?.context.length ?? 0}</span>
+        </summary>
+        {view?.context.map((label, i) => <div key={i}>{label}</div>)}
+        Dock to manage attachments, review actions or change models.
+      </details>
+      <div className="popout-input">
+        <textarea ref={input} autoFocus rows={1} aria-label="Ask Husk" placeholder="Ask Husk…" value={draft}
+          readOnly={!view || view.busy || !!view.blocked} onChange={e => {
+            setDraft(e.target.value);
+            void send({ type: "draft", text: e.target.value, revision: ++revision.current });
+          }} onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }} />
+        <button disabled={!view || (!view.busy && (!!view.blocked || !draft.trim()))}
+          aria-label={view?.busy ? "Stop" : "Send"} title={view?.busy ? "Stop generating" : "Send · Enter (Shift+Enter for a new line)"}
+          onClick={() => view?.busy ? void send({ type: "stop" }) : submit()}>
+          {view?.busy ? <HugeiconsIcon icon={StopIcon} size={15} /> :
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13V3m-5 5 5-5 5 5" /></svg>}
+        </button>
+      </div>
+    </footer>
+  </main>;
+}
