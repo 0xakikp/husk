@@ -29,7 +29,8 @@ import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
 import { flushNativeConfig } from "./settings/nativeConfig";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { readFileBase64 } from "./fs";
+import { readDir, readFileBase64 } from "./fs";
+import { continuedEditorTabs, rememberEditorTabs, restorableEditorTabs } from "./workspace/editorContinuation";
 import { getBuiltInWallpaper, stepWallpaper, randomWallpaper } from "./settings/wallpapers";
 import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
@@ -543,6 +544,38 @@ function App() {
   const terminalTabsApiRef = useRef(term);
   terminalTabsApiRef.current = term;
   const [activeKind, setActiveKind] = useState<ActiveKind>("term");
+
+  /* Workspace continuation: reopen the starting workspace's editor tabs once
+     per launch (paths only; missing files are skipped and the terminal stays
+     in front), then keep the record current. Saving waits for the restore so
+     the empty initial tab list cannot erase it. */
+  const editorRestore = useRef<"idle" | "pending" | "done">("idle");
+  useEffect(() => {
+    if (editorRestore.current !== "idle" || !welcomeWorkspacePath) return;
+    editorRestore.current = "pending";
+    const saved = continuedEditorTabs(welcomeWorkspacePath);
+    if (!saved) { editorRestore.current = "done"; return; }
+    const parents = new Map<string, Promise<Set<string>>>();
+    const exists = (path: string) => {
+      const parent = path.replace(/[\\/][^\\/]+$/, "");
+      if (!parents.has(parent)) parents.set(parent, readDir(parent).then((entries) => new Set(entries.filter((entry) => !entry.is_dir).map((entry) => entry.path)), () => new Set<string>()));
+      return parents.get(parent)!.then((files) => files.has(path));
+    };
+    void restorableEditorTabs(saved, exists).then((restored) => {
+      setOpenFiles((current) => {
+        const known = new Set(current.map((file) => file.path));
+        const added = restored.files.filter((file) => !known.has(file.path)).map((file) => ({
+          path: file.path, name: file.path.split(/[\\/]/).pop() || file.path, remoteHost: null, pinned: !!file.pinned,
+        }));
+        return added.length ? [...current, ...added] : current;
+      });
+      if (restored.active) setActiveFile((current) => current ?? restored.active);
+    }).finally(() => { editorRestore.current = "done"; });
+  }, [welcomeWorkspacePath]);
+  useEffect(() => {
+    if (editorRestore.current !== "done") return;
+    rememberEditorTabs(welcomeWorkspacePath, openFiles, activeFile);
+  }, [welcomeWorkspacePath, openFiles, activeFile]);
   const [aiOpen, setAiOpen] = useState(true);
 
   const openAi = useCallback(() => {
