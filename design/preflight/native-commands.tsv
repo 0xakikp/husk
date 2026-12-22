@@ -1,4 +1,5 @@
 Registered native command	Continuity rows (module scope)
+clipboard_guard::clipboard_signal	29
 diagnostics::diagnostics_set_reporting_enabled	66
 diagnostics::diagnostics_snapshot	66
 ai_cli::ai_cli_available	52

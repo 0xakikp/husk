@@ -1,4 +1,5 @@
 mod ai_cli;
+mod clipboard_guard;
 mod browser;
 mod config;
 mod dev_profile;
@@ -140,6 +141,7 @@ pub fn run() {
         .manage(TailscaleState::default())
         .manage(timeline::TimelineState::default())
         .invoke_handler(tauri::generate_handler![
+            clipboard_guard::clipboard_signal,
             diagnostics::diagnostics_set_reporting_enabled,
             diagnostics::diagnostics_snapshot,
             ai_cli::ai_cli_available,
