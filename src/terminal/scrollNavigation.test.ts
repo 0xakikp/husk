@@ -564,4 +564,20 @@ describe("viewport-only navigation in real xterm buffers", () => {
     navigation.jumpCommandEnd(id);
     expect(navigation.getSnapshot().notice).toContain("no longer retained");
   });
+
+  it("keeps the exact command only when it is safe, whole and single-line", async () => {
+    const { navigation, write, snapshot } = setup();
+    await write(output(10));
+    for (const raw of ["pnpm  test --filter 'a  b'", "export GITHUB_TOKEN=ghp_0123456789abcdefghijklmnopqrstuvwxyzAB", "", "x".repeat(5000)]) {
+      navigation.startCommand(raw);
+      navigation.finishCommand(0);
+    }
+    const commands = snapshot().commands;
+    expect(commands[0]).toMatchObject({ label: "pnpm test --filter 'a b'", command: "pnpm  test --filter 'a  b'" });
+    expect(commands[1].label).toBe("[sensitive command]");
+    expect(commands[1].command).toBeUndefined();
+    expect(commands[2]).toMatchObject({ label: "Command" });
+    expect(commands[2].command).toBeUndefined();
+    expect(commands[3].command).toBeUndefined();
+  });
 });

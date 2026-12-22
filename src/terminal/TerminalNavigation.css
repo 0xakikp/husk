@@ -190,3 +190,5 @@
 .terminal-navigation-command-meta { flex: 0 0 auto; color: var(--text-muted); font: 11px/1 var(--font-mono); white-space: nowrap; }
 .terminal-navigation button.terminal-navigation-command-end { flex: 0 0 auto; min-height: 24px; padding: 0 7px; border-color: transparent; color: var(--text-muted); font-size: 11px; }
 .terminal-navigation button.terminal-navigation-command-end:hover, .terminal-navigation button.terminal-navigation-command-end:focus-visible { color: var(--text); border-color: var(--border); }
+.terminal-navigation button.terminal-navigation-workflow { display: flex; justify-content: space-between; width: 100%; min-height: 29px; margin-top: 6px; color: var(--text); }
+.terminal-navigation button.terminal-navigation-workflow span { color: var(--text-muted); font: 11px/1 var(--font-mono); }

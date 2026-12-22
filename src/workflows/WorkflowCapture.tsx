@@ -75,7 +75,7 @@ function CaptureReview({ request }: { request: WorkflowCaptureRequest }) {
       <PanelHeader icon={WorkflowCircle01Icon} title={<Dialog.Title className="workflow-dialog-title">Add to workflow</Dialog.Title>}
         actions={<Dialog.Close asChild><CompactButton type="button" variant="ghost" icon aria-label="Close workflow capture">×</CompactButton></Dialog.Close>} />
       <CompactForm className="compact-body workflow-dialog-body wf-form">
-        <Dialog.Description className="compact-help wf-help" id="workflow-capture-description">{request.source === "ai-code" ? "AI shell code" : "Terminal selection"} · draft only. Nothing runs, saves, or is sent to AI.</Dialog.Description>
+        <Dialog.Description className="compact-help wf-help" id="workflow-capture-description">{request.source === "ai-code" ? "AI shell code" : request.source === "terminal-history" ? "Observed commands" : "Terminal selection"} · draft only. Nothing runs, saves, or is sent to AI.</Dialog.Description>
         {request.steps ? <section aria-label="Commands to include">
           <div className="wf-capture-heading"><h3>{request.name || "Choose commands"}</h3><span aria-live="polite">{steps.length} of {candidates.length} selected</span></div>
           {request.description && <p className="compact-help wf-help">{request.description}</p>}

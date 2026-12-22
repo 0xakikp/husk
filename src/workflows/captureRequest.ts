@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { bytes } from "./schema";
 
-export type WorkflowCaptureSource = "terminal-selection" | "ai-code";
+export type WorkflowCaptureSource = "terminal-selection" | "terminal-history" | "ai-code";
 /** Source context for reviewed choices, not an executable workflow definition. */
 export type WorkflowCaptureCandidateDetail = {
   label: string;

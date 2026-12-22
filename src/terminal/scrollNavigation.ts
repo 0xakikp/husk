@@ -12,6 +12,9 @@ export type ScrollNavigationCommand = {
   /** Rows the command produced, from its start to where it finished. */
   outputRows: number | null;
   durationMs: number | null;
+  /** The exact command, only when safeTimelineCommand found it safe, whole
+   *  and single-line. Used for reviewed workflow capture; never displayed. */
+  command?: string;
 };
 
 export type ScrollNavigationSnapshot = {
@@ -41,6 +44,11 @@ const UPDATE_INTERVAL_MS = 100;
 const COMMAND_LIMIT = 200;
 const EXPIRED_NOTICE = "That output is no longer retained in terminal scrollback. Choose a newer position.";
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
+const describeCommand = (raw: string) => {
+  if (!raw.trim()) return { label: "Command" };
+  const safe = safeTimelineCommand(raw);
+  return safe.command ? { label: safe.display, command: safe.command } : { label: safe.display };
+};
 const disposeCommand = (command: CommandAnchor) => { command.marker.dispose(); command.end?.dispose(); };
 
 /** Viewport-only navigation. No input, file reads, or unbounded transcript copy.
@@ -416,7 +424,7 @@ export class TerminalScrollNavigation {
     const marker = this.markerAt(buffer.baseY + buffer.cursorY);
     if (!marker) return;
     const command: CommandAnchor = { id: this.nextCommandId++, marker,
-      label: label.trim() ? safeTimelineCommand(label).display : "Command", exitCode: null, at, end: null, finishedAt: null };
+      ...describeCommand(label), exitCode: null, at, end: null, finishedAt: null };
     this.commands.push(command);
     this.runningCommandId = command.id;
     while (this.commands.length > COMMAND_LIMIT) disposeCommand(this.commands.shift()!);

@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { commandSummary, TerminalNavigation } from "./TerminalNavigation";
+import { commandSummary, observedWorkflowSteps, TerminalNavigation } from "./TerminalNavigation";
+import { clearWorkflowCaptureRequest, getWorkflowCaptureRequest } from "../workflows/captureRequest";
 import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./scrollNavigation";
 
 const HELP_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
@@ -667,4 +668,30 @@ it("summarises output size and duration compactly", () => {
   expect(commandSummary({ outputRows: 1, durationMs: 400 })).toBe("1 line · 0.4s");
   expect(commandSummary({ outputRows: 1200, durationMs: 42_000 })).toBe(`${(1200).toLocaleString()} lines · 42s`);
   expect(commandSummary({ outputRows: 0, durationMs: 125_000 })).toBe("0 lines · 2m 5s");
+});
+
+const observed = (id: number, command: string | undefined, exitCode: number | null, at = id) =>
+  ({ id, line: id * 10, label: command ?? "[sensitive command]", ...(command ? { command } : {}), exitCode, at, endLine: null, outputRows: null, durationMs: null });
+
+it("builds workflow steps only from successful commands with exact text, oldest first", () => {
+  expect(observedWorkflowSteps([
+    observed(3, "pnpm build", 0), observed(1, "pnpm install", 0), observed(2, "pnpm install", 0),
+    observed(4, "pnpm test", 1), observed(5, undefined, 0), observed(6, "tail -f log", null), observed(7, "pnpm build", 0, 0.5),
+  ])).toEqual(["pnpm build", "pnpm install", "pnpm build"]);
+  expect(observedWorkflowSteps(Array.from({ length: 30 }, (_, id) => observed(id, `step ${id}`, 0)))).toHaveLength(20);
+});
+
+it("offers the filtered successful commands for a reviewed workflow draft and runs nothing", async () => {
+  clearWorkflowCaptureRequest();
+  model = fixture({ viewportRow: 600, commands: [
+    observed(1, "pnpm install", 0), observed(2, "pnpm test", 1), observed(3, "pnpm build", 0), observed(4, undefined, 0),
+  ] });
+  await render(); await click("Commands ⌄");
+  await setInput(host.querySelector<HTMLInputElement>('input[type="search"]')!, "pnpm");
+  const save = host.querySelector<HTMLButtonElement>(".terminal-navigation-workflow")!;
+  expect(save.textContent).toBe("Save as workflow… 2 commands");
+  await act(async () => save.click());
+  expect(getWorkflowCaptureRequest()).toMatchObject({ source: "terminal-history", steps: ["pnpm install", "pnpm build"] });
+  expect(model.api.jumpCommand).not.toHaveBeenCalled();
+  clearWorkflowCaptureRequest();
 });

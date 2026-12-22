@@ -1,11 +1,24 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import type { TerminalScrollNavigation } from "./scrollNavigation";
+import type { ScrollNavigationCommand, TerminalScrollNavigation } from "./scrollNavigation";
+import { requestWorkflowStepsCapture } from "../workflows/captureRequest";
 import "./TerminalNavigation.css";
 
 const HELP_DISMISSED_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
 const RANGE_STEPS = 10_000;
 const clampRatio = (value: number) => Math.max(0, Math.min(1, value));
 const number = (value: number) => Math.round(value).toLocaleString();
+
+/** Workflow from observed commands: finished, successful commands whose exact
+ *  text is known, oldest first, without immediate repeats. Sensitive,
+ *  truncated, multiline and failed commands never qualify. */
+export function observedWorkflowSteps(commands: readonly ScrollNavigationCommand[]): string[] {
+  const steps: string[] = [];
+  for (const command of [...commands].sort((left, right) => left.at - right.at)) {
+    if (!command.command || command.exitCode !== 0) continue;
+    if (steps[steps.length - 1] !== command.command) steps.push(command.command);
+  }
+  return steps.slice(-20);
+}
 
 /** "12 lines · 2.4s" for a finished command; nothing while it runs. */
 export function commandSummary(command: { outputRows: number | null; durationMs: number | null }): string {
@@ -392,6 +405,11 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
         </div>)}
         {!matches.length && <p className="terminal-navigation-muted">No matching retained commands.</p>}
       </div>
+      {observedWorkflowSteps(matches).length > 0 && <button type="button" className="terminal-navigation-workflow"
+        title="Review these successful commands as a workflow draft; nothing runs or saves until you choose"
+        onClick={() => { requestWorkflowStepsCapture(observedWorkflowSteps(matches), "terminal-history"); closePanel(); }}>
+        Save as workflow… <span>{observedWorkflowSteps(matches).length} {observedWorkflowSteps(matches).length === 1 ? "command" : "commands"}</span>
+      </button>}
       <p className="terminal-navigation-muted">Jump only; nothing runs. Up to 200 retained command starts.</p>
     </section>}
 
