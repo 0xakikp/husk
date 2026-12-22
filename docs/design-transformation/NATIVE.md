@@ -1,5 +1,7 @@
 # CORE 04C · Native review gate
 
+Historical baseline only. See [the terminal fidelity checkpoint](FIDELITY.md) for the current build, startup behavior and captures.
+
 [Review board](../../design/review/transformation/index.html) · [Earlier browser study](CORE.md). Local design/transformation, prototype e45459d. No promotion, version bump, remote write or Phase 05.
 
 ## Run on this Mac

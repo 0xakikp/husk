@@ -298,6 +298,7 @@ main {
   align-self: stretch;
 }
 .tabs .current {
+  box-shadow: inset 0 -2px var(--accent);
   background: var(--well);
   color: var(--text);
   font-weight: 530;
@@ -328,7 +329,7 @@ main {
   animation: reveal 0.26s var(--spring);
 }
 .canvas {
-  gap: 5px;
+  gap: 2px;
   background: var(--mat);
 }
 .paneTitle {
@@ -339,11 +340,17 @@ main {
 }
 .chosen .paneTitle {
   background: #18231f;
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 2px 0 var(--accent);
 }
 .shell {
-  padding: var(--pad) var(--pad) 28px;
+  padding: 20px 24px 12px;
   position: relative;
+}
+.paneTitle + .shell {
+  padding: 4px 16px 8px;
+}
+[data-profile="legacy"] .shell {
+  padding: var(--pad) var(--pad) 28px;
 }
 .shell p {
   position: absolute;
@@ -351,13 +358,6 @@ main {
   right: 6px;
   background: var(--mat);
   padding: 6px;
-}
-.dims {
-  position: absolute;
-  right: 16px;
-  bottom: 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 .xbox {
   flex: 1;
@@ -368,7 +368,7 @@ main {
   height: 100%;
 }
 .xterm .xterm-viewport {
-  background-color: var(--well) !important;
+  background-color: transparent !important;
 }
 .xterm textarea {
   outline: none;

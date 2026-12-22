@@ -23,6 +23,7 @@
           "windows": ["main"],
           "permissions": [
             "core:event:allow-listen",
+            "core:webview:allow-set-webview-zoom",
             "core:event:allow-unlisten",
             "core:window:allow-start-dragging"
           ]

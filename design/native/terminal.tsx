@@ -4,6 +4,45 @@ import { FitAddon } from "@xterm/addon-fit";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "@xterm/xterm/css/xterm.css";
+import "../../src/styles/fonts.css";
+import "virtual:reference.css";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { validatePreferences } from "../../src/settings/preferences";
+import { buildTermOptions } from "virtual:production-terminal";
+
+export let profile: "core" | "legacy" | "reference";
+let options: import("@xterm/xterm").ITerminalOptions;
+export async function configure() {
+  profile = await invoke("profile");
+  const prefs = validatePreferences(await invoke("appearance"));
+  options = profile === "legacy" ? legacyOptions : buildTermOptions(prefs);
+  if (profile !== "legacy") await getCurrentWebview().setZoom(prefs.zoomLevel);
+  document.documentElement.dataset.profile = profile;
+  await Promise.all(
+    ["normal", "bold"].map((weight) =>
+      document.fonts.load(
+        `${weight} ${options.fontSize}px ${options.fontFamily}`,
+      ),
+    ),
+  );
+}
+
+const legacyOptions = {
+  fontFamily: "JetBrains Mono, monospace",
+  fontSize: 14,
+  lineHeight: 1.4,
+  cursorBlink: true,
+  scrollback: 15000,
+  theme: {
+    background: "#101213",
+    foreground: "#e2e7e6",
+    cyan: "#91c9eb",
+    green: "#9cd8b4",
+    yellow: "#edc58e",
+    cursor: "#bbe4cd",
+    selectionBackground: "#415554",
+  },
+};
 
 export const shells = new Map<
   number,
@@ -31,29 +70,13 @@ export function Shell({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState("Starting local shell…");
-  const [count, setCount] = useState("");
   useEffect(() => {
     const el = box.current!;
     let disposed = false,
       id: number | undefined,
       pending = 0;
     const close: Array<() => void> = [];
-    const term = new Terminal({
-      fontFamily: "JetBrains Mono, monospace",
-      fontSize: 14,
-      lineHeight: 1.4,
-      cursorBlink: true,
-      scrollback: 15000,
-      theme: {
-        background: "#101213",
-        foreground: "#e2e7e6",
-        cyan: "#91c9eb",
-        green: "#9cd8b4",
-        yellow: "#edc58e",
-        cursor: "#bbe4cd",
-        selectionBackground: "#415554",
-      },
-    });
+    const term = new Terminal(options);
     const addon = new FitAddon();
     term.loadAddon(addon);
     term.open(el);
@@ -63,7 +86,6 @@ export function Shell({
     const fit = () => {
       if (disposed || !el.clientWidth || !el.clientHeight) return;
       addon.fit();
-      setCount(term.cols + " × " + term.rows);
     };
     const resize = new ResizeObserver(() => {
       cancelAnimationFrame(pending);
@@ -91,7 +113,6 @@ export function Shell({
         .catch(fail);
     };
     const bind = async () => {
-      await document.fonts.load('14px "JetBrains Mono"');
       if (disposed) return;
       fit();
       id = await invoke<number>("pty_spawn", {
@@ -149,15 +170,22 @@ export function Shell({
   useEffect(() => {
     const shell = shells.get(index);
     if (!shell || !visible) return;
-    shell.term.options.lineHeight = compact ? 1.18 : 1.4;
+    if (profile === "legacy")
+      shell.term.options.lineHeight = compact ? 1.18 : 1.4;
     shell.fit();
     if (focused) shell.term.focus();
   }, [compact, visible, focused, index, notice]);
   return (
-    <div className="shell" onMouseDown={focus}>
-      <div ref={box} className="xbox" />
+    <div
+      className={profile === "reference" ? "shell terminal-host-wrap" : "shell"}
+      style={{ background: options.theme?.background }}
+      onMouseDown={focus}
+    >
+      <div
+        ref={box}
+        className={profile === "reference" ? "terminal-host" : "xbox"}
+      />
       {notice && <p role="status">{notice}</p>}
-      <small className="dims">{count}</small>
     </div>
   );
 }

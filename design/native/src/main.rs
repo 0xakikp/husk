@@ -6,6 +6,7 @@ use tauri::WebviewWindow;
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/pty.rs"]
 mod pty;
+mod study;
 static PROJECT: OnceLock<PathBuf> = OnceLock::new();
 static CAPTURE: OnceLock<PathBuf> = OnceLock::new();
 mod shell_init {
@@ -17,8 +18,20 @@ mod shell_init {
         cmd.env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
         cmd.env("LANG", "en_US.UTF-8");
         cmd.env("TERM", "xterm-256color");
-        cmd.env("PS1", "%F{cyan}relay%f %F{green}❯%f ");
-        cmd.args(["-dfi"]);
+        if super::study::profile() == "legacy" {
+            cmd.env("PS1", "%F{cyan}relay%f %F{green}❯%f ");
+            cmd.args(["-dfi"]);
+        } else {
+            let root = super::PROJECT.get().unwrap().parent().unwrap();
+            cmd.env("ZDOTDIR", root.join("zsh"));
+            cmd.env("HUSK_USER_ZDOTDIR", root.join("profile"));
+            cmd.env("GIT_CONFIG_GLOBAL", root.join("profile/gitconfig"));
+            cmd.env("GIT_CONFIG_NOSYSTEM", "1");
+            cmd.env("XDG_CACHE_HOME", root.join("profile/cache"));
+            cmd.env("COLORTERM", "truecolor");
+            cmd.env("HUSKV2_TERMINAL", "1");
+            cmd.args(["-dil"]);
+        }
         Ok(cmd)
     }
 }
@@ -103,6 +116,7 @@ fn main() {
  ("README.md","# Relay\nTemporary local workspace\n"),
  ("scripts/test","printf '\\033[36mRelay\\033[0m   /   local fixture suite\\n\\n'\nfor test in cache router server; do printf '  \\033[32m✓\\033[0m tests/%s.test.ts\\n' $test; done\nprintf '\\n  36 passed   ·   3 files   ·   fixture\\n'\n")
  ]{std::fs::write(project.join(file),text).unwrap()}
+    study::prepare(tmp.path()).expect("Prepare local shell");
     PROJECT.set(project).unwrap();
     if std::env::args().any(|s| s == "--capture") {
         let out = tempfile::Builder::new()
@@ -124,6 +138,8 @@ fn main() {
             pty::pty_resize,
             pty::pty_kill,
             recording,
+            study::appearance,
+            study::profile,
             snapshot,
             size,
             finish

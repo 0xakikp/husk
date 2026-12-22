@@ -13,7 +13,7 @@ import {
   ArrowDown01Icon,
   TimelineListIcon,
 } from "@hugeicons/core-free-icons";
-import { Shell, shells } from "./terminal";
+import { Shell, shells, configure, profile } from "./terminal";
 import { Chat, Fold, titles } from "./chat";
 import { capture } from "./capture";
 import "@fontsource-variable/geist/wght.css";
@@ -477,7 +477,11 @@ function App() {
                   return (
                     <div
                       className={
-                        "leaf " + (id === tab.selected ? "chosen" : "")
+                        "leaf " +
+                        (split && profile === "reference"
+                          ? "pane-framed "
+                          : "") +
+                        (id === tab.selected ? "chosen" : "")
                       }
                       hidden={!visible}
                       key={id}
@@ -633,4 +637,9 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+configure()
+  .then(() => createRoot(document.getElementById("root")!).render(<App />))
+  .catch(() => {
+    document.getElementById("root")!.textContent =
+      "Unable to initialize terminal appearance.";
+  });

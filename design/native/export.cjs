@@ -6,12 +6,14 @@ const dir=path.resolve(process.argv[2])
 if(!/^core-evidence-[a-zA-Z0-9]+$/.test(path.basename(dir)))throw Error("Expected the CORE_OUTPUT directory")
 const result=JSON.parse(process.argv[3])
 if(!result.passed)throw Error("Expected a successful capture")
-const out=path.join(__dirname,"../review/transformation/native")
+if(!['core','legacy','reference'].includes(result.profile))throw Error('Missing capture profile')
+const out=path.join(__dirname,"../review/transformation/fidelity",result.profile)
 fs.mkdirSync(out,{recursive:true})
-for(const name of ['workspace','compact','outline','split','focus','palette','paired','ask','small','small-chat','large']){
+const refined=result.profile==='core'
+for(const name of ['idle','unfocused','listing','git','long','workspace','compact','split','focus','paired',...(refined?['small','large']:[])]){
  execFileSync('sips',['-s','format','png',path.join(dir,name+'.tiff'),'--out',path.join(out,name+'.png')])
 }
-for(const name of ['session','conversation']){
+for(const name of refined?['cursor','session']:['cursor']){
  const frames=result[name]
  const playlist=frames.map((time,i)=>{
    const file=path.join(dir,name+'-'+String(i).padStart(4,'0')+'.tiff')

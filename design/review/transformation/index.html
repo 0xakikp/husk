@@ -25,6 +25,27 @@ i{display:inline-block;padding:14px;min-width:45%;font:14px monospace;background
 summary{cursor:pointer}
 @media(max-width:650px){section{position:static}}
 </style>
+<strong>HUSK / CORE · TERMINAL FIDELITY</strong>
+<h2>One shell, three renderings</h2>
+<p>Compare native captures in the same study window. A uses the production xterm factory and host CSS, not the live production app. B reproduces the earlier study settings. C keeps the new workspace around the production renderer. The prompt uses a temporary Git project and isolated shell profile.</p>
+<label>Scene <select id="scene"></select></label>
+<div class="grid" id="fidelity"></div>
+<a href="fidelity/core/session.mp4">Watch pane, focus and navigation transitions</a>
+<script>
+{
+ const scene=document.querySelector('#scene'), grid=document.querySelector('#fidelity');
+ for(const [key,label] of Object.entries({git:'Git status and Unicode',idle:'Focused cursor',unfocused:'Inactive cursor',listing:'Directory listing',workspace:'Consecutive commands and ANSI',compact:'Compact interface',split:'Split panes',focus:'Focus mode',paired:'Ask Husk beside terminal',long:'2,000 lines'})){
+   scene.add(new Option(label,key))
+ }
+ for(const [key,label] of Object.entries({reference:'A · Production renderer',legacy:'B · Previous CORE settings',core:'C · Refined CORE'})){
+   const tile=document.createElement('article');
+   tile.innerHTML='<h3>'+label+'</h3><a target="_blank" rel="noopener"><img alt="'+label+'"></a><video controls muted playsinline preload="metadata" src="fidelity/'+key+'/cursor.mp4"></video>';
+   const show=()=>tile.querySelector('a').href=tile.querySelector('img').src='fidelity/'+key+'/'+scene.value+'.png';
+   scene.addEventListener('change',show);show();grid.append(tile)
+ }
+}
+</script>
+<hr>
 <strong>HUSK / 04C · TAURI ON MACOS</strong>
 <h2>Local shell and Ask Husk</h2>
 <p>Real zsh, production PTY module and xterm.js. Synthetic project and offline assistant; no model calls, file edits or live approvals. These are the study’s own WKWebView captures. The macOS window controls are outside the captured surface.</p>

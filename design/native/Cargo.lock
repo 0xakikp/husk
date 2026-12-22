@@ -1279,6 +1279,7 @@ name = "husk-core-study"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "dirs",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -1289,6 +1290,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

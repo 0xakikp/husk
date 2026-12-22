@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { shells, cleanup } from "./terminal";
+import { shells, cleanup, profile } from "./terminal";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const find = (s: string) => document.querySelector<HTMLElement>(s);
 const button = (id: string) => find('[data-id="' + id + '"]');
@@ -35,7 +35,15 @@ async function input(command: string, index = 0) {
     () => shells.has(index) && text(index).includes("❯"),
     "shell " + index,
   );
+  await until(() => {
+    const b = term(index).buffer.active;
+    return b
+      .getLine(b.baseY + b.cursorY)
+      ?.translateToString(true)
+      .includes("❯");
+  }, "ready for " + command);
   term(index).input(command + "\r");
+  await wait(240);
 }
 const stats: Record<string, unknown> = {};
 async function record(name: string, actions: () => Promise<void>) {
@@ -65,10 +73,46 @@ function field(value: string) {
 }
 export async function capture() {
   try {
+    stats.profile = profile;
     await until(() => shells.has(0) && text().includes("❯"), "no prompt");
     stats.readyMs = performance.now();
+    assert(
+      !text().includes("zcompile") && !text().includes("can't open"),
+      "startup warnings",
+    );
+    term().focus();
+    await wait(120);
+    await snap("idle");
+    await record("cursor", async () => {
+      await wait(1800);
+      for (const char of "git status --short --branch") {
+        term().input(char);
+        await wait(85);
+      }
+      term().input("\r");
+      await until(() => text().includes("##"), "git status");
+      await wait(600);
+      term().blur();
+      await wait(300);
+      await snap("unfocused");
+      await wait(600);
+      term().focus();
+      await wait(1200);
+    });
+    await input("echo 'Husk ✓ 世界'");
+    await until(() => text().includes("Husk ✓ 世界"), "Unicode");
+    await wait(250);
+    await snap("git");
+    term().paste("test-paste");
+    await until(() => text().includes("test-paste"), "paste");
+    term().input("\u0015");
+    await wait(160);
+    await input("clear");
+    await wait(250);
     await input("ls -1");
     await until(() => text().includes("README.md"), "list");
+    await wait(150);
+    await snap("listing");
     await input("cat src/router.ts");
     await until(() => text().includes("return resolve"), "code");
     await input("sh scripts/test");
@@ -76,8 +120,31 @@ export async function capture() {
     await wait(380);
     stats.initial = [innerWidth, innerHeight, term().cols, term().rows];
     await snap("workspace");
+    const identity = () => {
+      const {
+        fontFamily,
+        fontSize,
+        lineHeight,
+        letterSpacing,
+        cursorStyle,
+        cursorBlink,
+        theme,
+      } = term().options;
+      return JSON.stringify({
+        fontFamily,
+        fontSize,
+        lineHeight,
+        letterSpacing,
+        cursorStyle,
+        cursorBlink,
+        theme,
+      });
+    };
+    const before = identity();
     await click("type");
     await click("density");
+    if (profile !== "legacy")
+      assert(before === identity(), "UI changed terminal appearance");
     await snap("compact");
     await click("type");
     await click("density");
@@ -107,6 +174,15 @@ export async function capture() {
     await click("tab1");
     await click("pair");
     await snap("paired");
+    if (profile !== "core") {
+      await click("back");
+      await input("for i in {1..2000}; do echo line-$i; done", 1);
+      await until(() => text(1).includes("line-2000"), "long output");
+      await wait(300);
+      await snap("long");
+      stats.passed = true;
+      return;
+    }
     await click("dock");
     await snap("ask");
     field("Review the missing case");
@@ -150,8 +226,8 @@ export async function capture() {
     await click("ask");
     await snap("small-chat");
     await click("back");
-    await invoke("size", { width: 1520, height: 910 });
     const smallCols = term(1).cols;
+    await invoke("size", { width: 1520, height: 910 });
     await until(() => term(1).cols > smallCols, "large resize did not settle");
     await input("stty size", 1);
     await until(
@@ -208,16 +284,27 @@ export async function capture() {
     }
     stats.echoMs = echoes;
     term(1).input("\u0015");
+    await wait(130);
     const t = performance.now();
-    await input("for i in {1..2000}; do echo line-$i; done", 1);
+    term(1).input("for i in {1..2000}; do echo line-$i; done\r");
     await until(() => text(1).includes("line-2000"), "output");
     stats.output2000Ms = Math.round(performance.now() - t);
     stats.scrollback = term(1).buffer.active.length;
     assert(term(1).buffer.active.length >= 2000, "scrollback length");
+    const b = term(1).buffer.active;
+    const row = Array.from({ length: b.length }, (_, i) => i).find(
+      (i) => b.getLine(i)?.translateToString(true) === "line-2000",
+    );
+    assert(row !== undefined, "last line");
+    term(1).select(0, row!, 9);
+    assert(term(1).getSelection() === "line-2000", "selection");
+    await wait(180);
+    await snap("long");
     stats.passed = true;
     stats.retina = window.devicePixelRatio;
   } catch (e) {
     stats.error = String(e);
+    await snap("failure");
   } finally {
     await cleanup();
     await invoke("finish", { report: JSON.stringify(stats) });
