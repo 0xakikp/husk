@@ -7,6 +7,11 @@ export type ScrollNavigationCommand = {
   label: string;
   exitCode: number | null;
   at: number;
+  /** Set when the command finished and its end is still retained. */
+  endLine: number | null;
+  /** Rows the command produced, from its start to where it finished. */
+  outputRows: number | null;
+  durationMs: number | null;
 };
 
 export type ScrollNavigationSnapshot = {
@@ -29,12 +34,14 @@ export type ScrollNavigationSnapshot = {
   };
 };
 
-type CommandAnchor = Omit<ScrollNavigationCommand, "line"> & { marker: IMarker };
+type CommandAnchor = Omit<ScrollNavigationCommand, "line" | "endLine" | "outputRows" | "durationMs">
+  & { marker: IMarker; end: IMarker | null; finishedAt: number | null };
 type PeekAnchor = { end: IMarker; target: IMarker | null; spanRows: number; offset: number };
 const UPDATE_INTERVAL_MS = 100;
 const COMMAND_LIMIT = 200;
 const EXPIRED_NOTICE = "That output is no longer retained in terminal scrollback. Choose a newer position.";
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
+const disposeCommand = (command: CommandAnchor) => { command.marker.dispose(); command.end?.dispose(); };
 
 /** Viewport-only navigation. No input, file reads, or unbounded transcript copy.
  * Markers follow xterm's retained rows, not a guessed total number of lines. */
@@ -181,7 +188,12 @@ export class TerminalScrollNavigation {
     const buffer = this.term.buffer.normal;
     // Only the bounded marker list is visited; never scan terminal output.
     this.commands = this.commands.filter(command => !command.marker.isDisposed);
-    const commands = this.commands.map(({ marker, ...command }) => ({ ...command, line: marker.line }));
+    const commands = this.commands.map(({ marker, end, finishedAt, ...command }) => {
+      const endLine = end && !end.isDisposed ? end.line : null;
+      return { ...command, line: marker.line, endLine,
+        outputRows: endLine === null ? null : Math.max(0, endLine - marker.line),
+        durationMs: finishedAt === null ? null : Math.max(0, finishedAt - command.at) };
+    });
     let currentCommandId: number | null = null;
     for (const command of commands) if (command.line <= buffer.viewportY) currentCommandId = command.id;
     let peek: ScrollNavigationSnapshot["peek"] = null;
@@ -214,7 +226,8 @@ export class TerminalScrollNavigation {
     const sameCommands = previous.commands.length === next.commands.length
       && previous.commands.every((command, index) => {
         const other = next.commands[index];
-        return command.id === other.id && command.line === other.line && command.exitCode === other.exitCode;
+        return command.id === other.id && command.line === other.line && command.exitCode === other.exitCode
+          && command.endLine === other.endLine && command.durationMs === other.durationMs;
       });
     const samePeek = previous.peek === next.peek || Boolean(previous.peek && next.peek
       && previous.peek.line === next.peek.line && previous.peek.ratio === next.peek.ratio
@@ -371,6 +384,20 @@ export class TerminalScrollNavigation {
     this.publish();
   }
 
+  /** Command-to-output navigation: show where a finished command's output
+   *  ends, with as much of that output above it as the viewport holds. */
+  jumpCommandEnd(id: number) {
+    if (!this.mayNavigate()) return;
+    const command = this.commands.find(candidate => candidate.id === id && !candidate.marker.isDisposed);
+    if (!command?.end || command.end.isDisposed) { this.notice = EXPIRED_NOTICE; this.publish(); return; }
+    const row = Math.max(command.marker.line, command.end.line - this.term.rows + 1);
+    this.saveBackAnchor();
+    this.dropPeek();
+    this.moveViewport(row, row >= this.term.buffer.normal.baseY);
+    this.notice = null;
+    this.publish();
+  }
+
   adjacentCommand(direction: -1 | 1) {
     if (!this.mayNavigate()) return;
     const row = this.term.buffer.normal.viewportY;
@@ -389,17 +416,26 @@ export class TerminalScrollNavigation {
     const marker = this.markerAt(buffer.baseY + buffer.cursorY);
     if (!marker) return;
     const command: CommandAnchor = { id: this.nextCommandId++, marker,
-      label: label.trim() ? safeTimelineCommand(label).display : "Command", exitCode: null, at };
+      label: label.trim() ? safeTimelineCommand(label).display : "Command", exitCode: null, at, end: null, finishedAt: null };
     this.commands.push(command);
     this.runningCommandId = command.id;
-    while (this.commands.length > COMMAND_LIMIT) this.commands.shift()!.marker.dispose();
+    while (this.commands.length > COMMAND_LIMIT) disposeCommand(this.commands.shift()!);
     this.publish();
   }
 
-  finishCommand(exitCode: number | null) {
+  finishCommand(exitCode: number | null, at = Date.now()) {
     if (this.disposed) return;
     const command = this.commands.find(candidate => candidate.id === this.runningCommandId);
-    if (command) command.exitCode = exitCode;
+    if (command) {
+      command.exitCode = exitCode;
+      command.finishedAt = at;
+      // Marks the row the shell is on when the command ends: the output
+      // lies between the start marker and this one. Markers only; no text.
+      if (this.isNormal() && !command.end) {
+        const buffer = this.term.buffer.normal;
+        command.end = this.markerAt(buffer.baseY + buffer.cursorY);
+      }
+    }
     this.runningCommandId = null;
     this.publish();
   }
@@ -414,7 +450,7 @@ export class TerminalScrollNavigation {
   reset() {
     if (this.disposed) return;
     this.dropPeek();
-    for (const command of this.commands) command.marker.dispose();
+    for (const command of this.commands) disposeCommand(command);
     this.commands = [];
     this.runningCommandId = null;
     this.backAnchor?.dispose();
@@ -443,7 +479,7 @@ export class TerminalScrollNavigation {
     this.backAnchor?.dispose();
     this.backAnchor = null;
     this.dropPeek();
-    for (const command of this.commands) command.marker.dispose();
+    for (const command of this.commands) disposeCommand(command);
     this.commands = [];
     for (const disposable of this.disposables) disposable.dispose();
     this.disposables = [];

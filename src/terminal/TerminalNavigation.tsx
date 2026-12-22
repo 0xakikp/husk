@@ -7,6 +7,17 @@ const RANGE_STEPS = 10_000;
 const clampRatio = (value: number) => Math.max(0, Math.min(1, value));
 const number = (value: number) => Math.round(value).toLocaleString();
 
+/** "12 lines · 2.4s" for a finished command; nothing while it runs. */
+export function commandSummary(command: { outputRows: number | null; durationMs: number | null }): string {
+  const parts: string[] = [];
+  if (command.outputRows !== null) parts.push(`${number(command.outputRows)} ${command.outputRows === 1 ? "line" : "lines"}`);
+  if (command.durationMs !== null) {
+    const seconds = command.durationMs / 1000;
+    parts.push(seconds < 10 ? `${seconds.toFixed(1)}s` : seconds < 60 ? `${Math.round(seconds)}s` : `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`);
+  }
+  return parts.join(" · ");
+}
+
 function wasHelpDismissed(): boolean {
   try { return localStorage.getItem(HELP_DISMISSED_KEY) === "1"; }
   catch { return false; }
@@ -368,11 +379,17 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
       <div className="terminal-navigation-card-heading"><strong>Command output</strong><button type="button" className="terminal-navigation-icon" aria-label="Close command picker" onClick={closePanel}>×</button></div>
       <input ref={search} type="search" aria-label="Filter retained commands" placeholder="Find a command…" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
       <div className="terminal-navigation-command-list">
-        {matches.map((command) => <button key={command.id} type="button" className="terminal-navigation-command" aria-current={command.id === state.currentCommandId ? "location" : undefined}
-          title={`Jump to output: ${command.label}`} onClick={() => { navigation.jumpCommand(command.id); closePanel(); }}>
-          <span className="terminal-navigation-command-label">{command.label}</span>
-          {command.exitCode !== null && command.exitCode !== 0 && <span className="terminal-navigation-failure">exit {command.exitCode}</span>}
-        </button>)}
+        {matches.map((command) => <div key={command.id} className="terminal-navigation-command-row">
+          <button type="button" className="terminal-navigation-command" aria-current={command.id === state.currentCommandId ? "location" : undefined}
+            title={`Jump to output: ${command.label}`} onClick={() => { navigation.jumpCommand(command.id); closePanel(); }}>
+            <span className="terminal-navigation-command-label">{command.label}</span>
+            {command.exitCode !== null && command.exitCode !== 0 && <span className="terminal-navigation-failure">exit {command.exitCode}</span>}
+          </button>
+          {commandSummary(command) && <span className="terminal-navigation-command-meta">{commandSummary(command)}</span>}
+          {command.endLine !== null && <button type="button" className="terminal-navigation-command-end"
+            aria-label={`Jump to end of output: ${command.label}`} title="Jump to where this output ends"
+            onClick={() => { navigation.jumpCommandEnd(command.id); closePanel(); }}>End</button>}
+        </div>)}
         {!matches.length && <p className="terminal-navigation-muted">No matching retained commands.</p>}
       </div>
       <p className="terminal-navigation-muted">Jump only; nothing runs. Up to 200 retained command starts.</p>

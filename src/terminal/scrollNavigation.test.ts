@@ -533,4 +533,35 @@ describe("viewport-only navigation in real xterm buffers", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(listener).not.toHaveBeenCalled();
   });
+
+  it("records where a finished command's output ends and jumps there without input", async () => {
+    const { term, navigation, write, input, snapshot } = setup({ rows: 5 });
+    await write(output(10, "before"));
+    navigation.startCommand("pnpm test", 1_000);
+    expect(snapshot().commands[0]).toMatchObject({ endLine: null, outputRows: null, durationMs: null });
+    await write(output(20, "test"));
+    navigation.finishCommand(1, 3_400);
+    await write(output(30, "later"));
+    const command = snapshot().commands[0];
+    expect(command).toMatchObject({ exitCode: 1, outputRows: 20, durationMs: 2_400 });
+    expect(command.endLine! - command.line).toBe(20);
+    navigation.jumpCommandEnd(command.id);
+    expect(term.buffer.normal.viewportY).toBe(command.endLine! - term.rows + 1);
+    expect(term.buffer.normal.getLine(command.endLine! - 1)?.translateToString(true)).toBe("test 19");
+    expect(navigation.getSnapshot()).toMatchObject({ atBottom: false, canGoBack: true });
+    navigation.back();
+    expect(navigation.getSnapshot().atBottom).toBe(true);
+    expect(input).not.toHaveBeenCalled();
+  });
+
+  it("reports an expired end instead of jumping when that output left scrollback", async () => {
+    const { navigation, write, snapshot } = setup({ rows: 5, scrollback: 20 });
+    navigation.startCommand("make", 0);
+    await write(output(3));
+    navigation.finishCommand(0, 10);
+    const id = snapshot().commands[0].id;
+    await write(output(60, "newer"));
+    navigation.jumpCommandEnd(id);
+    expect(navigation.getSnapshot().notice).toContain("no longer retained");
+  });
 });

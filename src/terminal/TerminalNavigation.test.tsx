@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TerminalNavigation } from "./TerminalNavigation";
+import { commandSummary, TerminalNavigation } from "./TerminalNavigation";
 import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./scrollNavigation";
 
 const HELP_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
@@ -57,7 +57,7 @@ function fixture(patch: Partial<ScrollNavigationSnapshot> = {}) {
       if (snapshot.peek) update({ viewportRow: snapshot.peek.line, atBottom: snapshot.peek.line === snapshot.baseRow, peek: null, canGoBack: true });
     }),
     latest: vi.fn(() => update({ viewportRow: snapshot.baseRow, atBottom: true, hasNewOutput: false, canGoBack: true })),
-    back: vi.fn(), jumpCommand: vi.fn(), adjacentCommand: vi.fn(),
+    back: vi.fn(), jumpCommand: vi.fn(), jumpCommandEnd: vi.fn(), adjacentCommand: vi.fn(),
     clearNotice: vi.fn(() => update({ notice: null })),
   };
   return { api, navigation: api as unknown as TerminalScrollNavigation, update, snapshot: () => snapshot, listeners };
@@ -522,9 +522,9 @@ it("clears stale busy focus when output updates remove a focused conditional con
 
 it("only offers real retained command landmarks, filters locally, and shows known failures", async () => {
   model = fixture({ viewportRow: 600, commands: [
-    { id: 1, line: 100, label: "pnpm test", exitCode: 1, at: 1 },
-    { id: 2, line: 500, label: "<img src=x> literal label", exitCode: null, at: 2 },
-    { id: 3, line: 800, label: "pnpm build", exitCode: 0, at: 3 },
+    { id: 1, line: 100, label: "pnpm test", exitCode: 1, at: 1, endLine: null, outputRows: null, durationMs: null },
+    { id: 2, line: 500, label: "<img src=x> literal label", exitCode: null, at: 2, endLine: null, outputRows: null, durationMs: null },
+    { id: 3, line: 800, label: "pnpm build", exitCode: 0, at: 3, endLine: null, outputRows: null, durationMs: null },
   ], currentCommandId: 2 });
   await render(); await click("Commands ⌄");
   expect(host.textContent).toContain("exit 1"); expect(host.textContent).not.toContain("exit 0");
@@ -544,7 +544,7 @@ it("only offers real retained command landmarks, filters locally, and shows know
 
 it("caps the picker to 200 landmarks and offers none for restored output without tracked starts", async () => {
   await render(); expect(button("Commands ⌄")).toBeUndefined();
-  await act(async () => model.update({ commands: Array.from({ length: 250 }, (_, id) => ({ id, line: id * 3, label: `command ${id}`, exitCode: null, at: id })) }));
+  await act(async () => model.update({ commands: Array.from({ length: 250 }, (_, id) => ({ id, line: id * 3, label: `command ${id}`, exitCode: null, at: id, endLine: null, outputRows: null, durationMs: null })) }));
   await click("Commands ⌄");
   expect(host.querySelectorAll(".terminal-navigation-command")).toHaveLength(200);
   expect(button("command 0")).toBeUndefined(); expect(button("command 249")).toBeDefined();
@@ -646,4 +646,25 @@ it("explains expired previews and displays dismissible inline notices", async ()
   expect(host.querySelector('[role="status"]')?.textContent).toContain("Reading place expired");
   await click("Dismiss navigation notice"); expect(model.api.clearNotice).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[role="status"]')).toBeNull();
+});
+
+it("shows what each finished command printed and jumps to where its output ends", async () => {
+  model = fixture({ viewportRow: 600, commands: [
+    { id: 1, line: 100, label: "pnpm test", exitCode: 1, at: 1, endLine: 142, outputRows: 42, durationMs: 2_400 },
+    { id: 2, line: 500, label: "tail -f app.log", exitCode: null, at: 2, endLine: null, outputRows: null, durationMs: null },
+  ], currentCommandId: 1 });
+  await render(); await click("Commands ⌄");
+  const rows = [...host.querySelectorAll(".terminal-navigation-command-row")].map((row) => row.textContent);
+  expect(rows).toEqual(["tail -f app.log", "pnpm testexit 142 lines · 2.4sEnd"]);
+  expect(button("Jump to end of output: tail -f app.log")).toBeUndefined();
+  await click("Jump to end of output: pnpm test");
+  expect(model.api.jumpCommandEnd).toHaveBeenCalledExactlyOnceWith(1);
+  expect(model.api.jumpCommand).not.toHaveBeenCalled();
+});
+
+it("summarises output size and duration compactly", () => {
+  expect(commandSummary({ outputRows: null, durationMs: null })).toBe("");
+  expect(commandSummary({ outputRows: 1, durationMs: 400 })).toBe("1 line · 0.4s");
+  expect(commandSummary({ outputRows: 1200, durationMs: 42_000 })).toBe(`${(1200).toLocaleString()} lines · 42s`);
+  expect(commandSummary({ outputRows: 0, durationMs: 125_000 })).toBe("0 lines · 2m 5s");
 });
