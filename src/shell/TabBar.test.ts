@@ -262,10 +262,19 @@ it("uses a real close button and does not activate or rename a tab when closing 
   const props = crowdedTabBarProps();
   await act(async () => root.render(createElement(TabBar, props)));
   const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));
-  const button = tabs[0].querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!;
+  // Close is the tab's sibling inside its chip, never a control nested in the
+  // tab: an accessibility press on the tab must select it, not close it.
+  for (const tab of tabs) expect(tab.querySelector("button, [role='button'], input, a[href]")).toBeNull();
+  const chip = (tab: HTMLElement) => tab.closest<HTMLElement>(".husk-tab-chip")!;
+  expect(chip(tabs[0]).getAttribute("role")).toBe("presentation");
+  const button = chip(tabs[0]).querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!;
   expect(button.tagName).toBe("BUTTON");
   expect(button.tabIndex).toBe(0);
-  expect(tabs[1].querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!.tabIndex).toBe(-1);
+  expect(chip(tabs[1]).querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!.tabIndex).toBe(-1);
+  await act(async () => tabs[1].click());
+  expect(props.onSelectTerm).toHaveBeenCalledOnce();
+  expect(props.onCloseTerm).not.toHaveBeenCalled();
+  props.onSelectTerm.mockClear();
   await act(async () => { button.click(); button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
   expect(props.onCloseTerm).toHaveBeenCalledExactlyOnceWith(1);
   expect(props.onSelectTerm).not.toHaveBeenCalled();
@@ -279,8 +288,9 @@ it("preserves pinned tabs, saved color identities, file paths, and double-click 
   });
   await act(async () => root.render(createElement(TabBar, props)));
   const tab = container.querySelector<HTMLElement>('[aria-label="Production"]')!;
-  expect(tab.style.getPropertyValue("--tab-color")).toBe("#f59e0b");
-  expect(tab.querySelector('[aria-label="Close tab"]')).toBeNull();
+  const chip = tab.closest<HTMLElement>(".husk-tab-chip")!;
+  expect(chip.style.getPropertyValue("--tab-color")).toBe("#f59e0b");
+  expect(chip.querySelector('[aria-label="Close tab"]')).toBeNull();
   expect(container.querySelector<HTMLElement>('[aria-label="index.ts"]')!.title).toBe("/workspace/src/index.ts");
   await act(async () => tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
   const input = container.querySelector<HTMLInputElement>('[aria-label="Rename terminal tab"]')!;

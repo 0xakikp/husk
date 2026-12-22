@@ -117,29 +117,18 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
   };
 
   return (
+    /* The chip is presentational; the tab and its close button are siblings.
+       A control nested inside role="tab" is invalid ARIA, and WebKit resolved
+       an accessibility press on the tab (VoiceOver, Switch Control) to the
+       nested Close button, closing the tab instead of selecting it. */
     <div
       ref={chipRef}
-      role="tab"
-      aria-label={label}
-      aria-selected={active}
-      tabIndex={active ? 0 : -1}
-      title={title ?? label}
+      role="presentation"
       data-active-tab={active ? "true" : undefined}
       data-tab-color={tabColor ? "true" : undefined}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          e.stopPropagation();
-          onClick();
-        } else if (e.key === "Delete" && onClose) {
-          e.preventDefault();
-          e.stopPropagation();
-          onClose();
-        }
-      }}
+      // The chip's padding still selects, as before; only the tab is focusable.
+      onClick={(e) => { if (e.target === e.currentTarget) onClick(); }}
       onContextMenu={onContextMenu}
       onDoubleClick={onDoubleClick}
       draggable={draggable}
@@ -162,7 +151,27 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
         isMouseDragging && "opacity-50",
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-3">
+      <div
+        role="tab"
+        aria-label={label}
+        aria-selected={active}
+        tabIndex={active ? 0 : -1}
+        title={title ?? label}
+        className="husk-tab-main flex min-w-0 flex-1 items-center gap-1.5 self-stretch pl-3"
+        onClick={onClick}
+        onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          onClick();
+        } else if (e.key === "Delete" && onClose) {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      >
         {pinned && <HugeiconsIcon icon={PinIcon} size={9} className="shrink-0 opacity-60" />}
         {children}
       </div>
