@@ -14,6 +14,5 @@ const tag='v'+versions.package
 check(versions,tag)
 for(const key of Object.keys(versions))assert.throws(()=>check({...versions,[key]:'fixture'},tag),/version drift/)
 assert.throws(()=>check(versions,'vfixture'),/version drift/)
-const tracked=read('scripts/release.sh').match(/^git add (.*)$/m)[1].split(' ')
-const missing=['package.json','src-tauri/tauri.conf.json','src-tauri/Cargo.toml','src-tauri/Cargo.lock'].filter(x=>!tracked.includes(x))
-console.log('Local versions agree:',tag,'; 5 mismatches rejected. Not staged explicitly by release helper:',missing)
+assert(!/git (push|tag|commit|pull) /.test(read('scripts/release.sh')))
+console.log('Local versions agree:',tag,'; 5 mismatches rejected. Preparation does not publish.')

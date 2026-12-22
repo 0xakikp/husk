@@ -1,91 +1,75 @@
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { toast } from "@/toast";
 
 let checking = false;
-let pendingUpdate: Update | null = null;
-const updaterState = { downloaded: 0 };
+let installing = false;
+let pending: Update | null = null;
 
-async function installUpdate(update: Update): Promise<void> {
-  updaterState.downloaded = 0;
+async function install(update: Update) {
+  if (pending !== update || installing || checking) return;
+  installing = true;
+  pending = null;
+  let phase = "Download or signature verification failed";
   try {
-    await update.downloadAndInstall((event: { event: string; data?: Record<string, unknown> }) => {
-      switch (event.event) {
-        case "Started":
-          toast({ title: "Downloading update…", variant: "info", duration: 3000 });
-          break;
-        case "Progress": {
-          const chunk = event.data?.chunkLength as number | undefined;
-          const total = event.data?.contentLength as number | undefined;
-          if (chunk && total) {
-            // Track cumulative downloaded bytes for accurate percentage
-            updaterState.downloaded += chunk;
-            const pct = Math.round((updaterState.downloaded / total) * 100);
-            toast({ title: `Downloading… ${pct}%`, variant: "info", duration: 1500 });
-          }
-          break;
+    let total = 0, received = 0, last = 0;
+    await update.download(event => {
+      if (event.event === "Started") {
+        total = event.data.contentLength ?? 0;
+        toast({ title: "Downloading update…", variant: "info" });
+      } else if (event.event === "Progress" && total) {
+        received += event.data.chunkLength;
+        const pct = Math.min(100, Math.floor(received * 100 / total));
+        if (pct >= last + 10) {
+          last = pct;
+          toast({ title: "Downloading… " + pct + "%", variant: "info", duration: 1200 });
         }
-        case "Finished":
-          toast({ title: "Download complete. Restarting…", variant: "success", duration: 2000 });
-          break;
       }
     });
-
+    phase = "Could not prepare for restart";
+    if (!await ask("Save open files and finish running commands first. Installing this update will restart the app and end live terminal processes.", {
+      title: "Install v" + update.version + " and restart?", kind: "warning", okLabel: "Install and restart", cancelLabel: "Not now"
+    })) return;
+    const [{ flushNativeConfig }, sessions, history] = await Promise.all([
+      import("./settings/nativeConfig"), import("./ai/sessionStore"), import("./terminal/scrollbackPersistence"),
+    ]);
+    await flushNativeConfig();
+    if (!await sessions.flushSessionPersistence() || !await history.flushTerminalHistories() || sessions.hasUnsavedSessions())
+      throw new Error("Pending changes could not be saved. Retry after saving.");
+    phase = "Install failed";
+    await update.install();
+    phase = "Update installed — restart manually";
     await relaunch();
-  } catch (err) {
-    console.error("Install failed:", err);
-    toast({
-      title: "Install failed",
-      message: String(err),
-      variant: "error",
-      duration: 6000,
-    });
+  } catch (error) {
+    toast({ title: phase, message: String(error), variant: "error", duration: 0 });
+  } finally {
+    installing = false;
+    await update.close().catch(() => {});
   }
 }
 
 export async function checkForUpdates(manual = false): Promise<void> {
-  if (checking) return;
+  if (checking || installing) return;
   checking = true;
-
   try {
-    if (manual) {
-      toast({ title: "Checking for updates…", variant: "info", duration: 2000 });
-    }
-
-    const update: Update | null = await check();
+    if (manual) toast({ title: "Checking for updates…", variant: "info", duration: 3000 });
+    const update = await check();
+    const previous = pending;
+    pending = update;
+    if (previous) await previous.close().catch(() => {});
     if (!update) {
-      if (manual) {
-        toast({ title: "You're on the latest version", variant: "success", duration: 3000 });
-      }
+      if (manual) toast({ title: "You're on the latest version", variant: "success", duration: 3000 });
       return;
     }
-
-    pendingUpdate = update;
-
     toast({
-      title: `Update available: v${update.version}`,
-      message: update.body ?? "A new version is available.",
-      variant: "info",
-      duration: 0, // persistent until actioned
-      action: {
-        label: "Install & Restart",
-        onClick: () => {
-          if (pendingUpdate) {
-            void installUpdate(pendingUpdate);
-          }
-        },
-      },
+      title: "Update available: v" + update.version,
+      message: update.body ?? "Confirm installation after download.",
+      variant: "info", duration: 0,
+      action: { label: "Download update", onClick: () => { void install(update); } },
     });
-  } catch (err) {
-    console.error("Update check failed:", err);
-    if (manual) {
-      toast({
-        title: "Update check failed",
-        message: String(err),
-        variant: "error",
-        duration: 5000,
-      });
-    }
+  } catch (error) {
+    if (manual) toast({ title: "Update check failed", message: String(error), variant: "error", duration: 5000 });
   } finally {
     checking = false;
   }

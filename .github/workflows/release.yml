@@ -10,24 +10,33 @@ jobs:
   validate:
     uses: ./.github/workflows/ci.yml
 
-  publish-tauri:
+  packages:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: validate
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-15'
+          - target: darwin-aarch64
+            platform: 'macos-15'
+            root: src-tauri/target/aarch64-apple-darwin/release/bundle
             args: '--target aarch64-apple-darwin'
             name: macOS Apple Silicon
-          - platform: 'macos-15'
+          - target: darwin-x86_64
+            platform: 'macos-15'
+            root: src-tauri/target/x86_64-apple-darwin/release/bundle
             args: '--target x86_64-apple-darwin'
             name: macOS Intel
-          - platform: 'ubuntu-22.04'
+          - target: linux-x86_64
+            platform: 'ubuntu-22.04'
+            root: src-tauri/target/release/bundle
             args: ''
             name: Linux
-          - platform: 'windows-latest'
+          - target: windows-x86_64
+            platform: 'windows-latest'
+            root: src-tauri/target/release/bundle
             args: ''
             name: Windows
 
@@ -64,16 +73,46 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build Tauri
-        uses: tauri-apps/tauri-action@v0
+      - run: node scripts/updates.mjs check
+      - if: runner.os == 'Linux'
+        run: node --test scripts/updates.test.mjs
+      - name: Build signed bundles
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           NODE_OPTIONS: '--max-old-space-size=4096'
+        shell: bash
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "::error::Missing updater signing identity"; exit 1; }
+          pnpm tauri build --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
+      - run: node scripts/updates.mjs prepare ${{ matrix.target }} ${{ matrix.root }} staged
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: v__VERSION__
-          releaseName: 'Husk v__VERSION__'
-          releaseBody: |
-            See the full changelog in the release notes.
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          name: ${{ matrix.target }}
+          path: staged/
+          if-no-files-found: error
+
+  draft:
+    needs: packages
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          path: incoming
+      - name: Verify every signature and assemble a single manifest
+        run: node scripts/updates.mjs assemble incoming verified
+      - name: Draft only; require separate approval for publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Glyph $GITHUB_REF_NAME" --generate-notes verified/*
+          gh release download "$GITHUB_REF_NAME" --dir audit
+          diff -qr verified audit
