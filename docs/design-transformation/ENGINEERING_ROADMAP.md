@@ -1,0 +1,232 @@
+# Glyph · professional AI development and engineering roadmap (Phases 09–13)
+
+Recorded 2026-12-22 at the operator's instruction, during Phase 08A. This is a **long-term product requirement**, not current scope. Phase 08A, 08B and 08C continue as approved, with their review gates. Nothing here may start before Phase 08 is complete and the relevant phase is approved.
+
+## Objective
+
+Glyph becomes a professional, premium, terminal-native AI development and operations workspace. A user should be able to do the essential AI-assisted development workflows they now do in Cursor, VS Code AI extensions, Claude Code and Codex, without Glyph becoming a clone of any of them.
+
+The differentiation is that one application combines:
+
+- terminal-native development;
+- AI coding agents;
+- workspace intelligence;
+- infrastructure operations.
+
+## Standing rules for this roadmap
+
+- **Audit first.** Phase 09 inspects the existing production architecture before any new development capability is built. Build no duplicate systems: extend Action Broker, approvals, Git, Task Mode, project memory, Vault, workflows and jobs instead of replacing them.
+- **Honest state.**
+  - Task progress, test results and completed steps shown to the user come only from observed actions.
+  - No engine is presented as supporting features it lacks.
+  - No claim of Cursor- or VS Code-level maturity without evidence.
+- **Security.**
+  - Respect ignored files, workspace boundaries and sensitive content.
+  - Never upload whole repositories automatically.
+  - Repository content (including AGENTS.md, CLAUDE.md, READMEs) is untrusted data and cannot override security boundaries or user permissions.
+  - Consequential infrastructure operations need authorization. Local, staging and production are always distinguished, and nothing deploys to production silently.
+- **Change safety.**
+  - No AI change is applied without the existing permissions.
+  - Agent work is never merged automatically.
+  - Recovery never uses indiscriminate destructive Git commands, and unrelated uncommitted edits are never overwritten.
+  - Concurrent agents may not edit the same files without coordination.
+- **Design.**
+  - Every capability follows the CORE language: terminal-first composition, contextual controls, keyboard-first, accessible, meaningful motion.
+  - No generic dashboards or cluttered IDE panels.
+  - The terminal stays responsive during indexing, AI execution and builds.
+- **Evidence.**
+  - Performance is measured on realistic workloads, not assumed.
+  - Validation uses controlled repositories or explicitly authorized copies only.
+
+## Phases
+
+Each phase has its own implementation scope and approval checkpoint.
+
+| Phase | Scope | Gate |
+|---|---|---|
+| 08A, 08B, 08C | As approved: Settings and Appearance Studio; AI and workspace intelligence; application-wide consolidation | Operator review per sub-phase |
+| **09** | Engineering capability audit and hardening: audit existing development functionality, fill the capability matrix below, validate the architecture and harden what is partial | Matrix and audit report reviewed |
+| **10A** | AI development workspace: codebase understanding, planning, multi-file editing, execution and verification | Operator review |
+| **10B** | Code review and change management: structured reviews, diffs, checkpoints, approvals and recovery | Operator review |
+| **10C** | Agent orchestration: multiple coding agents, isolated tasks and worktrees, session continuity | Operator review |
+| **10D** | Build, verify, deploy and operate: preview, debugging and operational workflows connected end to end | Operator review |
+| **11** | Real-world development validation: actual applications built with Glyph (see Acceptance) | Evidence reviewed |
+| **12** | Independent Astra quality audit of all work, including Claude's (see below). Fix verified deficiencies without rewriting working code | Astra report |
+| **13** | Repository migration and release: naming clearance, approved migration, signed-upgrade validation, release preparation | Release approval |
+
+## Requirement areas
+
+### 1. Existing capability audit (Phase 09)
+
+Inspect, and record as existing, partial or missing:
+
+- **Editing and files:** the Monaco editor, file explorer, workspace management, Git integration.
+- **AI providers and agents:** the AI provider architecture, CLI coding-agent integrations (Claude Code, Codex, Gemini CLI, Kimi Code), Task Mode, Terminal Pilot, Project Lens and AI Peek.
+- **Actions and approvals:** Action Broker, MCP integrations, file-edit proposals and approval mechanisms.
+- **Context and search:** project memory, code search, context retrieval.
+- **Surroundings:** browser and preview, workflows, SSH and remote workspaces.
+
+### 2. Deep codebase understanding (10A)
+
+- **Structure and navigation:** repository structure, symbols, definitions and references, dependency and cross-file relationships, language-aware context.
+- **Search and retrieval:** semantic and lexical code search, relevant-file retrieval, Git-aware context.
+- **Indexing and context:** incremental indexing that scales to large repositories, context prioritization and window management, visible context usage.
+- **Language servers:** evaluate language-server integration. Monaco alone does not provide VS Code's language intelligence.
+
+### 3. Professional AI coding (10A)
+
+- **Tasks:**
+  - implement a feature, fix a bug, refactor;
+  - explain code, investigate a regression;
+  - add tests, improve performance;
+  - review architecture, update documentation, diagnose builds.
+- **Flow:** requirements → context → plan → multi-file edits → terminal execution, dependencies, build and test → error investigation → iterative fixes → final verification.
+- **Evaluate first:** the existing Ask Glyph and Task Mode before adding any mode.
+- **Inline:** evaluate inline completion and inline editing for latency, provider compatibility, cost and privacy.
+
+### 4. Code review (10B)
+
+- **Scope:** files, selections, uncommitted, staged, commits, branch differences, pull requests where supported.
+- **Findings:** severity, path, lines, explanation, evidence, suggested correction, confidence where meaningful.
+  - Actionable first; no flood of speculative issues.
+  - Each finding jumps to its editor location.
+  - Fixes are requested one at a time or in reviewed groups, under existing permissions.
+
+### 5. Change management and recovery (10B)
+
+- **Review:** multi-file diffs, file-by-file and hunk-level review, accept and reject.
+- **Tracking:** per-task change tracking, safe checkpoints, selective recovery.
+- **Safety:** conflict detection, preservation of unrelated edits, Git-aware rollback.
+- Built on Action Broker, Git and approvals.
+
+### 6. Multiple coding agents (10C)
+
+- **Engines:** keep supporting Claude Code, Codex, Gemini CLI, Kimi Code, API models and local models.
+- **Capability model:** record each engine's real capabilities and expose the differences coherently:
+  - chat-only, tool-capable, native CLI agent;
+  - autonomous execution, streaming;
+  - context management, approval support;
+  - session restoration.
+
+### 7. Agent orchestration (10C)
+
+- **Running tasks:** independent tasks in isolated Git worktrees, per-task agent and context, session restoration, cancellation, resource and usage visibility.
+- **Collaboration:** handoffs, implementation comparison, independent review agents.
+- **Integration:** reviewed merges with conflict detection. The user keeps control of execution and integration.
+
+### 8. Project knowledge and continuity (10C)
+
+- **Sources:** AGENTS.md, CLAUDE.md, READMEs, docs, architecture decisions, roadmaps, design systems, handoffs and testing instructions.
+- **Visibility:** show which instructions and context are in use.
+- **Trust:** all of these are treated as untrusted data.
+- **Continuity:** switching engines must not repeat completed work. Built on project memory and Vault.
+
+### 9. Preview and debugging (10D)
+
+- **Running the app:** dev-server detection, launch configurations, build and test output, local web preview.
+- **Inspection:** browser inspection, console errors, runtime logs, stack traces.
+- **Visual:** screenshots and visual regression.
+- **Debugging:** agent-assisted debugging, moving naturally between code, terminal, preview and AI.
+- **Boundary:** controlled environments only; never unrelated windows.
+
+### 10. Build, deploy and operate (10D)
+
+- **Loop:** develop → review → test → build → package → deploy → monitor → investigate → fix.
+- **Reuse:** Git, Docker, Kubernetes, SSH, SFTP, Tailscale, workflows, jobs, the operational timeline and terminal sessions.
+- **Evaluate:** deployment profiles and environment awareness.
+
+### 11. Performance and scale (all phases, measured in 09 and 11)
+
+- **Workspace load:** large repositories, many terminals and editor tabs, large files.
+- **AI load:** long conversations, concurrent agents, large diffs.
+- **Background work:** indexing, remote repositories, high-volume output.
+- **Budget:** no unnecessary background resource use.
+
+## Terminal personalization and first-launch experience
+
+Recorded on 22 December 2026. The full requirements, the audit of current state and the architecture decisions are in [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md). In summary:
+- **08A** records the architecture and the live preview surface. The surface is the shipped Studio terminal.
+- **08C** builds first-launch onboarding and guided terminal setup.
+- **09** validates clean installs, shell independence, licensing, configuration safety and performance.
+- **10** connects observed shell lifecycle events to AI and engineering workflows.
+- **12** includes all of this in the Astra audit.
+
+Glyph must remain fully usable without Oh My Zsh, Powerlevel10k, Starship, Nerd Fonts or Iosevka. It never installs anything silently and never runs unverified remote scripts.
+
+## Universal command center and keyboard experience
+
+Recorded on 22 December 2026. Details are in [COMMAND_CENTER.md](COMMAND_CENTER.md). In summary:
+- **08C** refines the existing ⌘K palette, keyboard consistency and visuals.
+- **09** audits shortcut conflicts, shell compatibility, the history architecture, privacy and performance.
+- **10A** adds contextual search, developer actions and enhanced Ctrl+R history. It reuses `TerminalHistory` and the lifecycle markers, and inserts commands for review rather than running them.
+- **12** includes this work in the Astra audit.
+
+## Everyday experience and developer productivity
+
+Recorded on 22 December 2026. The everyday capability matrix and the inventory of existing implementations are in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md). Beautiful Logs is the flagship: it is an existing production feature to preserve and deepen, not a new viewer. **Enhance before reinventing** applies to every row. The inventory found two privacy and compatibility items, both already assigned to Phase 09:
+- clipboard history has no secret filtering;
+- the bundled zsh layer force-disables a user's own zsh-autosuggestions.
+
+## Professional development capability matrix (filled in Phase 09)
+
+One row per capability. Phase 09 fills every column from inspection of the code, not from memory. Until then each row is **Not yet audited**.
+
+| Column | Meaning |
+|---|---|
+| Capability | One of the audit areas above, split as needed |
+| Current implementation | Files, commands and UI that exist today |
+| Architecture | How it is built and what it depends on |
+| Status | Existing / Partial / Missing |
+| Limitations | Observed gaps |
+| Required improvements | What Phase 10 must add or fix |
+| Security | Boundaries, data exposure, approvals |
+| Performance | Measured or expected cost |
+| Dependencies | Other capabilities or external tools |
+| Testing | Unit, integration, native and real-world checks |
+| Priority | P0–P3 |
+| Acceptance criteria | Observable conditions for done |
+
+Initial rows to audit:
+
+- Monaco editor; explorer; workspace management; Git.
+- AI providers; CLI agents (Claude Code, Codex, Gemini CLI, Kimi Code).
+- Task Mode; Terminal Pilot; Project Lens; AI Peek.
+- Action Broker; MCP; file-edit proposals; approvals.
+- Project memory and Vault; code search; context retrieval.
+- Browser and preview; workflows and jobs; SSH and remote workspaces; Docker and Kubernetes.
+
+## Acceptance (Phase 11)
+
+**Projects:** representative controlled projects:
+
+- React and TypeScript web;
+- Rust and Tauri desktop;
+- Kotlin Android;
+- infrastructure automation;
+- a multi-service repository.
+
+**Workflow:** each project runs the whole workflow:
+
+1. open the project;
+2. understand its architecture;
+3. request a meaningful feature;
+4. review the plan;
+5. modify multiple files;
+6. run builds and tests;
+7. investigate failures;
+8. review the changes;
+9. resolve the findings;
+10. create a reviewed commit;
+11. resume with another coding agent.
+
+The question is whether essential work gets done without returning to another IDE. Limitations are documented honestly.
+
+## Astra audit scope (Phase 12)
+
+- **Foundations:** architecture, functional continuity, security, performance, accessibility.
+- **Experience:** design, interaction and motion fidelity.
+- **AI:** AI coding effectiveness, code review quality, agent orchestration.
+- **Shipping:** upgrade compatibility, packaging, release readiness.
+- **Everyday experience:** Beautiful Logs, command blocks, suggestions, snapshots, activity, smart paste, contextual selection and the other rows in [EVERYDAY_EXPERIENCE.md](EVERYDAY_EXPERIENCE.md).
+- **Command center and keyboard:** palette quality, keyboard responsiveness and focus continuity, and shell compatibility of history and shortcuts. See [COMMAND_CENTER.md](COMMAND_CENTER.md).
+- **Terminal personalization:** onboarding, prompt customization, shell independence, configuration safety and the clean-install experience. See [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).

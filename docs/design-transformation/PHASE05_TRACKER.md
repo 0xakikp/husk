@@ -148,3 +148,16 @@ Experience continuity (see [PHASE07.md](PHASE07.md) and [EXPERIENCE_MATRIX.md](E
 | 65 | Shared motion tokens take Glyph timings; reduced motion zeroes both; sidebar arrival | Unit SidebarHost.motion, GlyphAskCarbon · 60 fps recordings |
 | 63, 66 | Native errors and the macOS app menu read Glyph | cargo test 216 |
 | 2 | Toasts in a mounted polite region, errors as alerts | Unit ToastContainer |
+
+## Phase 08A continuity · 2026-12-22
+
+Settings and Appearance Studio ([PHASE08A.md](PHASE08A.md)). No capability was removed, and every Settings option is preserved. The command map is unchanged: coverage reports 68 rows, 150 references and 131 commands (128 original plus 3 sandbox `dev_profile` commands).
+
+| ID | Phase 08A change | Regression evidence |
+|---|---|---|
+| Settings (all areas) | CORE shell and controls; grouped, roving navigation; ⌘F search ranked by setting name; Return opens the top result | Unit: SettingsPage, controls, settingsSearch, styles and motion · native captures |
+| Appearance | Studio with window preview (`appearancePreview`) and xterm stage (`terminalOptionsFor`); one write on Apply | Unit: AppearanceFile, studio, appearancePreview · native recordings |
+| Terminal | Welcome scope, letter spacing, custom padding, cursor colour | Unit: preferences, TerminalWelcome, StudioTerminal, Terminal.savedFixes · native capture after Apply |
+| Workspace | Focus never stays in a hidden layer; Settings takes focus when shown or reopened | Unit: WorkspacePanels, SettingsPage |
+| 3 | Palette "Open settings" while Settings is active now focuses Settings | Unit: SettingsPage (focus event) · native |
+

@@ -69,7 +69,7 @@ Media lives in `design/review/{transformation,phase05}`. Docs are cited as `CORE
 | T4 | Split divider | N 2 px well gap | Quiet seam | 5 px gutter, 1 px masked seam | Visual weight | Real | Carbon seam per N | 07 | C | Missing: carried to Phase 08 (no change this phase) |
 | T5 | Session outline (I2) | N terminal.tsx:47-88, main.tsx:513-568 | Real OSC 133 markers: last 6 of 40, "Run n · Exit x", jump and focus, mark prompt | Timeline view on the sidebar (06B outline button) | Command-anchored outline over retained scrollback | **Real** OSC in N | Pane-scoped outline from the production registry's markers | 07 | U, R | Missing: functional roadmap (PHASE07.md §Roadmap) |
 | T6 | Ask about pane (I5) | B workspace.js:153, controls.js:105 | Pane context strip, "Ask about pane →" seeds one frozen chip (host, cwd, range) | Composer "attach this terminal" and run picker | Pane-originated entry, frozen chip | Simulated | Chip from the selected pane's real output, rejected when stale | 07 | U, R | Missing: functional roadmap |
-| T7 | Welcome banner behavior | — | Quiet workspace | Banner in every new local pane | No once-per-window option | Real | `terminalWelcomeScope`: every pane / first pane / off | 07 | U | Partial: stale tooltip path fixed; scope preference awaiting approval (new persisted key) |
+| T7 | Welcome banner behavior | — | Quiet workspace | Banner on the first pane per window by default; scope preference | — | Real | `terminalWelcomeScope`: first pane / every pane / off; existing profiles keep their behaviour through migration | 08A | U, C | Done (08A) |
 | T8 | Resume miniature (I1) | B surfaces.js:16-28 | Home resume of a split miniature | No Home in this worktree (parent's uncommitted Home work) | Whole surface | Simulated | After the parent Home merge review | 08 | — | Deferred (dependency) |
 
 ## Explorer, working set and editor
@@ -117,8 +117,8 @@ Media lives in `design/review/{transformation,phase05}`. Docs are cited as `CORE
 
 | ID | Experience | Reference | Intended | Production | Gap | Prototype | Integration | Phase | Verify | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| X1 | Settings redesign | B studio (surfaces.js:99-133); Phase 07 brief §3 | Premium CORE settings | Config-file metaphor controls (CfgRow etc.) neutralised by CSS | Whole surface | Simulated | [SETTINGS_PLAN.md](SETTINGS_PLAN.md) | 08 | — | Deferred (planned) |
-| X2 | Appearance Studio | B studio live sample, presets, "Preview motion"; N Geist/Inter and density | Live, reversible previews | One live preview (terminal palette sample) | Whole surface | Simulated | [SETTINGS_PLAN.md](SETTINGS_PLAN.md) | 08 | — | Deferred (planned) |
+| X1 | Settings redesign | B studio (surfaces.js:99-133); Phase 07 brief §3 | Premium CORE settings | CORE settings shell: grouped roving navigation, ranked search, switches, segmented controls and sliders; every option kept | Visual review pending | Simulated | [PHASE08A.md](PHASE08A.md) | 08A | U, C | Done (08A); awaiting visual review |
+| X2 | Appearance Studio | B studio live sample, presets, "Preview motion"; N Geist/Inter and density | Live, reversible previews | Studio: whole-window preview plus a real xterm stage; Apply, Cancel and Reset; nothing persists before Apply | Panel transparency previews on the page, not the stage | Simulated | [PHASE08A.md](PHASE08A.md) | 08A | U, C, R | Done (08A); awaiting visual review |
 
 ## Application-wide surfaces
 
