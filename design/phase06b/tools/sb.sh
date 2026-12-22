@@ -7,6 +7,8 @@
 #   sb.sh glyph|core click WX WY [count] window-relative points
 #   sb.sh glyph|core shot OUT.png
 #   sb.sh glyph|core frame [W H]         default 1280x790 at 80,60
+#   sb.sh glyph|core record SECS OUT.mov [FPS]  continuous window-only video
+#                                        (ScreenCaptureKit, design/phase07/tools)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 case "$1" in
@@ -42,6 +44,7 @@ case "$cmd" in
   key|text) "$ROOT/.glyph-dev/post" "$PID" "$cmd" "$@" ;;
   click) geom; GLYPH_WINDOW_ID=$ID "$ROOT/.glyph-dev/post" "$PID" click $((X + $1)) $((Y + $2)) "${3:-1}" ;;
   shot) geom; screencapture -o -x -l "$ID" "$1" ;;
+  record) geom; "$ROOT/.glyph-dev/record" "$ID" "$1" "$2" "${3:-60}" ;;
   frame) osascript -e "tell application \"System Events\" to tell (first process whose unix id is $PID)
 set position of window 1 to {80, 60}
 set size of window 1 to {${1:-1280}, ${2:-790}}
