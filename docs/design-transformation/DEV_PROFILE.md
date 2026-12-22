@@ -111,3 +111,64 @@ Palette and recordings: the command palette shows real system data (clipboard
 history, Docker containers) that profile isolation cannot hide. Scope queries
 (`files:`) before capturing, keep the window size fixed during region
 recordings, and review every frame before committing.
+
+## Sandbox profile
+
+Phase 06B. Use it for captures, recordings and any automated interaction. It is a separate profile kind, selected at creation time:
+
+```sh
+GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch      # creates /private/tmp/glyph-dev-sandbox on first use
+GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh status      # shows sandbox state and the Keychain namespace
+```
+
+A marker file `glyph-sandbox` in the profile decides the kind. The script refuses to convert an existing personal profile. The location is under `/private/tmp`, so captured paths never contain the account name.
+
+| Surface | Personal dev profile | Sandbox |
+|---|---|---|
+| Home | Symlinks to the real home | Synthetic, no links into the real home |
+| Environment | Inherited | `env -i` allowlist: minimal PATH, USER, LOGNAME, SHELL, TMPDIR, LANG, HOME and profile variables. `SSH_AUTH_SOCK` dropped |
+| SSH, kube, Docker, cloud CLIs | Real | Empty `.ssh/config`, empty kubeconfig, `{}` Docker config, `DOCKER_HOST` at a nonexistent socket; AWS, gcloud, Azure and gh config dirs profile-local |
+| Git | Real config | `Fixture <fixture@example.invalid>`, `GIT_CONFIG_NOSYSTEM=1` |
+| Shell | Real zsh config | Study prompt (`design/native/src/prompt.zsh`) plus a copy of the p10k theme files only |
+| Keychain | `glyph-dev.S` | `glyph-dev-sandbox.S` (debug + sandbox only, `dev_profile::current_credential_service`) |
+| Clipboard | System | Profile-local, seeded with "glyph sandbox clipboard" (`GLYPH_DEV_SANDBOX_CLIPBOARD`) |
+| Workspace | Real folders | `projects/relay` fixture from `design/phase06/tools/fixture.sh` |
+
+Clipboard isolation has three layers, all inactive in production builds:
+
+1. A Vite alias, active only when `VITE_GLYPH_DEV_PROFILE=1`, maps `@tauri-apps/plugin-clipboard-manager` to `src/clipboard/sandboxClipboard.ts`. That module sends the plugin's exact IPC outside the sandbox and the sandbox commands inside it. The production bundle contains no sandbox code.
+2. `navigator.clipboard` is overridden in the sandbox (`src/devProfile.ts`).
+3. Capture-phase copy, cut and paste guards route DOM clipboard events through the sandbox store and replay paste with sandbox text.
+
+The Rust commands `dev_sandbox_clipboard_read/write` refuse outside the sandbox.
+
+Other sandbox-only behavior:
+
+- WebKit occlusion detection is turned off, so the window keeps painting while covered and window-id captures are real (`keep_rendering_when_occluded`, debug + sandbox only).
+- The launcher uses `open -g`, records the frontmost app, and hands focus back when tao activates the sandbox at launch.
+- `build` pins `target/debug/husk` by sha256. `assemble_app` refuses a binary from a plain `cargo build`, which would load the dev server URL.
+
+### Driving and capturing
+
+`design/phase06b/tools/`:
+
+- `post.swift` is compiled to `.glyph-dev/post`. It posts keyboard events to one pid with `CGEvent.postToPid` from a private event source. It never uses the HID stream, so the operator's keyboard and other apps are unaffected whatever is frontmost.
+- `sb.sh glyph|core key|text|shot|frame` resolves the sandbox pid and refuses it unless `ps -E` shows `GLYPH_DEV_SANDBOX=1`. It captures by window id only, and an exit trap returns focus to the operator's app if the target activated itself.
+
+Limits:
+
+- Pid-posted mouse clicks do not land.
+- Menu key equivalents such as ⌘, do not reach the menu (use the palette).
+- Hover cannot be driven.
+- Never use `screencapture -R`, which records whatever is on screen.
+
+### Sandbox reset
+
+Quit the sandbox app, then delete:
+
+- `/private/tmp/glyph-dev-sandbox`;
+- `~/Library/WebKit/com.akikp.husk.glyph-dev.glyph-dev-sandbox`;
+- `~/Library/Caches/com.akikp.husk.glyph-dev.glyph-dev-sandbox`;
+- Keychain items whose service starts with `glyph-dev-sandbox.`.
+
+The personal profile reset also needs `~/Library/Caches/com.akikp.husk.glyph-dev*`, because WebKit keeps a cache under the real Library for each wrapper identifier. Production `com.akikp.husk` stores are never touched.

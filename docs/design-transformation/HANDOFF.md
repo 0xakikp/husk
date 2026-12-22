@@ -1,21 +1,30 @@
-# Live handoff · 2026-12-22 · Phase 06 review checkpoint
+# Live handoff · 2026-12-22 · Phase 06B visual-approval checkpoint
 
-**Now:** Phase 06 production integration is complete to its review checkpoint; **stop here** until the operator reviews. Writer: Claude Code (operator confirmed the Codex → Claude Code transition; Astra audits later). Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read [shared rules](../../AGENTS.md), then [PHASE06.md](PHASE06.md).
+**Now:** Phase 06B (production experience fidelity) is complete to its checkpoint. **Stop for visual approval; do not start Phase 07.** Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read [shared rules](../../AGENTS.md), then [PHASE06B.md](PHASE06B.md) (discrepancy matrix, evidence, limitations); [PHASE06.md](PHASE06.md) is the prior checkpoint.
 
-**Checkpoints:** af29835 dev launcher and isolation · eeb03c5 Carbon theme · 044c94a Glyph identity and CORE shell · the next docs commit holds evidence, tracker and this handoff. Last implementation commit: 044c94a.
+**Checkpoints:** Phase 06: af29835, eeb03c5, 044c94a, 2069533. Phase 06B: see `git log` after 2069533 (sandbox isolation, CORE shell structure, responsive yield, branding, evidence and docs commits).
 
-**Launch for review:** `scripts/glyph-dev.sh run`. The first launch creates `~/.glyph-dev` from a copy of `~/.husk/config.toml` set to Carbon. Contract and reset: [DEV_PROFILE.md](DEV_PROFILE.md). Evidence profile: `design/phase06/tools/evidence-profile.sh`, then the launch line in that script's header.
+**Launch for review:** `scripts/glyph-dev.sh run` (personal dev profile, Carbon) or `GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch` (synthetic sandbox used for every capture). Contract and resets: [DEV_PROFILE.md](DEV_PROFILE.md).
 
-**Evidence:** tsc clean; Vitest 4,200 passed / 2 skipped (baseline 4,187); Rust 215 (baseline 213); coverage 68/150/128 unchanged; round02, updater fixtures and updates.test pass; diff check clean. Native macOS debug captures in `design/review/phase06/{before,after}`; results table in PHASE06 §5. Launch-to-window 3.4–3.8 s and RSS about 140 MB (debug, relative only).
+**Evidence:**
+- tsc clean.
+- Vitest: 312 files, 4,220 passed / 2 skipped (Phase 06: 4,200).
+- Rust: 216.
+- Coverage: 68 rows / 150 refs / 131 commands (128 unchanged plus 3 debug-only dev_profile).
+- round02, updater fixtures, updates.test and diff check pass.
+- Captures: `design/review/phase06b/{core,phase06,refined,compare,recordings}`.
 
-**Findings for the operator:** ⌘1–9 and ⌘T do nothing while Monaco has focus (pre-existing guard, App.tsx:715–719). The palette shows real clipboard and Docker data, which isolation cannot hide (capture rules in DEV_PROFILE). The theme switch through the native select still needs a manual check. Terminal welcome art and AI prompts still say Husk (Phase 07 inventory).
+**Findings for the operator:**
+- **Matrix gaps:** composer docks left (existing `aiLeft` preference, CORE pairs right); explorer lacks TS badges and Working set; 1 px split divider; welcome banner in each pane; palette ranks wallpapers first; composer internals not yet Carbon material.
+- **Not verified:** theme switch via Settings select is not driven natively (pid clicks do not land); reduced motion not toggled at the OS level.
+- **Pending approval:** AI prompt branding (bucket B).
 
-**Automation cautions:** `drive.sh` refuses input unless Glyph Dev is frontmost (operator typing reached the dev terminal once). Check focus before typing text (one scripted line landed in Monaco and was undone; fixture verified on disk). Never resize during region recordings. Review frames before committing media.
+**Automation:** sandbox only. Use `design/phase06b/tools/sb.sh` (pid-targeted keyboard, window-id captures, focus guard). Never use region capture. Review every frame before committing.
 
-**Processes:** No Glyph Dev instance running. Local evidence profile and its WebKit store were deleted after capture (it held clipboard history); recreate with the script. The parent checkout's `pnpm tauri dev` (1430) and installed `/Applications/husk.app` belong to the operator and were left alone.
+**Processes:** see the final message of the session; the sandbox profile lives at `/private/tmp/glyph-dev-sandbox` (reset steps in DEV_PROFILE). The parent checkout's `pnpm tauri dev` (1430) and `/Applications/husk.app` belong to the operator and were left alone.
 
-**Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect small merges in lib.rs (`mod dev_profile;`) and AppHeader.tsx (brand line next to the parent's Home button).
+**Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (dev_profile commands and setup hook), App.tsx and AppHeader.tsx/.css (parent's Home button next to the new crumb).
 
-**Next action:** operator review of PHASE06. Phase 07 needs explicit approval; proposal in PHASE06 §9.
+**Next action:** operator visual review of PHASE06B. Phase 07 needs explicit approval; proposed scope in PHASE06B §8.
 
-**Open gates:** naming clearance (launcher icons stay HUSK in `src-tauri/icons`), repository migration, signed-upgrade lab, release/signing, VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider. No push, tag, release, version change or installed-app change.
+**Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing, VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider. No push, tag, release, version change or installed-app change.

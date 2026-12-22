@@ -114,3 +114,19 @@ Production integration (see [PHASE06.md](PHASE06.md)). "Carbon integrated" means
 | 68 | Dev build never checks or installs updates; production updater unchanged | Unit; fixtures pass; signed upgrade still open |
 
 Innovations: none integrated beyond Carbon (I8 partially: Carbon as a reversible appearance choice with the terminal intact). I1–I7 and I9 remain at their Phase 05 status.
+
+## Phase 06B continuity · 2026-12-22
+
+Experience fidelity (see [PHASE06B.md](PHASE06B.md)). Production components were changed structurally, with no controls removed. Native evidence comes from the macOS debug sandbox only; no row is closed. The command map is now 131: the original 128 are unchanged, plus three debug-only `dev_profile` commands mapped to rows 11, 37 and 66, which refuse outside a debug sandbox.
+
+| ID | Phase 06B change | Regression evidence |
+|---|---|---|
+| 2 | Header crumb, sidebar toggle, Side by side pairing; Settings moved to the rail foot; CORE responsive sidebar yield; workspace identity | Unit AppHeader, SidebarRail, sidebarYield · native widths 900–1600 |
+| 3 | Palette geometry; "Toggle focus mode" command | Native palette → Focus/Restore |
+| 5 | Tab row 42 px, CORE active state, "+" beside tabs, pane count; ⌘1–9 from Monaco | Unit TabBar, shortcutScope · native editor ⌘1 |
+| 6 | Pane actions (Split, Switch pane, Focus/Restore, outline); Focus mode restores sidebar and maximize exactly | Unit focusMode · native recording |
+| 8 | Unchanged | Native relaunch: split restored, fresh shells, no replay |
+| 11, 37 | Sandbox clipboard and Keychain namespace (dev builds only) | Unit devProfile, dev_profile Rust · production bundle has no sandbox code |
+| 20 | Explorer header and rows per CORE | Native captures |
+| 46, 47 | Ask Glyph copy; docked composer reports its open state | Unit bubbleStore, AppHeader |
+| 63, 64, 66 | User-visible Husk copy → Glyph (bucket A); prompts unchanged (bucket B) | Updated copy tests |
