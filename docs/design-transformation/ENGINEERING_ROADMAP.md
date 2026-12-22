@@ -167,7 +167,7 @@ Recorded on 22 December 2026:
 - Command Composer, Glyph Recall and the unified suggestion architecture: [COMMAND_CENTER.md](COMMAND_CENTER.md#native-terminal-intelligence-recorded-22-december-2026-during-08b).
 - Glyph Prompt: [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
 
-Binding rule: **one** suggestion engine, extended from the existing HUSK autocomplete. Composer, completions, saved commands, workspace and AI are providers into it, and the phantom-paste safeguards stay. Audit in 09, build in 10A, validate in 11, Astra audit in 12.
+Binding rule: **one** suggestion engine, extended from the existing HUSK autocomplete. Composer, completions, saved commands, workspace and AI are providers into it, and the phantom-paste safeguards stay. Everything is **local-first and privacy-first**: it works offline with no provider, AI is off by default, and nothing is sent without review. No arbitrary command runs to produce a suggestion. Audit in 09, build in 10A, validate offline in 11, Astra audit in 12.
 
 ## Everyday experience and developer productivity
 

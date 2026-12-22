@@ -88,6 +88,22 @@ Known limits to refine:
 - **Configuration.** Each provider is optional and independently configurable.
 - **Regression tests required.** Conflicts between autocomplete, Composer, native completion, Ctrl+R, cursor movement, resize and focus changes.
 
+### Local-first and privacy-first (binding)
+
+- **Works without AI.** Command Composer, autocomplete, Glyph Prompt and Recall work fully without AI providers, a network connection or API credentials. They rely on:
+  - deterministic parsing and local command specifications;
+  - local history and workspace metadata;
+  - supported shell completion mechanisms.
+- **AI is off by default.** AI command generation, semantic interpretation and advanced suggestions are optional. They reuse the Ask Glyph context review, provider configuration, permissions and approvals.
+- **Nothing is sent automatically.** Keystrokes, command history, environment variables, credentials, workspace contents and remote infrastructure details never go to a provider without review.
+- **Completions are audited.** Native shell completions are checked for command execution, side effects and network access. No arbitrary command is run just to produce a suggestion.
+- **History protection.**
+  - Sensitive-history exclusions, storage protection, retention controls and workspace isolation.
+  - Secret detection is best effort, never a guarantee.
+  - 08B applied the same principle to clipboard history: password-manager markers, pattern exclusion, Saved / This launch / Off modes, and a review with removal the user explicitly asks for.
+- **Offline check.** The full core experience is validated with network access disabled (Phase 11).
+- **Audit.** Astra (Phase 12) audits all of the above.
+
 ### Command Composer (optional provider)
 
 Command Composer covers:
