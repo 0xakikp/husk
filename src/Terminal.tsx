@@ -487,7 +487,7 @@ export function TerminalView({
     setMenu(null);
     void readText()
       .then((t) => {
-        if (t) handleRef.current?.write(t);
+        if (t) handleRef.current?.paste(t);
         handleRef.current?.focus();
       })
       .catch(() => {});

@@ -46,6 +46,7 @@ import { EXACT_TIMELINE_COMMAND_FORMAT, safeTimelineCommand } from "../timeline/
 import { dismissWorkflowSuggestion, refreshWorkflowSuggestion } from "../workflows/suggestions";
 import { getWorkspaceRoot, syncWorkspaceRootToCwd } from "../workspace/store";
 import { interceptTerminalInput } from "../ai/terminalInput";
+import { sanitizeClipboardPaste } from "./pasteSanitizer";
 import { parseBridgeOsc, dispatchBridge } from "../bridge";
 import type { Terminal as XTermType } from "@xterm/xterm";
 import type { SearchAddon as SearchAddonType } from "@xterm/addon-search";
@@ -81,6 +82,8 @@ import {
 
 export type TerminalHandle = {
   write: (data: string) => void;
+  /** Clipboard paste: sanitised, then bracketed when the shell asks for it. */
+  paste: (text: string) => void;
   typeText: (text: string) => void;
   focus: () => void;
   getBuffer: (maxLines?: number) => string;
@@ -986,7 +989,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     if (e.type === "keydown" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
       e.preventDefault();
       void readText().then((t) => {
-        if (t) writeSessionInput(session, t);
+        if (t) term.paste(sanitizeClipboardPaste(t));
       });
       return false;
     }
@@ -1361,6 +1364,9 @@ export function getSessionHandle(leafId: number): TerminalHandle | null {
   return {
     write: (data: string) => {
       writeSessionInput(session, data);
+    },
+    paste: (text: string) => {
+      if (!session.disposed) session.term.paste(sanitizeClipboardPaste(text));
     },
     typeText: (text: string) => {
       // Type text character by character without sending newline (user must press Enter)
