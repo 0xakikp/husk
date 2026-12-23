@@ -30,12 +30,12 @@
 }
 .needs-review-heading { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 600; }
 .needs-review-heading span, .needs-review-popover p { color: var(--muted-foreground); }
-.needs-review-popover p { margin: 4px 0 8px; font-size: 10px; }
+.needs-review-popover p { margin: 4px 0 8px; font-size: 11.5px; }
 .needs-review-popover ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .needs-review-item { display: grid; width: 100%; gap: 2px; padding: 7px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .needs-review-item:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
 .needs-review-label { display: flex; justify-content: space-between; gap: 8px; }
-.needs-review-target, .needs-review-item code { overflow-wrap: anywhere; white-space: pre-wrap; font: inherit; font-size: 10px; color: var(--muted-foreground); }
+.needs-review-target, .needs-review-item code { overflow-wrap: anywhere; white-space: pre-wrap; font: inherit; font-size: 11.5px; color: var(--muted-foreground); }
 .needs-review-trigger:focus-visible, .needs-review-item:focus-visible, [data-review-item]:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 
 /* Phase 08B: approvals waiting in other conversations. */

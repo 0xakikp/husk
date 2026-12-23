@@ -35,7 +35,7 @@ export function PortDetectedStrip({
   };
 
   return (
-    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-sky-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-sky-400/25 bg-background/50 px-2.5 font-mono text-[11.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-sky-400 shadow-[0_0_5px_rgba(56,189,248,0.5)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-sky-400">local server</span>
       <span className="min-w-0 truncate text-foreground/90" title={primary}>{compactUrl(primary)}</span>

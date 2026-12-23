@@ -16,9 +16,9 @@
   align-items: center;
   gap: 6px;
 }
-.terminal-log-highlights-heading strong { font-size: 10px; font-weight: 600; }
+.terminal-log-highlights-heading strong { font-size: 11.5px; font-weight: 600; }
 .terminal-log-highlights-heading .terminal-logs-close { margin-left: auto; }
-.terminal-log-highlights p { margin: 4px 0; color: var(--text-muted); font-size: 10px; }
+.terminal-log-highlights p { margin: 4px 0; color: var(--text-muted); font-size: 11.5px; }
 .terminal-log-highlights [role="alert"] { color: var(--error, #fb7185); }
 .terminal-log-highlights ol { padding-left: 18px; margin: 6px 0; }
 .terminal-log-highlights li { padding-bottom: 5px; }
@@ -31,7 +31,7 @@
   color: var(--text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: 9px;
+  font-size: 11px;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -43,7 +43,7 @@
   border: 1px solid var(--border);
   border-radius: 4px;
 }
-.terminal-log-evidence-row { display: flex; gap: 8px; padding: 2px 6px; font-size: 10px; }
+.terminal-log-evidence-row { display: flex; gap: 8px; padding: 2px 6px; font-size: 11.5px; }
 .terminal-log-evidence-row > span { color: var(--text-muted); flex-shrink: 0; min-width: 28px; }
 .terminal-log-evidence-row code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font: inherit; }
 .terminal-log-evidence-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 2px 0 var(--accent); }

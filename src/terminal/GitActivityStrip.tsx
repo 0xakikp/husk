@@ -66,7 +66,7 @@ export function GitActivityStrip({
   };
 
   return (
-    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-violet-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-violet-400/25 bg-background/50 px-2.5 font-mono text-[11.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-violet-400 shadow-[0_0_5px_rgba(167,139,250,0.5)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-violet-300">git</span>
       <span className="shrink-0 text-foreground/90">{activity.action}</span>

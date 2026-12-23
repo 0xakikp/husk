@@ -52,7 +52,7 @@ export function EnvironmentWarningStrip({ leafId }: { leafId: number | null }) {
   };
 
   return (
-    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/35 bg-amber-400/[0.07] px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/35 bg-amber-400/[0.07] px-2.5 font-mono text-[11.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-amber-400 shadow-[0_0_5px_rgba(251,191,36,0.55)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-amber-300">environment</span>
       <span className="min-w-0 truncate text-foreground/90" title={label}>{label}</span>

@@ -109,7 +109,7 @@ export function FailureStrip({
         type="button"
         onClick={() => expandFailure(leafId)}
         title={`${commandLabel(record.command)} failed — expand failure actions`}
-        className="inline-flex h-5 shrink-0 items-center gap-1.5 self-start rounded-md border border-red-400/25 bg-background/50 px-2 font-mono text-[10px] text-red-400/90 transition-colors hover:bg-red-400/10"
+        className="inline-flex h-5 shrink-0 items-center gap-1.5 self-start rounded-md border border-red-400/25 bg-background/50 px-2 font-mono text-[11.5px] text-red-400/90 transition-colors hover:bg-red-400/10"
       >
         <span className="size-1.5 rounded-full bg-red-400 shadow-[0_0_5px_rgba(248,113,113,0.55)]" />
         Last command failed
@@ -120,7 +120,7 @@ export function FailureStrip({
   return (
     <div
       className={cn(
-        "terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-red-400/25 bg-background/50 px-2.5 font-mono text-[10.5px]",
+        "terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-red-400/25 bg-background/50 px-2.5 font-mono text-[11.5px]",
       )}
     >
       <span className="size-1.5 shrink-0 rounded-full bg-red-400 shadow-[0_0_5px_rgba(248,113,113,0.55)]" />
@@ -130,13 +130,13 @@ export function FailureStrip({
       </span>
       <span className="shrink-0 text-muted-foreground/75">exited {record.exitCode}</span>
       {kindLabel && (
-        <span className="shrink-0 rounded border border-amber-400/30 px-1 py-px text-[9px] text-amber-400/90">
+        <span className="shrink-0 rounded border border-amber-400/30 px-1 py-px text-[11px] text-amber-400/90">
           {kindLabel}
         </span>
       )}
       {record.sensitive && (
         <span
-          className="shrink-0 rounded border border-amber-400/30 px-1 py-px text-[9px] text-amber-400/90"
+          className="shrink-0 rounded border border-amber-400/30 px-1 py-px text-[11px] text-amber-400/90"
           title="The output looks like it may contain credentials — review before sending it to AI"
         >
           ⚠ secrets?

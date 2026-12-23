@@ -55,7 +55,7 @@ export function TaskStrip({
   };
 
   return (
-    <div className="relative terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px]">
+    <div className="relative terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[11.5px]">
       {running ? <span className="absolute inset-x-0 bottom-0 h-px animate-pulse bg-primary/70" /> : null}
       <span className={`size-1.5 shrink-0 rounded-full ${running ? "animate-pulse bg-primary" : "bg-emerald-400"}`} />
       <span className={`shrink-0 font-semibold uppercase tracking-[0.12em] ${running ? "text-primary/90" : "text-emerald-400"}`}>

@@ -22,7 +22,7 @@ export function WorkflowSuggestionStrip({ leafId }: { leafId: number | null }) {
   const addedCount = evolving ? suggestion.steps.length - suggestion.originalSteps.length : 0;
 
   return (
-    <div className="flex min-h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/25 bg-background/55 px-2.5 font-mono text-[10.5px]">
+    <div className="flex min-h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/25 bg-background/55 px-2.5 font-mono text-[11.5px]">
       <HugeiconsIcon icon={SparklesIcon} size={11} strokeWidth={1.75} className="shrink-0 text-primary" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-primary/90">
         {evolving ? "workflow update" : "routine"}

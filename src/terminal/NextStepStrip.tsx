@@ -101,7 +101,7 @@ export function NextStepStrip({
   };
 
   return (
-    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-x-auto rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[10.5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-x-auto rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[11.5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <span className="size-1.5 shrink-0 rounded-full bg-primary" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-primary/90">next</span>
       <span className="min-w-0 shrink truncate text-muted-foreground" title={record.command}>

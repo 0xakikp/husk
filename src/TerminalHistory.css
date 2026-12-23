@@ -37,11 +37,11 @@
 .term-hist-recall-candidates label > span, .term-hist-recall-result > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .term-hist-recall code, .term-hist-recall-result code { font-family: var(--history-command-font, var(--font-mono)); font-size: 11px; white-space: pre-wrap; }
 .term-hist-recall small, .term-hist-recall-result small { display: block; color: var(--muted-foreground); font: 10px/1.4 var(--font-sans); margin-top: 2px; }
-.term-hist-recall-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 7px; font-size: 10px; }
+.term-hist-recall-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 7px; font-size: 11.5px; }
 .term-hist-recall-actions > span { color: var(--muted-foreground); }
 .term-hist-recall-actions button:disabled { cursor: default; opacity: .45; }
 .term-hist-recall-result { display: flex; justify-content: space-between; align-items: center; }
-.term-hist-recall-stage { flex-shrink: 0; color: var(--muted-foreground); font-size: 10px; }
+.term-hist-recall-stage { flex-shrink: 0; color: var(--muted-foreground); font-size: 11.5px; }
 .term-hist-item:disabled, .term-hist-modes button:disabled { cursor: wait; opacity: .6; }
 .term-hist-stage-error { flex-shrink: 0; max-height: 30vh; overflow-y: auto; margin: 6px 12px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .term-hist-stage-error strong { font-weight: 600; }

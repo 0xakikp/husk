@@ -28,7 +28,7 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 
 | Surface | Status | Evidence | Notes |
 | --- | --- | --- | --- |
-| Ask Glyph composer and menus | In progress | | Context review and conversation menu done in 08B |
+| Ask Glyph composer and menus | Done | `phase08c/01`–`03` | 77df4f5 type floor; a9c2745 UI face for prose, opaque menus. Dots, marker and avatar keep glyph sizes |
 | Status bar (TerminalBottomBar) | Not started | | Check the CORE status bar height before raising type |
 | Terminal strips and navigation | Not started | | |
 | Explorer, Working set, Editor | Not started | | |

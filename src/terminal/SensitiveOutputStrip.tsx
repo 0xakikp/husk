@@ -11,7 +11,7 @@ export function SensitiveOutputStrip({ leafId }: { leafId: number | null }) {
   const details = record.reasons.join(", ");
 
   return (
-    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/30 bg-amber-400/[0.06] px-2.5 font-mono text-[10.5px]">
+    <div className="terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-amber-400/30 bg-amber-400/[0.06] px-2.5 font-mono text-[11.5px]">
       <span className="size-1.5 shrink-0 rounded-full bg-amber-400 shadow-[0_0_5px_rgba(251,191,36,0.5)]" />
       <span className="shrink-0 font-semibold uppercase tracking-[0.12em] text-amber-300">sensitive output</span>
       <span className="min-w-0 truncate text-muted-foreground" title={details}>· not sent to AI automatically</span>
