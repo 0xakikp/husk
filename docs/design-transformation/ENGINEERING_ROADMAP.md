@@ -213,6 +213,16 @@ The terminal status bar is an existing, mature context and integration status sy
 
   Also planned for 10D: integration-specific actions (inspect, open existing views, review config, explicit identity verification that discloses network use via Connections) and optional pin ordering.
 
+### Operator decisions after the 10A checkpoint (2026-12-23)
+
+All approved; recorded in [HANDOFF.md](HANDOFF.md):
+- **Reopen Closed Terminal:** Ctrl+Shift+T on Windows/Linux (conflict tested), 2-minute default, split-pane position restore with new-tab fallback, live vs reconstructed kept distinct, retained sessions in the activity experience.
+- **Quit protection** based on observed process state (local vs remote, no prompt when idle, safe default keeps working).
+- **Context Bar** custom pin ordering.
+- **Provider-, model- and task-aware output budgets**, replacing the edit-permission coupling.
+
+All of these land in 10A. Advanced cloud and runtime context resolution stays in 10D.
+
 ## Professional development capability matrix (filled in Phase 09)
 
 One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).

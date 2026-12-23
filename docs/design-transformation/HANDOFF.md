@@ -36,15 +36,27 @@
 - 10A remaining: symbols/LSP evaluation; Task Mode plan model and multi-file changesets on the raised budget; failure actions on blocks.
 - Then the 10A regression and checkpoint, then 10B.
 
+**Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
+- **Reopen Closed Terminal:**
+  - Ctrl+Shift+T on Windows/Linux, subject to conflict testing.
+  - Keep the 2-minute default and the alternatives.
+  - Evaluate restoring a closed split pane to its original position, with a new tab as fallback.
+  - Keep live recovery distinct from fresh-shell reconstruction.
+  - Surface retained sessions in the existing activity experience where appropriate.
+- **Quit protection:** confirm before quitting would end active commands, coding agents, jobs or retained background terminals.
+  - Use observed process state, and distinguish local processes from remote jobs that may continue.
+  - No prompt for idle sessions; the safe default is keep working; never silently end important work.
+- **Context Bar:**
+  - Custom pin ordering is approved. Keep workspace pins, global defaults, provenance, fitting and all integrations.
+  - Advanced AWS/Azure/GCP/OCI/Terraform/Python/Conda resolution stays in 10D.
+- **AI output budget:** decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
+
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
 - Windows/Linux Ctrl chords in the terminal; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
-- Cmd/Ctrl+Shift+T now reopens the last closed terminal and falls back to focusing the terminal. Ctrl+Shift+T on Windows/Linux joins the Ctrl-chord decision.
-- Quit guard for running terminal jobs, including retained closed terminals: none exists today.
-- User-defined pin order in the Context Bar (evaluated, not built; PHASE08C).
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
 
 **Checkpoints:** Phase 06 af29835…2069533 · 06B to 3987cb9 · 07 25d86da…b87dc39 · 08A to b305846 · 08B a0a1c21…53db057 · 08C 77df4f5 → latest `git log`.
