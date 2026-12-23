@@ -45,7 +45,7 @@ Each phase has its own implementation scope and approval checkpoint.
 | Phase | Scope | Gate |
 |---|---|---|
 | 08A, 08B, 08C | As approved: Settings and Appearance Studio; AI and workspace intelligence; application-wide consolidation | 08A accepted; 08B and 08C complete 2026-12-23 under the continuous authorization (no review stop) |
-| **09** | Engineering capability audit and hardening: audit existing development functionality, fill the capability matrix below, validate the architecture and harden what is partial | Matrix and audit report reviewed |
+| **09** | Engineering capability audit and hardening: audit existing development functionality, fill the capability matrix below, validate the architecture and harden what is partial | Matrix and audit report reviewed. Complete 2026-12-23: [PHASE09.md](PHASE09.md), [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) |
 | **10A** | AI development workspace: codebase understanding, planning, multi-file editing, execution and verification | Operator review |
 | **10B** | Code review and change management: structured reviews, diffs, checkpoints, approvals and recovery | Operator review |
 | **10C** | Agent orchestration: multiple coding agents, isolated tasks and worktrees, session continuity | Operator review |
@@ -181,7 +181,7 @@ Recorded on 22 December 2026. The everyday capability matrix and the inventory o
 
 ## Professional development capability matrix (filled in Phase 09)
 
-One row per capability. Phase 09 fills every column from inspection of the code, not from memory. Until then each row is **Not yet audited**.
+One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).
 
 | Column | Meaning |
 |---|---|

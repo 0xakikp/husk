@@ -18,6 +18,8 @@ Method: every window- and document-level `keydown` listener was listed (`grep ad
 
 **Pending decision (operator):** on Windows and Linux, Ctrl is the platform app modifier, so Ctrl+B / Ctrl+K / Ctrl+T still go to Glyph rather than the shell when a terminal is focused. Options: keep (current), or send them to the shell while a terminal has focus and rely on Ctrl+Shift variants.
 
+**Capability matrix:** [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
+
 ## 2. Dependency licensing
 
 `scripts/third-party-notices.mjs` (1038fa5) generates `THIRD_PARTY_NOTICES.md` offline from the installed npm production tree (following pnpm's real paths) and `src-tauri/Cargo.lock` against the local cargo registry cache. `--check` fails when the file is stale or a licence falls outside the reviewed list.
@@ -61,6 +63,7 @@ Verified but not changed in Phase 09 (see Pending and Blockers): Linux stores se
 | zsh-autosuggestions loaded late (zinit turbo, zsh-defer) could still accept ghost text through wrapped widgets | Code + zsh test | c2438a4: per-prompt pass sets the plugin's own disabled flag; the 3104f81 session guard is unchanged |
 | fish ran its own autosuggestions (second engine, same phantom-paste path) | Code (fish not installed) | c2438a4: `set -g fish_autosuggestion_enabled 0`, never universal; static test |
 | PowerShell read `$?` after an assignment | Code (pwsh not installed) | 9faf960; static test |
+| Terminal Pilot auto-ran `cat`/`head`/`tail` on any path (`/etc`, `~`, `.env`) | Code | 72aca72: auto-run only for relative, non-sensitive paths; others need approval |
 
 Not changed: `ZDOTDIR` stays pointed at the integration cache for the session (restoring it needs a native check of `.zlogin` ordering); the `j` bookmark function shadows autojump's `j`; `;` encoded as `%3B` is ambiguous for a command containing a literal `%3B`; PowerShell emits no preexec marker, so commands, history and failures are not captured there; the Ctrl+V shortcut on Windows/Linux (part of the Ctrl decision in §1).
 
@@ -79,7 +82,7 @@ No storage contract, bundle id, credential identifier or updater endpoint change
 ## 8. Pending decisions (operator)
 
 1. Windows/Linux Ctrl chords in the terminal (§1).
-2. Content Security Policy and per-window command allowlists: proposed plan is a strict CSP plus Tauri capabilities so the Ask Glyph window cannot reach `secrets_*`, `clipboard_vault_*` or `mcp_spawn`, and `mcp_spawn` resolving commands from stored config by id. Needs native verification of every surface (Monaco workers, xterm, Sentry, IPC) before it ships.
+2. Content Security Policy and per-window command allowlists (also covers `shell_run_command`, `shell_bg_spawn`, the general fs commands, and CLI-agent start commands, whose arguments, including Claude's tool lockdown, come from the webview): proposed plan is a strict CSP plus Tauri capabilities so the Ask Glyph window cannot reach `secrets_*`, `clipboard_vault_*` or `mcp_spawn`, and `mcp_spawn` resolving commands from stored config by id. Needs native verification of every surface (Monaco workers, xterm, Sentry, IPC) before it ships.
 3. `SSH_AUTH_SOCK` is not passed to MCP servers by default; a server that needs the agent can be given it in its configured env.
 4. A shell's custom `HISTFILE` is now honoured, but Recall reads Glyph's own `HISTFILE` or `~/.zsh_history`; teaching the reader the shell's path is a follow-up.
 
