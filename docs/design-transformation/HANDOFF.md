@@ -14,17 +14,9 @@
 - Settings → Connections (9a66c0e): `src-tauri/src/connections.rs` (allowlisted, read-only discovery), `src/connections/connectionModel.ts` (multi-account model), `src/settings/files/ConnectionsFile.tsx`. `disabledConnections` pref hides a connection from pickers without signing out.
 - Roadmap records: About page redesign for 08C (87e468e); Linux Secret Service/GNOME Keyring/KWallet for 09; clipboard vault items for Astra.
 
-**Remaining in 08B (in order):**
-1. Detached Ask Glyph parity (scope chip, per-conversation model in `ChatWindow`).
-2. Task Mode card (CORE; stages from `deriveAiTaskStages`).
-3. Approval layouts and navigation (pending runs are composer state; `reviewNavigation.ts`).
-4. Context review (extend `ContextInspector`).
-5. Adaptive contextual inspector (`WorkspacePanels` `inspected` slot).
-6. Notes and conversations in the Working set.
-7. Project Lens redesign (discovery + compact states; reuse `projectLens.ts`).
-8. Contextual conversation starters (from real local context only).
-9. Native verification: Connections, picker review, pane chat, clipboard Clear confirmation, dock; recordings.
-10. Docs: PHASE08B completion, EXPERIENCE_MATRIX, PHASE05_TRACKER, known limitations; full regression; checkpoint commit; then 08C.
+**Remaining in 08B (in order):** items 1–8 of the earlier list are committed (detached parity 0de9e79, task card 63e9cd4, approvals c5256ca, context review 7ff4927, Context inspector ba2ae5d, Working set notes and conversations 217bfb0, Project Lens 2ab3461, starters 0357c10).
+1. Native verification in the sandbox (fixture repo `~/fixtures/relay` in the sandbox HOME; fixture AI `design/phase07/tools/fixture-ai.mjs` on 127.0.0.1:1234 only): Connections, picker review, pane chat, detached, task card, approvals, context review, Context inspector, Project Lens, starters, Working set, clipboard Clear confirmation, dock; recordings.
+2. Docs: PHASE08B completion, EXPERIENCE_MATRIX, PHASE05_TRACKER, known limitations; full regression; checkpoint commit; then 08C.
 
 **Pending decisions (operator):**
 - Linux saved clipboard history is unavailable until Phase 09 evaluates Secret Service; Saved behaves like This launch there.
@@ -50,6 +42,6 @@
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** item 1 of "Remaining in 08B".
+**Next action:** item 1 of "Remaining in 08B" (native verification).
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).
