@@ -29,3 +29,17 @@ The matrix found two engines: the native `workspace_search` used by Files search
 - The JavaScript index remains only as a fallback if the native call fails. Cancellation still cancels.
 
 Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); existing `actionBroker` and `codebaseSearch` suites unchanged. Native: the engine is the one Files search has used since Phase 06 (11 Rust tests). An AI-driven search was not exercised natively, because the local fixture model does not issue tool calls.
+
+## 3. Glyph Recall (Ctrl+R)
+
+- Extends the existing history panel (`TerminalHistory` + `historySearch`). There is no new store and no second history reader.
+- `src/terminal/recall.ts` reads this workspace's local Timeline (`command`, `command_failed`; 90 days, up to 2,000 events) each time the panel opens. It shows per-command run counts and the latest outcome.
+  - Only exact, non-sensitive and non-redacted Timeline commands count (`readTimelineCommand`).
+- Order: Newest first / Best match (existing) / **Most run here**. Ties keep recency order.
+- Show: All commands / Run in this workspace / Last run succeeded / Last run failed. These are disabled when the Timeline has no records, for example when recording is off.
+- Rows carry a quiet "N runs here" label. "· last failed" uses a muted destructive tint and is hidden below 540 px.
+- Selecting an entry still only stages it at the prompt. Nothing executes, and nothing leaves the machine.
+- Evidence: `design/review/phase10a/04-recall-outcomes.png` (native sandbox, synthetic relay workspace).
+- Not done:
+  - Saved commands are not yet listed inside Recall. They appear in inline suggestions (§1).
+  - The cwd per command is not recorded by the Timeline today.

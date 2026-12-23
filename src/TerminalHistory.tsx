@@ -4,7 +4,9 @@ import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { usePrefs } from "./settings/preferences";
 import { fontStack } from "./styles/fonts";
 import { requestScreenAssist } from "./ai/screenAssist";
-import { searchHistory, type HistorySort } from "./terminal/historySearch";
+import { searchHistory } from "./terminal/historySearch";
+import { applyRecall, buildRecallStats, recallLabel, type RecallFilter, type RecallSort, type RecallStat } from "./terminal/recall";
+import { queryTimeline } from "./timeline/store";
 import {
   HISTORY_RECALL_SYSTEM, historyRecallMetadata, historyRecallPrompt, parseHistoryRecall, prepareHistoryRecall,
   type HistoryRecallCandidate, type HistoryRecallRow,
@@ -163,7 +165,9 @@ export function TerminalHistoryPanel({
 }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const [sort, setSort] = useState<HistorySort>("newest");
+  const [sort, setSort] = useState<RecallSort>("newest");
+  const [filter, setFilter] = useState<RecallFilter>("all");
+  const [recallStats, setRecallStats] = useState<ReadonlyMap<string, RecallStat>>(() => new Map());
   const listId = useId();
   const [aiMode, setAiMode] = useState(false);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -277,8 +281,19 @@ export function TerminalHistoryPanel({
     }
   }
 
-  const search = useMemo(() => searchHistory(entries, query, sort), [entries, query, sort]);
-  const scored = search.matches;
+  /* Outcome and frequency come from this workspace's local Timeline, read
+     once each time the panel opens. A failure to read leaves plain history. */
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void queryTimeline(["command", "command_failed"], 90, 2000)
+      .then((events) => { if (alive) setRecallStats(buildRecallStats(events)); })
+      .catch(() => { if (alive) setRecallStats(new Map()); });
+    return () => { alive = false; };
+  }, [open]);
+
+  const search = useMemo(() => searchHistory(entries, query, sort === "relevance" ? "relevance" : "newest"), [entries, query, sort]);
+  const scored = useMemo(() => applyRecall(search.matches, recallStats, filter, sort), [search.matches, recallStats, filter, sort]);
   const pageStart = Math.floor(index / HISTORY_PAGE_SIZE) * HISTORY_PAGE_SIZE;
   const page = scored.slice(pageStart, pageStart + HISTORY_PAGE_SIZE);
   const activeCommand = aiMode ? aiMatches?.[index]?.command : scored[index]?.command;
@@ -289,7 +304,7 @@ export function TerminalHistoryPanel({
 
   useEffect(() => {
     setIndex(0);
-  }, [query, entries, sort]);
+  }, [query, entries, sort, filter]);
 
   useEffect(() => {
     const el = listRef.current?.querySelector(`[data-history-index="${index}"]`) as HTMLElement | undefined;
@@ -518,11 +533,20 @@ export function TerminalHistoryPanel({
           <button type="button" disabled={staging} aria-pressed={aiMode} onClick={() => { setAiMode(true); setIndex(0); inputRef.current?.focus(); }}>Ask AI</button>
           </>}
           {!aiMode ? <label className="term-hist-sort">Order
-            <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as HistorySort); setIndex(0); }}>
+            <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
               <option value="newest">Newest first</option>
               <option value="relevance">Best match</option>
+              <option value="frequent" disabled={recallStats.size === 0}>Most run here</option>
             </select>
           </label> : <span>Review before sending</span>}
+          {!aiMode && <label className="term-hist-sort">Show
+            <select aria-label="History filter" title="Outcomes come from this workspace's Timeline" value={filter} disabled={staging || recallStats.size === 0} onChange={(event) => { setFilter(event.target.value as RecallFilter); setIndex(0); }}>
+              <option value="all">All commands</option>
+              <option value="workspace">Run in this workspace</option>
+              <option value="succeeded">Last run succeeded</option>
+              <option value="failed">Last run failed</option>
+            </select>
+          </label>}
         </div>
         {!aiMode && <p className="term-hist-search-hint">{search.approximate ? "No literal matches. Showing approximate matches." : "Search words in any order · up to 10,000 recent local commands"}</p>}
         {loadError && <div className="term-hist-load-error" role="alert">
@@ -602,6 +626,7 @@ export function TerminalHistoryPanel({
                       ? highlightText(command, matchIndices)
                       : command}
                   </span>
+                  {recallLabel(recallStats.get(command)) && <span className={`term-hist-recall-stat${recallStats.get(command)?.lastFailed ? " is-failed" : ""}`}>{recallLabel(recallStats.get(command))}</span>}
                   {date && <time className="term-hist-date" dateTime={date.toISOString()}>{date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>}
                 </button>
               );
