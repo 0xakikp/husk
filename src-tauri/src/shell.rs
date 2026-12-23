@@ -623,14 +623,62 @@ pub async fn shell_run_command(
     run_blocking_command(move || {
         let resolved_program = validate_program(&program)?;
         let timeout = Duration::from_secs(timeout_secs.unwrap_or(20).min(MAX_TIMEOUT_SECS));
-        let mut command = Command::new(resolved_program);
+        let mut command = Command::new(&resolved_program);
         command.args(args);
+        isolate_git_environment(&mut command, &resolved_program);
         if let Some(dir) = cwd {
             command.current_dir(dir);
         }
         run_captured(command, timeout)
     })
     .await
+}
+
+/// The variables Git itself treats as belonging to one repository
+/// (`git rev-parse --local-env-vars`), plus namespace and injected-config
+/// variables. Glyph inherits whatever environment launched it: a Git hook, a
+/// `git rebase -x` or `bisect run` step, or a shell that exported `GIT_DIR`.
+/// Any of these would point Glyph's own Git at another repository, index or
+/// configuration than the folder it shows, so Git and the GitHub CLI (which
+/// runs Git) never receive them. Authentication (`GIT_SSH_COMMAND`,
+/// `GIT_ASKPASS`) is the person's own choice and is kept.
+const GIT_REPOSITORY_ENV: &[&str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_INTERNAL_SUPER_PREFIX",
+];
+
+fn isolate_git_environment(command: &mut Command, program: &Path) {
+    let name = program
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if name != "git" && name != "gh" {
+        return;
+    }
+    for variable in GIT_REPOSITORY_ENV {
+        command.env_remove(variable);
+    }
+    for (variable, _) in std::env::vars_os() {
+        let text = variable.to_string_lossy();
+        if text.starts_with("GIT_CONFIG_KEY_") || text.starts_with("GIT_CONFIG_VALUE_") {
+            command.env_remove(&variable);
+        }
+    }
 }
 
 /// Detect which of the requested binaries are installed.
@@ -680,6 +728,48 @@ fn detect_binaries_blocking(bins: Vec<String>) -> Result<Vec<String>, String> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn git_and_gh_never_inherit_another_repository() {
+        for program in ["/usr/bin/git", "/opt/homebrew/bin/gh", "/c/Program Files/Git/cmd/git.exe"] {
+            let mut command = Command::new(program);
+            isolate_git_environment(&mut command, Path::new(program));
+            let removed: Vec<String> = command
+                .get_envs()
+                .filter(|(_, value)| value.is_none())
+                .map(|(name, _)| name.to_string_lossy().into_owned())
+                .collect();
+            for variable in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_NAMESPACE"] {
+                assert!(removed.iter().any(|name| name == variable), "{program} keeps {variable}");
+            }
+            assert!(!removed.iter().any(|name| name == "GIT_SSH_COMMAND" || name == "GIT_ASKPASS"));
+        }
+        let mut other = Command::new("/usr/bin/make");
+        isolate_git_environment(&mut other, Path::new("/usr/bin/make"));
+        assert_eq!(other.get_envs().count(), 0);
+    }
+
+    #[test]
+    fn git_reports_the_folder_it_runs_in_even_with_an_inherited_git_dir() {
+        let Ok(git) = resolve_binary_path("git") else { return };
+        let root = std::env::temp_dir().join(format!("glyph-git-env-{}", std::process::id()));
+        let shown = root.join("shown");
+        let other = root.join("other");
+        for repo in [&shown, &other] {
+            std::fs::create_dir_all(repo).unwrap();
+            let init = Command::new(&git).args(["init", "-q"]).current_dir(repo).status().unwrap();
+            assert!(init.success());
+        }
+        let mut command = Command::new(&git);
+        command.args(["rev-parse", "--absolute-git-dir"]).current_dir(&shown);
+        // What a launching hook or shell would have exported.
+        command.env("GIT_DIR", other.join(".git")).env("GIT_WORK_TREE", &other);
+        isolate_git_environment(&mut command, &git);
+        let out = run_captured(command, Duration::from_secs(20)).unwrap();
+        let reported = std::fs::canonicalize(out.stdout.trim()).unwrap();
+        assert_eq!(reported, std::fs::canonicalize(shown.join(".git")).unwrap());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn configured_program_paths_remain_literal_without_weakening_shell_policy() {

@@ -1,4 +1,4 @@
-# Phase 10A · AI development workspace and terminal intelligence · in progress
+# Phase 10A · AI development workspace and terminal intelligence · complete
 
 Authorised by the continuous development authorization. Scope: roadmap §2–3 and the [native terminal intelligence](COMMAND_CENTER.md#native-terminal-intelligence-recorded-22-december-2026-during-08b) brief. Priorities come from the Phase 09 [capability matrix](CAPABILITY_MATRIX.md). Evidence: `design/review/phase10a/`.
 
