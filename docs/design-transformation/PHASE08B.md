@@ -162,7 +162,7 @@ At the completion checkpoint (after the native fixes):
 
 Phase 08C (application-wide experience refinement), under the continuous authorization. Items noted for it during the 08B native pass:
 - the older Refactor/Explain/Tests chips beside the starters;
-- the uppercase "YOU" transcript label and "WORKING SET" heading;
+- type below 11 px wherever it remains. Uppercase group labels at 11 px with tracking are CORE's own section-label style (Explorer header, Settings groups, the "YOU" label) and are kept; the Project Lens brief removed them only from Project Lens;
 - the clipboard panel's monospace and uppercase header;
 - the Context dock's short default height;
 - the conversation menu's two-line action buttons in the narrow dock.
