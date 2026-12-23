@@ -1494,6 +1494,20 @@ export function TerminalAiComposer({
     }
     return items;
   }, [activeRemoteTerminal, currentFile, fileName, fileCache, selection, includeFile, includeSelection, includeTerminal, attachedRuns, attachedFiles, excludeProjectMemory, projectLens, projectLensAttached, prefs.aiGlobalInstructions, prefs.aiPersonalMemory, tick, workspacePath, workspaceScopePath, remoteWorkspace, activeTerminalCwd, activePane, sessionId]);
+  /* What was asked for but deliberately not attached, so the review shows the
+     boundary instead of silently dropping it. Mirrors the checks above. */
+  const withheldContext = useMemo(() => {
+    const reasons: string[] = [];
+    if (includeTerminal) {
+      if (!mayAttachFocusedPane(sessionScope, { paneKey: activePane?.key })) reasons.push("Terminal output from another pane — this conversation belongs to its own pane");
+      else if (remoteWorkspace ? !(activeRemoteTerminal.isRemote && activeRemoteTerminal.host === remoteWorkspace.host)
+        : !activeRemoteTerminal.isRemote && !!workspacePath && !isPathInWorkspace(activeTerminalCwd, workspacePath)) {
+        reasons.push("Terminal output from outside this conversation’s folder");
+      }
+    }
+    if (includeFile && currentFile && workspacePath && !isPathInWorkspace(currentFile, workspacePath)) reasons.push("The open file is outside this conversation’s folder");
+    return reasons;
+  }, [includeTerminal, includeFile, currentFile, sessionScope, activePane, remoteWorkspace, activeRemoteTerminal, workspacePath, activeTerminalCwd]);
 
   const removeContextItem = useCallback((id: string) => {
     pendingSendRef.current = null;
@@ -4248,7 +4262,10 @@ export function TerminalAiComposer({
             mcpToolsEnabled: prefs.aiMcpToolsEnabled,
             workspacePath: workspacePath || undefined,
             remoteWorkspace,
+            scopeLabel: sessionScopeLabel.kind === "Standalone" ? "General" : `${sessionScopeLabel.kind} · ${sessionScopeLabel.name}`,
+            billing: provider.kind === "cli" ? "subscription" : provider.keyless ? "endpoint" : "api",
           }}
+          withheld={withheldContext}
           onRemove={removeContextItem}
           onClearAll={clearAllContext}
           onClose={() => {

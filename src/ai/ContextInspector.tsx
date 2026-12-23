@@ -16,6 +16,11 @@ export type ContextInspectorTools = {
   mcpToolsEnabled: boolean;
   workspacePath?: string;
   remoteWorkspace?: RemoteWorkspaceScope;
+  /** "Pane · relay", "Workspace · relay", "General". */
+  scopeLabel?: string;
+  /** Whether the provider bills an API key, uses a CLI subscription, or a
+      configured endpoint. */
+  billing?: "api" | "subscription" | "endpoint";
 };
 
 /**
@@ -31,7 +36,10 @@ export function ContextInspector({
   onRemove,
   onClearAll,
   onClose,
+  withheld = [],
 }: {
+  /** Context that was deliberately not attached, and why. */
+  withheld?: string[];
   items: AiContextItem[];
   budgetKb: number;
   tools: ContextInspectorTools;
@@ -57,11 +65,15 @@ export function ContextInspector({
   const total = totalBytes(items);
   const over = total > budgetKb * 1024;
   const enabledServers = mcpServers.filter((s) => s.enabled);
+  const flagged = items.filter((item) => item.sensitive && item.removable);
+  const attached = items.filter((item) => item.removable);
+  const standing = items.filter((item) => !item.removable);
+  const billing = tools.billing === "subscription" ? "your CLI subscription" : tools.billing === "endpoint" ? "your configured endpoint" : "your API key";
 
   return (
     <div className="ctx-inspector" role="dialog" aria-label="AI context inspector">
       <div className="ctx-inspector-head">
-        <span className="ctx-inspector-title">AI CONTEXT</span>
+        <span className="ctx-inspector-title">What this message sends</span>
         <span className={cn("ctx-inspector-total", over && "ctx-inspector-over")}>
           {formatKb(total)} / {budgetKb} KB · {items.length} item{items.length === 1 ? "" : "s"} attached
         </span>
@@ -71,12 +83,30 @@ export function ContextInspector({
       </div>
 
       <div className="ctx-inspector-body">
+        <p className="ctx-inspector-destination">
+          Goes to <strong>{tools.providerLabel} · {tools.modelLabel}</strong>, using {billing}.
+          {tools.scopeLabel ? <> This conversation belongs to <strong>{tools.scopeLabel}</strong>.</> : null}
+        </p>
+        {flagged.length > 0 && (
+          <div className="ctx-inspector-flagged" role="alert">
+            <span>{flagged.length} attachment{flagged.length === 1 ? "" : "s"} may contain secrets.</span>
+            <button type="button" className="ctx-inspector-act" onClick={() => flagged.forEach((item) => onRemove(item.id))}>Remove flagged</button>
+          </div>
+        )}
+        {withheld.length > 0 && (
+          <div className="ctx-inspector-withheld">
+            <span>Not attached:</span>
+            <ul>{withheld.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+          </div>
+        )}
+        {attached.length > 0 && standing.length > 0 && <div className="ctx-inspector-group">Attached by you</div>}
         {items.length === 0 ? (
           <div className="ctx-inspector-empty">
             No context attached. The AI will only see your message and its instructions.
           </div>
         ) : (
-          items.map((item) => (
+          [...attached, ...standing].map((item, index) => (<div key={item.id} className="ctx-inspector-item-group">
+            {index === attached.length && standing.length > 0 ? <div className="ctx-inspector-group">Always included</div> : null}
             <div key={item.id} className="ctx-inspector-item-wrap">
               <div className="ctx-inspector-item">
                 <span className="ctx-inspector-icon">{item.icon}</span>
@@ -114,11 +144,11 @@ export function ContextInspector({
                 <pre className="ctx-inspector-preview">{item.preview || "(empty)"}</pre>
               )}
             </div>
-          ))
+          </div>))
         )}
 
         <div className="ctx-inspector-tools">
-          <div className="ctx-inspector-tools-title">TOOLS</div>
+          <div className="ctx-inspector-tools-title">Tools the model can ask for</div>
           <div className="ctx-inspector-tool-row">
             <span className="ctx-inspector-tool-name">Model</span>
             <span className="ctx-inspector-tool-state">
