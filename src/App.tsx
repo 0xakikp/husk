@@ -1,3 +1,4 @@
+import { toggleContextInspector } from "./workspace/contextInspector";
 import { BRAND } from "./brand/brand";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -754,6 +755,7 @@ function App() {
       { id: "cli-tools", label: "Install CLI tools", run: () => setToolsOpen(true) },
       { id: "jobs", label: "Open background jobs", run: () => setJobsOpen(true) },
       { id: "open-clipboard", label: "Open clipboard history", hint: "Ctrl/Cmd+Shift+V", run: () => setClipboardOpen(true) },
+      { id: "context-inspector", label: "Show context", keywords: "inspector details pane project conversation focus", run: () => toggleContextInspector() },
       ...(prefs.aiEnabled
         ? [
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },

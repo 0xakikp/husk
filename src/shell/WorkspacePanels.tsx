@@ -1,3 +1,5 @@
+import { ContextPanel } from "./ContextPanel";
+import { closeContextInspector, useContextInspectorOpen } from "../workspace/contextInspector";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
@@ -161,7 +163,11 @@ export function WorkspacePanels({
   // Let empty-files cleanup run on last close so no global Monaco model is orphaned.
   const editorStarted = useRef(false);
   if (editorFiles.length > 0) editorStarted.current = true;
-  const hasDetails = !!(selectedK8sResource || selectedDockerResource);
+  const contextOpen = useContextInspectorOpen();
+  const hasResource = !!(selectedK8sResource || selectedDockerResource);
+  /* The details slot adapts: a selected resource first, otherwise the
+     Context page for the focused pane, conversation and project. */
+  const hasDetails = hasResource || contextOpen;
   const hasDock = (!!notesDock.activePath && notesDock.panelRequestId > 0) || logsLeafId !== null || hasDetails;
   // A closed tool falls back to another retained tool without clearing notes.
   const activeDockTab = dockTab === "notes" && notesDock.activePath ? "notes"
@@ -177,11 +183,11 @@ export function WorkspacePanels({
 
   /* One shared dock: switching tools never stacks panels or discards drafts. */
   useEffect(() => {
-    if (selectedK8sResource || selectedDockerResource) {
+    if (selectedK8sResource || selectedDockerResource || contextOpen) {
       setDockTab("details");
       setDockCollapsed(false);
     }
-  }, [selectedK8sResource, selectedDockerResource]);
+  }, [selectedK8sResource, selectedDockerResource, contextOpen]);
 
   const openLogs = useCallback((leafId: number) => {
     setLogsLeafId(leafId);
@@ -247,7 +253,9 @@ export function WorkspacePanels({
           />,
           "Docker",
         )
-      : null;
+      : contextOpen
+        ? <ContextPanel onClose={() => { closeContextInspector(); if (activeKind === "term") focusActiveTerminal(); }} />
+        : null;
 
   return (
     <div
@@ -470,7 +478,7 @@ export function WorkspacePanels({
           <div className="workspace-tool-tabs" data-with-note={activeDockTab === "notes"} role="group" aria-label="Workspace tools">
           {notesDock.activePath && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "notes"} onClick={() => selectDockTab("notes")}>Notes</button>}
           {logsLeafId !== null && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "logs"} onClick={() => selectDockTab("logs")}>Logs</button>}
-          {hasDetails && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "details"} onClick={() => selectDockTab("details")}>{selectedK8sResource ? "Kubernetes" : "Docker"}</button>}
+          {hasDetails && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "details"} onClick={() => selectDockTab("details")}>{selectedK8sResource ? "Kubernetes" : selectedDockerResource ? "Docker" : "Context"}</button>}
           </div>
           {activeDockTab === "notes" && notesDock.activePath && <NotesEditorControls notes={notesDock} path={notesDock.activePath} cramped={cramped} onClose={() => closeDockNote(notesDock.activePath!)} onMove={() => {
             const file = notesDock.files.find((item) => item.path === notesDock.activePath)!;

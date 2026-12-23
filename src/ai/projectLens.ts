@@ -230,6 +230,13 @@ export async function loadProjectLensSnapshot(rootValue: string, refresh = false
   return request;
 }
 
+/** The cached snapshot, if one is fresh. Never inspects anything itself. */
+export function peekProjectLensSnapshot(rootValue: string): ProjectLensSnapshot | null {
+  const root = normalizeWorkspacePath(rootValue);
+  const cached = root ? cache.get(root) : undefined;
+  return cached && Date.now() - cached.at < CACHE_TTL_MS ? cached.snapshot : null;
+}
+
 export function clearProjectLensCache(rootValue?: string): void {
   const root = normalizeWorkspacePath(rootValue);
   if (root) cache.delete(root);
