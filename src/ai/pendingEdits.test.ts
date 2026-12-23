@@ -36,6 +36,7 @@ vi.mock("../fs", () => ({
   deleteFileScoped: vi.fn(async () => {}),
   createDirScoped: vi.fn(async () => {}),
 }));
+vi.mock("../git/checkpoints", () => ({ checkpointBefore: vi.fn(async () => null) }));
 vi.mock("../remote/remoteFs", () => ({
   sshReadFileScoped: vi.fn(async () => fixtures.content),
   sshWriteFileScoped: vi.fn(async (_host: string, _root: string, _path: string, content: string) => { fixtures.content = content; }),
@@ -46,6 +47,7 @@ vi.mock("../remote/remoteFs", () => ({
 import { applyPendingEdit, applyPendingEditSet, getAppliedEdits, replaceVerifiedEdit, undoAppliedEdit, undoAppliedEditGroup } from "./pendingEdits";
 import { applyChangesetScoped, createDirScoped, readFileScoped, writeFileScoped, writeNewFileScoped } from "../fs";
 import { sshReadFileScoped, sshWriteFileScoped } from "../remote/remoteFs";
+import { checkpointBefore } from "../git/checkpoints";
 
 let sequence = 0;
 function edit(overrides: Partial<PendingEdit> = {}): PendingEdit {
@@ -167,6 +169,39 @@ describe("edit sets applied as one change", () => {
     fixtures.disk = new Map(original);
     vi.mocked(applyChangesetScoped).mockClear();
     vi.mocked(createDirScoped).mockClear();
+    vi.mocked(checkpointBefore).mockClear();
+  });
+
+  it("takes a checkpoint of the repository before writing, and checks permission again after it", async () => {
+    const order: string[] = [];
+    vi.mocked(checkpointBefore).mockImplementationOnce(async (root: string, label: string) => {
+      order.push(`checkpoint ${root} ${label}`);
+      return null;
+    });
+    vi.mocked(applyChangesetScoped).mockImplementationOnce(async (_root, files) => {
+      order.push("write");
+      for (const file of files) fixtures.disk!.set(file.path, file.contents!);
+      return files.map((file) => file.path);
+    });
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: true, files: 3 });
+    expect(order).toEqual(["checkpoint /workspace Before AI edits to 3 files", "write"]);
+
+    // Permission withdrawn while the checkpoint was taken: nothing is written.
+    vi.mocked(applyChangesetScoped).mockClear();
+    fixtures.disk = new Map(original);
+    vi.mocked(checkpointBefore).mockImplementationOnce(async () => { fixtures.session.workspaceEditAccess = false; return null; });
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: false });
+    expect(applyChangesetScoped).not.toHaveBeenCalled();
+    expect([...fixtures.disk!.entries()]).toEqual([...original.entries()]);
+  });
+
+  it("takes no checkpoint when the set is refused before writing", async () => {
+    const stale = proposals();
+    stale[1] = { ...stale[1], search: "b = 3" };
+    expect(await applyPendingEditSet(stale)).toMatchObject({ ok: false });
+    fixtures.fileToolsEnabled = false;
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: false });
+    expect(checkpointBefore).not.toHaveBeenCalled();
   });
 
   it("writes every file in one native change, and Undo restores them together", async () => {

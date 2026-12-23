@@ -106,6 +106,11 @@ mcp::mcp_recv	57
 mcp::mcp_kill	57
 shell::shell_run_command	26,35,39
 git_patch::git_stage_diff_hunk	25
+git_checkpoint::git_checkpoint_create	25
+git_checkpoint::git_checkpoint_list	25
+git_checkpoint::git_checkpoint_changes	25
+git_checkpoint::git_checkpoint_restore	25
+git_checkpoint::git_checkpoint_delete	25
 kubeconfig::kubernetes_resolve_config	40,41
 kubeconfig::kubernetes_run_command	40,41
 shell::detect_binaries	26,35,39

@@ -13,6 +13,7 @@ vi.mock("./review", () => ({ detectReviewProvider: mock.provider }));
 vi.mock("./patches", () => ({ canStageDiffHunks: mock.canStage, stageDiffHunk: mock.stageHunk, readConflictVersions: async () => ({ base: "base", ours: "ours", theirs: "theirs" }) }));
 vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, onOpenFile, onStageHunk }: { text: string; onOpenFile?: () => void; onStageHunk?: (index: number) => Promise<void> }) => <div><pre>{text}</pre>{onOpenFile && <button onClick={onOpenFile}>Open file</button>}{onStageHunk && <button onClick={() => void onStageHunk(0)}>Stage change</button>}</div> }));
 vi.mock("./RepositoryActions", () => ({ RepositoryActions: ({ kind, onClose }: { kind: string; onClose: () => void }) => <div>Repository workflow: {kind}<button onClick={onClose}>Back to Git</button></div> }));
+vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: checkpoints<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose }: { mode: string; onClose: () => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./client", () => ({ repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
@@ -151,11 +152,12 @@ it("filters the displayed files without changing the bulk action's explicit all-
   mock.snapshot.mockResolvedValue(repo([file("one.ts"), file("two.ts")])); await render(); await input("one", 'input[type="search"]');
   expect(host.textContent).toContain("one.ts"); expect(host.textContent).not.toContain("two.ts");
 });
-it("opens branch, publishing and stash workflows without performing writes", async () => {
+it("opens branch, publishing, stash and checkpoint workflows without performing writes", async () => {
   await render(); await input("Keep my draft");
   await click("Branches: feature"); expect(host.textContent).toContain("Repository workflow: branches"); await click("Back to Git");
   await click("Publish / tracking…"); expect(host.textContent).toContain("Repository workflow: publish"); await click("Back to Git");
   await click("Stashes…"); expect(host.textContent).toContain("Repository workflow: stash"); await click("Back to Git");
+  await click("Checkpoints…"); expect(host.textContent).toContain("Repository workflow: checkpoints"); await click("Back to Git");
   expect(host.querySelector("textarea")?.value).toBe("Keep my draft"); expect(mock.push).not.toHaveBeenCalled(); expect(mock.stage).not.toHaveBeenCalled();
 });
 it("provides incoming/outgoing review and shows issues only for a supported provider", async () => {

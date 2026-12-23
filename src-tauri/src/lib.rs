@@ -8,6 +8,7 @@ mod dev_profile;
 mod diagnostics;
 mod fs;
 mod workspace_search;
+mod git_checkpoint;
 mod git_patch;
 mod jobs;
 mod kubeconfig;
@@ -302,6 +303,11 @@ pub fn run() {
             mcp::mcp_kill,
             shell::shell_run_command,
             git_patch::git_stage_diff_hunk,
+            git_checkpoint::git_checkpoint_create,
+            git_checkpoint::git_checkpoint_list,
+            git_checkpoint::git_checkpoint_changes,
+            git_checkpoint::git_checkpoint_restore,
+            git_checkpoint::git_checkpoint_delete,
             kubeconfig::kubernetes_resolve_config,
             kubeconfig::kubernetes_run_command,
             shell::detect_binaries,

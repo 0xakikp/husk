@@ -300,8 +300,16 @@ export async function applyPendingEditSet(edits: PendingEdit[], options: { signa
       const parent = file.path.slice(0, file.path.lastIndexOf("/"));
       if (file.before === null && parent) await createDirScoped(parent, root).catch(() => {});
     }
-    await requireEditAuthority(first, options.signal);
     const changed = files.filter((file) => file.before !== file.after);
+    // A checkpoint of the repository first (PHASE10B §3), so the whole set
+    // can be put back from Source Control even after Undo is gone. It is best
+    // effort: outside a repository, or if Git refuses, the set still applies.
+    // Permission is checked again after it, right before the write.
+    if (changed.length > 0) {
+      const { checkpointBefore } = await import("../git/checkpoints");
+      await checkpointBefore(root, `Before AI edits to ${changed.length} file${changed.length === 1 ? "" : "s"}`);
+    }
+    await requireEditAuthority(first, options.signal);
     await applyChangesetScoped(root, changed.map((file) => ({ path: file.path, expected: file.before, contents: file.after })), changed.map((file) => file.path));
   } catch (error) {
     return { ok: false, reason: reasonOf(error) };
