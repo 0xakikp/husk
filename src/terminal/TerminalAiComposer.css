@@ -4192,3 +4192,37 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   font-size: 11.5px;
   color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
 }
+
+/* Contextual starters (Phase 08B): suggestions from observed local state.
+   They fill the input; nothing is sent until you send it. */
+.composer-starters {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.composer-starters button {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background var(--motion-fast) var(--motion-ease);
+}
+.composer-starters button:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.composer-starters button:focus-visible { outline: 1px solid var(--primary); outline-offset: 1px; }
+.composer-starter-label { color: var(--foreground); font-size: 13px; }
+.composer-starter-detail {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-lens-card .composer-starters { margin-top: 14px; margin-left: -10px; width: calc(100% + 20px); }

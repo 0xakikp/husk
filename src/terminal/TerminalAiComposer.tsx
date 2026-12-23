@@ -60,9 +60,11 @@ import {
   useActiveTerminalCwd,
   useActiveRemoteTerminal,
   useActiveTerminalPane,
+  useActiveTerminalExit,
   getActiveTerminalPane,
   type CommandRun,
 } from "../ai/terminalContext";
+import { conversationStarters, type ConversationStarter } from "../ai/conversationStarters";
 import { captureReturnFocus, modalOwnsInput, restoreInputOwner, surfaceOwnsInput } from "../shell/inputOwnership";
 import { TerminalPilot } from "./TerminalPilot";
 import { CommandFollowupBar } from "./CommandFollowupBar";
@@ -399,6 +401,22 @@ function isDangerousCommand(cmd: string): boolean {
   return DANGEROUS_PATTERNS.some((p) => p.test(trimmed));
 }
 
+function ConversationStarterList({ starters, onPick }: { starters: ConversationStarter[]; onPick: (starter: ConversationStarter) => void }) {
+  if (!starters.length) return null;
+  return (
+    <ul className="composer-starters" aria-label="Suggestions from this pane and project">
+      {starters.map((starter) => (
+        <li key={starter.id}>
+          <button type="button" onClick={() => onPick(starter)}>
+            <span className="composer-starter-label">{starter.label}</span>
+            <span className="composer-starter-detail">{starter.detail}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TaskModeCard({
   task,
   busy,
@@ -656,6 +674,7 @@ export function TerminalAiComposer({
   const activeTerminalCwd = useActiveTerminalCwd();
   const activeRemoteTerminal = useActiveRemoteTerminal();
   const activePane = useActiveTerminalPane();
+  const activeTerminalExit = useActiveTerminalExit();
   const cliModels = useCliAvailability();
   const activeTerminalPtyId = useSyncExternalStore(subscribeTerminalState, getActiveTerminalPtyId);
   const commandFollowup = useCommandFollowup(sessionId);
@@ -1544,6 +1563,22 @@ export function TerminalAiComposer({
     setIncludeTerminal(true);
     toast({ title: "Current terminal attached", variant: "success", duration: 1800 });
   }, [activeRemoteTerminal, activeTerminalCwd, sessionId]);
+
+  const starters = useMemo(() => conversationStarters({
+    cwdName: activeTerminalCwd && !activeRemoteTerminal.isRemote ? workspaceDisplayName(activeTerminalCwd) : null,
+    lastExit: activeTerminalExit,
+    snapshot: projectLens && projectLens.root === workspaceScopePath ? projectLens : null,
+    aiEnabled: prefs.aiEnabled,
+  }), [activeTerminalCwd, activeRemoteTerminal.isRemote, activeTerminalExit, projectLens, workspaceScopePath, prefs.aiEnabled]);
+
+  /* A starter fills the input and attaches through the guarded paths; the
+     message still goes through context review and is never sent here. */
+  const pickStarter = useCallback((starter: ConversationStarter) => {
+    if (starter.attach === "project") { void prepareProjectLens(starter.prompt, false); return; }
+    if (starter.attach === "terminal") attachCurrentTerminal();
+    setInput(starter.prompt);
+    setTimeout(() => textareaRef.current?.focus(), 40);
+  }, [attachCurrentTerminal, prepareProjectLens]);
 
   useEffect(() => {
     if (terminalAttachRequest === handledTerminalAttach.current) return;
@@ -3484,12 +3519,15 @@ export function TerminalAiComposer({
               onUnderstand={() => void prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true)}
               onAsk={() => void prepareProjectLens("Using the attached Project Lens snapshot, ", false)}
               onRefresh={() => void refreshProjectLens()}
-            />
+            >
+              <ConversationStarterList starters={starters} onPick={pickStarter} />
+            </ProjectLensCard>
           ) : (
             <div className="composer-empty">
               <div className="wb-empty-glyph" aria-hidden="true"><GlyphActivity size={22} /></div>
               <p className="wb-empty-title">What are you working on?</p>
               <p className="wb-empty-sub">Ask about a command or output. Choose a workspace above to explore your project.</p>
+              <ConversationStarterList starters={starters} onPick={pickStarter} />
             </div>
           )
         ) : (

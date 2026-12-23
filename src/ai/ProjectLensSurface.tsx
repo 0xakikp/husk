@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Folder01Icon } from "@hugeicons/core-free-icons";
 import { cn } from "../lib/utils";
@@ -18,11 +18,14 @@ export function ProjectLensCard({
   onUnderstand,
   onAsk,
   onRefresh,
+  children,
 }: {
   snapshot: ProjectLensSnapshot | null;
   loading: boolean;
   error: string | null;
   providerLabel: string;
+  /** Contextual starters, shown under the primary actions. */
+  children?: ReactNode;
   onUnderstand: () => void;
   onAsk: () => void;
   onRefresh: () => void;
@@ -54,6 +57,7 @@ export function ProjectLensCard({
           Ask about it
         </button>
       </div>
+      {children}
       <p className="project-lens-privacy">
         <span>Read locally{snapshot ? ` at ${new Date(snapshot.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}.</span>{" "}
         <span>Understand project sends this summary to {providerLabel}.</span>{" "}
