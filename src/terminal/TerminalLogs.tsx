@@ -128,8 +128,8 @@ export function TerminalLogs({
       <header className="terminal-logs-header">
         <div className="terminal-logs-identity">
           <span className="terminal-logs-dot" aria-hidden="true" />
-          <span>LOGS</span>
-          <span className="terminal-logs-session">· LIVE</span>
+          <span>Logs</span>
+          <span className="terminal-logs-session">{paused ? "Paused" : "Live"}</span>
         </div>
         <div className="terminal-logs-actions">
           <button type="button" className="terminal-logs-action" disabled={!visibleEntries.length} onMouseDown={(event) => event.preventDefault()} onClick={openExplore} title="Explore selected or filtered output locally as text, a table, or a chart">Explore</button>
@@ -140,7 +140,7 @@ export function TerminalLogs({
             onClick={() => setFollow((current) => !current)}
             title={follow ? "Following new log output" : "Resume following new log output"}
           >
-            follow
+            Follow
           </button>
           <button
             type="button"
@@ -148,7 +148,7 @@ export function TerminalLogs({
             onClick={() => setPaused((current) => !current)}
             title={paused ? "Resume live updates" : "Pause live updates"}
           >
-            {paused ? "resume" : "pause"}
+            {paused ? "Resume" : "Pause"}
           </button>
           <button type="button" className="terminal-logs-close" onClick={onClose} aria-label="Close logs" title="Close logs">
             ×
@@ -163,7 +163,7 @@ export function TerminalLogs({
             className={`terminal-logs-filter${filter === value ? " active" : ""}${value !== "all" ? ` ${value}` : ""}`}
             onClick={() => selectFilter(value)}
           >
-            {value === "all" ? "all" : LEVEL_LABEL[value].toLowerCase()}
+            {value === "all" ? "All" : LEVEL_LABEL[value].charAt(0) + LEVEL_LABEL[value].slice(1).toLowerCase()}
           </button>
         ))}
         <span className="terminal-logs-count" title={limited ? "Bounded preview: older output is removed and very long lines are shortened. Terminal scrollback is unchanged." : undefined}>

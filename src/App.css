@@ -422,7 +422,7 @@ button {
   padding: 0 10px;
 }
 .terminal-logs-header {
-  height: 28px;
+  height: 32px;
   justify-content: space-between;
 }
 .terminal-logs-identity,
@@ -435,10 +435,9 @@ button {
   min-width: 0;
   gap: 5px;
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 .terminal-logs-dot {
   width: 5px;
@@ -446,14 +445,13 @@ button {
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .terminal-logs-session {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.08em;
 }
+.terminal-logs-session::before { content: "· "; }
 .terminal-logs-actions { gap: 3px; }
 .terminal-logs-action,
 .terminal-logs-close,
@@ -463,11 +461,10 @@ button {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   line-height: 1;
-  padding: 4px 5px;
-  text-transform: uppercase;
+  padding: 4px 6px;
 }
 .terminal-logs-action:hover,
 .terminal-logs-action.active,
@@ -490,7 +487,7 @@ button {
 }
 .terminal-logs-close:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .terminal-logs-filters {
-  height: 25px;
+  height: 28px;
   gap: 2px;
 }
 .terminal-logs-filter.active {
@@ -501,9 +498,9 @@ button {
 .terminal-logs-filter.error.active { color: #fb7185; }
 .terminal-logs-count {
   margin-left: auto;
-  color: color-mix(in srgb, var(--text-muted) 70%, transparent);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
 }
 .terminal-logs-list {
   min-height: 0;

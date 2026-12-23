@@ -67,15 +67,15 @@ it("batches bursts, bounds live rows and cancels pending updates on terminal swi
 it("bounds a long line and preserves the frozen preview when paused", async () => {
   await render(); await output("x".repeat(100_000)); await output("\n");
   expect(container.textContent).toContain("[line truncated]");
-  await click("pause"); await output("ignored\n");
+  await click("Pause"); await output("ignored\n");
   expect(container.textContent).not.toContain("ignored");
-  await click("resume"); await output("resumed\n");
+  await click("Resume"); await output("resumed\n");
   expect(container.textContent).toContain("resumed");
 });
 
 it("reviews a frozen filtered snapshot and never sends newly arriving output", async () => {
   vi.mocked(requestScreenAssist).mockResolvedValue('{"findings":[{"summary":"The connection was refused.","lineIds":[3]}]}');
-  await render(); await click("error"); await click("Highlights");
+  await render(); await click("Error"); await click("Highlights");
   expect(requestScreenAssist).not.toHaveBeenCalled();
   expect(evidence()?.textContent).toContain("connection refused");
   expect(evidence()?.textContent).not.toContain("ready");
