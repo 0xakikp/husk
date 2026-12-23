@@ -6,9 +6,9 @@ const leaf = (id: number): Pane => ({ kind: "leaf", id });
 const split = (dir: "row" | "col", ratio: number, a: Pane = leaf(1), b: Pane = leaf(2)): Pane => ({ kind: "split", id: 3, dir, ratio, a, b });
 
 describe("workspace dock geometry", () => {
-  it("starts at 28% of its actual available column, capped at 260px", () => {
-    expect(workspaceDockGeometry(800, leaf(1)).height).toBe(224);
-    expect(workspaceDockGeometry(1200, leaf(1)).height).toBe(260);
+  it("starts at 34% of its actual available column, capped at 300px", () => {
+    expect(workspaceDockGeometry(800, leaf(1)).height).toBe(272);
+    expect(workspaceDockGeometry(1200, leaf(1)).height).toBe(300);
     expect(workspaceDockGeometry(400, leaf(1)).height).toBe(160);
   });
 

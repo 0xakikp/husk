@@ -44,7 +44,9 @@ export function workspaceDockGeometry(
   const cramped = maxHeight < WORKSPACE_DOCK_MIN_HEIGHT;
   const requested = preferredHeight !== null && Number.isFinite(preferredHeight) && preferredHeight > 0
     ? preferredHeight
-    : Math.min(260, available * 0.28);
+    // 34% / 300px: at 28% / 260px a 790px window gave ~185px, which cut the
+    // Context inspector's three columns off at their first action.
+    : Math.min(300, available * 0.34);
   return {
     cramped,
     minHeight: WORKSPACE_DOCK_MIN_HEIGHT,

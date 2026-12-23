@@ -112,7 +112,7 @@ it("measures the actual terminal-only container, not window height", async () =>
   container.style.borderTop = "1px solid";
   container.style.borderBottom = "1px solid";
   await render();
-  expect(dock().style.height).toBe("216px"); // 28% of 770px
+  expect(dock().style.height).toBe("262px"); // 34% of 770px
   expect(separator().getAttribute("aria-orientation")).toBe("horizontal");
   expect(separator().getAttribute("aria-valuemin")).toBe("160");
   expect(separator().getAttribute("aria-valuemax")).toBe("628");
@@ -314,16 +314,16 @@ it("recalculates its maximum from the current unequal vertical split tree", asyn
 it.each(["NaN", "-100", "Infinity", "100px", "32"])("ignores invalid persisted height %s", async (saved) => {
   localStorage.setItem(WORKSPACE_DOCK_HEIGHT_KEY, saved);
   await render();
-  expect(dock().style.height).toBe("224px");
+  expect(dock().style.height).toBe("272px");
 });
 
 it("supports bounded keyboard resizing and saves only the resulting local height", async () => {
   await render();
   await key("ArrowUp");
-  expect(dock().style.height).toBe("244px");
-  expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBe("244");
+  expect(dock().style.height).toBe("292px");
+  expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBe("292");
   await key("ArrowDown");
-  expect(dock().style.height).toBe("224px");
+  expect(dock().style.height).toBe("272px");
   await key("Home");
   expect(dock().style.height).toBe("160px");
   await key("ArrowDown");
@@ -345,10 +345,10 @@ it("captures dragging, clamps live height, and writes storage only on release", 
   await pointer(handle, "pointerdown", 500);
   expect(handle.setPointerCapture).toHaveBeenCalledWith(7);
   await pointer(window, "pointermove", 450, 8);
-  expect(dock().style.height).toBe("224px");
+  expect(dock().style.height).toBe("272px");
   await pointer(window, "pointermove", 450);
-  expect(dock().style.height).toBe("274px");
-  expect(separator().getAttribute("aria-valuenow")).toBe("274");
+  expect(dock().style.height).toBe("322px");
+  expect(separator().getAttribute("aria-valuenow")).toBe("322");
   expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBeNull();
   await pointer(window, "pointermove", -500);
   expect(dock().style.height).toBe("658px");
@@ -366,7 +366,7 @@ it("cancels without saving and restores preexisting body styles", async () => {
   await pointer(separator(), "pointerdown", 500);
   await pointer(window, "pointermove", 450);
   await pointer(window, "pointercancel", 450);
-  expect(dock().style.height).toBe("224px");
+  expect(dock().style.height).toBe("272px");
   expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBeNull();
   expect(document.body.style.cursor).toBe("crosshair");
   expect(document.body.style.userSelect).toBe("text");
@@ -392,7 +392,7 @@ it("also measures on window resize when the containing layout changes", async ()
   await render();
   height = 600;
   await act(async () => window.dispatchEvent(new Event("resize")));
-  expect(dock().style.height).toBe("168px");
+  expect(dock().style.height).toBe("204px");
 });
 
 it("keeps the broad resize target transparent and draws keyboard focus on the grip only", () => {
