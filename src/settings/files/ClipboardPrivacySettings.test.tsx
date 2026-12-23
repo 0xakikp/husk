@@ -44,3 +44,37 @@ it("clears history only after confirmation", async () => {
   await act(async () => button("Confirm clear history").click());
   expect(localStorage.getItem(KEY)).toBeNull();
 });
+
+it("says why saved history is unavailable, keeps older items, and offers a retry", async () => {
+  localStorage.setItem(KEY, JSON.stringify([{ id: "a", text: "npm test", createdAt: 2 }]));
+  const { vi } = await import("vitest");
+  vi.resetModules();
+  const store = await import("../../clipboard/store");
+  const status = vi.fn(async () => ({ available: false, reason: "The keychain did not allow access.", exists: false }));
+  store.setClipVaultBackendForTests({ status, read: vi.fn(), write: vi.fn(), clear: vi.fn() });
+  await store.hydrateClipVault();
+  const { ClipboardPrivacySettings } = await import("./ClipboardPrivacySettings");
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<ClipboardPrivacySettings />));
+  expect(host.textContent).toContain("Saved history is not available: The keychain did not allow access.");
+  expect(host.textContent).toContain("Nothing is written to disk unencrypted");
+  expect(host.textContent).toContain("1 item saved by an earlier version is still unencrypted");
+  expect(JSON.parse(localStorage.getItem(KEY)!)).toHaveLength(1);
+  await act(async () => button("Try again").click());
+  expect(status).toHaveBeenCalledTimes(2);
+});
+
+it("does not report an unreadable encrypted file as empty", async () => {
+  const { vi } = await import("vitest");
+  vi.resetModules();
+  const store = await import("../../clipboard/store");
+  const status = vi.fn(async () => ({ available: false, reason: "The key is missing.", exists: true }));
+  store.setClipVaultBackendForTests({ status, read: vi.fn(), write: vi.fn(), clear: vi.fn() });
+  await store.hydrateClipVault();
+  const { ClipboardPrivacySettings } = await import("./ClipboardPrivacySettings");
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<ClipboardPrivacySettings />));
+  expect(host.textContent).toContain("Encrypted history on this device cannot be opened right now");
+  expect(host.textContent).not.toContain("0 items saved");
+  expect(button("Clear clipboard history").disabled).toBe(false);
+});

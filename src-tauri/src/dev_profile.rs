@@ -87,6 +87,22 @@ pub fn dev_sandbox_clipboard_write(text: String) -> Result<(), String> {
     Ok(())
 }
 
+pub const SANDBOX_KEYSTORE_ENV: &str = "GLYPH_DEV_SANDBOX_KEYSTORE";
+
+/// The sandbox's isolated HOME has no login keychain, so every keychain call
+/// fails there (and the clipboard vault correctly reports unavailable). For
+/// verifying encrypted storage natively, `GLYPH_DEV_SANDBOX_KEYSTORE=1` gives
+/// the sandbox a stand-in key directory in the profile root: outside HOME and
+/// outside the app data directory, so keys still never sit beside records.
+/// Sandbox debug builds only; production always uses the OS credential store.
+pub fn sandbox_keystore_dir() -> Option<std::path::PathBuf> {
+    if !sandbox() || std::env::var(SANDBOX_KEYSTORE_ENV).as_deref() != Ok("1") {
+        return None;
+    }
+    let profile = std::env::var("GLYPH_DEV_PROFILE_DIR").ok()?;
+    Some(std::path::PathBuf::from(profile).join("sandbox-keystore"))
+}
+
 /// WebKit stops rendering a page whose window is fully covered. The sandbox
 /// is driven without activation (targeted input, window-id captures), so it
 /// opts out through WKWebView's `_setWindowOcclusionDetectionEnabled:`.

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CfgAct, CfgComment, CfgEnum, CfgRow } from "../config/controls";
 import { setPrefs, usePrefs, type ClipboardHistoryMode } from "../preferences";
-import { clearClips, removeClips, savedClipCount, sensitiveClips, useClipHistory } from "../../clipboard/store";
+import { clearClips, hydrateClipVault, removeClips, savedClipCount, sensitiveClips, useClipHistory, useClipVault } from "../../clipboard/store";
 
 /** Show enough to recognise an entry without displaying the secret itself. */
 function mask(text: string): string {
@@ -12,6 +12,7 @@ function mask(text: string): string {
 export function ClipboardPrivacySettings() {
   const p = usePrefs();
   const live = useClipHistory();
+  const vault = useClipVault();
   const [reviewing, setReviewing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [status, setStatus] = useState("");
@@ -30,6 +31,19 @@ export function ClipboardPrivacySettings() {
       />
     </CfgRow>
 
+    <CfgRow name="clipboardStorage" searchId="clipboardStorage"
+      comment={vault.phase === "unavailable"
+        ? `Saved history is not available: ${vault.reason ?? "secure storage could not be used."} Nothing is written to disk unencrypted; items copied now are kept for this launch only.`
+        : vault.phase === "loading"
+          ? "Opening encrypted clipboard history…"
+          : "Saved history is encrypted on this device. Its key is kept in the system keychain, never beside the history."}>
+      {vault.phase === "unavailable" && <CfgAct onClick={() => { setStatus(""); void hydrateClipVault(); }}>Try again</CfgAct>}
+    </CfgRow>
+    {vault.legacyCount > 0 && <CfgComment>
+      <span>{vault.legacyCount} item{vault.legacyCount === 1 ? "" : "s"} saved by an earlier version {vault.legacyCount === 1 ? "is" : "are"} still unencrypted and will be moved into encrypted storage when it is available. Clear clipboard history removes {vault.legacyCount === 1 ? "it" : "them"} now.</span>
+    </CfgComment>}
+    {vault.problem && <CfgComment><span role="alert">{vault.problem}</span></CfgComment>}
+
     <CfgRow name="sensitiveClipboardItems" searchId="sensitiveClipboardItems"
       comment={sensitive.length
         ? `${sensitive.length} stored item${sensitive.length === 1 ? "" : "s"} look${sensitive.length === 1 ? "s" : ""} like a key, token or password. Review them, then remove the ones you choose.`
@@ -45,7 +59,7 @@ export function ClipboardPrivacySettings() {
             <li key={item.id}>
               <code>{mask(item.text)}</code>{" "}
               <span>{new Date(item.createdAt).toLocaleString()}</span>{" "}
-              <CfgAct danger onClick={() => { removeClips([item.id]); setStatus("Removed 1 item."); }}>Remove</CfgAct>
+              <CfgAct danger onClick={() => { void removeClips([item.id]).then(() => setStatus("Removed 1 item.")); }}>Remove</CfgAct>
             </li>
           ))}
         </ul>
@@ -53,9 +67,8 @@ export function ClipboardPrivacySettings() {
       <CfgRow name="removeSensitiveClipboardItems" comment="Removes only the items listed above, from this launch and from disk.">
         <CfgAct danger onClick={() => {
           const count = sensitive.length;
-          removeClips(sensitive.map((item) => item.id));
           setReviewing(false);
-          setStatus(`Removed ${count} item${count === 1 ? "" : "s"}.`);
+          void removeClips(sensitive.map((item) => item.id)).then(() => setStatus(`Removed ${count} item${count === 1 ? "" : "s"}.`));
         }}>Remove all listed</CfgAct>
       </CfgRow>
     </>}
@@ -63,11 +76,13 @@ export function ClipboardPrivacySettings() {
     <CfgRow name="clearClipboardHistory" searchId="clearClipboardHistory"
       comment={confirmClear
         ? "Clear clipboard history from this launch and from disk? This cannot be undone. Your system clipboard is not changed."
-        : `${saved} item${saved === 1 ? "" : "s"} saved on this device.`}>
+        : vault.locked
+          ? `Encrypted history on this device cannot be opened right now${saved ? `, plus ${saved} older unencrypted item${saved === 1 ? "" : "s"}` : ""}. Clearing deletes it without reading it.`
+          : `${saved} item${saved === 1 ? "" : "s"} saved on this device.`}>
       {confirmClear ? <>
-        <CfgAct danger onClick={() => { clearClips(); setConfirmClear(false); setReviewing(false); setStatus("Clipboard history cleared."); }}>Confirm clear history</CfgAct>{" "}
+        <CfgAct danger onClick={() => { setConfirmClear(false); setReviewing(false); void clearClips().then(() => setStatus("Clipboard history cleared.")); }}>Confirm clear history</CfgAct>{" "}
         <CfgAct onClick={() => setConfirmClear(false)}>Cancel</CfgAct>
-      </> : <CfgAct danger disabled={saved === 0 && live.length === 0} onClick={() => { setConfirmClear(true); setStatus(""); }}>Clear clipboard history</CfgAct>}
+      </> : <CfgAct danger disabled={saved === 0 && live.length === 0 && !vault.locked} onClick={() => { setConfirmClear(true); setStatus(""); }}>Clear clipboard history</CfgAct>}
     </CfgRow>
     {status && <CfgComment><span role="status">{status}</span></CfgComment>}
   </>;

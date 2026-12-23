@@ -258,6 +258,7 @@ if [ -f "\$GLYPH_DEV_PROFILE_DIR/glyph-sandbox" ]; then
     TMPDIR="\${TMPDIR:-/tmp}" LANG=en_US.UTF-8 HOME="\$HOME" \
     GLYPH_DEV_PROFILE=1 GLYPH_DEV_SANDBOX=1 GLYPH_DEV_PROFILE_DIR="\$GLYPH_DEV_PROFILE_DIR" \
     GLYPH_DEV_SANDBOX_CLIPBOARD="\${GLYPH_DEV_SANDBOX_CLIPBOARD:-glyph sandbox clipboard}" \
+    GLYPH_DEV_SANDBOX_KEYSTORE="\${GLYPH_DEV_SANDBOX_KEYSTORE:-0}" \
     DOCKER_HOST="unix://\$GLYPH_DEV_PROFILE_DIR/no-docker.sock" DOCKER_CONFIG="\$HOME/.docker" \
     KUBECONFIG="\$HOME/.kube/config" AWS_CONFIG_FILE="\$HOME/.aws/config" \
     AWS_SHARED_CREDENTIALS_FILE="\$HOME/.aws/credentials" GH_CONFIG_DIR="\$HOME/.config/gh" \
@@ -306,7 +307,7 @@ launch() {
   prepare_profile
   # open(1) does not inherit this shell's environment; forward the knobs.
   local args=() name
-  for name in GLYPH_DEV_SEED_CONFIG GLYPH_DEV_AI_CLI GLYPH_DEV_START_DIR GLYPH_DEV_SANDBOX_CLIPBOARD; do
+  for name in GLYPH_DEV_SEED_CONFIG GLYPH_DEV_AI_CLI GLYPH_DEV_START_DIR GLYPH_DEV_SANDBOX_CLIPBOARD GLYPH_DEV_SANDBOX_KEYSTORE; do
     [ -n "${!name:-}" ] && args+=(--env "$name=${!name}")
   done
   # The sandbox opens in the background (-g) so automation never takes the

@@ -135,7 +135,7 @@ A marker file `glyph-sandbox` in the profile decides the kind. The script refuse
 | SSH, kube, Docker, cloud CLIs | Real | Empty `.ssh/config`, empty kubeconfig, `{}` Docker config, `DOCKER_HOST` at a nonexistent socket; AWS, gcloud, Azure and gh config dirs profile-local |
 | Git | Real config | `Fixture <fixture@example.invalid>`, `GIT_CONFIG_NOSYSTEM=1` |
 | Shell | Real zsh config | Study prompt (`design/native/src/prompt.zsh`) plus a copy of the p10k theme files only |
-| Keychain | `glyph-dev.S` | `glyph-dev-sandbox.S` (debug + sandbox only, `dev_profile::current_credential_service`) |
+| Keychain | `glyph-dev.S` | `glyph-dev-sandbox.S` (debug + sandbox only, `dev_profile::current_credential_service`). The synthetic HOME has no login keychain, so keychain calls fail there; `GLYPH_DEV_SANDBOX_KEYSTORE=1` gives the clipboard vault a stand-in key directory at `<profile>/sandbox-keystore` (outside HOME and the app data dir) for native verification |
 | Clipboard | System | Profile-local, seeded with "glyph sandbox clipboard" (`GLYPH_DEV_SANDBOX_CLIPBOARD`) |
 | Workspace | Real folders | `projects/relay` fixture from `design/phase06/tools/fixture.sh` |
 

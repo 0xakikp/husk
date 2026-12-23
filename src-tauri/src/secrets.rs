@@ -93,7 +93,7 @@ where
 /// Every Keychain / Credential Manager access goes through here so the Glyph
 /// dev profile can never touch the installed app's entries.
 #[cfg(not(target_os = "linux"))]
-fn entry(service: &str, account: &str) -> Result<keyring::Entry, String> {
+pub(crate) fn entry(service: &str, account: &str) -> Result<keyring::Entry, String> {
     let service = crate::dev_profile::current_credential_service(service);
     keyring::Entry::new(&service, account).map_err(|e| e.to_string())
 }
