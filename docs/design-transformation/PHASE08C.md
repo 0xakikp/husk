@@ -47,3 +47,4 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | Home / startup | Not started | | |
 
 | Command Center | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |
+| First-launch onboarding | Done (returning view verified) | `phase08c/11-welcome-before`, `-after` | UI face, opaque popover, mark plus name instead of the green "GLYPH / WELCOME" kicker, 12–14 px text, path in mono. First-run variant shares the CSS; not captured because it needs a fresh prefs profile |

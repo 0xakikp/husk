@@ -1,4 +1,5 @@
 import { BRAND } from "../brand/brand";
+import { GlyphMark } from "../brand/GlyphLogo";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { setPrefs, usePrefs } from "../settings/preferences";
@@ -83,7 +84,7 @@ export function WelcomeDialog({
           }}
         >
           <header className="welcome-start__header">
-            <span><i aria-hidden="true" /> {BRAND.name.toUpperCase()} / WELCOME</span>
+            <span><GlyphMark size={14} /> {BRAND.name}</span>
             <Dialog.Close className="welcome-start__close" aria-label="Close welcome" title="Close welcome (Esc)">×</Dialog.Close>
           </header>
           <div className="welcome-start__body">
@@ -98,7 +99,7 @@ export function WelcomeDialog({
               <span className="welcome-start__mark" aria-hidden="true">{returning ? "›_" : "◉"}</span>
               <span className="welcome-start__primary-copy">
                 <strong>{returning ? "Continue workspace" : folderBusy ? "Opening picker…" : "Open folder"}</strong>
-                <small title={returning ? workspacePath : undefined}>{returning ? workspacePath ? `Current workspace · ${workspacePath}` : "Return to your tabs and terminals" : "Choose a project or workspace"}</small>
+                <small title={returning ? workspacePath : undefined}>{returning ? workspacePath ? <>Current workspace · <code>{workspacePath}</code></> : "Return to your tabs and terminals" : "Choose a project or workspace"}</small>
               </span>
               <span className="welcome-start__arrow" aria-hidden="true">→</span>
             </button>
