@@ -1,10 +1,7 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-
-interface Suggestion {
-  command: string;
-  highlight: string;
-  rest: string;
-}
+import type { Suggestion } from "./suggestions/engine";
+import "./AutocompleteBar.css";
 
 interface Props {
   visible: boolean;
@@ -14,43 +11,58 @@ interface Props {
   onSelect: (index: number) => void;
 }
 
-export function AutocompleteBar({
-  visible,
-  suggestions,
-  selectedIndex,
-  position,
-  onSelect,
-}: Props) {
+const EDGE = 8;
+const GAP = 4;
+/** Height of one terminal row, used when flipping above the cursor line. */
+const ROW_ALLOWANCE = 22;
+
+/**
+ * The single terminal suggestion dropdown (one engine, several providers).
+ * It never takes focus: Tab, arrows and Escape stay with the terminal.
+ */
+export function AutocompleteBar({ visible, suggestions, selectedIndex, position, onSelect }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [placed, setPlaced] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!visible || !position || !ref.current) { setPlaced(null); return; }
+    const { width, height } = ref.current.getBoundingClientRect();
+    const left = Math.max(EDGE, Math.min(position.x, window.innerWidth - width - EDGE));
+    const below = position.y + GAP;
+    const top = below + height > window.innerHeight - EDGE
+      ? Math.max(EDGE, position.y - ROW_ALLOWANCE - GAP - height)
+      : below;
+    setPlaced((prev) => prev && prev.left === left && prev.top === top ? prev : { left, top });
+  }, [visible, position, suggestions]);
 
   if (!visible || !position || suggestions.length === 0) return null;
 
   return (
     <div
-      className="z-50 min-w-[200px] max-w-[400px] overflow-hidden rounded-lg border border-border/60 bg-popover shadow-lg"
-      style={{ position: "fixed", left: position.x, top: position.y + 4 }}
+      ref={ref}
+      className="term-suggest"
+      role="listbox"
+      aria-label="Command suggestions"
+      style={{ left: placed?.left ?? position.x, top: placed?.top ?? position.y + GAP, visibility: placed ? "visible" : "hidden" }}
     >
-      <div className="flex flex-col py-1">
-        {suggestions.map((s, i) => (
-          <button
-            key={`${s.command}-${i}`}
-            type="button"
-            onClick={() => onSelect(i)}
-            className={cn(
-              "flex items-center gap-0 px-2.5 py-1 text-left text-[12px] transition-colors",
-              i === selectedIndex
-                ? "bg-[var(--accent)] text-black"
-                : "text-foreground hover:bg-accent/50"
-            )}
-            style={i === selectedIndex ? { backgroundColor: "var(--accent)", color: "#000" } : undefined}
-          >
-            <span className="font-medium">{s.highlight}</span>
-            <span className="text-muted-foreground">{s.rest}</span>
-          </button>
-        ))}
-      </div>
-      <div className="border-t border-border/30 px-2.5 py-1 text-[11px] text-muted-foreground">
-        Tab to accept · ↑↓ to navigate · Esc to dismiss
-      </div>
+      {suggestions.map((s, i) => (
+        <button
+          key={`${s.source}:${s.command}`}
+          type="button"
+          role="option"
+          aria-selected={i === selectedIndex}
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onSelect(i)}
+          className={cn("term-suggest__row", i === selectedIndex && "is-selected")}
+        >
+          <span className="term-suggest__command"><span className="term-suggest__typed">{s.highlight}</span>{s.rest}</span>
+          {s.source === "saved"
+            ? <span className="term-suggest__detail"><span className="term-suggest__tag">Saved</span>{s.detail}</span>
+            : s.detail ? <span className="term-suggest__detail">{s.detail}</span> : null}
+        </button>
+      ))}
+      <div className="term-suggest__hint">Tab to insert · ↑↓ to choose · Esc to dismiss</div>
     </div>
   );
 }

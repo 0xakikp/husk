@@ -1,0 +1,62 @@
+/* Terminal suggestions (Phase 10A, CORE): opaque popover, monospace for the
+   command text, interface type for descriptions and hints. */
+.term-suggest {
+  position: fixed;
+  z-index: 50;
+  min-width: 320px;
+  max-width: min(560px, calc(100vw - 16px));
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  padding: 4px;
+  font-family: var(--font-sans);
+}
+.term-suggest__row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.term-suggest__row:hover { background: color-mix(in oklab, var(--hover) 70%, transparent); }
+.term-suggest__row.is-selected { background: color-mix(in oklab, var(--primary) 18%, transparent); }
+.term-suggest__command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.term-suggest__typed { color: var(--foreground); }
+.term-suggest__detail {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.term-suggest__tag { color: var(--primary); }
+.term-suggest__hint {
+  margin-top: 4px;
+  padding: 5px 8px 3px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}

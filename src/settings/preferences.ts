@@ -166,6 +166,10 @@ export type Prefs = {
   interfaceFont: InterfaceFont;
   interfaceDensity: InterfaceDensity;
   terminalSuggestions: TerminalSuggestions;
+  /** Command Composer: subcommand and flag completions from local specs. */
+  terminalCommandSpecs: boolean;
+  /** Offer single-step saved commands as suggestions. */
+  terminalSavedSuggestions: boolean;
   clipboardHistory: ClipboardHistoryMode;
   animationsEnabled: boolean;
   /** Legacy panel treatment preferences, retained for saved-config and custom
@@ -347,6 +351,8 @@ const DEFAULT: Prefs = {
   interfaceFont: "theme",
   interfaceDensity: "comfortable",
   terminalSuggestions: "glyph",
+  terminalCommandSpecs: true,
+  terminalSavedSuggestions: true,
   clipboardHistory: "saved",
   animationsEnabled: true,
   frostedGlass: false,

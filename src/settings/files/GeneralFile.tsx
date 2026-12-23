@@ -213,13 +213,21 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
           options={[{ value: "first", label: "First pane" }, { value: "every", label: "Every pane" }, { value: "off", label: "Off" }]}
         />
       </CfgRow>
-      <CfgRow name="suggestions" searchId="terminal.suggestions" comment="Glyph suggests matching commands from your shell history as you type. Tab inserts a suggestion for you to review; Enter always runs exactly what you typed. zsh-autosuggestions stays paused in Glyph terminals either way, because it can recall old commands into the prompt when a pane is focused or resized. Your shell configuration is not changed.">
+      <CfgRow name="suggestions" searchId="terminal.suggestions" comment="Glyph suggests matching commands as you type: your saved commands, this terminal and your shell history, then Command Composer completions. Tab inserts a suggestion for you to review; Enter always runs exactly what you typed. zsh-autosuggestions stays paused in Glyph terminals either way, because it can recall old commands into the prompt when a pane is focused or resized. Your shell configuration is not changed.">
         <CfgEnum<TerminalSuggestions>
           value={p.terminalSuggestions}
           onChange={(terminalSuggestions) => setPrefs({ terminalSuggestions })}
           options={[{ value: "glyph", label: "Glyph" }, { value: "off", label: "Off" }]}
         />
       </CfgRow>
+      {p.terminalSuggestions === "glyph" && <>
+      <CfgRow name="commandSpecs" searchId="terminal.commandSpecs" comment="Command Composer: complete subcommands and flags for git, docker, kubectl, ssh, npm, pnpm and cargo from specifications built into Glyph. Works offline; nothing is run to produce a suggestion.">
+        <CfgBool value={p.terminalCommandSpecs} onChange={(v) => setPrefs({ terminalCommandSpecs: v })} />
+      </CfgRow>
+      <CfgRow name="savedCommands" searchId="terminal.savedSuggestions" comment="Offer your single-step saved commands (Workflows) when what you type matches them.">
+        <CfgBool value={p.terminalSavedSuggestions} onChange={(v) => setPrefs({ terminalSavedSuggestions: v })} />
+      </CfgRow>
+      </>}
       <CfgRow name="cursorBlink" searchId="terminal.cursorBlink" comment="Blink the terminal cursor.">
         <CfgBool value={p.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
       </CfgRow>

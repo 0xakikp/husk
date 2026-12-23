@@ -3,12 +3,25 @@ import { getShellHistory } from "../shellHistory";
 import { getPrefs } from "../settings/preferences";
 import { getPromptPosition } from "../ai/terminalContext";
 import { isSingleLineCommand } from "../ai/terminalContext";
+import { loadWorkflows } from "../workflows/store";
 import type { TerminalHandle } from "./registry";
+import { rankSuggestions, type Suggestion } from "./suggestions/engine";
 
-export interface Suggestion {
-  command: string;
-  highlight: string;
-  rest: string;
+export type { Suggestion };
+
+/** Shell history is re-read at most this often while suggestions are used,
+ * so commands run in other terminals appear without a remount. */
+const HISTORY_REFRESH_MS = 30_000;
+
+/** Single-step saved commands without input placeholders. */
+function savedCommands(): { name: string; command: string }[] {
+  try {
+    return loadWorkflows()
+      .filter((w) => w.steps.length === 1 && !w.steps[0].includes("{{"))
+      .map((w) => ({ name: w.name, command: w.steps[0].trim() }));
+  } catch {
+    return [];
+  }
 }
 
 export interface AutocompleteState {
@@ -22,6 +35,7 @@ export function useAutocomplete(
   handleRef: React.MutableRefObject<TerminalHandle | null>,
 ) {
   const historyRef = useRef<string[]>([]);
+  const historyLoadedAtRef = useRef(0);
   const [state, setState] = useState<AutocompleteState>({
     visible: false,
     suggestions: [],
@@ -33,7 +47,8 @@ export function useAutocomplete(
   const checkTimerRef = useRef<number>(0);
   const retryCountRef = useRef(0);
 
-  useEffect(() => {
+  const loadHistory = useCallback(() => {
+    historyLoadedAtRef.current = Date.now();
     getShellHistory(500)
       .then((rows) => {
         const seen = new Set<string>();
@@ -48,6 +63,8 @@ export function useAutocomplete(
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const calculatePosition = useCallback((): { x: number; y: number } | null => {
     const handle = handleRef.current;
@@ -118,11 +135,17 @@ export function useAutocomplete(
        typed prefix must match exactly (a case-insensitive match turned "GIT"
        into "GIT status"), and multi-line history entries are never offered:
        their embedded newline would run the first line on Tab. */
-    const matches = historyRef.current
-      .filter((cmd) => cmd.startsWith(input) && cmd !== input && isSingleLineCommand(cmd))
-      .slice(0, 5);
+    if (Date.now() - historyLoadedAtRef.current > HISTORY_REFRESH_MS) loadHistory();
+    const prefs = getPrefs();
+    const suggestions = rankSuggestions({
+      input,
+      session: handle?.getRecentHistory?.().map((row) => row.command) ?? [],
+      history: historyRef.current,
+      saved: prefs.terminalSavedSuggestions === false ? [] : savedCommands(),
+      composer: prefs.terminalCommandSpecs !== false,
+    });
 
-    if (matches.length === 0) {
+    if (suggestions.length === 0) {
       setState((s) => ({ ...s, visible: false }));
       return;
     }
@@ -130,15 +153,11 @@ export function useAutocomplete(
     const position = calculatePosition();
     setState({
       visible: true,
-      suggestions: matches.map((cmd) => ({
-        command: cmd,
-        highlight: cmd.slice(0, input.length),
-        rest: cmd.slice(input.length),
-      })),
+      suggestions,
       selectedIndex: 0,
       position,
     });
-  }, [calculatePosition, handleRef]);
+  }, [calculatePosition, handleRef, loadHistory]);
 
   const scheduleCheck = useCallback(() => {
     clearTimeout(checkTimerRef.current);
