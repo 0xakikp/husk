@@ -125,12 +125,12 @@ export function QuickSwitcher({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 text-center text-sm text-muted-foreground">
-          Quick Switcher — <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">↑</kbd>{" "}
-          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">↓</kbd>{" "}
-          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">←</kbd>{" "}
-          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">→</kbd> navigate,{" "}
-          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">Enter</kbd> select,{" "}
-          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[10px]">Esc</kbd> close
+          Quick Switcher — <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">↑</kbd>{" "}
+          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">↓</kbd>{" "}
+          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">←</kbd>{" "}
+          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">→</kbd> navigate,{" "}
+          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">Enter</kbd> select,{" "}
+          <kbd className="rounded border border-border/40 bg-muted/40 px-1 text-[11.5px]">Esc</kbd> close
         </div>
         <div ref={gridRef} className="grid grid-cols-3 gap-2 overflow-y-auto">
           {items.map((item, i) => {

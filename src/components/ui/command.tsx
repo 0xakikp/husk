@@ -152,7 +152,7 @@ function CommandGroup({
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        "overflow-hidden px-1 py-1 text-foreground **:[[cmdk-group-heading]]:mb-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:text-[10px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:uppercase **:[[cmdk-group-heading]]:tracking-[0.12em] **:[[cmdk-group-heading]]:text-muted-foreground/50",
+        "overflow-hidden px-1 py-1 text-foreground **:[[cmdk-group-heading]]:mb-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:text-[11.5px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:uppercase **:[[cmdk-group-heading]]:tracking-[0.12em] **:[[cmdk-group-heading]]:text-muted-foreground/50",
         className
       )}
       {...props}
@@ -203,7 +203,7 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ml-auto inline-flex shrink-0 items-center rounded border border-white/[0.06] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-muted-foreground/70 group-data-[selected=true]/command-item:border-white/[0.08] group-data-[selected=true]/command-item:bg-white/[0.06] group-data-[selected=true]/command-item:text-foreground",
+        "ml-auto inline-flex shrink-0 items-center rounded border border-white/[0.06] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11.5px] tracking-wider text-muted-foreground/70 group-data-[selected=true]/command-item:border-white/[0.08] group-data-[selected=true]/command-item:bg-white/[0.06] group-data-[selected=true]/command-item:text-foreground",
         className
       )}
       {...props}

@@ -38,14 +38,14 @@
 .files-search-close:hover, .files-parent-action:hover:not(:disabled) { background:var(--hover); }
 .files-search-close:focus-visible, .files-parent-action:focus-visible { outline:1px solid var(--primary); outline-offset:-1px; }
 .files-search > input { width:100%; box-sizing:border-box; padding:7px; border:1px solid var(--border); border-radius:5px; background:color-mix(in srgb,var(--background) 85%,transparent); color:var(--foreground); font:inherit; }
-.files-search-options { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:7px 0; font-size:9px; color:var(--muted-foreground); }
-.files-search-hint, .files-search-summary, .files-search-warning { margin:6px 0; font-size:9px; overflow-wrap:anywhere; }
+.files-search-options { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:7px 0; font-size: 11px; color:var(--muted-foreground); }
+.files-search-hint, .files-search-summary, .files-search-warning { margin:6px 0; font-size: 11px; overflow-wrap:anywhere; }
 .files-search-hint, .files-search-summary { color:var(--muted-foreground); }
 .files-search-result { display:flex; flex-direction:column; gap:2px; width:100%; min-width:0; box-sizing:border-box; padding:7px; border-radius:5px; color:var(--foreground); text-align:left; font:inherit; }
 .files-search-result:hover, .files-search-result:focus-visible { background:color-mix(in srgb,var(--primary) 9%,transparent); }
 .files-search-result-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
 .files-search-result-name > span { color:var(--primary); font-weight:400; }
-.files-search-result-path, .files-search-result-text { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size:9px; }
+.files-search-result-path, .files-search-result-text { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size: 11px; }
 .files-search-result-text { color:var(--foreground); opacity:.8; }
 
 /* Working set (E3): CORE's section under the tree. Capped so the tree keeps

@@ -212,11 +212,11 @@ function TabColorPicker({
   return (
     <div className="px-2 py-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Color</span>
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Color</span>
         <button
           type="button"
           onClick={() => onChange(undefined)}
-          className="rounded px-1 py-0.5 text-[9px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           None
         </button>

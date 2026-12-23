@@ -108,7 +108,7 @@
 .launcher-palette [cmdk-group-heading] {
   margin: 0;
   padding: 6px 11px 4px;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -211,7 +211,7 @@
   white-space: nowrap;
   flex-shrink: 1;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11.5px;
 }
 
 .launcher-palette .launcher-filters {

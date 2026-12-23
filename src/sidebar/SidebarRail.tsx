@@ -120,14 +120,14 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
                 className={buttonClass(panelOpen && slot.id === parent)}>
                 <HugeiconsIcon icon={slot.icon} size={17} strokeWidth={slot.id === parent ? 1.75 : 1.5} />
                 {slot.id === "source-control" && changedCount > 0 && (
-                  <span className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full border border-border bg-card px-1 text-[8.5px] leading-3 text-foreground">
+                  <span className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full border border-border bg-card px-1 text-[10px] leading-3 text-foreground">
                     {changedCount > 99 ? "99+" : changedCount}
                   </span>
                 )}
               </button>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}
-              className="border border-border bg-popover text-[10.5px] text-popover-foreground shadow-lg">
+              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
               {slot.label}
             </TooltipContent>
           </Tooltip>
@@ -162,7 +162,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
               </button>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}
-              className="border border-border bg-popover text-[10.5px] text-popover-foreground shadow-lg">
+              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
               Settings
             </TooltipContent>
           </Tooltip>

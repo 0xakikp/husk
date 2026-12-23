@@ -546,7 +546,7 @@ function TransferDestinationPicker({
     >
       <div className="flex min-h-full flex-col gap-3 font-mono">
         <div>
-          <div className="mb-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/65">Destination</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/65">Destination</div>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -569,26 +569,26 @@ function TransferDestinationPicker({
                   navigate(pathInput);
                 }
               }}
-              className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-2 text-[10px] text-foreground outline-none transition-colors focus:border-primary/55"
+              className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-2 text-[11.5px] text-foreground outline-none transition-colors focus:border-primary/55"
             />
           </div>
-          <div className="mt-1 truncate text-[8.5px] text-muted-foreground/60" title={normalizedRoot}>
+          <div className="mt-1 truncate text-[11px] text-muted-foreground/60" title={normalizedRoot}>
             Files root · {normalizedRoot}
           </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border/75 bg-background/45">
-          <div className="flex h-7 items-center border-b border-border/60 px-2 text-[8px] font-semibold uppercase tracking-[0.11em] text-muted-foreground/65">
+          <div className="flex h-7 items-center border-b border-border/60 px-2 text-[11px] font-semibold uppercase tracking-[0.11em] text-muted-foreground/65">
             Folders
             <span className="ml-auto">{directories.length}</span>
           </div>
           <div className="max-h-[320px] overflow-y-auto p-1 [scrollbar-width:thin]">
             {loading ? (
-              <div className="px-2 py-5 text-center text-[10px] text-muted-foreground">Loading folders…</div>
+              <div className="px-2 py-5 text-center text-[11.5px] text-muted-foreground">Loading folders…</div>
             ) : loadError ? (
-              <div className="px-2 py-5 text-center text-[10px] text-red-400">Could not open this folder.</div>
+              <div className="px-2 py-5 text-center text-[11.5px] text-red-400">Could not open this folder.</div>
             ) : directories.filter((entry) => showHidden || !entry.name.startsWith(".")).length === 0 ? (
-              <div className="px-2 py-5 text-center text-[10px] text-muted-foreground">No folders here. You can use this destination.</div>
+              <div className="px-2 py-5 text-center text-[11.5px] text-muted-foreground">No folders here. You can use this destination.</div>
             ) : (
               directories
                 .filter((entry) => showHidden || !entry.name.startsWith("."))
@@ -600,7 +600,7 @@ function TransferDestinationPicker({
                       type="button"
                       disabled={invalid || busy}
                       onClick={() => navigate(entry.path)}
-                      className="flex h-7 w-full min-w-0 items-center gap-2 rounded px-2 text-left text-[10.5px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-35"
+                      className="flex h-7 w-full min-w-0 items-center gap-2 rounded px-2 text-left text-[11.5px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-35"
                       title={invalid ? "A folder cannot be placed inside itself" : entry.path}
                     >
                       <ExplorerEntryIcon name={entry.name} directory />
@@ -614,7 +614,7 @@ function TransferDestinationPicker({
         </div>
 
         <div className="border-t border-border/60 pt-2">
-          <div className="mb-2 min-h-7 text-[9px] leading-relaxed text-muted-foreground">
+          <div className="mb-2 min-h-7 text-[11px] leading-relaxed text-muted-foreground">
             {conflict
               ? `“${request.source.name}” already exists here. Glyph will not overwrite it.`
               : validationError ?? `${actionLabel} · ${joinExplorerPath(current, request.source.name)}`}
@@ -624,7 +624,7 @@ function TransferDestinationPicker({
               type="button"
               disabled={busy || loading || !!loadError || !!validationError || conflict}
               onClick={() => onConfirm(current)}
-              className="h-7 flex-1 rounded border border-primary/45 bg-primary/12 text-[10px] text-primary transition-colors hover:bg-primary/20 disabled:pointer-events-none disabled:opacity-35"
+              className="h-7 flex-1 rounded border border-primary/45 bg-primary/12 text-[11.5px] text-primary transition-colors hover:bg-primary/20 disabled:pointer-events-none disabled:opacity-35"
             >
               {busy ? `${request.operation === "copy" ? "Copying" : "Moving"}…` : actionLabel}
             </button>
@@ -632,7 +632,7 @@ function TransferDestinationPicker({
               type="button"
               disabled={busy}
               onClick={onClose}
-              className="h-7 rounded border border-border px-3 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+              className="h-7 rounded border border-border px-3 text-[11.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
             >
               Cancel
             </button>
