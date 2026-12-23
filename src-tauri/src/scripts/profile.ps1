@@ -62,8 +62,11 @@ function global:__husk_report_context {
 }
 
 function global:prompt {
-    $lec = $LASTEXITCODE
-    if ($null -eq $lec) { $lec = if ($?) { 0 } else { 1 } }
+    # $? must be read first: any statement, even an assignment, resets it.
+    # A failed cmdlet leaves $LASTEXITCODE at the last native command's value,
+    # so success comes from $?, and the native code is used only on failure.
+    $ok = $?
+    $lec = if ($ok) { 0 } elseif ($LASTEXITCODE) { $LASTEXITCODE } else { 1 }
     $esc = [char]27
 
     $oscD = "$esc]133;D;$lec$esc\"

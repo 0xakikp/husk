@@ -432,6 +432,14 @@ mod no_user_config_writes {
     }
 
     #[test]
+    fn powershell_prompt_reads_exit_status_before_anything_else() {
+        let ps = include_str!("scripts/profile.ps1");
+        let body = &ps[ps.find("function global:prompt {").expect("prompt hook")..];
+        let first = body.lines().skip(1).map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#'));
+        assert_eq!(first, Some("$ok = $?"));
+    }
+
+    #[test]
     fn bundled_scripts_never_write_git_config() {
         for (name, body) in [
             ("zshrc.zsh", include_str!("scripts/zshrc.zsh")),
