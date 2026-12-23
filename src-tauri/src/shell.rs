@@ -80,6 +80,12 @@ const SHELL_NAMES: &[&str] = &[
     "pwsh.exe",
 ];
 
+/// True for a shell interpreter's file name (`bash`, `pwsh.exe`, ...), in any case.
+pub(crate) fn is_shell_interpreter(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    SHELL_NAMES.iter().any(|shell| *shell == lower)
+}
+
 /// Characters that are not allowed in a program path. None of these can appear
 /// in a safe binary name or absolute path.
 fn program_has_metachar(program: &str) -> bool {

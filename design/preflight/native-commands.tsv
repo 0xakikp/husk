@@ -39,6 +39,7 @@ fs::write_file	20,21,23,55
 fs::read_dir_scoped	20,21,23,55
 fs::read_file_scoped	20,21,23,55
 fs::write_file_scoped	20,21,23,55
+fs::apply_changeset_scoped	20,21,23,55
 fs::write_new_file_scoped	20,21,23,55
 fs::delete_file_scoped	20,21,23,55
 fs::create_dir_scoped	20,21,23,55
@@ -140,3 +141,14 @@ tailscale::tailscale_get_prefs	42
 tailscale::tailscale_generate_ssh_command	42
 app_quit	2,8
 app_quit_cancel	2,8
+lsp::lsp_trust_list	23,54
+lsp::lsp_trust_status	23,54
+lsp::lsp_set_trust	23,54
+lsp::lsp_revoke_command	23,54
+lsp::lsp_resolve	23,54
+lsp::lsp_version	23,54
+lsp::lsp_start	23,54
+lsp::lsp_send	23,54
+lsp::lsp_stop	23,54
+lsp::lsp_reset	23,54
+lsp::lsp_sessions	23,54

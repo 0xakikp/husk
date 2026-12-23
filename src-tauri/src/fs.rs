@@ -1,7 +1,7 @@
 //! Minimal filesystem commands for the file explorer and editor.
 
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -582,11 +582,132 @@ pub fn delete_path(path: String) -> Result<(), String> {
     }
 }
 
+/// One file of a reviewed multi-file change: the exact text the person
+/// reviewed and the text to write.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesetFile {
+    path: String,
+    expected: String,
+    contents: String,
+}
+
+const CHANGESET_MAX_FILES: usize = 500;
+const CHANGESET_MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
+const CHANGESET_MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+
+fn changeset_temp(target: &Path, index: usize) -> Result<PathBuf, String> {
+    let parent = target.parent().ok_or("a changed file has no folder")?;
+    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Ok(parent.join(format!(".{name}.glyph-{}-{nonce}-{index}.tmp", std::process::id())))
+}
+
+/// Write `bytes` beside `target` without touching it, keeping its permissions.
+fn stage_file(target: &Path, bytes: &[u8], index: usize, permissions: fs::Permissions) -> Result<PathBuf, String> {
+    let temp = changeset_temp(target, index)?;
+    let result = (|| -> io::Result<()> {
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::set_permissions(&temp, permissions)
+    })();
+    match result {
+        Ok(()) => Ok(temp),
+        Err(error) => {
+            let _ = fs::remove_file(&temp);
+            Err(format!("could not stage {}: {error}", target.display()))
+        }
+    }
+}
+
+/// Validate and apply a reviewed changeset (Phase 10A §17–18). All or nothing:
+/// - every file must already exist inside `root` after resolving symlinks,
+///   be a regular file, appear once, and still hold exactly `expected`;
+/// - new contents are staged as temporary files beside their targets first;
+/// - only then are they renamed over the originals, in order;
+/// - if any step fails, files already replaced get their reviewed text back.
+///
+/// Returns the canonical paths that changed.
+pub fn apply_changeset(root: &str, files: &[ChangesetFile]) -> Result<Vec<PathBuf>, String> {
+    if files.is_empty() {
+        return Ok(vec![]);
+    }
+    if files.len() > CHANGESET_MAX_FILES {
+        return Err(format!("a change can touch at most {CHANGESET_MAX_FILES} files"));
+    }
+    let total: usize = files.iter().map(|f| f.contents.len()).sum();
+    if total > CHANGESET_MAX_TOTAL_BYTES || files.iter().any(|f| f.contents.len() > CHANGESET_MAX_FILE_BYTES) {
+        return Err("the change is too large to apply in one step".to_string());
+    }
+    let mut targets: Vec<(PathBuf, fs::Permissions)> = Vec::with_capacity(files.len());
+    for file in files {
+        let target = scoped_existing_path(&file.path, root)?;
+        let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
+        if !metadata.is_file() {
+            return Err(format!("{} is not a regular file", file.path));
+        }
+        if targets.iter().any(|(seen, _)| seen == &target) {
+            return Err(format!("{} appears twice in this change (directly or through a link)", file.path));
+        }
+        let current = fs::read(&target).map_err(|e| format!("could not read {}: {e}", file.path))?;
+        if current != file.expected.as_bytes() {
+            return Err(format!("{} changed after it was reviewed; nothing was written", file.path));
+        }
+        targets.push((target, metadata.permissions()));
+    }
+    let mut staged: Vec<PathBuf> = Vec::with_capacity(files.len());
+    for (index, (file, (target, permissions))) in files.iter().zip(&targets).enumerate() {
+        match stage_file(target, file.contents.as_bytes(), index, permissions.clone()) {
+            Ok(temp) => staged.push(temp),
+            Err(error) => {
+                for temp in &staged {
+                    let _ = fs::remove_file(temp);
+                }
+                return Err(format!("{error}; nothing was written"));
+            }
+        }
+    }
+    for index in 0..staged.len() {
+        if let Err(error) = fs::rename(&staged[index], &targets[index].0) {
+            let mut unrestored = Vec::new();
+            for done in 0..index {
+                let (target, permissions) = &targets[done];
+                let restored = stage_file(target, files[done].expected.as_bytes(), files.len() + done, permissions.clone())
+                    .and_then(|temp| fs::rename(&temp, target).map_err(|e| { let _ = fs::remove_file(&temp); e.to_string() }));
+                if restored.is_err() {
+                    unrestored.push(files[done].path.clone());
+                }
+            }
+            for temp in &staged[index..] {
+                let _ = fs::remove_file(temp);
+            }
+            return Err(if unrestored.is_empty() {
+                format!("could not replace {}: {error}; every file was restored to its reviewed text", files[index].path)
+            } else {
+                format!("could not replace {}: {error}; these files keep the new text and need checking: {}", files[index].path, unrestored.join(", "))
+            });
+        }
+    }
+    Ok(targets.into_iter().map(|(target, _)| target).collect())
+}
+
+#[tauri::command]
+pub async fn apply_changeset_scoped(root: String, files: Vec<ChangesetFile>) -> Result<Vec<String>, String> {
+    crate::shell::run_blocking_command(move || {
+        apply_changeset(&root, &files).map(|paths| paths.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{copy_path_impl as copy_path, read_file_scoped, write_new_file_scoped};
+    use super::{apply_changeset, copy_path_impl as copy_path, read_file_scoped, write_new_file_scoped, ChangesetFile};
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn scratch(name: &str) -> PathBuf {
@@ -899,5 +1020,65 @@ mod tests {
         assert_eq!(args[3], super::TRASH_SCRIPT);
         assert!(!super::TRASH_SCRIPT.contains(path));
         assert!(super::TRASH_SCRIPT.contains("trashItemAtURL"));
+    }
+
+    #[test]
+    fn changeset_applies_all_files_or_none() {
+        let root = scratch("changeset");
+        fs::create_dir_all(root.join("src")).unwrap();
+        let a = root.join("src/a.ts");
+        let b = root.join("src/b.ts");
+        fs::write(&a, "let a = 1;\n").unwrap();
+        fs::write(&b, "let b = 2;\r\n").unwrap();
+        let r = root.to_string_lossy().to_string();
+        let file = |p: &Path, expected: &str, contents: &str| ChangesetFile { path: p.to_string_lossy().into(), expected: expected.into(), contents: contents.into() };
+
+        // Stale review: b changed meanwhile, so neither file is written.
+        let stale = apply_changeset(&r, &[file(&a, "let a = 1;\n", "let x = 1;\n"), file(&b, "let b = 3;\r\n", "let y = 2;\r\n")]);
+        assert!(stale.unwrap_err().contains("changed after it was reviewed"));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "let a = 1;\n");
+
+        let done = apply_changeset(&r, &[file(&a, "let a = 1;\n", "let x = 1;\n"), file(&b, "let b = 2;\r\n", "let y = 2;\r\n")]).unwrap();
+        assert_eq!(done.len(), 2);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "let x = 1;\n");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "let y = 2;\r\n");
+        // No staging files are left behind.
+        let leftovers: Vec<_> = fs::read_dir(root.join("src")).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(leftovers.is_empty());
+
+        // The same file twice (here through a link) is refused.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&a, root.join("src/alias.ts")).unwrap();
+            let twice = apply_changeset(&r, &[file(&a, "let x = 1;\n", "1"), file(&root.join("src/alias.ts"), "let x = 1;\n", "2")]);
+            assert!(twice.unwrap_err().contains("appears twice"));
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn changeset_refuses_symlink_escapes_and_keeps_permissions() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let root = scratch("changeset-scope");
+        let outside = scratch("changeset-outside");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        fs::write(&secret, "keep").unwrap();
+        symlink(&outside, root.join("link")).unwrap();
+        let r = root.to_string_lossy().to_string();
+        let escape = ChangesetFile { path: root.join("link/secret.txt").to_string_lossy().into(), expected: "keep".into(), contents: "gone".into() };
+        assert!(apply_changeset(&r, &[escape]).is_err());
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "keep");
+
+        let script = root.join("run.sh");
+        fs::write(&script, "echo 1\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let edit = ChangesetFile { path: script.to_string_lossy().into(), expected: "echo 1\n".into(), contents: "echo 2\n".into() };
+        apply_changeset(&r, &[edit]).unwrap();
+        assert_eq!(fs::metadata(&script).unwrap().permissions().mode() & 0o777, 0o755);
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
     }
 }

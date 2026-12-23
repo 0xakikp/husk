@@ -1,0 +1,33 @@
+/* Language servers page: rows reuse the settings row language; these add the
+   verification badge, paths and the details grid. */
+.lsp-settings-row .cfg-setting-copy { min-width: 0; }
+.lsp-settings-path { font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.lsp-settings-badge { margin-left: 8px; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 16px; color: var(--muted-foreground); white-space: nowrap; }
+.lsp-settings-badge[data-level="verified"] { border-color: color-mix(in srgb, var(--primary) 55%, transparent); color: var(--primary); }
+.lsp-settings-badge[data-level="experimental"] { border-color: color-mix(in srgb, var(--warning, #e5b567) 55%, transparent); color: var(--warning, #e5b567); }
+.lsp-settings-state { margin-left: 8px; font-size: 11px; color: var(--muted-foreground); }
+.lsp-settings-state[data-state="running"] { color: var(--primary); }
+.lsp-settings-state[data-state="error"], .lsp-settings-state[data-state="unavailable"] { color: var(--destructive, #f87171); }
+.lsp-settings-details { margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
+.lsp-settings-details summary { cursor: pointer; width: fit-content; }
+.lsp-settings-details summary:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
+.lsp-settings-details pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font: 11px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lsp-settings-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin-top: 8px; align-items: baseline; }
+.lsp-settings-grid > span:nth-child(odd) { color: var(--muted-foreground); }
+.lsp-settings-grid code { font: 11px/1.4 var(--font-mono); color: var(--foreground); overflow-wrap: anywhere; }
+.lsp-settings-link { border: 0; padding: 0; background: transparent; color: var(--primary); font: inherit; cursor: pointer; }
+.lsp-settings-link:hover { text-decoration: underline; }
+.lsp-settings-link:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
+.lsp-settings-override { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lsp-settings-fact { white-space: nowrap; }
+/* Every fact stays readable: no two-line clamp on this line. */
+.settings-native-form .cfg-help.lsp-settings-facts:not([data-expanded]) { display: block; overflow: visible; -webkit-line-clamp: none; }
+.lsp-settings-notice { overflow-wrap: anywhere; }
+.lsp-settings-notice[data-level="error"] { color: var(--destructive, #f87171); }
+.lsp-settings-notice[data-level="warning"] { color: var(--warning, #e5b567); }
+/* The same amber, darkened so it keeps its contrast on the light background. */
+[data-theme="light"] .lsp-settings-badge[data-level="experimental"] { border-color: color-mix(in srgb, #7a5200 45%, transparent); color: #7a5200; }
+[data-theme="light"] .lsp-settings-notice[data-level="warning"] { color: #7a5200; }
+/* Restart and Stop stay side by side; the copy column wraps instead. */
+.settings-native-form .cfg-line.cfg-kv.lsp-settings-actions { flex: 0 0 auto; max-width: none; }
+.settings-native-form .lsp-settings-actions .cfg-val { flex-wrap: nowrap; gap: 6px; }

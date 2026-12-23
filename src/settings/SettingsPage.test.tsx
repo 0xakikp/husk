@@ -380,7 +380,7 @@ describe("Phase 08A settings shell", () => {
   it("offers every area in the narrow-width area picker and respects drafts", async () => {
     await render();
     const select = host.querySelector<HTMLSelectElement>(".settings-area-select select")!;
-    expect([...select.options].map(option => option.value).sort()).toEqual(["agents", "appearance", "config", "connections", "crash", "editor", "manifest", "mcp", "models", "permissions", "prompts", "sync", "terminal", "tools"]);
+    expect([...select.options].map(option => option.value).sort()).toEqual(["agents", "appearance", "config", "connections", "crash", "editor", "languageServers", "manifest", "mcp", "models", "permissions", "prompts", "sync", "terminal", "tools"]);
     fixture.confirm.mockClear().mockResolvedValue(false);
     await act(async () => { select.value = "appearance"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(fixture.confirm).toHaveBeenCalledOnce();

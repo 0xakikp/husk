@@ -1,20 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { GitBranchIcon, AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceRoot } from "../workspace/store";
 import { currentBranch, isRepo } from "../git/client";
 import { useActiveTerminalExit } from "../ai/terminalContext";
+import { lspStatusVisible, subscribeLspStatusVisible } from "../lsp/editorHooks";
+import { LspStatusSlot } from "../lsp/LspStatusSlot";
 import "./StatusBar.css";
 
 export function StatusBar({
   onExplainError,
+  showLanguageStatus = false,
 }: {
   onExplainError?: () => void;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  /** The editor is the active view: show its language server, if any. */
+  showLanguageStatus?: boolean;
 }) {
   const root = useWorkspaceRoot();
+  const lspVisible = useSyncExternalStore(subscribeLspStatusVisible, lspStatusVisible, lspStatusVisible) && showLanguageStatus;
   const exit = useActiveTerminalExit();
   const [git, setGit] = useState({ root: "", branch: "" });
   const branch = git.root === root ? git.branch : "";
@@ -39,7 +45,7 @@ export function StatusBar({
   const canExplainError = exit != null && exit !== 0 && Boolean(onExplainError);
   // Navigation and workspace identity belong to the rail/header. This footer
   // only adds status that is not already shown there, and no empty chrome.
-  if (!branch && !canExplainError) return null;
+  if (!branch && !canExplainError && !lspVisible) return null;
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -50,6 +56,7 @@ export function StatusBar({
             <span>{branch}</span>
           </span>
         ) : null}
+        {lspVisible ? <LspStatusSlot /> : null}
         {canExplainError ? (
           <Tooltip>
             <TooltipTrigger asChild>

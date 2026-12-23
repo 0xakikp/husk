@@ -16,6 +16,6 @@ export function WorkspaceFooter({ activeKind, activeLeafId, onSendToTerminal, on
       leafId={activeLeafId}
       onSendToTerminal={onSendToTerminal}
       onOpenSourceControl={onOpenSourceControl}
-    /> : <StatusBar onExplainError={onExplainError} />}
+    /> : <StatusBar onExplainError={onExplainError} showLanguageStatus={activeKind === "file"} />}
   </footer>;
 }

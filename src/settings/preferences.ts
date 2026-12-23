@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { TerminalThemePreset } from "../styles/terminalTheme";
 import type { FontFamilyId } from "../styles/fonts";
 import { persistNativeConfigSection, subscribeNativeConfigDocument } from "./nativeConfig";
+import { DEFAULT_LANGUAGE_SERVER_SETTINGS, validateLanguageServerSettings, type LanguageServerSettings } from "../lsp/registry";
 
 export type WordWrap = "off" | "on" | "bounded";
 export type EditorCursorStyle = "line" | "block" | "underline";
@@ -161,6 +162,9 @@ export type Prefs = {
 
   // Background
   background: BackgroundSettings;
+  /** Language servers (Phase 10A §17): per-server switches and paths,
+      custom servers, idle stop. Trust and executable approval are native. */
+  languageServers: LanguageServerSettings;
 
   // Appearance
   accentColor: string;
@@ -356,6 +360,7 @@ const DEFAULT: Prefs = {
     blur: 0,
     fit: "cover",
   },
+  languageServers: DEFAULT_LANGUAGE_SERVER_SETTINGS,
 
   accentColor: "#11c700",
   interfaceFont: "theme",
@@ -468,7 +473,7 @@ function validatedTemplates(value: unknown): PromptTemplate[] {
  * Explicit allowlisting also removes retired keys and prototype-shaped input. */
 export function validatePreferences(value: unknown): Prefs {
   const current = record(value);
-  const merged: Prefs = { ...DEFAULT, background: { ...DEFAULT.background } };
+  const merged: Prefs = { ...DEFAULT, background: { ...DEFAULT.background }, languageServers: validateLanguageServerSettings(undefined) };
   for (const key of Object.keys(DEFAULT) as (keyof Prefs)[]) {
     const candidate = current[key];
     const fallback = DEFAULT[key];
@@ -538,6 +543,7 @@ export function validatePreferences(value: unknown): Prefs {
     ? current.workflowSuggestionDismissals.filter((value): value is string => text(value, 256)).slice(-100) : [];
   merged.disabledConnections = Array.isArray(current.disabledConnections)
     ? [...new Set(current.disabledConnections.filter((value): value is string => text(value, 64)))].slice(0, 64) : [];
+  merged.languageServers = validateLanguageServerSettings(current.languageServers);
   merged.aiAgents = validatedAgents(current.aiAgents);
   merged.aiPromptTemplates = validatedTemplates(current.aiPromptTemplates);
   if (!merged.aiAgents.some((agent) => agent.id === merged.activeAgentId)) {

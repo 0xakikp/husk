@@ -1,0 +1,17 @@
+/* Review of language-server changes. Colours match the Git diff view. */
+.lsp-review { --lsp-addition: #9be3b2; --lsp-deletion: #f3aaaa; --lsp-caution: #e5b567; }
+[data-theme="light"] .lsp-review { --lsp-addition: #21683a; --lsp-deletion: #a22e37; --lsp-caution: #7a5200; }
+
+.lsp-review-files { scrollbar-width: thin; }
+.lsp-review-file { display: flex; width: 100%; align-items: center; gap: 8px; padding: 5px 12px; text-align: left; font-size: 12px; color: var(--muted-foreground); border: 0; background: transparent; cursor: pointer; }
+.lsp-review-file:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); color: var(--foreground); }
+.lsp-review-file[aria-current="true"] { background: var(--muted); color: var(--foreground); }
+.lsp-review-file:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
+.lsp-review-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lsp-review-dir { margin-left: 6px; font-size: 10px; opacity: 0.7; }
+.lsp-review-counts { flex: 0 0 auto; font-family: var(--font-mono); font-size: 10px; }
+.lsp-review-counts span:first-child { color: var(--lsp-addition); }
+.lsp-review-counts span:last-child { margin-left: 4px; color: var(--lsp-deletion); }
+.lsp-review-tag { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
+.lsp-review-error { color: var(--lsp-deletion); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lsp-review-note { color: var(--lsp-caution); overflow-wrap: anywhere; }

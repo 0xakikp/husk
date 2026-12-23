@@ -6,6 +6,7 @@ export const SETTINGS_AREAS = [
   { id: "appearance", label: "Appearance", description: "Color, motion, and optional backgrounds", section: "appearance", keywords: "color opacity blur font custom css presets precision layout animations theme graphite pitch black" },
   { id: "terminal", label: "Terminal", description: "Text, cursor, and live scrollback", section: "terminal", keywords: "font shell output line height size welcome banner" },
   { id: "editor", label: "Editor & Files", description: "Code editing, browsing, and notes", section: "editor", keywords: "vim hidden minimap tab whitespace explorer notes" },
+  { id: "languageServers", label: "Language servers", description: "Code intelligence, trusted folders, and running servers", section: "editor", keywords: "lsp language server rust-analyzer gopls pyright typescript kotlin clangd completion diagnostics definition references rename format trust folder" },
   { id: "models", label: "Models", description: "Assistant and model access", section: "ai", keywords: "AI api key anthropic openai claude deepseek local endpoint credentials enable" },
   { id: "permissions", label: "Permissions", description: "Context defaults and tool access", section: "ai", keywords: "AI terminal file selection budget consent approval tools" },
   { id: "agents", label: "Agents", description: "Personas and assistant behavior", section: "ai", keywords: "AI system prompt composer instructions memory response style" },

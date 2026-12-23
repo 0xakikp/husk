@@ -25,6 +25,7 @@ import { checkForUpdates } from "./updater";
 import { setAiQueryListener } from "./ai/terminalInput";
 import { detachedChat } from "./ai/popout";
 import type { OpenFile } from "./editor/EditorArea";
+import { registerLocalFileOpener } from "./editor/navigation";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
 import { applyClosedTerminalRetention, endRetainedTerminals, useClosedTerminals } from "./terminal/closedTerminals";
 import { QuitConfirmDialog } from "./shell/QuitConfirmDialog";
@@ -1062,6 +1063,15 @@ function App() {
     window.addEventListener("husk:open-ai-file", openAiFile);
     return () => window.removeEventListener("husk:open-ai-file", openAiFile);
   }, [openFile]);
+
+  /* Editor navigation (go to definition, references, links in hovers) opens
+     local files through a registered function rather than a window event: a
+     target may be a library source outside the workspace, and only editor
+     code can ask for one. The tab is always local, never the remote host. */
+  useEffect(() => registerLocalFileOpener((path, { line, column }) => {
+    openFile(path, path.split(/[\\/]/).pop() || path, null);
+    window.dispatchEvent(new CustomEvent("husk:reveal-line", { detail: { path, line, column } }));
+  }), [openFile]);
 
   /* Vault capture actions live inside the AI composer, while App owns editor
      navigation and the sidebar. Keep that boundary event-based, and verify the

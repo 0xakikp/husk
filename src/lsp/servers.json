@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "servers": [
+    {
+      "id": "typescript", "name": "TypeScript and JavaScript", "languages": ["typescript", "javascript"],
+      "extensions": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"],
+      "launch": [{ "command": "typescript-language-server", "args": ["--stdio"] }, { "command": "tsc", "args": ["--lsp", "--stdio"] }],
+      "rootMarkers": ["tsconfig.json", "jsconfig.json", "package.json"],
+      "install": "npm install -g typescript-language-server (uses the project's TypeScript 6 or older), or npm install -g typescript@7 (its own tsc --lsp)",
+      "homepage": "https://github.com/typescript-language-server/typescript-language-server",
+      "license": "Apache-2.0 and MIT", "note": "Needs Node.js. typescript-language-server runs the project's tsserver and its configured plugins; TypeScript 7 has no tsserver and serves itself."
+    },
+    {
+      "id": "rust-analyzer", "name": "Rust", "languages": ["rust"], "extensions": ["rs"],
+      "launch": [{ "command": "rust-analyzer", "args": [] }],
+      "rootMarkers": ["Cargo.toml", "rust-project.json"],
+      "install": "rustup component add rust-analyzer", "homepage": "https://rust-analyzer.github.io",
+      "license": "MIT and Apache-2.0", "note": "Runs the project's build scripts and procedural macros."
+    },
+    {
+      "id": "kotlin", "name": "Kotlin", "languages": ["kotlin"], "extensions": ["kt", "kts"],
+      "launch": [{ "command": "kotlin-lsp", "args": ["--stdio"] }, { "command": "kotlin-language-server", "args": [] }],
+      "rootMarkers": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml"],
+      "install": "JetBrains kotlin-lsp (brew install JetBrains/utils/kotlin-lsp), or fwcd kotlin-language-server",
+      "homepage": "https://github.com/Kotlin/kotlin-lsp", "license": "Partly closed source (JetBrains kotlin-lsp, Alpha) and MIT (fwcd)",
+      "note": "Needs a Gradle or Maven project for more than syntax features. Importing one runs that build and downloads its dependencies (Maven needs mvn on PATH). fwcd's server needs a JDK."
+    },
+    {
+      "id": "python", "name": "Python", "languages": ["python"], "extensions": ["py", "pyi"],
+      "launch": [
+        { "command": "basedpyright-langserver", "args": ["--stdio"] },
+        { "command": "pyright-langserver", "args": ["--stdio"] },
+        { "command": "pylsp", "args": [] }
+      ],
+      "rootMarkers": ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "pyrightconfig.json"],
+      "install": "pip install basedpyright, npm install -g pyright, or pip install python-lsp-server",
+      "homepage": "https://github.com/microsoft/pyright", "license": "MIT"
+    },
+    {
+      "id": "gopls", "name": "Go", "languages": ["go"], "extensions": ["go"], "fileNames": ["go.mod", "go.work"],
+      "launch": [{ "command": "gopls", "args": [] }],
+      "rootMarkers": ["go.work", "go.mod"], "install": "go install golang.org/x/tools/gopls@latest",
+      "homepage": "https://go.dev/gopls", "license": "BSD-3-Clause", "note": "Needs Go. Loads packages with the go command."
+    },
+    {
+      "id": "jdtls", "name": "Java", "languages": ["java"], "extensions": ["java"],
+      "launch": [{ "command": "jdtls", "args": [] }],
+      "rootMarkers": ["pom.xml", "build.gradle", "build.gradle.kts", ".project"], "install": "brew install jdtls",
+      "homepage": "https://github.com/eclipse-jdtls/eclipse.jdt.ls", "license": "EPL-2.0",
+      "note": "Needs JDK 21 or later. Importing Maven or Gradle projects runs their build logic."
+    },
+    {
+      "id": "clangd", "name": "C, C++ and Objective-C", "languages": ["c", "cpp", "objective-c"],
+      "extensions": ["c", "h", "cc", "cpp", "cxx", "c++", "hpp", "hh", "hxx", "m", "mm"],
+      "launch": [{ "command": "clangd", "args": [] }],
+      "rootMarkers": ["compile_commands.json", "compile_flags.txt", ".clangd", "CMakeLists.txt"],
+      "install": "Xcode Command Line Tools on macOS, or your distribution's clangd package",
+      "homepage": "https://clangd.llvm.org", "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "id": "csharp", "name": "C#", "languages": ["csharp"], "extensions": ["cs", "csx"],
+      "launch": [{ "command": "csharp-ls", "args": [] }],
+      "rootMarkers": [".sln", ".csproj"], "install": "dotnet tool install --global csharp-ls",
+      "homepage": "https://github.com/razzmatazz/csharp-language-server", "license": "MIT",
+      "note": "Needs the .NET SDK. Loading a solution runs MSBuild."
+    },
+    {
+      "id": "sourcekit-lsp", "name": "Swift", "languages": ["swift"], "extensions": ["swift"],
+      "launch": [{ "command": "sourcekit-lsp", "args": [] }],
+      "rootMarkers": ["Package.swift"], "install": "Included with Xcode and the Swift toolchain",
+      "homepage": "https://github.com/swiftlang/sourcekit-lsp", "license": "Apache-2.0"
+    },
+    {
+      "id": "php", "name": "PHP", "languages": ["php"], "extensions": ["php", "phtml"],
+      "launch": [{ "command": "intelephense", "args": ["--stdio"] }, { "command": "phpactor", "args": ["language-server"] }],
+      "rootMarkers": ["composer.json"], "install": "npm install -g intelephense, or Phpactor",
+      "homepage": "https://intelephense.com", "license": "Intelephense is proprietary freemium; Phpactor is MIT"
+    },
+    {
+      "id": "ruby-lsp", "name": "Ruby", "languages": ["ruby"], "extensions": ["rb", "rake", "gemspec", "ru"],
+      "fileNames": ["Gemfile", "Rakefile"], "launch": [{ "command": "ruby-lsp", "args": [] }],
+      "rootMarkers": ["Gemfile"], "install": "gem install ruby-lsp", "homepage": "https://shopify.github.io/ruby-lsp",
+      "license": "MIT", "note": "Runs Bundler for the project's Gemfile."
+    },
+    {
+      "id": "lua", "name": "Lua", "languages": ["lua"], "extensions": ["lua"],
+      "launch": [{ "command": "lua-language-server", "args": [] }],
+      "rootMarkers": [".luarc.json", ".luarc.jsonc"], "install": "brew install lua-language-server",
+      "homepage": "https://luals.github.io", "license": "MIT"
+    },
+    {
+      "id": "bash", "name": "Bash and shell scripts", "languages": ["shell"], "extensions": ["sh", "bash", "zsh"],
+      "launch": [{ "command": "bash-language-server", "args": ["start"] }],
+      "install": "npm install -g bash-language-server", "homepage": "https://github.com/bash-lsp/bash-language-server",
+      "license": "MIT"
+    },
+    {
+      "id": "html", "name": "HTML", "languages": ["html"], "extensions": ["html", "htm"],
+      "launch": [{ "command": "vscode-html-language-server", "args": ["--stdio"] }],
+      "install": "npm install -g vscode-langservers-extracted",
+      "homepage": "https://github.com/hrsh7th/vscode-langservers-extracted", "license": "MIT",
+      "note": "Off by default: the editor's built-in HTML support is the same language service.", "defaultEnabled": false
+    },
+    {
+      "id": "css", "name": "CSS, SCSS and Less", "languages": ["css", "scss", "less"], "extensions": ["css", "scss", "less"],
+      "launch": [{ "command": "vscode-css-language-server", "args": ["--stdio"] }],
+      "install": "npm install -g vscode-langservers-extracted",
+      "homepage": "https://github.com/hrsh7th/vscode-langservers-extracted", "license": "MIT",
+      "note": "Off by default: the editor's built-in CSS support is the same language service.", "defaultEnabled": false
+    },
+    {
+      "id": "json", "name": "JSON", "languages": ["json"], "extensions": ["json", "jsonc"],
+      "launch": [{ "command": "vscode-json-language-server", "args": ["--stdio"] }],
+      "install": "npm install -g vscode-langservers-extracted",
+      "homepage": "https://github.com/hrsh7th/vscode-langservers-extracted", "license": "MIT",
+      "note": "Off by default: the editor's built-in JSON support is the same language service.", "defaultEnabled": false
+    },
+    {
+      "id": "yaml", "name": "YAML", "languages": ["yaml"], "extensions": ["yaml", "yml"],
+      "launch": [{ "command": "yaml-language-server", "args": ["--stdio"] }],
+      "install": "npm install -g yaml-language-server", "homepage": "https://github.com/redhat-developer/yaml-language-server",
+      "license": "MIT", "note": "Glyph turns off its schema store downloads."
+    },
+    {
+      "id": "terraform-ls", "name": "Terraform and HCL", "languages": ["hcl"], "extensions": ["tf", "tfvars", "hcl"],
+      "launch": [{ "command": "terraform-ls", "args": ["serve"] }],
+      "rootMarkers": [".terraform", "main.tf"], "install": "brew install hashicorp/tap/terraform-ls",
+      "homepage": "https://github.com/hashicorp/terraform-ls", "license": "MPL-2.0",
+      "note": "May run terraform to read provider schemas."
+    },
+    {
+      "id": "dockerfile", "name": "Dockerfile", "languages": ["dockerfile"], "extensions": ["dockerfile"],
+      "fileNames": ["Dockerfile", "Containerfile"], "launch": [{ "command": "docker-langserver", "args": ["--stdio"] }],
+      "install": "npm install -g dockerfile-language-server-nodejs",
+      "homepage": "https://github.com/rcjsuen/dockerfile-language-server", "license": "MIT"
+    },
+    {
+      "id": "sql", "name": "SQL", "languages": ["sql"], "extensions": ["sql"],
+      "launch": [{ "command": "sqls", "args": [] }],
+      "install": "go install github.com/sqls-server/sqls@latest", "homepage": "https://github.com/sqls-server/sqls",
+      "license": "MIT", "note": "Database connections are configured in sqls, outside Glyph."
+    },
+    {
+      "id": "vue", "name": "Vue", "languages": ["vue"], "extensions": ["vue"],
+      "launch": [{ "command": "vue-language-server", "args": ["--stdio"] }],
+      "rootMarkers": ["package.json"], "install": "npm install -g @vue/language-server",
+      "homepage": "https://github.com/vuejs/language-tools", "license": "MIT",
+      "note": "Uses the workspace's TypeScript (node_modules/typescript)."
+    },
+    {
+      "id": "svelte", "name": "Svelte", "languages": ["svelte"], "extensions": ["svelte"],
+      "launch": [{ "command": "svelteserver", "args": ["--stdio"] }],
+      "rootMarkers": ["package.json", "svelte.config.js"], "install": "npm install -g svelte-language-server",
+      "homepage": "https://github.com/sveltejs/language-tools", "license": "MIT"
+    },
+    {
+      "id": "dart", "name": "Dart and Flutter", "languages": ["dart"], "extensions": ["dart"],
+      "launch": [{ "command": "dart", "args": ["language-server", "--protocol=lsp"] }],
+      "rootMarkers": ["pubspec.yaml"], "install": "Included with the Dart and Flutter SDKs",
+      "homepage": "https://dart.dev/tools/analysis", "license": "BSD-3-Clause"
+    },
+    {
+      "id": "zls", "name": "Zig", "languages": ["zig"], "extensions": ["zig", "zon"],
+      "launch": [{ "command": "zls", "args": [] }],
+      "rootMarkers": ["build.zig"], "install": "brew install zls", "homepage": "https://github.com/zigtools/zls",
+      "license": "MIT", "note": "May run zig build to resolve packages."
+    }
+  ]
+}

@@ -16,6 +16,7 @@ const PAGES = {
   config: lazy(() => import("./files/GeneralFile").then(m => ({ default: m.GeneralFile }))),
   terminal: lazy(() => import("./files/GeneralFile").then(m => ({ default: m.TerminalFile }))),
   editor: lazy(() => import("./files/GeneralFile").then(m => ({ default: m.EditorFile }))),
+  languageServers: lazy(() => import("./files/LanguageServersFile").then(m => ({ default: m.LanguageServersFile }))),
   appearance: lazy(() => import("./files/AppearanceFile").then(m => ({ default: m.AppearanceFile }))),
   models: lazy(() => import("./files/AiModelsFile").then(m => ({ default: m.AiModelsFile }))),
   permissions: lazy(() => import("./files/PermissionsFile").then(m => ({ default: m.PermissionsFile }))),

@@ -17,6 +17,9 @@ import { markSaved, markModified, markNew, markDeleted, clearState, getFileState
 import { EditorContextMenu } from "./EditorContextMenu";
 import { toast } from "../toast";
 import { watchFileChanges, watchRepositoryChanges } from "./fileChanges";
+import { ensureEditorLanguages, languageFor } from "./languages";
+import { lspModelSaved, lspModelShown } from "../lsp/editorHooks";
+import { LspReviewSlot } from "../lsp/LspStatusSlot";
 export { onFileChanged, watchFileChanges } from "./fileChanges";
 
 /* ── External file change notifications ───────────────────────────── */
@@ -57,40 +60,6 @@ function editorOptions(p: Prefs): monaco.editor.IEditorOptions & monaco.editor.I
 export type OpenFile = { path: string; name: string; remoteHost?: string | null; pinned?: boolean };
 export type EditorRevealTarget = { path: string; line: number; requestId: number | string };
 
-function languageFor(path: string): string {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  const map: Record<string, string> = {
-    ts: "typescript",
-    tsx: "typescript",
-    js: "javascript",
-    jsx: "javascript",
-    mjs: "javascript",
-    json: "json",
-    css: "css",
-    scss: "scss",
-    less: "less",
-    html: "html",
-    md: "markdown",
-    py: "python",
-    rs: "rust",
-    go: "go",
-    java: "java",
-    c: "c",
-    h: "c",
-    cpp: "cpp",
-    hpp: "cpp",
-    sh: "shell",
-    bash: "shell",
-    zsh: "shell",
-    yml: "yaml",
-    yaml: "yaml",
-    toml: "ini",
-    sql: "sql",
-    xml: "xml",
-  };
-  return map[ext] ?? "plaintext";
-}
-
 export function EditorArea({
   files,
   activePath,
@@ -122,7 +91,7 @@ export function EditorArea({
   /* Pending "reveal line N of file X" request, e.g. from a launcher grep hit.
      Held until the model for that path is the active one, since the request
      arrives before the file has finished loading. */
-  const pendingRevealRef = useRef<{ path: string; line: number } | null>(null);
+  const pendingRevealRef = useRef<{ path: string; line: number; column?: number } | null>(null);
 
   const applyPendingReveal = useCallback(() => {
     const target = pendingRevealRef.current;
@@ -135,8 +104,9 @@ export function EditorArea({
     if (!rect || rect.height < 50 || rect.width <= 0) return;
     pendingRevealRef.current = null;
     const line = Math.max(1, Math.min(target.line, model.getLineCount()));
+    const column = target.column ? Math.max(1, Math.min(target.column, model.getLineMaxColumn(line))) : 1;
     editor.revealLineInCenter(line);
-    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.setPosition({ lineNumber: line, column });
     editor.focus();
   }, []);
 
@@ -172,10 +142,11 @@ export function EditorArea({
 
   useEffect(() => {
     const onReveal = (e: Event) => {
-      const detail = (e as CustomEvent<{ path?: string; line?: number }>).detail;
+      const detail = (e as CustomEvent<{ path?: string; line?: number; column?: number }>).detail;
       if (typeof detail?.path !== "string" || !detail.path || typeof detail.line !== "number"
         || !Number.isSafeInteger(detail.line) || detail.line < 1) return;
-      pendingRevealRef.current = { path: detail.path, line: detail.line };
+      const column = typeof detail.column === "number" && Number.isSafeInteger(detail.column) && detail.column > 0 ? detail.column : undefined;
+      pendingRevealRef.current = { path: detail.path, line: detail.line, column };
       applyPendingReveal();
     };
     window.addEventListener("husk:reveal-line", onReveal);
@@ -222,6 +193,7 @@ export function EditorArea({
         void save.then(() => {
           if (model.isDisposed() || monaco.editor.getModel(model.uri) !== model) return;
           markSaved(path, savedVersion, model.getAlternativeVersionId());
+          lspModelSaved(model);
           /* Timeline records the save event — path only, never contents. */
           recordTimelineEvent("file", `Edited ${path.split("/").pop() || path}`, { path });
         }).catch((error) => {
@@ -309,6 +281,7 @@ export function EditorArea({
         }
         if (!model.isDisposed() && monaco.editor.getModel(model.uri) === model) {
           markSaved(path, appliedVersion, model.getAlternativeVersionId());
+          lspModelSaved(model);
         }
         recordTimelineEvent("file", `Organized ${path.split("/").pop() || path}`, { path });
         return true;
@@ -447,9 +420,10 @@ export function EditorArea({
       if (state) viewStatesRef.current.set(previous.uri.fsPath, state);
       editor.setModel(null);
     }
-    if (!activePath) return;
+    if (!activePath) { lspModelShown(null, null, false); return; }
     let cancelled = false;
     void (async () => {
+      ensureEditorLanguages();
       const uri = monaco.Uri.file(activePath);
       let model = monaco.editor.getModel(uri);
       if (!model) {
@@ -475,6 +449,7 @@ export function EditorArea({
       if (editorRef.current === editor) {
         trackModel(model);
         editor.setModel(model);
+        lspModelShown(model, activePath, !!filesRef.current.find((f) => f.path === activePath)?.remoteHost);
         const state = viewStatesRef.current.get(activePath);
         if (state) editor.restoreViewState(state);
         applyPendingReveal();
@@ -519,6 +494,7 @@ export function EditorArea({
       <div className="editor-host" ref={hostRef} />
       <div className="editor-vim-status" ref={statusRef} style={{ display: prefs.vimMode ? "block" : "none" }} />
       <EditorContextMenu editor={editorRef.current} />
+      <LspReviewSlot />
     </div>
   );
 }

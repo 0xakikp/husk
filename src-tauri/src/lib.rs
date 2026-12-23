@@ -24,6 +24,7 @@ mod shell_init;
 mod tailscale;
 mod terminal_context;
 mod timeline;
+mod lsp;
 mod quit_hook;
 mod vitals;
 
@@ -111,6 +112,7 @@ fn app_quit(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> 
     if window.label() != "main" {
         return Err("Only the main window can quit Glyph.".into());
     }
+    lsp::shutdown_all(&app);
     quit_hook::approve_and_exit(&app);
     Ok(())
 }
@@ -131,6 +133,8 @@ pub fn run() {
     tauri::Builder::default()
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                // Language servers belong to the main window; end their groups.
+                lsp::shutdown_all(window.app_handle());
                 if let Some(chat) = window.get_webview_window("ask-husk") {
                     let _ = chat.close();
                 }
@@ -157,6 +161,7 @@ pub fn run() {
                 diagnostics::set_storage_directory(directory.clone());
             }
             app.manage(SftpManager::with_app_data_dir(app_data_dir));
+            app.manage(lsp::LspState::default());
             // Dock Quit, logout, restart and Apple Events reach quit protection too.
             quit_hook::install(app.handle());
 
@@ -230,6 +235,7 @@ pub fn run() {
             fs::read_dir_scoped,
             fs::read_file_scoped,
             fs::write_file_scoped,
+            fs::apply_changeset_scoped,
             fs::write_new_file_scoped,
             fs::delete_file_scoped,
             fs::create_dir_scoped,
@@ -330,7 +336,18 @@ pub fn run() {
             tailscale::tailscale_get_prefs,
             tailscale::tailscale_generate_ssh_command,
             app_quit,
-            app_quit_cancel
+            app_quit_cancel,
+            lsp::lsp_trust_list,
+            lsp::lsp_trust_status,
+            lsp::lsp_set_trust,
+            lsp::lsp_revoke_command,
+            lsp::lsp_resolve,
+            lsp::lsp_version,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop,
+            lsp::lsp_reset,
+            lsp::lsp_sessions
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
