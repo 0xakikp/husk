@@ -10,6 +10,7 @@ export const SETTINGS_AREAS = [
   { id: "permissions", label: "Permissions", description: "Context defaults and tool access", section: "ai", keywords: "AI terminal file selection budget consent approval tools" },
   { id: "agents", label: "Agents", description: "Personas and assistant behavior", section: "ai", keywords: "AI system prompt composer instructions memory response style" },
   { id: "prompts", label: "Prompts", description: "Templates and quick actions", section: "ai", keywords: "AI slash commands" },
+  { id: "connections", label: "Connections", description: "Coding agents, providers and services", section: "ai", keywords: "AI claude code codex gemini kimi cli github gh accounts git identity api providers local mcp sign in subscription" },
   { id: "mcp", label: "Integrations", description: "MCP servers and tools", section: "ai", keywords: "AI protocol arguments environment command" },
   { id: "tools", label: "Command tools", description: "CLI tools and setup", section: "tools", keywords: "install eza bat fzf" },
   { id: "sync", label: "Backup & transfer", description: "Encrypted export and import", section: "privacy", keywords: "privacy data sync cloud backup passphrase" },

@@ -1,6 +1,7 @@
 mod ai_cli;
 mod clipboard_guard;
 mod clipboard_vault;
+mod connections;
 mod browser;
 mod config;
 mod dev_profile;
@@ -147,6 +148,9 @@ pub fn run() {
             clipboard_vault::clipboard_vault_read,
             clipboard_vault::clipboard_vault_write,
             clipboard_vault::clipboard_vault_clear,
+            connections::connection_cli_info,
+            connections::connection_github_accounts,
+            connections::connection_git_identity,
             diagnostics::diagnostics_set_reporting_enabled,
             diagnostics::diagnostics_snapshot,
             ai_cli::ai_cli_available,

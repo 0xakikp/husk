@@ -21,6 +21,7 @@ const PAGES = {
   permissions: lazy(() => import("./files/PermissionsFile").then(m => ({ default: m.PermissionsFile }))),
   agents: lazy(() => import("./files/AgentsFile").then(m => ({ default: m.AgentsFile }))),
   prompts: lazy(() => import("./files/PromptsFile").then(m => ({ default: m.PromptsFile }))),
+  connections: lazy(() => import("./files/ConnectionsFile").then(m => ({ default: m.ConnectionsFile }))),
   mcp: lazy(() => import("./files/McpFile").then(m => ({ default: m.McpFile }))),
   tools: lazy(() => import("./files/ToolsFile").then(m => ({ default: m.ToolsFile }))),
   sync: lazy(() => import("./files/SyncFile").then(m => ({ default: m.SyncFile }))),

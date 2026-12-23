@@ -4,6 +4,9 @@ clipboard_vault::clipboard_vault_status	29
 clipboard_vault::clipboard_vault_read	29
 clipboard_vault::clipboard_vault_write	29
 clipboard_vault::clipboard_vault_clear	29
+connections::connection_cli_info	52
+connections::connection_github_accounts	52
+connections::connection_git_identity	52
 diagnostics::diagnostics_set_reporting_enabled	66
 diagnostics::diagnostics_snapshot	66
 ai_cli::ai_cli_available	52
