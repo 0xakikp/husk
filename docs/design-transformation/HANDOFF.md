@@ -1,10 +1,10 @@
-# Live handoff · 2026-12-23 · Phase 09 closing (autonomous run)
+# Live handoff · 2026-12-23 · Phase 10A in progress (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Now:**
 - Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
-- Phase 09 is closing (see below). 08B and 08C are complete.
+- Phase 10A is in progress ([PHASE10A.md](PHASE10A.md)). 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
 - Input ownership and focus safety (62a8d3b), keyboard width separator (684c766, 7bdebc9), tab ARIA (19d26a7), AX driver (9d122ad, b7ba9ce).
@@ -18,9 +18,23 @@
 
 **Phase 08C: complete** (status, decisions, follow-ups and the Remember this fix removal: [PHASE08C.md](PHASE08C.md); evidence: `design/review/phase08c/README.md`).
 
-**Phase 09: remediation complete; capability matrix being filled** ([PHASE09.md](PHASE09.md); evidence `design/review/phase09/`). Commits e7339d0 → b773a9f: shortcut conflicts; third-party notices and licence check; keychain service restriction; MCP approval gate, environment allowlist and result bound; shell integration no longer writes `~/.gitconfig` or deletes history; bash reported the previous command (fixed, verified in bash 5.2); integration-file race on restore (fixed, verified natively); bracketed, sanitised paste; one-line guard for Run/Insert/autocomplete; crash-report scrubbing; gh/git lookups bounded; PowerShell exit status. Regression after b773a9f: tsc clean; Vitest 345 files / 4,375 passed / 2 skipped; Rust 232; preflight, updater, notices `--check` and diff check pass.
+**Phase 09: complete**; capability matrix: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md). ([PHASE09.md](PHASE09.md); evidence `design/review/phase09/`). Commits e7339d0 → b773a9f: shortcut conflicts; third-party notices and licence check; keychain service restriction; MCP approval gate, environment allowlist and result bound; shell integration no longer writes `~/.gitconfig` or deletes history; bash reported the previous command (fixed, verified in bash 5.2); integration-file race on restore (fixed, verified natively); bracketed, sanitised paste; one-line guard for Run/Insert/autocomplete; crash-report scrubbing; gh/git lookups bounded; PowerShell exit status. Regression after b773a9f: tsc clean; Vitest 345 files / 4,375 passed / 2 skipped; Rust 232; preflight, updater, notices `--check` and diff check pass.
 
-**Next: Phase 10A** after the matrix lands in ENGINEERING_ROADMAP.
+**Phase 10A so far** ([PHASE10A.md](PHASE10A.md); evidence `design/review/phase10a/`):
+- One suggestion engine with Command Composer specs (df3fc59).
+- Native workspace search for AI (85e0cd5).
+- Glyph Recall outcomes, workspace and frequency (9ae7d92).
+- Reply budget for edit access (4e7d259).
+- Failed command blocks (dd147d7, empty-output fix in 5b59dbb).
+- Reopen Closed Terminal with bounded live retention (faa3e13).
+
+**Operator refinements in 08C during 10A:**
+- Command failure notification (4389009, d318429).
+- Context Bar targeted evolution (5b59dbb; PHASE08C §Context Bar).
+
+**Next:**
+- 10A remaining: symbols/LSP evaluation; Task Mode plan model and multi-file changesets on the raised budget; failure actions on blocks.
+- Then the 10A regression and checkpoint, then 10B.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
@@ -28,6 +42,9 @@
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
 - Windows/Linux Ctrl chords in the terminal; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
+- Cmd/Ctrl+Shift+T now reopens the last closed terminal and falls back to focusing the terminal. Ctrl+Shift+T on Windows/Linux joins the Ctrl-chord decision.
+- Quit guard for running terminal jobs, including retained closed terminals: none exists today.
+- User-defined pin order in the Context Bar (evaluated, not built; PHASE08C).
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
 
 **Checkpoints:** Phase 06 af29835…2069533 · 06B to 3987cb9 · 07 25d86da…b87dc39 · 08A to b305846 · 08B a0a1c21…53db057 · 08C 77df4f5 → latest `git log`.
@@ -44,12 +61,12 @@
 **Automation:**
 - Local AI fixture for sandbox evidence: `GLYPH_FIXTURE_CHUNK_MS=40 node design/phase07/tools/fixture-ai.mjs 1234` (127.0.0.1 only; no tool calls). A detached window is captured by its own id after checking that its owner pid is the sandbox process.
 - Sandbox only, through `design/phase06b/tools/sb.sh`: pid-targeted keys, window-id shots, `record`, and AX verbs (`press|focus|menu|find|names`, label `"AXRole::Name"`). Never use region capture.
-- ⌘⇧T focuses the terminal; ⌘⇧L toggles the chat; Settings via `press "AXCheckBox::Settings"`, then `focus "Search settings"`.
+- ⌘⇧T reopens the last closed terminal (focuses the terminal when none); ⌘⇧L toggles the chat; Settings via `press "AXCheckBox::Settings"`, then `focus "Search settings"`.
 
 **Processes:** this session starts and quits the sandbox Glyph Dev. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and are left alone.
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** 08C "Remaining" item 1 (Command Center highlight), then continue the list; full regression and an 08C checkpoint at the end of the list.
+**Next action:** continue Phase 10A (see Next above). Last full regression (after 5b59dbb): Vitest 351 files / 4,415 passed / 2 skipped; tsc clean; coverage 68/150/139.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

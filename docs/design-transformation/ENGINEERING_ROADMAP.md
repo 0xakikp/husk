@@ -192,6 +192,27 @@ Part of workspace continuation. Requirement:
 
 Built in 10A; see [PHASE10A.md](PHASE10A.md) §6. Validation is in Phase 11, and the Phase 12 Astra audit covers background shell retention.
 
+### Context Bar (recorded 2026-12-23)
+
+The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.
+- **08C (done, 5b59dbb):** visual and interaction refinement:
+  - readiness separate from the last result; subsecond durations;
+  - provenance chips (Activity / Command-selected / Local config / Unknown; Verified and Connected only from Connections);
+  - per-entry popovers; an actionable overflow indicator;
+  - display modes and workspace pins;
+  - a Manage connections hand-off.
+
+  See [PHASE08C.md](PHASE08C.md) §Context Bar, which also holds the continuity matrix for all 13 adapters and custom CLIs.
+- **09 (audit addendum):** adapter architecture, security and provenance. Parsing is command-text only and dynamic arguments disable inference. Sensitive commands and commands over 480 characters are excluded. Scope keys, fingerprints and late-result guards prevent stale or cross-pane data. Configured is never shown as connected.
+- **10D:** local resolution beyond Kubernetes and Docker, all prompt-only, fingerprinted, local scope only, and never from stale overrides:
+  - AWS default profile name;
+  - gcloud active configuration;
+  - Terraform workspace file;
+  - Conda and virtualenv shell selection;
+  - Azure and OCI config defaults.
+
+  Also planned for 10D: integration-specific actions (inspect, open existing views, review config, explicit identity verification that discloses network use via Connections) and optional pin ordering.
+
 ## Professional development capability matrix (filled in Phase 09)
 
 One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).
