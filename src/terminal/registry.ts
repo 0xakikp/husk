@@ -485,6 +485,25 @@ export function listTerminalWork(): TerminalWork[] {
   return work;
 }
 
+/** Local terminals whose last reported folder (OSC 7, else the folder it was
+ * opened in) is `folder` or inside it, closed-but-retained shells included.
+ * Shells on a remote host are skipped: their folder is on another machine.
+ * The match is by the path the shell reports, so a folder reached through a
+ * symlink may not match; callers use this to warn, never to decide safety. */
+export function localTerminalsIn(folder: string): { leafId: number; running: boolean }[] {
+  const root = folder.replace(/[\\/]+$/, "");
+  if (!root) return [];
+  const found: { leafId: number; running: boolean }[] = [];
+  for (const session of sessions.values()) {
+    // The same remote evidence the status bar uses: the UI flag alone resets
+    // after a remote command while the shell is still on the other host.
+    if (session.disposed || session.isRemoteShell || session.commandOutputScope.target(session.isRemoteShell) !== null) continue;
+    const cwd = (session.cwd || session.initialCwd || "").replace(/[\\/]+$/, "");
+    if (cwd === root || cwd.startsWith(`${root}/`) || cwd.startsWith(`${root}\\`)) found.push({ leafId: session.leafId, running: Boolean(session.commandStartedAt) });
+  }
+  return found;
+}
+
 /** Read-only metadata for this exact local terminal. A typed draft does not
  * change its exported environment; unlike command staging, this needs no empty
  * prompt. Enter/preexec, scope changes and PTY restarts invalidate the capture. */

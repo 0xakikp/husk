@@ -14,7 +14,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) |
 | Branch and commit graph, file history, blame | `GitGraphPanel`, `GitHistoryDialog`, `blame` in `client.ts` | Exists |
 | Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial |
-| Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing |
+| Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
 | Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing |
 | Multiple repositories per workspace | Several project roots (`projectRoots.ts`); Source Control follows the active one | Partial |
@@ -97,3 +97,77 @@ A refusal in steps 1–3 writes nothing and takes no checkpoint. Staged changes 
 **Not verified natively:**
 - Typing a checkpoint name. The test driver's text went to the focused terminal instead, where it was cleared without being run. The unit test covers naming.
 - The automatic checkpoint before an AI edit set. That needs a real provider's edit set (PHASE10A outstanding checks); it is covered by `pendingEdits.test.ts`.
+
+## 4. Worktrees
+
+Until now, Glyph only detected worktrees: a branch checked out in another worktree could not be switched to. *Worktrees…* in the Source Control menu now lists every worktree of the repository, adds one, opens one, and removes or cleans up one. Everything goes through `git worktree` with its own safety, and Glyph never passes `--force` (`src/git/worktrees.ts`, through the environment-isolated `shell_run_command`, §2).
+
+**Listing** reads `git worktree list --porcelain -z`, which needs Git 2.36 or later. An older Git gets a plain message instead of a guess. Each entry shows:
+- its folder, branch (or "Detached at" a short commit), and full path;
+- what Git reports about it: *Main*, *Shown here*, *Locked* with its reason, *Folder missing* or *Bare*.
+
+An incomplete or malformed list is refused, not partly shown. Attributes from newer Git versions are ignored.
+
+**Adding:**
+- The branch is either a new one, starting from the current commit or a chosen local or remote branch, or an existing local branch not checked out anywhere else.
+- The folder name is suggested from the branch (`feature/login` → `feature-login`) until the person edits it. It must be a single name of letters, digits, dots, dashes and underscores. It is created beside the main worktree, in `<repository>.worktrees/<name>`, never inside a working tree, and the full path is shown before anything is created.
+- Glyph checks the branch name with `git check-ref-format` and refuses:
+  - a branch that already exists;
+  - a starting branch that changed;
+  - a branch checked out elsewhere;
+  - a folder already in use.
+- Git then runs `git worktree add -b <branch> -- <path> <start>`, or `git worktree add -- <path> <branch>`.
+
+**Opening** starts a new terminal tab in the worktree's folder. Nothing is typed into an existing terminal, and Glyph's workspace follows that terminal as usual.
+
+**Removing:**
+- It is offered only for a linked worktree: not the main one, not the one Glyph is showing, not a locked one and not one whose folder is gone.
+- It refuses while an editor holds unsaved text inside it.
+- Git's own `git worktree remove` refuses a worktree with changes or untracked files. It does delete ignored files with the folder, without `--force` and without asking: a `.env` holding the only copy of a secret went with it in a test. So Glyph first lists the ignored files Git would delete (the first 20, then "and more") and asks.
+- The removal goes ahead only if that list is unchanged when the person confirms; otherwise nothing is removed and the list is shown again.
+- Git does not check for shells in the folder. If a Glyph terminal is in it, the review says that its shell stays open in the deleted folder, and whether a command is running there. This is a warning, not a refusal. It matches the folder each local shell last reported, so a folder reached through a symlink may not match.
+- The branch is always kept.
+
+**Cleaning up** (`git worktree prune`) is offered when worktrees have a missing folder. It forgets only those, and locked ones are kept, as Git does.
+
+**Tests:**
+- `worktrees.integration.test.ts` (real Git, isolated fixture):
+  - Adds a worktree for a new branch beside the repository, lists it and removes it, keeping the branch.
+  - Checks out an existing branch, and refuses one already checked out, a folder in use, an existing branch name and unsafe folder names.
+  - Lists the ignored files Git would delete and removes nothing if they changed (mutation-checked); with a fresh review it removes them, as Git does.
+  - Refuses the main worktree, the one on screen, one with changes (Git's refusal, the file kept) and a locked one.
+  - Cleans up missing worktrees and keeps locked ones.
+- `worktrees.test.ts`: parses the porcelain list, including locked, prunable, detached, unborn and bare entries; refuses incomplete and invalid lists; checks location and folder naming.
+- `WorktreesPanel.test.tsx`:
+  - What is offered per entry.
+  - Open dispatches a new terminal at the path.
+  - The folder is suggested, and kept once edited.
+  - Existing branches exclude ones checked out elsewhere.
+  - Removal shows the ignored files and passes on what was shown (mutation-checked).
+  - The warning about Glyph terminals in the folder, which leaves the choice to the person (mutation-checked).
+  - Clean up, and Git's refusal.
+- `registry.statusBar.test.ts`: finds local shells in the folder or below it, running or idle. It skips a sibling folder, a closed session, and a remote shell reporting the same path, including after a remote command resets the remote flag (mutation-checked).
+- `SourceControlPanel.test.tsx`: the menu opens the panel without writing anything.
+
+**Native verification** (sandbox build; two linked worktrees made in the `relay` fixture for the run: `review-ui` on a new branch `review/ui`, holding an ignored `.env`, and `gone` on `scratch/gone`, whose folder was then deleted; evidence `design/review/phase10b/`)
+
+| Step | Result | Evidence |
+|---|---|---|
+| More Git actions › *Worktrees…* | relay: *Main*, *Shown here*, no actions. gone: *Folder missing*, no actions. review-ui: *Open in new terminal* and *Remove…*. *Clean up 1 missing worktree* is offered | `04-worktree-list.png` |
+| review-ui › *Open in new terminal* | A new "review-ui" tab opened. Its shell's working folder, read with `lsof`, was the worktree, and the seven existing shells were unchanged. The sidebar followed it to `review/ui` | `05-worktree-terminal.png` |
+| On a relay terminal: review-ui › *Remove…* | The review listed `.env` as an ignored file Git deletes, and said a Glyph terminal is in the folder. That terminal was the review-ui tab, restored in the worktree after a rebuild | `06-worktree-remove-review.png` |
+| *Remove worktree* | The folder and its `.env` were gone and `review/ui` was kept. relay's status, HEAD and stash list were unchanged. The review-ui tab stayed open, its shell in the deleted folder, as warned | — |
+| *Clean up 1 missing worktree* | `git worktree list` showed only relay, and `scratch/gone` was kept | `07-worktree-after-cleanup.png` |
+| Cleanup | The review-ui tab was closed, both fixture branches were deleted and the empty `relay.worktrees` folder was removed. relay's files matched the backup taken before §3 | — |
+
+**Defects found and fixed during verification:**
+- *New branch* and *Existing branch* were squeezed into narrow two-line columns. The panels' shared input style gave every input except checkboxes, radio buttons included, full width and padding. Radio buttons are now excluded; this panel is the only one with them.
+- Long paths broke inside names ("relay.work / trees"). They now wrap after a folder separator first.
+- The removal review did not mention Glyph's own terminals in the folder. It now warns, as described above.
+- Path and badge text was 10.5px, below the 11px floor for Git panels that `PrecisionGit.styles.test.ts` enforces; the full regression caught it. It is now 11px, and the list, review and cleanup captures were retaken.
+
+**Not verified natively:**
+- Adding a worktree from the form. Its text fields need DOM focus, which neither an accessibility action nor a click posted to a window that is not active gives, and the driver never activates the app. The typed text went nowhere. The panel test and the real-Git integration test cover adding.
+- The warning's wording when a command is running in that terminal. The panel test covers it.
+
+**Test driver note.** During this run other windows covered the sandbox window entirely. WebKit then treats the page as hidden, so it stopped painting and Source Control stopped refreshing, which is intended. The panel stayed at *Loading repository…* until the window was moved so part of it showed. `sb.sh frame` now takes a position for that, and `sb.sh scroll` scrolls a named control into view; neither activates the app.

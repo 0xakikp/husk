@@ -29,7 +29,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   createSession, detachSession, disposeSession, openTerminalLogs, registerTerminalLogsOpener,
   restartSession, setSessionActive, setSessionVisible,
-  getTerminalContextSnapshot, getSessionHandle,
+  getTerminalContextSnapshot, getSessionHandle, localTerminalsIn,
 } from "./registry";
 import { getTerminalStatus, subscribeTerminalStatus } from "./statusBarState";
 
@@ -196,5 +196,22 @@ describe("registry status bar observations without native probes", () => {
     expect(first).toHaveBeenCalledOnce();
     expect(second).not.toHaveBeenCalled();
     expect(openTerminalLogs(-1)).toBe(false);
+  });
+});
+
+describe("local terminals in a folder", () => {
+  it("finds local shells in the folder or below it, running or idle, and skips remote and closed ones", async () => {
+    const inside = await setup("/repo.worktrees/topic/src"); await inside.prompt();
+    const exact = await setup("/repo.worktrees/topic"); await exact.prompt(); await exact.start("npm run dev");
+    const sibling = await setup("/repo.worktrees/topic-old"); await sibling.prompt();
+    const remote = await setup(); await remote.prompt(); await remote.start("ssh deploy@server");
+    await remote.write(osc(7, "file://server/repo.worktrees/topic") + osc(133, "B"));
+    expect(localTerminalsIn("/repo.worktrees/topic/")).toEqual([{ leafId: inside.leaf, running: false }, { leafId: exact.leaf, running: true }]);
+    // Still remote after a remote command resets the UI flag.
+    await remote.start("ls"); await remote.finish(0);
+    expect(remote.session.isRemoteShell).toBe(false);
+    disposeSession(inside.leaf);
+    expect(localTerminalsIn("/repo.worktrees/topic")).toEqual([{ leafId: exact.leaf, running: true }]);
+    expect(localTerminalsIn("")).toEqual([]);
   });
 });

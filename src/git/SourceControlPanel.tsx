@@ -25,9 +25,10 @@ const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ de
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
 const RepositoryActions = lazy(() => import("./RepositoryActions").then((module) => ({ default: module.RepositoryActions })));
 const CheckpointsPanel = lazy(() => import("./CheckpointsPanel").then((module) => ({ default: module.CheckpointsPanel })));
+const WorktreesPanel = lazy(() => import("./WorktreesPanel").then((module) => ({ default: module.WorktreesPanel })));
 const GitReviewPanel = lazy(() => import("./GitReviewPanel").then((module) => ({ default: module.GitReviewPanel })));
 type Props = { onClose?: () => void; inline?: boolean; active?: boolean; onOpenGitGraph?: () => void; onOpenIssues?: () => void; onOpenFile?: (path: string, name: string) => void };
-type Workflow = "branches" | "publish" | "stash" | "checkpoints" | "incoming" | "outgoing" | "provider";
+type Workflow = "branches" | "publish" | "stash" | "checkpoints" | "worktrees" | "incoming" | "outgoing" | "provider";
 type Preview = { file: GitFile; staged: boolean; text: string; loading: boolean; error?: string };
 const errorText = (error: unknown) => {
   const text = error instanceof Error ? error.message : "Git could not complete the request.";
@@ -212,6 +213,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         <button type="button" disabled={disabled || snapshot?.detached || snapshot?.unborn} onClick={() => openWorkflow("publish")}>Publish / tracking…</button>
         <button type="button" disabled={disabled} onClick={() => openWorkflow("stash")}>Stashes…</button>
         <button type="button" disabled={disabled} title="Save this working tree without changing it, and put files back later" onClick={() => openWorkflow("checkpoints")}>Checkpoints…</button>
+        <button type="button" disabled={disabled} title="Work on several branches at once, each in its own folder" onClick={() => openWorkflow("worktrees")}>Worktrees…</button>
         <button type="button" disabled={!canPull} title={files.length ? "Commit or stash changes before pulling" : "Fast-forward only"} aria-label="Pull" onClick={doPull}>Pull · fast-forward only</button>
         <button type="button" disabled={disabled || !snapshot?.hasRemote} onClick={() => openWorkflow("provider")}>Pull / merge request…</button>
         {provider?.supportsIssues && <button type="button" aria-label="GitHub issues" onClick={onOpenIssues}>GitHub issues…</button>}
@@ -254,6 +256,8 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         ? <RepositoryActions key={`${workflow}:${snapshot.repoRoot}:${snapshot.branch}`} snapshot={snapshot} kind={workflow} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : workflow === "checkpoints"
         ? <CheckpointsPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
+        : workflow === "worktrees"
+        ? <WorktreesPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} />}
     </Suspense>;
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;

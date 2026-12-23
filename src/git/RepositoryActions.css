@@ -4,7 +4,7 @@
 .git-repository-actions > header strong { color:var(--primary); font-size:12px; }
 .git-repository-actions button, .git-repository-actions input, .git-repository-actions select { font:inherit; box-sizing:border-box; min-width:0; }
 .git-repository-actions label { display:flex; flex-direction:column; gap:4px; margin:9px 0; color:var(--muted-foreground); font-size:11px; }
-.git-repository-actions input:not([type=checkbox]), .git-repository-actions select { width:100%; padding:6px 7px; border:1px solid var(--border); border-radius:5px; color:var(--foreground); background:var(--background); outline:none; }
+.git-repository-actions input:not([type=checkbox]):not([type=radio]), .git-repository-actions select { width:100%; padding:6px 7px; border:1px solid var(--border); border-radius:5px; color:var(--foreground); background:var(--background); outline:none; }
 .git-repository-actions input:focus-visible, .git-repository-actions select:focus-visible, .git-repository-actions button:focus-visible { outline:1px solid var(--primary); outline-offset:2px; }
 .git-repository-actions button { padding:5px 8px; border:1px solid color-mix(in srgb,var(--primary) 25%,var(--border)); border-radius:5px; background:color-mix(in srgb,var(--primary) 6%,transparent); color:var(--primary); }
 .git-repository-actions > header > button { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:28px; height:28px; padding:0; border:0; font-size:18px; color:var(--muted-foreground); background:transparent; }
@@ -41,3 +41,19 @@
 [data-theme="light"] .git-checkpoint-status.is-created { color:#855a08; }
 [data-theme="light"] .git-checkpoint-status.is-deleted { color:#b42335; }
 .git-checkpoint-delete { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
+.git-worktree-list { list-style:none; margin:8px 0; padding:0; display:grid; gap:6px; }
+.git-worktree { display:grid; gap:3px; min-width:0; padding:8px; border:1px solid var(--border); border-radius:6px; }
+.git-worktree-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; min-width:0; }
+.git-worktree-head strong { color:var(--foreground); font-size:12px; font-weight:500; overflow-wrap:anywhere; }
+.git-worktree-branch { color:var(--muted-foreground); font:11.5px/1.35 var(--font-mono); overflow-wrap:anywhere; }
+.git-worktree-path { color:var(--muted-foreground); font:11px/1.35 var(--font-mono); overflow-wrap:anywhere; }
+.git-worktree-badges { display:flex; flex-wrap:wrap; gap:4px; }
+.git-worktree-badges span { padding:0 6px; border:1px solid var(--border); border-radius:999px; color:var(--muted-foreground); font-size:11px; line-height:16px; }
+.git-worktree-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:3px; }
+.git-worktree-actions:empty { display:none; }
+.git-worktree-ignored { max-height:140px; margin:4px 0; padding-left:16px; overflow-y:auto; }
+.git-worktree-ignored code { font:11px var(--font-mono); overflow-wrap:anywhere; }
+.git-worktree-mode { display:flex; flex-wrap:wrap; gap:12px; margin:6px 0; padding:0; border:0; }
+.git-worktree-form-title { color:var(--foreground); font-size:11px; font-weight:500; }
+.git-worktree-target { font-family:var(--font-mono); font-size:11px; overflow-wrap:anywhere; }
+.git-worktree-prune { margin-top:2px; }

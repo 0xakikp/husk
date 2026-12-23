@@ -4,7 +4,7 @@
 
 **Now:**
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
-- Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, verified natively. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
+- Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, and §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), all verified natively. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
 - Input ownership and focus safety (62a8d3b), keyboard width separator (684c766, 7bdebc9), tab ARIA (19d26a7), AX driver (9d122ad, b7ba9ce).
@@ -43,8 +43,7 @@
 **Next:**
 - Phase 10A is complete with §20 (checkpoint commit after 107aaad, a4d6f73 and the plan and block-action commit). Operator review of 10A is still open under the autonomous run.
 - 10B, remaining (PHASE10B §1):
-  - Worktree list, add and remove. `git worktree remove` deletes ignored files such as `.env` without `--force`, so Glyph lists them and asks first.
-  - Conflict actions: take a side, abort a merge or rebase.
+  - Conflict actions: take a side, abort a merge or rebase (§5, in progress).
   - Structured AI review findings.
 - Tab management and overflow (operator brief, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. One defect it found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
 
@@ -124,6 +123,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10B (see Next above). Last full regression (unsaved-text protection, 2026-12-23): Vitest 373 files / 4,651 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
+**Next action:** continue Phase 10B (see Next above). Last full regression (worktrees, 2026-12-23): Vitest 376 files / 4,666 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

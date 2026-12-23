@@ -61,14 +61,14 @@ function savedEditors(repo: RepositorySnapshot): void {
   if (getUnsavedPathWithin(repo.repoRoot)) throw new Error("Save or close unsaved editor files in this repository before changing its working tree.");
 }
 
-async function branchName(name: string, cwd: string): Promise<void> {
+export async function checkBranchName(name: string, cwd: string): Promise<void> {
   if (!name || name === "HEAD" || name.startsWith("-") || /[\u0000-\u0020\u007f]/.test(name)) throw new Error("Enter a valid branch name without spaces or control characters.");
   const out = await runGitOutput(["check-ref-format", `refs/heads/${name}`], cwd, { acceptedExitCodes: [1] });
   if (out.exit_code !== 0) throw new Error("This branch name is not valid in Git.");
 }
 
 export async function createBranch(name: string, cwd: string, startRef?: string): Promise<string> {
-  await branchName(name, cwd);
+  await checkBranchName(name, cwd);
   const repo = await currentRepo(cwd, true);
   savedEditors(repo);
   if (repo.unborn) throw new Error("Create the first commit before creating another branch.");
@@ -91,7 +91,7 @@ export async function switchBranch(ref: string, cwd: string): Promise<string> {
 }
 
 export async function publishBranch(options: { branch: string; remote: string; destination: string; expectedPushUrls: string[] }, cwd: string): Promise<string> {
-  await branchName(options.destination, cwd);
+  await checkBranchName(options.destination, cwd);
   const repo = await currentRepo(cwd);
   if (repo.unborn || repo.detached || repo.branch !== options.branch) throw new Error("The current branch changed or has no commit to publish. Review it again.");
   const selected = (await listRemotes(cwd)).find((remote) => remote.name === options.remote);

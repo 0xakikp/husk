@@ -1066,6 +1066,20 @@ function App() {
     return () => window.removeEventListener("husk:open-ai-file", openAiFile);
   }, [openFile]);
 
+  /* A new local terminal tab in a folder, for example a Git worktree. It
+     never types into an existing terminal. */
+  useEffect(() => {
+    const openTerminalAt = (event: Event) => {
+      const cwd = (event as CustomEvent<{ cwd?: unknown }>).detail?.cwd;
+      if (typeof cwd !== "string" || !/^(?:\/|[A-Za-z]:[\\/])/.test(cwd) || /[\u0000-\u001f\u007f]/.test(cwd)) return;
+      terminalTabsApiRef.current.addTab(cwd);
+      setActiveKind("term");
+      requestAnimationFrame(() => focusActiveTerminal());
+    };
+    window.addEventListener("husk:open-terminal-at", openTerminalAt);
+    return () => window.removeEventListener("husk:open-terminal-at", openTerminalAt);
+  }, []);
+
   /* Editor navigation (go to definition, references, links in hovers) opens
      local files through a registered function rather than a window event: a
      target may be a library source outside the workspace, and only editor

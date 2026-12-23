@@ -11,6 +11,7 @@
 //   ax PID press  "Label" [nth]   press the nth control whose name is Label
 //   ax PID focus  "Label" [nth]   give it keyboard focus
 //   ax PID menu   "Label" [nth]   open its context menu (AXShowMenu)
+//   ax PID scroll "Label" [nth]   scroll it into view (AXScrollToVisible)
 //   ax PID find   "Label"         list matches: role, name, frame
 //   ax PID names  [ROLE]          list named elements (discovery)
 // A label may carry a role: "AXRadioButton::relay".
@@ -81,7 +82,7 @@ case "names":
       return false
     }
   }
-case "find", "press", "focus", "menu":
+case "find", "press", "focus", "menu", "scroll":
   var seen = 0
   var found: AXUIElement?
   // WebKit builds its accessibility tree lazily: the first query after a
@@ -104,6 +105,7 @@ case "find", "press", "focus", "menu":
   guard let element = found else { FileHandle.standardError.write("ax: no element named \(label) (#\(nth))\n".data(using: .utf8)!); exit(1) }
   let result = command == "press" ? AXUIElementPerformAction(element, kAXPressAction as CFString)
     : command == "menu" ? AXUIElementPerformAction(element, kAXShowMenuAction as CFString)
+    : command == "scroll" ? AXUIElementPerformAction(element, "AXScrollToVisible" as CFString)
     : AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
   if result != .success { FileHandle.standardError.write("ax: \(command) failed (\(result.rawValue))\n".data(using: .utf8)!); exit(1) }
 default:
