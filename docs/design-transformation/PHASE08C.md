@@ -29,8 +29,8 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | Surface | Status | Evidence | Notes |
 | --- | --- | --- | --- |
 | Ask Glyph composer and menus | Done | `phase08c/01`–`03` | 77df4f5 type floor; a9c2745 UI face for prose, opaque menus. Dots, marker and avatar keep glyph sizes |
-| Status bar (TerminalBottomBar) | Not started | | Check the CORE status bar height before raising type |
-| Terminal strips and navigation | Not started | | |
+| Status bar (TerminalBottomBar) | Done | `phase08c/04` | 74c5d52 (CORE footer is 12 px; menus were 8-10 px); d17fab4 fixed "1 changes" |
+| Terminal strips and navigation | Done | `phase08c/05` | 74c5d52. **Decision:** strips stay monospace. They annotate terminal output inside the terminal, so they follow the terminal's typography (terminal DNA); rule 3 applies to UI chrome |
 | Explorer, Working set, Editor | Not started | | |
 | Git / Source Control | Not started | | |
 | SSH and SFTP | Not started | | |
