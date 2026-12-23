@@ -212,12 +212,15 @@
 .popout-reply-actions {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 8px;
 }
 .popout-reply-summary {
   display: inline-flex;
+  flex: 1 1 auto;
+  max-width: 100%;
   min-width: 0;
   align-items: center;
   gap: 4px;
@@ -230,7 +233,7 @@
 }
 .popout-reply-summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popout-reply-summary:hover, .popout-reply-summary[aria-expanded="true"] { color: var(--foreground); }
-.popout-reply-buttons { display: inline-flex; flex: 0 0 auto; gap: 2px; }
+.popout-reply-buttons { display: inline-flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
 .popout-reply-buttons button {
   display: inline-grid;
   place-items: center;

@@ -73,14 +73,20 @@
 .ai-session-row { position: relative; min-height: 32px; }
 .ai-session-row.is-active { background: var(--hover); color: var(--foreground); }
 .ai-session-row:not(.is-active):hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+/* Up to two lines, so a long title reads in full more often; the rest is
+   in the row's tooltip. */
 .ai-session-row-name {
-  display: block;
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
+.ai-session-heading button[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .ai-session-row-main > span:first-child { width: 100%; min-width: 0; }
 .ai-session-row-actions {
   position: absolute;

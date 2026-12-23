@@ -94,6 +94,9 @@ export function useComposerInputSize(
   }, [inputRef, open, panelRef, resize]);
 }
 
+/** Distance from the end, in pixels, beyond which "Latest response" is offered. */
+export const LATEST_RESPONSE_DISTANCE = 120;
+
 export function useComposerTranscript(
   scrollRef: RefObject<HTMLDivElement | null>,
   sessionId: string,
@@ -113,11 +116,21 @@ export function useComposerTranscript(
   const onScroll = useCallback(() => {
     const transcript = scrollRef.current;
     if (!transcript) return;
-    follow.current = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 40;
-    setAwayFromLatest(!follow.current);
+    const distance = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight;
+    follow.current = distance < 40;
+    /* Offer "Latest response" only when the reader is genuinely away. A few
+       lines short of the end, the floating control would cover the newest
+       reply it points to. */
+    setAwayFromLatest(distance > LATEST_RESPONSE_DISTANCE);
   }, [scrollRef]);
 
-  useLayoutEffect(followLatest, [followLatest, sessionId]);
+  useLayoutEffect(() => {
+    followLatest();
+    // Code blocks and fonts can lay out after the first frame of a reopened
+    // conversation; follow once more so it opens at the end.
+    const frame = requestAnimationFrame(() => { if (follow.current) followLatest(); });
+    return () => cancelAnimationFrame(frame);
+  }, [followLatest, sessionId]);
   useLayoutEffect(() => {
     if (follow.current) followLatest();
   }, [followLatest, revision, busy, status, open]);

@@ -211,8 +211,19 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
 - **Fix:** WebKit leaves a column-flex scroller's bottom padding out of the scrollable area, so the latest reply's action row was clipped under the transcript edge (visible in the before shot). A trailing `::after` spacer fixes it.
 - **Tests:** `responseProvenance.test.ts` (5), detached reply actions (2), save-note mapping (1). Two tests now follow relocated rules: the snippet test scopes to the snippet's own Copy button, and the reveal-animation assertion moved to `ResponseDetails.css`.
 - **Evidence:** `design/review/phase10a/10-ask-glyph-before.png`, `11-ask-glyph-after-carbon.png`, and `12-ask-glyph-details-{carbon,graphite,amoled,light}.png` (expanded details in each appearance, synthetic sandbox).
-- **Not done or known:**
-  - Recordings of switching, search, hover, resize, streaming and dock transitions are not captured yet. Synthetic pointer and keyboard events didn't reach the webview in this session; AX press works.
-  - The docked and detached views were not re-shot natively.
-  - The "Latest response" pill can still appear over a just-expanded details panel on the newest reply. This predates the change; the follow state stays "away" although the view is at the end, and the cause is not yet found.
-  - Pinned conversations and workspace grouping were evaluated and deferred (see roadmap).
+- **Follow-up (operator review of 5c20fd9):**
+  - **Two-line titles:** titles wrap to two lines; the full name and preview stay in the tooltip.
+  - **Pinned conversations:** an optional, additive `pinned` flag. Older archives load unpinned; only a literal `true` is kept; older builds preserve the field. Pinning never changes recency (`updateExistingSession(..., { keepRecency: true })`). A Pinned group sits at the top; Pin and Unpin are in the row actions, and the row's accessible name says "pinned".
+  - **Workspace grouping (evaluated and shipped as an option):** a "Group by workspace" toggle (`aiSidebarGrouping`, default date) groups by folder or SSH host with the full path in the group title, keeping recency order inside each group.
+  - **Latest response overlap:**
+    - The control now appears only more than 120 px from the end (following still uses 40 px), so it never covers the newest reply.
+    - A reopened conversation follows once more after late layout.
+    - Details revealed on an earlier reply keep clear of the control.
+    - The earlier "overlap" capture had expanded an older reply, because identical fixture labels made the accessibility press hit the first match.
+  - **Detached window:** the action row wraps at the 240 px minimum width.
+- **Native evidence (synthetic sandbox):**
+  - Screenshots: `13-ask-glyph-pinned-two-line.png`, `14-ask-glyph-details-clear-of-latest.png`, `15-ask-glyph-reopens-at-end.png`, `16-ask-glyph-parity-docked.png`, `17-ask-glyph-parity-detached.png`, `18-ask-glyph-detached-save-note.png` (Save note in the detached window docks and opens Vault capture in Glyph).
+  - Recordings in `recordings/`: `ask-glyph-switch`, `-search`, `-resize` (keyboard on the separator), `-streaming`, `-dock-streaming`, `-detached-save-note`.
+- **Not shown natively:**
+  - Hover-revealed row actions. Synthetic pointer events do not reach the webview, and a keyboard-focus recording showed no visible change. The reveal is covered by CSS and tests only.
+  - Expanding Details inside the detached window. Covered by tests.

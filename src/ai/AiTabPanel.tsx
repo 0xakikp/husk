@@ -13,6 +13,9 @@ import {
   ComputerTerminal02Icon,
   BubbleChatIcon,
   ArrowRight01Icon,
+  PinIcon,
+  PinOffIcon,
+  Folder01Icon,
 } from "@hugeicons/core-free-icons";
 import { GlyphMark } from "../brand/GlyphLogo";
 import { cn } from "../lib/utils";
@@ -26,6 +29,7 @@ import {
   deleteSession,
   archiveSession,
   unarchiveSession,
+  setSessionPinned,
   getSession,
   ensureSession,
   updateSession,
@@ -48,6 +52,21 @@ function groupDate(ts: number): string {
   if (ts >= startOfWeek) return "This week";
   if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString(undefined, { month: "long" });
   return d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+}
+
+/** Workspace group label: the folder name, or the SSH host for a remote
+ * folder. The full path stays in the group's title attribute. */
+export function workspaceGroup(session: Pick<AiSession, "workspacePath" | "remoteWorkspace">): { key: string; label: string; title: string } {
+  if (session.remoteWorkspace) {
+    const { host, path } = session.remoteWorkspace;
+    const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+    return { key: `ssh:${host}:${path}`, label: `${name} · ${host}`, title: `SSH ${host}:${path}` };
+  }
+  if (session.workspacePath) {
+    const name = session.workspacePath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || session.workspacePath;
+    return { key: `local:${session.workspacePath}`, label: name, title: session.workspacePath };
+  }
+  return { key: "none", label: "No workspace", title: "Conversations without a workspace" };
 }
 
 function fuzzyMatch(query: string, text: string): boolean {
@@ -236,19 +255,23 @@ export function AiTabPanel({
      away under "Not started", not listed as chat history. A draft, task or the
      current selection keeps a chat in the main list. */
   const isUnstarted = (s: typeof sessions[0]) => s.messages.length === 0 && !s.input?.trim() && !s.task && s.id !== activeSession.id;
-  const unstartedList = filtered.filter((s) => !s.archived && isUnstarted(s));
-  const activeList = filtered.filter((s) => !s.archived && !isUnstarted(s));
+  const pinnedList = filtered.filter((s) => !s.archived && s.pinned);
+  const unstartedList = filtered.filter((s) => !s.archived && !s.pinned && isUnstarted(s));
+  const activeList = filtered.filter((s) => !s.archived && !s.pinned && !isUnstarted(s));
+  const grouping = prefs.aiSidebarGrouping === "workspace" ? "workspace" : "date";
   const archivedList = filtered.filter((s) => s.archived);
 
+  /* Date grouping is the default. Workspace grouping is optional and keeps the
+     same recency order inside each group; groups follow their newest chat. */
   const groupedActive = useMemo(() => {
-    const groups = new Map<string, typeof activeList>();
+    const groups = new Map<string, { label: string; title?: string; items: typeof activeList }>();
     for (const s of activeList) {
-      const g = groupDate(s.updatedAt);
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g)!.push(s);
+      const g = grouping === "workspace" ? workspaceGroup(s) : { key: groupDate(s.updatedAt), label: groupDate(s.updatedAt), title: undefined };
+      if (!groups.has(g.key)) groups.set(g.key, { label: g.label, title: g.title, items: [] });
+      groups.get(g.key)!.items.push(s);
     }
     return Array.from(groups.entries());
-  }, [activeList]);
+  }, [activeList, grouping]);
 
   const startRename = (id: string, name: string) => {
     renameCancelledRef.current = false;
@@ -340,11 +363,11 @@ export function AiTabPanel({
               type="button"
               onClick={() => selectSession(s.id)}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${s.name}${isArchived ? ", archived" : ""}`}
+              aria-label={`${s.name}${s.pinned ? ", pinned" : ""}${isArchived ? ", archived" : ""}`}
               title={preview && preview !== "No messages yet" ? `${s.name}\n${preview}` : s.name}
               className="ai-session-row-main flex flex-1 min-w-0 flex-col items-start text-left"
             >
-              <span className="ai-session-row-title flex min-w-0 w-full items-center gap-1.5">
+              <span className="ai-session-row-title flex min-w-0 w-full items-start gap-1.5">
                 <span
                   className={cn(
                     "shrink-0 text-[11.5px] transition-colors",
@@ -378,6 +401,15 @@ export function AiTabPanel({
 
             {/* actions — hidden until hover/selected */}
             <div className="ai-session-row-actions flex items-center gap-0.5 shrink-0">
+              {!isArchived && <button
+                type="button"
+                onClick={() => setSessionPinned(s.id, !s.pinned)}
+                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
+                title={s.pinned ? "Unpin" : "Pin"}
+                aria-label={`${s.pinned ? "Unpin" : "Pin"} ${s.name}`}
+              >
+                <HugeiconsIcon icon={s.pinned ? PinOffIcon : PinIcon} size={16} strokeWidth={1.75} />
+              </button>}
               <button
                 type="button"
                 onClick={() => startRename(s.id, s.name)}
@@ -483,6 +515,16 @@ export function AiTabPanel({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
+              onClick={() => setPrefs({ aiSidebarGrouping: grouping === "workspace" ? "date" : "workspace" })}
+              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors aria-pressed:text-primary"
+              title={grouping === "workspace" ? "Group by date" : "Group by workspace"}
+              aria-label="Group by workspace"
+              aria-pressed={grouping === "workspace"}
+            >
+              <HugeiconsIcon icon={Folder01Icon} size={16} strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
               onClick={closeSidebar}
               className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               title={compact ? "Close chats" : "Focus conversation"}
@@ -520,18 +562,24 @@ export function AiTabPanel({
           </div>
         </div>
         <div className="ai-session-list flex-1 overflow-y-auto p-2" aria-label="Conversations">
-          {groupedActive.length === 0 && archivedList.length === 0 && unstartedList.length === 0 ? (
+          {groupedActive.length === 0 && pinnedList.length === 0 && archivedList.length === 0 && unstartedList.length === 0 ? (
             <div className="ai-session-empty px-2 py-6 text-center text-[11.5px] text-muted-foreground/40" role="status">
               {query.trim() ? "No matching chats" : "No chats yet"}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {groupedActive.map(([group, items]) => (
-                <div key={group} className="flex flex-col gap-0.5">
-                  <div className="ai-session-date px-2 pb-0.5">
-                    {group}
+              {pinnedList.length > 0 && (
+                <div className="flex flex-col gap-0.5" role="group" aria-label="Pinned">
+                  <div className="ai-session-date px-2 pb-0.5">Pinned</div>
+                  {pinnedList.map((s) => sessionRow(s))}
+                </div>
+              )}
+              {groupedActive.map(([key, group]) => (
+                <div key={key} className="flex flex-col gap-0.5" role="group" aria-label={group.label}>
+                  <div className="ai-session-date px-2 pb-0.5" title={group.title}>
+                    {group.label}
                   </div>
-                  {items.map((s) => sessionRow(s))}
+                  {group.items.map((s) => sessionRow(s))}
                 </div>
               ))}
             </div>

@@ -82,6 +82,9 @@ export type AiSession = {
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
+  /** Kept at the top of the conversation list. Optional and additive: older
+      archives load unpinned, and older builds keep the field untouched. */
+  pinned?: boolean;
 };
 
 const LS_KEY = "huskv2.ai.sessions.v1";
@@ -132,7 +135,7 @@ export function useSessionStorageStatus(): SessionStorageStatus {
   }, getSessionStorageStatus);
 }
 
-function restoreSession(value: unknown): AiSession | null {
+export function restoreSession(value: unknown): AiSession | null {
   if (!value || typeof value !== "object") return null;
   const session = value as AiSession;
   if (typeof session.id !== "string" || !session.id || typeof session.name !== "string" || !Array.isArray(session.messages)) return null;
@@ -156,6 +159,7 @@ function restoreSession(value: unknown): AiSession | null {
     remoteWorkspace: normalizeRemoteWorkspace(session.remoteWorkspace),
     task: restoreAiTask(session.task),
     name: automaticSessionName(session.name, messages),
+    pinned: session.pinned === true ? true : undefined,
     // Phase 08B: derived, deterministic and idempotent; ids are unchanged.
     scope: conversationScope(session),
     model: normalizeConversationModel(session.model) ?? modelFromHistory(messages),
@@ -451,10 +455,10 @@ export function clearSessionConversation(id: string): void {
 }
 
 /** Late stream/tool callbacks must not recreate a deleted conversation. */
-export function updateExistingSession(id: string, updater: (s: AiSession) => AiSession): boolean {
+export function updateExistingSession(id: string, updater: (s: AiSession) => AiSession, options?: { keepRecency?: boolean }): boolean {
   const existing = sessions.get(id);
   if (!existing) return false;
-  const next = { ...updater(existing), id, updatedAt: Date.now() };
+  const next = { ...updater(existing), id, updatedAt: options?.keepRecency ? existing.updatedAt : Date.now() };
   sessions.set(id, next);
   invalidateSessions(id);
   subscribers.forEach((fn) => fn());
@@ -565,6 +569,11 @@ export function archiveSession(id: string) {
 
 export function unarchiveSession(id: string) {
   updateSession(id, (s) => ({ ...s, archived: false }));
+}
+
+/** Pinning changes only list placement, never the conversation's recency. */
+export function setSessionPinned(id: string, pinned: boolean) {
+  updateExistingSession(id, (s) => ({ ...s, pinned: pinned || undefined }), { keepRecency: true });
 }
 
 export function deleteSession(id: string) {

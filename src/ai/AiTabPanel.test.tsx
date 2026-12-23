@@ -3,8 +3,9 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+const mockPrefs = vi.hoisted(() => ({ aiEnabled: true, aiSidebarWidth: 240, aiSidebarGrouping: "date" as "date" | "workspace" }));
 vi.mock("../settings/preferences", () => ({
-  usePrefs: () => ({ aiEnabled: true, aiSidebarWidth: 240 }),
+  usePrefs: () => mockPrefs,
   setPrefs: vi.fn(),
 }));
 vi.mock("../terminal/TerminalAiComposer", () => ({
@@ -17,8 +18,8 @@ vi.mock("../terminal/TerminalAiComposer", () => ({
   },
 }));
 
-import { AiTabPanel, sessionMatchesQuery } from "./AiTabPanel";
-import { createSession, deleteSession, getAllSessions, getSession, setActiveSessionId, updateSession } from "./sessionStore";
+import { AiTabPanel, sessionMatchesQuery, workspaceGroup } from "./AiTabPanel";
+import { createSession, deleteSession, getAllSessions, getSession, setActiveSessionId, setSessionPinned, updateSession } from "./sessionStore";
 import { addPendingEdit, clearPendingEdits } from "./pendingEdits";
 import { addPendingMcpAction, getPendingMcpActions, removePendingMcpAction } from "./pendingActions";
 import { setPrefs } from "../settings/preferences";
@@ -39,7 +40,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width, left: 0 } as DOMRect));
   for (const session of getAllSessions()) if (session.id !== "global") deleteSession(session.id);
   updateSession("global", (session) => ({ ...session, name: "General chat", messages: [], input: "", archived: false, task: undefined }));
-  setActiveSessionId("global"); clearPendingEdits();
+  setActiveSessionId("global"); clearPendingEdits(); mockPrefs.aiSidebarGrouping = "date";
   getPendingMcpActions().forEach((action) => removePendingMcpAction(action.id));
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -193,4 +194,39 @@ it("keeps an archived active chat visible and disconnects its observer on unmoun
   const session = sample(); setActiveSessionId(session.id); await render(); await click(`Archive ${session.name}`);
   expect(container.querySelector(`[data-session-id="${session.id}"] [aria-current="true"]`)).not.toBeNull();
   await act(async () => root.render(null)); expect(disconnect).toHaveBeenCalledOnce();
+});
+
+it("pins a conversation above the date groups without changing its recency", async () => {
+  const older = createSession({ source: "ai-tab", name: "Cache plan" });
+  updateSession(older.id, (session) => ({ ...session, messages: [{ role: "user", content: "q" }] }));
+  const recency = getSession(older.id).updatedAt;
+  setSessionPinned(older.id, true);
+  expect(getSession(older.id).updatedAt).toBe(recency);
+  await render();
+  const pinned = container.querySelector('[role="group"][aria-label="Pinned"]');
+  expect(pinned?.textContent).toContain("Cache plan");
+  expect(container.querySelector('[aria-label="Cache plan, pinned"]')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Unpin Cache plan"]')!.click());
+  expect(getSession(older.id).pinned).toBeUndefined();
+  expect(container.querySelector('[role="group"][aria-label="Pinned"]')).toBeNull();
+});
+
+it("optionally groups conversations by workspace and toggles the preference", async () => {
+  const relay = createSession({ source: "ai-tab", name: "Relay chat", workspacePath: "/work/relay" });
+  const general = createSession({ source: "ai-tab", name: "Loose chat" });
+  for (const id of [relay.id, general.id]) updateSession(id, (session) => ({ ...session, messages: [{ role: "user", content: "q" }] }));
+  mockPrefs.aiSidebarGrouping = "workspace";
+  await render();
+  expect(container.querySelector('[role="group"][aria-label="relay"]')?.textContent).toContain("Relay chat");
+  expect(container.querySelector('[role="group"][aria-label="No workspace"]')?.textContent).toContain("Loose chat");
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Group by workspace"]')!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => toggle.click());
+  expect(setPrefs).toHaveBeenCalledWith({ aiSidebarGrouping: "date" });
+});
+
+it("labels workspace groups by folder or SSH host, keeping the full path in the title", () => {
+  expect(workspaceGroup({ workspacePath: "/work/relay/" })).toEqual({ key: "local:/work/relay/", label: "relay", title: "/work/relay/" });
+  expect(workspaceGroup({ remoteWorkspace: { host: "build-01", path: "/srv/relay" } } as never).label).toBe("relay · build-01");
+  expect(workspaceGroup({}).label).toBe("No workspace");
 });

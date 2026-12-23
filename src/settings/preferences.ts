@@ -202,6 +202,8 @@ export type Prefs = {
   aiTabPinned: boolean;
   aiTabColor?: string;
   aiSidebarWidth: number;
+  /** Conversation list grouping in the full Ask Glyph workspace. */
+  aiSidebarGrouping: "date" | "workspace";
 
   // AI composer dock (terminal)
   /** Which side the AI panel docks to, in both the terminal and editor views.
@@ -380,6 +382,7 @@ const DEFAULT: Prefs = {
   aiTabPinned: false,
   aiTabColor: undefined,
   aiSidebarWidth: 240,
+  aiSidebarGrouping: "date",
   // CORE places Ask Glyph on the right. Profiles that stored a side keep it.
   aiPanelDock: "right",
   aiComposerSideWidth: 380,
@@ -401,7 +404,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
   terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
-  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], closedTerminalRetention: ["off", "30s", "2m", "10m"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
+  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], closedTerminalRetention: ["off", "30s", "2m", "10m"], aiSidebarGrouping: ["date", "workspace"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {

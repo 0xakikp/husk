@@ -202,3 +202,17 @@ it("reveals only an off-screen slash option without scrolling the conversation",
   revealComposerOption(option);
   expect(list.scrollTop).toBe(280);
 });
+
+describe("Latest response control", () => {
+  it("stays hidden a few lines from the end so it never covers the newest reply", async () => {
+    await render();
+    const transcript = host.querySelector<HTMLDivElement>("[data-transcript]")!;
+    // Mocked: scrollHeight 1000, clientHeight 300, so the end is at 700.
+    transcript.scrollTop = 640; // 60px from the end
+    await act(async () => transcriptApi.onScroll());
+    expect(transcriptApi.awayFromLatest).toBe(false);
+    transcript.scrollTop = 500; // 200px from the end
+    await act(async () => transcriptApi.onScroll());
+    expect(transcriptApi.awayFromLatest).toBe(true);
+  });
+});

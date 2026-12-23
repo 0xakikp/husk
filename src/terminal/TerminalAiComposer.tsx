@@ -293,16 +293,18 @@ function AiReplyTraceRow({ trace }: { trace: AiReplyTrace }) {
        and finished its short reveal, so the last reply's details are never
        left under the transcript edge. */
     const reveal = () => {
+      const blocks = transcript.querySelectorAll(".msg-block");
+      const latest = blocks.length > 0 && blocks[blocks.length - 1].contains(details);
+      // An earlier reply leaves the reader away from the latest response, so
+      // the floating "Latest response" control appears; keep the panel clear
+      // of it. The latest reply simply settles at the end.
+      const clearance = latest ? 8 : 52;
       const detailsRect = details.getBoundingClientRect();
       const transcriptRect = transcript.getBoundingClientRect();
-      if (detailsRect.bottom > transcriptRect.bottom) {
-        transcript.scrollTop += detailsRect.bottom - transcriptRect.bottom + 8;
+      if (detailsRect.bottom > transcriptRect.bottom - clearance) {
+        transcript.scrollTop += detailsRect.bottom - transcriptRect.bottom + clearance;
       }
-      // The latest reply settles at the end, so the reader is still following
-      // and no "Latest response" pill covers its details.
-      if (!details.closest(".msg-block")?.nextElementSibling) {
-        transcript.scrollTop = transcript.scrollHeight;
-      }
+      if (latest) transcript.scrollTop = transcript.scrollHeight;
       // A small programmatic change may not produce a scroll event; tell the
       // transcript so its follow state matches what the reader sees.
       transcript.dispatchEvent(new Event("scroll"));
