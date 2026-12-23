@@ -24,3 +24,17 @@ export function globalTabShortcutAllowed(
     && (tag === "input" || tag === "textarea" || !!element?.isContentEditable)) return true;
   return !!element?.closest(".monaco-editor") && /^Digit[1-9]$/.test(event.code) && !event.shiftKey && !event.altKey;
 }
+
+const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+
+/**
+ * The app modifier for unshifted letter and zoom shortcuts (⌘B, ⌘K, ⌘T, ⌘=…).
+ * Phase 09 audit: on macOS these also fired on Ctrl, which took readline's
+ * Ctrl+B (back a character), Ctrl+K (kill to end of line), Ctrl+T (transpose)
+ * and Ctrl+- (undo) from the terminal. On macOS only ⌘ counts. Elsewhere Ctrl
+ * is the platform's app modifier and the behaviour is unchanged (recorded as
+ * a pending decision).
+ */
+export function appModifier(event: { metaKey: boolean; ctrlKey: boolean }, mac = IS_MAC): boolean {
+  return mac ? event.metaKey : event.metaKey || event.ctrlKey;
+}

@@ -43,3 +43,11 @@ it("lets clipboard history open from plain text fields but not from Monaco", () 
   expect(globalTabShortcutAllowed(inside("composer"), { code: "KeyV", shiftKey: false, altKey: false })).toBe(false);
   expect(globalTabShortcutAllowed(inside("composer", "select"), v)).toBe(false);
 });
+
+it("keeps Ctrl for the shell on macOS and uses ⌘ for app shortcuts", async () => {
+  const { appModifier } = await import("./shortcutScope");
+  expect(appModifier({ metaKey: true, ctrlKey: false }, true)).toBe(true);
+  expect(appModifier({ metaKey: false, ctrlKey: true }, true)).toBe(false);
+  expect(appModifier({ metaKey: false, ctrlKey: true }, false)).toBe(true);
+  expect(appModifier({ metaKey: true, ctrlKey: false }, false)).toBe(true);
+});

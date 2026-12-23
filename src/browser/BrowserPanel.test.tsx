@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   create: vi.fn(), close: vi.fn(), bounds: vi.fn(), visible: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock("./client", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 
-import { BrowserPanel } from "./BrowserPanel";
+import { BrowserPanel, isBrowserLocationShortcut } from "./BrowserPanel";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -83,4 +83,25 @@ it("does not schedule another animation frame every time a zero-sized panel is c
   await flushFrame();
   expect(frames).toHaveLength(0);
   expect(native.create).not.toHaveBeenCalled();
+});
+
+describe("address-bar shortcut", () => {
+  const ev = (over: Partial<KeyboardEvent> & { target?: EventTarget | null } = {}) =>
+    ({ key: "l", code: "KeyL", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, target: null, ...over }) as KeyboardEvent;
+  it("uses ⌘L on macOS and leaves Ctrl+L to the shell", () => {
+    expect(isBrowserLocationShortcut(ev({ metaKey: true }), true)).toBe(true);
+    expect(isBrowserLocationShortcut(ev({ ctrlKey: true }), true)).toBe(false);
+  });
+  it("never claims ⌘⇧L (Ask Glyph) or Alt variants", () => {
+    expect(isBrowserLocationShortcut(ev({ metaKey: true, shiftKey: true, key: "L" }), true)).toBe(false);
+    expect(isBrowserLocationShortcut(ev({ ctrlKey: true, shiftKey: true, key: "L" }), false)).toBe(false);
+    expect(isBrowserLocationShortcut(ev({ metaKey: true, altKey: true }), true)).toBe(false);
+  });
+  it("uses Ctrl+L elsewhere, except from a focused terminal", () => {
+    const xterm = document.createElement("div"); xterm.className = "xterm";
+    const textarea = document.createElement("textarea"); xterm.append(textarea); document.body.append(xterm);
+    expect(isBrowserLocationShortcut(ev({ ctrlKey: true }), false)).toBe(true);
+    expect(isBrowserLocationShortcut(ev({ ctrlKey: true, target: textarea }), false)).toBe(false);
+    xterm.remove();
+  });
 });

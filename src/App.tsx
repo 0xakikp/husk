@@ -6,7 +6,7 @@ import { AppHeader, headerContext } from "./shell/AppHeader";
 import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
 import { enterFocus, leaveFocus, type FocusRestore } from "./shell/focusMode";
-import { globalTabShortcutAllowed } from "./shell/shortcutScope";
+import { appModifier, globalTabShortcutAllowed } from "./shell/shortcutScope";
 import { SPLIT_YIELD_QUERY, showSidebarState, sidebarVisible, sidebarYields, toggleSidebarState } from "./shell/sidebarYield";
 import { TabBar } from "./shell/TabBar";
 import { useCompactWorkspace, useMediaQuery } from "./shell/useCompactWorkspace";
@@ -464,7 +464,7 @@ function App() {
     const clamp = (z: number) => Math.min(3, Math.max(0.5, Math.round(z * 10) / 10));
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
-      if (!(e.metaKey || e.ctrlKey)) return;
+      if (!appModifier(e)) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
         setPrefs({ zoomLevel: clamp(getPrefs().zoomLevel + 0.1) });
@@ -500,14 +500,14 @@ function App() {
     const onKey = (e: KeyboardEvent) => {
       if (welcomeOpen) return;
       if (e.target instanceof Element && e.target.closest(".terminal-navigation")) return;
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && hit(e, "b", "KeyB")) {
+      if (appModifier(e) && !e.shiftKey && hit(e, "b", "KeyB")) {
         /* Cmd/Ctrl+B for the sidebar — VS Code, Zed, Cursor and Sublime all use
            it, and until now the sidebar had no shortcut at all: the title-bar
            icon and a palette command were the only ways to reach it. */
         e.preventDefault();
         e.stopPropagation();
         toggleSidebar();
-      } else if ((e.metaKey || e.ctrlKey) && hit(e, "k", "KeyK")) {
+      } else if (appModifier(e) && hit(e, "k", "KeyK")) {
         e.preventDefault();
         e.stopPropagation();
         setPaletteOpen(true);
@@ -826,7 +826,7 @@ function App() {
       if (!globalTabShortcutAllowed(e.target, e)) return;
 
       const key = e.key.toLowerCase();
-      if (key === "t") {
+      if (key === "t" && !e.shiftKey && appModifier(e)) {
         e.preventDefault();
         term.addTab();
         setActiveKind("term");
@@ -852,9 +852,6 @@ function App() {
           term.setActiveId(prev.id);
           setActiveKind(prev.sftpOpen ? "sftp" : "term");
         }
-      } else if (key === "a" && e.shiftKey) {
-        e.preventDefault();
-        openBubble();
       } else if (key === "v" && e.shiftKey) {
         e.preventDefault();
         setClipboardOpen(true);

@@ -46,6 +46,20 @@ function hostName(value: string): string {
  * parked over `browser-viewport`. React owns the chrome and error states;
  * Rust owns navigation and keeps the child view in the exact same rectangle.
  */
+/** ⌘L (macOS) or Ctrl+L elsewhere focuses the address bar. Phase 09 audit:
+ *  it used to accept either modifier and ignore Shift, so ⌘⇧L (Ask Glyph) also
+ *  matched, and Ctrl+L (the shell's clear screen) was taken from a focused
+ *  terminal while the panel was visible. */
+export function isBrowserLocationShortcut(
+  event: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "target">,
+  mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform),
+): boolean {
+  if (event.shiftKey || event.altKey || !(event.key.toLowerCase() === "l" || event.code === "KeyL")) return false;
+  if (mac) return event.metaKey && !event.ctrlKey;
+  if (!event.ctrlKey || event.metaKey) return false;
+  return !(event.target instanceof Element && event.target.closest(".xterm"));
+}
+
 export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const [instanceId] = useState(() => ++nextBrowserInstanceId);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -207,7 +221,7 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
 
   useEffect(() => {
     const focusLocation = (event: KeyboardEvent) => {
-      if (!visible || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "l") return;
+      if (!visible || !isBrowserLocationShortcut(event)) return;
       event.preventDefault();
       inputRef.current?.focus();
       inputRef.current?.select();
