@@ -3,7 +3,7 @@
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Now:**
-- Writer: Claude Code. Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
+- Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 - Phase 10A is in progress ([PHASE10A.md](PHASE10A.md)). 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
@@ -27,13 +27,20 @@
 - Reply budget for edit access (4e7d259).
 - Failed command blocks (dd147d7, empty-output fix in 5b59dbb).
 - Reopen Closed Terminal with bounded live retention (faa3e13).
+- Language servers in trusted folders (PHASE10A §17):
+  - 24 adapters cover the 26 requested languages.
+  - Verified against real servers: TypeScript, both through typescript-language-server and through TypeScript 7's own `tsc --lsp`; Python (Pyright); Go (gopls); Rust (rust-analyzer); and C (clangd).
+  - Kotlin (JetBrains) is experimental. The other adapters are unverified and say so in Settings.
+  - Native check in the sandbox with clangd (§17 Native verification): trust, diagnostics, a reviewed three-file rename with Undo, restart and quit. It found that clangd's index goes stale after a reviewed rename; such one-file renames are now reviewed with a note.
 
 **Operator refinements in 08C during 10A:**
 - Command failure notification (4389009, d318429).
 - Context Bar targeted evolution (5b59dbb; PHASE08C §Context Bar).
 
 **Next:**
-- 10A remaining: symbols/LSP evaluation; Task Mode plan model and multi-file changesets on the raised budget; failure actions on blocks.
+- 10A remaining:
+  - The Task Mode plan model, and multi-file changesets on the raised budget, reusing the reviewed changeset engine from §17.
+  - Failure actions on blocks.
 - Then the 10A regression and checkpoint, then 10B.
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
@@ -52,6 +59,11 @@
 - **AI output budget (built, PHASE10A §13–14):** adaptive defaults of 4,096, 8,192 and 16,384; detailed technical questions qualify without code; an optional Reply length preference (Concise, Adaptive or Extended); provider and model limits and cost wording kept.
 - **Quit protection status (confirmed 2026-12-23):** implemented (PHASE10A §8) for running commands, coding agents, unexited jobs, retained terminals, streaming replies and remote sessions. On macOS, Dock Quit, logout, restart and Apple Event quit are now protected too (PHASE10A §8, `quit_hook.rs`), verified with an Apple Event. Still to do for Astra: a real Dock click and a real logout. Windows and Linux end-of-session remain a documented limitation.
 - Original requirement: AI output budget: decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
+
+- **Language servers (approved architecture, recovery brief 2026-12-23):**
+  - Approved: a custom bridge rather than Monaco's bundled client, covering TypeScript, JavaScript, Rust, Kotlin, Python, Go, Java, C, C++, C#, Swift, PHP, Ruby, Lua, Bash, HTML, CSS, JSON, YAML, Terraform, Dockerfile, SQL, Vue, Svelte, Dart and Zig, with custom servers.
+  - Rules: never install servers or run them in untrusted folders; keep Monaco's workers and the declaration index as fallbacks; keep verified and experimental adapters apart.
+  - Built in PHASE10A §17. It supersedes the §15 pending decision.
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
@@ -74,10 +86,10 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Task Mode card and task strip in all four appearances (warning tone, field material, accent rule). Both need a live supervised task; only Logs was checked natively.
 - System quit: Dock menu Quit with a running command, and logout or restart with a running command (expect macOS's "Glyph interrupted logout" after Keep working).
 - Settings sidebar yield: watch the reveal motion when leaving Settings, and that a scrolled long file tree keeps its scroll position (PHASE10A §16).
+- Language servers: the status bar notice raised by a real server's error, and tooltips on pointer hover (PHASE10A §17).
 - Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
 
 **Pending decisions (operator):**
-- Language servers: approve an opt-in LSP bridge that spawns servers already installed on PATH after per-workspace consent, TypeScript and Rust first (PHASE10A §15). Until then, Glyph uses the declaration index and Monaco's bundled workers.
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
@@ -101,10 +113,10 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Sandbox only, through `design/phase06b/tools/sb.sh`: pid-targeted keys, window-id shots, `record`, and AX verbs (`press|focus|menu|find|names`, label `"AXRole::Name"`). Never use region capture.
 - ⌘⇧T reopens the last closed terminal (focuses the terminal when none); ⌘⇧L toggles the chat; Settings via `press "AXCheckBox::Settings"`, then `focus "Search settings"`.
 
-**Processes:** this session starts and quits the sandbox Glyph Dev. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and are left alone.
+**Processes:** this session starts and quits the sandbox Glyph Dev. Language servers it starts end with it; the operator's own editors and their servers are left alone. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and are left alone.
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10A (see Next above). Last full regression (after 5b59dbb): Vitest 351 files / 4,415 passed / 2 skipped; tsc clean; coverage 68/150/139.
+**Next action:** continue Phase 10A (see Next above). Last full regression (language servers, 2026-12-23): Vitest 366 files / 4,611 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 245; coverage 68 rows / 149 refs / 153 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

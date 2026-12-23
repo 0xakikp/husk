@@ -34,8 +34,11 @@ front_bundle() { osascript -e 'tell application "System Events" to get bundle id
 F=$(front)
 # Never record an evidence app as the operator's app (08B: a sandbox pid that
 # differed from the matched pid once overwrote the state with the sandbox's
-# own bundle, so the guard "returned" focus to the sandbox itself).
-is_evidence_bundle() { case "$1" in com.akikp.husk.glyph-dev.*|*husk-core-study*|"") return 0 ;; *) return 1 ;; esac; }
+# own bundle, so the guard "returned" focus to the sandbox itself). Nor a
+# value that is not a bundle id: System Events answers "missing value" for a
+# frontmost process without one, and recording that (10A) made every later
+# hand-back fail silently.
+is_evidence_bundle() { case "$1" in com.akikp.husk.glyph-dev.*|*husk-core-study*|""|*" "*|*[!A-Za-z0-9.-]*) return 0 ;; *.*) return 1 ;; *) return 0 ;; esac; }
 FB=$(front_bundle)
 if [ "$F" != "$PID" ] && ! pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$F" && ! is_evidence_bundle "$FB"; then printf '%s\n' "$FB" > "$STATE"; fi
 guard() {

@@ -390,7 +390,7 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
 | Native LSP bridge: Rust spawns a server already installed on PATH (typescript-language-server, rust-analyzer, pyright, gopls) over stdio, and Monaco talks to it through a thin JSON-RPC adapter | Definitions, references, rename, project diagnostics and hover types: VS Code-level intelligence. | Servers run project code (tsserver plugins, build scripts, proc macros), so this needs workspace trust. Memory: rust-analyzer can use gigabytes. Process lifecycle on tab and workspace change. Remote workspaces need the server on the remote host. Never installed automatically (security boundary). | Next candidate (10B/10D): opt-in per workspace, detected servers only, TypeScript and Rust first. |
 | Tree-sitter grammars (WASM) | Accurate outlines and folding with no execution. | About 0.3–1 MB a grammar and a loader. | Defer. Adopt only if the declaration index proves too approximate. |
 
-**Pending decision (operator):** whether to approve the opt-in LSP bridge, which would spawn user-installed servers after per-workspace consent.
+**Decision (resolved 2026-12-23):** the recovery brief approved the language-server architecture for all 26 languages, with workspace trust, no automatic installs and the fallbacks kept. The native bridge row above is built in §17, which also records why Monaco's bundled client was not used.
 
 ### Built
 
@@ -426,3 +426,195 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
   - `31-settings-sidebar-yield-all-appearances.png` shows Carbon, Graphite, AMOLED and Light.
   - The reveal animation itself was not recorded. Scroll restoration is assumed from the panels staying mounted, not measured.
 - **Native, symbols:** `29-go-to-symbol.png`. `code: cache` lists the `cache` constant under Symbols ahead of code matches, and Return opened `src/cache/index.ts`.
+
+## 17. Language servers in trusted folders (approved architecture, 2026-12-23)
+
+Glyph can now use language servers that a person has already installed. A server runs only in a folder they trusted in a native dialog, only for local files they open, and never gets installed by Glyph. The declaration index (§15) and Monaco's own workers stay as the fallback: when no server is installed, enabled or trusted for a file, the editor behaves exactly as before.
+
+### Decision review: Monaco's bundled client
+
+Monaco 0.55.1 ships an LSP client (`esm/external/monaco-lsp-client`). It was evaluated again against the source and not adopted, because it does not fit Glyph's boundaries:
+
+| Behavior in 0.55.1 | Why it does not fit |
+|---|---|
+| `initialize` sends `rootUri: null` and `processId: null`. | Project-aware servers (rust-analyzer, gopls, the Kotlin server) need a workspace folder. Without a process id, a server cannot notice that Glyph has gone. |
+| It syncs every model, including each new one from `onDidCreateModel`. | Notes, diff views, previews, remote tabs and AI scratch models would all reach the server. Glyph sends only local file tabs inside the trusted folder. |
+| Document URIs are lowercased for lookup. | Case-sensitive paths collide, and answers can map back to the wrong file. |
+| Providers register under the server's document selector, or `*` when there is none. | They would answer for every model, and would duplicate Monaco's TypeScript, JSON, CSS and HTML workers. |
+| It has no lifecycle, trust or review hooks. | There is no lazy start, idle stop, crash backoff or per-folder scope. Server edits would apply straight to models, with no review for files that are not open. |
+
+The custom bridge is about 3,700 lines of TypeScript in `src/lsp` plus the Settings page, and 1,200 lines of Rust. It has 140 unit tests and 12 Rust tests (below).
+
+### Architecture
+
+- **Native, `src-tauri/src/lsp.rs`.** It decides whether a server may run, and moves framed messages. Its 11 commands are listed in `design/preflight/native-commands.tsv`.
+- **Registry, `src/lsp/servers.json` and `registry.ts`.** These hold 24 adapters for the 26 requested languages. Each adapter has its launch candidates, manual install line, licence and notes. The native side compiles the same file in as its executable allow-list, so the two cannot drift apart. Settings can switch an adapter off, point it at another executable, or add a custom server.
+- **Manager, `manager.ts`.**
+  - **Scope:** one client per server and trusted folder, started lazily on the first matching file. The most specific trusted folder wins, so a nested worktree gets its own server.
+  - **Concurrency:** concurrent opens share one start.
+  - **Stopping and crashes:** the server stops after the idle time (10 minutes by default). After a crash it restarts with a 1 s, then 2 s backoff, then gives up and says so. A deliberate stop never restarts.
+- **Client, `client.ts` and `rpc.ts`.**
+  - **Protocol:** JSON-RPC 2.0 with checked message shapes, a bounded and batched outbound queue, cancellation and time limits.
+  - **Negotiation:** capabilities are negotiated, and positions are UTF-16 only; a server that insists on anything else is refused.
+  - **Requests from the server:** `workspace/configuration` is answered per adapter. `$/progress` is shown in the status bar.
+- **Bridge, `bridge.ts`, `convert.ts` and `aliases.ts`.**
+  - **Providers:** Monaco providers are registered once per language and answer only for models bound to a running server.
+  - **Diagnostics:** both pushed and pulled (LSP 3.17 `textDocument/diagnostic`), with result ids, `unchanged` answers, inter-file refresh and retry on `ServerCancelled`.
+  - **Worker languages:** a TypeScript, JSON, CSS or HTML file moves to an alias language while it is bound, so Monaco's worker and the server never both answer.
+- **Edits, `edits.ts`, `changeset.ts` and `ChangesetReview.tsx`.** Every server edit is validated against the trusted folder.
+  - **Applied directly:** an edit the person asked for in the open document, such as a rename, a code action or formatting. A rename that stays in the open document while the server places the declaration in another file of the folder is reviewed instead, with a note: that is what an out-of-date index produces (see the native check below).
+  - **Reviewed first:** anything wider, such as other files, files that are not open, file creation, renames or deletion.
+  - **Writing:** approved changes are written natively, all or nothing, with Undo.
+- **Surfaces.** A status bar segment shows each server's state, with Start, Stop, Restart and Trust folder. It also shows the latest error or warning the server addressed to the person, or an error it logged, such as a failed project import. That message appears in its tooltip and menu until dismissed; there are no toasts. *Settings › Language servers* lists every adapter with its verification level, what was found on PATH, trusted folders, approved executables and running servers.
+
+### Security model
+
+- **Workspace trust is native.**
+  - A server's folder must be inside a folder trusted through a native confirmation that the webview cannot answer.
+  - Trust is stored by canonical path. A symlinked alias and its target are the same folder, and a folder reached through a link is checked at its real location.
+  - `/` and the home folder can never be trusted whole.
+  - Trust can be revoked from Settings. At most 256 folders can be trusted and 64 executables approved.
+  - The trust file is `language-server-trust.json` in Glyph's app data.
+- **Executable authorization is native.**
+  - A built-in server starts without a prompt only as its bare manifest name, found on PATH, with the manifest's exact arguments.
+  - Anything else needs a one-time native approval of that exact path and argument list: a configured path, changed arguments or a custom server.
+  - Shells and command wrappers are refused outright, checked on both the name and the resolved file, so a symlink to a shell is refused too. The wrappers are `env`, `sudo`, `xargs`, `osascript`, `nohup` and the like.
+- **Nothing runs in an untrusted folder.** Detection resolves executables with the login-shell PATH of the home folder. Shell setup therefore never runs inside an untrusted project, and nothing starts there.
+- **Environment.** Servers get the same credential-free allow-list as other Glyph child processes. PATH comes from the login shell in the trusted folder, where the project may legitimately add tools.
+- **Lifetime.**
+  - Each server leads its own process group, and stopping it signals the whole group, so tsserver or rust-analyzer's proc-macro server cannot outlive it. The server gets stdin EOF, then SIGTERM, then SIGKILL after 1.5 s.
+  - Reloading a window ends only that window's servers, and quitting Glyph ends all of them. Only the main window can start servers.
+  - At most 16 servers run at once.
+- **What a server sees.** It sees only local file tabs inside its trusted folder. Remote workspaces, notes, diff views, previews and AI scratch models never reach it. Diagnostics and locations outside the folder are dropped.
+- **Paths are checked, not just compared.** The native side canonicalizes every root and executable. The webview translates between the editor's spelling and the canonical one. Every edit target is re-checked natively against the trusted folder when the edit is written (`apply_changeset_scoped`).
+- **Edits.**
+  - **Before anything is written:** edits are refused if their ranges overlap or are invalid, or if they target a document version that has since changed. Edits outside the folder are refused, and so are resource operations outside the folder.
+  - **Reviewed changes:** they are prepared against the exact text that will be replaced. That text is the open model, the saved file or a draft. Review stops if a target changes before the person applies it.
+  - **Writing and undo:** writing is atomic across files, with rollback. Undo checks that nothing changed in between.
+  - **Requests from the server:** a `workspace/applyEdit` that arrives outside a command the person ran always goes to review.
+- **Commands.** A command attached to a completion or a code action runs only if the server declared it in `executeCommandProvider`. Of Monaco's own commands, a server may trigger only suggestions and parameter hints.
+- **Bounds.** A message can be up to 16 MiB. At most 64 MiB can be queued and 256 messages batched. Glyph keeps the last 64 stderr lines for error messages. One edit can touch at most 500 files and make at most 20,000 changes, and review reads at most 2 MB per file.
+
+### Capability coverage
+
+| Supported | Not supported yet |
+|---|---|
+| Diagnostics (push and pull), hover, completion with resolve and trigger characters, signature help, definition, type definition, implementation, references, document highlight, document symbols, folding, code actions with resolve, formatting, range formatting, prepare rename and rename. | Inlay hints, semantic tokens, call and type hierarchy, workspace symbols, code lens display, document links, colors, selection ranges, on-type formatting, linked editing, notebooks. Workspace-wide edits always go through review. |
+
+### Real-server verification
+
+Every row below ran against the real, unmodified server on 2026-12-23. The harness is `src/lsp/integration/servers.integration.test.ts`.
+
+**What it drives.** The real manager, client, bridge, edit validation and changeset review, through `nodeNative.ts`. That file is a Node stand-in for the native bridge, with the same process groups and framing as `lsp.rs`. Trust and executable authorization are tested in Rust instead.
+
+**The fixture.** Each server gets a fresh two-file project at its canonical path. A `Counter` type, a constructor and `increment(counter, by)` are declared in one file and called wrongly from the other.
+
+**Required features.** These must pass:
+- start;
+- the expected type error;
+- hover, completion and signature help;
+- definition into the other file, and references across both files;
+- document symbols;
+- rename, reviewed and written to disk;
+- an incremental edit that clears the error;
+- shutdown, with the process group gone.
+
+Code actions and formatting are recorded too.
+
+| Server | Version | Required features | Notes |
+|---|---|---|---|
+| TypeScript, through `typescript-language-server` | 6.1.0, with the project's TypeScript 6.0.3 | All 11 pass, plus code actions and formatting. | Diagnostics are pushed, the first after 3.0 s. The rename changed both files. The server asks `workspace/configuration` for `formattingOptions`, and Glyph answers null. |
+| TypeScript 7, through `tsc --lsp --stdio` | 7.1.2 | All 11 pass, plus code actions and formatting. | Diagnostics are pull only, the first after 0.1 s. It asks for `js/ts`, `typescript`, `javascript` and `editor`. |
+| Python, through `pyright-langserver` | Pyright 1.1.414 | All 11 pass. Pyright has no formatter. | Diagnostics after 1.4 s. |
+| Go, through `gopls` | v0.23.0, with Go 1.26.3 | All 11 pass, plus code actions and formatting. | Diagnostics after 0.8 s. gopls v0.25 needs Go 1.27. Its `serverInfo.version` is its whole build manifest, and Glyph shows only the version. |
+| Rust, through `rust-analyzer` | 0.3.3162 | All 11 pass, plus code actions and formatting through rustfmt. | The type error comes from `cargo check` on save, after 14.8 s cold. |
+| C, through `clangd` | Apple clangd 21.0.0 | All 11 pass, plus code actions and formatting. | Diagnostics after 0.1 s. The rename changed three files, one of them not open and read from disk. That needs the fixture's `compile_commands.json`. |
+| Kotlin, through the JetBrains Kotlin LSP, Maven project with `mvn` on PATH | 271.4960.0 (Alpha) | All 11 pass, plus code actions and formatting. | Diagnostics are pull only, the first after 77 s of import and indexing. Completion took 9 s. |
+| Kotlin, same server, no build file | 271.4960.0 | Start, symbols, sync and shutdown pass, plus code actions and formatting. Diagnostics, hover, completion, signature help, definition, references and rename get no answer. | The same happens in a Maven project without `mvn` on PATH. The server then logs "Failed to install the Maven import plugin", which the status bar now shows. |
+
+**Unverified adapters.** The other 18 have not been run against their servers: Java, C#, Swift, PHP, Ruby, Lua, Bash, HTML, CSS, JSON, YAML, Terraform, Dockerfile, SQL, Vue, Svelte, Dart and Zig. They are configured from each server's documentation, and Settings marks them "Not yet verified". Only Kotlin's JetBrains candidate was run; fwcd's `kotlin-language-server` was not.
+
+**Isolation, and what went wrong first.** Servers were installed into a scratch folder only:
+- npm packages with `--ignore-scripts`;
+- the Kotlin standalone zip, checked against its published SHA-256;
+- Maven 3.9.16, checked against its published SHA-512.
+
+The harness gives each run its own HOME, temp folder and XDG folders. The JetBrains server ignores HOME and TMPDIR, because Java takes them from the account and the system. The Maven it starts also ignores JVM options set in the environment. The first runs therefore wrote into the real profile:
+- `~/Library/Caches/JetBrains/IntelliJServer`;
+- `~/Library/Application Support/JetBrains/IntelliJServer`;
+- `idea-system…` folders in the system temp folder;
+- Maven downloads in `~/.m2`.
+
+Creation times confirmed that each of these came from these runs, and all were removed. The existing contents of `~/.m2` were left as they were. The harness now passes `user.home` and `java.io.tmpdir` through `IJ_JAVA_OPTIONS` and `JAVA_TOOL_OPTIONS`, and the Maven fixture through `.mvn/jvm.config`. The last runs left `~/Library`, the home folder, the temp folder and `~/.m2` unchanged.
+
+**Rerunning.** Set `GLYPH_LSP_SERVERS=<config.json>` and run `vitest run src/lsp/integration`. The file header documents the config format. Without that variable, the harness is skipped.
+
+### Native verification (sandbox)
+
+Glyph Dev ran in the sandbox profile on 2026-12-23: a synthetic home folder and the fixture workspace. It was driven through the accessibility tree, with captures by window id (`design/phase06b/tools/sb.sh`). The project was a three-file C program in `relay/native`: `counter.h`, `counter.c` and `main.c`, plus a `compile_commands.json`. The server was the system's clangd, Apple clangd 21.0.0 from the Command Line Tools. Captures are in `design/review/phase10a/`.
+
+| Step | Result | Capture |
+|---|---|---|
+| Open `main.c` in an untrusted folder | Monaco's C highlighting, no server process, and a status bar offer: "Trust folder for C, C++ and Objective-C…". | 33 |
+| Trust the folder | The native dialog names the folder and says what trusting it allows. Trust Folder started clangd as the leader of its own process group. | 34 |
+| Diagnostics | The status bar showed "1 error". F8 showed clangd's "Too few arguments to function call, expected 2, have 1", with the related location in `counter.h`. Document highlights worked. | 35 |
+| Rename across files | F2 on `make_counter` opened the review: three files, one open and two read from disk, +3 −3 lines. Apply wrote all three. The toast's Undo put all three back ("Change undone · 3 files restored"). | 37, 38 |
+| Rename again, straight after | clangd answered with `main.c` only. Its index of `counter.c` and `counter.h` still held the text from before the write, because it does not reindex on `workspace/didChangeWatchedFiles`. Before the fix, Monaco applied that edit in the buffer, and the build broke (3 errors). Now the bridge asks the server where the symbol is declared. When that is another file in the folder, the edit is reviewed, with a note that says so. | 39 |
+| Restart from the status menu | The old clangd exited, and a new one started as its own group leader. The next rename covered all three files again. | — |
+| Settings › Language servers | The running row shows the version, open documents, uptime, memory and CPU. The verification badges are shown in four appearances. | 36 |
+| Quit | ⌘Q ended clangd, checked twice. | — |
+
+**Defects found and fixed here:**
+- **Settings callout:** it lacked a space after its bold first sentence.
+- **Running row:** "0% CPU" wrapped onto a second line, and Restart and Stop stacked. After that fix, clangd's long version string pushed the rest of the line out of view. Facts now break only after a separator, and the line is not clamped.
+- **Amber in Light:** the Experimental badge and warning text used the dark themes' amber, which was faint on the light background. Light now uses a darker amber.
+- **Kotlin note:** the two-line limit on help text cut it off; it is shorter now.
+- **One-file rename:** a stale index's rename was applied to one file; it is now reviewed, as above.
+- **Evidence driver (`sb.sh`):** its focus guard recorded "missing value" as the operator's app, so every later hand-back failed silently. It now records bundle ids only.
+
+**Not checked in the app:**
+- The status bar notice for a server's error or warning. It is unit-tested, and the Kotlin harness run logged the import error that would raise it.
+- Tooltips on pointer hover. Synthetic pointer events do not reach the webview.
+- Servers other than clangd. They ran only through the real-server harness above.
+
+### Unit tests
+
+All 140 tests in `src/lsp` drive the real client, manager, bridge and changeset code. They use a fake native bridge (`fakeServer.ts`) and a fake Monaco (`fakeMonaco.ts`).
+
+| File | Tests | What they cover |
+|---|---|---|
+| `bridge.test.ts` | 27 | Attach gating, alias languages, sync, diagnostics (push, pull and stale versions), providers, the command allow-list, edit routing (including a rename that skips the declaration's file), refused edits, and previews. |
+| `edits.test.ts` | 26 | Workspace edits inside the folder, duplicate documents, size limits, line endings, clamped and surrogate positions, overlaps, and insert order. |
+| `client.test.ts` | 22 | Initialization, refused position encodings, malformed answers, cancel, crash and exit during start, the stop sequence (including a hung stop), sync kinds, configuration, progress, and server messages. |
+| `convert.test.ts` | 17 | Enum tables, positions, untrusted markdown, diagnostics, completion edits, locations, symbols, signatures and folding. |
+| `manager.test.ts` | 17 | Eligibility, missing executables, shared starts, nested worktrees, canonical paths, diagnostics outside the folder, stop during start, idle stop and crash backoff. |
+| `changeset.test.ts` | 12 | Review targets (disk, saved, draft), EOL handling, refusals, one review at a time, apply, undo and line shifts. |
+| `rpc.test.ts` | 10 | Ordering and batching, correlation, errors, time limits, cancellation, back-pressure, malformed input and closing. |
+| `registry.test.ts` | 9 | The 26 languages, safe names and arguments, extension mapping, verification gating, lookup order and settings validation. |
+
+The 12 Rust tests are 10 in `lsp.rs` and 2 in `fs.rs`. They cover framing and runaway headers, the environment allow-list, trust and its symlink keys, the store format, and the manifest. They also cover exact built-in authorization, approvals, shells behind any name, and ending a whole process group. The changeset tests check that writes are all-or-nothing, that symlink escapes are refused, and that permissions are kept.
+
+A mutation check reverted four of the fixes one at a time; the tests caught each one.
+
+### Limitations
+
+- **No remote language servers.** Remote workspaces keep Monaco's support and the declaration index.
+- **TypeScript has two paths.**
+  - `typescript-language-server` runs the project's own tsserver, plugins included, and needs TypeScript 6 or older in the project.
+  - TypeScript 7 has no tsserver and serves LSP itself, through `tsc --lsp --stdio`. Both are launch candidates, in that order.
+- **Rust.** The rustup proxy `rust-analyzer` fails unless the component is installed (`rustup component add rust-analyzer`). Glyph explains this when the proxy exits.
+- **Kotlin.**
+  - JetBrains' server is Alpha and partly closed source.
+  - Semantic features need a Gradle or Maven project. Importing one runs that build up to `generate-sources`, which executes its plugins and downloads its dependencies.
+  - A Maven project also needs `mvn` on PATH.
+  - The server's import status arrives through its own `intellij/*` notifications. Glyph does not read those; it shows the logged error instead.
+- **clangd** needs a `compile_commands.json` for references and renames that span files. Its index (`.cache/clangd/index`) is written inside the project, so it shows as untracked changes in Source Control unless the project ignores `.cache`. It does not reindex files changed on disk until they are opened or it restarts. Straight after a reviewed rename, a second rename can therefore return only the open file. Glyph reviews that edit with a note instead of applying it, and Restart refreshes the index.
+- **Servers keep their own caches** in the person's profile, and Glyph does not redirect them:
+  - gopls in `~/Library/Caches/gopls`;
+  - JetBrains in `~/Library/Caches/JetBrains/IntelliJServer` and `~/Library/Application Support/JetBrains/IntelliJServer`;
+  - Maven in `~/.m2`;
+  - rust-analyzer and clangd inside the project (`target/`, `.cache/clangd`).
+  - After stopping, the JetBrains server and rust-analyzer can leave folders in the temp folder: `idea-system…` for JetBrains, `proc-macro-srv…` for rust-analyzer.
+- **Configuration.** `workspace/configuration` is answered only for sections Glyph knows. Anything else, such as typescript-language-server's `formattingOptions`, gets `null`, so servers use their defaults. The person's settings for a server are not yet editable in Glyph.
+- **Approvals.** An executable approval names a path and arguments, not a file hash. Replacing the file at an approved path keeps the approval, as it does in other editors.
+- **Review size.** Review refuses files over 2 MB, and edits over 500 files or 20,000 changes.

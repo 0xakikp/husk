@@ -75,7 +75,7 @@ Inspect, and record as existing, partial or missing:
 - **Structure and navigation:** repository structure, symbols, definitions and references, dependency and cross-file relationships, language-aware context.
 - **Search and retrieval:** semantic and lexical code search, relevant-file retrieval, Git-aware context.
 - **Indexing and context:** incremental indexing that scales to large repositories, context prioritization and window management, visible context usage.
-- **Language servers:** evaluate language-server integration. Monaco alone does not provide VS Code's language intelligence.
+- **Language servers:** evaluate language-server integration. Monaco alone does not provide VS Code's language intelligence. Built in 10A: installed servers run in trusted local folders, with verified and experimental adapters kept apart (PHASE10A §17).
 
 ### 3. Professional AI coding (10A)
 
