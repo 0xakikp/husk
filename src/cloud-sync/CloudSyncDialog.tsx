@@ -120,7 +120,7 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
               placeholder="Min 8 characters"
               className="h-8 text-[12px] mt-1"
             />
-            <p className="text-[9px] text-muted-foreground mt-1">
+            <p className="text-[11px] text-muted-foreground mt-1">
               Same passphrase needed for import. Not stored anywhere.
             </p>
           </div>
@@ -133,11 +133,11 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
               </Button>
               {encryptedBlob && (
                 <div className="flex flex-col gap-1">
-                  <Label className="text-[10px]">Encrypted blob (save this):</Label>
+                  <Label className="text-[11.5px]">Encrypted blob (save this):</Label>
                   <textarea
                     readOnly
                     value={encryptedBlob}
-                    className="h-20 rounded-md border border-border/40 bg-muted/20 p-2 text-[9px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="h-20 rounded-md border border-border/40 bg-muted/20 p-2 text-[11px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   />
                 </div>
               )}
@@ -145,12 +145,12 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
           ) : (
             <div className="flex flex-col gap-2">
               <div>
-                <Label className="text-[10px]">Paste encrypted blob:</Label>
+                <Label className="text-[11.5px]">Paste encrypted blob:</Label>
                 <textarea
                   value={encryptedBlob}
                   onChange={(e) => setEncryptedBlob(e.target.value)}
                   placeholder="Paste the encrypted data here..."
-                  className="h-20 w-full rounded-md border border-border/40 bg-muted/20 p-2 text-[9px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className="h-20 w-full rounded-md border border-border/40 bg-muted/20 p-2 text-[11px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 />
               </div>
               <Button size="sm" className="text-[11px] h-8" onClick={handleImport}>
@@ -160,7 +160,7 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
           )}
 
-          <div className="rounded-md bg-muted/20 p-2 text-[9px] text-muted-foreground">
+          <div className="rounded-md bg-muted/20 p-2 text-[11px] text-muted-foreground">
             <p className="font-semibold mb-1">What gets synced:</p>
             <ul className="list-disc list-inside space-y-0.5">
               <li>SSH connections</li>
@@ -168,7 +168,7 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
               <li>Settings (theme, font, etc.)</li>
               <li>SSH config</li>
             </ul>
-            <p className="mt-2 text-[8px] opacity-60">
+            <p className="mt-2 text-[11px] opacity-60">
               No external service needed. Copy the encrypted blob to any device and import.
             </p>
           </div>

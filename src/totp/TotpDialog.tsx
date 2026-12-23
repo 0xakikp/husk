@@ -173,7 +173,7 @@ function AccountRow({
         {gen ? <CountdownBar remaining={gen.remaining} /> : null}
       </div>
       <div className="flex flex-col items-end gap-0.5 shrink-0">
-        <span className="totp-remaining whitespace-nowrap text-[10px]">{gen ? `${gen.remaining}s` : "!"}</span>
+        <span className="totp-remaining whitespace-nowrap text-[11.5px]">{gen ? `${gen.remaining}s` : "!"}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"

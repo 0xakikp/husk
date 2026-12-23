@@ -34,7 +34,7 @@
   padding: 3px 10px 3px 18px;
   border-bottom: 1px solid var(--border, #222);
   color: var(--accent, #11c700);
-  font-size: 10px;
+  font-size: 11.5px;
   letter-spacing: .1em;
 }
 .welcome-start__header > span { display: inline-flex; align-items: center; gap: 7px; }
@@ -55,8 +55,8 @@
 .welcome-start__description { margin: 0; color: var(--text-muted, #888); font-size: 12px; line-height: 1.6; }
 .welcome-start__name { display: grid; gap: 6px; }
 .welcome-start__name > span { color: var(--text-muted, #888); font-size: 11px; }
-.welcome-start__name > span small { margin-left: 6px; color: var(--text-faint, #777); font-size: 10px; }
-.welcome-start__name > small { color: var(--text-faint, #777); font-size: 10px; line-height: 1.5; }
+.welcome-start__name > span small { margin-left: 6px; color: var(--text-faint, #777); font-size: 11.5px; }
+.welcome-start__name > small { color: var(--text-faint, #777); font-size: 11.5px; line-height: 1.5; }
 .welcome-start__name input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border, #222); border-radius: 6px; background: var(--bg-input, #111); color: var(--text-strong, #eee); font-size: 12px; }
 .welcome-start__primary { display: flex; flex-shrink: 0; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent, #11c700) 58%, var(--border, #222)); border-radius: 8px; background: color-mix(in srgb, var(--accent, #11c700) 7%, transparent); color: var(--text-strong, #eee); text-align: left; cursor: pointer; }
 .welcome-start__mark { flex-shrink: 0; color: var(--accent, #11c700); font-size: 17px; }
@@ -64,7 +64,7 @@
 .welcome-start__primary-copy strong { font-size: 13px; font-weight: 600; }
 .welcome-start__primary-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted, #888); font-size: 11px; }
 .welcome-start__arrow { color: var(--accent, #11c700); }
-.welcome-start__workspace-note { margin: -6px 0 0; color: var(--text-faint, #777); font-size: 10px; line-height: 1.5; }
+.welcome-start__workspace-note { margin: -6px 0 0; color: var(--text-faint, #777); font-size: 11.5px; line-height: 1.5; }
 .welcome-start__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 7px; }
 .welcome-start__actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 7px 6px; border: 1px solid var(--border, #222); border-radius: 6px; background: transparent; color: var(--text-muted, #888); font-size: 11px; cursor: pointer; }
 .welcome-start__actions button span { color: var(--accent, #11c700); }

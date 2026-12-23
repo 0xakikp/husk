@@ -48,7 +48,7 @@ export function AutocompleteBar({
           </button>
         ))}
       </div>
-      <div className="border-t border-border/30 px-2.5 py-1 text-[9px] text-muted-foreground">
+      <div className="border-t border-border/30 px-2.5 py-1 text-[11px] text-muted-foreground">
         Tab to accept · ↑↓ to navigate · Esc to dismiss
       </div>
     </div>

@@ -8,7 +8,7 @@
 .file-menu-summary { display: grid; align-items: center; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 7px; }
 .file-menu-summary :is(strong, small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-menu-summary strong { font-size: 12px; font-weight: 500; color: var(--text-strong); }
-.file-menu-summary small { margin-top: 2px; font-size: 10px; }
+.file-menu-summary small { margin-top: 2px; font-size: 11.5px; }
 .file-menu-summary button {
   background: transparent;
   border: 1px solid var(--border-2);

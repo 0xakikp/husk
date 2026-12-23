@@ -109,7 +109,7 @@ export function BookmarksDialog({
                 <span className="truncate text-[11.5px] font-medium text-foreground">
                   {b.label}
                 </span>
-                <span className="truncate text-[10px] text-muted-foreground">
+                <span className="truncate text-[11.5px] text-muted-foreground">
                   {b.path || b.command}
                 </span>
               </div>

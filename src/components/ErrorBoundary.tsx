@@ -20,7 +20,7 @@ export class ErrorBoundary extends Component<Props, State> {
         this.props.fallback ?? (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[12px] text-rose-400">
             <p>Something went wrong.</p>
-            <pre className="max-w-full overflow-auto rounded bg-muted/30 p-2 text-[10px]">
+            <pre className="max-w-full overflow-auto rounded bg-muted/30 p-2 text-[11.5px]">
               {this.state.error?.message}
             </pre>
           </div>

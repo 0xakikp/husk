@@ -793,7 +793,7 @@ export function SetupAssistantDialog({ open, onOpenChange }: { open: boolean; on
                             size="sm"
                             variant="outline"
                             onClick={() => installGroup(group)}
-                            className="h-7 text-[10px]"
+                            className="h-7 text-[11.5px]"
                           >
                             Install {groupMissing.length}
                           </Button>
@@ -887,7 +887,7 @@ function ToolCard({
               <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} className="shrink-0 text-emerald-500" />
             )}
             {unsupported && !isInstalled && (
-              <span className="text-[9px] text-muted-foreground">Unsupported</span>
+              <span className="text-[11px] text-muted-foreground">Unsupported</span>
             )}
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
@@ -898,7 +898,7 @@ function ToolCard({
 
       <div className="flex flex-wrap gap-1">
         {tool.tags?.map((tag) => (
-          <span key={tag} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <span key={tag} className="rounded bg-muted px-1.5 py-0.5 text-[11.5px] text-muted-foreground">
             {tag}
           </span>
         ))}
@@ -907,7 +907,7 @@ function ToolCard({
       {!isInstalled && !unsupported && (
         <div className="flex flex-col gap-1.5 pt-1">
           <div className="flex items-center gap-2 rounded-md border border-border/50 bg-card px-2 py-1.5">
-            <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground">
+            <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground">
               {cmd}
             </code>
             <CompactButton

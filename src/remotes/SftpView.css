@@ -12,7 +12,7 @@
 .sftp-panel th { font: 500 10px/1.5 var(--font-sans); letter-spacing: .04em; }
 .sftp-panel td { font-size: 12px; }
 .sftp-panel :is(code, pre) { font-family: var(--font-mono); }
-.sftp-transfer-queue > header { flex-wrap: wrap; min-height: 32px; height: auto; padding-block: 4px; font-size: 10px; letter-spacing: .04em; }
+.sftp-transfer-queue > header { flex-wrap: wrap; min-height: 32px; height: auto; padding-block: 4px; font-size: 11.5px; letter-spacing: .04em; }
 .sftp-transfer-queue button { font-size: 11px; }
 @container sftp-panel (max-width: 480px) {
   .sftp-toolbar > div:first-child { flex-basis: 100%; }

@@ -1,13 +1,13 @@
 .tools-hub { display: flex; height: 100%; min-width: 0; min-height: 0; flex-direction: column; font: 12px/1.5 var(--font-sans); }
 .tools-hub-content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px; scrollbar-width: thin; overscroll-behavior: contain; }
 .tools-hub-content section + section { margin-top: 14px; }
-.tools-hub h3 { margin: 0; padding: 0 6px; color: var(--muted-foreground); font-size: 10px; font-weight: 500; line-height: 24px; letter-spacing: .08em; text-transform: uppercase; }
+.tools-hub h3 { margin: 0; padding: 0 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 500; line-height: 24px; letter-spacing: .08em; text-transform: uppercase; }
 .tools-hub-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin-top: 2px; padding: 4px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--foreground); text-align: left; cursor: pointer; }
 .tools-hub-row:hover, .tools-hub-row:focus-visible { background: color-mix(in srgb, var(--primary) 8%, transparent); border-color: color-mix(in srgb, var(--primary) 18%, transparent); }
 .tools-hub-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px; color: var(--muted-foreground); }
 .tools-hub-row:hover .tools-hub-icon, .tools-hub-row:focus-visible .tools-hub-icon { color: var(--primary); }
 .tools-hub-row-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; line-height: 18px; }
-.tools-hub-row-status { flex-shrink: 0; max-width: 50%; overflow-wrap: anywhere; padding: 1px 4px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted-foreground); font-size: 10px; line-height: 16px; }
+.tools-hub-row-status { flex-shrink: 0; max-width: 50%; overflow-wrap: anywhere; padding: 1px 4px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted-foreground); font-size: 11.5px; line-height: 16px; }
 .tools-hub-tooltip { max-width: min(260px, calc(100vw - 24px)); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .tools-hub-tooltip-detail { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
 .tools-hub-checking { color: var(--muted-foreground); font-size: 11px; }

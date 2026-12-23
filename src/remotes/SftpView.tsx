@@ -195,16 +195,16 @@ function TransferQueue({ host, target, transfers }: { host: string; target: stri
 
   return (
     <section className="sftp-transfer-queue shrink-0 border-t border-border/70 bg-muted/[0.09]" aria-label="SFTP transfer queue">
-      <header className="flex h-8 items-center gap-2 border-b border-border/45 px-3 text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+      <header className="flex h-8 items-center gap-2 border-b border-border/45 px-3 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
         <span className={cn("size-1.5 rounded-full", active ? "bg-primary" : "bg-muted-foreground/35")} />
         <span className="font-semibold text-foreground/85">Transfer queue</span>
         <span>{active ? `${active} active` : transfers.length ? `${transfers.length} saved` : "idle"}</span>
         {completed ? (
-          <button type="button" onClick={() => clearCompletedSftpTransfers(host)} className="ml-auto text-[9px] normal-case tracking-normal text-muted-foreground transition-colors hover:text-foreground">clear finished</button>
+          <button type="button" onClick={() => clearCompletedSftpTransfers(host)} className="ml-auto text-[11px] normal-case tracking-normal text-muted-foreground transition-colors hover:text-foreground">clear finished</button>
         ) : null}
       </header>
       {visible.length === 0 ? (
-        <div className="flex items-center gap-2 px-3 py-2 text-[10px] text-muted-foreground">
+        <div className="flex items-center gap-2 px-3 py-2 text-[11.5px] text-muted-foreground">
           <span className="h-1 w-24 overflow-hidden rounded-full bg-border/70"><span className="block h-full w-0 bg-primary" /></span>
           <span>Transfers will stay here while they run.</span>
         </div>
@@ -213,12 +213,12 @@ function TransferQueue({ host, target, transfers }: { host: string; target: stri
           {visible.map((task) => {
             const indeterminate = task.state === "running" && !task.total;
             return (
-              <div key={task.id} className="flex min-h-10 items-center gap-2 px-3 py-1.5 text-[10px]">
+              <div key={task.id} className="flex min-h-10 items-center gap-2 px-3 py-1.5 text-[11.5px]">
                 <HugeiconsIcon icon={task.direction === "download" ? ArrowDown01Icon : ArrowUp01Icon} size={12} className={cn("shrink-0", task.state === "failed" ? "text-red-400" : task.state === "paused" ? "text-amber-400" : task.state === "completed" ? "text-muted-foreground/55" : "text-primary")} />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-foreground/90" title={task.label}>{task.label}</span>
-                    <span className="shrink-0 tabular-nums text-[9px] text-muted-foreground">{transferStateLabel(task)}</span>
+                    <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{transferStateLabel(task)}</span>
                   </div>
                   <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border/65">
                     <span
@@ -226,18 +226,18 @@ function TransferQueue({ host, target, transfers }: { host: string; target: stri
                       style={indeterminate ? undefined : { width: `${task.state === "completed" ? 100 : task.progress}%` }}
                     />
                   </div>
-                  {task.error && task.state !== "completed" ? <p className="mt-1 truncate text-[8.5px] text-muted-foreground/75" title={task.error}>{task.error}</p> : null}
+                  {task.error && task.state !== "completed" ? <p className="mt-1 truncate text-[11px] text-muted-foreground/75" title={task.error}>{task.error}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {task.state === "running" ? <button type="button" onClick={() => pauseSftpTransfer(task.id)} className="rounded px-1.5 py-1 text-[9px] text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-400">cancel</button> : null}
-                  {task.state === "paused" ? <button type="button" onClick={() => setReview(task)} className="rounded px-1.5 py-1 text-[9px] text-primary transition-colors hover:bg-primary/10">resume…</button> : null}
-                  {task.state === "failed" ? <button type="button" onClick={() => setReview(task)} className="rounded px-1.5 py-1 text-[9px] text-primary transition-colors hover:bg-primary/10">retry…</button> : null}
-                  {task.state !== "running" ? <button type="button" onClick={() => removeSftpTransfer(task.id)} className="rounded px-1.5 py-1 text-[9px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">×</button> : null}
+                  {task.state === "running" ? <button type="button" onClick={() => pauseSftpTransfer(task.id)} className="rounded px-1.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-400">cancel</button> : null}
+                  {task.state === "paused" ? <button type="button" onClick={() => setReview(task)} className="rounded px-1.5 py-1 text-[11px] text-primary transition-colors hover:bg-primary/10">resume…</button> : null}
+                  {task.state === "failed" ? <button type="button" onClick={() => setReview(task)} className="rounded px-1.5 py-1 text-[11px] text-primary transition-colors hover:bg-primary/10">retry…</button> : null}
+                  {task.state !== "running" ? <button type="button" onClick={() => removeSftpTransfer(task.id)} className="rounded px-1.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">×</button> : null}
                 </div>
               </div>
             );
           })}
-          {transfers.length > visible.length ? <p className="px-3 py-1.5 text-[9px] text-muted-foreground">+ {transfers.length - visible.length} more saved transfers</p> : null}
+          {transfers.length > visible.length ? <p className="px-3 py-1.5 text-[11px] text-muted-foreground">+ {transfers.length - visible.length} more saved transfers</p> : null}
         </div>
       )}
       {review && <SftpTransferReview target={target} drafts={[review]} onCancel={() => setReview(null)} onConfirm={allowOverwrite => {
@@ -514,7 +514,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
         <div className="flex min-w-0 items-center gap-2">
           <span className={cn("sftp-connection-state size-1.5 shrink-0 rounded-full", connected ? "is-connected" : "is-disconnected")} />
           <span className="truncate text-[11.5px] font-semibold text-foreground" title={label}>{label}</span>
-          <span className="hidden text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground/65 sm:inline">SFTP</span>
+          <span className="hidden text-[11px] uppercase tracking-[0.12em] text-muted-foreground/65 sm:inline">SFTP</span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <ToolbarButton label="Upload files" icon={Upload01Icon} onClick={() => void handleUploadFiles()} />
@@ -581,11 +581,11 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
           <div className="flex h-36 flex-col items-center justify-center gap-2 text-center">
             <HugeiconsIcon icon={Folder01Icon} size={20} className="text-muted-foreground/45" />
             <p className="m-0 text-[11px] text-muted-foreground">This remote folder is empty.</p>
-            <button type="button" onClick={() => setMkdirOpen(true)} className="text-[10px] text-primary hover:underline">[ create folder ]</button>
+            <button type="button" onClick={() => setMkdirOpen(true)} className="text-[11.5px] text-primary hover:underline">[ create folder ]</button>
           </div>
         ) : viewMode === "details" ? (
           <table className="w-full min-w-[620px] table-fixed border-collapse text-[11px]">
-            <thead className="sticky top-0 z-10 bg-background/95 text-left text-[9px] uppercase tracking-[0.11em] text-muted-foreground backdrop-blur">
+            <thead className="sticky top-0 z-10 bg-background/95 text-left text-[11px] uppercase tracking-[0.11em] text-muted-foreground backdrop-blur">
               <tr className="border-b border-border/70">
                 <th className="w-[48%] px-3 py-2 font-medium">Name</th>
                 <th className="w-24 px-3 py-2 font-medium">Type</th>
@@ -621,9 +621,9 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                         <span className="truncate font-medium text-foreground">{entry.name}</span>
                       </div>
                     </td>
-                    <td className="px-3 py-1.5 text-[10px] text-muted-foreground">{entry.is_dir ? "Folder" : "File"}</td>
+                    <td className="px-3 py-1.5 text-[11.5px] text-muted-foreground">{entry.is_dir ? "Folder" : "File"}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{entry.is_dir ? "—" : formatSize(entry.size)}</td>
-                    <td className="px-3 py-1.5 tabular-nums text-[10px] text-muted-foreground">{formatDate(entry.modified)}</td>
+                    <td className="px-3 py-1.5 tabular-nums text-[11.5px] text-muted-foreground">{formatDate(entry.modified)}</td>
                     <td className="px-1 py-1">
                       <button
                         type="button"
@@ -673,9 +673,9 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                   )}
                 >
                   <HugeiconsIcon icon={entry.is_dir ? Folder01Icon : File02Icon} size={22} strokeWidth={1.5} className={cn("mb-auto shrink-0", entry.is_dir ? "text-primary" : "text-muted-foreground/80")} />
-                  <span className="mt-2 w-full truncate text-[10.5px] font-medium text-foreground">{entry.name}</span>
-                  <span className="mt-0.5 w-full truncate text-[9px] text-muted-foreground">{entry.is_dir ? "Folder" : formatSize(entry.size)}</span>
-                  <span className="mt-1 w-full truncate text-[8.5px] tabular-nums text-muted-foreground/65">{formatDate(entry.modified)}</span>
+                  <span className="mt-2 w-full truncate text-[11.5px] font-medium text-foreground">{entry.name}</span>
+                  <span className="mt-0.5 w-full truncate text-[11px] text-muted-foreground">{entry.is_dir ? "Folder" : formatSize(entry.size)}</span>
+                  <span className="mt-1 w-full truncate text-[11px] tabular-nums text-muted-foreground/65">{formatDate(entry.modified)}</span>
                   <button
                     type="button"
                     aria-label={`Actions for ${entry.name}`}
@@ -696,7 +696,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
         )}
       </main>
 
-      <footer className="flex shrink-0 items-center gap-2 border-t border-border/60 bg-muted/10 px-3 py-1.5 text-[9.5px] text-muted-foreground">
+      <footer className="flex shrink-0 items-center gap-2 border-t border-border/60 bg-muted/10 px-3 py-1.5 text-[11.5px] text-muted-foreground">
         <span>{entries.length} item{entries.length === 1 ? "" : "s"}</span>
         {selectedEntry ? <span className="truncate text-foreground/80">• {selectedEntry.name}</span> : null}
         {clipboard ? (
@@ -757,21 +757,21 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                 <p className="m-0 text-[11px] font-semibold">Rename {renameTarget.name}</p>
                 <p className="mb-3 mt-1 break-all text-xs text-muted-foreground">On {label}: {renameTarget.path}. Existing destination names are protected.</p>
                 <input autoFocus value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void handleRename(); if (event.key === "Escape") setRenameTarget(null); }} className="box-border w-full rounded-md border border-border bg-background px-2 py-1.5 text-[11px] outline-none focus:border-primary" />
-                <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setRenameTarget(null)} className="rounded px-2 py-1 text-[10px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleRename()} className="rounded bg-primary px-2 py-1 text-[10px] text-primary-foreground">Rename</button></div>
+                <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setRenameTarget(null)} className="rounded px-2 py-1 text-[11.5px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleRename()} className="rounded bg-primary px-2 py-1 text-[11.5px] text-primary-foreground">Rename</button></div>
               </>
             ) : mkdirOpen ? (
               <>
                 <p className="m-0 text-[11px] font-semibold">New remote folder</p>
                 <p className="mb-3 mt-1 break-all text-xs text-muted-foreground">Create on {label} inside {cwd}.</p>
                 <input autoFocus placeholder="Folder name" value={mkdirName} onChange={(event) => setMkdirName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void handleMkdir(); if (event.key === "Escape") setMkdirOpen(false); }} className="box-border w-full rounded-md border border-border bg-background px-2 py-1.5 text-[11px] outline-none focus:border-primary" />
-                <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setMkdirOpen(false)} className="rounded px-2 py-1 text-[10px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleMkdir()} className="rounded bg-primary px-2 py-1 text-[10px] text-primary-foreground">Create</button></div>
+                <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setMkdirOpen(false)} className="rounded px-2 py-1 text-[11.5px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleMkdir()} className="rounded bg-primary px-2 py-1 text-[11.5px] text-primary-foreground">Create</button></div>
               </>
             ) : deleteTarget ? (
               <>
                 <p className="m-0 text-[11px] font-semibold text-red-300">Delete {deleteTarget.name}?</p>
                 <p className="mb-2 break-all text-xs text-muted-foreground">On {label}: {deleteTarget.path}</p>
-                <p className="mb-3 mt-1 text-[9.5px] leading-relaxed text-muted-foreground">{deleteTarget.is_dir ? "This permanently removes the folder and everything inside it from the remote host." : "This permanently removes the remote file."} This cannot be undone.</p>
-                <div className="flex justify-end gap-2"><button type="button" onClick={() => setDeleteTarget(null)} className="rounded px-2 py-1 text-[10px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleDelete()} className="rounded bg-red-500/90 px-2 py-1 text-[10px] text-white hover:bg-red-500">Delete permanently</button></div>
+                <p className="mb-3 mt-1 text-[11.5px] leading-relaxed text-muted-foreground">{deleteTarget.is_dir ? "This permanently removes the folder and everything inside it from the remote host." : "This permanently removes the remote file."} This cannot be undone.</p>
+                <div className="flex justify-end gap-2"><button type="button" onClick={() => setDeleteTarget(null)} className="rounded px-2 py-1 text-[11.5px] text-muted-foreground hover:bg-muted">Cancel</button><button type="button" onClick={() => void handleDelete()} className="rounded bg-red-500/90 px-2 py-1 text-[11.5px] text-white hover:bg-red-500">Delete permanently</button></div>
               </>
             ) : null}
           </div>

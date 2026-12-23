@@ -38,7 +38,7 @@ export function PanelHeader({
           compact title at their own container-query breakpoint. */}
       <span className="panel-header-title min-w-0 truncate text-[11.5px] font-semibold text-foreground">{title}</span>
       {context ? (
-        <span className="hidden min-w-0 truncate text-[10px] text-muted-foreground/60 @[340px]:block">{context}</span>
+        <span className="hidden min-w-0 truncate text-[11.5px] text-muted-foreground/60 @[340px]:block">{context}</span>
       ) : null}
       {status || actions ? (
         <div className="panel-header-actions ml-auto flex shrink-0 items-center gap-1">
