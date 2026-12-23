@@ -272,3 +272,19 @@ it("makes the conversation's model the default only when asked", async () => {
   expect(updateConfig).toHaveBeenCalledWith({ providerId: "anthropic", model: "claude-sonnet-4-5" });
   expect(getSession(sessionId).model?.source).toBe("chosen");
 });
+
+it("anchors the menu to the trigger's right edge when it would run past the window", async () => {
+  await render();
+  const rootEl = container.querySelector<HTMLElement>(".model-switcher-select")!.parentElement!;
+  const rect = (left: number) => ({ left, right: left + 120, top: 600, bottom: 628, width: 120, height: 28, x: left, y: 600, toJSON: () => ({}) }) as DOMRect;
+  const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this === rootEl || this.contains(trigger()) ? rect(window.innerWidth - 140) : rect(0);
+  });
+  await click(trigger());
+  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.right).toBe("0px");
+  await click(trigger());
+  spy.mockImplementation(() => rect(20));
+  await click(trigger());
+  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.right).toBe("");
+  spy.mockRestore();
+});

@@ -59,6 +59,11 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
      footer inside it — so on a short dock the top would be silently clipped and
      providers would vanish off the top edge rather than scroll. */
   const [maxHeight, setMaxHeight] = useState(320);
+  /* The button can sit near the panel's right edge (the docked footer), where
+     a left-anchored menu would run past the panel and the window. Then it
+     anchors to the button's right edge instead. */
+  const [alignEnd, setAlignEnd] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (!open && !limitsOpen) return;
@@ -71,6 +76,9 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
       // overflow clipping, so allow the menu to shrink and scroll instead.
       const top = Math.max(window.visualViewport?.offsetTop ?? 0, panel?.getBoundingClientRect().top ?? 0);
       setMaxHeight(Math.max(0, Math.min(320, Math.floor(root.getBoundingClientRect().top - top - 16))));
+      const limit = Math.min(window.innerWidth, panel?.getBoundingClientRect().right || window.innerWidth) - 8;
+      const width = menuRef.current?.offsetWidth || 288;
+      setAlignEnd(root.getBoundingClientRect().left + width > limit);
     };
     resize();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
@@ -199,8 +207,9 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
         /* Upward: the footer sits at the bottom of the panel, so a downward menu
            would open off-screen. */
         <div
+          ref={menuRef}
           className="model-switcher-menu absolute bottom-full left-0 z-50 mb-1.5 min-w-[240px] overflow-y-auto rounded-lg border border-border/60 bg-background/95 py-1 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          style={{ maxHeight }}
+          style={{ maxHeight, ...(alignEnd ? { left: "auto", right: 0 } : null) }}
         >
           <p className="model-switcher-scope">
             This conversation · {scopeNote}
@@ -286,7 +295,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
         <div
           role="status"
           className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto rounded-lg border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          style={{ maxHeight }}
+          style={{ maxHeight, ...(alignEnd ? { left: "auto", right: 0 } : null) }}
         >
           <p className="m-0 text-[11px] font-semibold text-foreground">{CLI_SUBSCRIPTION_MODE.title}</p>
           <p className="mt-1 text-[10px] leading-snug text-muted-foreground">{CLI_SUBSCRIPTION_MODE.summary}</p>
