@@ -13,7 +13,6 @@ import {
   ArrowDown01Icon,
   Folder01Icon,
   NotebookIcon,
-  Refresh01Icon,
   MoreHorizontalIcon,
   ArrowUp02Icon,
   Alert02Icon,
@@ -151,6 +150,7 @@ import {
 } from "../ai/sessionStore";
 import { loadProjectLensSnapshot, type ProjectLensSnapshot } from "../ai/projectLens";
 import { loadRemoteProjectLensSnapshot } from "../ai/remoteProjectLens";
+import { ProjectLensCard, ProjectLensStrip } from "../ai/ProjectLensSurface";
 import {
   normalizeRemotePath,
   normalizeRemoteWorkspace,
@@ -397,87 +397,6 @@ const DANGEROUS_PATTERNS = [
 function isDangerousCommand(cmd: string): boolean {
   const trimmed = cmd.trim();
   return DANGEROUS_PATTERNS.some((p) => p.test(trimmed));
-}
-
-function ProjectLensCard({
-  snapshot,
-  loading,
-  error,
-  onUnderstand,
-  onAsk,
-  onRefresh,
-}: {
-  snapshot: ProjectLensSnapshot | null;
-  loading: boolean;
-  error: string | null;
-  onUnderstand: () => void;
-  onAsk: () => void;
-  onRefresh: () => void;
-}) {
-  return (
-    <section className="project-lens-card" aria-label="Project Lens">
-      <div className="project-lens-head">
-        <span className="project-lens-icon" aria-hidden="true">
-          <HugeiconsIcon icon={Folder01Icon} size={14} strokeWidth={1.75} />
-        </span>
-        <div className="project-lens-title-wrap">
-          <span className="project-lens-eyebrow">PROJECT LENS</span>
-          <strong>{snapshot?.name ?? (loading ? "Reading this workspace…" : "Workspace overview")}</strong>
-        </div>
-        <button
-          type="button"
-          className={cn("project-lens-refresh", loading && "is-loading")}
-          onClick={onRefresh}
-          disabled={loading}
-          title="Refresh safe project metadata"
-          aria-label="Refresh Project Lens"
-        >
-          <HugeiconsIcon icon={Refresh01Icon} size={11} strokeWidth={1.75} />
-        </button>
-      </div>
-
-      {error ? (
-        <p className="project-lens-error">Project Lens could not read this workspace: {error}</p>
-      ) : snapshot ? (
-        <>
-          <div className="project-lens-facts">
-            <div>
-              <span>STACK</span>
-              <strong title={snapshot.stack.join(", ")}>{snapshot.stack.join(" · ") || "Needs inspection"}</strong>
-            </div>
-            <div>
-              <span>GIT</span>
-              <strong>
-                {snapshot.git.isRepository
-                  ? `${snapshot.git.branch || "detached"} · ${snapshot.git.changedFiles} changed`
-                  : "Not a repository"}
-              </strong>
-            </div>
-            <div>
-              <span>COMMANDS</span>
-              <strong title={snapshot.scripts.map((script) => script.name).join(", ")}>
-                {snapshot.scripts.length ? snapshot.scripts.slice(0, 4).map((script) => script.name).join(" · ") : "None detected"}
-              </strong>
-            </div>
-          </div>
-          <p className="project-lens-source">
-            Local snapshot · {snapshot.topLevel.length} root items · {snapshot.sources.length} source{snapshot.sources.length === 1 ? "" : "s"}
-          </p>
-        </>
-      ) : (
-        <p className="project-lens-loading">Reading root structure, known manifests, package commands, and Git state locally.</p>
-      )}
-
-      <div className="project-lens-actions">
-        <button type="button" className="is-primary" disabled={!snapshot || loading} onClick={onUnderstand}>
-          Understand project
-        </button>
-        <button type="button" disabled={!snapshot || loading} onClick={onAsk}>
-          Ask about it
-        </button>
-      </div>
-    </section>
-  );
 }
 
 function TaskModeCard({
@@ -3546,6 +3465,10 @@ export function TerminalAiComposer({
         />
       )}
 
+      {messages.length > 0 && workspaceScopePath && projectLens && projectLens.root === workspaceScopePath ? (
+        <ProjectLensStrip snapshot={projectLens} loading={projectLensLoading} onRefresh={() => void refreshProjectLens()} />
+      ) : null}
+
       <div
         ref={scrollRef}
         className="composer-messages"
@@ -3557,6 +3480,7 @@ export function TerminalAiComposer({
               snapshot={projectLens}
               loading={projectLensLoading}
               error={projectLensError}
+              providerLabel={provider.label}
               onUnderstand={() => void prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true)}
               onAsk={() => void prepareProjectLens("Using the attached Project Lens snapshot, ", false)}
               onRefresh={() => void refreshProjectLens()}
