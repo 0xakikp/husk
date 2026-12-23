@@ -61,3 +61,14 @@ it("shows a snapshot another surface reads later, with its own time, without ins
   expect(host.textContent).toContain("dev · 0 changed");
   expect(lens.load).not.toHaveBeenCalled();
 });
+
+it("describes the conversation Ask Glyph shows, not only the global selection", async () => {
+  await mount();
+  const sessions = await import("../ai/sessionStore");
+  const bubble = await import("../ai/bubbleStore");
+  const docked = sessions.createSession({ name: "Docked tab chat", tabId: 42 });
+  await act(async () => bubble.reportShownConversation(docked.id));
+  expect(host.querySelector('[aria-label="Conversation"]')?.textContent).toContain("Docked tab chat");
+  await act(async () => bubble.reportShownConversation(null));
+  expect(host.querySelector('[aria-label="Conversation"]')?.textContent).toContain("Other pane chat");
+});

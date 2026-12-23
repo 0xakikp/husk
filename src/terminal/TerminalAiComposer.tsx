@@ -108,7 +108,7 @@ import {
   totalBytes,
   type AiContextItem,
 } from "../ai/contextItems";
-import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen } from "../ai/bubbleStore";
+import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen, reportShownConversation, registerConversationOpener } from "../ai/bubbleStore";
 import { getEditorFile, getEditorSelection } from "../ai/editorStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, readFileBase64, readFileScoped } from "../fs";
@@ -1517,6 +1517,18 @@ export function TerminalAiComposer({
       });
     }
   }, [busy, routedSessionId, sessionId, variant]);
+
+  /* The terminal's docked composer is the one on screen: it reports its
+     conversation and opens others the way its own picker does. */
+  useEffect(() => {
+    if (!reportsOpen) return;
+    reportShownConversation(open ? sessionId : null);
+  }, [reportsOpen, open, sessionId]);
+  useEffect(() => () => { if (reportsOpen) reportShownConversation(null); }, [reportsOpen]);
+  useEffect(() => {
+    if (!reportsOpen) return;
+    return registerConversationOpener((id) => activateDockedSession(id, false));
+  }, [reportsOpen, activateDockedSession]);
 
   const createDockedChat = useCallback(() => {
     if (busy || automaticBusy) return;

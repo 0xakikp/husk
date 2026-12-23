@@ -55,7 +55,8 @@ it("lists pinned notes and this folder's conversations beside the files, and ope
   const { pinNote, unpinNote } = await import("../notes/store");
   const sessions = await import("../ai/sessionStore");
   const bubble = await import("../ai/bubbleStore");
-  const openComposer = vi.spyOn(bubble, "openComposer").mockImplementation(() => {});
+  const opened: string[] = [];
+  const unregister = bubble.registerConversationOpener((id) => opened.push(id));
   pinNote("/notes/relay plan.md");
   const mine = sessions.createSession({ name: "Cache bug", workspacePath: "/relay" });
   sessions.appendSessionMessage(mine.id, { role: "user", content: "why" });
@@ -67,8 +68,10 @@ it("lists pinned notes and this folder's conversations beside the files, and ope
   await act(async () => host.querySelector<HTMLButtonElement>('[title="/notes/relay plan.md"]')!.click());
   expect(onNote).toHaveBeenCalledWith("/notes/relay plan.md", "relay plan");
   await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
+  // Opens through the docked composer's own opener when one is registered.
+  expect(opened).toEqual([mine.id]);
+  unregister();
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
   expect(sessions.getActiveSessionId()).toBe(mine.id);
-  expect(openComposer).toHaveBeenCalled();
   unpinNote("/notes/relay plan.md");
-  openComposer.mockRestore();
 });

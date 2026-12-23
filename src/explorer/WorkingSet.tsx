@@ -4,7 +4,7 @@ import { getCommandRecords } from "../command-palette/history";
 import { buildWorkingSet, buildWorkingSetCompanions, type WorkingSetItem, type WorkingSetKind } from "../workspace/workingSet";
 import { getPinnedNotes, getRecentNotes } from "../notes/store";
 import { getAllSessions, setActiveSessionId, subscribeSessions } from "../ai/sessionStore";
-import { openComposer } from "../ai/bubbleStore";
+import { openConversation } from "../ai/bubbleStore";
 import { usePrefs } from "../settings/preferences";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
 
@@ -95,7 +95,7 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
               <h4>Conversations</h4>
               {companions.conversations.map((chat) => (
                 <div key={chat.id} className="working-set-row">
-                  <button type="button" className="working-set-open" title={`Open ${chat.name} in Ask Glyph`} onClick={() => { setActiveSessionId(chat.id); openComposer(); }}>
+                  <button type="button" className="working-set-open" title={`Open ${chat.name} in Ask Glyph`} onClick={() => openConversation(chat.id, setActiveSessionId)}>
                     <span className="working-set-name">{chat.name}</span>
                     <span className="working-set-detail">{chat.detail}</span>
                   </button>

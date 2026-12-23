@@ -11,7 +11,7 @@ import { getPendingMcpActions, subscribePendingMcpActions } from "../ai/pendingA
 import { getPendingTerminalRuns, subscribePendingTerminalRuns } from "../ai/pendingTerminalRuns";
 import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { useSessionReviewQueue } from "../ai/reviewQueue";
-import { askAboutFocusedTerminal, openComposer } from "../ai/bubbleStore";
+import { askAboutFocusedTerminal, getShownConversation, openConversation, subscribeShownConversation } from "../ai/bubbleStore";
 import { useActiveTerminalCwd, useActiveTerminalExit, useActiveTerminalPane, readActiveTerminalCommand, subscribeTerminalState } from "../ai/terminalContext";
 import { loadProjectLensSnapshot, peekProjectLensSnapshot, subscribeProjectLens, type ProjectLensSnapshot } from "../ai/projectLens";
 import { workspaceDisplayName } from "../ai/workspaceScope";
@@ -38,7 +38,10 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
   const config = useConfig();
   const root = useWorkspaceRoot();
   useStore(subscribeSessions, getAllSessions);
-  const activeId = useStore(subscribeActiveSession, getActiveSessionId);
+  const globalId = useStore(subscribeActiveSession, getActiveSessionId);
+  const shownId = useStore(subscribeShownConversation, getShownConversation);
+  // The conversation on screen in Ask Glyph, else the global selection.
+  const activeId = shownId ?? globalId;
   const edits = useSessionReviewQueue(getPendingEdits, subscribePendingEdits);
   const actions = useSessionReviewQueue(getPendingMcpActions, subscribePendingMcpActions);
   const runs = useStore(subscribePendingTerminalRuns, getPendingTerminalRuns);
@@ -89,7 +92,7 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
             <ul className="context-panel-list" aria-label="Conversations for this pane">
               {paneChats.slice(0, 4).map((session) => (
                 <li key={session.id}>
-                  <button type="button" onClick={() => { setActiveSessionId(session.id); openComposer(); }}>{session.name}</button>
+                  <button type="button" onClick={() => openConversation(session.id, setActiveSessionId)}>{session.name}</button>
                 </li>
               ))}
             </ul>

@@ -82,3 +82,42 @@ export function subscribeComposerOpen(fn: () => void): () => void {
   composerOpenListeners.add(fn);
   return () => { composerOpenListeners.delete(fn); };
 }
+
+/* ── The conversation the docked composer shows (Phase 08B) ──
+   The docked Ask Glyph keeps its own routed conversation, which can differ
+   from the global active one. Surfaces that describe or open "the current
+   conversation" (the Context inspector, the Working set) go through here,
+   so they name the conversation actually on screen and switch it the way
+   the composer itself does. */
+
+let shownConversation: string | null = null;
+const shownConversationListeners = new Set<() => void>();
+let conversationOpener: ((id: string) => void) | null = null;
+
+export function reportShownConversation(id: string | null): void {
+  if (shownConversation === id) return;
+  shownConversation = id;
+  shownConversationListeners.forEach((fn) => fn());
+}
+
+export function getShownConversation(): string | null {
+  return shownConversation;
+}
+
+export function subscribeShownConversation(fn: () => void): () => void {
+  shownConversationListeners.add(fn);
+  return () => { shownConversationListeners.delete(fn); };
+}
+
+export function registerConversationOpener(fn: (id: string) => void): () => void {
+  conversationOpener = fn;
+  return () => { if (conversationOpener === fn) conversationOpener = null; };
+}
+
+/** Shows a conversation in Ask Glyph. Without a docked composer it selects
+    the conversation globally; `fallback` is that selection. */
+export function openConversation(id: string, fallback: (id: string) => void): void {
+  if (conversationOpener) conversationOpener(id);
+  else fallback(id);
+  openComposer();
+}
