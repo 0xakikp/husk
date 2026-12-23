@@ -40,9 +40,17 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | Beautiful Logs | Chrome done | `phase08c/18-logs`, `18-logs-after` | Uppercase mono "LOGS · LIVE" and controls become sentence-case UI face; state reads Live/Paused; the glow on the live dot is removed. Log rows stay monospace (terminal DNA). Feature work (search, export, shared viewer) is Phase 10D |
 | Clipboard History | Done | `phase08c/07` | 0c57c8c: theme tokens (meta/footer were #444/#333 on fixed black), UI face, muted CORE label; clip text stays monospace |
 | Command Center (palette) | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |
-| Context menus and dialogs | Not started | | |
+| Context menus and dialogs | Reviewed | `phase08c/19-git-menu`, `18-jobs`, `24-conversation-menu` | Shared menu primitive is opaque, UI face, 12 px; Jobs dialog unchanged. Conversation-menu actions no longer break inside their buttons. Right-click menus not driven natively (the driver has no secondary click); covered by the shared primitive |
 | About Glyph | Done | `phase08c/08`, `09` | 1881e5a and follow-up: approved lockup, brief headline, six shipped principles, real shortcuts only (no ⌘, binding exists), privacy and guide disclosures, real version, existing updater. **Limit:** no third-party acknowledgements file exists, so the page links the MIT LICENSE only; generating notices is a Phase 09 licensing item |
 | First-launch onboarding (WelcomeDialog) | Done (returning view verified) | `phase08c/11-welcome-before`, `-after` | UI face, opaque popover, mark plus name instead of the green "GLYPH / WELCOME" kicker, 12–14 px text, path in mono. First-run variant shares the CSS; not captured because it needs a fresh prefs profile |
-| Terminal personalization | Not started | | |
-| Home / startup | Not started | | |
+| Terminal personalization | Reviewed, no change | `phase08c/20-terminal-settings` | Cursor, scrollback and bold settings already follow CORE. The preferences path still reads `~/.husk/config.toml` by contract (storage contracts are not renamed before migration) |
+| Home / startup | Startup done via Welcome; Home pending decision | `phase08c/11-*` | This branch has no Home surface. A `src/home/` exists only as uncommitted work in the parent checkout, which this programme must preserve and not merge. **Pending operator decision:** whether that work becomes the Home surface |
 
+
+
+## Follow-ups found during 08C (not 08C scope)
+
+- Logs classify the echoed command line as ERROR when it contains the word (`20-terminal-settings` shows `printf '…ERROR…'` tagged ERROR). Structured parsing is Phase 10D.
+- Ports lists every TCP listener on the machine, so captures of it expose host process names; evidence for Ports must use a fixture or be redacted (Phase 09 privacy).
+- ⌘⇧V does nothing while the Ask Glyph input has focus (Phase 09 shortcut audit).
+- Expanded diff, the Git review panel, SFTP and populated Kubernetes/Docker/Tailscale lists need fixtures to review natively.
