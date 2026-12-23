@@ -22,6 +22,7 @@ use crate::shell::validate_program;
 
 const TOOLS: &[&str] = &["claude", "codex", "gemini", "kimi", "gh", "git"];
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+const GH_STATUS_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +96,42 @@ fn version_of(path: &Path) -> Option<String> {
     let mut out = String::new();
     child.stdout.take()?.take(4096).read_to_string(&mut out).ok()?;
     clean_version(&out)
+}
+
+/// Run a short status command with piped output, killing it after `timeout`.
+/// Output is read on helper threads (bounded to 64 KB each) so a chatty
+/// command cannot block on a full pipe. Returns (success, stdout, stderr).
+fn bounded_output(mut command: Command, timeout: Duration) -> Option<(bool, String, String)> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    let read = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(pipe) = pipe {
+                let _ = pipe.take(64 * 1024).read_to_string(&mut text);
+            }
+            text
+        })
+    };
+    let stdout = read(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let stderr = read(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < timeout => std::thread::sleep(Duration::from_millis(25)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    Some((status.success(), stdout.join().ok()?, stderr.join().ok()?))
 }
 
 fn strip_ansi(text: &str) -> String {
@@ -195,15 +232,12 @@ pub fn parse_gh_status(out: &str) -> Vec<GitHubAccount> {
 pub async fn connection_github_accounts() -> Result<Vec<GitHubAccount>, String> {
     let path = validate_program("gh").map_err(|_| "GitHub CLI is not installed.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let output = Command::new(path)
-            .args(["auth", "status"])
-            .stdin(Stdio::null())
-            .env("GH_PROMPT_DISABLED", "1")
-            .env("NO_COLOR", "1")
-            .output()
-            .map_err(|e| e.to_string())?;
-        let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        Ok(parse_gh_status(&text))
+        let mut command = Command::new(path);
+        command.args(["auth", "status"]).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1");
+        // `gh auth status` contacts GitHub; never leave Settings waiting on it.
+        let (_, stdout, stderr) = bounded_output(command, GH_STATUS_TIMEOUT)
+            .ok_or_else(|| "GitHub CLI did not answer in time. Check your connection and try again.".to_string())?;
+        Ok(parse_gh_status(&format!("{stdout}\n{stderr}")))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -244,16 +278,23 @@ pub fn remote_summary(url: &str) -> (Option<String>, Option<&'static str>) {
 }
 
 fn git_value(dir: &Path, key: &str) -> Option<(String, String)> {
-    let out = Command::new("git")
+    // Same hardening as git_patch: the validated git, and no inherited GIT_*
+    // (GIT_DIR, GIT_CONFIG_*) that could report another repository's values.
+    let program = validate_program("git").ok()?;
+    let mut command = Command::new(program);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
         .arg("-C").arg(dir)
         .args(["config", "--show-scope", "--get", key])
-        .stdin(Stdio::null())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output().ok()?;
-    if !out.status.success() {
+        .env("GIT_TERMINAL_PROMPT", "0");
+    let (success, text, _) = bounded_output(command, VERSION_TIMEOUT)?;
+    if !success {
         return None;
     }
-    let text = String::from_utf8_lossy(&out.stdout);
     let (scope, value) = text.trim().split_once('\t')?;
     Some((scope.to_string(), value.chars().take(200).collect()))
 }
@@ -329,5 +370,25 @@ mod tests {
         assert_eq!(sign_in_state("kimi", Some(&dir), None), "unknown");
         assert_eq!(sign_in_state("gh", Some(&dir), Some(&dir.join("gh"))), "not-found");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod bounded_output_tests {
+    use super::bounded_output;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn returns_output_and_kills_a_command_that_hangs() {
+        let mut echo = Command::new("/bin/sh");
+        echo.args(["-c", "echo out; echo err >&2"]);
+        assert_eq!(bounded_output(echo, Duration::from_secs(5)), Some((true, "out\n".into(), "err\n".into())));
+
+        let mut hang = Command::new("/bin/sleep");
+        hang.arg("30");
+        let started = Instant::now();
+        assert_eq!(bounded_output(hang, Duration::from_millis(200)), None);
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }
