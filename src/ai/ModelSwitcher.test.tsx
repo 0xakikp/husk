@@ -273,7 +273,7 @@ it("makes the conversation's model the default only when asked", async () => {
   expect(getSession(sessionId).model?.source).toBe("chosen");
 });
 
-it("anchors the menu to the trigger's right edge when it would run past the window", async () => {
+it("shifts the menu left to stay inside the window when it would run past it", async () => {
   await render();
   const rootEl = container.querySelector<HTMLElement>(".model-switcher-select")!.parentElement!;
   const rect = (left: number) => ({ left, right: left + 120, top: 600, bottom: 628, width: 120, height: 28, x: left, y: 600, toJSON: () => ({}) }) as DOMRect;
@@ -281,10 +281,13 @@ it("anchors the menu to the trigger's right edge when it would run past the wind
     return this === rootEl || this.contains(trigger()) ? rect(window.innerWidth - 140) : rect(0);
   });
   await click(trigger());
-  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.right).toBe("0px");
+  const menu = container.querySelector<HTMLElement>(".model-switcher-menu")!;
+  // Starts left of the trigger by enough to keep its right edge 8 px inside.
+  expect(parseFloat(menu.style.left)).toBeLessThan(0);
+  expect(window.innerWidth - 140 + parseFloat(menu.style.left) + 288).toBeLessThanOrEqual(window.innerWidth - 8);
   await click(trigger());
   spy.mockImplementation(() => rect(20));
   await click(trigger());
-  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.right).toBe("");
+  expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.left).toBe("");
   spy.mockRestore();
 });
