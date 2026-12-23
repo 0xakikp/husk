@@ -24,6 +24,11 @@ const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; m
     message: "Glyph did not run this command because it could join text already at the prompt. Clear or submit that input, then try again.",
     variant: "warning",
   },
+  "invalid-command": {
+    title: "Command was not run",
+    message: "It spans more than one line or contains control characters. Copy it and review it at the prompt instead.",
+    variant: "warning",
+  },
   "prompt-unverified": {
     title: "Shell prompt is not verified",
     message: "Glyph cannot verify an empty shell prompt. Return to a fresh prompt or copy the command instead.",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getShellHistory } from "../shellHistory";
 import { getPrefs } from "../settings/preferences";
 import { getPromptPosition } from "../ai/terminalContext";
+import { isSingleLineCommand } from "../ai/terminalContext";
 import type { TerminalHandle } from "./registry";
 
 export interface Suggestion {
@@ -113,12 +114,12 @@ export function useAutocomplete(
       return;
     }
 
-    const lowerInput = input.toLowerCase();
+    /* Phase 09 audit: accepting appends only the rest of the entry, so the
+       typed prefix must match exactly (a case-insensitive match turned "GIT"
+       into "GIT status"), and multi-line history entries are never offered:
+       their embedded newline would run the first line on Tab. */
     const matches = historyRef.current
-      .filter((cmd) => {
-        const lowerCmd = cmd.toLowerCase();
-        return lowerCmd.startsWith(lowerInput) && cmd !== input;
-      })
+      .filter((cmd) => cmd.startsWith(input) && cmd !== input && isSingleLineCommand(cmd))
       .slice(0, 5);
 
     if (matches.length === 0) {
@@ -157,7 +158,7 @@ export function useAutocomplete(
       if (!suggestion) return;
 
       const remaining = suggestion.command.slice(suggestion.highlight.length);
-      if (remaining) {
+      if (remaining && isSingleLineCommand(suggestion.command)) {
         handleRef.current?.write(remaining);
       }
       setState((s) => ({ ...s, visible: false }));

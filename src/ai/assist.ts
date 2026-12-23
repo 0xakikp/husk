@@ -24,10 +24,15 @@ export async function suggestCommand(
     "You are a terse terminal assistant. Respond with ONLY the raw shell command — no explanation, no markdown, no backticks. A single line.",
     prompt,
   );
-  return text
+  const command = text
     .replace(/^```[\w]*\n?/, "")
     .replace(/\n?```$/, "")
     .trim();
+  // Insert and Run accept one line only; say so here rather than failing silently.
+  if (/[\x00-\x1f\x7f\u2028\u2029]/.test(command)) {
+    throw new Error("The suggestion was more than one line. Nothing was staged; try a narrower request.");
+  }
+  return command;
 }
 
 /** Explain a failed command and suggest a fix. */

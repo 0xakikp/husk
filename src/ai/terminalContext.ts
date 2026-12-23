@@ -14,7 +14,18 @@ export type TerminalRunFailureReason =
   | "terminal-busy"
   | "input-present"
   | "prompt-unverified"
+  | "invalid-command"
   | "write-failed";
+
+/* Phase 09 audit: a command sent with Run, or staged from AI or a suggestion,
+   is one line. An embedded newline or carriage return would submit it early
+   (or submit a second command), and other control bytes can drive the line
+   editor. Deliberate keystrokes such as Ctrl+C use typeInActiveTerminal. */
+const COMMAND_CONTROL = /[\x00-\x1f\x7f\u2028\u2029]/;
+
+export function isSingleLineCommand(command: string): boolean {
+  return command.trim().length > 0 && !COMMAND_CONTROL.test(command);
+}
 
 /** Success means accepted for delivery to the PTY, not command completion. */
 export type TerminalRunResult =
@@ -65,6 +76,9 @@ export function setActiveTerminalRunner(fn: ((cmd: string) => TerminalRunResult)
 }
 
 export function runInActiveTerminalResult(cmd: string): TerminalRunResult {
+  if (!isSingleLineCommand(cmd)) {
+    return { ok: false, reason: "invalid-command", message: "The command must be one line without control characters. Nothing was sent." };
+  }
   if (!runner) return { ok: false, reason: "no-terminal" };
   try {
     return runner(cmd);
@@ -120,6 +134,13 @@ export function typeInActiveTerminal(text: string): boolean {
   if (!typer) return false;
   typer(text);
   return true;
+}
+
+/** Place a proposed command at the prompt without pressing Enter. Refuses
+ * anything that is not a single plain line, so staged text cannot run. */
+export function stageCommandInActiveTerminal(command: string): boolean {
+  if (!isSingleLineCommand(command)) return false;
+  return typeInActiveTerminal(command);
 }
 
 // The active terminal registers an opener for its in-terminal find (scrollback

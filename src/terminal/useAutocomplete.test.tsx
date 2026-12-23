@@ -3,8 +3,16 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("../shellHistory", () => ({ getShellHistory: vi.fn(async () => [{ command: "git status" }, { command: "git stash list" }]) }));
-vi.mock("../ai/terminalContext", () => ({ getPromptPosition: vi.fn(() => ({ row: 0, col: 2 })) }));
+vi.mock("../shellHistory", () => ({ getShellHistory: vi.fn(async () => [
+  { command: "git status" },
+  { command: "GIT log" },
+  { command: "git pull\nrm -rf build" },
+  { command: "git stash list" },
+]) }));
+vi.mock("../ai/terminalContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ai/terminalContext")>()),
+  getPromptPosition: vi.fn(() => ({ row: 0, col: 2 })),
+}));
 
 import { setPrefs } from "../settings/preferences";
 import { useAutocomplete } from "./useAutocomplete";
@@ -41,6 +49,7 @@ afterEach(async () => {
 it("offers history suggestions by default (Glyph mode)", async () => {
   await act(async () => { api.scheduleCheck(); vi.advanceTimersByTime(200); });
   expect(getTerm).toHaveBeenCalled();
+  // Phase 09: an exact prefix only, and never a multi-line history entry.
   expect(api.state.suggestions.map(s => s.command)).toEqual(["git status", "git stash list"]);
 });
 

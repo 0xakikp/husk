@@ -6,7 +6,7 @@ import { Cancel01Icon, Copy01Icon, SparklesIcon } from "@hugeicons/core-free-ico
 
 import { suggestNextCommand } from "../ai/assist";
 import { openComposer } from "../ai/bubbleStore";
-import { setPendingRunAttachment, typeInActiveTerminal } from "../ai/terminalContext";
+import { setPendingRunAttachment, stageCommandInActiveTerminal } from "../ai/terminalContext";
 import { toast } from "../toast";
 import { dismissNextSteps, useNextSteps } from "./nextSteps";
 import { useWorkflowSuggestion } from "../workflows/suggestions";
@@ -48,7 +48,7 @@ export function NextStepStrip({
   if (record.local.length === 0 && !aiEnabled) return null;
 
   const stage = (command: string) => {
-    if (!typeInActiveTerminal(command)) {
+    if (!stageCommandInActiveTerminal(command)) {
       toast({ title: "No active terminal", message: "Focus a terminal to stage this command.", variant: "error" });
       return;
     }

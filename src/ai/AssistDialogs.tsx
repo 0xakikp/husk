@@ -6,7 +6,7 @@ import {
   getActiveTerminalCwd,
   readActiveTerminal,
   runInActiveTerminal,
-  typeInActiveTerminal,
+  stageCommandInActiveTerminal,
 } from "./terminalContext";
 import { toast } from "../toast";
 
@@ -65,7 +65,7 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
             <>
               <pre className="assist-cmd">{result}</pre>
               <div className="assist-actions">
-                <button type="button" onClick={() => { typeInActiveTerminal(result); onClose(); }}>
+                <button type="button" onClick={() => { stageCommandInActiveTerminal(result); onClose(); }}>
                   Insert
                 </button>
                 <button type="button" onClick={() => { runInActiveTerminal(result); onClose(); }}>
