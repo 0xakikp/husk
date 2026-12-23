@@ -266,10 +266,11 @@ export function RemotesView({
   return (
     <>
       <Modal title="Remotes" icon={DatabaseIcon} context={`${savedConnections.length} saved`} onClose={onClose} inline={inline} headerActions={headerActions}>
-        {onSftp && <button type="button" onClick={browseActiveSsh} className="mb-3 w-full rounded border border-border px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground">Browse active SSH files…</button>}
         <HuskContextMenu>
           <HuskContextMenuTrigger asChild>
             <div className="min-h-full min-w-0">
+        {/* Inside the min-h-full area: as a sibling it made the panel overflow by its own height. */}
+        {onSftp && <button type="button" onClick={browseActiveSsh} className="mb-3 w-full rounded border border-border px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground">Browse active SSH files…</button>}
         {/* Quick Connect — Recent */}
         {recentConns.length > 0 && (
           <section className="remote-connection-section" aria-label="Recent connections">

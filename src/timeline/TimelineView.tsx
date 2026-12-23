@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Folder01Icon, InformationCircleIcon, TimelineListIcon, WorkflowCircle01Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Folder01Icon, InformationCircleIcon, TimelineListIcon, WorkflowCircle01Icon } from "@hugeicons/core-free-icons";
 
 import { cn } from "../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -377,10 +377,12 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               type="button"
               onClick={() => setConfirmClear((value) => !value)}
               disabled={!effectiveRoot || clearing}
-              title="Delete this workspace's timeline (cannot be undone)"
-              className="shrink-0 rounded-md border border-border/50 px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-red-400/40 hover:text-red-400"
+              title="Clear this workspace's timeline (cannot be undone)"
+              aria-label="Clear timeline"
+              aria-expanded={confirmClear}
+              className="panel-header-action text-muted-foreground transition-colors hover:text-destructive"
             >
-              clear
+              <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.7} />
             </button>
           </>
         }

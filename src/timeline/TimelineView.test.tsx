@@ -83,15 +83,15 @@ it("does not offer command copying or selection for summary-only and redacted en
   expect([...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].every((input) => input.disabled)).toBe(true);
 });
 it("requires confirmation for deletion and supports cancel", async () => {
-  await render(); await click("clear"); expect(mock.clear).not.toHaveBeenCalled();
+  await render(); await click("Clear timeline"); expect(mock.clear).not.toHaveBeenCalled();
   expect(host.textContent).toContain("This cannot be undone"); await click("Cancel"); expect(mock.clear).not.toHaveBeenCalled();
-  await click("clear"); mock.query.mockResolvedValue([]); await click("Delete timeline");
+  await click("Clear timeline"); mock.query.mockResolvedValue([]); await click("Delete timeline");
   expect(mock.clear).toHaveBeenCalledWith("/project"); expect(mock.clear).toHaveBeenCalledTimes(1); expect(host.querySelector("pre")).toBeNull();
   expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Timeline cleared" }));
 });
 it("guards duplicate deletion and keeps a failed confirmation available to retry", async () => {
   const pending = deferred<void>(); mock.clear.mockReturnValueOnce(pending.promise);
-  await render(); await click("clear"); const confirm = button("Delete timeline");
+  await render(); await click("Clear timeline"); const confirm = button("Delete timeline");
   await act(async () => { confirm.click(); confirm.click(); }); expect(mock.clear).toHaveBeenCalledTimes(1);
   await act(async () => pending.reject(new Error("private error")));
   expect(button("Delete timeline")).toBeDefined(); expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not clear timeline" }));
