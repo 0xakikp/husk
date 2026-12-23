@@ -35,7 +35,9 @@ it("uses the CORE type scale: 20px page, 13px group, 14px label, 13px help clamp
   expect(rule(".settings-native-form .cfg-key")).toMatch(/font-size: 14px; font-weight: 520/);
   expect(rule(".settings-native-form .cfg-comment")).toMatch(/font-size: 13px; line-height: 1.5/);
   expect(rule(".settings-native-form .cfg-help:not([data-expanded])")).toContain("-webkit-line-clamp: 2");
-  expect(rule(".settings-navigation-group")).toContain("text-transform: uppercase");
+  // Sentence case without tracking, one heading voice with the sidebar (2026-12-23).
+  expect(rule(".settings-navigation-group")).not.toContain("uppercase");
+  expect(rule(".settings-navigation-group")).toContain("letter-spacing: 0");
   expect(rule(".cfgx-tree-item")).toContain("min-height: var(--settings-nav-row)");
 });
 

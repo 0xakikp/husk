@@ -16,17 +16,29 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it("removes the current-line rectangle in all appearances without changing cursor or selection styles", async () => {
+it("removes the current-line rectangle and gives every appearance its own readable cursor and selection", async () => {
   await import("./monacoEnv");
-  for (const [name, base] of [["husk-graphite", "vs-dark"], ["husk-black", "vs-dark"], ["husk-light", "vs"]]) {
+  const selections = new Set<string>();
+  for (const [name, base] of [["husk-graphite", "vs-dark"], ["glyph-carbon", "vs-dark"], ["husk-black", "vs-dark"], ["husk-light", "vs"]]) {
     const entry = theme.define.mock.calls.find(([key]) => key === name)?.[1];
     expect(entry).toMatchObject({ base, inherit: true, colors: { "editor.lineHighlightBorder": "#00000000" } });
-    expect(entry.colors).not.toHaveProperty("editorCursor.foreground");
-    expect(entry.colors).not.toHaveProperty("editorLineNumber.activeForeground");
+    const background = entry.colors["editor.background"].slice(0, 7);
+    expect(contrast(entry.colors["editorCursor.foreground"], background), `${name} cursor`).toBeGreaterThanOrEqual(3);
+    expect(entry.colors["editorLineNumber.activeForeground"]).toBe(entry.colors["editor.foreground"]);
+    selections.add(entry.colors["editor.selectionBackground"]);
   }
-  const dark = theme.define.mock.calls.find(([key]) => key === "husk-black")![1];
-  expect(dark.colors["editor.selectionBackground"]).toBe("#264f7880");
+  // Four appearances, four selection colours (theme identity, 2026-12-23).
+  expect(selections.size).toBe(4);
 });
+
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
 
 it("uses the selected dark canvas for wallpaper opacity without tinting floating widgets", async () => {
   const { defineHuskTheme } = await import("./monacoEnv");

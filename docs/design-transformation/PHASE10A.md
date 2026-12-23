@@ -277,3 +277,25 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
   - `20-sidebar-after-{carbon,graphite,amoled,light}.png`;
   - `21-sidebar-before-after-all-themes.png` (each pair: before left, after right).
 - **Not covered yet:** a workspace identity header beyond the shared CORE rules, and the hover-revealed Pin captured natively (synthetic pointer events do not reach the webview; covered by tests).
+
+## 12. Theme identity across application surfaces
+
+- **Terminal (`terminalTheme.ts`):**
+  - **Carbon:** its own warm green-grey ANSI family, foreground `#e6e8e6`, and a mint-tinted selection, on the `#101213` well.
+  - **Graphite:** keeps the original cool palette.
+  - **AMOLED:** the default palette is softened for true black (foreground `#d4d9df`, plus an ANSI black that still reads as a block). Saved AMOLED presets are unchanged.
+  - **Light:** ink `#1b2530` on paper, with a green-tinted paper selection.
+  - **Cursor:** it stays the personal accent, but if that accent would fall below 3:1 on the surface (a pale accent on Light, a near-black one on AMOLED), it is moved toward the text colour until it clears 3:1 (`readableCursor`).
+- **Editor (`monacoEnv.ts`):**
+  - Selection and cursor are per appearance: Carbon `#304038` and mint; Graphite steel blue `#2a4560`; AMOLED `#1f2d3a` with cool ink; Light green paper `#cfe0d5` with a deep green cursor.
+  - Every appearance also gets an active line-number colour.
+- **Chat list:** the active row icon follows the appearance accent instead of a hard-coded emerald or violet. The terminal badge uses the chip material, in sentence case.
+- **One heading voice:** Source Control groups, Settings navigation groups and Appearance section heads are now sentence case, without tracking, at 12 px.
+- **Superseded tests updated:** the older rules that Carbon changes only the terminal well, and that the editor never sets its own cursor or selection, are replaced by identity tests. These require four distinct editor selections, cursor contrast of at least 3:1, Carbon's own ANSI family and readable-cursor fallbacks. The personal-accent and session-continuity guarantees are kept.
+- **Native evidence (sandbox, 1380 px wide):**
+  - `22-theme-surfaces-{carbon,graphite,amoled,light}.png`: terminal with an ANSI and Git colour test, editor, Source Control, and the Command Center.
+  - `23-theme-settings-light-amoled.png`: Settings in Light and AMOLED.
+- **Remaining for Astra review:**
+  - Logs and Task Mode in each appearance;
+  - semantic Tailwind status colours elsewhere (93 raw uses, mostly success, error and warning), which are left as they are because they carry meaning;
+  - the hover interactions listed in HANDOFF.md.

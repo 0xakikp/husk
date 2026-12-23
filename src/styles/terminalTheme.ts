@@ -119,6 +119,44 @@ const ANSI_PALETTES: Record<TerminalThemePreset, Ansi> = {
   },
 };
 
+/* Carbon's own ANSI family: warm green-grey, tuned to its #101213 well so
+   colour reads as part of the material rather than a generic dark palette. */
+const CARBON_ANSI: Ansi = {
+  black: "#282c2d", red: "#e0908a", green: "#a8d4b0", yellow: "#dcc38a",
+  blue: "#8db9cf", magenta: "#c4a7c8", cyan: "#93c8ba", white: "#dfe3df",
+  brightBlack: "#9aa4a2", brightRed: "#eeaaa4", brightGreen: "#c0e2c6", brightYellow: "#e9d4a6",
+  brightBlue: "#a9cde0", brightMagenta: "#d6bfd8", brightCyan: "#b0dbcf", brightWhite: "#f4f5f3",
+};
+
+/* AMOLED with the default palette: softened text on true black, and an ANSI
+   black that still reads as a block. Saved Pitch Black presets are untouched. */
+const AMOLED_HUSK = { foreground: "#d4d9df", black: "#16191d", brightBlack: "#8a939e" } as const;
+
+function channels(hex: string): number[] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+function luminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+/** The personal accent stays the cursor colour unless it would vanish on
+ *  this background; then it is moved toward the text colour until it clears
+ *  3:1 (WCAG non-text contrast). */
+export function readableCursor(accent: string, background: string, toward: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(accent) || contrast(accent, background) >= 3) return accent;
+  const from = channels(accent);
+  const to = channels(toward);
+  for (let step = 1; step <= 10; step += 1) {
+    const mixed = "#" + from.map((v, i) => Math.round(v + (to[i] - v) * step / 10).toString(16).padStart(2, "0")).join("");
+    if (contrast(mixed, background) >= 3) return mixed;
+  }
+  return toward;
+}
+
 // Dark-theme ANSI foregrounds are too pale for the Light terminal surface.
 const LIGHT_ANSI: Ansi = {
   black: "#202730", red: "#a52c38", green: "#24663f", yellow: "#825504",
@@ -138,29 +176,42 @@ export function buildTerminalTheme(
   const accent = accentColor || "#11c700";
 
   if (!dark) {
+    // Light: ink on paper, a green-tinted paper selection, white cursor ink.
     return {
       background: transparentBg ? "rgba(0,0,0,0)" : "#fafbfc",
-      foreground: "#1a1a1a",
-      cursor: accent,
+      foreground: "#1b2530",
+      cursor: readableCursor(accent, "#fafbfc", "#1b2530"),
       cursorAccent: "#ffffff",
-      selectionBackground: "#b3d9ff",
-      selectionForeground: "#000000",
+      selectionBackground: "#cfe0d5",
+      selectionForeground: "#101a25",
       ...LIGHT_ANSI,
     };
   }
 
   const pitchBlack = darkTheme === "pitch-black";
   const palette = pitchBlack && Object.prototype.hasOwnProperty.call(ANSI_PALETTES, preset) ? preset : "husk";
-  // Carbon changes only the well behind the text (glyph.css canvas). Like
-  // Graphite it keeps the original husk ANSI palette, cursor and selection.
-  const background = pitchBlack ? "#000000" : darkTheme === "carbon" ? "#101213" : "#101317";
+  if (darkTheme === "carbon") {
+    return {
+      background: transparentBg ? "rgba(0,0,0,0)" : "#101213",
+      foreground: "#e6e8e6",
+      cursor: readableCursor(accent, "#101213", "#e6e8e6"),
+      cursorAccent: "#101213",
+      selectionBackground: "rgba(180, 219, 190, 0.2)",
+      selectionForeground: "#ffffff",
+      ...CARBON_ANSI,
+    };
+  }
+  const background = pitchBlack ? "#000000" : "#101317";
+  const amoledDefault = pitchBlack && palette === "husk";
+  const foreground = amoledDefault ? AMOLED_HUSK.foreground : TERMINAL_THEME_PRESETS[palette].fg;
   return {
     background: transparentBg ? "rgba(0,0,0,0)" : background,
-    foreground: TERMINAL_THEME_PRESETS[palette].fg,
-    cursor: accent,
-    cursorAccent: "#0a0a0a",
-    selectionBackground: "rgba(200, 205, 220, 0.15)",
+    foreground,
+    cursor: readableCursor(accent, background, foreground),
+    cursorAccent: pitchBlack ? "#000000" : "#0a0a0a",
+    selectionBackground: pitchBlack ? "rgba(205, 210, 216, 0.18)" : "rgba(200, 205, 220, 0.15)",
     selectionForeground: "#ffffff",
     ...ANSI_PALETTES[palette],
+    ...(amoledDefault ? { black: AMOLED_HUSK.black, brightBlack: AMOLED_HUSK.brightBlack } : {}),
   };
 }

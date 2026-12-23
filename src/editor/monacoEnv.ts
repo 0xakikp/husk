@@ -32,10 +32,10 @@ self.MonacoEnvironment = {
 // Monaco requires literal colours rather than CSS variables. Keep these small
 // surface palettes aligned with App.css and appearanceThemes.css (tested).
 const surfaces = {
-  graphite: { name: "husk-graphite", background: "#101317", elevated: "#202730", foreground: "#e6eaf0", faint: "#7f8b99", border: "#262e37", scrollbar: "#343e49" },
-  carbon: { name: "glyph-carbon", background: "#101213", elevated: "#282c2d", foreground: "#e6e8e6", faint: "#8f9997", border: "#2a2e2f", scrollbar: "#393e3e" },
-  "pitch-black": { name: "husk-black", background: "#000000", elevated: "#0e1013", foreground: "#cdd2d8", faint: "#858d98", border: "#20242a", scrollbar: "#343b43" },
-  light: { name: "husk-light", background: "#fafbfc", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5" },
+  graphite: { name: "husk-graphite", background: "#101317", elevated: "#202730", foreground: "#e6eaf0", faint: "#7f8b99", border: "#262e37", scrollbar: "#343e49", selection: "#2a4560", cursor: "#a6cdeb" },
+  carbon: { name: "glyph-carbon", background: "#101213", elevated: "#282c2d", foreground: "#e6e8e6", faint: "#8f9997", border: "#2a2e2f", scrollbar: "#393e3e", selection: "#304038", cursor: "#b4dbbe" },
+  "pitch-black": { name: "husk-black", background: "#000000", elevated: "#0e1013", foreground: "#cdd2d8", faint: "#858d98", border: "#20242a", scrollbar: "#343b43", selection: "#1f2d3a", cursor: "#dfe3e8" },
+  light: { name: "husk-light", background: "#fafbfc", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5", selection: "#cfe0d5", cursor: "#26523c" },
 } as const;
 
 function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity = 0): string {
@@ -51,13 +51,14 @@ function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity =
     colors: {
       "editor.background": bg,
       "editor.foreground": palette.foreground,
-      ...(dark ? {
-        // Carbon selects in its own green-grey (CORE selection #304038);
-        // other dark palettes keep the established blue.
-        "editor.selectionBackground": appearance === "carbon" ? "#304038" : "#264f7880",
-        "editor.selectionForeground": "#ffffff",
-        "editor.inactiveSelectionBackground": appearance === "carbon" ? "#30403880" : "#264f7840",
-      } : {}),
+      // Each appearance selects and draws its cursor in its own family:
+      // Carbon green-grey, Graphite steel blue, AMOLED cool ink on black,
+      // Light a green-tinted paper (matching the terminal selection).
+      "editor.selectionBackground": palette.selection,
+      "editor.inactiveSelectionBackground": `${palette.selection}99`,
+      ...(dark ? { "editor.selectionForeground": "#ffffff" } : {}),
+      "editorCursor.foreground": palette.cursor,
+      "editorLineNumber.activeForeground": palette.foreground,
       // Monaco inherits a full-width rectangle around the current line. Keep
       // the cursor/selection and line-highlight preference, without that frame.
       "editor.lineHighlightBorder": "#00000000",

@@ -182,3 +182,9 @@
   .ai-session-heading button { width: 36px; height: 36px; }
   .ai-session-row-actions button { min-width: 28px; min-height: 36px; }
 }
+
+/* Terminal-linked chat badge: the appearance's chip material, sentence case. */
+.ai-session-terminal-badge {
+  background: var(--glyph-chip, var(--muted));
+  color: var(--glyph-chip-text, var(--muted-foreground));
+}

@@ -510,6 +510,7 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - **Git experience:** sidebar fidelity in every theme, review and diff quality, identity isolation, safety (no automatic commit, push, merge or history change) and agent attribution.
 - **Workspace sidebar:** header, explorer, Working Set, rail and status bar as one composition in every theme; Working Set categories, actions and split behaviour.
 - **Repository awareness:** consistent repository, branch, detached HEAD, changes, upstream, worktree, identity and scope across every surface; per-task provenance; stale approvals invalidated after a branch or worktree change; no inferred protection, authentication or sync status.
+- **Native interaction checks (real pointer, not unit tests):** the outstanding list in HANDOFF.md: hover row actions in Ask Glyph and the Working Set, detached Details expansion, detached Save note.
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
 - **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.

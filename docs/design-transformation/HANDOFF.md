@@ -63,6 +63,13 @@
 - Workspace sidebar and Working Set refinement: first pass done (PHASE10A §11), with before-and-after native captures in all four themes.
 - Theme identity parity and the remaining Ask Glyph items: two-line titles, pinned conversations, workspace grouping evaluation, the Latest-response overlap, recordings and three-surface parity.
 
+**Outstanding native interaction checks (not satisfied by unit tests; carry into Astra):**
+Synthetic pointer events from the sandbox helper do not reach the webview, so these were verified by tests only. Each needs a real-pointer native check:
+- Hover-revealed Ask Glyph reply actions and chat-list row actions.
+- Expanding Details inside the detached Ask Glyph window.
+- Hover-revealed Pin and Unpin in the Working Set.
+- Detached-window Save note, which was driven indirectly; confirm the Vault capture opens from a real click.
+
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.

@@ -151,7 +151,7 @@ it("changes an existing terminal and its wrapper to Pitch Black, light and back 
   expect(createSession).toHaveBeenCalledOnce();
 });
 
-it("switches a live terminal to Carbon by changing only the well, never the palette, cursor or session", async () => {
+it("switches a live terminal to Carbon's own palette without touching the personal cursor or the session", async () => {
   state.prefs.accentColor = "#a78bfa";
   state.prefs.terminalTheme = "rose";
   await render();
@@ -161,8 +161,9 @@ it("switches a live terminal to Carbon by changing only the well, never the pale
   expect(rendererTheme).toEqual(expectedTheme());
   expect(rendererTheme.background).toBe("#101213");
   expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#101213");
-  // Original husk ANSI palette, foreground, selection and personal cursor accent.
-  expect({ ...rendererTheme, background: graphite.background }).toEqual(graphite);
+  // Carbon's own ANSI family and foreground (theme identity), personal cursor kept.
+  expect(rendererTheme.foreground).toBe("#e6e8e6");
+  expect(rendererTheme.green).not.toBe(graphite.green);
   expect(rendererTheme.cursor).toBe("#a78bfa");
   state.prefs = { ...state.prefs, darkTheme: "graphite" };
   await render();

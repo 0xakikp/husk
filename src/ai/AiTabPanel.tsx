@@ -372,7 +372,7 @@ export function AiTabPanel({
                   className={cn(
                     "shrink-0 text-[11.5px] transition-colors",
                     isActive
-                      ? isTerminal ? "text-emerald-400" : "text-violet-400"
+                      ? "text-[color:var(--glyph-accent,var(--chrome-accent))]"
                       : "text-muted-foreground/40 group-hover:text-muted-foreground"
                   )}
                 >
@@ -380,8 +380,8 @@ export function AiTabPanel({
                 </span>
                 <span className="ai-session-row-name">{s.name}</span>
                 {isTerminal && showTerminalBadge && (
-                  <span className="ai-session-terminal-badge shrink-0 rounded border border-emerald-400/20 px-1 py-px text-[11px] font-medium uppercase tracking-wide text-emerald-400/70">
-                    terminal
+                  <span className="ai-session-terminal-badge shrink-0 rounded px-1 py-px text-[11px] font-medium">
+                    Terminal
                   </span>
                 )}
                 {state && (
