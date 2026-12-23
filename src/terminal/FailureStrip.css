@@ -54,7 +54,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 24px;
+  height: 28px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -64,7 +64,7 @@
   transition: background-color 120ms ease, color 120ms ease;
 }
 .failure-note__action { padding: 0 8px; }
-.failure-note__icon { width: 26px; padding: 0; }
+.failure-note__icon { width: 28px; padding: 0; }
 .failure-note__action:hover,
 .failure-note__icon:hover { background: var(--hover); color: var(--foreground); }
 .failure-note__action--primary { color: var(--primary); font-weight: 500; }
@@ -77,7 +77,7 @@
 @container (max-width: 520px) {
   .failure-note__chip { display: none; }
   .failure-note__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .failure-note__action:not(.failure-note__action--primary) { width: 26px; padding: 0; }
+  .failure-note__action:not(.failure-note__action--primary) { width: 28px; padding: 0; }
 }
 @container (max-width: 360px) {
   .failure-note__exit { display: none; }

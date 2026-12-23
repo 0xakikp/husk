@@ -158,8 +158,8 @@ export function FailureStrip({ leafId }: { leafId: number | null }) {
         <button type="button" className="failure-note__icon" onClick={copyError} title="Copy command and error" aria-label="Copy error">
           <HugeiconsIcon icon={Copy01Icon} size={13} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <button type="button" className="failure-note__icon" onClick={dismiss} title="Dismiss" aria-label="Dismiss">
-          <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={1.75} aria-hidden="true" />
+        <button type="button" className="terminal-strip-dismiss" onClick={dismiss} title="Dismiss" aria-label="Dismiss">
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
     </div>
