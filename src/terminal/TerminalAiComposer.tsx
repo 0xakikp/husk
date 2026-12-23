@@ -32,6 +32,7 @@ import { loadConfig, getKey, useConfig } from "../ai/store";
 import { resolveConversationModel, switchNeedsReview } from "../ai/conversationModel";
 import { modelOptionList, useCliAvailability } from "../ai/modelOptions";
 import { collectReviewItems } from "../ai/reviewIndicatorItems";
+import { publishTerminalRuns } from "../ai/pendingTerminalRuns";
 import { conversationScope, mayAttachFocusedPane, scopeLabel, scopeRank } from "../ai/conversationScope";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
 import { streamChat } from "../ai/client";
@@ -686,6 +687,15 @@ export function TerminalAiComposer({
     target: TerminalTarget;
   } | null>(null);
   const [pendingRemoteRun, setPendingRemoteRun] = useState<{ sessionId: string; taskId?: string; command: string; host: string; target: TerminalTarget } | null>(null);
+  const terminalReviewItems = useMemo(() => [
+    ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
+    ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
+    ...(pendingRemoteRun ? [{ ...pendingRemoteRun, id: "remote-run" as const }] : []),
+  ], [pendingRun, pendingWorkspaceRun, pendingRemoteRun]);
+  /* Mirror for "Needs you" in other composers; this composer still owns and
+     runs them. Cleared when it unmounts. */
+  useEffect(() => { publishTerminalRuns(owner, terminalReviewItems); }, [owner, terminalReviewItems]);
+  useEffect(() => () => publishTerminalRuns(owner, []), [owner]);
   const [remotePathDraft, setRemotePathDraft] = useState<string | null>(null);
   const [remotePathLoading, setRemotePathLoading] = useState(false);
   const [pilotRequest, setPilotRequest] = useState<{ id: number; task: string } | null>(null);
@@ -3000,11 +3010,7 @@ export function TerminalAiComposer({
 
   const detachedHere = detached?.owner === owner;
   const detachedReview = detachedHere ? [
-    ...collectReviewItems(sessionId, getPendingEdits(), getPendingMcpActions(), [
-      ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
-      ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
-      ...(pendingRemoteRun ? [{ ...pendingRemoteRun, id: "remote-run" as const }] : []),
-    ]).map((item) => `${item.label} · ${item.target}`),
+    ...collectReviewItems(sessionId, getPendingEdits(), getPendingMcpActions(), terminalReviewItems).map((item) => `${item.label} · ${item.target}`),
     ...(sensitivePrompt ? ["Possible secrets in the attached context"] : []),
     ...(budgetPrompt ? ["Attached context is over the budget"] : []),
     ...(pendingTaskStart ? ["Confirm the task’s project context"] : []),
@@ -3404,11 +3410,8 @@ export function TerminalAiComposer({
           </div>
         </div>
         <div className="composer-header-actions">
-          <NeedsReviewIndicator sessionId={sessionId} composerRef={panelRef} terminalItems={[
-            ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
-            ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
-            ...(pendingRemoteRun ? [{ ...pendingRemoteRun, id: "remote-run" as const }] : []),
-          ]} />
+          <NeedsReviewIndicator sessionId={sessionId} composerRef={panelRef} terminalItems={terminalReviewItems}
+            onOpenSession={(id) => variant === "docked" ? activateDockedSession(id, false) : setActiveSessionId(id)} />
           {variant === "full" && onShowSessionList && (
             <button
               type="button"

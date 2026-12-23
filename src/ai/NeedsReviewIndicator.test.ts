@@ -110,3 +110,23 @@ it("handles a queue becoming nonempty after mount and closes on outside click", 
   await act(async () => document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))); expect(document.querySelector('[role="dialog"]')).toBeNull();
   await click(".needs-review-trigger"); await click(".needs-review-item"); expect(document.activeElement?.getAttribute("data-review-item")).toBe(edit.id);
 });
+
+it("lists approvals waiting in other conversations and opens that conversation without approving", async () => {
+  const { createSession } = await import("./sessionStore");
+  const { publishTerminalRuns } = await import("./pendingTerminalRuns");
+  const other = createSession({ name: "Synthetic deploy chat" });
+  addEdit(other.id);
+  publishTerminalRuns("other-composer", [{ id: "run", sessionId: other.id, command: "echo synthetic", target: { isRemote: false, cwd: "/project", ptyId: 1 } as TerminalReviewItem["target"] }]);
+  const onOpenSession = vi.fn();
+  await act(async () => root.render(createElement("div", { className: "composer-panel", ref: composerRef },
+    createElement(NeedsReviewIndicator, { sessionId: "a", composerRef, onOpenSession }))));
+  expect(document.querySelector(".needs-review-trigger")?.textContent).toBe("Elsewhere · 2");
+  await click(".needs-review-trigger");
+  const group = [...document.querySelectorAll<HTMLButtonElement>(".needs-review-item")].find((button) => button.textContent?.includes("Synthetic deploy chat"))!;
+  expect(group.textContent).toContain("2 waiting");
+  await act(async () => group.click());
+  expect(onOpenSession).toHaveBeenCalledWith(other.id);
+  expect(applyPendingEdit).not.toHaveBeenCalled();
+  expect(executeHuskAction).not.toHaveBeenCalled();
+  publishTerminalRuns("other-composer", []);
+});
