@@ -20,6 +20,7 @@ import { useSystemVitals } from "./vitals/useSystemVitals";
 import { STARTING_TERMINAL, type TerminalSessionStatus } from "./sessionLifecycle";
 import { useTerminalContexts } from "./useTerminalContexts";
 import { fitStatusTools } from "./fitStatusTools";
+import { useFailure } from "./failureStore";
 import "./TerminalBottomBar.css";
 
 function formatDuration(ms: number): string {
@@ -163,11 +164,14 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   const connected = connection.state === "ready";
   const running = connected && (Boolean(snapshot?.command) || snapshot?.startedAt != null);
   const lastRun = snapshot?.lastRun;
-  const failed = connected && !running && lastRun?.exitCode != null && lastRun.exitCode !== 0;
+  /* While the pane's failure notification is on screen it owns the failure;
+     the status bar stays neutral instead of repeating the command and code. */
+  const failureShown = useFailure(leafId) != null;
+  const failed = connected && !running && !failureShown && lastRun?.exitCode != null && lastRun.exitCode !== 0;
   const command = running ? snapshot?.command ?? "" : lastRun?.command ?? "";
   const safe = command ? safeTimelineCommand(command) : null;
   const safeCommand = safe?.display ?? "";
-  const duration = running && snapshot?.startedAt != null ? clock - snapshot.startedAt : lastRun?.durationMs;
+  const duration = running && snapshot?.startedAt != null ? clock - snapshot.startedAt : failureShown ? undefined : lastRun?.durationMs;
   const scope = snapshot?.scope ?? "unknown";
   const target = scope === "local" ? "Local" : scope === "remote" ? `Remote${snapshot?.host ? `: ${snapshot.host}` : ": target unknown"}` : "Scope unverified";
   const directory = snapshot?.cwd;

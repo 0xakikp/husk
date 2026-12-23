@@ -1437,7 +1437,6 @@ function App() {
             closeBrowser={closeBrowser}
             onOpenBrowser={openBrowser}
             onOpenSourceControl={() => showSidebarView("source-control")}
-            onExplainFailure={prefs.aiEnabled ? setExplainCtx : undefined}
             onDockChat={(route, kind) => {
               const original = term.tabs.find(tab => tabSessionId(tab.id) === route);
               if (original) term.setActiveId(original.id);

@@ -78,3 +78,21 @@ An explicitly approved exception to preserving every HUSK feature. Dependency au
 **Tests.** Removed with the feature: `RememberFixStrip.test`, `savedFixesView.test`, `fixMemory.test` and the two capture-bounding tests. Added: `legacySavedFixes.test` (4: data untouched, validation, draft content, no entries without data) and a context-menu regression that "Saved fixes" is gone. `Terminal.savedFixes.test.ts` is renamed `Terminal.contextMenu.test.ts`; its other menu tests are unchanged.
 
 **Native verification** (`26-legacy-fixes-palette`, `26-legacy-fix-draft`, `26-no-fix-strip`). One synthetic record was seeded into the sandbox wrapper's own WebKit storage (bundle `com.akikp.husk.glyph-dev.glyph-dev-sandbox`, never the production app) after backing the database up to the scratchpad. The Command Center listed it under Saved fixes (legacy); Enter opened an unsaved workflow draft with both steps, and nothing ran. A failed `ls` followed by a successful retry showed no fix strip, and no control named Remember or Saved fix exists in the window. After the draft was discarded and the app quit, the stored record was byte-identical (964 bytes). The draft description first ran two sentences together ("verification.Moved") because the field is single-line; the separator is now a space.
+
+## Command failure notification (refinement, 2026-12-23)
+
+Requested after 08C closed and done under the continuous authorization. The legacy strip had a red border, all-monospace text, five equal-weight actions, and the failure repeated in the status bar.
+
+| Change | Detail |
+| --- | --- |
+| Surface | Neutral `--popover` surface with a subtle border. Red appears only on the failure dot. Sentence-case interface type; monospace only for the command. Kind and "Possible secrets" chips are quiet. |
+| Investigate | One primary AI action replaces Explain and Ask AI. **Audit:** Explain sent the output to the provider on click (unless flagged sensitive) and overlapped Ask AI. Investigate attaches the run and output to Ask Glyph with a drafted question; nothing is sent until the person reviews it and presses Enter. Natively, the local fixture received no request (`21`). The focused explainer stays reachable from its other entry points. |
+| Retry, Copy, Dismiss | Retry keeps every `retryFailure` safeguard. Copy and Dismiss are icon buttons with labels for assistive technology. Dismiss plays a 140 ms exit and returns focus to the terminal. |
+| Status bar | Neutral ("Ready") while the notification shows the failure. Once dismissed, the status bar shows it (`20-after`, `23`). |
+| Motion and focus | 160 ms fade and rise in, 140 ms out, none under reduced motion. The notification never takes focus. Typing collapses it, as before. |
+| Responsive | Container queries: below 520 px, chips hide and Retry becomes an icon; below 360 px, the exit code hides. |
+| Unchanged | Failure detection, `failureStore`, the command lifecycle, the terminal renderer and shell behaviour. Nothing is written into terminal output. |
+
+Evidence: `20-failure-note-before.png`, `20-failure-note-after.png`, `21-failure-investigate.png`, `22-failure-note-narrow.png` (the narrow sidebar overlays the pane, an existing layout behaviour), `23-failure-dismissed-status.png`.
+
+**Command blocks (evaluated for 10A):** the failure actions can be attached to their command's output. The command lifecycle already records each command's start and end (OSC 133 C/D) per pane, and xterm markers can anchor a decoration to the end of a block. Constraints: decorations must stay outside the terminal text (xterm decorations or an overlay, never injected output); they must track scrollback trimming and reflow; and they need a keyboard path. Recommendation: build blocks on the existing markers in 10A, and move this notification's actions onto the failed block once blocks exist, keeping the notification for when the block is scrolled out of view.

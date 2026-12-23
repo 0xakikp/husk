@@ -134,6 +134,15 @@ it("does not leak a command, failure, duration or open menu into another pane", 
   expect(host.textContent).not.toContain("5s"); expect(host.querySelector('[role="menu"]')).toBeNull();
   await render(1); expect(host.textContent).toContain("Failed (128)");
 });
+it("stays neutral while the pane's failure notification shows the failure", async () => {
+  const { recordFailure, clearFailure } = await import("./failureStore");
+  startTerminalStatusCommand(1, "pnpm test", 1000); completeTerminalStatusCommand(1, 1, 3000);
+  recordFailure(1, { command: "pnpm test", output: "failed", exitCode: 1, cwd: "/p", terminalScope: { token: "t", ptyId: 1, cwd: "/p", isRemote: false, host: null } });
+  await render();
+  expect(host.textContent).not.toContain("Failed (1)"); expect(host.textContent).not.toContain("pnpm test");
+  await act(async () => clearFailure(1));
+  expect(host.textContent).toContain("Failed (1)");
+});
 it("ignores late Git responses from the previous terminal scope", async () => {
   let resolveBranch!: (branch: string) => void;
   fixtures.branch.mockReturnValue(new Promise((resolve) => { resolveBranch = resolve; }));

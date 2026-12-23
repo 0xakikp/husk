@@ -1,0 +1,98 @@
+/* Command failure notification (Phase 08C refinement, CORE).
+   Neutral surface; red only on the failure dot. Interface type for labels and
+   actions, monospace only for the command itself. */
+.failure-note {
+  container-type: inline-size;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  flex-shrink: 0;
+  padding: 0 4px 0 10px;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1;
+  overflow: hidden;
+  animation: failure-note-in 160ms ease-out;
+  transition: opacity 140ms ease-in, transform 140ms ease-in;
+}
+.failure-note[data-leaving="true"] { opacity: 0; transform: translateY(4px); }
+@keyframes failure-note-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.failure-note__dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px; background: var(--destructive); }
+.failure-note__command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--foreground);
+  background: none;
+  padding: 0;
+}
+.failure-note__exit { flex-shrink: 0; color: var(--muted-foreground); }
+.failure-note__chip {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--muted-foreground) 14%, transparent);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.failure-note__chip--warn { background: color-mix(in oklab, #f59e0b 16%, transparent); color: #f5b84b; }
+
+.failure-note__actions { display: flex; align-items: center; gap: 2px; margin-left: auto; flex-shrink: 0; }
+.failure-note__action,
+.failure-note__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.failure-note__action { padding: 0 8px; }
+.failure-note__icon { width: 26px; padding: 0; }
+.failure-note__action:hover,
+.failure-note__icon:hover { background: var(--hover); color: var(--foreground); }
+.failure-note__action--primary { color: var(--primary); font-weight: 500; }
+.failure-note__action--primary:hover { color: var(--primary); }
+.failure-note__action:focus-visible,
+.failure-note__icon:focus-visible { outline: 1px solid var(--primary); outline-offset: -1px; }
+.failure-note__action:disabled { cursor: wait; opacity: 0.55; }
+
+/* Narrow panes: the command keeps the space; secondary labels become icons. */
+@container (max-width: 520px) {
+  .failure-note__chip { display: none; }
+  .failure-note__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .failure-note__action:not(.failure-note__action--primary) { width: 26px; padding: 0; }
+}
+@container (max-width: 360px) {
+  .failure-note__exit { display: none; }
+}
+
+.failure-note--collapsed {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 10px;
+  gap: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.failure-note--collapsed:hover { color: var(--foreground); background: color-mix(in oklab, var(--hover) 60%, var(--popover)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .failure-note { animation: none; transition: none; }
+}

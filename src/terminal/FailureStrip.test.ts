@@ -103,3 +103,34 @@ it("keeps a newer failure visible when the previous submission completes", async
   expect(container.textContent).toContain("pnpm build");
   expect(retryButton().disabled).toBe(false);
 });
+
+it("Investigate stages the failure in Ask Glyph for review and sends nothing", async () => {
+  const { openComposer } = await import("../ai/bubbleStore");
+  const { setPendingRunAttachment } = await import("../ai/terminalContext");
+  fail("pnpm build"); await render();
+  const labels = [...container.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+  expect(labels).toEqual(["Investigate", "Retry", "Copy error", "Dismiss"]);
+  await act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent === "Investigate")!.click());
+  expect(setPendingRunAttachment).toHaveBeenCalledWith(expect.objectContaining({ command: "pnpm build", output: "test failed", exitCode: 1 }));
+  expect(openComposer).toHaveBeenCalledWith(expect.stringMatching(/investigate this command failure/i));
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("uses interface type for actions and monospace only for the command", async () => {
+  fail("cargo test --offline"); await render();
+  expect(container.querySelector("code.failure-note__command")?.textContent).toBe("cargo test --offline");
+  expect(container.querySelector(".failure-note")?.className).not.toMatch(/font-mono|red-/);
+});
+
+it("dismisses after its exit animation and returns focus to the terminal", async () => {
+  vi.useFakeTimers();
+  try {
+    fail(); await render();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.click());
+    expect(container.querySelector(".failure-note")?.getAttribute("data-leaving")).toBe("true");
+    expect(getFailure(10)).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(200); });
+    expect(getFailure(10)).toBeNull();
+    expect(fixtures.focus).toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});

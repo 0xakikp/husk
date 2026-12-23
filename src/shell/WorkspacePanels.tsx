@@ -6,7 +6,6 @@ import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { TerminalStack } from "../TerminalStack";
 import { FailureStrip } from "../terminal/FailureStrip";
-import type { FailureExplainRequest } from "../terminal/FailureStrip";
 import { NextStepStrip } from "../terminal/NextStepStrip";
 import { PortDetectedStrip } from "../terminal/PortDetectedStrip";
 import { GitActivityStrip } from "../terminal/GitActivityStrip";
@@ -67,7 +66,6 @@ export function WorkspacePanels({
   closeBrowser,
   onOpenBrowser,
   onOpenSourceControl,
-  onExplainFailure,
   onDockChat,
   onOpenAi,
   onReturnFromAi,
@@ -95,7 +93,6 @@ export function WorkspacePanels({
   closeBrowser: () => void;
   onOpenBrowser: (url: string) => void;
   onOpenSourceControl: () => void;
-  onExplainFailure?: (request: FailureExplainRequest) => void;
   onDockChat?: (route: string, kind: "term" | "file") => void;
   onOpenAi: () => void;
   onReturnFromAi: (session: AiSession) => void;
@@ -306,7 +303,6 @@ export function WorkspacePanels({
           </div>
           <FailureStrip
             leafId={activeLeafId}
-            onExplain={onExplainFailure}
           />
           <EnvironmentWarningStrip leafId={activeLeafId} />
           <SensitiveOutputStrip leafId={activeLeafId} />
