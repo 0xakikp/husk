@@ -1202,12 +1202,15 @@ button {
   max-height: min(480px, calc(100vh - 80px));
   display: flex;
   flex-direction: column;
-  background: rgba(8, 8, 8, 0.98);
-  color: #e5e5e5;
-  border: 1px solid #1a1a1a;
+  /* 08C: theme tokens instead of fixed near-black, and the UI face; only
+     clip contents are monospace (.husk-popover-text). */
+  background: var(--popover, #0b0d0f);
+  color: var(--popover-foreground, #e5e5e5);
+  border: 1px solid var(--border, #1a1a1a);
   border-radius: 12px;
   box-shadow: var(--elev-3);
   padding: 10px;
+  font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
   overflow: hidden;
@@ -1228,8 +1231,8 @@ button {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent, #22c55e);
+  letter-spacing: 0.11em;
+  color: var(--muted-foreground, #9ca8b6);
 }
 
 .husk-popover-close {
@@ -1312,6 +1315,7 @@ button {
 }
 
 .husk-popover-text {
+  font-family: var(--font-mono);
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -1338,7 +1342,8 @@ button {
 .husk-popover-meta {
   flex-shrink: 0;
   font-size: 11.5px;
-  color: #444;
+  color: color-mix(in srgb, var(--muted-foreground, #9ca8b6) 80%, transparent);
+  font-variant-numeric: tabular-nums;
 }
 
 .husk-popover-delete {
@@ -1386,7 +1391,7 @@ button {
 .husk-popover-empty {
   padding: 18px 8px;
   text-align: center;
-  color: #555;
+  color: var(--muted-foreground, #9ca8b6);
   font-size: 12px;
 }
 
@@ -1396,9 +1401,9 @@ button {
   justify-content: space-between;
   padding: 6px 4px 0 4px;
   margin-top: 4px;
-  border-top: 1px solid #151515;
+  border-top: 1px solid var(--border, #151515);
   font-size: 11.5px;
-  color: #333;
+  color: var(--muted-foreground, #9ca8b6);
   flex-shrink: 0;
 }
 
