@@ -60,7 +60,7 @@
   - Personal absolute paths in docs are replaced with relative paths or `$HOME`.
 - Professional Git experience folded into 10B and 10C (roadmap §5a). Release-architecture option (private source, public releases) documented only.
 - Continuous repository awareness folded into 10B and 10C (roadmap §5b): extend the existing indicators with no new polling; per-task repository, branch and worktree provenance; stale approvals invalidated on a branch or worktree change; safeguards for important branches and unexpected repository identity; never infer protection, authentication or sync status without evidence.
-- Workspace sidebar and Working Set refinement (roadmap section of that name), queued in 10A right after theme parity; before-and-after native captures in all four themes.
+- Workspace sidebar and Working Set refinement: first pass done (PHASE10A §11), with before-and-after native captures in all four themes.
 - Theme identity parity and the remaining Ask Glyph items: two-line titles, pinned conversations, workspace grouping evaluation, the Latest-response overlap, recordings and three-surface parity.
 
 **Pending decisions (operator):**

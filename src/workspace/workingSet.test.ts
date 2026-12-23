@@ -23,9 +23,12 @@ describe("buildWorkingSet", () => {
       changes: { [`${root}/src/router.ts`]: "M", [`${root}/src/cache.ts`]: "M", [`${root}/old.ts`]: "D", [`${root}/new.ts`]: "?" },
     });
     expect(set.pinned.map((item) => [item.name, item.detail, item.bookmarkId])).toEqual([["router.ts", "src", "p1"]]);
+    // A changed file keeps its compact status in whichever group it lands.
+    expect(set.pinned[0].git).toEqual({ code: "M", label: "Modified" });
     expect(set.open.map((item) => [item.name, item.detail])).toEqual([["README.md", ""]]);
     expect(set.recent.map((item) => [item.name, item.detail])).toEqual([["cache.test.ts", "tests"]]);
-    expect(set.suggested.map((item) => [item.name, item.detail])).toEqual([["new.ts", "Untracked"], ["cache.ts", "Modified"]]);
+    // Compact git codes with spoken labels; the detail is the folder, as elsewhere.
+    expect(set.suggested.map((item) => [item.name, item.git])).toEqual([["new.ts", { code: "U", label: "Untracked" }], ["cache.ts", { code: "M", label: "Modified" }]]);
   });
 
   it("orders recents newest first, caps each group and can omit suggestions", () => {
@@ -62,7 +65,8 @@ describe("buildWorkingSetCompanions", () => {
       { path: "/n/log.md", name: "log", detail: "Recent" },
     ]);
     expect(result.conversations.map((c) => c.id)).toEqual(["d", "a"]);
-    expect(result.conversations[0].detail).toBe("2 messages");
+    expect(result.conversations[0].messages).toBe(2);
+    expect(result.conversations[0]).not.toHaveProperty("detail");
   });
 
   it("is empty without a workspace", () => {

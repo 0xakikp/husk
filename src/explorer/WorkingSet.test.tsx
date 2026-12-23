@@ -10,7 +10,7 @@ let host: HTMLDivElement; let root: Root;
 const onOpen = vi.fn();
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  replaceBookmarks([]); onOpen.mockReset();
+  replaceBookmarks([]); onOpen.mockReset(); localStorage.removeItem("husk.workingSet.collapsed");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); replaceBookmarks([]); });
@@ -47,6 +47,7 @@ it("collapses, explains the empty state, and renders nothing without a local roo
   await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
   expect(host.querySelector(".working-set-head")?.getAttribute("aria-expanded")).toBe("false");
   expect(host.querySelector(".working-set-empty")).toBeNull();
+  expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("1");
   await render(null);
   expect(host.querySelector(".working-set")).toBeNull();
 });
@@ -74,4 +75,43 @@ it("lists pinned notes and this folder's conversations beside the files, and ope
   await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
   expect(sessions.getActiveSessionId()).toBe(mine.id);
   unpinNote("/notes/relay plan.md");
+});
+
+it("remembers collapse, and shows the count only while collapsed", async () => {
+  recordCommandUse("file:/relay/README.md");
+  await render("/relay", ["/relay/src/app.ts"]);
+  expect(host.querySelector(".working-set-count")).toBeNull();
+  const rows = host.querySelectorAll(".working-set-row").length;
+  expect(rows).toBeGreaterThanOrEqual(2);
+  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
+  expect(host.querySelector(".working-set-count")?.textContent).toBe(String(rows));
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await render("/relay", ["/relay/src/app.ts"]);
+  expect(host.querySelector(".working-set-head")?.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("marks changed files with a compact code, its label as the description, and pins from the row", async () => {
+  await render("/relay", ["/relay/src/app.ts"], { "/relay/src/app.ts": "M", "/relay/new.ts": "?" });
+  const app = host.querySelector<HTMLButtonElement>('[title="/relay/src/app.ts"]')!;
+  expect(app.querySelector(".working-set-git")?.textContent).toBe("M");
+  expect(app.getAttribute("aria-description")).toBe("Modified");
+  expect(host.querySelector('[title="/relay/new.ts"] .working-set-git')?.textContent).toBe("U");
+  // Verbose labels are not printed in the row.
+  expect(host.textContent).not.toContain("Modified");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Pin app.ts in working set"]')!.click());
+  expect(getBookmarks().map((bookmark) => bookmark.path)).toEqual(["/relay/src/app.ts"]);
+  expect(groups()[0]).toEqual(["Pinned", ["app.ts"]]);
+});
+
+it("keeps conversation message counts out of the row while describing them to assistive tech", async () => {
+  const sessions = await import("../ai/sessionStore");
+  const chat = sessions.createSession({ name: "Router cache", workspacePath: "/relay" });
+  sessions.appendSessionMessage(chat.id, { role: "user", content: "why" });
+  sessions.appendSessionMessage(chat.id, { role: "user", content: "and" });
+  await render("/relay");
+  const row = host.querySelector<HTMLButtonElement>('[title="Open Router cache in Ask Glyph"]')!;
+  expect(row.textContent).toBe("Router cache");
+  expect(row.getAttribute("aria-description")).toBe("2 messages");
+  expect(row.querySelector(".working-set-icon")).not.toBeNull();
 });

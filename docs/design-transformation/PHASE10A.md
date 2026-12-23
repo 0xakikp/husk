@@ -248,3 +248,32 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
   - Monaco selection outside Carbon;
   - Logs, Settings and popovers reviewed one by one in each appearance;
   - hard-coded emerald and violet icon colours in the chat list.
+
+## 11. Workspace sidebar and Working Set refinement (first pass)
+
+- **Reference:** the native CORE prototype (`design/native/main.tsx` `aside`, `style.css` `.identity`, `h3`, `.tree`, `.bottom`) puts the Working Set as a quiet group at the foot of the same sidebar, with tree-style rows.
+- **Audit of existing support, before adding anything:**
+  - pinned files (file bookmarks), open editor tabs, recent files (palette history) and changed files (git status);
+  - pinned and recent notes, and this folder's conversations.
+  - Active tasks are not part of the Working Set. Task Mode keeps its own surface, so none were added (no competing navigation).
+  - Records were already de-duplicated across groups, and empty groups were already hidden.
+- **Changes:**
+  - **Headings:** sentence case, with no tracking, for "Files", every sidebar panel title, the Remotes sections and "Working set" (12 px, 560, secondary colour). The total count shows only while the section is collapsed.
+  - **Collapse:** remembered across launches (`husk.workingSet.collapsed`, additive), with a chevron.
+  - **Category labels and icons:** 11 px, unfaded, aligned to the tree's icon column (22 px), which rows also share.
+  - **Rows:** use the tree's row height (`--glyph-node`), radius, hover and selection (`--glyph-selection`, accent name); the file name keeps its width and the folder hint gives way first.
+  - **Git status:** a compact code (M, A, D, R, U for untracked, ! for conflict) on any changed file in any group. The full label is the tooltip and accessible description, and "Modified"-style text is no longer printed.
+  - **Conversations:** a chat icon, and no permanent message count (it is now the accessible description).
+  - **Row action:** hover or focus reveals one action, Pin, or Unpin for a pinned file. It is always visible on touch.
+- **Evaluated, not shipped:**
+  - **An adjustable split between explorer and Working Set:** rejected for now. The section sizes to content up to 40 % and scrolls, collapse is remembered, and a second resize handle beside the sidebar-width splitter would compete with it.
+  - **Per-category collapse:** not needed at the current caps (4–6 rows per category).
+- **Tests:**
+  - model: compact codes on every group, folder detail, the message count as data;
+  - component: persistence, count only while collapsed, Pin from a row, no printed labels or message counts;
+  - the existing grouping and removal tests are kept.
+- **Evidence (native, 1380×850, scaled from 2× capture):**
+  - `19-theme-core-*.png` (before);
+  - `20-sidebar-after-{carbon,graphite,amoled,light}.png`;
+  - `21-sidebar-before-after-all-themes.png` (each pair: before left, after right).
+- **Not covered yet:** a workspace identity header beyond the shared CORE rules, and the hover-revealed Pin captured natively (synthetic pointer events do not reach the webview; covered by tests).

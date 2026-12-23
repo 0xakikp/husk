@@ -225,7 +225,7 @@
   font-size: 12px;
 }
 
-/* Sidebar · CORE identity, uppercase section labels and UI-type rows;
+/* Sidebar · CORE identity, sentence-case section labels and UI-type rows;
    content and behaviour unchanged. */
 :root[data-glyph] .precision-sidebar-panel {
   animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
@@ -261,12 +261,14 @@
 :root[data-glyph] .precision-sidebar-panel .panel-header-icon {
   display: none;
 }
+/* Sentence case, no tracking: one heading voice for Files, Working set and
+   every sidebar section (operator review, 2026-12-23). */
 :root[data-glyph] .precision-sidebar-panel .panel-header-title {
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 570;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  color: var(--glyph-secondary);
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0;
+  text-transform: none;
 }
 :root[data-glyph] .precision-sidebar-panel .enode {
   min-height: var(--glyph-node);

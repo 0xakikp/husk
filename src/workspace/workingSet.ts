@@ -9,11 +9,15 @@
  * Paths only: nothing here reads file contents, and nothing is sent to AI. */
 
 export type WorkingSetKind = "pinned" | "open" | "recent" | "suggested";
-export type WorkingSetItem = { path: string; name: string; kind: WorkingSetKind; detail: string; bookmarkId?: string };
+/** `git` is the compact status code and its spoken label, present whenever git
+ *  reports the file as changed, in any group. */
+export type WorkingSetGit = { code: string; label: string };
+export type WorkingSetItem = { path: string; name: string; kind: WorkingSetKind; detail: string; bookmarkId?: string; git?: WorkingSetGit };
 export type WorkingSet = Record<WorkingSetKind, WorkingSetItem[]>;
 
 export const WORKING_SET_LIMITS: Record<Exclude<WorkingSetKind, "pinned">, number> = { open: 6, recent: 6, suggested: 4 };
 
+const GIT_CODE: Record<string, string> = { M: "M", A: "A", D: "D", R: "R", "?": "U", U: "!" };
 const GIT_LABEL: Record<string, string> = { M: "Modified", A: "Added", D: "Deleted", R: "Renamed", "?": "Untracked", U: "Conflicted" };
 
 function inside(root: string, path: string): boolean {
@@ -45,27 +49,32 @@ export function buildWorkingSet(input: {
   if (!root) return empty;
   const seen = new Set<string>();
   const take = (path: string) => { if (seen.has(path)) return false; seen.add(path); return true; };
+  const git = (path: string): WorkingSetGit | undefined => {
+    const code = input.changes?.[path];
+    // Editor convention: U for untracked, ! for a conflict (git's own U).
+    return code ? { code: GIT_CODE[code] ?? "•", label: GIT_LABEL[code] ?? "Changed" } : undefined;
+  };
 
   for (const pin of input.pins) {
     if (pin.type !== "file" || !pin.path || !inside(root, pin.path) || !take(pin.path)) continue;
-    empty.pinned.push({ path: pin.path, name: baseName(pin.path), kind: "pinned", detail: relative(root, pin.path), bookmarkId: pin.id });
+    empty.pinned.push({ path: pin.path, name: baseName(pin.path), kind: "pinned", detail: relative(root, pin.path), bookmarkId: pin.id, git: git(pin.path) });
   }
   for (const path of input.openFiles) {
     if (empty.open.length >= WORKING_SET_LIMITS.open) break;
     if (!inside(root, path) || !take(path)) continue;
-    empty.open.push({ path, name: baseName(path), kind: "open", detail: relative(root, path) });
+    empty.open.push({ path, name: baseName(path), kind: "open", detail: relative(root, path), git: git(path) });
   }
   for (const recent of [...input.recents].sort((a, b) => b.lastUsed - a.lastUsed)) {
     if (empty.recent.length >= WORKING_SET_LIMITS.recent) break;
     if (!inside(root, recent.path) || !take(recent.path)) continue;
-    empty.recent.push({ path: recent.path, name: baseName(recent.path), kind: "recent", detail: relative(root, recent.path) });
+    empty.recent.push({ path: recent.path, name: baseName(recent.path), kind: "recent", detail: relative(root, recent.path), git: git(recent.path) });
   }
   if (input.suggestions !== false) {
     for (const [path, code] of Object.entries(input.changes ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       if (empty.suggested.length >= WORKING_SET_LIMITS.suggested) break;
       // A deleted file cannot be opened; suggest only files that exist.
       if (code === "D" || !inside(root, path) || !take(path)) continue;
-      empty.suggested.push({ path, name: baseName(path), kind: "suggested", detail: GIT_LABEL[code] ?? "Changed" });
+      empty.suggested.push({ path, name: baseName(path), kind: "suggested", detail: relative(root, path), git: git(path) });
     }
   }
   return empty;
@@ -77,7 +86,9 @@ export function buildWorkingSet(input: {
  * folder; general and other-folder chats stay out. Names only: no message
  * or note contents are read here. */
 export type WorkingSetNote = { path: string; name: string; detail: "Pinned" | "Recent" };
-export type WorkingSetConversation = { id: string; name: string; detail: string };
+/** The message count is kept for tooltips and accessible names; the row does
+ *  not display it permanently. */
+export type WorkingSetConversation = { id: string; name: string; messages: number; updatedAt: number };
 export const WORKING_SET_COMPANION_LIMITS = { notes: 4, conversations: 4 } as const;
 
 export function buildWorkingSetCompanions(input: {
@@ -103,8 +114,7 @@ export function buildWorkingSetCompanions(input: {
     if (conversations.length >= WORKING_SET_COMPANION_LIMITS.conversations) break;
     if (session.archived || !session.messages.length) continue;
     if ((session.workspacePath ?? "").replace(/[\\/]+$/, "") !== root) continue;
-    const count = session.messages.length;
-    conversations.push({ id: session.id, name: session.name, detail: `${count} message${count === 1 ? "" : "s"}` });
+    conversations.push({ id: session.id, name: session.name, messages: session.messages.length, updatedAt: session.updatedAt });
   }
   return { notes, conversations };
 }

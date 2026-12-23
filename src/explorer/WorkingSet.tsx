@@ -1,5 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { removeBookmark, useBookmarks } from "../bookmarks/store";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { BubbleChatIcon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
+import { addBookmark, removeBookmark, useBookmarks } from "../bookmarks/store";
 import { getCommandRecords } from "../command-palette/history";
 import { buildWorkingSet, buildWorkingSetCompanions, type WorkingSetItem, type WorkingSetKind } from "../workspace/workingSet";
 import { getPinnedNotes, getRecentNotes } from "../notes/store";
@@ -14,6 +16,11 @@ const GROUPS: { kind: WorkingSetKind; label: string }[] = [
   { kind: "recent", label: "Recent" },
   { kind: "suggested", label: "Changed" },
 ];
+
+const COLLAPSED_KEY = "husk.workingSet.collapsed";
+function readCollapsed(): boolean {
+  try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
+}
 
 /** Working set (E3): the files that matter in this workspace, under the tree
  *  as in CORE. It reads existing stores only: file bookmarks are its pins,
@@ -31,7 +38,12 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
   const prefs = usePrefs();
   const sessions = useSyncExternalStore(subscribeSessions, getAllSessions);
   const bookmarks = useBookmarks();
-  const [collapsed, setCollapsed] = useState(false);
+  // Remembered across launches; the count shows only while collapsed.
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggle = () => setCollapsed((value) => {
+    try { localStorage.setItem(COLLAPSED_KEY, value ? "0" : "1"); } catch { /* storage unavailable */ }
+    return !value;
+  });
   // Palette history has no subscription; reading it whenever the active file
   // or tabs change is enough, because opening a file is what updates it.
   const recents = useMemo(
@@ -60,9 +72,9 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
 
   return (
     <section className="working-set" aria-label="Working set">
-      <button type="button" className="working-set-head" aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
+      <button type="button" className="working-set-head" aria-expanded={!collapsed} onClick={toggle}>
         <span>Working set</span>
-        {total ? <span className="working-set-count">{total}</span> : null}
+        {collapsed && total ? <span className="working-set-count" aria-label={`${total} item${total === 1 ? "" : "s"}`}>{total}</span> : null}
       </button>
       {collapsed ? null : total === 0 ? (
         <p className="working-set-empty">Open, pin or change files and they gather here, along with pinned notes and this folder's conversations.</p>
@@ -95,9 +107,11 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
               <h4>Conversations</h4>
               {companions.conversations.map((chat) => (
                 <div key={chat.id} className="working-set-row">
-                  <button type="button" className="working-set-open" title={`Open ${chat.name} in Ask Glyph`} onClick={() => openConversation(chat.id, setActiveSessionId)}>
+                  <button type="button" className="working-set-open" title={`Open ${chat.name} in Ask Glyph`}
+                    aria-description={`${chat.messages} message${chat.messages === 1 ? "" : "s"}`}
+                    onClick={() => openConversation(chat.id, setActiveSessionId)}>
+                    <HugeiconsIcon icon={BubbleChatIcon} size={14} strokeWidth={1.7} className="working-set-icon" aria-hidden />
                     <span className="working-set-name">{chat.name}</span>
-                    <span className="working-set-detail">{chat.detail}</span>
                   </button>
                 </div>
               ))}
@@ -112,15 +126,24 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
 function Row({ item, active, onOpenFile }: { item: WorkingSetItem; active: boolean; onOpenFile: (path: string, name: string) => void }) {
   return (
     <div className={`working-set-row${active ? " active" : ""}`}>
-      <button type="button" className="working-set-open" title={item.path} aria-current={active ? "true" : undefined} onClick={() => onOpenFile(item.path, item.name)}>
+      <button type="button" className="working-set-open" title={item.path} aria-current={active ? "true" : undefined}
+        aria-description={item.git?.label} onClick={() => onOpenFile(item.path, item.name)}>
         <ExplorerEntryIcon name={item.name} />
         <span className="working-set-name">{item.name}</span>
         {item.detail ? <span className="working-set-detail">{item.detail}</span> : null}
+        {item.git ? <span className="working-set-git" data-git={item.git.code} title={item.git.label} aria-hidden>{item.git.code}</span> : null}
       </button>
       {item.bookmarkId ? (
-        <button type="button" className="working-set-unpin" aria-label={`Remove ${item.name} from working set`} title="Remove from working set"
-          onClick={() => removeBookmark(item.bookmarkId!)}>×</button>
-      ) : null}
+        <button type="button" className="working-set-action working-set-unpin" aria-label={`Remove ${item.name} from working set`} title="Unpin from working set"
+          onClick={() => removeBookmark(item.bookmarkId!)}>
+          <HugeiconsIcon icon={PinOffIcon} size={13} strokeWidth={1.7} aria-hidden />
+        </button>
+      ) : (
+        <button type="button" className="working-set-action working-set-pin" aria-label={`Pin ${item.name} in working set`} title="Pin to working set"
+          onClick={() => addBookmark({ type: "file", label: item.name, path: item.path })}>
+          <HugeiconsIcon icon={PinIcon} size={13} strokeWidth={1.7} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }
