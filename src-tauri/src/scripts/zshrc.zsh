@@ -367,7 +367,9 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
     if (( $+functions[_zsh_autosuggest_clear] )); then
       _zsh_autosuggest_clear 2>/dev/null
     fi
-    _husk_redisable_autosuggestions
+    if (( $+functions[_husk_redisable_autosuggestions] )); then
+      _husk_redisable_autosuggestions
+    fi
   }
 
   _husk_preexec() {
