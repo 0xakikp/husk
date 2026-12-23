@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { scanForSecrets } from "../ai/contextItems";
 import { isGlyphDevProfile } from "../devProfile";
 
 const STORAGE_KEY = "husk:sentry-enabled";
@@ -32,6 +33,27 @@ function onStorage(event: StorageEvent) {
   if (event.key === STORAGE_KEY) publish(event.newValue === "true");
   // Clearing browser storage must not silently re-enable an opted-out client.
   else if (event.key === null) publish(false);
+}
+
+/* Phase 09 audit: user, request, extra and breadcrumbs were removed, but
+   exception messages were sent as thrown, and those can quote a file path,
+   command or server response. Home folders become "~", text that looks like a
+   credential is withheld, and messages are capped. Stack frames point at the
+   app's bundled scripts and are left as they are. */
+const HOME_PATH = /(?:\/Users|\/home)\/[^/\s"'`:]+|[A-Za-z]:\\Users\\[^\\\s"'`]+/g;
+
+export function scrubCrashText(text: string): string {
+  if (scanForSecrets("crash report", text).length) return "[withheld: possible credential]";
+  const scrubbed = text.replace(HOME_PATH, "~");
+  return scrubbed.length > 500 ? `${scrubbed.slice(0, 500)}…` : scrubbed;
+}
+
+export function scrubCrashEvent<T extends { message?: string; exception?: { values?: { value?: string }[] } }>(event: T): T {
+  if (typeof event.message === "string") event.message = scrubCrashText(event.message);
+  for (const exception of event.exception?.values ?? []) {
+    if (typeof exception.value === "string") exception.value = scrubCrashText(exception.value);
+  }
+  return event;
 }
 
 export function getSentryEnabled(): boolean {
@@ -141,7 +163,7 @@ export function initialiseCrashReporting(options: {
           delete event.request;
           delete event.extra;
           delete event.breadcrumbs;
-          return event;
+          return scrubCrashEvent(event);
         },
         transport: (transportOptions) => {
           const transport = Sentry.makeFetchTransport(transportOptions);

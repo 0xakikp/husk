@@ -210,3 +210,24 @@ describe("crash reporting consent lifecycle", () => {
     expect(f.consent.getSentryEnabled()).toBe(true);
   });
 });
+
+describe("crash report content", () => {
+  it("removes home folders and withholds credential-looking messages", async () => {
+    const { scrubCrashEvent } = await import("./crashReporting");
+    const event = scrubCrashEvent({
+      message: "open /Users/fixture-user/projects/relay/.env failed",
+      exception: { values: [
+        { value: "ENOENT: C:\\Users\\Fixture\\relay\\notes.txt" },
+        { value: "401 for token ghp_" + "exampleForTestsOnlyNotARealToken123456" },
+        { value: "x".repeat(900) },
+      ] },
+    });
+    expect(event.message).toBe("open ~/projects/relay/.env failed");
+    expect(event.exception!.values!.map((v) => v.value)).toEqual([
+      "ENOENT: ~\\relay\\notes.txt",
+      "[withheld: possible credential]",
+      `${"x".repeat(500)}…`,
+    ]);
+  });
+});
+
