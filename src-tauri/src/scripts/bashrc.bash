@@ -4,8 +4,8 @@
 # - We emulate login-shell init manually (/etc/profile, profile files) because
 #   bash ignores --rcfile when started with -l.
 # - Pre-exec marker uses PS0 (bash 4.4+). On older bash (macOS default 3.2) we
-#   skip it — a fragile DEBUG-trap alternative would clobber the user's own
-#   traps and interact badly with debuggers.
+#   skip it. No DEBUG trap is installed, so the person's own traps, debuggers,
+#   bash-preexec and atuin are left alone.
 
 if [ -z "$__HUSK_HOOKS_LOADED" ]; then
   __HUSK_HOOKS_LOADED=1
@@ -141,6 +141,8 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
 
   _husk_precmd() {
     local _husk_ret=$?
+    # The history number the next command line will get, if the shell records it.
+    __husk_next_hist=${HISTCMD:-}
     printf '\e]133;D;%s\e\\' "$_husk_ret"
     printf '\e]7;file://%s%s\e\\' "${HOSTNAME:-$(uname -n 2>/dev/null)}" "$(_husk_urlencode "$PWD")"
     if [ -z "$__HUSK_PS1_INJECTED" ]; then
@@ -153,27 +155,26 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
     printf '\e]133;A\e\\'
   }
 
-  # Capture command text for terminal vitals (bash 4.4+ via PS0)
-  __husk_last_cmd=""
-  __husk_skip_debug=0
-  __husk_debug_trap() {
-    if [ "$__husk_skip_debug" -eq 1 ]; then
-      __husk_skip_debug=0
-      return
-    fi
-    # Skip if this is a shell builtin / function / prompt command
-    case "$BASH_COMMAND" in
-      _husk_precmd*|__husk_*|"["*|"printf "*|*"\e]"*) return ;;
-    esac
-    __husk_last_cmd="$BASH_COMMAND"
-  }
+  # Command text for history, the timeline and Retry (bash 4.4+ via PS0).
+  # Phase 09 audit: the previous version captured BASH_COMMAND in a DEBUG trap
+  # and reset its state from PS0, but PS0's $(...) runs in a subshell and is
+  # expanded before the trap fires, so every report carried the *previous*
+  # command (verified on bash 5.2), and Retry could re-run the wrong one. The
+  # command line is now read from history inside PS0, and reported only when
+  # its history number is the one this prompt was waiting for. A line the
+  # shell did not record (HISTCONTROL ignorespace/ignoredups, history off) is
+  # not reported, rather than reported wrongly.
   __husk_ps0() {
-    if [ -n "$__husk_last_cmd" ]; then
-      printf '\e]778;husk;cmd;%s\e\\' "$__husk_last_cmd"
-      __husk_last_cmd=""
+    local line num cmd
+    line="$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)"
+    line="${line#"${line%%[![:space:]]*}"}"
+    num="${line%%[!0-9]*}"
+    if [ -n "$num" ] && [ "$num" = "${__husk_next_hist:-}" ]; then
+      cmd="${line#"$num"}"
+      cmd="${cmd#"${cmd%%[![:space:]]*}"}"
+      [ -n "$cmd" ] && printf '\e]778;husk;cmd;%s\e\\' "${cmd//;/%3B}"
     fi
     printf '\e]133;C\e\\'
-    __husk_skip_debug=1
   }
 
   case ":${PROMPT_COMMAND:-}:" in
@@ -186,7 +187,6 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
   if [ "${BASH_VERSINFO[0]:-0}" -gt 4 ] \
      || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 4 ]; }; then
     PS0='$(__husk_ps0)'"${PS0:-}"
-    trap '__husk_debug_trap' DEBUG
   fi
 
   _husk_precmd
