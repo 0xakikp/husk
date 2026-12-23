@@ -98,6 +98,17 @@ pub(crate) fn entry(service: &str, account: &str) -> Result<keyring::Entry, Stri
     keyring::Entry::new(&service, account).map_err(|e| e.to_string())
 }
 
+/// The only service the webview may use. Phase 09 audit: the commands passed
+/// any frontend-supplied service name to the OS store, so a script in any
+/// window could read or overwrite unrelated entries (the clipboard vault key,
+/// or on Windows other apps' generic credentials). Internal callers such as the
+/// clipboard vault use `entry()` directly and are unaffected.
+const WEBVIEW_SERVICE: &str = "huskv2";
+
+fn webview_service(service: &str) -> Result<(), String> {
+    if service == WEBVIEW_SERVICE { Ok(()) } else { Err("unsupported secret service".into()) }
+}
+
 #[tauri::command]
 pub async fn secrets_get(
     app: AppHandle,
@@ -105,6 +116,7 @@ pub async fn secrets_get(
     service: String,
     account: String,
 ) -> Result<Option<String>, String> {
+    webview_service(&service)?;
     #[cfg(target_os = "linux")]
     {
         let _ = state;
@@ -131,6 +143,7 @@ pub async fn secrets_set(
     account: String,
     password: String,
 ) -> Result<(), String> {
+    webview_service(&service)?;
     #[cfg(target_os = "linux")]
     {
         let key = key(&service, &account);
@@ -158,6 +171,7 @@ pub async fn secrets_delete(
     service: String,
     account: String,
 ) -> Result<(), String> {
+    webview_service(&service)?;
     #[cfg(target_os = "linux")]
     {
         let key = key(&service, &account);
@@ -189,6 +203,7 @@ pub async fn secrets_get_all(
     service: String,
     accounts: Vec<String>,
 ) -> Result<Vec<Option<String>>, String> {
+    webview_service(&service)?;
     #[cfg(target_os = "linux")]
     {
         with_store(&app, &state, |m| {
@@ -209,5 +224,18 @@ pub async fn secrets_get_all(
                     .and_then(|e| e.get_password().ok())
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod webview_service_tests {
+    use super::webview_service;
+
+    #[test]
+    fn only_the_app_namespace_is_reachable_from_the_webview() {
+        assert!(webview_service("huskv2").is_ok());
+        assert!(webview_service("husk.clipboard-history").is_err());
+        assert!(webview_service("git:https://github.com").is_err());
+        assert!(webview_service("").is_err());
     }
 }
