@@ -1,0 +1,258 @@
+# Return review · Glyph design transformation
+
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §7 checkpoint (`0024ccd`). The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+
+Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
+
+| Label | Meaning |
+|---|---|
+| **Native** | Verified in the running app (sandbox build), with evidence |
+| **Partial** | Some of it verified natively; the rest by tests, as the row says |
+| **Tests** | Covered by automated tests only |
+| **Unverified** | Neither, or only by reading the code |
+| **Blocked** | Needs credentials, hardware, accounts or a platform not available here |
+| **Not started** | No implementation yet |
+
+Evidence paths are relative to `design/review/`.
+
+## 1. Where things stand
+
+| Phase | Status | Document | Commits |
+|---|---|---|---|
+| 00–05 | Baseline, studies and CORE reference; Phase 05 is the approved design reference | [BASELINE](BASELINE.md), [CORE](CORE.md), [PHASE05](PHASE05.md) | `0cefe20` → `ff6267d` (14) |
+| 06 | Approved 2026-12-22: production integration, review checkpoint | [PHASE06](PHASE06.md) | `af29835` → `2069533` (4) |
+| 06B | Accepted 2026-12-22 | [PHASE06B](PHASE06B.md) | `6f1048e` → `3987cb9` (4) |
+| 07 | Accepted | [PHASE07](PHASE07.md) | `25d86da` → `b87dc39` (11) |
+| 08A | Accepted | [PHASE08A](PHASE08A.md) | `e97b9cb` → `b305846` (7) |
+| 08B | Complete | [PHASE08B](PHASE08B.md) | `a0a1c21` → `53db057` (52) |
+| 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
+| 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
+| 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
+| 10B | In progress: §1–§7 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd` |
+| Tab management | In progress: audit and the unsaved-text fix done; sizing, overflow and the navigator next | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673` |
+| 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
+| 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
+| 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
+| 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
+
+The history is linear: 172 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+
+**Last full regression** (2026-12-24, at `0024ccd`): tsc clean; Vitest 382 files, 4,737 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
+
+## 2. Launch the builds
+
+All commands run from the worktree (`$HOME/husk/design-lab.local`); open that folder, not its parent. Details: [DEV_PROFILE](DEV_PROFILE.md).
+
+**Sandbox build** (synthetic profile; the safe one to try things in):
+1. `scripts/glyph-dev.sh build` builds the debug app into `.glyph-dev/Glyph Dev.app`. `launch` never rebuilds, so build again after pulling.
+2. `GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch`. Add `GLYPH_DEV_SANDBOX_KEYSTORE=1` to give the clipboard vault its stand-in key, since the synthetic home has no keychain.
+3. Profile `/private/tmp/glyph-dev-sandbox`, created on first use. The workspace is the `projects/relay` fixture, the Git identity is `Fixture <fixture@example.invalid>`, the environment is cleared down to an allowlist, and the clipboard is profile-local. Resetting it: DEV_PROFILE §Sandbox reset.
+4. For AI features without a real provider, start the fixture: `GLYPH_FIXTURE_CHUNK_MS=40 node design/phase07/tools/fixture-ai.mjs 1234`, then point Settings › AI › Local / OpenAI-compatible at `http://127.0.0.1:1234/v1`. With `GLYPH_FIXTURE_DUMP=<file>` it records every request it receives. It never contacts a model and answers on 127.0.0.1 only.
+
+**Personal dev build** (your real files; use with care):
+1. `scripts/glyph-dev.sh run` builds and launches; `status` and `attach` are also available.
+2. HOME becomes `~/.glyph-dev/home`, which mirrors your real home through links, so **the shell is real and acts on real files**. `~/.husk/config.toml` is copied once (opt out with `GLYPH_DEV_SEED_CONFIG=0`); API keys are not copied. AI CLI credentials are linked only after `GLYPH_DEV_AI_CLI=1 scripts/glyph-dev.sh prepare-profile`.
+3. The keychain prefix is `glyph-dev.`; the updater and crash reporting are off.
+
+Neither build touches the installed app (`/Applications/husk.app`) or its stores (`~/.husk`, `com.akikp.husk`, unprefixed keychain services).
+
+**Regression commands:** [WORKFLOW](WORKFLOW.md) §From worktree root.
+
+## 3. Features by area
+
+### Terminal and personalization
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Terminal DNA: font stack, 1.6 line height, cursor, insets, ANSI; chrome never touches xterm | Native | `phase06/before/terminal.png` against `phase06/after/terminal-carbon.png` | PHASE06 §4–5; FIDELITY |
+| Per-appearance ANSI palettes; a cursor kept readable in every appearance | Native | `phase10a/22-theme-surfaces-*.png` | PHASE10A §12 |
+| Welcome banner scope; letter spacing | Partial (controls and letter spacing natively; padding and cursor colour by tests) | `phase08a/settings/02-terminal.png`, `phase08a/studio/06–08` | PHASE08A |
+| Appearance Studio: whole-window preview, xterm stage, Apply, Cancel, Reset | Native | `phase08a/studio/01–09`; `phase08a/recordings/` | PHASE08A |
+| Command outline; save observed commands as a workflow | Native | `phase08b/outline/`, `phase08b/workflow/` | PHASE08B |
+| Failed command blocks; command failure notification | Native | `phase10a/05-failed-command-block.png`; `phase08c/20–23` | PHASE10A §5; PHASE08C |
+| Command picker Copy and Ask, attached to a detached chat too | Partial (Copy not run: it would replace your clipboard) | `phase10a/41–43` | PHASE10A §20 |
+| Shell integration: no global gitconfig writes, integration-file race fixed | Native | `phase09/09–10` | PHASE09 §4 |
+| bash previous-command fix; fish, PowerShell, bracketed paste | Partial (bash 5.2 in a container; fish and pwsh not installed; native paste not run) | — | PHASE09 §4, §9 |
+| Guided terminal setup, prompt styles, terminal search | Not started | — | TERMINAL_PERSONALIZATION; EVERYDAY_EXPERIENCE |
+
+### Tabs, panes and quitting
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| CORE tab row, pane actions, Focus mode, responsive sidebar | Native | `phase06b/refined/`, `phase06b/recordings/06b-keyboard-interactions.mp4` | PHASE06B |
+| ⌘1–9 from the editor; ⌘T, ⌘D; session restore | Native | `phase06b/refined/editor-cmd1.png`; `phase06/after/` | PHASE06; PHASE06B |
+| Reopen Closed Terminal (live reattach, split restored in place, listed in Background jobs) | Partial (reconstruction after expiry by tests) | `phase10a/06–08`, `24–26` | PHASE10A §6, §13 |
+| Quit protection (⌘Q, window close, Dock, logout, Apple Event) | Partial (a real Dock click and a real logout not exercised) | `phase10a/09`, `32` | PHASE10A §8 |
+| Unsaved editor text on tab close and on quit | Native | `tabs/01–03` | TAB_MANAGEMENT §2 |
+| Windows and Linux end of session | Blocked (Tauri exposes neither) | — | PHASE10A §8 |
+| Relaxed adaptive sizing, overflow, Tab Navigator, MRU, Close Others | Not started (next after 10B) | — | TAB_MANAGEMENT §1; roadmap |
+
+### Workspace sidebar and Working Set
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Workspace tile, Explorer rows, Working Set (pinned, open, recent, changed) | Partial (pinning from the Explorer menu not run) | `phase06b/refined/workspace.png`; `phase08b/working-set/01-explorer.png` | PHASE06B; PHASE08B |
+| Sidebar refinement in four appearances | Partial (hover-revealed Pin by tests) | `phase10a/20-*`, `21` | PHASE10A §11 |
+| Settings takes the sidebar's room | Partial (reveal motion not recorded) | `phase10a/30–31` | PHASE10A §16 |
+| Several project roots; native file watcher | Partial; watcher missing | — | PHASE10B §1; CAPABILITY_MATRIX |
+
+### Command Center and Glyph Recall
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Palette geometry; highlight follows the top result | Native | `phase06b/compare/palette-*`; `phase08c/10-*` | PHASE06B; PHASE08C |
+| One suggestion engine, Command Composer | Native | `phase10a/01–03` | PHASE10A §1 |
+| Glyph Recall (most run here, outcome filters) | Native (saved commands and per-command folder not done) | `phase10a/04-recall-outcomes.png` | PHASE10A §3 |
+| Go to symbol (`code:`, `sym:`) | Native | `phase10a/29-go-to-symbol.png` | PHASE10A §15 |
+| Tab search in ⌘K, Ctrl+R choice, generated shortcut list | Not started | — | TAB_MANAGEMENT; COMMAND_CENTER |
+
+### Ask Glyph
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| CORE composer, activity row, Escape stops a request | Native | `phase07/ask/`, `phase07/recordings/` | PHASE07 |
+| Docked, detached and full-workspace parity; full-workspace reading layout | Native | `phase08b/completion/14–15`; `phase10a/10–11` | PHASE08B; PHASE10A §9 |
+| Response provenance and Details, in four appearances | Native | `phase10a/12-ask-glyph-details-*.png` | PHASE10A §9, §13 |
+| Conversation library: two-line titles, Pinned, Group by workspace | Partial (hover row actions by tests) | `phase10a/13`; `phase10a/recordings/ask-glyph-*.mp4` | PHASE10A §9 |
+| Dock width Auto and Manual; dock side keeps the draft | Partial (dragging to Manual not run) | `phase08b/width/`, `phase08b/dock/` | PHASE08B |
+| Conversation scopes, pane chats, context review, Project Lens, Ask about this pane | Native | `phase08b/completion/`, `phase08b/ask-pane/` | PHASE08B |
+| Per-conversation provider and model | Partial (switch review by tests) | `phase08b/completion/07` | PHASE08B |
+| Approvals waiting in other conversations | Tests (the fixture makes no tool calls) | — | PHASE08B |
+| Adaptive reply budgets; Reply length preference | Partial (preference natively) | `phase10a/27` | PHASE10A §13–14 |
+| Any real provider | Unverified (open gate: live AI provider) | — | HANDOFF |
+
+### Task Mode and AI edits
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Task card; plan "N of M done" through a restart; checklist marks | Native (fixture) | `phase08b/completion/13`; `phase10a/40`, `44`, `45` | PHASE08B; PHASE10A §19 |
+| Task card and strip in each appearance | Unverified (needs a live supervised task) | — | PHASE10A §14 |
+| *Apply all* as one change with one Undo; automatic checkpoint before an AI edit set | Tests (the fixture proposes no edits) | — | PHASE10A §18; PHASE10B §3 |
+| Unified persistent approvals, per-task provenance | Not started (10C) | — | CAPABILITY_MATRIX |
+
+### Editor and language intelligence
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Monaco per appearance | Native | `phase10a/22-*` | PHASE10A §12 |
+| Language servers in trusted folders (24 adapters, 26 languages) | Partial: in the app with clangd; TypeScript (two servers), Pyright, gopls, rust-analyzer and clangd through the real-server run; Kotlin experimental; 18 adapters unverified and labelled so | `phase10a/33–39` | PHASE10A §17 |
+| Settings › Language servers in four appearances | Native | `phase10a/36` | PHASE10A §17 |
+| Remote language servers; large-file guard | Not started | — | PHASE10A §17; CAPABILITY_MATRIX |
+
+### Git and Source Control
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Glyph's Git never inherits another repository's environment | Tests (including a real repository) | — | PHASE10B §2 |
+| Checkpoints and selective restore | Partial (typing a checkpoint name; the automatic checkpoint before AI edits) | `phase10b/01–03` | PHASE10B §3 |
+| Worktrees: list, add, open, remove after reviewing ignored files | Partial (adding from the form) | `phase10b/04–07` | PHASE10B §4 |
+| Conflicts: use one side, abort a stopped operation | Partial (merge and rebase natively; the rest by real-Git tests) | `phase10b/08–13` | PHASE10B §5 |
+| AI review of the staged, uncommitted or outgoing change; commit drafts | Partial (outgoing, secret refusal, size limits, non-JSON reply and Stop by tests) | `phase10b/14–24` | PHASE10B §6 |
+| AI review of one commit, a branch against another, editor code; a pull request's branch | Partial (the pull request needs gh and GitHub; the pickers' pop-ups by tests) | `phase10b/25–33` | PHASE10B §7 |
+| Repository awareness, multi-account identity, several repositories per workspace | Not started (next in 10B) | — | HANDOFF Next |
+
+### Context Bar, Logs, Settings
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Context Bar: readiness against result, provenance, entry popovers | Partial (display modes and workspace pins by tests) | `phase08c/30–33` | PHASE08C |
+| Context Bar pin order | Tests (native reordering not yet verified) | — | PHASE10A §13 |
+| Beautiful Logs chrome, four appearances | Native | `phase08c/18-*`; `phase10a/28` | PHASE08C; PHASE10A §14 |
+| Logs search, structure, export, sources | Not started (10D) | — | PHASE08C |
+| Settings shell, ranked search, saved ticks; Light and AMOLED | Native | `phase08a/settings/`; `phase10a/23` | PHASE08A; PHASE10A §12 |
+
+### Connections, clipboard, updater, remote
+
+| Feature | Status | Evidence | Source |
+|---|---|---|---|
+| Settings › Connections (detection only) | Native | `phase08b/completion/03–05` | PHASE08B |
+| Clipboard vault: encryption at rest, migration, fail closed, Clear confirmation | Native | `phase08b/clipboard/`, `phase08b/completion/16` | clipboard/README; PHASE08B |
+| Windows Credential Manager; Linux Secret Service | Unverified; Blocked | — | clipboard/README; PHASE09 §9 |
+| Dev builds never update; updater fixtures | Tests | — | PHASE06 §6; WORKFLOW |
+| Signed upgrade | Blocked (release credentials) | — | HANDOFF Open gates |
+| SSH and SFTP | Unverified (needs an SSH fixture) | `phase08c/14–15` (layout only) | PHASE08C; CAPABILITY_MATRIX |
+
+## 4. Four appearances
+
+| Surface | Carbon, Graphite, AMOLED Black and Light |
+|---|---|
+| CORE shell, Ask Glyph, Files and Working Set | `phase10a/19-theme-core-*.png` |
+| Terminal, editor, Source Control, Command Center | `phase10a/22-theme-surfaces-*.png` |
+| Ask Glyph Details | `phase10a/12-ask-glyph-details-*.png` |
+| Sidebar after its refinement | `phase10a/20-sidebar-after-*.png`, composite `21` |
+| Logs; Settings yield; Language servers | composites `phase10a/28`, `31`, `36` |
+| AI review (§6, §7) | `phase10b/14–15` and `25–29` Carbon; `21–23` and `30–32` Graphite, AMOLED, Light |
+| Settings in Light and AMOLED | `phase10a/23` |
+
+No four-appearance evidence yet for: the Task Mode card and strip, tabs and the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar.
+
+## 5. Recordings
+
+| File | Shows |
+|---|---|
+| `phase07/recordings/*.mp4` (with timing files) | terminal to chat, a fixture send, Escape cancelling, sidebar hide and show, the paired reveal |
+| `phase08a/recordings/*.mov` | Studio theme preview and Cancel; letter spacing applied |
+| `phase08b/recordings/*.mov` | paired open, close and resize; Task Mode with the fixture; keyboard width |
+| `phase10a/recordings/ask-glyph-*.mp4` | switching, searching and resizing conversations; streaming, docked and full; a detached Save note |
+| `phase06b/recordings/06b-keyboard-interactions.mp4` | keyboard interactions (stop-motion) |
+
+None yet for 10B or the tab work: their checks are captured as stills.
+
+## 6. Known defects and limitations
+
+The full lists are in each phase document. The ones most likely to matter on return:
+
+- **Tabs** (TAB_MANAGEMENT §1): every close button is named "Close tab"; only the right-click menu lists every tab; no Close Others; Ctrl+Tab cycles terminals only; tabs never shrink; ⌘K does not find tabs.
+- **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
+- **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base.
+- **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.
+- **Capability limits** (CAPABILITY_MATRIX): `read_file` and `write_file` accept any absolute path; one workspace root; approval queues and the AI edit queue are lost on restart; CLI agents only plan.
+- **Security items left open** (PHASE09 §3, §8): `csp: null`, Linux secrets in a 0600 file, MCP secrets detected by variable name only.
+- **Wording**: about 200 strings still say Husk (PHASE06 §8).
+
+## 7. Outstanding manual verification
+
+- **Needs a real pointer:** hover row actions and reply actions; dragging to Manual width; LSP hover tooltips; Context Bar Move left and right; a right-click inside a partial editor selection. The test driver has no secondary click and cannot hover.
+- **Needs a real AI provider:** Task Mode in each appearance; *apply all* and Undo; the automatic checkpoint before AI edits; a fix sent from an AI review; AI-driven search; the model-switch review.
+- **Needs credentials or accounts:** the signed-upgrade lab; real GitHub accounts, gh and pull requests; Windows Credential Manager.
+- **Needs other platforms or hardware:** a real Dock quit, logout and restart; Windows and Linux generally.
+- **Accessibility:** VoiceOver, IME, 200% zoom, the system's Reduce Motion, focus rings, a manual Tab-order pass.
+- **Operator reviews still open:** the 08A visual review, the 10A review, the theme switch through the Settings select.
+
+## 8. Security and performance
+
+**Security, fixed during the run** (PHASE09 §3–§4, PHASE10A §17, PHASE10B):
+- Keychain access limited to Glyph's own service.
+- An approval gate, a cleared environment and a size bound for MCP servers.
+- Bounded gh and Git lookups; crash reports scrubbed; no global gitconfig writes; paste escapes stripped; multi-line commands refused where Glyph runs them.
+- Language servers only in trusted folders, never the home folder or `/`, with credential-free environments.
+- Glyph's Git ignores another repository's `GIT_*` variables.
+- AI review sends nothing before the press, withholds files that may hold secrets, and shows only findings that quote what was sent.
+
+**Incidents** (all contained and documented):
+- Phase 06 captures that showed clipboard text and other windows were deleted, never committed.
+- A Ports capture listing real processes was discarded (08C).
+- The JetBrains Kotlin server and Maven wrote into the real profile during 10A; those files were removed and the harness fixed.
+
+**Performance** (debug builds; release not measured):
+- Window open: 3.4–3.8 s.
+- Memory: 139–143 MB RSS.
+- Recordings: frame intervals p50 17.3 ms and p99 31.3 ms (PHASE08B).
+- First language-server diagnostics: 0.1 s for clangd to 14.8 s for a cold rust-analyzer, and 77 s for Kotlin.
+- Not measured: very large logs, file trees or repositories.
+
+## 9. Real-world validation (Phase 11)
+
+Not started. The roadmap's acceptance projects are React and TypeScript web, Rust and Tauri, Kotlin Android, Python and Go, infrastructure automation, a multi-service repository, and Git and multi-agent workflows. Each will run in an isolated copy, never against your own repositories.
+
+## 10. Pending decisions
+
+From the handoff:
+1. The uncommitted Home surface in the parent checkout.
+2. Removing the synthetic saved fix `fixture-fix-1` from the sandbox's storage.
+3. Linux clipboard history and secrets.
+4. From PHASE09 §8: Windows and Linux Ctrl chords; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a custom `HISTFILE`.
+5. Pane conversations grouped under "Elsewhere" after a layout reset.
+6. Claude Code shown as "Installed (sign-in not checked)".
+
+Recorded elsewhere: Carbon as the default for new installs (Graphite remains the default, PHASE06 §8); naming clearance and the repository migration (GLYPH_REPOSITORY_MIGRATION).

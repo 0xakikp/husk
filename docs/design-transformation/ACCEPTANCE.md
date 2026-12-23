@@ -1,0 +1,54 @@
+# Hands-on acceptance checklist
+
+For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2026-12-24 (`0024ccd`).
+
+## Terminal
+
+- [ ] **Terminal DNA.** Run `ls -la`, `git status`, and a command that prints colour in the relay terminal. The font, 1.6 line height, cursor and colours match the original Husk terminal, and no Glyph chrome overlaps the text. Evidence: `phase06/after/terminal-carbon.png`. Source: PHASE06 §5.
+- [ ] **A failed command.** Run `false`, then `ls /nonexistent`. Each block shows a failure edge; the failure notification offers Investigate, Retry, Copy and Dismiss. Investigate sends nothing until you send it. Evidence: `phase10a/05`, `phase08c/20–23`.
+- [ ] **Reopen Closed Terminal.** Start `sleep 600` in a new tab, close the tab, then press ⌘⇧T within two minutes. The same session comes back, with `sleep` still running, not a fresh shell. After a split pane is closed and reopened, it returns to its place. Evidence: `phase10a/06–08`, `24`.
+- [ ] **Quit protection.** With `sleep 600` running, press ⌘Q. A dialog names the running command; Escape keeps Glyph open. Evidence: `phase10a/09`. Not yet tried: a real Dock Quit, logout or restart.
+- [ ] **Appearance Studio.** Settings › Appearance: preview Graphite, AMOLED Black and Light, then Cancel. The whole window previews each, and Cancel restores the original. Apply a letter spacing of 2 and confirm the terminal changes. Evidence: `phase08a/studio/`.
+
+## Tabs and editor
+
+- [ ] **Unsaved text on close.** Open `src/cache/index.ts`, type a character, and close the tab. Glyph asks first; Cancel keeps the text. Quit with it unsaved: the quit dialog lists the file. Evidence: `tabs/01–03`.
+- [ ] **⌘1–9 from the editor.** With the editor focused, ⌘1 switches to the first tab. Evidence: `phase06b/refined/editor-cmd1.png`.
+- [ ] **Language server** (needs `clangd`). Open relay's `native/main.c`. Until the folder is trusted there is only highlighting, and the status bar offers "Trust folder for C, C++ and Objective-C…". Trust it in the native dialog, then introduce an error: a diagnostic appears. A rename across three files is reviewed before it is written, and one Undo reverts all of it. Evidence: `phase10a/33–38`. Source: PHASE10A §17.
+- [ ] **Go to symbol.** ⌘K, type `sym:` and part of a function name. The declaration opens. Evidence: `phase10a/29`.
+
+## Command Center and Recall
+
+- [ ] **Command Composer.** Type `git ` in the terminal. Subcommands are suggested, and Tab inserts without running. Evidence: `phase10a/01–03`.
+- [ ] **Glyph Recall.** Open Recall after a few commands. *Most run here* orders by runs in this workspace, and *Last run succeeded* and *Last run failed* narrow the list. Evidence: `phase10a/04`.
+
+## Ask Glyph (*AI*)
+
+- [ ] **Send and stop.** Ask a question, and press Escape while it streams. The request stops first; a second Escape closes the dock. Evidence: `phase07/recordings/ask-escape-cancel.mp4`.
+- [ ] **Dock, detach and full workspace.** Open Ask Glyph docked, then detach it, then open the full-workspace tab. Each shows the same conversation, scope, model and Details. Evidence: `phase08b/completion/14–15`; `phase10a/10–12`.
+- [ ] **Details and provenance.** Expand Details under a reply. It names the provider, model, sources and reply limit, in every appearance. Evidence: `phase10a/12-*`.
+- [ ] **Conversation library.** Pin a conversation and turn on Group by workspace. Pinned conversations come first, and titles wrap to two lines. Evidence: `phase10a/13`.
+- [ ] **Task Mode plan.** Start a task with the fixture. The card shows "N of M done" and keeps the plan through a restart. Evidence: `phase10a/40`, `44`.
+
+## Source Control
+
+- [ ] **Checkpoint and restore.** Source Control › More Git actions › Checkpoints…: take a checkpoint, change a file, then restore that file only. The other changes stay, and Undo puts the file back. Evidence: `phase10b/01–03`. Source: PHASE10B §3.
+- [ ] **Worktrees.** Add a worktree for a new branch, open it in a terminal, then remove it. Removal first lists the ignored files Git would delete. Evidence: `phase10b/04–07`.
+- [ ] **Conflict actions.** In a scratch copy, create a merge conflict, then choose *Use theirs for this file* for one file and *Abort merge…*. A checkpoint is taken first, and the abort returns the branch to where it was. Evidence: `phase10b/08–13`.
+- [ ] **AI review of a change** (*AI*). More Git actions › *Review changes with AI…*. Before you press anything, the panel lists the files it would send, withholds a file that may hold a secret, and says where it would go. After *Review with AI*, it shows only findings that quote the change. Evidence: `phase10b/14–18`. Source: PHASE10B §6.
+- [ ] **AI review of a commit or a branch** (*AI*). Choose *One commit*, then *This branch against another*. Only that commit's files, or the branch's changes since it diverged, are listed. The results say which revision the line numbers belong to. Evidence: `phase10b/25–27`. Source: PHASE10B §7.
+- [ ] **AI review of editor code** (*AI*). Select lines in the editor, right-click inside the selection, and choose *Review Selection with AI…*. Source Control opens with *Selected code · path:a–b*, widened to whole lines. Evidence: `phase10b/28–29`.
+- [ ] **AI turned off.** Settings › AI off. Source Control shows neither *Review changes with AI…* nor *Draft with AI*, and the editor's menu has no AI section. Evidence: `phase10b/33`.
+- [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
+
+## Workspace, Context Bar, Logs, Settings
+
+- [ ] **Working Set.** Pin a file from Files. It appears under Pinned in the Working Set, and in each appearance. Evidence: `phase08b/working-set/01-explorer.png`; `phase10a/20-*`.
+- [ ] **Context Bar.** Open an entry's popover. It distinguishes readiness from a result and shows where each value came from. Evidence: `phase08c/30–33`.
+- [ ] **Beautiful Logs.** Open Logs in each appearance. The CORE chrome is readable in all four. Evidence: `phase10a/28`.
+- [ ] **Settings search.** ⌘F in Settings, then type "cursor". Results are ranked, and each change shows a saved tick. Evidence: `phase08a/settings/01–04`.
+- [ ] **Clipboard vault** (launch with `GLYPH_DEV_SANDBOX_KEYSTORE=1`). Copy text in the sandbox and open clipboard history: it is listed. *Clear all* asks first. Evidence: `phase08b/clipboard/`, `phase08b/completion/16`.
+
+## Not testable in the sandbox
+
+- A real AI provider, GitHub pull requests through `gh`, the signed upgrade, Windows and Linux, and VoiceOver: see RETURN_REVIEW §7.

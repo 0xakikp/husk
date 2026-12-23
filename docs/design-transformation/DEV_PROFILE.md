@@ -149,7 +149,7 @@ The Rust commands `dev_sandbox_clipboard_read/write` refuse outside the sandbox.
 
 Other sandbox-only behavior:
 
-- WebKit occlusion detection is turned off, so the window keeps painting while covered and window-id captures are real (`keep_rendering_when_occluded`, debug + sandbox only).
+- WebKit occlusion detection is turned off, so the window keeps painting while partly covered and window-id captures are real (`keep_rendering_when_occluded`, debug + sandbox only). A window covered entirely still stopped painting and refreshing in one run (PHASE10B §4): keep part of it uncovered, for which `sb.sh frame` takes a position.
 - The launcher uses `open -g`, records the frontmost app, and hands focus back when tao activates the sandbox at launch.
 - `build` pins `target/debug/husk` by sha256. `assemble_app` refuses a binary from a plain `cargo build`, which would load the dev server URL.
 

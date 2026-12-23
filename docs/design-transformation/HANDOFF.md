@@ -47,7 +47,7 @@
 - 10B, remaining:
   - Repository awareness (roadmap §5b): confirmation before publishing to the default or a designated branch, a repository identity check, consistent indicators. Task provenance is 10C.
   - Multi-account identity management (roadmap, Multi-account developer identity) and multiple repositories per workspace (both Partial in PHASE10B §1).
-- Return-review package and hands-on acceptance checklist (extended authorization): not written yet, and the next task after the §7 checkpoint. A feature inventory for it has been gathered and is being checked against the phase documents. It is updated at each checkpoint after that.
+- Return-review package and hands-on acceptance checklist (extended authorization): [RETURN_REVIEW.md](RETURN_REVIEW.md) and [ACCEPTANCE.md](ACCEPTANCE.md), first written after the §7 checkpoint from an inventory checked against the phase documents. Update both at each checkpoint.
 - Tab management and overflow (operator briefs, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. The second brief, relaxed adaptive tab sizing, is built first within it. One defect the audit found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
@@ -74,7 +74,7 @@
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
-- Theme identity and visual parity across Graphite, Carbon, AMOLED and Light: first pass done (PHASE10A §10, CORE for every appearance); ANSI and cursor, Monaco, Logs and Settings review remain.
+- Theme identity and visual parity across Graphite, Carbon, AMOLED and Light: CORE for every appearance (PHASE10A §10); terminal ANSI and cursor, Monaco and Settings (§12); Logs (§14). Remaining: Task Mode in each appearance (needs a live supervised task), the raw semantic status colours and the hover interactions (§12).
 - **Public push authorized (operator, 2026-12-23):** pushing `design/transformation` to the public `0xakikp/husk` repository is approved, and no private backup is needed. Do not ask again. Unreleased Glyph branding and the migration plan may be public.
   - Before each push: run the relevant regression tests, scan the new commits for secrets and personal data, and visually check any new screenshots or recordings.
   - Never push to `main`, force-push, merge, rename the repository, bump versions, tag releases or publish.
