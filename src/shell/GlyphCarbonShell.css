@@ -3,15 +3,16 @@
    applied to the existing header, rail, sidebar, tabs, workspace and footer —
    never replacement components. Phase 06B: geometry measured against the native
    CORE study (design/native/style.css; design/review/phase06b/core/*.png) for
-   the structure added in AppHeader, SidebarRail, WorkspaceIdentity and TabBar. Every rule requires dark Carbon, so Graphite,
-   Pitch Black and Light render exactly as before (GlyphCarbonShell.test.ts).
+   the structure added in AppHeader, SidebarRail, WorkspaceIdentity and TabBar. Every rule requires data-glyph, which every appearance
+   sets, so Carbon, Graphite, Pitch Black and Light share one CORE structure;
+   colours come from each appearance's tokens (GlyphCarbonShell.test.ts).
 
-   Layout contract: chrome on the Carbon surface; the terminal and editors in
+   Layout contract: chrome on the appearance's chrome surface; the terminal and editors in
    one canvas "well" with a soft edge; no glows, glass or extra borders. The
    terminal grid, font, line height and padding are not touched here. */
 
 /* Header · 49px comfortable, CORE search field and Ask Glyph. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-app-header {
+:root[data-glyph] .husk-app-header {
   flex-basis: var(--glyph-header);
   height: var(--glyph-header);
   gap: 4px;
@@ -20,14 +21,14 @@
   background: var(--chrome-surface);
   font-size: 13px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-app-header-mac {
+:root[data-glyph] .husk-app-header-mac {
   padding-left: 82px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-brand {
+:root[data-glyph] .husk-header-brand {
   padding: 0 13px;
   color: var(--text-strong);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-sidebar {
+:root[data-glyph] .husk-header-sidebar {
   width: 35px;
   height: 34px;
   border-radius: 7px;
@@ -35,22 +36,22 @@
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-crumb {
+:root[data-glyph] .husk-header-crumb {
   gap: 9px;
   padding-left: 9px;
   font-size: 13px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-workspace {
+:root[data-glyph] .husk-header-workspace {
   color: var(--text);
   font-weight: 500;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-context {
+:root[data-glyph] .husk-header-context {
   color: var(--text-strong);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions {
+:root[data-glyph] .husk-header-actions {
   gap: 4px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions button {
+:root[data-glyph] .husk-header-actions button {
   height: 34px;
   padding: 0 10px;
   border-radius: 7px;
@@ -59,53 +60,53 @@
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions .husk-header-search {
+:root[data-glyph] .husk-header-actions .husk-header-search {
   width: clamp(150px, 22vw, 320px);
   gap: 8px;
   background: var(--bg-input);
   color: var(--text-muted);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-search kbd {
+:root[data-glyph] .husk-header-search kbd {
   margin-left: auto;
   border: 0;
   border-radius: 4px;
   background: color-mix(in srgb, var(--text) 6%, transparent);
   font-size: 11px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-ai > svg {
+:root[data-glyph] .husk-header-ai > svg {
   color: var(--chrome-accent);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-header-actions button[aria-pressed="true"] {
-  background: var(--carbon-selection);
+:root[data-glyph] .husk-header-actions button[aria-pressed="true"] {
+  background: var(--glyph-selection);
   color: var(--chrome-accent);
 }
 
 /* Activity rail · borderless, raised selection rather than a tint. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail {
+:root[data-glyph] .sidebar-rail {
   flex-basis: 50px;
   width: 50px;
   gap: 7px;
   padding: 10px 7px;
   border-right: 0;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button {
+:root[data-glyph] .sidebar-rail-button {
   border-radius: 8px;
   transition:
     color var(--glyph-change) var(--glyph-ease),
     background var(--glyph-change) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button.is-active,
-:root[data-theme="dark"][data-dark-theme="carbon"] .sidebar-rail-button.is-active:hover {
+:root[data-glyph] .sidebar-rail-button.is-active,
+:root[data-glyph] .sidebar-rail-button.is-active:hover {
   background: var(--bg-elev);
   color: var(--text-strong);
 }
 
 /* Workspace well · the terminal/editor column sits on canvas with a soft
    edge, separated from the chrome by space instead of rules. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-workspace {
+:root[data-glyph] .precision-workspace {
   background: var(--chrome-surface);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-content {
+:root[data-glyph] .precision-content {
   margin: 0 9px 0 0;
   overflow: hidden;
   border-radius: 16px 5px 12px 12px;
@@ -114,7 +115,7 @@
 
 /* Tabs · a quiet row above the well; the active tab joins the canvas and
    carries a short accent cap. Explicit per-tab colours keep their spine. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-bar {
+:root[data-glyph] .husk-tab-bar {
   flex-basis: var(--glyph-tab);
   height: var(--glyph-tab);
   padding: 5px 9px 0;
@@ -123,7 +124,7 @@
   background: color-mix(in srgb, var(--bg-elev) 45%, var(--chrome-surface));
   font-size: 13px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip {
+:root[data-glyph] .husk-tab-chip {
   position: relative;
   height: 37px;
   border-radius: 10px 10px 0 0;
@@ -132,16 +133,16 @@
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"] {
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"] {
   background: var(--bg);
   color: var(--text-strong);
   font-weight: 530;
 }
 /* CORE active tab: an underline into the well plus a short cap at the top. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
   box-shadow: inset 0 -2px 0 var(--chrome-accent);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {
   content: "";
   position: absolute;
   top: 1px;
@@ -151,15 +152,15 @@
   border-radius: 2px;
   background: var(--chrome-accent);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
   opacity: 0;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-rename {
+:root[data-glyph] .husk-tab-rename {
   height: 37px;
   border-radius: 10px 10px 0 0;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-bar .husk-tab-new,
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-action {
+:root[data-glyph] .husk-tab-bar .husk-tab-new,
+:root[data-glyph] .husk-tab-action {
   height: 29px;
   border-radius: 7px;
   font-size: 13px;
@@ -167,32 +168,32 @@
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-bar .husk-tab-new {
+:root[data-glyph] .husk-tab-bar .husk-tab-new {
   margin-bottom: 5px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-actions {
+:root[data-glyph] .husk-tab-actions {
   gap: 4px;
   margin-bottom: 5px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .husk-tab-action[aria-pressed="true"] {
-  background: var(--carbon-selection);
+:root[data-glyph] .husk-tab-action[aria-pressed="true"] {
+  background: var(--glyph-selection);
   color: var(--chrome-accent);
 }
 
 /* Split panes · CORE pane strips; the focused pane is tinted and keyed. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .pane-header {
+:root[data-glyph] .pane-header {
   flex-basis: 29px;
   font-size: 12px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .pane-framed.focused .pane-header {
+:root[data-glyph] .pane-framed.focused .pane-header {
   background: color-mix(in srgb, var(--chrome-accent) 7%, var(--bg));
   box-shadow: inset 2px 0 0 var(--chrome-accent);
   color: var(--chrome-accent);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .pane-framed.focused .pane-label-text {
+:root[data-glyph] .pane-framed.focused .pane-label-text {
   color: var(--chrome-accent);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .pane-label[aria-pressed="true"]::after {
+:root[data-glyph] .pane-label[aria-pressed="true"]::after {
   content: "· focused";
   flex: 0 0 auto;
   height: auto;
@@ -200,12 +201,12 @@
   background: none;
   color: inherit;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .pane-split > .pane-slot + .pane-slot {
+:root[data-glyph] .pane-split > .pane-slot + .pane-slot {
   animation: glyph-reveal var(--glyph-panel) var(--glyph-ease);
 }
 
 /* Footer · 30px comfortable, on the chrome surface without a rule. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-status {
+:root[data-glyph] .workspace-status {
   flex-basis: var(--glyph-footer);
   min-height: var(--glyph-footer);
   padding: 0 18px;
@@ -215,7 +216,7 @@
 
 /* The terminal status line is footer chrome (not the terminal grid): CORE
    footer type and surface. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .terminal-status {
+:root[data-glyph] .terminal-status {
   flex-basis: var(--glyph-footer);
   min-height: var(--glyph-footer);
   padding: 0 17px;
@@ -226,14 +227,14 @@
 
 /* Sidebar · CORE identity, uppercase section labels and UI-type rows;
    content and behaviour unchanged. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel {
+:root[data-glyph] .precision-sidebar-panel {
   animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-identity {
+:root[data-glyph] .workspace-identity {
   gap: 12px;
   padding: 10px 7px 15px 10px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-identity-mark {
+:root[data-glyph] .workspace-identity-mark {
   flex-basis: 35px;
   width: 35px;
   height: 38px;
@@ -243,44 +244,44 @@
   font-size: 20px;
   letter-spacing: -0.08em;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-identity-text strong {
+:root[data-glyph] .workspace-identity-text strong {
   font-size: 16px;
   font-weight: 580;
   letter-spacing: -0.03em;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .workspace-identity-text small {
+:root[data-glyph] .workspace-identity-text small {
   font-size: 13px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .panel-header {
+:root[data-glyph] .precision-sidebar-panel .panel-header {
   min-height: 34px;
   padding: 4px 6px 4px 9px;
   border-bottom: 0;
   background: transparent;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .panel-header-icon {
+:root[data-glyph] .precision-sidebar-panel .panel-header-icon {
   display: none;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .panel-header-title {
+:root[data-glyph] .precision-sidebar-panel .panel-header-title {
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 570;
   letter-spacing: 0.11em;
   text-transform: uppercase;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .enode {
+:root[data-glyph] .precision-sidebar-panel .enode {
   min-height: var(--glyph-node);
   border-radius: 7px;
   color: color-mix(in srgb, var(--text) 86%, var(--chrome-surface));
   font-family: var(--font-sans);
   font-size: 13px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .precision-sidebar-panel .enode.active {
-  background: var(--carbon-selection);
+:root[data-glyph] .precision-sidebar-panel .enode.active {
+  background: var(--glyph-selection);
   color: var(--chrome-accent);
 }
 
 /* Jump to · CORE dialog geometry over the production palette's content. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .launcher-palette {
+:root[data-glyph] .launcher-palette {
   top: 15vh;
   max-width: 560px;
   max-height: 70vh;
@@ -288,22 +289,22 @@
   border-radius: 14px !important;
   background: color-mix(in srgb, var(--glyph-raised) 55%, var(--glyph-surface));
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .launcher-palette [data-slot="command-input"] {
+:root[data-glyph] .launcher-palette [data-slot="command-input"] {
   font-size: 16px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .launcher-palette [cmdk-item] {
+:root[data-glyph] .launcher-palette [cmdk-item] {
   min-height: 38px;
   border-radius: 8px;
   font-size: 14px;
 }
-:root[data-theme="dark"][data-dark-theme="carbon"] .launcher-palette [cmdk-item][data-selected="true"] {
-  background: var(--carbon-selection);
+:root[data-glyph] .launcher-palette [cmdk-item][data-selected="true"] {
+  background: var(--glyph-selection);
   color: var(--chrome-accent);
 }
 
-/* First-run welcome · Carbon material and Glyph type instead of the terminal
+/* First-run welcome · Glyph material and Glyph type instead of the terminal
    accent and monospace; the accent is re-pointed for this subtree only. */
-:root[data-theme="dark"][data-dark-theme="carbon"] .welcome-start {
+:root[data-glyph] .welcome-start {
   --accent: var(--chrome-accent);
   border-color: var(--glyph-line);
   border-radius: 14px;

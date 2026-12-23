@@ -1,19 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { carbonTokens } from "../styles/carbonTokens.fixture";
 
 const css = readFileSync(new URL("./GlyphAskCarbon.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const body = css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
 const rules = [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, block]) => ({ selector: selector.trim(), block }));
 
 describe("Ask Glyph Carbon treatment", () => {
-  it("only applies to dark Carbon", () => {
+  it("applies to every appearance through data-glyph, with colours from its tokens", () => {
     expect(rules.length).toBeGreaterThan(30);
     for (const { selector } of rules) {
       if (selector.startsWith("@media")) continue;
       for (const part of selector.split(/,(?![^(]*\))/)) {
-        expect(part.trim(), selector).toMatch(/^:root\[data-theme="dark"\]\[data-dark-theme="carbon"\]/);
+        expect(part.trim(), selector).toMatch(/^:root\[data-glyph\]/);
       }
     }
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b|data-dark-theme/);
   });
 
   it("uses glyph motion tokens only and never animates the panel's size", () => {
@@ -33,8 +35,11 @@ describe("Ask Glyph Carbon treatment", () => {
   it("follows the CORE composer reference", () => {
     const field = rules.find((rule) => rule.selector.endsWith(" .wb-composer"))!.block;
     expect(field).toContain("border-radius: 15px 15px 15px 4px");
-    expect(field).toContain("background: #202425");
-    expect(rules.find((rule) => rule.selector.endsWith(".wb-composer:focus-within"))!.block).toContain("inset 0 0 0 1px #819b8e");
+    expect(field).toContain("background: var(--glyph-field)");
+    expect(rules.find((rule) => rule.selector.endsWith(".wb-composer:focus-within"))!.block).toContain("inset 0 0 0 1px var(--glyph-field-ring)");
+    // Carbon keeps the CORE reference values through its tokens.
+    expect(carbonTokens["--glyph-field"]).toBe("#202425");
+    expect(carbonTokens["--glyph-field-ring"]).toBe("#819b8e");
     expect(rules.find((rule) => rule.selector.endsWith(" .composer-textarea"))!.block).toContain("min-height: 51px");
     expect(rules.find((rule) => rule.selector.endsWith(".composer-textarea:focus"))!.block).toContain("min-height: 76px");
     expect(css).not.toMatch(/blur\(|backdrop-filter|glow/);

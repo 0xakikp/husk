@@ -1,4 +1,8 @@
-/* Phase 05 opt-in Carbon primitives. Deliberately independent of xterm options. */
+/* Glyph CORE primitives for every appearance. Deliberately independent of xterm
+   options. Geometry, typography and motion are shared; each appearance supplies
+   its own materials below (data-glyph names it: carbon, graphite, pitch-black or
+   light). Carbon's Phase 05 values are the default block. Accent-derived tokens
+   follow the personal accent through --chrome-accent outside Carbon. */
 [data-glyph] {
   --glyph-canvas: #101213;
   --glyph-surface: #1c1f20;
@@ -8,6 +12,22 @@
   --glyph-accent: #b4dbbe;
   --glyph-ink: #18251e;
   --glyph-line: #393e3e;
+  /* Semantic materials used by the CORE shell and Ask Glyph. */
+  --glyph-selection: #304038;
+  --glyph-ask-panel: #151819;
+  --glyph-ask-code: #1a1f20;
+  --glyph-ask-rule: #4c6158;
+  --glyph-field: #202425;
+  --glyph-field-edge: none;
+  --glyph-field-ring: #819b8e;
+  --glyph-chip: #2c3232;
+  --glyph-chip-text: #d6dedb;
+  --glyph-placeholder: #8b9494;
+  --glyph-accent-hover: #d9ecdd;
+  --glyph-stop-hover: #343a3a;
+  --glyph-warn: #ffc485;
+  --glyph-warn-surface: #1d2223;
+  --glyph-panel-edge: none;
   --glyph-ui: "Geist Variable", system-ui, sans-serif;
   --glyph-literal: "JetBrains Mono", monospace;
   --glyph-row: 33px;
@@ -21,6 +41,90 @@
   --glyph-panel: 220ms;
   --glyph-arrival: 420ms;
   --glyph-ease: cubic-bezier(0.18, 0.84, 0.2, 1);
+}
+/* Graphite · the cool slate appearance, on its own existing surfaces. */
+[data-glyph="graphite"] {
+  --glyph-canvas: #101317;
+  --glyph-surface: #171c22;
+  --glyph-raised: #202730;
+  --glyph-text: #e6eaf0;
+  --glyph-secondary: #9ca8b6;
+  --glyph-accent: var(--chrome-accent);
+  --glyph-ink: #15201b;
+  --glyph-line: #343e49;
+  --glyph-selection: color-mix(in srgb, var(--glyph-accent) 14%, #1a2028);
+  --glyph-ask-panel: #13171c;
+  --glyph-ask-code: #181e25;
+  --glyph-ask-rule: #4a5a66;
+  --glyph-field: #1c2229;
+  --glyph-field-ring: color-mix(in srgb, var(--glyph-accent) 62%, #202730);
+  --glyph-chip: #262e38;
+  --glyph-chip-text: #d3dae3;
+  --glyph-placeholder: #8a96a4;
+  --glyph-accent-hover: color-mix(in srgb, var(--glyph-accent) 78%, #ffffff);
+  --glyph-stop-hover: #2a323d;
+  --glyph-warn-surface: #1b2026;
+}
+/* AMOLED (Pitch Black) · true black canvas and chrome; hierarchy comes from
+   hairlines and lifted controls, never from grey panels. */
+[data-glyph="pitch-black"] {
+  --glyph-canvas: #000000;
+  --glyph-surface: #000000;
+  --glyph-raised: #171a1e;
+  --glyph-text: #cdd2d8;
+  --glyph-secondary: #989fa9;
+  --glyph-accent: var(--chrome-accent);
+  --glyph-ink: #000000;
+  --glyph-line: #343b43;
+  --glyph-selection: color-mix(in srgb, var(--glyph-accent) 14%, #000000);
+  --glyph-ask-panel: #000000;
+  --glyph-ask-code: #0b0d0f;
+  --glyph-ask-rule: #3d4c45;
+  --glyph-field: #0b0d0f;
+  --glyph-field-edge: inset 0 0 0 1px #20242a;
+  --glyph-field-ring: color-mix(in srgb, var(--glyph-accent) 58%, #000000);
+  --glyph-chip: #15181c;
+  --glyph-chip-text: #c3c9d0;
+  --glyph-placeholder: #858d98;
+  --glyph-accent-hover: color-mix(in srgb, var(--glyph-accent) 78%, #ffffff);
+  --glyph-stop-hover: #20242a;
+  --glyph-warn: #f2b46f;
+  --glyph-warn-surface: #0b0d0f;
+  --glyph-panel-edge: 0 0 0 1px #1c2025;
+}
+/* Light · a designed paper appearance, not an inversion: white reading
+   surfaces on a cool paper chrome, a deep accent with white ink, and
+   hairlines where dark appearances rely on tone. */
+[data-glyph="light"] {
+  --glyph-canvas: #fafbfc;
+  --glyph-surface: #f1f3f6;
+  --glyph-raised: #e8edf2;
+  --glyph-text: #1b2530;
+  --glyph-secondary: #56616e;
+  /* Deepened so even a very pale personal accent stays readable on paper. */
+  --glyph-accent: color-mix(in srgb, var(--chrome-accent) 85%, #000000);
+  --glyph-ink: #ffffff;
+  --glyph-line: #c3ccd5;
+  --glyph-selection: color-mix(in srgb, var(--glyph-accent) 13%, #ffffff);
+  --glyph-ask-panel: #ffffff;
+  --glyph-ask-code: #f4f6f8;
+  --glyph-ask-rule: #a9bdb2;
+  --glyph-field: #f4f6f8;
+  --glyph-field-edge: inset 0 0 0 1px #dce2e8;
+  --glyph-field-ring: color-mix(in srgb, var(--glyph-accent) 70%, #ffffff);
+  --glyph-chip: #e8edf2;
+  --glyph-chip-text: #2a3541;
+  --glyph-placeholder: #5b6673;
+  --glyph-accent-hover: color-mix(in srgb, var(--glyph-accent) 84%, #000000);
+  --glyph-stop-hover: #dce2e8;
+  --glyph-warn: #8a5300;
+  --glyph-warn-surface: #fdf6ea;
+  --glyph-panel-edge: 0 0 0 1px #dce2e8;
+}
+/* One interface typeface across appearances (Interface font in Settings still
+   overrides it inline). */
+html[data-glyph] {
+  --font-sans: var(--glyph-ui);
 }
 [data-glyph][data-density="compact"] {
   --glyph-row: 28px;

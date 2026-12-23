@@ -5,11 +5,13 @@ const css = readFileSync(new URL("./GlyphCarbonShell.css", import.meta.url), "ut
 const keyframes = css.match(/@keyframes [\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g) ?? [];
 const plain = keyframes.reduce((text, block) => text.replace(block, ""), css);
 const rules = Array.from(plain.matchAll(/([^{}]+)\{([^{}]*)\}/g), m => ({ selectors: m[1].split(",").map(s => s.trim()), body: m[2] }));
-const SCOPE = ':root[data-theme="dark"][data-dark-theme="carbon"] ';
+const SCOPE = ":root[data-glyph] ";
 
-it("applies the CORE shell only in dark Carbon so other themes keep their rendering", () => {
+it("applies the CORE shell under data-glyph, which every appearance sets", () => {
   expect(rules.length).toBeGreaterThan(10);
   for (const rule of rules) for (const selector of rule.selectors) expect(selector.startsWith(SCOPE), selector).toBe(true);
+  // Colours come from the appearance tokens, never from Carbon literals.
+  expect(plain).not.toMatch(/data-dark-theme|carbon-selection|#[0-9a-fA-F]{3,8}\b/);
 });
 
 it("never restyles the terminal grid, its typography or its padding", () => {

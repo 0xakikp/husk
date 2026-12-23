@@ -53,7 +53,7 @@ it("keeps conversation history available in narrow windows and anchors menus ins
 
 it("uses flat backgrounds in default, saved gradient mode, and both themes", () => {
   expect(css).not.toMatch(/(?:linear|radial|conic)-gradient\s*\(/);
-  for (const selector of [".composer-panel", '.composer-panel[data-bg-style="gradient"]', '.composer-panel[data-bg-style="solid"]', '[data-theme="light"] .composer-panel', '[data-theme="light"] .composer-panel[data-bg-style="gradient"]', '[data-theme="light"] .composer-panel[data-bg-style="solid"]']) {
+  for (const selector of [".composer-panel", '.composer-panel[data-bg-style="gradient"]', '.composer-panel[data-bg-style="solid"]', '[data-theme="light"]:not([data-glyph]) .composer-panel', '[data-theme="light"]:not([data-glyph]) .composer-panel[data-bg-style="gradient"]', '[data-theme="light"]:not([data-glyph]) .composer-panel[data-bg-style="solid"]']) {
     expect(rule(selector)).toContain("--composer-opacity");
     expect(rule(selector)).toContain("--background");
   }
@@ -67,13 +67,13 @@ it("removes decorative glow from panel, briefing, prompt, status and send action
     expect(rule(selector)).toContain("box-shadow: none;");
   }
   for (const selector of [".wb-empty-glyph", ".wb-prompt", ".wb-status-dot"]) expect(rule(selector)).toContain("text-shadow: none;");
-  expect(rule('[data-theme="light"] .composer-panel')).toContain("box-shadow: none !important;");
+  expect(rule('[data-theme="light"]:not([data-glyph]) .composer-panel')).toContain("box-shadow: none !important;");
 });
 
 it("keeps a neutral idle input border and a single focused border without glow", () => {
   expect(rule(".wb-composer")).toContain("border: 1px solid var(--border);");
-  expect(rule('[data-theme="light"] .wb-composer')).toContain("border-color: var(--border);");
-  for (const selector of [".wb-composer:focus-within", '[data-theme="light"] .wb-composer:focus-within']) {
+  expect(rule('[data-theme="light"]:not([data-glyph]) .wb-composer')).toContain("border-color: var(--border);");
+  for (const selector of [".wb-composer:focus-within", '[data-theme="light"]:not([data-glyph]) .wb-composer:focus-within']) {
     expect(rule(selector)).toContain("border-color: var(--primary);");
     expect(rule(selector)).toContain("box-shadow: none;");
   }

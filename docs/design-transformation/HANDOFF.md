@@ -53,12 +53,14 @@
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
-- Theme identity and visual parity across Graphite, Carbon, AMOLED and Light (queued next, after the Ask Glyph pass).
+- Theme identity and visual parity across Graphite, Carbon, AMOLED and Light: first pass done (PHASE10A §10, CORE for every appearance); ANSI and cursor, Monaco, Logs and Settings review remain.
 - **Public push authorized (operator, 2026-12-23):** pushing `design/transformation` to the public `0xakikp/husk` repository is approved, and no private backup is needed. Do not ask again. Unreleased Glyph branding and the migration plan may be public.
   - Before each push: run the relevant regression tests, scan the new commits for secrets and personal data, and visually check any new screenshots or recordings.
   - Never push to `main`, force-push, merge, rename the repository, bump versions, tag releases or publish.
   - Personal absolute paths in docs are replaced with relative paths or `$HOME`.
 - Professional Git experience folded into 10B and 10C (roadmap §5a). Release-architecture option (private source, public releases) documented only.
+- Continuous repository awareness folded into 10B and 10C (roadmap §5b): extend the existing indicators with no new polling; per-task repository, branch and worktree provenance; stale approvals invalidated on a branch or worktree change; safeguards for important branches and unexpected repository identity; never infer protection, authentication or sync status without evidence.
+- Workspace sidebar and Working Set refinement (roadmap section of that name), queued in 10A right after theme parity; before-and-after native captures in all four themes.
 - Theme identity parity and the remaining Ask Glyph items: two-line titles, pinned conversations, workspace grouping evaluation, the Latest-response overlap, recordings and three-surface parity.
 
 **Pending decisions (operator):**

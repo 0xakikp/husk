@@ -21,10 +21,10 @@ export function applyWindowChrome(prefs: Prefs, target = document): void {
   applyMotionPreference(prefs.animationsEnabled, target);
   root.dataset.theme = prefs.theme;
   root.dataset.darkTheme = DARK_THEMES.includes(prefs.darkTheme) ? prefs.darkTheme : "graphite";
-  // Glyph primitives (glyph.css) apply with Carbon only, so Graphite, Pitch
-  // Black and Light keep their existing rendering.
-  if (prefs.theme === "dark" && prefs.darkTheme === "carbon") root.dataset.glyph = "carbon";
-  else delete root.dataset.glyph;
+  // Every appearance gets the Glyph CORE treatment (glyph.css geometry, motion
+  // and typography); data-glyph names the appearance so each one supplies its
+  // own material tokens. Light is its own appearance, never an inverted dark.
+  root.dataset.glyph = prefs.theme === "light" ? "light" : root.dataset.darkTheme;
   root.style.setProperty("--font-mono", fontStack(prefs.fontFamily));
   const interfaceFont = prefs.interfaceFont === "theme" ? null : INTERFACE_FONTS[prefs.interfaceFont];
   for (const property of ["--font-sans", "--glyph-ui"]) {

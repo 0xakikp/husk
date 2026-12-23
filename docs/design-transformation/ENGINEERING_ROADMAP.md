@@ -148,6 +148,27 @@ The existing Git tool is a production capability and is evolved, not replaced: `
   Existing Git regression coverage is preserved.
 - **Astra (12):** the complete Git experience.
 
+### 5b. Continuous repository awareness (10B, with 10C task provenance; recorded 2026-12-23)
+- **Reuse, don't duplicate:** extend the existing branch and repository indicators (terminal status bar, Source Control, editor, workspace identity and header, Ask Glyph scope) instead of adding new status components. Read from the existing repository state and scope architecture; no new or redundant Git polling.
+- **What to expose where it's relevant**, through progressive disclosure (a quiet default, detail on hover, focus or expansion):
+  - repository identity;
+  - current branch, or a detached HEAD;
+  - working tree changes;
+  - upstream and ahead/behind;
+  - active worktree;
+  - commit author and authentication identity;
+  - local or remote execution scope.
+- **Consistency:** the same names, states and wording in the status bar, Source Control, editor, workspace navigation, Ask Glyph, Task Mode and multi-agent views.
+- **Task provenance (10C):**
+  - Each AI task records repository, branch and worktree at start, kept in its history.
+  - A branch or worktree change during an active task is detected. Approvals granted against the old state are invalidated and asked for again.
+- **Safeguards:**
+  - Contextual confirmation before publishing to important branches (the default branch, or one the user designates).
+  - A warning when an operation targets a repository whose identity differs from the one the task or approval recorded.
+- **Evidence only:** never infer branch protection, authentication or synchronisation status. Show "unknown" or nothing rather than a guess; a status needs a reliable local or provider source.
+- **Validation:** isolated temporary repositories (detached HEAD, several worktrees, no upstream, diverged upstream, identity mismatch, a branch switch mid-task).
+- **Astra (12):** repository awareness consistency across all surfaces, and stale-approval invalidation.
+
 ### 6. Multiple coding agents (10C)
 
 - **Engines:** keep supporting Claude Code, Codex, Gemini CLI, Kimi Code, API models and local models.
@@ -297,6 +318,25 @@ AMOLED keeps true black surfaces while preserving hierarchy through borders, typ
 
 - **Plan:** audit each theme's token set against Carbon's CORE overrides (`src/terminal/GlyphAskCarbon.css` and the theme files). Move shared CORE structure into theme-neutral rules, then craft per-theme tokens. Review native screenshots and interactions for every theme at equal sizes and states.
 - **Astra (12):** theme-specific visual fidelity, accessibility and contrast (WCAG AA for text and focus indicators) in all four appearances.
+
+### Workspace sidebar and Working Set refinement (recorded 2026-12-23, 10A after theme parity)
+- **Goal:** the Working Set currently reads as a utility bolted under the explorer. Make the workspace header, explorer, Working Set, rail and status bar read as one CORE sidebar.
+- **Reference:** compare production against the approved native CORE prototype (`design/native`, `design/review/phase06b/core`).
+- **Visual refinement:**
+  - workspace identity header and explorer hierarchy;
+  - Working Set heading and category labels;
+  - typography (less uppercase and tracking, fewer competing sizes), icon alignment, row heights and spacing;
+  - hover and selection states, vertical distribution of space, metadata readability;
+  - CORE typography and spacing tokens throughout.
+- **Working Set:**
+  - Keep the existing functionality and data sources. Audit what already exists (pinned, open, recent and changed files, conversations, active tasks) before adding anything.
+  - Present categories better. No permanent conversation message counts. Use compact Git change indicators instead of verbose labels.
+  - Meaningful hover and focus actions.
+  - Evaluate collapsible sections and an adjustable split between the explorer and the Working Set.
+  - No duplicate records, empty sections or competing navigation.
+- **Themes:** the same refinement in Carbon, Graphite, AMOLED and Light.
+- **Evidence:** native before-and-after screenshots at equivalent dimensions.
+- **Astra (12):** included in the CORE visual fidelity audit.
 
 ### Remote development checkpoints (recorded 2026-12-23)
 
@@ -468,6 +508,8 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
   - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
 - **Git experience:** sidebar fidelity in every theme, review and diff quality, identity isolation, safety (no automatic commit, push, merge or history change) and agent attribution.
+- **Workspace sidebar:** header, explorer, Working Set, rail and status bar as one composition in every theme; Working Set categories, actions and split behaviour.
+- **Repository awareness:** consistent repository, branch, detached HEAD, changes, upstream, worktree, identity and scope across every surface; per-task provenance; stale approvals invalidated after a branch or worktree change; no inferred protection, authentication or sync status.
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
 - **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.

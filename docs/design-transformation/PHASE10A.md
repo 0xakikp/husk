@@ -227,3 +227,24 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
 - **Not shown natively:**
   - Hover-revealed row actions. Synthetic pointer events do not reach the webview, and a keyboard-focus recording showed no visible change. The reveal is covered by CSS and tests only.
   - Expanding Details inside the detached window. Covered by tests.
+
+## 10. Theme identity and visual parity (first pass)
+
+- **Before:** the CORE shell (`GlyphCarbonShell.css`) and the Ask Glyph treatment (`GlyphAskCarbon.css`), about 120 rules, along with the Glyph primitives, required dark Carbon. Graphite, AMOLED and Light fell back to the legacy styling.
+- **Now:** `windowChrome.ts` sets `data-glyph` to the appearance (`carbon`, `graphite`, `pitch-black` or `light`), and every CORE rule is scoped to `:root[data-glyph]`.
+  - Geometry, motion and typography (Geist) are shared. The Interface font setting still overrides typography.
+  - Colours come from per-appearance material tokens in `glyph.css`, plus semantic tokens for selection, the Ask panel, code, the field and its edge and ring, chips, placeholder, accent hover, stop hover, warning and its surface, and the panel edge.
+  - Carbon keeps its Phase 05 values as the default block.
+- **Appearances:**
+  - **Graphite:** stays cool slate.
+  - **AMOLED:** keeps true black for the canvas, chrome and Ask panel; hairlines on the field and panel provide the hierarchy.
+  - **Light:** a paper appearance (white reading surface, cool paper chrome, a deepened accent with white ink, hairline edges), not an inversion.
+  - Outside Carbon, accent-derived tokens follow the personal accent.
+- **Legacy Light block:** the Light composer block in `TerminalAiComposer.css` (with `!important` rules) is now scoped to `:not([data-glyph])`, so it no longer overrides CORE.
+- **Tests:** `glyphAppearances.test.ts` checks that each appearance has the complete token set. It also checks WCAG AA for every rendered text pairing with six accents, including white and black, plus AMOLED black and the Light rules. The scope tests now forbid literal colours in the CORE files.
+- **Evidence:** `19-theme-core-{carbon,graphite,amoled,light}.png`: native, 1380×850, Ask Glyph full layout with the Files sidebar and Working Set. These double as the "before" captures for the sidebar and Working Set refinement.
+- **Not yet covered (next passes):**
+  - per-appearance tuning of ANSI palettes and cursor;
+  - Monaco selection outside Carbon;
+  - Logs, Settings and popovers reviewed one by one in each appearance;
+  - hard-coded emerald and violet icon colours in the chat list.
