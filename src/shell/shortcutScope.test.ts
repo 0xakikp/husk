@@ -33,3 +33,13 @@ describe("global tab shortcut scope", () => {
     expect(globalTabShortcutAllowed(inside("notes", "select"), digit)).toBe(false);
   });
 });
+
+it("lets clipboard history open from plain text fields but not from Monaco", () => {
+  const v = { code: "KeyV", shiftKey: true, altKey: false };
+  expect(globalTabShortcutAllowed(inside("composer"), v)).toBe(true);
+  expect(globalTabShortcutAllowed(inside("search", "input"), v)).toBe(true);
+  expect(globalTabShortcutAllowed(inside("monaco-editor"), v)).toBe(false);
+  expect(globalTabShortcutAllowed(inside("composer"), { code: "KeyT", shiftKey: false, altKey: false })).toBe(false);
+  expect(globalTabShortcutAllowed(inside("composer"), { code: "KeyV", shiftKey: false, altKey: false })).toBe(false);
+  expect(globalTabShortcutAllowed(inside("composer", "select"), v)).toBe(false);
+});

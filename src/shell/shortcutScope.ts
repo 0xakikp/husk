@@ -5,6 +5,11 @@
  * workspace shortcuts. The Monaco editor passes through only ⌘/Ctrl+1–9 tab
  * switching: Monaco binds no plain modifier+digit chord, and every other
  * modifier key (⌘T, ⌘⇧W, ⌘⇧A, ⌘⇧V…) stays with the editor as before.
+ *
+ * Phase 09: ⌘/Ctrl+⇧V (clipboard history) also works from plain text fields
+ * such as the Ask Glyph input. The picker only copies the chosen entry and
+ * returns focus to the field, so ⌘V then pastes it there. Plain fields have
+ * no other ⌘⇧V binding; Monaco keeps the chord.
  */
 export function globalTabShortcutAllowed(
   target: EventTarget | null,
@@ -15,5 +20,7 @@ export function globalTabShortcutAllowed(
   const editing = tag === "input" || tag === "textarea" || tag === "select" || !!element?.isContentEditable;
   if (!editing) return true;
   if (element?.closest(".xterm")) return true;
+  if (event.code === "KeyV" && event.shiftKey && !event.altKey && !element?.closest(".monaco-editor")
+    && (tag === "input" || tag === "textarea" || !!element?.isContentEditable)) return true;
   return !!element?.closest(".monaco-editor") && /^Digit[1-9]$/.test(event.code) && !event.shiftKey && !event.altKey;
 }

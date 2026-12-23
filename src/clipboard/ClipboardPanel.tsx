@@ -42,6 +42,14 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
   const listRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Return focus to wherever the picker was opened from (a terminal or a text
+  // field), so the copied entry can be pasted there with ⌘V.
+  const openerRef = useRef<Element | null>(typeof document === "undefined" ? null : document.activeElement);
+  useEffect(() => () => {
+    const opener = openerRef.current;
+    const active = document.activeElement;
+    if (opener instanceof HTMLElement && opener.isConnected && (!active || active === document.body || panelRef.current?.contains(active))) opener.focus();
+  }, []);
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
   const clear = useClearClipboardConfirm(() => inputRef.current?.focus());
 
