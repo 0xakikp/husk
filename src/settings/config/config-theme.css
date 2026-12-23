@@ -380,97 +380,70 @@
 
 /* About is a single system profile. Its hierarchy comes from one quiet panel
    and deliberate interior spacing—not a stack of competing settings cards. */
-.about-workbench { margin: 24px 0 20px; max-width: 900px; }
-.about-profile { overflow: hidden; border: 1px solid color-mix(in srgb, var(--border) 90%, transparent); border-radius: 9px; background: color-mix(in srgb, var(--background) 94%, transparent); }
-.about-profile-header { display: grid; grid-template-columns: 94px minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 23px 25px; }
-.about-hero-mark { display: grid; width: 94px; height: 94px; place-items: center; }
-.about-hero-mark img { width: 94px; height: 94px; object-fit: contain; }
-.about-hero-copy { min-width: 0; }
-.about-kicker { margin: 0; color: var(--primary); font-size: 11px; font-weight: 700; letter-spacing: .12em; line-height: 1.3; text-transform: uppercase; }
-.about-hero-copy h2 { margin: 5px 0 0; color: var(--foreground); font-size: 19px; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; }
-.about-hero-copy > p:not(.about-kicker) { max-width: 500px; margin: 7px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
-.about-build-line { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 12px; color: var(--muted-foreground); font-size: 12px; }
-.about-build-line > span:first-child { color: var(--foreground); }
-.about-build-line i { width: 3px; height: 3px; border-radius: 50%; background: var(--primary); opacity: .8; }
-.about-hero-actions { display: flex; min-width: 125px; flex-direction: column; align-items: flex-end; gap: 8px; }
-.about-primary-action { border: 1px solid color-mix(in srgb, var(--primary) 60%, transparent); border-radius: 5px; padding: 6px 8px; color: var(--primary-foreground); background: color-mix(in srgb, var(--primary) 88%, #000); box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 18%, transparent); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; transition: filter var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease); }
-.about-primary-action:hover { filter: brightness(1.1); transform: translateY(-1px); }
-.about-text-action, .about-footer button { border: 0; border-bottom: 1px solid transparent; padding: 2px 0; color: var(--primary); background: transparent; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
-.about-text-action:hover, .about-footer button:hover { border-color: var(--primary); }
-.about-primary-action:focus-visible, .about-text-action:focus-visible, .about-footer button:focus-visible, .about-trust-disclosure summary:focus-visible, .about-guide-disclosure summary:focus-visible, .about-guide-link:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
-.about-profile-divider { height: 1px; margin: 0 25px; background: color-mix(in srgb, var(--border) 80%, transparent); }
-.about-profile-section { padding: 16px 25px 18px; }
+/* About Glyph (Phase 08C, brand brief in ENGINEERING_ROADMAP): an editorial
+   page. Identity first, then principles, keyboard, privacy and help. No card
+   wall, no uppercase micro-labels, no dashboard grid. */
+.about-page { max-width: 760px; margin: 28px 0 24px; color: var(--foreground); }
+.about-hero { padding: 8px 0 30px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.about-lockup { display: block; height: 44px; width: auto; color: var(--foreground); animation: about-lockup-in var(--motion-slow, 420ms) var(--motion-ease) both; }
+@keyframes about-lockup-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.about-headline { margin: 26px 0 0; font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.about-lede { max-width: 560px; margin: 10px 0 0; color: color-mix(in srgb, var(--foreground) 74%, transparent); font-size: 15px; line-height: 1.55; }
+.about-build { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 16px 0 0; color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.about-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 20px; }
+.about-primary-action { min-height: 32px; padding: 0 16px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground, var(--background)); font-size: 13px; font-weight: 550; transition: background var(--motion-fast) var(--motion-ease); }
+.about-primary-action:hover { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
+.about-text-action { padding: 0; color: var(--foreground); font-size: 13px; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--foreground) 30%, transparent); text-underline-offset: 3px; }
+.about-text-action:hover { text-decoration-color: currentColor; }
+.about-section { padding: 26px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.about-section h3 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+.about-principles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 36px; margin: 0; padding: 0; list-style: none; }
+.about-principles li { display: flex; flex-direction: column; gap: 3px; }
+.about-principles strong { font-size: 13.5px; font-weight: 560; }
+.about-principles span { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: 13px; line-height: 1.5; }
+.about-shortcuts { display: grid; gap: 8px; margin: 0; }
+.about-shortcuts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 12px; }
+.about-shortcuts dt { margin: 0; }
+.about-shortcuts dd { margin: 0; color: color-mix(in srgb, var(--foreground) 74%, transparent); font-size: 13px; }
+.about-shortcuts kbd { font-family: var(--font-mono); font-size: 12px; color: var(--foreground); }
+.about-trust-disclosure, .about-guide-disclosure { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.about-trust-disclosure summary, .about-guide-disclosure summary { display: flex; align-items: center; min-height: 64px; cursor: pointer; list-style: none; }
+.about-trust-disclosure summary::-webkit-details-marker, .about-guide-disclosure summary::-webkit-details-marker { display: none; }
+.about-trust-disclosure summary > span, .about-guide-disclosure summary > span { display: flex; flex-direction: column; gap: 2px; }
+.about-trust-disclosure summary b, .about-guide-disclosure summary b { font-size: 15px; font-weight: 600; }
+.about-trust-disclosure summary small, .about-guide-disclosure summary small { color: var(--muted-foreground); font-size: 12.5px; }
+.about-trust-disclosure summary:focus-visible, .about-guide-disclosure summary:focus-visible { outline: 1px solid var(--primary); outline-offset: 4px; border-radius: 4px; }
+.about-trust-details { display: grid; justify-items: start; gap: 14px; padding: 0 0 24px; animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
+.about-guide-details { display: grid; justify-items: start; gap: 14px; padding: 0 0 24px; animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
+.about-trust-map { display: grid; gap: 14px; width: 100%; margin: 0; }
+.about-trust-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; }
+.about-trust-row dt { color: var(--muted-foreground); font-size: 12.5px; }
+.about-trust-row dd { display: flex; flex-direction: column; gap: 3px; margin: 0; font-size: 13px; }
+.about-trust-row dd code { font-family: var(--font-mono); font-size: 12px; }
+.about-trust-row dd small { color: color-mix(in srgb, var(--foreground) 66%, transparent); font-size: 12.5px; line-height: 1.5; }
+.about-status-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--primary); vertical-align: 1px; }
+.about-trust-row.is-attention .about-status-dot { background: #fbbf24; }
+.about-trust-row dd > em { color: #fbbf24; font-size: 12px; font-style: normal; }
+.about-guide-list { display: grid; gap: 14px; margin: 0; padding: 0 0 0 20px; }
+.about-guide-list li { padding-left: 4px; }
+.about-guide-list b { display: block; font-size: 13.5px; font-weight: 560; }
+.about-guide-list span { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: 13px; line-height: 1.5; }
+.about-footer { display: flex; flex-direction: column; gap: 10px; padding: 24px 0 8px; color: var(--muted-foreground); font-size: 12.5px; }
+.about-footer p { margin: 0; }
+.about-footer nav { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.about-footer nav button { padding: 0; color: color-mix(in srgb, var(--foreground) 80%, transparent); font-size: 12.5px; }
+.about-footer nav button:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+:is(.about-primary-action, .about-text-action, .about-footer nav button):focus-visible { outline: 1px solid var(--primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .about-lockup { animation: none; } }
+@container (max-width: 620px) {
+  .about-headline { font-size: 25px; }
+  .about-principles { grid-template-columns: 1fr; }
+  .about-trust-row { grid-template-columns: 1fr; gap: 3px; }
+}
 .about-diagnostics { display: grid; justify-items: start; gap: 6px; margin-top: 6px; }
 .about-diagnostics small { max-width: 650px; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .about-diagnostics [role="alert"] { color: var(--destructive); }
 .about-diagnostics button:disabled { opacity: .6; cursor: wait; }
-
-.about-capability-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
-.about-capability-item { min-width: 0; padding: 0 14px; }
-.about-capability-item:first-child { padding-left: 0; }
-.about-capability-item + .about-capability-item { border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
-.about-capability-item strong, .about-capability-item span { display: block; }
-.about-capability-item strong { color: var(--foreground); font-size: 13px; font-weight: 600; line-height: 1.35; }
-.about-capability-item span { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.42; }
-
-.about-trust-disclosure { padding: 0 25px; }
-.about-trust-disclosure summary { display: grid; min-height: 68px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; cursor: pointer; list-style: none; }
-.about-trust-disclosure summary::-webkit-details-marker { display: none; }
-.about-trust-disclosure summary::after { color: var(--primary); content: "data details  ›"; font-size: 11px; white-space: nowrap; transition: color var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease); }
-.about-trust-disclosure summary:hover::after { transform: translateX(2px); }
-.about-trust-disclosure[open] summary::after { content: "hide details  ↑"; transform: none; }
-.about-trust-disclosure summary span { min-width: 0; }
-.about-trust-disclosure summary b, .about-trust-disclosure summary small { display: block; }
-.about-trust-disclosure summary b { color: var(--foreground); font-size: 13px; font-weight: 600; }
-.about-trust-disclosure summary small { max-width: 610px; margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
-.about-trust-details { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding: 5px 0 4px; animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
-.about-trust-map { margin: 0; }
-.about-trust-row { display: grid; grid-template-columns: 145px minmax(0, 1fr); gap: 20px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding: 10px 0; }
-.about-trust-row:first-child { border-top: 0; }
-.about-trust-row dt, .about-trust-row dd { min-width: 0; margin: 0; }
-.about-trust-row dt { color: var(--foreground); font-size: 12px; font-weight: 600; line-height: 1.4; }
-.about-trust-row dd > code, .about-trust-row dd > b { display: block; overflow: hidden; color: color-mix(in srgb, var(--primary) 76%, var(--foreground)); font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.38; text-overflow: ellipsis; white-space: nowrap; }
-.about-trust-row dd > b { color: var(--foreground); font-weight: 500; }
-.about-trust-row dd > small { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
-.about-status-dot { display: inline-block; width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--primary); }
-.about-trust-row.is-attention .about-status-dot { background: #fbbf24; }
-.about-trust-row dd > em { display: block; margin-top: 4px; color: #fbbf24; font-size: 11px; font-style: normal; line-height: 1.35; }
-
-/* The guide is deliberately a single disclosure: About remains an orientation
-   surface, while the README stays the complete reference. */
-.about-guide-disclosure { padding: 0 25px; }
-.about-guide-disclosure summary { display: grid; min-height: 68px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; cursor: pointer; list-style: none; }
-.about-guide-disclosure summary::-webkit-details-marker { display: none; }
-.about-guide-disclosure summary::after { color: var(--primary); content: "open guide  ›"; font-size: 11px; white-space: nowrap; transition: color var(--motion-fast) var(--motion-ease), transform var(--motion-normal) var(--motion-ease); }
-.about-guide-disclosure summary:hover::after { transform: translateX(2px); }
-.about-guide-disclosure[open] summary::after { content: "close guide  ↑"; transform: none; }
-.about-guide-disclosure summary span { min-width: 0; }
-.about-guide-disclosure summary b, .about-guide-disclosure summary small { display: block; }
-.about-guide-disclosure summary b { color: var(--foreground); font-size: 13px; font-weight: 600; }
-.about-guide-disclosure summary small { max-width: 610px; margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
-.about-guide-details { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding: 4px 0 15px; animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
-.about-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; counter-reset: guide-step; list-style: none; }
-.about-guide-list li { position: relative; min-width: 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding: 11px 15px 11px 30px; counter-increment: guide-step; }
-.about-guide-list li::before { position: absolute; top: 11px; left: 0; color: var(--primary); content: "0" counter(guide-step); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
-.about-guide-list li:nth-child(-n + 2) { border-top: 0; }
-.about-guide-list li:nth-child(even) { border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding-left: 45px; }
-.about-guide-list li:nth-child(even)::before { left: 15px; }
-.about-guide-list b, .about-guide-list span { display: block; }
-.about-guide-list b { color: var(--foreground); font-size: 13px; font-weight: 600; line-height: 1.4; }
-.about-guide-list span { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.48; }
-.about-guide-list kbd { color: var(--foreground); font: inherit; font-size: inherit; font-weight: 500; }
-.about-guide-link { margin: 12px 0 1px; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; color: var(--primary); background: transparent; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
-.about-guide-link:hover { border-color: var(--primary); }
-
-.about-next-section > .about-kicker { margin-bottom: 14px; }
-.about-next-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.about-next-grid > div { min-width: 0; padding: 1px 15px 1px 0; }
-.about-next-grid > div + div { border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding-left: 15px; }
-.about-next-grid kbd { display: inline-block; padding: 0; color: var(--primary); background: transparent; font: inherit; font-size: 11px; font-weight: 600; }
-.about-next-grid span { display: block; margin-top: 7px; color: var(--muted-foreground); font-size: 12px; line-height: 1.48; }
-.about-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 25px; }
-.about-footer p { margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.42; }
-.about-footer > div { display: flex; flex: 0 0 auto; gap: 12px; }
 
 /* A lighter disclosure for expert controls: it belongs within a section but
    does not compete with the primary controls above it. */
@@ -636,28 +609,6 @@
   .appearance-control.is-wide { grid-column: 1 / -1; }
   .appearance-control-value .cfg-range { width: 82px; }
   .appearance-wallpaper-status small { white-space: normal; }
-  .about-profile-header { grid-template-columns: 70px minmax(0, 1fr); gap: 13px; padding: 18px; }
-  .about-hero-mark, .about-hero-mark img { width: 68px; height: 68px; }
-  .about-hero-actions { grid-column: 1 / -1; align-items: flex-start; flex-direction: row; padding-top: 1px; }
-  .about-profile-divider { margin: 0 18px; }
-  .about-profile-section { padding-right: 18px; padding-left: 18px; }
-  .about-capability-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-  .about-capability-item { padding: 0 0 0 14px; }
-  .about-capability-item:nth-child(odd) { border-left: 0; padding-left: 0; }
-  .about-capability-item:nth-child(n + 3) { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding-top: 12px; }
-  .about-trust-disclosure { padding: 0 18px; }
-  .about-trust-disclosure summary { grid-template-columns: 1fr; padding: 12px 0; gap: 8px; }
-  .about-trust-row { grid-template-columns: 1fr; gap: 4px; }
-  .about-guide-disclosure { padding: 0 18px; }
-  .about-guide-disclosure summary { grid-template-columns: 1fr; padding: 12px 0; gap: 8px; }
-  .about-guide-list { grid-template-columns: 1fr; }
-  .about-guide-list li, .about-guide-list li:nth-child(even) { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 0; padding-left: 30px; }
-  .about-guide-list li:first-child { border-top: 0; }
-  .about-guide-list li:nth-child(even)::before { left: 0; }
-  .about-next-grid { grid-template-columns: 1fr; }
-  .about-next-grid > div { padding: 9px 0; }
-  .about-next-grid > div + div { border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-left: 0; padding-left: 0; }
-  .about-footer { align-items: flex-start; flex-direction: column; gap: 8px; padding: 14px 18px; }
   .mcp-summary-controls { gap: 7px; }
   .mcp-inspector-head { grid-template-columns: 1fr; }
   .mcp-inspector-actions { justify-content: flex-start; }
