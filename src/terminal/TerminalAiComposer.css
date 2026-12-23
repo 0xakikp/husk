@@ -3857,10 +3857,12 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   z-index: 40;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--background) 97%, transparent);
+  /* Opaque: --background carries the composer's own transparency, which let
+     the transcript show through this review (08B native check). */
+  background: var(--popover, var(--bg-elev));
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   border-radius: inherit;
-  font-family: var(--wb-mono);
+  font-family: inherit;
   animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
 }
 
@@ -3883,7 +3885,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 9px;
+  font-size: 11px;
   color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -3904,7 +3906,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 
 .ctx-inspector-empty {
   padding: 14px 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
   text-align: center;
 }
@@ -3920,14 +3922,14 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   gap: 7px;
   padding: 4px 6px;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ctx-inspector-item:hover {
   background: color-mix(in srgb, var(--muted) 45%, transparent);
 }
 
-.ctx-inspector-icon { flex-shrink: 0; font-size: 11px; }
+.ctx-inspector-icon { flex-shrink: 0; font-size: 12px; }
 
 .ctx-inspector-label {
   flex: 1;
@@ -3949,7 +3951,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 8.5px;
+  font-size: 11px;
   color: #fbbf24;
   border: 1px solid color-mix(in srgb, #fbbf24 40%, transparent);
   border-radius: 4px;
@@ -3957,15 +3959,16 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 }
 
 .ctx-inspector-bytes {
+  font-family: var(--wb-mono);
   flex-shrink: 0;
-  font-size: 9px;
+  font-size: 11px;
   color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
 .ctx-inspector-act {
   flex-shrink: 0;
-  font-size: 9px;
+  font-size: 11px;
   color: color-mix(in srgb, var(--primary) 80%, transparent);
   padding: 2px 5px;
   border-radius: 4px;
@@ -3984,17 +3987,18 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 
 .ctx-inspector-fixed {
   flex-shrink: 0;
-  font-size: 8.5px;
+  font-size: 11px;
   color: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
   padding: 2px 5px;
 }
 
 .ctx-inspector-preview {
+  font-family: var(--wb-mono);
   margin: 2px 6px 6px 24px;
   padding: 6px 8px;
   max-height: 180px;
   overflow: auto;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -4022,7 +4026,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   align-items: center;
   gap: 7px;
   padding: 3px 6px;
-  font-size: 9.5px;
+  font-size: 11.5px;
 }
 
 .ctx-inspector-tool-name {
@@ -4050,7 +4054,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 }
 
 .ctx-inspector-foot-btn {
-  font-size: 9.5px;
+  font-size: 11.5px;
   padding: 4px 10px;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
