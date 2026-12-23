@@ -1,8 +1,42 @@
-# Phase 08B checkpoint · 2026-12-23 · partial, stopped for review
+# Phase 08B · 2026-12-23 · complete
 
-Phase 08B covers approval, security follow-up and the first everyday-experience capabilities. This checkpoint covers the security items in full, the CORE dock correction and six of the §1 capabilities. The rest of §1 is **not started** and is listed below with a plan. Nothing was pushed, released, renamed or version-bumped, and the installed HUSK app was not touched.
+Phase 08B covers approval, security follow-up and the first everyday-experience capabilities. The first checkpoint (a0a1c21…8ecf5b3) delivered the security items, the CORE dock correction and six capabilities. The autonomous run that followed delivered the rest: clipboard encryption, conversation scopes and models, Connections, and the remaining Ask Glyph and workspace surfaces. A native pass in the sandbox then found and fixed seven defects. Nothing was pushed, released, renamed or version-bumped, and the installed HUSK app was not touched.
 
-## What landed
+## Completed in the autonomous run
+
+| Area | What it does | Commits | Native evidence |
+| --- | --- | --- | --- |
+| Clipboard encryption | AES-256-GCM vault, keychain key, verified migration, fail-closed; Clear asks first on every surface | f49cd67, c17cf18, 071bdfe | `clipboard/`, `completion/16` |
+| Conversation scope and model | Each conversation has a scope (pane, tab, workspace, standalone) and its own provider and model; switching mid-conversation asks first | 235e3be, 9ce5c56 | `completion/17`–`19`, `06`–`07` |
+| Connections | Settings → AI → Connections: agents, providers, GitHub (multi-account, on request), Git identity, MCP; detection only, nothing installed or signed in | 9a66c0e | `completion/03`–`05` |
+| Detached Ask Glyph parity | Scope, model menu, task line, review handoff | 0de9e79, a46f6d7 | `completion/14`, `15` |
+| Task Mode card | CORE card, stepper from real stage evidence | 63e9cd4, 8a4c8a9 | `completion/13`, `recordings/task-mode-fixture.mov` |
+| Approvals elsewhere | Lists and opens approvals waiting in other conversations | c5256ca | Unit only (see limits) |
+| Context review | Recipient, attached vs always included, flagged items, withheld output | 7ff4927, 99fffce | `completion/10` |
+| Context inspector | Dock page for the focused pane, the conversation on screen and the project (local only) | ba2ae5d, 2343514, 647fac3 | `completion/02`, `08`, `15` |
+| Working set | Pinned and recent notes; this folder's conversations | 217bfb0 | `completion/00`, `11` |
+| Project Lens | Discovery and compact states; provider named; no AI until asked | 2ab3461 | `completion/01`, `11`, `12` |
+| Conversation starters | Up to three, each backed by observed evidence; fill, never send | 0357c10 | `completion/09` |
+
+### Defects found natively and fixed
+
+1. The inspector ignored a Project Lens reading older than the 30 s reload TTL. Fixed in 2343514.
+2. The model picker ran past the window's right edge. A first fix moved the overflow to the panel's left edge (82e4e70); the final fix fits the menu between the panel's edges (ba82c75).
+3. The inspector named the global conversation instead of the docked one. Fixed in 647fac3.
+4. The context review was translucent and used 8.5–10 px monospace. Fixed in 99fffce.
+5. The inspector showed task progress as a percentage. Fixed in 8a4c8a9.
+6. The detached window also showed a percentage. Fixed in a46f6d7.
+7. Pane chats read "Pane · Pane · relay", and the conversation menu used micro monospace. Fixed in 25a6664.
+
+Full list with screenshots: [completion/README.md](../../design/review/phase08b/completion/README.md).
+
+### Decisions taken without stopping (reversible)
+
+- Notes are global, so the Working set shows pinned and recent notes labelled as such rather than inventing a folder association.
+- Project Lens reads the folder locally as before, when Ask Glyph opens on a workspace; this is existing behaviour. The inspector never reads by itself.
+- Task progress is shown as the current step plus a stage bar, never as a number.
+
+## What landed at the first checkpoint
 
 | Area | What it does | Built on (no duplicates) | Commits | Native evidence |
 | --- | --- | --- | --- | --- |
@@ -37,7 +71,7 @@ AI context never included clipboard history; only the palette `clip:` scope and 
 - A masked review of items already stored that now look sensitive. Items are removed only on the user's request, individually or all listed. Clear asks for confirmation.
 - Clipboard contents are never sent to AI providers automatically.
 
-**Not done (needs approval):** encrypting history at rest or moving it to the keychain. That would be a storage migration.
+**Encryption at rest (approved, f49cd67):** saved history is an AES-256-GCM vault whose key lives in the keychain. The legacy plaintext is removed only after the written vault is read back and matches exactly. Without a usable key it fails closed and changes nothing. Design and native results: [clipboard/README.md](../../design/review/phase08b/clipboard/README.md). Linux Secret Service, GNOME Keyring and KWallet are evaluated in Phase 09; until then Saved behaves like This launch on Linux. Windows is not verified.
 
 **Limit:** the sandbox uses its own synthetic clipboard by design, so the native private-marker path is covered by Rust and unit tests, not driven natively.
 
@@ -76,7 +110,7 @@ Gaps recorded for 08C (visual) and later work:
 
 There must be no duplicate viewer.
 
-## Not started in 08B (plan)
+## Plan recorded at the first checkpoint (all items now done; see above)
 
 | Item | Plan, using existing parts |
 | --- | --- |
@@ -116,13 +150,19 @@ While driving natively, ⌘⇧L reopened a chat that the profile had saved as op
 
 ## Regression
 
+At the completion checkpoint (after the native fixes):
 - tsc is clean.
-- Vitest: 330 files, 4,312 passed / 2 skipped (08A: 319 / 4,263).
-- Rust (`cargo test --offline`): 218 passed.
-- Coverage: 68 rows, 150 references, 132 commands.
+- Vitest: 342 files, 4,376 passed / 2 skipped (first checkpoint: 330 / 4,312).
+- Rust (`cargo test --offline`): 225 passed (first checkpoint: 218).
+- Coverage: 68 rows, 150 references, 139 commands (first checkpoint: 132).
 - round02, updater, `node --test scripts/updates.test.mjs` (1/1) and `git diff --check` pass.
-- Not run with the network disabled: that validation is scheduled for Phase 11 with the terminal intelligence work.
+- Not run with the network disabled: scheduled for Phase 11.
 
 ## Next
 
-Operator review of this checkpoint. Then either finish the 08B items above or approve moving on. Phase 08C (visual refinement, including Beautiful Logs) waits for approval.
+Phase 08C (application-wide experience refinement), under the continuous authorization. Items noted for it during the 08B native pass:
+- the older Refactor/Explain/Tests chips beside the starters;
+- the uppercase "YOU" transcript label and "WORKING SET" heading;
+- the clipboard panel's monospace and uppercase header;
+- the Context dock's short default height;
+- the conversation menu's two-line action buttons in the narrow dock.

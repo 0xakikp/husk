@@ -44,7 +44,7 @@ Each phase has its own implementation scope and approval checkpoint.
 
 | Phase | Scope | Gate |
 |---|---|---|
-| 08A, 08B, 08C | As approved: Settings and Appearance Studio; AI and workspace intelligence; application-wide consolidation | Operator review per sub-phase |
+| 08A, 08B, 08C | As approved: Settings and Appearance Studio; AI and workspace intelligence; application-wide consolidation | 08A accepted; 08B complete 2026-12-23 under the continuous authorization (no review stop); 08C in progress |
 | **09** | Engineering capability audit and hardening: audit existing development functionality, fill the capability matrix below, validate the architecture and harden what is partial | Matrix and audit report reviewed |
 | **10A** | AI development workspace: codebase understanding, planning, multi-file editing, execution and verification | Operator review |
 | **10B** | Code review and change management: structured reviews, diffs, checkpoints, approvals and recovery | Operator review |

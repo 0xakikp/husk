@@ -175,3 +175,20 @@ Approval and security follow-up ([PHASE08B.md](PHASE08B.md)). No capability was 
 | Terminal outline | Output size, duration, End jump, Save as workflow | Unit scrollNavigation (real xterm), TerminalNavigation · native captures |
 | Ask about this pane | Pane menu and palette; attach for review only | Unit TerminalPaneHeader, bubbleStore, composer · native capture |
 | Continuation | Editor tabs reopen per workspace (paths only) | Unit editorContinuation · native relaunch capture |
+
+## Phase 08B completion continuity · 2026-12-23
+
+Autonomous completion of 08B ([PHASE08B.md](PHASE08B.md)). No capability was removed and no storage contract, bundle ID or credential identifier changed. New native commands: the clipboard vault (`clipboard_vault_status/read/write/clear`, row 29) and Connections detection (`connection_cli_info`, `connection_github_accounts`, `connection_git_identity`, row 52). Coverage reports 68 rows, 150 references and 139 commands.
+
+| ID | Phase 08B change | Regression evidence |
+|---|---|---|
+| Clipboard (29) | Encrypted vault with keychain key; verified migration from plaintext; fail closed; Clear confirms on every surface | Rust clipboard_vault · unit store, clearConfirm, ClipboardPanel · native sandbox migration and decrypt check (`clipboard/`) |
+| Conversations | Scope per conversation (pane, tab, workspace, standalone); provider and model per conversation; restored sessions derive scope | Unit conversationScope, conversationModel, sessionStore, ModelSwitcher · native `completion/17`–`19` |
+| Connections (52) | Detection-only status for agents, providers, GitHub accounts and Git identity; no auto install or sign-in | Rust connections · unit connectionModel, ConnectionsFile · native `completion/03`–`05` |
+| Detached Ask Glyph | Scope, model, task, review handoff; main window owns requests | Unit ChatWindow, useChatWindow · native `completion/14`, `15` |
+| Task Mode | CORE card, step from stage evidence, no percentage | Unit composer design tests · native `completion/13` and recording |
+| Approvals elsewhere | Cross-conversation list and navigation | Unit NeedsReviewIndicator, pendingTerminalRuns |
+| Context review | Recipient, attached vs always included, withheld output | Unit ContextInspector · native `completion/10` |
+| Context inspector | Pane, shown conversation, cached Project Lens reading | Unit ContextPanel, WorkspacePanels · native `completion/08` |
+| Working set | Notes and this folder's conversations | Unit workingSet, WorkingSet · native `completion/00`, `11` |
+| Project Lens and starters | Discovery and compact states; evidence-backed starters that never send | Unit ProjectLensSurface, projectLensSummary, conversationStarters · native `completion/01`, `09`, `12` |
