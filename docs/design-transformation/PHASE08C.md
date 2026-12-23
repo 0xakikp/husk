@@ -45,3 +45,5 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | First-launch onboarding (WelcomeDialog) | Not started | | |
 | Terminal personalization | Not started | | |
 | Home / startup | Not started | | |
+
+| Command Center | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |

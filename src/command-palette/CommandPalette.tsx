@@ -619,6 +619,15 @@ export function CommandPalette({
       : result;
   }, [enriched, scopedKind, query, expandedGroups]);
 
+  // Async sources (files, notes) can land above the row cmdk auto-selected.
+  // Until the person moves the highlight themselves, keep it on the top row.
+  const navigatedRef = useRef(false);
+  const firstResult = actionTarget ? "" : (sortedGroups.flatMap((group) => group.items).find((command) => !command.status)?.id ?? "");
+  useEffect(() => { navigatedRef.current = false; }, [rawInput, scopedKind, actionTarget]);
+  useEffect(() => {
+    if (firstResult && !navigatedRef.current) setSelectedValue(firstResult);
+  }, [firstResult]);
+
   const resolveSelected = (): Command | null => commands.find((command) => command.id === selectedValue) ?? null;
   const primaryAction = (command: Command): CommandAction => ({
     label: command.primaryLabel ?? ((command.kind ?? "command") === "command" ? "Run" : "Open"),
@@ -753,6 +762,8 @@ export function CommandPalette({
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") markUserSelection();
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)
+      || (event.ctrlKey && ["n", "p", "j", "k"].includes(event.key.toLowerCase()))) navigatedRef.current = true;
     if (!actionTarget && event.altKey && (event.code === "KeyS" || event.key.toLowerCase() === "s")) {
       event.preventDefault();
       focusFilters();
@@ -885,7 +896,7 @@ export function CommandPalette({
               ))}
             </div>
           )}
-          <CommandList>
+          <CommandList onPointerMove={() => { navigatedRef.current = true; }}>
             <CommandEmpty className="launcher-empty">
               <p>{actionTarget ? "No matching actions." : "No results found."}</p>
               <p>{actionTarget ? "Try a different action name." : "Try a command, file name, or source such as files:."}</p>

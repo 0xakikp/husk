@@ -528,3 +528,20 @@ it("orders groups by their best match while typing and keeps scopes last", async
   expect(orderPaletteGroups(["Wallpaper", "Scopes", "Files", "General", "Mystery"], rank, false))
     .toEqual(["Files", "General", "Wallpaper", "Mystery", "Scopes"]);
 });
+
+it("moves the highlight to a better result that arrives later, until the person navigates", async () => {
+  const wallpaper = command("wallpaper:midnight", { label: "Midnight Circuit", group: "Wallpaper", alwaysShow: true });
+  const readme = command("file:README.md", { label: "README.md", group: "Files", kind: "file", searchScore: 1000 });
+  const extra = command("wallpaper:bloom", { label: "Signal Bloom", group: "Wallpaper", alwaysShow: true });
+  await render([wallpaper, extra]);
+  await type("README");
+  expect(item("Midnight Circuit").getAttribute("aria-selected")).toBe("true");
+  await render([readme, wallpaper, extra]);
+  expect(item("README.md").getAttribute("aria-selected")).toBe("true");
+
+  await key("ArrowDown");
+  const chosen = items().find((row) => row.getAttribute("aria-selected") === "true")!.textContent;
+  expect(chosen).not.toContain("README.md");
+  await render([readme, command("file:a.md", { label: "a.md", group: "Files", kind: "file", searchScore: 2000 }), wallpaper, extra]);
+  expect(items().find((row) => row.getAttribute("aria-selected") === "true")!.textContent).toBe(chosen);
+});
