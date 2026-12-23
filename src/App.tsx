@@ -72,6 +72,7 @@ import type { SidebarViewId } from "./sidebar/SidebarRail";
 import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
+import { onAiReviewRequest, takeAiReviewRequest } from "./git/aiReviewRequests";
 import type { K8sResourceSelection } from "./kubernetes/KubernetesView";
 import type { DockerResourceSelection } from "./docker/DockerDetailPanel";
 import "./App.css";
@@ -200,6 +201,14 @@ function App() {
     },
     [applySidebarState, persistSidebarView],
   );
+
+  /* An AI review asked for elsewhere (an editor selection) opens in Source
+     Control, which takes the request when it mounts or is already showing.
+     One asked for while AI is off is dropped, so it never opens later. */
+  useEffect(() => onAiReviewRequest(() => {
+    if (getPrefs().aiEnabled) showSidebarView("source-control");
+    else takeAiReviewRequest();
+  }), [showSidebarView]);
 
   /* Suggestions/Timeline drafts share the Workflows rail. Revealing that editor
      never remounts the terminal/chat that supplied its commands. */

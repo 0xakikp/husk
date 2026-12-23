@@ -23,6 +23,7 @@ import {
   diffFile, diffUntrackedFile, type GitFile, type RepositorySnapshot,
 } from "./client";
 import "./SourceControlPanel.css";
+import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "./aiReviewRequests";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -233,7 +234,17 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     if (!snapshot || !onOpenFile) return;
     onOpenFile(`${snapshot.repoRoot.replace(/\/$/, "")}/${file.path}`, file.path.split("/").pop() || file.path);
   };
-  const openWorkflow = (value: Workflow) => setWorkflow(value);
+  /* An AI review opened from the editor or a pull request carries what to
+     review; the menu's opens without one. The id remounts the panel. */
+  const [aiRequest, setAiRequest] = useState<{ id: number; request: AiReviewRequest | null }>({ id: 0, request: null });
+  const openAiReview = (request: AiReviewRequest | null) => { setAiRequest((current) => ({ id: current.id + 1, request })); setWorkflow("ai-review"); };
+  const openWorkflow = (value: Workflow) => value === "ai-review" ? openAiReview(null) : setWorkflow(value);
+  useEffect(() => {
+    // One asked for while AI is off is dropped, so it never opens later.
+    const take = () => { const request = takeAiReviewRequest(); if (request && aiEnabled) openAiReview(request); };
+    take();
+    return onAiReviewRequest(take);
+  }, [aiEnabled]);
   const openConflict = (file: GitFile) => { previewVersion.current++; setPreview(null); setResolveFile(file); };
   const doPull = () => void runAction("Pulling", (repo) => {
     if (repo.files.length || !repo.upstream || repo.upstream !== snapshot?.upstream || repo.upstreamGone) throw new Error("Working tree or upstream changed. Review it before pulling.");
@@ -302,8 +313,8 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         : workflow === "worktrees"
         ? <WorktreesPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : workflow === "ai-review"
-        ? <AiReviewPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
-        : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} />}
+        ? <AiReviewPanel key={`${snapshot.repoRoot}:${aiRequest.id}`} snapshot={snapshot} request={aiRequest.request} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
+        : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} onAiReview={aiEnabled ? openAiReview : undefined} />}
     </Suspense>;
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;
   }

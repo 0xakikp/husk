@@ -4,7 +4,7 @@ vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => "/repo" }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => true) }));
 import {
   findingLocation, fixRequest, formatFile, parseReviewReply, parseUnifiedDiff, planFiles,
-  REVIEW_SYSTEM_PROMPT, reviewPrompt, unquoteGitPath, type ReviewFile,
+  REVIEW_SYSTEM_PROMPT, reviewPrompt, selectionEndLine, selectionFile, unquoteGitPath, type ReviewFile,
 } from "./aiReview";
 
 const CACHE_DIFF = [
@@ -221,5 +221,22 @@ describe("fixRequest", () => {
     expect(text).toMatch(/^Fix these 2 code review findings\./);
     expect(text).toContain("1. [High] Empty values never expire");
     expect(text).toContain("2. [Low] Second (src/cache.ts:11)");
+  });
+
+  it("says which revision the line numbers belong to, for a commit or a branch", () => {
+    const [kept] = parseReviewReply(reply([finding()]), [file()]).findings;
+    expect(fixRequest([kept!], "/work/relay", "1a2b3c4d")).toContain("check each one against the code first. Line numbers are as of 1a2b3c4d; the files may have changed since.\n\n");
+    expect(fixRequest([kept!], "/work/relay")).not.toContain("Line numbers are as of");
+  });
+});
+
+describe("selected code", () => {
+  it("is one file of unchanged lines numbered from where the selection starts, whatever its line endings", () => {
+    const selected = selectionFile("src/cache.ts", 40, "a();\r\nb();\rc();\n");
+    expect(selected).toMatchObject({ path: "src/cache.ts", change: "selected", added: 0, removed: 0 });
+    expect(selected.hunks[0]!.lines.map((line) => [line.kind, line.newLine, line.text])).toEqual([[" ", 40, "a();"], [" ", 41, "b();"], [" ", 42, "c();"]]);
+    expect(selectionEndLine(40, "a();\r\nb();\rc();\n")).toBe(42);
+    expect(selectionEndLine(7, "one line")).toBe(7);
+    expect(formatFile(selected)).toBe("=== File: src/cache.ts (selected lines 40–42, unchanged) ===\n   40   a();\n   41   b();\n   42   c();\n");
   });
 });

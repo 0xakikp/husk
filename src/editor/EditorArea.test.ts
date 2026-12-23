@@ -58,6 +58,11 @@ const fixture = vi.hoisted(() => {
     readonly updateOptions = vi.fn();
     readonly dispose = vi.fn();
     readonly addAction = vi.fn();
+    readonly contextKeys = new Map<string, unknown>();
+    createContextKey(key: string, value: unknown) {
+      this.contextKeys.set(key, value);
+      return { set: (next: unknown) => { this.contextKeys.set(key, next); }, get: () => this.contextKeys.get(key), reset: () => { this.contextKeys.delete(key); } };
+    }
     readonly getContribution = vi.fn();
     readonly revealLineInCenter = vi.fn();
     getModel() { return this.model; }
@@ -82,7 +87,7 @@ const fixture = vi.hoisted(() => {
     sshRead: vi.fn<(host: string, path: string) => Promise<string>>(),
     sshWrite: vi.fn<(host: string, path: string, text: string) => Promise<void>>(),
     toast: vi.fn(),
-    prefs: { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2 },
+    prefs: { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true },
   };
 });
 
@@ -112,6 +117,7 @@ import { monaco } from "./monacoEnv";
 import { onRepositoryFilesChanged } from "./fileChanges";
 import { clearState, getFileState, markDeleted, markModified, markSaved, useFileState } from "./dirtyStore";
 import { applyAiEdit, getEditorDocument, getEditorFile, getEditorSelection, replaceEditorDocument } from "../ai/editorStore";
+import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "../git/aiReviewRequests";
 
 const noteA = { path: "/vault/a.md", name: "a.md" };
 const noteB = { path: "/vault/b.md", name: "b.md" };
@@ -142,7 +148,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   fixture.models.clear(); fixture.editors.length = 0;
-  fixture.prefs = { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2 };
+  fixture.prefs = { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true };
   fixture.read.mockReset().mockImplementation(async (path) => `original ${path}\nsecond\nthird`);
   fixture.write.mockReset().mockResolvedValue(undefined);
   fixture.sshRead.mockReset().mockResolvedValue("remote text");
@@ -450,4 +456,40 @@ it("keeps the dock save status reactive without needing a parent render", async 
   expect(container.textContent).toBe("modified");
   await act(async () => markSaved(noteA.path, 2));
   expect(container.textContent).toBe("clean");
+});
+
+it("offers Ask AI and Review Selection with AI only while AI is on, and sends the selected lines whole", async () => {
+  await render();
+  type Descriptor = { id: string; precondition?: string; contextMenuGroupId?: string; contextMenuOrder?: number; run: (editor: unknown) => void };
+  const actions = editor().addAction.mock.calls.map(([descriptor]) => descriptor as Descriptor);
+  const action = actions.find((descriptor) => descriptor.id === "husk-ai-review-selection")!;
+  expect(action.precondition).toBe("editorHasSelection && huskAiEnabled");
+  expect(actions.find((descriptor) => descriptor.id === "husk-ask-ai")!.precondition).toBe("editorHasSelection && huskAiEnabled");
+  // One section for the AI actions, after Cut, Copy and Paste.
+  expect(actions.filter((descriptor) => descriptor.contextMenuGroupId === "9_glyph_ai").map((descriptor) => [descriptor.id, descriptor.contextMenuOrder])).toEqual([["husk-ask-ai", 1], ["husk-ai-review-selection", 2]]);
+  expect(editor().contextKeys.get("huskAiEnabled")).toBe(true);
+  fixture.prefs = { ...fixture.prefs, aiEnabled: false };
+  await render();
+  expect(editor().contextKeys.get("huskAiEnabled")).toBe(false);
+  fixture.prefs = { ...fixture.prefs, aiEnabled: true };
+  await render();
+  expect(editor().contextKeys.get("huskAiEnabled")).toBe(true);
+
+  const received: (AiReviewRequest | null)[] = [];
+  const stop = onAiReviewRequest(() => received.push(takeAiReviewRequest()));
+  const lines = ["const a = 1;", "const b = 2;", "const c = 3;", "const d = 4;"];
+  const ranges: unknown[] = [];
+  // From the middle of line 2 to the start of line 4: lines 2 and 3, whole.
+  const fake = {
+    getSelection: () => ({ isEmpty: () => false, startLineNumber: 2, startColumn: 7, endLineNumber: 4, endColumn: 1 }),
+    getModel: () => ({
+      uri: { path: "/work/relay/src/a.ts" },
+      getLineMaxColumn: (line: number) => lines[line - 1]!.length + 1,
+      getValueInRange: (range: { startLineNumber: number; endLineNumber: number }) => { ranges.push(range); return lines.slice(range.startLineNumber - 1, range.endLineNumber).join("\n"); },
+    }),
+  };
+  await act(async () => { action.run(fake); await vi.dynamicImportSettled(); });
+  stop();
+  expect(ranges).toEqual([{ startLineNumber: 2, startColumn: 1, endLineNumber: 3, endColumn: 13 }]);
+  expect(received).toEqual([{ kind: "selection", file: "/work/relay/src/a.ts", startLine: 2, text: "const b = 2;\nconst c = 3;" }]);
 });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
-vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: ai-review<button onClick={onClose}>Back to Git</button></div> }));
+vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("../toast", () => ({ toast: mock.toast }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: mock.copy }));
@@ -20,12 +20,13 @@ vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, onOpenFile, onStageHunk 
 vi.mock("./RepositoryActions", () => ({ RepositoryActions: ({ kind, onClose }: { kind: string; onClose: () => void }) => <div>Repository workflow: {kind}<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: checkpoints<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
-vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose }: { mode: string; onClose: () => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button></div> }));
+vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
 vi.mock("./client", () => ({ repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
 import { clearState, markModified } from "../editor/dirtyStore";
+import { requestAiReview, takeAiReviewRequest } from "./aiReviewRequests";
 import type { GitFile, RepositorySnapshot } from "./client";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
@@ -271,4 +272,33 @@ it("needs staged changes to draft, and says why a draft was refused", async () =
   await click("Draft with AI"); await settle();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("settings.ts may contain a secret, so Glyph sent nothing.");
   expect(host.querySelector("textarea")!.value).toBe("");
+});
+
+it("opens an AI review asked for in the editor or a pull request, and drops one asked for while AI is off", async () => {
+  // Asked for before Source Control was showing.
+  requestAiReview({ kind: "commit", commit: "a".repeat(40) });
+  await render(); await settle();
+  expect(host.textContent).toContain("Repository workflow: ai-review of a commit");
+  await click("Back to Git");
+  await act(async () => requestAiReview({ kind: "selection", file: "/repo/modified.ts", startLine: 1, text: "after();" }));
+  expect(host.textContent).toContain("Repository workflow: ai-review of a selection");
+  await click("Back to Git");
+  await click("Pull / merge request…");
+  await click("Review with AI…");
+  expect(host.textContent).toContain("Repository workflow: ai-review of a branch");
+  await click("Back to Git");
+  // The menu's own entry carries no request.
+  await click("Review changes with AI…");
+  expect(host.textContent).toMatch(/Repository workflow: ai-review(?! of)/);
+  await click("Back to Git");
+
+  mock.aiEnabled = false; await render();
+  await act(async () => requestAiReview({ kind: "commit", commit: "b".repeat(40) }));
+  expect(host.textContent).not.toContain("Repository workflow: ai-review");
+  await click("Pull / merge request…");
+  expect(button("Review with AI…")).toBeUndefined();
+  await click("Back to Git");
+  mock.aiEnabled = true; await render(); await settle();
+  expect(host.textContent).not.toContain("Repository workflow: ai-review");
+  expect(takeAiReviewRequest()).toBeNull();
 });

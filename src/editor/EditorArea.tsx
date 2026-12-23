@@ -88,6 +88,7 @@ export function EditorArea({
   const trackedModelsRef = useRef(new Map<monaco.editor.ITextModel, monaco.IDisposable>());
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vimRef = useRef<{ dispose(): void } | null>(null);
+  const aiEnabledKeyRef = useRef<monaco.editor.IContextKey<boolean> | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   /* Pending "reveal line N of file X" request, e.g. from a launcher grep hit.
      Held until the model for that path is the active one, since the request
@@ -285,13 +286,16 @@ export function EditorArea({
       findController?.closeFindWidget();
     });
 
-    // ── Editor context menu: Ask AI ───────────────────────────────────────
+    // ── Editor context menu: Ask AI, Review Selection with AI ─────────────
+    // Their own section after Cut, Copy and Paste, hidden while AI is off:
+    // Monaco shows a menu item only when its precondition holds.
+    aiEnabledKeyRef.current = editor.createContextKey<boolean>("huskAiEnabled", getPrefs().aiEnabled);
     editor.addAction({
       id: "husk-ask-ai",
       label: "Ask AI",
-      contextMenuGroupId: "9_cutcopypaste",
-      contextMenuOrder: 3,
-      precondition: "editorHasSelection",
+      contextMenuGroupId: "9_glyph_ai",
+      contextMenuOrder: 1,
+      precondition: "editorHasSelection && huskAiEnabled",
       run: (ed) => {
         const sel = ed.getSelection();
         const model = ed.getModel();
@@ -305,7 +309,27 @@ export function EditorArea({
       },
     });
 
+    editor.addAction({
+      id: "husk-ai-review-selection",
+      label: "Review Selection with AI…",
+      contextMenuGroupId: "9_glyph_ai",
+      contextMenuOrder: 2,
+      precondition: "editorHasSelection && huskAiEnabled",
+      run: (ed) => {
+        const sel = ed.getSelection();
+        const model = ed.getModel();
+        if (!sel || !model || sel.isEmpty()) return;
+        // Whole lines, since a finding quotes whole lines. A selection that
+        // ends at the start of a line does not include that line.
+        const endLine = sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber ? sel.endLineNumber - 1 : sel.endLineNumber;
+        const text = model.getValueInRange({ startLineNumber: sel.startLineNumber, startColumn: 1, endLineNumber: endLine, endColumn: model.getLineMaxColumn(endLine) });
+        const file = model.uri.path;
+        void import("../git/aiReviewRequests").then(({ requestAiReview }) => requestAiReview({ kind: "selection", file, startLine: sel.startLineNumber, text }));
+      },
+    });
+
     return () => {
+      aiEnabledKeyRef.current = null;
       resizeObserver.disconnect();
       window.removeEventListener("resize", relayout);
       unsub();
@@ -322,6 +346,8 @@ export function EditorArea({
       editorRef.current = null;
     };
   }, []);
+
+  useEffect(() => { aiEnabledKeyRef.current?.set(prefs.aiEnabled); }, [prefs.aiEnabled]);
 
   // Monaco's theme is shared across all editors and diff views.
   useEffect(() => {

@@ -63,23 +63,28 @@ const TASK_FOLLOW_UP = [
   "The next step is the regression test for an empty result.",
 ].join("");
 
-// Code review (10B §6): canned findings that quote real added lines of the
-// change in the request, so Glyph's own checks keep them, plus one that
-// quotes code not in the change, which Glyph must drop. Titles say "Fixture".
+// Code review (10B §6, §7): canned findings that quote real added lines of
+// the change in the request, or for selected code (no added lines) its
+// unchanged lines, so Glyph's own checks keep them, plus one that quotes
+// code not in the request, which Glyph must drop. Titles say "Fixture".
 function reviewReply(messages) {
   const user = [...messages].reverse().find((message) => message?.role === "user")?.content ?? "";
   const text = typeof user === "string" ? user : JSON.stringify(user);
   const added = [];
+  const selected = [];
   let path = "";
+  let isSelection = false;
   for (const line of text.split("\n")) {
-    const file = /^=== File: (.+) \((?:added|modified|renamed[^)]*)\) ===$/.exec(line);
-    if (file) { path = file[1]; continue; }
-    const code = /^\s*(\d+) \+ (.*)$/.exec(line);
-    if (path && code && code[2].replace(/\s/g, "").length >= 8) added.push({ path, line: Number(code[1]), code: code[2] });
+    const file = /^=== File: (.+) \((added|modified|renamed[^)]*|selected lines [^)]*)\) ===$/.exec(line);
+    if (file) { path = file[1]; isSelection = file[2].startsWith("selected"); continue; }
+    if (line.startsWith("=== File: ")) { path = ""; continue; }
+    const code = isSelection ? /^\s*(\d+)   (.*)$/.exec(line) : /^\s*(\d+) \+ (.*)$/.exec(line);
+    if (path && code && code[2].replace(/\s/g, "").length >= 8) (isSelection ? selected : added).push({ path, line: Number(code[1]), code: code[2] });
   }
-  const [first, second] = [added[0], added.find((entry) => entry.path !== added[0]?.path) ?? added[1]];
+  const quotable = added.length ? added : selected;
+  const [first, second] = [quotable[0], quotable.find((entry) => entry.path !== quotable[0]?.path) ?? quotable[1]];
   const findings = [];
-  if (first) findings.push({ severity: "medium", confidence: "medium", path: first.path, line: first.line, endLine: first.line, title: "Fixture: this line is a canned finding", explanation: "The Glyph sandbox fixture quotes the first added line so the finding can be checked. It is not a real review.", evidence: first.code, suggestion: "No change needed; this is a fixture." });
+  if (first) findings.push({ severity: "medium", confidence: "medium", path: first.path, line: first.line, endLine: first.line, title: "Fixture: this line is a canned finding", explanation: "The Glyph sandbox fixture quotes the first added line, or for selected code its first line, so the finding can be checked. It is not a real review.", evidence: first.code, suggestion: "No change needed; this is a fixture." });
   findings.push({ severity: "high", confidence: "high", path: first?.path ?? "missing.ts", line: 1, endLine: 1, title: "Fixture: code that is not in the change", explanation: "Glyph must drop this finding because its evidence is not in the change.", evidence: "fixtureOnlyCodeThatIsNotInTheChange();", suggestion: "" });
   if (second) findings.push({ severity: "low", confidence: "low", path: second.path, line: second.line, endLine: second.line, title: "Fixture: a lower-confidence finding", explanation: "Shown folded, because its confidence is low.", evidence: second.code, suggestion: "" });
   return JSON.stringify({ summary: "Fixture review from the Glyph sandbox; no model involved.", findings });

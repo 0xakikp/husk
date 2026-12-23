@@ -9,12 +9,15 @@ import {
   reviewBranch, reviewCommitPatch, reviewListUrl,
   type DirectionalReview, type HostedReview, type ReviewCommit, type ReviewProvider,
 } from "./review";
+import type { AiReviewRequest } from "./aiReviewRequests";
 import "./GitReviewPanel.css";
 
 export type GitReviewPanelProps = {
   snapshot: RepositorySnapshot;
   mode: "incoming" | "outgoing" | "provider";
   onClose: () => void;
+  /** Present only while AI is on. */
+  onAiReview?: (request: AiReviewRequest) => void;
 };
 type LocalReview = { provider: ReviewProvider } | { directional: DirectionalReview };
 
@@ -25,7 +28,7 @@ export function GitReviewPanel(props: GitReviewPanelProps) {
   return <ReviewPanel key={scope} {...props} workspace={workspace} />;
 }
 
-function ReviewPanel({ snapshot, mode, onClose, workspace }: GitReviewPanelProps & { workspace: string }) {
+function ReviewPanel({ snapshot, mode, onClose, onAiReview, workspace }: GitReviewPanelProps & { workspace: string }) {
   // Freeze the reviewed branch/repository until this keyed panel is replaced.
   // Parent status polling does not itself repeat authenticated provider reads.
   const initial = useRef(snapshot).current;
@@ -110,6 +113,9 @@ function ReviewPanel({ snapshot, mode, onClose, workspace }: GitReviewPanelProps
             <p>{pr.head} → {pr.base}</p>
             <p>Review: {pr.decision ? pr.decision.toLowerCase().replace(/_/g, " ") : "No review decision reported"}</p>
             <button type="button" onClick={() => { void browse(pr.url); }}>Open pull request ↗</button>
+            {/* The local branch against its base as last fetched from the same
+                remote: the pull request's changes when both are up to date. */}
+            {onAiReview && provider.remote && <button type="button" onClick={() => onAiReview({ kind: "branch", base: `refs/remotes/${provider.remote}/${pr.base}` })}>Review with AI…</button>}
             {pr.body && <details><summary>Description</summary><p className="git-review-description">{pr.body}{pr.body.length === 8000 ? "\n… Description preview limited." : ""}</p></details>}
             <h3>Checks</h3>
             {pr.checksError ? <p role="alert">{pr.checksError}</p> : pr.checks?.length ? <ul className="git-review-checks">{pr.checks.map((check, index) => <li key={`${index}:${check.name}`}><span className={`git-check-state git-check-${check.bucket}`}>{check.bucket}</span><span>{check.name}<small>{check.state.toLowerCase().replace(/_/g, " ")}</small></span></li>)}</ul> : <p>No checks reported. This is not a passing-checks guarantee.</p>}

@@ -116,3 +116,19 @@ it("retries local read failures and makes bounded history explicit", async () =>
   mock.directional.mockResolvedValue({ commits: [commit()], limited: true, head: "a".repeat(40), upstream: "b".repeat(40), direction: "incoming" });
   await click("Retry"); expect(container.textContent).toContain("newest 100 commits"); expect(container.textContent).toContain("Change a");
 });
+
+it("offers an AI review of the pull request's branch against its base, only while AI is on", async () => {
+  await render();
+  await click("Load review status");
+  expect(container.textContent).toContain("#42 Useful change");
+  expect(button("Review with AI…")).toBeUndefined();
+  const onAiReview = vi.fn();
+  await act(async () => root.unmount()); root = createRoot(container);
+  await render(<GitReviewPanel snapshot={snapshot} mode="provider" onClose={() => {}} onAiReview={onAiReview} />);
+  // Nothing to review until a pull request is loaded.
+  expect(button("Review with AI…")).toBeUndefined();
+  await click("Load review status");
+  await click("Review with AI…");
+  expect(onAiReview).toHaveBeenCalledWith({ kind: "branch", base: "refs/remotes/origin/main" });
+  expect(mock.hosted).toHaveBeenCalledTimes(2);
+});

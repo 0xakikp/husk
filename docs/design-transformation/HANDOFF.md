@@ -6,7 +6,7 @@
 
 **Now:**
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
-- Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), §5 conflict actions (use one side for a file; abort a stopped merge, rebase, cherry-pick or revert; each after a checkpoint), and §6 AI review of the staged, uncommitted or outgoing change (only findings that quote the change are shown; fixes go to Ask Glyph unsent) with AI-drafted commit subjects, all verified natively. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
+- Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), §5 conflict actions (use one side for a file; abort a stopped merge, rebase, cherry-pick or revert; each after a checkpoint), §6 AI review of the staged, uncommitted or outgoing change (only findings that quote the change are shown; fixes go to Ask Glyph unsent) with AI-drafted commit subjects, and §7 the same review of one commit, this branch against another, a loaded pull request's branch and code selected in the editor. §3–§7 were verified natively; §2 by tests, one of them against a real repository. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
 - Input ownership and focus safety (62a8d3b), keyboard width separator (684c766, 7bdebc9), tab ARIA (19d26a7), AX driver (9d122ad, b7ba9ce).
@@ -45,10 +45,9 @@
 **Next:**
 - Phase 10A is complete with §20 (checkpoint commit after 107aaad, a4d6f73 and the plan and block-action commit). Operator review of 10A is still open under the autonomous run.
 - 10B, remaining:
-  - AI review of a single commit, a branch difference, a pull request where supported and an editor selection (roadmap §4; PHASE10B §1).
   - Repository awareness (roadmap §5b): confirmation before publishing to the default or a designated branch, a repository identity check, consistent indicators. Task provenance is 10C.
   - Multi-account identity management (roadmap, Multi-account developer identity) and multiple repositories per workspace (both Partial in PHASE10B §1).
-- Return-review package and hands-on acceptance checklist (extended authorization): created after the §6 checkpoint, then updated at each one.
+- Return-review package and hands-on acceptance checklist (extended authorization): not written yet, and the next task after the §7 checkpoint. A feature inventory for it has been gathered and is being checked against the phase documents. It is updated at each checkpoint after that.
 - Tab management and overflow (operator briefs, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. The second brief, relaxed adaptive tab sizing, is built first within it. One defect the audit found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
@@ -127,6 +126,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10B (see Next above). Last full regression (AI review, 2026-12-24): Vitest 381 files / 4,721 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 256; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
+**Next action:** continue Phase 10B (see Next above). Last full regression (AI review scopes, PHASE10B §7, 2026-12-24): Vitest 382 files / 4,737 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 256; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

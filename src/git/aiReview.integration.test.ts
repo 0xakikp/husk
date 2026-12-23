@@ -10,7 +10,7 @@ vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => tru
 vi.mock("../ai/store", () => ({ loadConfig: () => ({ providerId: "local", model: "glyph-fixture", baseURL: "http://127.0.0.1:1234/v1" }), getKey: () => "" }));
 vi.mock("../ai/client", () => ({ generateOnce: mock.generateOnce }));
 import { repositorySnapshot } from "./client";
-import { collectReview, currentReviewer, draftCommitSubject, planFiles, requestReview } from "./aiReview";
+import { collectReview, currentReviewer, draftCommitSubject, planFiles, requestReview, reviewChoices } from "./aiReview";
 
 // Every write is isolated beneath a newly created temporary directory. Never
 // load the developer's hooks, credentials or global Git config.
@@ -128,6 +128,106 @@ it("sends only the files it is given and keeps findings that quote them", async 
   expect(prompt).not.toContain("other.ts");
   expect(result.findings.map((finding) => [finding.path, finding.line, finding.title])).toEqual([["cache.ts", 3, "undefined only"]]);
   expect(result.dropped.invalid).toBe(1);
+});
+
+const head = () => setup(["rev-parse", "HEAD"]).trim();
+const paths = (source: { files: { path: string; change: string }[] }) => source.files.map((file) => [file.path, file.change]);
+
+it("reviews one commit against its parent, a first commit against nothing, and a merge against what it brought in", async () => {
+  const first = head();
+  writeFileSync(join(cwd, "cache.ts"), EDITED);
+  setup(["commit", "-q", "-am", "Treat only undefined as missing"]);
+  const second = head();
+  // Later work in the tree does not change what a commit holds.
+  writeFileSync(join(cwd, "cache.ts"), `${EDITED}// uncommitted\n`);
+  writeFileSync(join(cwd, "loose.ts"), "uncommitted();\n");
+  const repo = await snapshot();
+  const one = await collectReview(repo, { scope: "commit", commit: second });
+  expect(paths(one)).toEqual([["cache.ts", "modified"]]);
+  expect(one.files[0]!.hunks.flatMap((hunk) => hunk.lines).find((line) => line.kind === "+")).toMatchObject({ text: "  if (entry === undefined) return null;", newLine: 3 });
+  expect(one.heading).toBe(`Review commit ${second.slice(0, 8)} (Treat only undefined as missing). Line numbers are as of that commit.`);
+  expect(one.linesAt).toBe(second.slice(0, 8));
+  expect(paths(await collectReview(repo, { scope: "commit", commit: first }))).toEqual([["cache.ts", "added"]]);
+
+  setup(["checkout", "-q", "--", "cache.ts"]); rmSync(join(cwd, "loose.ts"));
+  setup(["switch", "-q", "-c", "side"]);
+  writeFileSync(join(cwd, "side.ts"), "export const side = compute();\n");
+  setup(["add", "--", "side.ts"]); setup(["commit", "-q", "-m", "Add the side module"]);
+  setup(["switch", "-q", "main"]);
+  writeFileSync(join(cwd, "other.ts"), "export const other = compute();\n");
+  setup(["add", "--", "other.ts"]); setup(["commit", "-q", "-m", "Add the other module"]);
+  setup(["merge", "-q", "--no-ff", "-m", "Merge side", "side"]);
+  expect(paths(await collectReview(await snapshot(), { scope: "commit", commit: head() }))).toEqual([["side.ts", "added"]]);
+});
+
+it("refuses a commit that is not a full hash or not in this repository", async () => {
+  const repo = await snapshot();
+  await expect(collectReview(repo, { scope: "commit", commit: "HEAD" })).rejects.toThrow("Choose a commit to review.");
+  await expect(collectReview(repo, { scope: "commit", commit: "--output=/tmp/x" })).rejects.toThrow("Choose a commit to review.");
+  await expect(collectReview(repo, { scope: "commit", commit: "0123456789abcdef0123456789abcdef01234567" })).rejects.toThrow("That commit is not in this repository.");
+});
+
+it("compares this branch with another from where they diverged, and says when it cannot", async () => {
+  setup(["switch", "-q", "-c", "feature"]);
+  writeFileSync(join(cwd, "cache.ts"), EDITED);
+  setup(["commit", "-q", "-am", "Treat only undefined as missing"]);
+  setup(["switch", "-q", "main"]);
+  writeFileSync(join(cwd, "other.ts"), "export const other = compute();\n");
+  setup(["add", "--", "other.ts"]); setup(["commit", "-q", "-m", "Add the other module on main"]);
+  setup(["switch", "-q", "feature"]);
+  const repo = await snapshot();
+  const source = await collectReview(repo, { scope: "branch", base: "refs/heads/main" });
+  // main's later commit is not this branch's change.
+  expect(paths(source)).toEqual([["cache.ts", "modified"]]);
+  expect(source.heading).toBe("Review the changes on branch feature since it diverged from main.");
+  expect(source.linesAt).toBe(head().slice(0, 8));
+
+  await expect(collectReview(repo, { scope: "branch", base: "main" })).rejects.toThrow("Choose a branch to compare with.");
+  await expect(collectReview(repo, { scope: "branch", base: "refs/remotes/origin/main" })).rejects.toThrow("origin/main is not in this repository. Fetch it, then try again.");
+  setup(["switch", "-q", "--orphan", "unrelated"]);
+  writeFileSync(join(cwd, "alone.ts"), "export const alone = true;\n");
+  setup(["add", "--", "alone.ts"]); setup(["commit", "-q", "-m", "Start over"]);
+  setup(["switch", "-q", "feature"]);
+  await expect(collectReview(await snapshot(), { scope: "branch", base: "refs/heads/unrelated" })).rejects.toThrow("This branch and unrelated share no history.");
+});
+
+it("lists recent commits and the branches to compare with, preferring the remote's default branch", async () => {
+  writeFileSync(join(cwd, "cache.ts"), EDITED);
+  setup(["commit", "-q", "-am", "Treat only undefined as missing"]);
+  setup(["branch", "release"]);
+  setup(["switch", "-q", "-c", "feature"]);
+  // A remote-tracking branch and the remote's HEAD, without a network.
+  setup(["update-ref", "refs/remotes/origin/main", "main"]);
+  setup(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+  const choices = await reviewChoices(await snapshot());
+  expect(choices.commits.map((commit) => commit.subject)).toEqual(["Treat only undefined as missing", "Add the cache reader"]);
+  expect(choices.commits[0]).toEqual({ hash: head(), short: head().slice(0, 8), subject: "Treat only undefined as missing" });
+  expect(choices.branches.map((branch) => [branch.ref, branch.kind])).toEqual([["refs/heads/main", "local"], ["refs/heads/release", "local"], ["refs/remotes/origin/main", "remote"]]);
+  expect(choices.defaultBase).toBe("refs/remotes/origin/main");
+  setup(["update-ref", "-d", "refs/remotes/origin/HEAD"]); setup(["update-ref", "-d", "refs/remotes/origin/main"]);
+  expect((await reviewChoices(await snapshot())).defaultBase).toBe("refs/heads/main");
+});
+
+it("reviews selected code as it is, without Git, and keeps a finding that quotes one of its lines", async () => {
+  const repo = await snapshot();
+  mock.invoke.mockClear();
+  const source = await collectReview(repo, { scope: "selection", path: "cache.ts", startLine: 2, text: "  const entry = store.get(key);\r\n  if (!entry) return null;\r\n" });
+  expect(mock.invoke).not.toHaveBeenCalled();
+  expect(source.files[0]!.hunks[0]!.lines).toEqual([
+    { kind: " ", text: "  const entry = store.get(key);", newLine: 2 },
+    { kind: " ", text: "  if (!entry) return null;", newLine: 3 },
+  ]);
+  mock.generateOnce.mockResolvedValue(JSON.stringify({ findings: [
+    { severity: "medium", path: "cache.ts", line: 3, title: "A falsy value reads as missing", explanation: "0 and empty strings return null.", evidence: "if (!entry) return null;", suggestion: "" },
+    { severity: "high", path: "cache.ts", line: 4, title: "Not selected", explanation: "", evidence: "return entry.value;", suggestion: "" },
+  ] }));
+  const result = await requestReview(currentReviewer(repo.repoRoot), source, repo.branch, source.files);
+  const prompt = mock.generateOnce.mock.calls[0]![2] as string;
+  expect(prompt.split("\n")[0]).toBe("Review lines 2–3 of cache.ts as they are now. This is existing code, not a change, so every line is marked unchanged.");
+  expect(prompt).toContain("=== File: cache.ts (selected lines 2–3, unchanged) ===\n    2     const entry = store.get(key);\n    3     if (!entry) return null;\n");
+  expect(result.findings.map((finding) => [finding.line, finding.title])).toEqual([[3, "A falsy value reads as missing"]]);
+  expect(result.dropped.ungrounded).toBe(1);
+  await expect(collectReview(repo, { scope: "selection", path: "cache.ts", startLine: 1, text: " \n\t\n" })).rejects.toThrow("Select some code to review.");
 });
 
 it("drafts a subject from the staged change in the repository's style, and sends nothing when a file may hold a secret", async () => {

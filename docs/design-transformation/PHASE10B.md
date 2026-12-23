@@ -16,7 +16,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial → take a side and abort done (§5); merges and rebases are still started in the terminal |
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
-| Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing → staged, uncommitted and outgoing changes done (§6); a single commit, a branch difference, a pull request and an editor selection are next |
+| Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing → staged, uncommitted and outgoing changes done (§6); one commit, a branch against another, a pull request's branch and editor code done (§7) |
 | Multiple repositories per workspace | Several project roots (`projectRoots.ts`); Source Control follows the active one | Partial |
 | Multi-account GitHub identities | Connections reads the commit identity and transport per folder (`connection_git_identity`), read-only | Partial |
 
@@ -320,3 +320,101 @@ Every capture was taken on the final build.
 - A press by name alone reached the intro's emphasised *Review with AI*, a text element ahead of the button, so the first presses in this run did nothing. Naming the role (`AXButton::Review with AI`) reaches the button.
 - `sb.sh value "Name"` prints a named element's whole text, refusing secure fields. The accessibility tree otherwise exposes a long composer's text only as its visible lines.
 - With `GLYPH_FIXTURE_DUMP` set, the AI fixture records each request's messages, which is how this run checked exactly what Glyph sent.
+
+## 7. AI review of a commit, a branch, a pull request's branch and editor code
+
+§6 reviewed the staged, uncommitted and outgoing changes. The review panel now also takes one commit, this branch against another, and code selected in the editor; a loaded pull request opens a review of its branch. The same rules apply to all of them: nothing is sent before *Review with AI*, the same files are withheld, and a finding is shown only if it quotes what was sent. Code: `src/git/aiReview.ts`, `src/git/AiReviewPanel.tsx`, `src/git/aiReviewRequests.ts`.
+
+**One commit.** *One commit* lists the 30 newest commits, newest first and selected by default, each as its 8-character hash and subject.
+- The commit is compared with its first parent: for a merge, that is what the merge brought in. A first commit is compared with the empty tree, in the repository's own hash format.
+- Only a full commit hash is accepted, so nothing the panel passes can be read as an option or a range.
+- Work in the tree, staged or not, is not part of the review.
+- The request begins "Review commit 1a2b3c4d (subject). Line numbers are as of that commit." The subject is repository text, so it is cleaned as reply text is.
+
+**This branch against another.** *This branch against another* compares the branch's commits with another branch from where they diverged: Git's merge base, as `git diff base...HEAD` does. A later commit on the other branch is therefore not part of the review.
+- The branch is preselected in this order: the remote's default branch (`origin/HEAD`), `origin/main`, `origin/master`, then local `main`, `master`, `develop`, then the first branch listed. Local and remote branches are listed in separate groups.
+- Only a full `refs/heads/…` or `refs/remotes/…` name is accepted. A branch that is not in the repository: "origin/main is not in this repository. Fetch it, then try again." Branches with no common history: "This branch and unrelated share no history."
+- Under the picker, for a remote branch: "Compares this branch's commits with origin/main as last fetched, from where they diverged. Uncommitted changes are not included, and a pull request may differ if either side changed since." For a local branch, the first two sentences only.
+
+**A pull request's branch.** When *Pull / merge request…* has loaded a pull request, its card offers *Review with AI…*. That opens this comparison against the pull request's base branch on the same remote, for example `origin/main`, as last fetched. It compares this computer's branch, so it matches the pull request when both are up to date; the hint says so. Nothing is read from GitHub for it, and it is offered only while AI is on.
+
+**Editor code.** The editor's context menu has *Review Selection with AI…*, in a new section after Cut, Copy and Paste that *Ask AI* now shares. It is shown only while there is a selection and AI is on, and it is also in the editor's command palette (F1).
+- The selection is widened to whole lines, since a finding quotes whole lines. A selection that ends at the start of a line does not include that line.
+- Source Control opens with *Selected code · path:first–last* chosen. The code is sent as it is in the editor, unsaved edits included. It is marked unchanged, and the request says it is existing code, not a change.
+- Code from a file outside the repository Source Control shows is refused: "That file is not in relay, the repository Source Control shows. Open its folder first." macOS names `/tmp`, `/var` and `/etc` through `/private`, so the two spellings are treated as one, and a finding opens the file under the editor's own name for it.
+- A request made while AI is off is dropped, so it never opens later.
+
+**Line numbers.** A commit's line numbers are as of that commit, and a branch comparison's are as of the branch's last commit. The results then say "Line numbers are as of 1a2b3c4d; the files may have changed since." *Ask Glyph to fix* carries the same sentence, so the fix starts from the right lines. The note under the findings names what was left out in the review's own terms, for example "Not shown: 1 finding that did not quote the selected code."
+
+**Tests:**
+- `aiReview.integration.test.ts` (+5, real Git):
+  - A commit against its parent, a first commit against the empty tree, and a merge against what it brought in, with tree work left out.
+  - A commit that is not a full hash or not in the repository.
+  - A branch from where it diverged, so the other branch's later commit is left out. A missing branch, an unrelated history and a short name are refused.
+  - Recent commits and the preferred branch, with and without `origin/HEAD`.
+  - Selected code reviewed without running Git, any line endings, a finding kept only if it quotes the selection, and whitespace refused.
+- `aiReview.test.ts` (+2): selected code's lines and format, and the revision in a fix request.
+- `AiReviewPanel.test.tsx` (+4):
+  - The commit and branch pickers, their defaults and choices, and both hints.
+  - A requested commit or branch that is not in the lists, and no other branch.
+  - Selected code by its repository path, the `/private` alias, opening by the editor's name, and code from elsewhere refused.
+  - The revision in the results and in a fix request.
+- `GitReviewPanel.test.tsx` (+1): the pull request's *Review with AI…* only while AI is on and only once a pull request is loaded, with the base on the pull request's remote.
+- `SourceControlPanel.test.tsx` (+1):
+  - A request from the editor or a pull request opens the review, before or after Source Control is showing.
+  - The menu's own entry carries none.
+  - A request made while AI is off is dropped.
+- `aiReviewRequests.test.ts` (2): a request is held until taken once, listeners are told, and only the newest is kept.
+- `EditorArea.test.ts` (+1): the action is shown only while AI is on; it shares a section with *Ask AI*; it sends whole lines.
+- Mutation checks, each caught by a failing test:
+  - the branch compared from its tip rather than the merge base;
+  - a merge compared with its second parent;
+  - no full-hash check;
+  - no branch-name check;
+  - code from outside the repository accepted;
+  - no `/private` alias;
+  - selected code opened by the repository's name for it;
+  - a fix request without the revision;
+  - a request kept while AI is off;
+  - a pull request's base on the wrong remote;
+  - partial lines sent from the editor;
+  - the editor action left shown while AI is off;
+  - the selected-code wording dropped.
+
+**Native verification** (sandbox build; the AI fixture as the provider, recording each request; evidence `design/review/phase10b/`, captured at 1× on this run's display). For the run, relay got a temporary branch `ai-review-lab` with two fixture commits: a new `src/limits/retry.ts`, then a change to it. They were made with the fixture's identity and without the personal Git configuration, and relay's own uncommitted change and untracked folder were left as they were.
+
+| Step | Result | Evidence |
+|---|---|---|
+| More Git actions › *Review changes with AI…* | Two new scopes, "One commit · c8b3b85d", the newest, and "This branch against another · main". relay has no remote, so local `main` was preselected | `25-ai-review-commit-picker.png` |
+| *One commit* | The picker showed "c8b3b85d · Retry rate-limited calls too". Only `src/limits/retry.ts` (+2 −2) was listed to send; relay's uncommitted files were not | `25-ai-review-commit-picker.png` |
+| *Review with AI* | The fixture received one request, beginning "Review commit c8b3b85d (Retry rate-limited calls too). Line numbers are as of that commit.", with that file's change only. The results said "Line numbers are as of c8b3b85d; the files may have changed since." | `26-ai-review-commit-findings.png` |
+| *Ask Glyph to fix* | The composer held the request with the same sentence about line numbers. The fixture received nothing | — |
+| *This branch against another · main*, then *Review again* | The file was `src/limits/retry.ts` added (+5 −0), the branch's net change since `main`. The hint read "Compares this branch's commits with main, from where they diverged. Uncommitted changes are not included." The request began "Review the changes on branch ai-review-lab since it diverged from main." | `27-ai-review-branch.png` |
+| Open the finding's location; select the file's lines with the keyboard; open the editor's context menu | *Ask AI* and *Review Selection with AI…* in their own section after Cut, Copy and Paste | `28-editor-review-selection-menu.png` |
+| *Review Selection with AI…* | Source Control showed the review with "Selected code · src/limits/retry.ts:1–5" chosen and "5 lines · 1 KB". The selection ended at the start of line 6, which was left out | `29-ai-review-selection.png` |
+| *Review with AI* | The request held exactly lines 1–5, marked unchanged, under "Review lines 1–5 of src/limits/retry.ts as they are now. …". The finding quoted line 1. The fixture's finding with invented code was left out: "Not shown: 1 finding that did not quote the selected code." | `29-ai-review-selection.png` |
+| Select from the middle of line 3 to the middle of line 4; F1 › *Review Selection with AI…* | "Selected code · src/limits/retry.ts:3–4". The request held lines 3 and 4, whole | — |
+| Graphite, AMOLED and Light, each set in the sandbox config and relaunched | The commit review in each appearance | `30-ai-review-commit-graphite.png`, `31-ai-review-commit-amoled.png`, `32-ai-review-commit-light.png` |
+| `aiEnabled = false` in the sandbox config, relaunched | With code selected, the editor's context menu had neither *Ask AI* nor *Review Selection with AI…*, and the command palette (F1) did not list the review. Source Control's menu offered neither *Review changes with AI…* nor *Draft with AI* | `33-editor-ai-off-menu.png` |
+| Cleanup | relay was switched back to `main` and the temporary branch deleted. Its `git status --porcelain`, refs and files matched the state before the run, with no stash. The prefilled fix request was cleared from the composer, the sandbox config restored and the AI fixture stopped | — |
+
+Captures 25–32 were taken on the build before the last change, which only hides *Ask AI* while AI is off and changes nothing they show. The AI-off row and capture 33 are from the final build.
+
+**Defects found and fixed during verification:**
+- The commit picker showed Git's 7-character short hash, while the request and the results used 8. All now use 8, as Glyph's other Git views do.
+- The branch hint said "as last fetched" for a local branch too. It now says so only for a remote branch, and both say that uncommitted changes are not included.
+- *Review Selection with AI…* came after Paste, and *Ask AI* sat between Copy and Paste. The two now have their own section.
+- *Ask AI* was shown while AI was turned off. It now follows the setting, as the review does.
+- A review asked for while AI was off would open later, once AI was turned back on. A test found this; such a request is now dropped.
+
+**Not verified natively:**
+- The pull request's *Review with AI…*. It needs a signed-in gh and a pull request on GitHub, and the sandbox has neither. The panel and Source Control tests cover it.
+- Choosing another commit or branch in the pickers: the native pop-up menu cannot be driven without bringing the app forward. The panel tests cover it.
+- Code from a file outside the repository, and a real right-click inside a partial selection.
+
+**Seen during verification, not part of this work:** the editor's command palette (F1) highlights its selected row in Monaco's default blue rather than a CORE colour, in every appearance. It is recorded for the CORE fidelity pass.
+
+**Test driver notes:**
+- The driver's `menu` action opens a context menu at the middle of the named element. For the editor, that point lay outside a partial selection, so Monaco moved the cursor there and hid the selection items, as a real right-click outside a selection does. Selecting to the end of the file put the point inside the selection.
+- ⌘A did not reach the editor: the driver's keys do not reach menu shortcuts. ⌘↑ then ⇧⌘↓ selects instead.
+- The editor's command palette (F1) runs the same action from the keyboard.
