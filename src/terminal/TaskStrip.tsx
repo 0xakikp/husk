@@ -57,9 +57,9 @@ export function TaskStrip({
   return (
     <div className="relative terminal-action-strip flex h-7 shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border border-primary/20 bg-background/50 px-2.5 font-mono text-[11.5px]">
       {running ? <span className="absolute inset-x-0 bottom-0 h-px animate-pulse bg-primary/70" /> : null}
-      <span className={`size-1.5 shrink-0 rounded-full ${running ? "animate-pulse bg-primary" : "bg-emerald-400"}`} />
-      <span className={`shrink-0 font-semibold uppercase tracking-[0.12em] ${running ? "text-primary/90" : "text-emerald-400"}`}>
-        {running ? "running" : "complete"}
+      <span className={`task-strip-dot size-1.5 shrink-0 rounded-full ${running ? "animate-pulse" : ""}`} data-state={running ? "running" : "complete"} />
+      <span className="task-strip-state shrink-0 font-semibold" data-state={running ? "running" : "complete"}>
+        {running ? "Running" : "Complete"}
       </span>
       <span className="min-w-0 truncate text-foreground/90" title={task.command}>{commandLabel(task.command)}</span>
       <span className="shrink-0 text-muted-foreground/75">· {formatDuration(elapsed)}</span>
@@ -80,7 +80,7 @@ export function TaskStrip({
         <button
           type="button"
           onClick={interrupt}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-red-400/10 hover:text-red-400"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors task-strip-stop"
           title="Send Ctrl+C to the active terminal"
         >
           <HugeiconsIcon icon={StopIcon} size={10} strokeWidth={1.75} />

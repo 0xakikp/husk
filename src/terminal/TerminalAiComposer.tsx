@@ -2035,6 +2035,7 @@ export function TerminalAiComposer({
         taskMode: taskAtRequest?.status === "running",
       }),
       providerKind: provider.kind,
+      length: prefs.aiReplyLength,
     });
     // First message: pin the inherited default so later changes to the
     // default never move this conversation to another provider.

@@ -49,7 +49,9 @@
 - **Context Bar:**
   - Custom pin ordering is approved (built: PHASE10A §13). Keep workspace pins, global defaults, provenance, fitting and all integrations.
   - Advanced AWS/Azure/GCP/OCI/Terraform/Python/Conda resolution stays in 10D.
-- **AI output budget:** decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
+- **AI output budget (built, PHASE10A §13–14):** adaptive defaults of 4,096, 8,192 and 16,384; detailed technical questions qualify without code; an optional Reply length preference (Concise, Adaptive or Extended); provider and model limits and cost wording kept.
+- **Quit protection status (confirmed 2026-12-23):** implemented (PHASE10A §8) for running commands, coding agents, unexited jobs, retained terminals, streaming replies and remote sessions. Still queued for Phase 11 and Astra: Dock Quit, logout and restart bypass the prompt, because Tauri exposes no `applicationShouldTerminate`.
+- Original requirement: AI output budget: decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
@@ -69,6 +71,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Expanding Details inside the detached Ask Glyph window.
 - Hover-revealed Pin and Unpin in the Working Set.
 - Detached-window Save note, which was driven indirectly; confirm the Vault capture opens from a real click.
+- Task Mode card and task strip in all four appearances (warning tone, field material, accent rule). Both need a live supervised task; only Logs was checked natively.
 - Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
 
 **Pending decisions (operator):**

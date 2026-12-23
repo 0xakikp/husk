@@ -19,6 +19,7 @@ import {
   CfgText,
 } from "../config/controls";
 import { BANNERS } from "../config/banners";
+import { setPrefs, usePrefs } from "../preferences";
 
 type ModelsView = { kind: "overview" } | { kind: "provider"; id: string };
 
@@ -340,6 +341,7 @@ function ModelProviderInspector({
 }
 
 export function ModelsFile() {
+  const prefs = usePrefs();
   const config = useConfig();
   const [codexModels, setCodexModels] = useState<CodexCliModel[]>([]);
   const [view, setView] = useState<ModelsView>({ kind: "overview" });
@@ -387,6 +389,13 @@ export function ModelsFile() {
             />
           </CfgRow>
           <CfgComment>Agents use this model unless an override is set in AI → Agents.</CfgComment>
+          <CfgRow name="replyLength" comment="Adaptive gives each reply room for what was asked: more for reviews, detailed technical questions and edits. Concise keeps answers short (edits keep full room). Extended allows up to 16K tokens on any API reply. API providers bill the tokens actually generated; a model's own limit always applies, and signed-in CLIs keep their own limits.">
+            <CfgEnum
+              value={prefs.aiReplyLength}
+              options={[{ value: "concise", label: "Concise" }, { value: "adaptive", label: "Adaptive" }, { value: "extended", label: "Extended" }]}
+              onChange={(aiReplyLength) => setPrefs({ aiReplyLength })}
+            />
+          </CfgRow>
           {subscriptionProvider ? <SubscriptionModeNotice provider={subscriptionProvider} onManage={() => setView({ kind: "provider", id: subscriptionProvider.id })} /> : null}
           <CfgBlank />
           <ProviderDirectory config={config} onOpen={(id) => setView({ kind: "provider", id })} />

@@ -322,6 +322,39 @@
   font-family: var(--glyph-ui);
 }
 
+/* Task Mode · the supervised-work card in each appearance's material: the
+   field surface with its edge (hairlines in AMOLED and Light), the CORE left
+   rule in accent, warnings in the appearance's warning tone, and accent
+   actions with ink. Structure and states are unchanged. */
+:root[data-glyph] .task-mode-card {
+  border: 0;
+  border-radius: 4px 12px 12px 4px;
+  background: var(--glyph-field);
+  box-shadow: var(--glyph-field-edge), inset 2px 0 0 var(--glyph-accent);
+  font-family: var(--glyph-ui);
+}
+:root[data-glyph] .task-mode-objective { color: var(--glyph-text); }
+:root[data-glyph] .task-mode-subline { color: var(--glyph-secondary); }
+:root[data-glyph] .task-mode-status { color: var(--glyph-text); }
+:root[data-glyph] .task-mode-card.is-paused .task-mode-status,
+:root[data-glyph] .task-mode-stage.is-review .task-mode-stage-mark { color: var(--glyph-warn); }
+:root[data-glyph] .task-mode-marker,
+:root[data-glyph] .task-mode-stage.is-active .task-mode-stage-mark,
+:root[data-glyph] .task-mode-stage.is-complete .task-mode-stage-mark { color: var(--glyph-accent); }
+:root[data-glyph] .task-mode-progress { background: var(--glyph-chip); }
+:root[data-glyph] .task-mode-progress > span { background: var(--glyph-accent); }
+:root[data-glyph] .task-mode-actions button {
+  border: 0;
+  border-radius: 7px;
+  background: var(--glyph-chip);
+  color: var(--glyph-chip-text);
+  font-family: var(--glyph-ui);
+}
+:root[data-glyph] .task-mode-actions button:hover:not(:disabled) { background: var(--glyph-raised); color: var(--glyph-text); }
+:root[data-glyph] .task-mode-actions button.is-primary { background: var(--glyph-accent); color: var(--glyph-ink); }
+:root[data-glyph] .task-mode-actions button.is-primary:hover:not(:disabled) { background: var(--glyph-accent-hover); color: var(--glyph-ink); }
+:root[data-glyph] .task-mode-actions button.is-terminal { color: var(--glyph-accent); }
+
 @keyframes glyph-ask-enter { from { opacity: 0.4; transform: translateY(7px); } }
 /* Opacity and transform only: the compositor runs them even while the main
    thread refits the terminals beside a newly paired panel (a clip-path reveal

@@ -324,10 +324,38 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
 
   | Task | Budget | When |
   |---|---|---|
-  | conversation | 2,048 | default |
+  | conversation | 2,048 (superseded by §14: 4,096) | default |
   | analysis | 8,192 | reviews, audits, architecture or "explain how…" requests, or Task Mode, when real code context is attached or a workspace is selected |
   | edit | 16,384 | edit access granted |
 
   - The hard ceiling stays 16,384, and a model's own limit lowers it when known. Subscription CLIs get no budget (they manage their own).
   - Each reply records its limit and reason, shown as "Reply limit" in Details. Older replies show nothing.
   - No provider call is made to decide the budget.
+
+## 14. Adaptive reply budgets, reply length preference, Logs and Task Mode appearance
+
+- **Budgets are adaptive defaults, not fixed caps (`outputBudget.ts`).**
+  - The default reply room scales with what was asked:
+    - conversation: 4,096;
+    - detailed or analytical requests: 8,192;
+    - edits: 16,384.
+  - Detailed technical questions now qualify for 8,192 even with no code attached. A request qualifies on its wording (architecture, trade-offs, step by step, in depth, design, migration, root cause and similar) or when the prompt is 600 characters or longer.
+  - Conversation went from 2,048 to 4,096. The §13 test value that encoded 2,048 was updated, and that change is recorded here.
+- **Reply length preference (Settings → AI → Models).**
+  - Choices: Concise, Adaptive (the default) or Extended. It is stored as `aiReplyLength` in `[preferences]`.
+  - **Concise:** 2,048 for conversation and analysis. Edits keep 16,384 so diffs are never cut short.
+  - **Extended:** 16,384 for every reply. The copy says it can cost more on per-token providers.
+  - **Limits still apply:**
+    - the 16,384 ceiling and a model's own limit always win;
+    - subscription CLIs manage their own budgets;
+    - no provider call is made to choose a budget;
+    - each reply's Details shows the limit and why (for example "Detailed or analytical request · Extended replies preference").
+  - **Native:** `27-reply-length-preference.png`. Choosing Extended wrote `aiReplyLength = "extended"` to the sandbox config, and choosing Adaptive wrote it back.
+- **Logs:** the panel was already fully tokenized.
+  - **Native:** `28-logs-four-appearances.png` (Carbon, Graphite, AMOLED and Light).
+- **Task Mode:**
+  - **Card:** now uses each appearance's field material and edge, with the CORE accent left rule.
+    - Paused status and the review stage use the appearance's warning tone (`--glyph-warn`) instead of a fixed amber.
+    - Actions use chip material, and the primary action uses accent with ink.
+  - **Task strip:** sentence-case "Running" and "Complete" with no letter tracking, in accent and text tones instead of fixed emerald. Stop uses the destructive tone on hover only.
+  - **Not yet verified natively:** the Task Mode card needs a live supervised task with a real provider, as does the task strip, so both are recorded as an outstanding native check.

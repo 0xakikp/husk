@@ -4254,3 +4254,10 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   white-space: nowrap;
 }
 .project-lens-card .composer-starters { margin-top: 14px; margin-left: -10px; width: calc(100% + 20px); }
+
+/* Task strip (terminal): appearance accent for running and complete; the
+   destructive tone only for Stop on hover. */
+.task-strip-dot { background: var(--glyph-accent, var(--primary)); }
+.task-strip-state { color: var(--glyph-accent, var(--primary)); }
+.task-strip-state[data-state="complete"] { color: var(--glyph-text, var(--foreground)); }
+.task-strip-stop:hover { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: color-mix(in srgb, var(--destructive) 85%, var(--foreground)); }
