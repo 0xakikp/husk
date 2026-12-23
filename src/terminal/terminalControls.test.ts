@@ -11,7 +11,7 @@ it("keeps terminal dismiss controls legible without enlarging status or text act
   expect(css).toContain("min-height:30px"); // Includes both strip borders around the 28px target.
   expect(css).toContain("width:16px; height:16px");
   expect(css).toContain(".terminal-strip-dismiss:focus-visible");
-  for (const name of ["EnvironmentWarningStrip", "FailureStrip", "NextStepStrip", "SensitiveOutputStrip", "PortDetectedStrip", "TaskStrip", "GitActivityStrip"]) {
+  for (const name of ["EnvironmentWarningStrip", "FailureStrip", "SensitiveOutputStrip", "PortDetectedStrip", "TaskStrip", "GitActivityStrip"]) {
     const view = source(`${name}.tsx`);
     expect(view, name).toContain('import "./terminalControls.css"');
     expect(view, name).toContain("terminal-action-strip");

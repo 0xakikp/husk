@@ -35,7 +35,6 @@ import {
   type CommandRun,
 } from "../ai/terminalContext";
 import { recordFailure, clearFailure, collapseFailure } from "./failureStore";
-import { clearNextSteps, collapseNextSteps, recordNextSteps } from "./nextSteps";
 import { clearGitActivity, recordGitActivity } from "./gitActivityStore";
 import { clearPorts, extractLocalDevUrls, recordPorts } from "./portStore";
 import { clearSensitiveOutput, recordSensitiveOutput } from "./sensitiveOutputStore";
@@ -416,7 +415,6 @@ export async function restartSession(leafId: number): Promise<void> {
     session.decoder = new TextDecoder();
     session.kubeconfigOutputFilter = new KubeconfigOutputFilter();
     clearFailure(leafId);
-    clearNextSteps(leafId);
     clearGitActivity(leafId);
     clearPorts(leafId);
     clearSensitiveOutput(leafId);
@@ -793,7 +791,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
            successful next command (or a new command, below) retires it. */
         if (exitCode != null && exitCode !== 0) {
           recordFailure(session.leafId, { command, output, exitCode, cwd: session.cwd, terminalScope: getSessionHandle(session.leafId)?.getStagingScope() ?? null });
-          clearNextSteps(session.leafId);
         } else if (exitCode === 0) {
           clearFailure(session.leafId);
           recordSensitiveOutput(session.leafId, { command, output, at: completedRun.at });
@@ -805,15 +802,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
               at: completedRun.at,
             });
           }
-          recordNextSteps(session.leafId, {
-            command,
-            output,
-            exitCode,
-            cwd: session.cwd,
-            at: completedRun.at,
-          });
-        } else {
-          clearNextSteps(session.leafId);
         }
         /* Timeline: the command and its outcome — never its output. */
         if (command.trim()) {
@@ -1028,7 +1016,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     if (out === null) return;
     writeSessionInput(session, out);
     collapseFailure(leafId);
-    collapseNextSteps(leafId);
     clearGitActivity(leafId);
     clearEnvironmentWarning(leafId);
     if (session.active) {
@@ -1500,7 +1487,6 @@ export function disposeSession(leafId: number): void {
   outputListeners.delete(leafId);
   logsOpeners.delete(leafId);
   clearFailure(leafId);
-  clearNextSteps(leafId);
   clearGitActivity(leafId);
   clearPorts(leafId);
   clearSensitiveOutput(leafId);

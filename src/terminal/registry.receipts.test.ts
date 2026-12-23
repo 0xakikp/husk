@@ -31,7 +31,6 @@ vi.mock("./sessionLifecycle", async importOriginal => {
 
 import { checkSessionHealth, createSession, detachSession, disposeSession, getSessionHandle, restartSession, setSessionActive, setSessionFocused, setSessionVisible, submitTrackedTerminalCommand } from "./registry";
 import { getTerminalWelcome, subscribeTerminalWelcome } from "./terminalWelcomeState";
-import { getNextSteps, recordNextSteps } from "./nextSteps";
 import { getGitActivity, recordGitActivity } from "./gitActivityStore";
 import { getPorts, recordPorts } from "./portStore";
 import { getTask, startTask } from "./taskStore";
@@ -77,7 +76,6 @@ describe("registry receipt integration without native shell processes", () => {
   it("releases per-pane records on restart and disposal so long-lived workspaces do not retain closed tabs", async () => {
     const { leaf } = await setup();
     const seed = () => {
-      recordNextSteps(leaf, { command: "pnpm test", output: "passed", exitCode: 0, cwd: "/project" });
       recordGitActivity(leaf, { command: "git commit -m test", exitCode: 0, cwd: "/project" });
       recordPorts(leaf, { command: "pnpm dev", urls: ["http://localhost:3000"] });
       startTask(leaf, { command: "pnpm build", cwd: "/project" });
@@ -85,7 +83,7 @@ describe("registry receipt integration without native shell processes", () => {
       recordEnvironmentWarning(leaf, { command: "kubectl --context production delete pod example", cwd: "/project" });
     };
     const expectRecords = (present: boolean) => {
-      for (const record of [getNextSteps(leaf), getGitActivity(leaf), getPorts(leaf), getTask(leaf), getSensitiveOutput(leaf), getEnvironmentWarning(leaf)]) {
+      for (const record of [getGitActivity(leaf), getPorts(leaf), getTask(leaf), getSensitiveOutput(leaf), getEnvironmentWarning(leaf)]) {
         expect(Boolean(record)).toBe(present);
       }
     };

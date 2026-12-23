@@ -6,14 +6,12 @@ import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { TerminalStack } from "../TerminalStack";
 import { FailureStrip } from "../terminal/FailureStrip";
-import { NextStepStrip } from "../terminal/NextStepStrip";
 import { PortDetectedStrip } from "../terminal/PortDetectedStrip";
 import { GitActivityStrip } from "../terminal/GitActivityStrip";
 import { SensitiveOutputStrip } from "../terminal/SensitiveOutputStrip";
 import { EnvironmentWarningStrip } from "../terminal/EnvironmentWarningStrip";
 import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
-import { useDetachedChat } from "../ai/popout";
 import { focusActiveTerminal } from "../ai/terminalContext";
 import { SETTINGS_FOCUS_EVENT } from "../settings/settingsNavigation";
 import { TerminalLogs } from "../terminal/TerminalLogs";
@@ -103,7 +101,6 @@ export function WorkspacePanels({
 }) {
   const aiLeft = prefs.aiPanelDock === "left";
   const [logsLeafId, setLogsLeafId] = useState<number | null>(null);
-  const detached = useDetachedChat();
   const [dockTab, setDockTab] = useState<"notes" | "logs" | "details">("notes");
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
@@ -309,10 +306,6 @@ export function WorkspacePanels({
           <PortDetectedStrip leafId={activeLeafId} onOpenBrowser={onOpenBrowser} />
           <GitActivityStrip leafId={activeLeafId} onOpenSourceControl={onOpenSourceControl} />
           {prefs.workflowSuggestionsEnabled ? <WorkflowSuggestionStrip leafId={activeLeafId} /> : null}
-          {!detached?.privacy && <NextStepStrip
-            leafId={activeLeafId}
-            aiEnabled={prefs.aiEnabled}
-          />}
         </div>
 
         {/* Editor + AI pane row — AI panel overlays editor so nothing resizes when the panel toggles. */}

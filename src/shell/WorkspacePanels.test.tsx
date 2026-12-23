@@ -26,7 +26,6 @@ vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: () => <section
 vi.mock("../docker/DockerDetailPanel", () => ({ DockerDetailPanel: () => <section data-docker>Container details</section> }));
 vi.mock("../terminal/TerminalBottomBar", () => ({ TerminalBottomBar: () => <div data-inline-terminal-footer /> }));
 vi.mock("../terminal/FailureStrip", () => ({ FailureStrip: () => null }));
-vi.mock("../terminal/NextStepStrip", () => ({ NextStepStrip: () => null }));
 vi.mock("../terminal/PortDetectedStrip", () => ({ PortDetectedStrip: () => null }));
 vi.mock("../terminal/GitActivityStrip", () => ({ GitActivityStrip: () => null }));
 vi.mock("../terminal/SensitiveOutputStrip", () => ({ SensitiveOutputStrip: () => null }));
