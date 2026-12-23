@@ -38,3 +38,13 @@
 .remember-fix__entry { padding: 8px 0; border-top: 1px solid var(--border); }
 .remember-fix__entry strong { font-weight: 500; }
 .remember-fix__summary { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; margin: 6px 0; }
+/* Phase 08C: the strip stays terminal-monospace; the panel body is a form and
+   reads in the UI face. Commands, the error excerpt and the title (usually a
+   command) stay monospace. Inputs were width:100% in content-box, so their
+   padding pushed them past the panel's right edge. */
+.remember-fix__body { font-family: var(--font-sans); font-size: 12px; line-height: 1.5; padding: 10px 12px; }
+.remember-fix__body .remember-fix__meta, .remember-fix__body .remember-fix__storage,
+.remember-fix__body .remember-fix__error-source { font-size: 12px; }
+.remember-fix__field input, .remember-fix__field textarea { box-sizing: border-box; font-size: 12px; }
+.remember-fix__field input { font-family: var(--font-mono); }
+.remember-fix__body :is(code, pre) { font-family: var(--font-mono); font-size: 11.5px; }
