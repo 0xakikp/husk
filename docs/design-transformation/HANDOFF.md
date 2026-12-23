@@ -3,7 +3,7 @@
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Now:**
-- Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
+- Writer: Claude Code. Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 - Phase 10A is in progress ([PHASE10A.md](PHASE10A.md)). 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
@@ -54,10 +54,14 @@
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
 - Theme identity and visual parity across Graphite, Carbon, AMOLED and Light (queued next, after the Ask Glyph pass).
-- Remote checkpoints for `design/transformation`: pre-push audit first; nothing is pushed until the operator approves public visibility of the HUSK repository or a private backup.
+- **Public push authorized (operator, 2026-12-23):** pushing `design/transformation` to the public `0xakikp/husk` repository is approved, and no private backup is needed. Do not ask again. Unreleased Glyph branding and the migration plan may be public.
+  - Before each push: run the relevant regression tests, scan the new commits for secrets and personal data, and visually check any new screenshots or recordings.
+  - Never push to `main`, force-push, merge, rename the repository, bump versions, tag releases or publish.
+  - Personal absolute paths in docs are replaced with relative paths or `$HOME`.
+- Professional Git experience folded into 10B and 10C (roadmap §5a). Release-architecture option (private source, public releases) documented only.
+- Theme identity parity and the remaining Ask Glyph items: two-line titles, pinned conversations, workspace grouping evaluation, the Latest-response overlap, recordings and three-surface parity.
 
 **Pending decisions (operator):**
-- **Push destination:** the HUSK repository is public. Approve public visibility for `design/transformation` or authorize a private backup repository; the pre-push audit result is in this session's report.
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.

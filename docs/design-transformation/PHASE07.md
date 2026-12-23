@@ -103,7 +103,7 @@ From the matrix: detached ChatWindow restyle (A18); Task Mode and approval strip
 ## Try it
 
 ```sh
-cd /Users/akikp/husk/design-lab.local
+cd "$(git rev-parse --show-toplevel)"   # the design-lab.local worktree
 GLYPH_FIXTURE_CHUNK_MS=28 node design/phase07/tools/fixture-ai.mjs &   # optional, for Ask Glyph without a model
 GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch
 ```

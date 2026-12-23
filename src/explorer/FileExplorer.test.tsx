@@ -72,13 +72,13 @@ it("defaults to the workspace, exposes hidden files and can follow a local termi
 });
 
 it("keeps the full location in Files options without a second header", async () => {
-  mock.workspace = "/Users/akikp/pvsecurityservice";
+  mock.workspace = "/Users/dev/relay";
   await render();
   expect(host.querySelector(".files-scope")).toBeNull();
-  expect(host.textContent).not.toContain("/Users/akikp/");
-  expect(button("Files options").getAttribute("title")).toContain("/Users/akikp/pvsecurityservice");
+  expect(host.textContent).not.toContain("/Users/dev/");
+  expect(button("Files options").getAttribute("title")).toContain("/Users/dev/relay");
   await options();
-  expect(document.querySelector(".files-options-location")?.textContent).toBe("/Users/akikp/pvsecurityservice");
+  expect(document.querySelector(".files-options-location")?.textContent).toBe("/Users/dev/relay");
 });
 it("gives Files header actions readable 16px glyphs and shared compact targets", async () => {
   await render({ onCollapse: vi.fn() });

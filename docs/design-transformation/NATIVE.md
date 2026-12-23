@@ -7,7 +7,7 @@ Historical baseline only. See [the terminal fidelity checkpoint](FIDELITY.md) fo
 ## Run on this Mac
 From this isolated worktree (not the production app), with the existing parent node_modules and cached Rust crates:
 
-    cd /Users/akikp/husk/design-lab.local/design/native
+    cd design/native   # from the repository root
     ../../../node_modules/.bin/vite build
     cargo run --offline --locked
 

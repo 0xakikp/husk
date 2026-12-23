@@ -5,7 +5,7 @@ Approved 2026-12-22 (production integration). Writer: Claude Code, after an oper
 ## 1. Launch it
 
 ```sh
-cd /Users/akikp/husk/design-lab.local
+cd "$(git rev-parse --show-toplevel)"   # the design-lab.local worktree
 scripts/glyph-dev.sh run        # build (~80 s warm) and open "Glyph Dev"
 ```
 

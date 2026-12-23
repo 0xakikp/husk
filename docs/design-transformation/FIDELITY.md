@@ -4,7 +4,7 @@
 
 ## Try the debug build
 
-    cd /Users/akikp/husk/design-lab.local/design/native
+    cd design/native   # from the repository root
     ./target/debug/husk-core-study
 
 To rebuild on this Mac, run `../../../node_modules/.bin/vite build` then `cargo run --offline --locked`. Use the study's temporary relay project, not personal data. A real local shell is **not a sandbox**. Quit to discard the fixture. Ask Husk is offline. No production migration.

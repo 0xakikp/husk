@@ -103,6 +103,51 @@ Inspect, and record as existing, partial or missing:
 - **Safety:** conflict detection, preservation of unrelated edits, Git-aware rollback.
 - Built on Action Broker, Git and approvals.
 
+### 5a. Professional Git experience (10B, with 10C integration; recorded 2026-12-23)
+
+The existing Git tool is a production capability and is evolved, not replaced: `SourceControlPanel`, `RepositoryActions`, `GitReviewPanel`, `GitGraphPanel`, `IssuesPanel`, `GitDiffView`, `ConflictReview` and the Git client stay the foundation. No second Git client.
+
+- **Sidebar (CORE fidelity):** stays focused on everyday source control:
+  - clear repository and branch identity;
+  - compact upstream and sync state;
+  - a refined commit composer;
+  - staged and unstaged groups;
+  - meaningful file icons and change marks;
+  - contextual file actions;
+  - full keyboard navigation and responsive widths;
+  - first-class Carbon, Graphite, AMOLED and Light treatment.
+
+  Detailed diffs, history, review and conflict resolution open in larger workspace surfaces.
+- **Audit, then add only what is missing (10B):**
+  - selective hunk staging;
+  - unified and side-by-side diffs;
+  - structured AI code review with evidence-based inline findings (§4);
+  - AI commit messages that always require review;
+  - multi-account GitHub with workspace- and repository-specific identities (see Multi-account developer identity);
+  - multiple repositories per workspace;
+  - worktree management;
+  - branch and commit graphs;
+  - file history and blame;
+  - pull request and CI status;
+  - safe checkpoints and recovery (§5).
+
+  Reuse existing operations, diff rendering, repository queries and the credential architecture.
+- **Connected development (10C):** Source Control works with Ask Glyph, Task Mode, Connections and the multi-agent architecture (§6–7). One agent implements, another reviews the actual diff, tests verify, and the user explicitly approves each commit and push.
+  - Changes are never attributed to an agent without reliable evidence.
+  - Nothing is committed, pushed or merged, and no history is rewritten, automatically.
+  - Network operations stay explicit.
+- **Validation:** isolated temporary repositories covering:
+  - staged, unstaged, renamed and untracked files;
+  - several branches and worktrees;
+  - conflicts;
+  - several identities;
+  - incoming and outgoing commits;
+  - failed operations;
+  - agent-generated changes.
+
+  Existing Git regression coverage is preserved.
+- **Astra (12):** the complete Git experience.
+
 ### 6. Multiple coding agents (10C)
 
 - **Engines:** keep supporting Claude Code, Codex, Gemini CLI, Kimi Code, API models and local models.
@@ -275,6 +320,19 @@ Prohibited throughout:
 
 The Astra audit is still required before the final merge, migration and release.
 
+### Release architecture option (recorded 2026-12-23; documentation only, not implemented)
+
+A possible future arrangement, to be evaluated before any change to repository visibility or licensing:
+- **Private Glyph source repository** holding all code and design history.
+- **Public Glyph release repository** holding only compiled installers, release notes and signed updater metadata (`latest.json` and signatures).
+- **Public documentation and issue reporting** in the release repository or a docs site, without exposing private source.
+
+**Preconditions before anything moves:**
+- Keep updater compatibility: existing installs read the current endpoint and verify with the current public key, so endpoints, key and metadata format must keep working or be redirected safely.
+- Review licensing: the current license, contributions and third-party notices (`scripts/third-party-notices.mjs`). Reducing source visibility may need relicensing analysis, and code already published under the current license stays available under it.
+
+The private migration is **not** authorized yet; Phase 13 remains unauthorized.
+
 ## Professional development capability matrix (filled in Phase 09)
 
 One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).
@@ -409,6 +467,7 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
   - The CORE right dock, its adaptive width and terminal reflow during animation.
   - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
+- **Git experience:** sidebar fidelity in every theme, review and diff quality, identity isolation, safety (no automatic commit, push, merge or history change) and agent attribution.
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
 - **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
