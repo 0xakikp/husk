@@ -16,7 +16,9 @@
 
 **Phase 08B: complete** at the checkpoint commit that follows 25a6664 (see `git log`). Summary, defects found natively and limits: [PHASE08B.md](PHASE08B.md); evidence: `design/review/phase08b/completion/README.md`.
 
-**Now: Phase 08C** (application-wide refinement; About Glyph per the brand brief in ENGINEERING_ROADMAP). Order: shared primitives (headings, lists, popovers in CORE type), then Home/startup, Explorer, Editor, Git, SSH/SFTP, Kubernetes, Docker, Tailscale, Vault, Saved Fixes, Jobs, Workflows, Timeline, Beautiful Logs, Clipboard History, Command Center, menus and dialogs, About Glyph, first-launch onboarding, terminal personalization. Start with the 08C items listed at the end of PHASE08B.md.
+**Now: Phase 08C** (application-wide refinement). Plan, rules, per-surface status and evidence: [PHASE08C.md](PHASE08C.md); captures in `design/review/phase08c/`.
+- Done: 11 px type floor everywhere (tool `design/phase08c/tools/type-floor.py`; what remains below 11 px is deliberate), Ask Glyph prose and menus, status bar ("1 change" fix), clipboard panel, About Glyph redesign.
+- Remaining, in order: Command Center highlight bug (08B finding); Home/startup and first-launch onboarding (WelcomeDialog); Git panel; Kubernetes, Docker, Tailscale views; Notes; Jobs, Workflows, Timeline, Saved Fixes visual review; Beautiful Logs visual pass (feature work is 10D); context menus and dialogs; terminal personalization; Context dock default height; the older Refactor/Explain/Tests chips beside the starters; ⌘⇧V while the chat input has focus (Phase 09 shortcut audit).
 
 **Pending decisions (operator):**
 - Linux saved clipboard history is unavailable until Phase 09 evaluates Secret Service; Saved behaves like This launch there.
@@ -43,6 +45,6 @@
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** begin 08C with an inventory of each surface (screenshot in the sandbox, list CORE gaps), then fix shared primitives first.
+**Next action:** 08C "Remaining" item 1 (Command Center highlight), then continue the list; full regression and an 08C checkpoint at the end of the list.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).
