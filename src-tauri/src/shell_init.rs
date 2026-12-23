@@ -419,3 +419,25 @@ fn which_in_path(name: &str) -> Option<PathBuf> {
     }
     None
 }
+
+#[cfg(test)]
+mod no_user_config_writes {
+    /// Phase 09 audit: integration scripts once ran `git config --global` on
+    /// every shell start. Shell integration must never write user config.
+    #[test]
+    fn bundled_scripts_never_write_git_config() {
+        for (name, body) in [
+            ("zshrc.zsh", include_str!("scripts/zshrc.zsh")),
+            ("zshenv.zsh", include_str!("scripts/zshenv.zsh")),
+            ("zprofile.zsh", include_str!("scripts/zprofile.zsh")),
+            ("zlogin.zsh", include_str!("scripts/zlogin.zsh")),
+            ("bashrc.bash", include_str!("scripts/bashrc.bash")),
+            ("init.fish", include_str!("scripts/init.fish")),
+            ("profile.ps1", include_str!("scripts/profile.ps1")),
+        ] {
+            for forbidden in ["config --global", "config --system", "git config core.", "git config user."] {
+                assert!(!body.contains(forbidden), "{name} contains `{forbidden}`");
+            }
+        }
+    }
+}

@@ -111,14 +111,8 @@ export LESS_TERMCAP_ue=$'\e[0m'      # reset underline
 # Colorful grep highlight
 export GREP_COLORS='mt=1;31;48:fn=35:ln=32:se=36'
 
-# Git colors (ensure they're on even if user hasn't set them)
-command git config --global color.ui auto 2>/dev/null
-command git config --global color.diff auto 2>/dev/null
-command git config --global color.status auto 2>/dev/null
-command git config --global color.branch auto 2>/dev/null
-command git config --global color.interactive auto 2>/dev/null
-command git config --global color.grep auto 2>/dev/null
-command git config --global color.pager true 2>/dev/null
+# Git colours: git's defaults (color.ui=auto, color.pager=true) already
+# colour output. Glyph never writes the user's global Git config.
 
 # Use bat as man pager if available (syntax-highlighted man pages)
 if (( $+commands[bat] )); then
@@ -126,10 +120,9 @@ if (( $+commands[bat] )); then
 fi
 
 # Use delta for git diff if available (side-by-side with syntax highlighting)
-if (( $+commands[delta] )); then
-  command git config --global core.pager delta 2>/dev/null
-  command git config --global delta.side-by-side false 2>/dev/null
-  command git config --global delta.line-numbers true 2>/dev/null
+# Session only, and only when the person has not chosen a Git pager.
+if (( $+commands[delta] )) && [[ -z "${GIT_PAGER-}" ]] && ! command git config --get core.pager >/dev/null 2>&1; then
+  export GIT_PAGER='delta --line-numbers'
 fi
 
 # Minimal colored prompt fallback if user has no framework (oh-my-zsh, starship, etc.)
