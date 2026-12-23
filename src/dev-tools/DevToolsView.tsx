@@ -8,7 +8,7 @@ import { DEV_TOOL_MODES, transformDevValue, type DevToolMode, type JsonOperation
 import "../tools-hub/UtilityPanel.css";
 
 const placeholders: Record<DevToolMode, string> = {
-  json: '{ "project": "husk" }',
+  json: '{ "project": "glyph" }',
   jwt: "eyJhbGciOi...",
   base64: "Text to encode, or Base64 to decode",
   url: "Text or URL component to encode",

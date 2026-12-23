@@ -462,3 +462,13 @@ it("keeps readable workload kinds visible when a different kind is denied", asyn
   expect(host.textContent).toContain("Partial results");
   expect(host.querySelector(".k8s-count")).toBeNull();
 });
+
+it("explains an empty kubeconfig instead of showing controls that cannot work", async () => {
+  vi.mocked(client.listContexts).mockResolvedValue([]);
+  vi.mocked(client.currentContext).mockResolvedValue("");
+  await render();
+  expect(host.textContent).toContain("No contexts in this config");
+  expect(host.textContent).not.toContain("Select a context to browse resources");
+  expect(host.querySelector('[aria-label="Resource categories"]')).toBeNull();
+  expect(client.listPods).not.toHaveBeenCalled();
+});

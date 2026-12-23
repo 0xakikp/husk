@@ -119,6 +119,8 @@ export function KubernetesView({
   const [config, setConfig] = useState<K8sConfigSource | null>(null);
   const readScope = useMemo<K8sReadScope>(() => config ? { context: ctx, config } : ctx, [ctx, config]);
   const [contexts, setContexts] = useState<string[]>([]);
+  /** True once discovery has answered for the current config source. */
+  const [contextsLoaded, setContextsLoaded] = useState(false);
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const namespaceScope = JSON.stringify([config?.fingerprint, ctx]);
   const [namespaceSelection, setNamespaceSelection] = useState({ scope: "", value: "" });
@@ -192,6 +194,7 @@ export function KubernetesView({
       }
       initialContextRef.current = false;
       setContexts(allCtxs);
+      setContextsLoaded(true);
       setDiscoveryError(removed ? `Context “${previous}” is no longer in this config. Select a context to continue.`
         : missingRequested ? `Context “${desired}” is not in App default. Select a context to continue.` : null);
     } catch (error) {
@@ -210,6 +213,7 @@ export function KubernetesView({
     contextRef.current = "";
     setCtx("");
     setContexts([]);
+    setContextsLoaded(false);
     setNamespaces([]);
     namespaceChoiceRef.current++;
     setNamespaceSelection({ scope: "", value: "" });
@@ -432,7 +436,13 @@ export function KubernetesView({
       ) : (
         <div className="flex flex-col gap-3">
           {discoveryError && <p role="alert" className="text-[12px] text-rose-400">Context discovery unavailable: {discoveryError}</p>}
-          {!ctx && <p className="text-[12px] text-muted-foreground">Select a context to browse resources.</p>}
+          {!ctx && contexts.length > 0 && <p className="text-[12px] text-muted-foreground">Select a context to browse resources.</p>}
+          {contextsLoaded && contexts.length === 0 && !discoveryError && (
+            <div className="k8s-empty" role="status">
+              <p className="text-[12.5px] font-medium text-foreground">No contexts in this config</p>
+              <p className="text-[12px] leading-relaxed text-muted-foreground">kubectl found no contexts in the selected source. Add a cluster with your usual tooling, then choose Reload.</p>
+            </div>
+          )}
           {/* Context selector */}
           {contexts.length > 0 && (
             <div className="flex flex-col gap-1.5">
@@ -448,6 +458,7 @@ export function KubernetesView({
             </div>
           )}
 
+          {!(contextsLoaded && contexts.length === 0 && !discoveryError) && (<>
           {/* Namespace filter */}
           <K8sNamespacePicker key={namespaceScope} namespace={namespace} namespaces={namespaces}
             defaultNamespace={namespaceDefault.scope === namespaceScope ? namespaceDefault.value : ""}
@@ -611,6 +622,7 @@ export function KubernetesView({
             {listReady && refreshedAt &&
               <p className="text-[11px] text-muted-foreground">{Object.keys(partialErrors).length ? "Checked" : "Loaded"} {refreshedAt} · {Object.keys(partialErrors).length ? "Partial results" : "Read-only browsing"}</p>}
           </section>
+          </>)}
         </div>
       )}
       </div>

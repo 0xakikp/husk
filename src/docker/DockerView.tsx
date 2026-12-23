@@ -157,7 +157,16 @@ export function DockerView({
         <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Local Docker configuration</summary>
         <p className="mt-1">Uses this computer’s Docker CLI and configured connection, not the active SSH terminal. The configured Docker daemon may be remote.</p>
       </details>
-      {error && <p role="alert" className="docker-notice">Could not refresh Docker: {error}. Previously loaded data is stale; refresh before opening a resource.</p>}
+      {error && (() => {
+        const hadData = containers.length > 0 || images.length > 0;
+        return (
+          <div role="alert" className="docker-notice">
+            <p className="docker-notice-title">{hadData ? "Could not refresh Docker" : "Docker is not responding"}</p>
+            <p>{hadData ? "The list below may be out of date. Refresh before opening a resource." : "Start Docker or check its configured connection, then refresh."}</p>
+            <details><summary>Details</summary><pre>{error}</pre></details>
+          </div>
+        );
+      })()}
       {stale && !error && !loading && (containers.length > 0 || images.length > 0) && <p role="status" className="docker-meta">Waiting for a fresh Docker snapshot. Resource actions are paused.</p>}
       {available === false ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -175,7 +184,7 @@ export function DockerView({
           onClose={handleBack}
           onAction={handleAction}
         />
-      ) : (
+      ) : error && containers.length === 0 && images.length === 0 ? null : (
         <div className="flex flex-col gap-3">
           <div className="docker-tabs" aria-label="Docker resources">
             {(["containers", "images"] as const).map((t) => (

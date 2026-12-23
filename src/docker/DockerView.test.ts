@@ -56,3 +56,11 @@ it("waits for all native refresh calls even after one fails", async () => {
   await act(async () => resolve([]));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("containers failed");
 });
+it("explains an unreachable daemon without empty lists and keeps the raw error in details", async () => {
+  vi.mocked(listContainers).mockRejectedValueOnce(new Error("dial unix /fixture/docker.sock: no such file")); await render();
+  const alert = container.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain("Docker is not responding");
+  expect(alert.querySelector("details pre")?.textContent).toContain("/fixture/docker.sock");
+  expect(container.textContent).not.toContain("No containers");
+  expect(container.textContent).not.toContain("stale");
+});

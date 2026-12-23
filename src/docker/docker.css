@@ -16,7 +16,11 @@
 .docker-source { margin-bottom: 10px; }
 .docker-source summary { min-height: 28px; display: flex; align-items: center; }
 .docker-identifier { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
-.docker-notice { padding: 8px 10px; border-left: 2px solid var(--destructive); font-size: 12px; overflow-wrap: anywhere; }
+.docker-notice { display: grid; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--destructive); font-size: 12px; line-height: 1.5; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.docker-notice p { margin: 0; }
+.docker-notice-title { color: var(--foreground); font-weight: 500; }
+.docker-notice summary { width: fit-content; cursor: pointer; }
+.docker-notice pre { margin: 4px 0 0; max-height: 140px; overflow: auto; white-space: pre-wrap; font: 11.5px/1.5 var(--font-mono); }
 .docker-resource-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 0; border-radius: 5px; background: transparent; text-align: left; color: var(--foreground); }
 .docker-resource-row:hover:not(:disabled) { background: var(--muted); }
 .docker-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; flex-shrink: 0; padding: 7px 12px; border-bottom: 1px solid var(--border); }

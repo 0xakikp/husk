@@ -261,3 +261,4 @@
 .k8s-surface .k8s-last-resource:hover { background: var(--muted); }
 .k8s-surface .k8s-last-resource:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
 .k8s-surface .k8s-last-resource > span { overflow-wrap: anywhere; }
+.k8s-empty { display:grid; gap:6px; padding:14px 2px 6px; }

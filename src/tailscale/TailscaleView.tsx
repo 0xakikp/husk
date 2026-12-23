@@ -76,6 +76,7 @@ export function TailscaleView({
   const [devices, setDevices] = useState<TailscaleDevice[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const notConfigured = !!error && error.startsWith("Tailscale not configured");
   const [search, setSearch] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<TailscaleDevice | null>(null);
@@ -145,7 +146,13 @@ export function TailscaleView({
         <p className="mt-1">Devices come from the tailnet and API credentials in Tailscale settings, not the active terminal’s Tailscale CLI. SSH commands are staged for your review.</p>
       </details>
 
-      {error && <div className="tailscale-error" role="alert">
+      {/* The backend reports a missing API key with this fixed message (tailscale.rs);
+          that is a setup step, not a failure, so it is not styled as an alert. */}
+      {notConfigured ? <div className="tailscale-setup" role="status">
+        <p className="tailscale-setup-title">Tailscale is not set up</p>
+        <p>Add an API key in Tailscale settings to list your tailnet’s devices here.</p>
+        <button type="button" onClick={() => setSettingsOpen(true)} className="tailscale-text-action">Set up Tailscale</button>
+      </div> : error && <div className="tailscale-error" role="alert">
         <p>{error}</p>
         <button type="button" onClick={() => setSettingsOpen(true)} className="tailscale-text-action">Configure Tailscale</button>
       </div>}
@@ -159,7 +166,7 @@ export function TailscaleView({
       ) : (
         <>
           {/* Search */}
-          <div className="relative mb-3">
+          {!notConfigured && <div className="relative mb-3">
             <input
               value={search}
               aria-label="Search Tailscale devices"
@@ -167,7 +174,7 @@ export function TailscaleView({
               placeholder="Search devices…"
               className="tailscale-search"
             />
-          </div>
+          </div>}
 
           {/* Device list */}
           <div className="tailscale-device-list" aria-busy={loading}>

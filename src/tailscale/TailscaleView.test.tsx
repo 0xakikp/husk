@@ -66,3 +66,11 @@ it("handles strict effect remounts without stranding the loading state", async (
   expect(host.querySelector(".tailscale-device-row")).not.toBeNull();
   expect(host.querySelector('[aria-busy="true"]')).toBeNull();
 });
+
+it("presents a missing API key as setup, not as an error", async () => {
+  vi.mocked(listDevices).mockRejectedValue(new Error("Tailscale not configured. Add API key in settings."));
+  await render();
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("Tailscale is not set up");
+  expect(host.querySelector('[aria-label="Search Tailscale devices"]')).toBeNull();
+});
