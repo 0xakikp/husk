@@ -65,7 +65,7 @@
 .working-set-open { flex:1; min-width:0; display:flex; align-items:center; gap:6px; min-height:29px; padding:0 6px; color:var(--text-muted,var(--muted-foreground)); font:13px/1.2 var(--font-sans); text-align:left; }
 .working-set-open:focus-visible, .working-set-unpin:focus-visible { outline:1px solid var(--primary); outline-offset:-1px; border-radius:4px; }
 .working-set-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.working-set-detail { margin-left:auto; padding-left:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:11px/1 var(--font-sans); opacity:.6; max-width:45%; }
+.working-set-detail { flex-shrink:0; margin-left:auto; padding-left:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:11px/1 var(--font-sans); opacity:.6; max-width:45%; }
 .working-set-unpin { width:22px; height:22px; flex:0 0 22px; border-radius:4px; color:var(--text-muted,var(--muted-foreground)); opacity:0; }
 .working-set-row:hover .working-set-unpin, .working-set-row:focus-within .working-set-unpin { opacity:1; }
 .working-set-unpin:hover { color:var(--foreground); background:color-mix(in srgb,var(--foreground) 8%,transparent); }
