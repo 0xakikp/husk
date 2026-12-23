@@ -90,7 +90,7 @@ it("wires the new header and single composer to existing safety and context cont
   const toolbar = source.slice(source.indexOf('<div className="wb-composer-toolbar">'), source.indexOf('{inspectorOpen && ('));
   expect(toolbar).toContain('onClick={handleFileUpload}');
   expect(toolbar).toContain('onClick={() => setInspectorOpen(true)}');
-  expect(toolbar).toContain('<ModelSwitcher busy={busy || automaticBusy} />');
+  expect(toolbar).toContain('<ModelSwitcher busy={busy || automaticBusy} sessionId={sessionId} />');
   expect(toolbar).toContain('setActiveAgent(agent.id)');
   expect(toolbar).toContain('aria-pressed={askMode === "task"}');
   expect(toolbar).toContain('"Stop generating"');

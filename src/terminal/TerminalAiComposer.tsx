@@ -29,7 +29,7 @@ import {
 import { cn } from "../lib/utils";
 import { getPrefs, resolveAiConversationFontSize, usePrefs, setPrefs } from "../settings/preferences";
 import { loadConfig, getKey, useConfig } from "../ai/store";
-import { getProvider } from "../ai/providers";
+import { resolveConversationModel } from "../ai/conversationModel";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
 import { streamChat } from "../ai/client";
 import { TextBatch } from "../ai/textBatch";
@@ -134,6 +134,7 @@ import {
   appendSessionMessage,
   getAllSessions,
   getSession,
+  pinConversationModel,
   updateSession,
   updateExistingSession,
   subscribeSessions,
@@ -1941,7 +1942,11 @@ export function TerminalAiComposer({
       }
       const sendItems = reviewed.items;
       const cfg = loadConfig();
-      const provider = getProvider(cfg.providerId);
+      /* The conversation's own provider and model (conversationModel.ts).
+         A pinned provider that no longer exists is reported, never swapped. */
+      const resolvedModel = resolveConversationModel(getSession(sessionId), cfg, getActiveAgent().model);
+      if (resolvedModel.missingProvider) throw new Error(`This conversation uses a provider that is not available in this build (${resolvedModel.missingProvider}). Choose another model for this conversation from the footer.`);
+      const provider = resolvedModel.provider;
       const apiKey = getKey(provider.id);
       const images = imageInputs(sendItems);
       if (provider.kind === "cli" && images.length) {
@@ -2008,7 +2013,10 @@ export function TerminalAiComposer({
     }
 
     const agent = getActiveAgent();
-    const modelId = agent.model || cfg.model || provider.defaultModel;
+    const modelId = resolvedModel.model;
+    // First message: pin the inherited default so later changes to the
+    // default never move this conversation to another provider.
+    pinConversationModel(sessionId, { providerId: provider.id, model: modelId });
 
     assertAiRequest(request);
 
@@ -2104,7 +2112,7 @@ export function TerminalAiComposer({
           provider,
           model: modelId,
           apiKey,
-          baseURL: cfg.baseURL,
+          baseURL: resolvedModel.baseURL,
           workspacePath: workspacePath || undefined,
         },
         system,
@@ -2869,7 +2877,9 @@ export function TerminalAiComposer({
      missing-key warning would keep reporting the old choice. Safe above the early
      return below — a hook after it would change hook order between renders. */
   const cfg = useConfig();
-  const provider = cfg.providerId ? getProvider(cfg.providerId) : getProvider("openai");
+  const conversationModel = resolveConversationModel(session, cfg, activeAgent?.model);
+  const provider = conversationModel.provider;
+  const currentModel = conversationModel.model;
   const messageActions = useRef({ copyMessage, editMessage, redoMessage, copyCode, runCommand, openResponseContextMenu, openResponseActionsFromButton });
   useLayoutEffect(() => {
     messageActions.current = { copyMessage, editMessage, redoMessage, copyCode, runCommand, openResponseContextMenu, openResponseActionsFromButton };
@@ -3475,7 +3485,7 @@ export function TerminalAiComposer({
         ) : (
           messages.map((msg, i) => messageRenderCache.current.render(msg, [
             sessionId, i, msg.content, msg.kind, msg.role, msg.timestamp, msg.streaming, msg.trace, msg.notice, msg.incomplete,
-            dockSide, variant, activeAgent?.color, activeAgentName, cfg.model, provider.defaultModel,
+            dockSide, variant, activeAgent?.color, activeAgentName, currentModel, provider.defaultModel,
             workspacePath, copiedIdx, msgCopiedIdx === `${sessionId}:${msg.id ?? i}`,
           ], () => {
             const { copyMessage, editMessage, redoMessage, copyCode, runCommand, openResponseContextMenu, openResponseActionsFromButton } = stableMessageActions;
@@ -3588,7 +3598,7 @@ export function TerminalAiComposer({
                   </span>
                   {!isUser && (
                     <span className="msg-meta">
-                      {(msg.trace?.modelLabel || cfg.model || provider.defaultModel).toLowerCase()}
+                      {(msg.trace?.modelLabel || currentModel).toLowerCase()}
                     </span>
                   )}
                   {timeLabel && <span className="msg-time">{timeLabel}</span>}
@@ -3904,9 +3914,9 @@ export function TerminalAiComposer({
             key={`steps-${sessionId}`}
             request={pilotRequest}
             provider={provider}
-            model={activeAgent?.model || cfg.model || provider.defaultModel}
+            model={currentModel}
             apiKey={getKey(provider.id)}
-            baseURL={cfg.baseURL}
+            baseURL={conversationModel.baseURL}
             cwd={activeTerminalCwd}
             getTargetPtyId={getActiveTerminalPtyId}
             isTerminalRunning={isCommandRunning}
@@ -4081,7 +4091,7 @@ export function TerminalAiComposer({
               type="button"
               onClick={() => setInspectorOpen(true)}
               className={cn("wb-ctx-inspect", ctxOverBudget && "wb-ctx-inspect-over")}
-              title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached · ${provider.label} · ${cfg.model || provider.defaultModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
+              title={`${formatKb(ctxTotalBytes)} of ${budgetKb} KB context budget used · ${contextItems.length} item${contextItems.length === 1 ? "" : "s"} attached · ${provider.label} · ${currentModel} · ${capabilityLabel}. Inspect exact context and tool access.`}
               aria-label={`Inspect context: ${contextItems.length} attached item${contextItems.length === 1 ? "" : "s"}`}
             >
               Context · {contextItems.length}
@@ -4123,7 +4133,7 @@ export function TerminalAiComposer({
               )}
             </div>
             {/* The status line is the switcher — see ai/ModelSwitcher. */}
-            <ModelSwitcher busy={busy || automaticBusy} />
+            <ModelSwitcher busy={busy || automaticBusy} sessionId={sessionId} />
             <span className="wb-toolbar-spacer" />
             {!activeTask && (
               <button
@@ -4159,7 +4169,7 @@ export function TerminalAiComposer({
           items={pendingSendRef.current?.items ?? contextItems}
           budgetKb={budgetKb}
           tools={{
-            modelLabel: activeAgent?.model || cfg.model || provider.defaultModel,
+            modelLabel: currentModel,
             providerLabel: provider.label,
             providerKind: provider.kind,
             fileToolsEnabled: prefs.aiFileToolsEnabled,

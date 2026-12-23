@@ -154,6 +154,9 @@ export type Prefs = {
   workflowSuggestionsEnabled: boolean;
   /** Stable hashes only — never the commands themselves. */
   workflowSuggestionDismissals: string[];
+  /** Connections hidden from model pickers (Settings → Connections). Turning
+      one off never signs out of it or changes its own configuration. */
+  disabledConnections: string[];
 
   // Background
   background: BackgroundSettings;
@@ -329,6 +332,7 @@ const DEFAULT: Prefs = {
 
   workflowSuggestionsEnabled: true,
   workflowSuggestionDismissals: [],
+  disabledConnections: [],
 
   background: {
     dir: "",
@@ -512,6 +516,8 @@ export function validatePreferences(value: unknown): Prefs {
   }
   merged.workflowSuggestionDismissals = Array.isArray(current.workflowSuggestionDismissals)
     ? current.workflowSuggestionDismissals.filter((value): value is string => text(value, 256)).slice(-100) : [];
+  merged.disabledConnections = Array.isArray(current.disabledConnections)
+    ? [...new Set(current.disabledConnections.filter((value): value is string => text(value, 64)))].slice(0, 64) : [];
   merged.aiAgents = validatedAgents(current.aiAgents);
   merged.aiPromptTemplates = validatedTemplates(current.aiPromptTemplates);
   if (!merged.aiAgents.some((agent) => agent.id === merged.activeAgentId)) {

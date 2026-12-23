@@ -4181,3 +4181,61 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .composer-resize-handle-side:focus { outline: none; }
 .composer-resize-handle-side:focus-visible { background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .composer-resize-handle-side:focus-visible::after { height: 64px; background: var(--primary); }
+
+/* Per-conversation model picker (Phase 08B). */
+.model-switcher-scope {
+  margin: 0;
+  padding: 4px 10px 6px;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+.model-switcher-review {
+  margin: 2px 6px 6px;
+  padding: 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+}
+.model-switcher-review p { margin: 0; }
+.model-switcher-review-title {
+  margin-bottom: 4px !important;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.model-switcher-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+.model-switcher-review-actions button,
+.model-switcher-default button {
+  border-radius: 5px;
+  padding: 3px 9px;
+  font-size: 11px;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.model-switcher-review-actions button.is-primary {
+  background: var(--accent, #9fd6a8);
+  color: #0b0d0c;
+}
+.model-switcher-review-actions button:focus-visible,
+.model-switcher-default button:focus-visible {
+  outline: 1px solid var(--accent, #9fd6a8);
+  outline-offset: 1px;
+}
+.model-switcher-default {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 7px 10px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+.model-switcher-default > span { flex: 1; }

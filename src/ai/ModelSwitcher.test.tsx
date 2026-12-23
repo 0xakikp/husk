@@ -16,6 +16,7 @@ vi.mock("./store", () => ({
     return () => state.keyListeners.delete(listener);
   },
   updateConfig: vi.fn((value) => { state.config = { ...state.config, ...value }; }),
+  providerBaseURL: () => "",
 }));
 vi.mock("./codexCli", () => ({ codexCliModels: vi.fn(async () => []) }));
 vi.mock("./cliProvider", async (load) => ({
@@ -26,6 +27,7 @@ vi.mock("./cliProvider", async (load) => ({
 import { ModelSwitcher } from "./ModelSwitcher";
 import { cliAvailable } from "./cliProvider";
 import { updateConfig } from "./store";
+import { appendSessionMessage, createSession, getSession } from "./sessionStore";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -35,6 +37,8 @@ beforeEach(() => {
   state.config = { providerId: "openai", model: "gpt-4.1" };
   state.keys = {};
   state.keyListeners.clear();
+  sessionId = createSession({ name: "Picker test" }).id;
+  vi.mocked(updateConfig).mockClear();
   vi.mocked(cliAvailable).mockReset().mockResolvedValue(false);
   container = document.createElement("div");
   document.body.append(container);
@@ -49,8 +53,9 @@ afterEach(async () => {
 
 const trigger = () => container.querySelector<HTMLButtonElement>(".model-switcher-select")!;
 const label = () => container.querySelector(".model-switcher-full-label")!.textContent;
+let sessionId = "global";
 async function render(busy = false) {
-  await act(async () => root.render(createElement(ModelSwitcher, { busy })));
+  await act(async () => root.render(createElement(ModelSwitcher, { busy, sessionId })));
 }
 async function click(element: HTMLElement) {
   await act(async () => element.click());
@@ -141,7 +146,9 @@ it("restores focus to the picker after choosing a model", async () => {
   const option = container.querySelector<HTMLButtonElement>(".model-switcher-option")!;
   option.focus();
   await click(option);
-  expect(updateConfig).toHaveBeenCalled();
+  // Chooses for this conversation only; the global default is untouched.
+  expect(updateConfig).not.toHaveBeenCalled();
+  expect(getSession(sessionId).model).toMatchObject({ providerId: "openai", source: "chosen" });
   expect(container.querySelector(".model-switcher-menu")).toBeNull();
   expect(trigger().getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(trigger());
@@ -221,4 +228,47 @@ it("updates the plan popover on window resize without requiring ResizeObserver",
   bounds.mockReturnValue({ top: 300 } as DOMRect);
   await act(async () => window.dispatchEvent(new Event("resize")));
   expect(menu.style.maxHeight).toBe("84px");
+});
+
+it("asks before sending an existing conversation to a different provider", async () => {
+  state.keys.openai = "example-key-not-a-real-secret";
+  state.keys.anthropic = "example-key-not-a-real-secret";
+  appendSessionMessage(sessionId, { role: "user", content: "synthetic question" });
+  await render();
+  await click(trigger());
+  const anthropicOption = () => [...container.querySelectorAll<HTMLButtonElement>(".model-switcher-option")]
+    .find((button) => button.parentElement?.textContent?.includes("Anthropic"))!;
+  await click(anthropicOption());
+  const review = container.querySelector('[role="alertdialog"]')!;
+  expect(review.textContent).toContain("1 earlier message");
+  expect(review.textContent).toContain("billed to your API key");
+  expect(getSession(sessionId).model).toBeUndefined();
+  await click([...review.querySelectorAll("button")].find((button) => button.textContent === "Cancel")!);
+  expect(getSession(sessionId).model).toBeUndefined();
+  await click(anthropicOption());
+  await click([...container.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent === "Switch")!);
+  expect(getSession(sessionId).model?.providerId).toBe("anthropic");
+  expect(updateConfig).not.toHaveBeenCalled();
+});
+
+it("keeps a pinned conversation on its provider when the default changes", async () => {
+  state.keys.openai = "example-key-not-a-real-secret";
+  const pinned = createSession({ name: "Pinned", model: { providerId: "openai", model: "gpt-4.1", source: "inherited" } });
+  sessionId = pinned.id;
+  state.config = { providerId: "anthropic", model: "claude-sonnet-4-5" };
+  await render();
+  expect(label()).toContain("openai");
+  expect(label()).toContain("gpt-4.1");
+});
+
+it("makes the conversation's model the default only when asked", async () => {
+  state.keys.openai = "example-key-not-a-real-secret";
+  state.keys.anthropic = "example-key-not-a-real-secret";
+  sessionId = createSession({ name: "Chosen", model: { providerId: "anthropic", model: "claude-sonnet-4-5", source: "chosen" } }).id;
+  await render();
+  await click(trigger());
+  expect(container.textContent).toContain("Default for new conversations: OpenAI (GPT) · gpt-4.1");
+  await click([...container.querySelectorAll("button")].find((button) => button.textContent === "Make default")!);
+  expect(updateConfig).toHaveBeenCalledWith({ providerId: "anthropic", model: "claude-sonnet-4-5" });
+  expect(getSession(sessionId).model?.source).toBe("chosen");
 });

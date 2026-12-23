@@ -1,3 +1,5 @@
+import { conversationScope, type ConversationScope } from "./conversationScope";
+import { modelFromHistory, normalizeConversationModel, type ConversationModel } from "./conversationModel";
 import { useSyncExternalStore } from "react";
 import { restoreAiTask, type AiTaskState } from "./taskMode";
 import { normalizeRemoteWorkspace, type RemoteWorkspaceScope } from "./remoteWorkspace";
@@ -71,6 +73,12 @@ export type AiSession = {
   /** Persistent supervised work state. Running tasks restore paused so Husk
       never resumes actions silently after an application restart. */
   task?: AiTaskState;
+  /** What this conversation belongs to (conversationScope.ts). Older
+      conversations derive it on restore from the fields above. */
+  scope?: ConversationScope;
+  /** The provider and model this conversation talks to; absent until the
+      first message, which then pins the default (conversationModel.ts). */
+  model?: ConversationModel;
   createdAt: number;
   updatedAt: number;
   archived?: boolean;
@@ -148,6 +156,9 @@ function restoreSession(value: unknown): AiSession | null {
     remoteWorkspace: normalizeRemoteWorkspace(session.remoteWorkspace),
     task: restoreAiTask(session.task),
     name: automaticSessionName(session.name, messages),
+    // Phase 08B: derived, deterministic and idempotent; ids are unchanged.
+    scope: conversationScope(session),
+    model: normalizeConversationModel(session.model) ?? modelFromHistory(messages),
   };
 }
 
@@ -477,6 +488,8 @@ export function createSession(options: {
   workspacePath?: string;
   remoteWorkspace?: RemoteWorkspaceScope;
   workspaceEditAccess?: boolean;
+  scope?: ConversationScope;
+  model?: ConversationModel;
 } = {}): AiSession {
   const id = options.tabId ? `tab-${options.tabId}` : `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const session: AiSession = {
@@ -490,9 +503,12 @@ export function createSession(options: {
     workspacePath: options.workspacePath,
     remoteWorkspace: normalizeRemoteWorkspace(options.remoteWorkspace),
     workspaceEditAccess: options.workspaceEditAccess,
+    scope: options.scope,
+    model: options.model,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
+  session.scope = conversationScope(session);
   sessions.set(id, session);
   invalidateSessions(id);
   subscribers.forEach((fn) => fn());
@@ -506,6 +522,8 @@ export function ensureSession(id: string, options?: {
   workspacePath?: string;
   remoteWorkspace?: RemoteWorkspaceScope;
   workspaceEditAccess?: boolean;
+  scope?: ConversationScope;
+  model?: ConversationModel;
 }): AiSession {
   if (sessions.has(id)) return sessions.get(id)!;
   const session: AiSession = {
@@ -519,9 +537,12 @@ export function ensureSession(id: string, options?: {
     workspacePath: options?.workspacePath,
     remoteWorkspace: normalizeRemoteWorkspace(options?.remoteWorkspace),
     workspaceEditAccess: options?.workspaceEditAccess,
+    scope: options?.scope,
+    model: options?.model,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
+  session.scope = conversationScope(session);
   sessions.set(id, session);
   invalidateSessions(id);
   subscribers.forEach((fn) => fn());
@@ -589,4 +610,16 @@ export function tabSessionId(tabId: number): string {
 
 export function isTabSessionId(sessionId: string): boolean {
   return sessionId.startsWith("tab-");
+}
+
+/** Choose the provider and model for one conversation. Never changes the
+ *  global default or any other conversation. */
+export function setConversationModel(id: string, model: { providerId: string; model: string } | null): void {
+  updateExistingSession(id, (session) => ({ ...session, model: model ? { ...model, source: "chosen" } : undefined }));
+}
+
+/** Record the inherited default at the first message, so later changes to the
+ *  default cannot move this conversation to another provider. */
+export function pinConversationModel(id: string, model: { providerId: string; model: string }): void {
+  updateExistingSession(id, (session) => session.model ? session : { ...session, model: { ...model, source: "inherited" } });
 }
