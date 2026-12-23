@@ -34,7 +34,7 @@ import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { publishTerminalRuns } from "../ai/pendingTerminalRuns";
 import { conversationScope, mayAttachFocusedPane, scopeLabel, scopeRank } from "../ai/conversationScope";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
-import { streamChat } from "../ai/client";
+import { EDIT_OUTPUT_TOKENS, streamChat } from "../ai/client";
 import { TextBatch } from "../ai/textBatch";
 import { MessageRenderCache } from "./messageRenderCache";
 import { composerKeyAction, previousUserQuestion } from "./composerInput";
@@ -2142,6 +2142,7 @@ export function TerminalAiComposer({
           apiKey,
           baseURL: resolvedModel.baseURL,
           workspacePath: workspacePath || undefined,
+          maxOutputTokens: workspaceEditAccess ? EDIT_OUTPUT_TOKENS : undefined,
         },
         system,
         bounded.messages,

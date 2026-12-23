@@ -43,3 +43,11 @@ Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); 
 - Not done:
   - Saved commands are not yet listed inside Recall. They appear in inline suggestions (§1).
   - The cwd per command is not recorded by the Timeline today.
+
+## 4. Output budget for edits (P0 blocker from Phase 09)
+
+- `streamChat` previously capped every API reply at 2,048 tokens, which truncated `workspace.write` of any file larger than about 8 KB.
+- `ChatConfig.maxOutputTokens` now sets the reply budget, clamped by `outputTokenBudget` to 256–16,384; the default is still 2,048.
+- The Ask Glyph composer requests 16,384 only when the user has granted workspace edit access for that conversation. Other paths keep 2,048: follow-ups, `generateOnce`, and conversations without edit access.
+- No request is made to verify this; providers bill generated tokens, so the higher cap is a ceiling, not a spend. Subscription CLIs are unaffected because they manage their own limits.
+- Pending decision: whether per-model budgets should come from the model registry instead of a single ceiling.

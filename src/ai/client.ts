@@ -43,7 +43,21 @@ export type ChatConfig = {
   baseURL: string;
   /** The chat's selected local project. Husk actions remain brokered. */
   workspacePath?: string;
+  /** Reply budget. Omitted means DEFAULT_OUTPUT_TOKENS; see outputTokenBudget. */
+  maxOutputTokens?: number;
 };
+
+/** A conversational answer rarely needs more than this. */
+export const DEFAULT_OUTPUT_TOKENS = 2048;
+/** Whole-file writes and multi-file edits need room for full file contents.
+ *  Only granted when the user has turned on workspace edit access; tokens are
+ *  billed as generated, so the cap is a ceiling, not a spend. */
+export const EDIT_OUTPUT_TOKENS = 16_384;
+
+export function outputTokenBudget(requested: number | undefined): number {
+  if (requested === undefined || !Number.isFinite(requested)) return DEFAULT_OUTPUT_TOKENS;
+  return Math.min(EDIT_OUTPUT_TOKENS, Math.max(256, Math.floor(requested)));
+}
 
 /** A compact, user-facing record of Husk executing a local or connected tool.
  * It deliberately contains no tool input or result body: the chat should show
@@ -175,7 +189,7 @@ export async function streamChat(
     messages: modelMessages(messages),
     tools: tools && Object.keys(tools).length > 0 ? tools : undefined,
     stopWhen: stepCountIs(8),
-    maxOutputTokens: 2048,
+    maxOutputTokens: outputTokenBudget(cfg.maxOutputTokens),
     abortSignal,
   });
   let hasText = false;
