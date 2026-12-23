@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWorkingSet, WORKING_SET_LIMITS } from "./workingSet";
+import { buildWorkingSet, buildWorkingSetCompanions, WORKING_SET_LIMITS } from "./workingSet";
 
 const root = "/work/relay";
 
@@ -36,5 +36,37 @@ describe("buildWorkingSet", () => {
     expect(set.recent[0].name).toBe("r9.ts");
     expect(set.suggested).toHaveLength(WORKING_SET_LIMITS.suggested);
     expect(buildWorkingSet({ root, pins: [], openFiles: [], recents: [], changes, suggestions: false }).suggested).toEqual([]);
+  });
+});
+
+describe("buildWorkingSetCompanions", () => {
+  const chat = (id: string, workspacePath: string | undefined, updatedAt: number, extra: object = {}) =>
+    ({ id, name: `Chat ${id}`, workspacePath, messages: [{}, {}], updatedAt, ...extra });
+
+  it("lists pinned then recent notes once, and only this folder's non-empty conversations", () => {
+    const result = buildWorkingSetCompanions({
+      root: "/w/relay/",
+      pinnedNotes: ["/n/plan.md"],
+      recentNotes: ["/n/plan.md", "/n/log.md"],
+      sessions: [
+        chat("a", "/w/relay", 1),
+        chat("b", "/w/other", 5),
+        chat("c", undefined, 6),
+        chat("d", "/w/relay", 9),
+        chat("e", "/w/relay", 10, { archived: true }),
+        chat("f", "/w/relay", 11, { messages: [] }),
+      ],
+    });
+    expect(result.notes).toEqual([
+      { path: "/n/plan.md", name: "plan", detail: "Pinned" },
+      { path: "/n/log.md", name: "log", detail: "Recent" },
+    ]);
+    expect(result.conversations.map((c) => c.id)).toEqual(["d", "a"]);
+    expect(result.conversations[0].detail).toBe("2 messages");
+  });
+
+  it("is empty without a workspace", () => {
+    expect(buildWorkingSetCompanions({ root: null, pinnedNotes: ["/n/a.md"], recentNotes: [], sessions: [chat("a", "/w", 1)] }))
+      .toEqual({ notes: [], conversations: [] });
   });
 });

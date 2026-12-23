@@ -50,3 +50,25 @@ it("collapses, explains the empty state, and renders nothing without a local roo
   await render(null);
   expect(host.querySelector(".working-set")).toBeNull();
 });
+
+it("lists pinned notes and this folder's conversations beside the files, and opens them", async () => {
+  const { pinNote, unpinNote } = await import("../notes/store");
+  const sessions = await import("../ai/sessionStore");
+  const bubble = await import("../ai/bubbleStore");
+  const openComposer = vi.spyOn(bubble, "openComposer").mockImplementation(() => {});
+  pinNote("/notes/relay plan.md");
+  const mine = sessions.createSession({ name: "Cache bug", workspacePath: "/relay" });
+  sessions.appendSessionMessage(mine.id, { role: "user", content: "why" });
+  const other = sessions.createSession({ name: "Elsewhere", workspacePath: "/other" });
+  sessions.appendSessionMessage(other.id, { role: "user", content: "hi" });
+  const onNote = vi.fn();
+  await act(async () => root.render(<WorkingSet root="/relay" openFiles={[]} changes={{}} onOpenFile={onOpen} onOpenNote={onNote} />));
+  expect(groups().filter(([label]) => label === "Notes" || label === "Conversations")).toEqual([["Notes", ["relay plan"]], ["Conversations", ["Cache bug"]]]);
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="/notes/relay plan.md"]')!.click());
+  expect(onNote).toHaveBeenCalledWith("/notes/relay plan.md", "relay plan");
+  await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
+  expect(sessions.getActiveSessionId()).toBe(mine.id);
+  expect(openComposer).toHaveBeenCalled();
+  unpinNote("/notes/relay plan.md");
+  openComposer.mockRestore();
+});

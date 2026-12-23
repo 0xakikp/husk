@@ -91,6 +91,7 @@ function ExBtn({
 
 export function FileExplorer({
   onOpenFile,
+  onOpenNote,
   onOpenFileAtLine,
   activeFile,
   remoteHost,
@@ -99,6 +100,7 @@ export function FileExplorer({
   openFiles = [],
 }: {
   onOpenFile: (path: string, name: string) => void;
+  onOpenNote?: (path: string, name: string) => void;
   onOpenFileAtLine?: (path: string, name: string, line: number) => void;
   activeFile?: string | null;
   remoteHost?: string | null;
@@ -452,7 +454,7 @@ export function FileExplorer({
       />
       </div>
       {!remoteHost && !filterOpen ? (
-        <WorkingSet root={root} openFiles={openFiles} activeFile={activeFile} changes={gitMap} onOpenFile={onOpenFile} />
+        <WorkingSet root={root} openFiles={openFiles} activeFile={activeFile} changes={gitMap} onOpenFile={onOpenFile} onOpenNote={onOpenNote} />
       ) : null}
       {transferRequest ? (
         <TransferDestinationPicker

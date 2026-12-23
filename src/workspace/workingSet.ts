@@ -70,3 +70,41 @@ export function buildWorkingSet(input: {
   }
   return empty;
 }
+
+/* Companions (Phase 08B): the notes and conversations beside the files.
+ * Notes are global in Glyph, so only pinned and recently opened notes appear,
+ * labelled as such. Conversations appear only when they belong to this
+ * folder; general and other-folder chats stay out. Names only: no message
+ * or note contents are read here. */
+export type WorkingSetNote = { path: string; name: string; detail: "Pinned" | "Recent" };
+export type WorkingSetConversation = { id: string; name: string; detail: string };
+export const WORKING_SET_COMPANION_LIMITS = { notes: 4, conversations: 4 } as const;
+
+export function buildWorkingSetCompanions(input: {
+  root: string | null;
+  pinnedNotes: string[];
+  recentNotes: string[];
+  sessions: { id: string; name: string; workspacePath?: string; archived?: boolean; messages: unknown[]; updatedAt: number }[];
+}): { notes: WorkingSetNote[]; conversations: WorkingSetConversation[] } {
+  const notes: WorkingSetNote[] = [];
+  const conversations: WorkingSetConversation[] = [];
+  if (!input.root) return { notes, conversations };
+  const seen = new Set<string>();
+  const addNote = (path: string, detail: WorkingSetNote["detail"]) => {
+    if (notes.length >= WORKING_SET_COMPANION_LIMITS.notes || seen.has(path)) return;
+    seen.add(path);
+    notes.push({ path, name: baseName(path).replace(/\.(md|markdown|txt)$/i, ""), detail });
+  };
+  input.pinnedNotes.forEach((path) => addNote(path, "Pinned"));
+  input.recentNotes.forEach((path) => addNote(path, "Recent"));
+
+  const root = input.root.replace(/[\\/]+$/, "");
+  for (const session of [...input.sessions].sort((a, b) => b.updatedAt - a.updatedAt)) {
+    if (conversations.length >= WORKING_SET_COMPANION_LIMITS.conversations) break;
+    if (session.archived || !session.messages.length) continue;
+    if ((session.workspacePath ?? "").replace(/[\\/]+$/, "") !== root) continue;
+    const count = session.messages.length;
+    conversations.push({ id: session.id, name: session.name, detail: `${count} message${count === 1 ? "" : "s"}` });
+  }
+  return { notes, conversations };
+}
