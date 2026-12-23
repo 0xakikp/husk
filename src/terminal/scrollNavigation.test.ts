@@ -601,3 +601,13 @@ describe("command blocks", () => {
     expect(block?.isDisposed).toBe(true);
   });
 });
+
+describe("command blocks without output", () => {
+  it("does not mark a failed command that printed nothing", () => {
+    const { term, navigation } = setup({ rows: 10 });
+    const register = vi.spyOn(term, "registerDecoration");
+    navigation.startCommand("false");
+    navigation.finishCommand(1);
+    expect(register).not.toHaveBeenCalled();
+  });
+});

@@ -456,7 +456,10 @@ export class TerminalScrollNavigation {
    *  is disposed with the command's markers when scrollback trims them. */
   private markFailedBlock(command: CommandAnchor) {
     if (command.block || !command.end || command.marker.isDisposed || command.end.isDisposed) return;
-    const rows = Math.min(BLOCK_ROW_LIMIT, Math.max(1, command.end.line - command.marker.line));
+    const span = command.end.line - command.marker.line;
+    // A failure with no output has no block to mark.
+    if (span <= 0) return;
+    const rows = Math.min(BLOCK_ROW_LIMIT, span);
     const block = this.term.registerDecoration?.({ marker: command.marker, x: 0, width: 1, height: rows, layer: "top" });
     if (!block) return;
     command.block = block;

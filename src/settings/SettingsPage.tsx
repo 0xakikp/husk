@@ -9,7 +9,7 @@ import { CompactButton } from "@/components/compact-form";
 import { SETTINGS_AREAS, SETTINGS_SECTIONS, resolveSettingsArea, searchSettings, type SettingsAreaId } from "./settingsSearch";
 import { confirmSettingsNavigation, useSettingsDraftState } from "./settingsDrafts";
 import { flushNativeConfig, retryNativeConfig, useNativeConfigStatus } from "./nativeConfig";
-import { SETTINGS_FOCUS_EVENT, SETTINGS_NAVIGATE_EVENT, type SettingsNavigateDetail } from "./settingsNavigation";
+import { SETTINGS_FOCUS_EVENT, SETTINGS_NAVIGATE_EVENT, takePendingSettingsArea, type SettingsNavigateDetail } from "./settingsNavigation";
 import "./config/config-theme.css";
 
 const PAGES = {
@@ -156,6 +156,8 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
       if (detail && SETTINGS_AREAS.some(area => area.id === detail.area)) void openAreaRef.current(detail.area, detail.target);
     };
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
+    const pending = takePendingSettingsArea();
+    if (pending && SETTINGS_AREAS.some(area => area.id === pending.area)) void openAreaRef.current(pending.area, pending.target);
     return () => window.removeEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
   }, []);
 

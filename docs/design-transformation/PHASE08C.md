@@ -96,3 +96,90 @@ Requested after 08C closed and done under the continuous authorization. The lega
 Evidence: `20-failure-note-before.png`, `20-failure-note-after.png`, `21-failure-investigate.png`, `22-failure-note-narrow.png` (the narrow sidebar overlays the pane, an existing layout behaviour), `23-failure-dismissed-status.png`.
 
 **Command blocks (evaluated for 10A):** the failure actions can be attached to their command's output. The command lifecycle already records each command's start and end (OSC 133 C/D) per pane, and xterm markers can anchor a decoration to the end of a block. Constraints: decorations must stay outside the terminal text (xterm decorations or an overlay, never injected output); they must track scrollback trimming and reflow; and they need a keyboard path. Recommendation: build blocks on the existing markers in 10A, and move this notification's actions onto the failed block once blocks exist, keeping the notification for when the block is scrolled out of view.
+
+## Context Bar (targeted status bar evolution, 2026-12-23)
+
+Operator direction: refine the existing terminal status bar. Do not rebuild it. The status bar, catalog, terminal state and context resolution all stayed in place. This section records the reconciliation and the changes.
+
+### Reconciled implementation
+
+These were all reviewed and kept: `TerminalBottomBar.tsx`/`.css`, `statusBarTools.ts`, `statusBarAdapters.ts`, `statusBarState.ts`, `statusBarPreferences.ts`, `useTerminalContexts.ts`, `fitStatusTools.ts`, `registry.statusBar.test.ts` and the associated tests.
+
+| Existing behaviour | Kept | Where |
+|---|---|---|
+| Compact bar, per-terminal lifecycle state, duration, exit status | yes; readiness and result now separate (below) | TerminalBottomBar |
+| Logs access (state button), folder copy, Git branch, changes, ahead/behind → Source Control | yes | TerminalBottomBar |
+| Local / remote / unknown scope isolation; per-scope key remounts the bar; stale Git and late context results dropped | yes, unchanged | statusBarState, useLocalGit, useTerminalContexts |
+| Command-text tool discovery (13 adapters + custom CLIs), 480-char and sensitive-command exclusions | yes, unchanged | statusBarTools, statusBarAdapters |
+| Kubernetes and Docker local config at the prompt (bounded 5 s while visible, fingerprinted, no executables run) | yes, unchanged | useTerminalContexts → `terminal_resolve_contexts` |
+| Searchable categorised catalog ("Add integration"), custom CLI rows, pinning, focus return | yes; label kept, rows now show service icons | TerminalBottomBar |
+| Rendered-width fitting and overflow | yes; overflow now opens details | fitStatusTools, ToolInformation |
+| Optional local metrics (polling only when shown or the menu is open) | yes | useSystemVitals |
+| Safe path insertion on drop (control characters rejected, shell-quoted) | yes | TerminalBottomBar |
+| Keyboard access, reduced transparency | yes; new controls follow the same patterns | — |
+
+### Functional continuity matrix (every integration)
+
+All of these keep their command-selector parsing exactly as before:
+
+| Integration | Discovery | Command-selected | Local config | Notes |
+|---|---|---|---|---|
+| Kubernetes (kubectl, helm) | yes | `--context`, `--kube-context`, `HELM_KUBECONTEXT` | yes: context + namespace | stops at exec/attach/run/debug payloads |
+| Docker | yes | `--context`/`-c`, `DOCKER_CONTEXT` | yes: config or shell context | stops at the container command |
+| AWS | yes | `--profile`, `AWS_PROFILE`/`AWS_DEFAULT_PROFILE` | no (10D) | |
+| Terraform | yes | `TF_WORKSPACE` | no (10D) | |
+| Oracle Cloud (oci) | yes | `--profile`, `--region`, env | no (10D) | |
+| Azure (az) | yes | `--subscription` | no (10D) | |
+| Google Cloud (gcloud) | yes | `--project`, `--configuration`, env | no (10D) | `--flags-file` blocks inference |
+| OrbStack | yes | `--machine` | via Docker context | |
+| Podman | yes | `--connection`, `CONTAINER_CONNECTION` | no | `CONTAINER_HOST`/`--url` never shown |
+| Colima | yes | `--profile` | no | |
+| Python (uv run) | yes | `--python`, `UV_PYTHON` | no (10D) | `VIRTUAL_ENV` is deliberately activity-only |
+| Conda (conda run) | yes | `--name`/`--prefix` (exclusive) | no (10D) | |
+| SSH | yes | host and first `-p` port, labelled command-selected | never | `-o`/`-F`/`-G`/`-O` give no target |
+| Custom CLIs (`cli:*`) | activity only | — | — | names only, never arguments |
+
+### Changes (targeted)
+
+1. **Readiness vs result.** The state segment shows only the shell's readiness: Ready / Shell open / Running / connection states. The previous command's outcome has its own segment, "Failed (2)" or "Result unavailable", tinted only on that segment. Both are in the accessible name ("Ready · last command failed (2)"). When the failure notification is showing, the bar stays neutral as before.
+2. **Durations.** Subsecond results show milliseconds ("340ms"), and results under 10 s show one decimal ("2.4s"). Running commands tick in whole seconds.
+3. **Actionable entries.** A visible bar entry opens a small popover:
+   - the service icon, name and provenance chip;
+   - the value (mono) and a one-line provenance description;
+   - actions: Copy, Pin/Unpin and Details (opens the full menu).
+
+   Opening it runs nothing and reads nothing new. Entries stay spans (no nested buttons in the fitted group) with role=button, aria-haspopup=dialog and Enter/Space. Hover keeps the existing tooltip.
+4. **Overflow.** "+n" now opens the details menu with a click or Enter/Space (role=button span).
+5. **Workspace pins.** "Pins for this workspace only" starts the workspace with a copy of the global pins. Pinning then edits that workspace's own list, and clearing the option returns it to the global defaults. Up to 32 workspaces are kept, by absolute root path; stored values are pin ids only.
+6. **Display modes.** Status bar has three modes:
+   - **When known** (default, unchanged behaviour);
+   - **Always show pinned**: a pinned tool with no current target shows its name muted, never the last command's selector;
+   - **Icons only**: values are hidden but stay in the accessible name and tooltip.
+7. **Provenance chips.** Every tool row in the menu carries a chip from one taxonomy (`contextProvenance.ts`): Activity, Command-selected, Local config, Unknown. Verified and Connected are reserved for Settings → Connections and never produced here. The existing summary text and its stale-override wording ("Last profile: …") are unchanged.
+8. **Connections hand-off.** "Manage connections ›" in the menu footer opens Settings → Connections, which stays the only place for authentication. A new `openSettingsTo` hands the area to a not-yet-mounted, lazy Settings page.
+9. **Copy and density.** The heading drops from 18 px to 13 px with a smaller emblem, rows and actions are tighter, and the help and footer notes are shorter. Provenance stays in chips and tooltips. Rows use service icons (brand icons where available) in place of colour dots.
+
+### Evaluated, not built
+
+- **User-defined pin order.** Pins keep the canonical adapter order. Existing preference tests lock that order, and a reorder UI inside a menu would add a second keyboard model. Recommendation: offer reordering in a Settings list in 10D if requested.
+- **Deeper local resolution** for AWS, Azure, Google Cloud, Oracle Cloud, Terraform, Python and Conda. This needs new fields in the native `terminal_resolve_contexts` request and shell capture, for example:
+  - the AWS default profile name from `~/.aws/config` (no credentials file);
+  - gcloud `active_config`;
+  - Terraform `.terraform/environment` in the cwd;
+  - `CONDA_DEFAULT_ENV` and `VIRTUAL_ENV` as shell-selected.
+
+  Scheduled for 10D with the same rules: prompt-only, fingerprinted, local scope only, and no stale override is treated as effective.
+
+### Test changes
+
+- Six new behaviour tests in `TerminalBottomBar.test.tsx` and one in `statusBarPreferences.test.ts`. The dropdown mock gained the radio primitives.
+- One existing assertion changed intentionally: a bar entry is now `role="button"` with `aria-haspopup="dialog"`, because the request makes entries actionable. It is still a focusable span.
+- No other existing assertion was edited.
+
+### Evidence (native sandbox, synthetic kubeconfig in the sandbox home only)
+
+- `30-context-popover-before.png`: before. The last command's failed selector reads like a context, the heading is oversized and the copy is dense.
+- `31-context-readiness-result.png`: "Ready" and "Failed (1)" as separate segments, with a millisecond duration.
+- `32-context-popover-after.png`: compact heading, shorter copy, footer with Manage connections. Display options live in the Add integration view.
+- `33-context-entry-popover.png`: the Kubernetes entry popover showing Local config · fixture-staging / payments, with Copy, Pin and Details.
+- Command blocks: a failed command with no output no longer draws an edge rule. Unit test added.

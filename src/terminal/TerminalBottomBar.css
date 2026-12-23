@@ -32,8 +32,11 @@
 .terminal-status__duration { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .terminal-status__dot { width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--text-muted); }
 .terminal-status__state[data-state="running"] .terminal-status__dot { background: var(--status-accent); }
-.terminal-status__state[data-state="failed"] { color: #f87171; }
-.terminal-status__state[data-state="failed"] .terminal-status__dot { background: #f87171; }
+/* The shell's readiness keeps its own neutral dot; only the previous
+   command's result segment carries the failure colour. */
+.terminal-status__result { flex: 0 0 auto; padding: 0 5px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.terminal-status__result[data-result="failed"] { color: var(--destructive, #f87171); background: color-mix(in srgb, var(--destructive, #f87171) 12%, transparent); }
+.terminal-status__result[data-result="unknown"] { color: var(--text-muted); border: 1px solid var(--border); }
 .terminal-status__state[data-state="unavailable"] .terminal-status__dot { background: #d9a83f; }
 .terminal-status__command { overflow: hidden; text-overflow: ellipsis; color: var(--text); font-family: var(--font-mono); }
 .terminal-status__target { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 190px; }
@@ -50,6 +53,8 @@
 .terminal-status__tool svg, .terminal-status__tool-measure svg { width: 12px; height: 12px; flex: 0 0 12px; color: var(--text-muted); }
 .terminal-status__override { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; }
 .terminal-status__tool-overflow, .terminal-status__tool-overflow-measure { flex-shrink: 0; white-space: nowrap; font-size: 11px; cursor: default; }
+.terminal-status__tool-overflow { padding: 1px 4px; border-radius: 3px; cursor: pointer; }
+.terminal-status__tool-overflow:hover { background: var(--hover); color: var(--text); }
 .terminal-status__tool:focus-visible, .terminal-status__tool-overflow:focus-visible { outline: 1px solid var(--status-accent); outline-offset: 2px; border-radius: 2px; }
 /* Exact same typography and maximum entry width as the visible bar, but outside
    flex layout. Fitting never depends on which entries are currently displayed. */
@@ -108,9 +113,9 @@
 }
 .terminal-status-menu__identity { padding: 2px 2px 14px; }
 .terminal-status-menu__heading { display: flex; align-items: center; gap: 8px; color: var(--text-strong); }
-.terminal-status-menu__title { min-width: 0; font-size: 18px; font-weight: 600; letter-spacing: -.035em; line-height: 1.25; overflow-wrap: anywhere; }
-.terminal-status-menu__emblem { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--status-accent) 9%, transparent); color: var(--status-accent); }
-.terminal-status-menu__emblem svg { width: 16px; height: 16px; }
+.terminal-status-menu__title { min-width: 0; font-size: 13px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
+.terminal-status-menu__emblem { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--status-accent) 9%, transparent); color: var(--status-accent); }
+.terminal-status-menu__emblem svg { width: 13px; height: 13px; }
 .terminal-status-menu__scope { margin-left: auto; flex-shrink: 0; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
 .terminal-status-menu__scope[data-scope="remote"] { color: #38bdf8; }
 .terminal-status-menu__scope[data-scope="unknown"] { color: var(--text-muted); border-color: var(--border); }
@@ -118,7 +123,7 @@
 .terminal-status-menu__detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 9px 0 12px; color: var(--text-muted); font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; }
 .terminal-status-menu__host { margin: 8px 0 -3px; color: #38bdf8; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-status-menu__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.terminal-status-menu .terminal-status-menu__quick-action { justify-content: center; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; }
+.terminal-status-menu .terminal-status-menu__quick-action { justify-content: center; min-height: 28px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; }
 .terminal-status-menu .terminal-status-menu__quick-action svg { color: var(--text-muted); }
 .terminal-status-menu .terminal-status-menu__quick-action:only-child { grid-column: 1 / -1; }
 .terminal-status-menu .terminal-status-menu__git { min-width: 0; min-height: 28px; margin-top: 5px; padding-inline: 3px; gap: 5px; font-size: 11px; }
@@ -133,7 +138,7 @@
 .terminal-status-menu__integrations [data-slot="dropdown-menu-label"] { padding-top: 7px; padding-bottom: 5px; }
 .terminal-status-menu__tool-row { display: grid; grid-template-columns: minmax(85px, 1fr) minmax(0, 1.3fr); align-items: baseline; gap: 8px; width: 100%; }
 .terminal-status-menu__tool-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
-.terminal-status-menu .terminal-status-menu__observed-tool { min-height: 52px; padding-top: 8px; padding-bottom: 8px; }
+.terminal-status-menu .terminal-status-menu__observed-tool { min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
 .terminal-status-menu__observed-tool .terminal-status-menu__tool-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .terminal-status-menu__tool-name { color: var(--text-strong); font-size: 12px; font-weight: 500; }
 .terminal-status-menu__tool-dot { width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: var(--status-accent); }
@@ -170,10 +175,10 @@
 .terminal-status-menu__machine { margin: 0 -2px -2px; padding-top: 8px; border-top: 1px solid var(--border); }
 .terminal-status-menu__machine [data-slot="dropdown-menu-label"] { padding: 0 4px 3px; }
 .terminal-status-menu__machine-note { margin: 0 4px; font-size: 11.5px; color: var(--text-muted); }
-.terminal-status-menu__metrics { display: grid; grid-template-columns: .7fr 1.3fr; gap: 8px; margin: 10px 4px 6px; }
+.terminal-status-menu__metrics { display: grid; grid-template-columns: .7fr 1.3fr; gap: 8px; margin: 6px 4px 4px; }
 .terminal-status-menu__metrics > div { min-width: 0; }
 .terminal-status-menu__metrics dt { margin-bottom: 3px; color: var(--text-muted); font-size: 11.5px; }
-.terminal-status-menu__metrics dd { margin: 0; color: var(--text); font-size: 18px; font-weight: 500; letter-spacing: -.025em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.terminal-status-menu__metrics dd { margin: 0; color: var(--text); font-size: 14px; font-weight: 500; letter-spacing: -.01em; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .terminal-status-menu__metrics dd span { color: var(--text-muted); font-size: 11.5px; font-weight: 400; }
 .terminal-status-menu .terminal-status-menu__metrics-toggle { min-height: 28px; padding-block: 4px; padding-left: 4px; font-size: 11px; }
 @media (height < 540px) {
@@ -234,3 +239,41 @@
 @container (width < 320px) {
   .terminal-status__duration { display: none; }
 }
+
+/* Provenance (contextProvenance.ts): each state reads differently, never as an
+   equivalent "connected" claim. Text plus border, not colour alone. */
+.terminal-status-provenance {
+  flex-shrink: 0; margin-left: auto; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
+  color: var(--text-muted); font: 500 11px/16px var(--font-sans, system-ui, sans-serif); letter-spacing: 0; white-space: nowrap;
+}
+.terminal-status-provenance[data-provenance="local-config"] { color: var(--text); border-color: color-mix(in srgb, var(--status-accent) 45%, var(--border)); }
+.terminal-status-provenance[data-provenance="command-selected"] { border-style: dashed; }
+.terminal-status-provenance[data-provenance="unknown"] { opacity: .8; }
+.terminal-status-menu__tool-icon { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: 0 0 14px; color: var(--text-muted); }
+.terminal-status-menu__tool-icon svg { width: 12px; height: 12px; }
+.terminal-status-menu__footer { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; }
+.terminal-status-menu__footer .terminal-status-menu__note { flex: 1; margin: 0 2px; }
+.terminal-status-menu .terminal-status-menu__connections { flex-shrink: 0; gap: 4px; font-size: 11.5px; }
+
+/* Per-entry popover (opened from a bar entry; runs nothing). */
+.terminal-status-entry {
+  width: 260px; padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--popover); color: var(--text); font: 12px/1.45 var(--font-sans, system-ui, sans-serif);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .35);
+}
+.terminal-status-entry__head { display: flex; align-items: center; gap: 6px; }
+.terminal-status-entry__head strong { font-weight: 600; color: var(--text-strong, var(--text)); }
+.terminal-status-entry__value { display: block; margin-top: 8px; padding: 4px 6px; border-radius: 4px; background: var(--hover); font: 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.terminal-status-entry__detail { margin: 8px 0 0; color: var(--text-muted); font-size: 11.5px; }
+.terminal-status-entry__actions { display: flex; gap: 4px; margin-top: 10px; }
+.terminal-status-entry__actions button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 5px;
+  background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.terminal-status-entry__actions button:hover { background: var(--hover); }
+.terminal-status-entry__actions button:focus-visible { outline: 1px solid var(--status-accent); outline-offset: 1px; }
+.terminal-status-entry__actions button:last-child { margin-left: auto; }
+.terminal-status__tool[data-evidence="pinned"] { color: var(--text-muted); }
+.terminal-status__tool[data-mode="minimal"] { padding-inline: 3px; }
+.terminal-status-menu__display { margin-top: 6px; }
+@media (prefers-reduced-transparency: reduce) { .terminal-status-entry { box-shadow: none; } }

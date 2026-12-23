@@ -28,3 +28,17 @@ it("persists display choices only, never arbitrary host, command, or target data
   expect(getStatusBarPreferences()).toEqual({ pinned: ["terraform"], machineMetrics: true });
   expect(JSON.parse(localStorage.getItem("husk.terminal.statusbar.v1")!)).toEqual({ pinned: ["terraform"], machineMetrics: true });
 });
+it("keeps the default shape, and validates display modes and workspace pins", async () => {
+  const { effectivePins, withPins, withWorkspacePins } = await import("./statusBarPreferences");
+  expect(parseStatusBarPreferences(JSON.stringify({ pinned: ["aws"], mode: "contextual" }))).toEqual({ pinned: ["aws"], machineMetrics: false });
+  expect(parseStatusBarPreferences(JSON.stringify({ mode: "loud" }))).toEqual({ pinned: [], machineMetrics: false });
+  const parsed = parseStatusBarPreferences(JSON.stringify({ pinned: ["aws"], mode: "minimal", workspaces: { "/work/a": ["docker", "bogus"], "relative/x": ["aws"], "/bad\npath": ["aws"] } }));
+  expect(parsed).toEqual({ pinned: ["aws"], machineMetrics: false, mode: "minimal", workspaces: { "/work/a": ["docker"] } });
+  expect(effectivePins(parsed, "/work/a")).toEqual(["docker"]);
+  expect(effectivePins(parsed, "/work/b")).toEqual(["aws"]);
+  expect(withPins(parsed, "/work/a", ["terraform"])).toMatchObject({ pinned: ["aws"], workspaces: { "/work/a": ["terraform"] } });
+  expect(withPins(parsed, "/work/b", ["terraform"])).toMatchObject({ pinned: ["terraform"], workspaces: { "/work/a": ["docker"] } });
+  const own = withWorkspacePins({ pinned: ["aws"], machineMetrics: false }, "/work/b", true);
+  expect(own.workspaces).toEqual({ "/work/b": ["aws"] });
+  expect(withWorkspacePins(own, "/work/b", false)).toEqual({ pinned: ["aws"], machineMetrics: false });
+});

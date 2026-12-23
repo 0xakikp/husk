@@ -5,9 +5,10 @@ import { SiKubernetes, SiDocker, SiGooglecloud, SiTerraform, SiPython, SiAnacond
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel,
-  DropdownMenuCheckboxItem, DropdownMenuItem,
+  DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem,
 } from "../components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { isRepo, status as gitStatus, currentBranch, branchAheadBehind } from "../git/client";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { toast } from "../toast";
@@ -15,39 +16,91 @@ import { shq } from "../lib/shellQuote";
 import { getSessionStatus, subscribeSessionStatus, openTerminalLogs } from "./registry";
 import { getTerminalStatus, subscribeTerminalStatus, type TerminalStatusSnapshot } from "./statusBarState";
 import { STATUS_TOOLS, STATUS_TOOL_LABELS, STATUS_TOOL_CATALOG, canonicalStatusToolId, statusToolOverrides, detectStatusToolSignals, detectCommandToolActivities, commandToolLabel, isCommandToolId } from "./statusBarTools";
-import { useStatusBarPreferences, updateStatusBarPreferences, type PinnedStatusTool } from "./statusBarPreferences";
+import { useStatusBarPreferences, updateStatusBarPreferences, effectivePins, withPins, withWorkspacePins, type PinnedStatusTool, type StatusBarMode } from "./statusBarPreferences";
+import { useWorkspaceRoot } from "../workspace/store";
 import { useSystemVitals } from "./vitals/useSystemVitals";
 import { STARTING_TERMINAL, type TerminalSessionStatus } from "./sessionLifecycle";
 import { useTerminalContexts } from "./useTerminalContexts";
 import { fitStatusTools } from "./fitStatusTools";
 import { useFailure } from "./failureStore";
+import { openSettingsTo } from "../settings/settingsNavigation";
+import { PROVENANCE_DESCRIPTION, PROVENANCE_LABEL, type ContextProvenance } from "./contextProvenance";
 import "./TerminalBottomBar.css";
 
-function formatDuration(ms: number): string {
+/** Subsecond results show milliseconds; under 10 s keeps one decimal, except
+ *  while a command runs (whole seconds, so the clock does not jitter). */
+export function formatDuration(ms: number, live = false): string {
+  if (!live && ms >= 0 && ms < 1000) return `${Math.round(ms)}ms`;
+  if (!live && ms < 10_000) return `${(ms / 1000).toFixed(1).replace(/\.0$/, "")}s`;
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+function ProvenanceChip({ provenance }: { provenance: ContextProvenance }) {
+  return <span className="terminal-status-provenance" data-provenance={provenance} title={PROVENANCE_DESCRIPTION[provenance]}>{PROVENANCE_LABEL[provenance]}</span>;
+}
+
 type GitSummary = { key: string; branch: string; changed: number; ahead: number; behind: number };
-type BarTool = { tool: PinnedStatusTool; label: string; value: string; detail: string; kind: "current" | "configured" };
+type BarTool = {
+  tool: PinnedStatusTool; label: string; value: string; detail: string;
+  /** "pinned" entries appear only in the always-show-pinned mode, with no target. */
+  kind: "current" | "configured" | "pinned";
+  provenance: ContextProvenance; pinned: boolean;
+};
+type EntryActions = { mode: StatusBarMode; onOpenDetails: () => void; onTogglePin: (tool: PinnedStatusTool, pinned: boolean) => void };
+
+/** A lightweight popover per visible entry. Reads only what the bar already
+ *  holds; opening it runs nothing and contacts nothing. */
+function ToolEntry({ entry, actions }: { entry: BarTool; actions: EntryActions }) {
+  const [open, setOpen] = useState(false);
+  const copy = () => {
+    void writeText(entry.value).then(() => toast({ title: `${entry.label} value copied`, variant: "info" }))
+      .catch(() => toast({ title: "Could not copy", variant: "error" }));
+    setOpen(false);
+  };
+  return <Popover open={open} onOpenChange={setOpen}>
+    <Tooltip>
+      <TooltipTrigger asChild><PopoverTrigger asChild><span className="terminal-status__tool" data-tool={entry.tool} data-evidence={entry.kind}
+        data-mode={actions.mode} tabIndex={0} role="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${entry.label} · ${entry.detail}`}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen((value) => !value); } }}>
+        <ToolIcon tool={entry.tool} />{actions.mode !== "minimal" && <span className="terminal-status__override">{entry.value}</span>}
+      </span></PopoverTrigger></TooltipTrigger>
+      {!open && <TooltipContent side="top" sideOffset={8} className="terminal-status-tooltip">
+        <span className="terminal-status-tooltip__name">{entry.label}</span><span>{entry.detail}</span>
+      </TooltipContent>}
+    </Tooltip>
+    <PopoverContent side="top" align="start" sideOffset={8} className="terminal-status-entry" aria-label={`${entry.label} context`}>
+      <div className="terminal-status-entry__head"><span className="terminal-status-menu__tool-icon" aria-hidden="true"><ToolIcon tool={entry.tool} /></span>
+        <strong>{entry.label}</strong><ProvenanceChip provenance={entry.provenance} /></div>
+      {entry.kind !== "pinned" && <code className="terminal-status-entry__value">{entry.value}</code>}
+      <p className="terminal-status-entry__detail">{PROVENANCE_DESCRIPTION[entry.provenance]}</p>
+      <div className="terminal-status-entry__actions">
+        {entry.kind !== "pinned" && <button type="button" onClick={copy}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy</button>}
+        <button type="button" onClick={() => { actions.onTogglePin(entry.tool, !entry.pinned); setOpen(false); }}>{entry.pinned ? "Unpin" : "Pin"}</button>
+        <button type="button" onClick={() => { setOpen(false); actions.onOpenDetails(); }}>Details</button>
+      </div>
+    </PopoverContent>
+  </Popover>;
+}
 
 function ToolIcon({ tool }: { tool: PinnedStatusTool }) {
   const Brand = ({ kubernetes: SiKubernetes, docker: SiDocker, gcloud: SiGooglecloud, terraform: SiTerraform,
     python: SiPython, conda: SiAnaconda, podman: SiPodman } as Record<string, typeof SiDocker | undefined>)[tool];
   if (Brand) return <Brand size={12} title="" aria-hidden="true" />;
-  return <HugeiconsIcon icon={tool === "ssh" ? ComputerTerminal02Icon
+  return <HugeiconsIcon icon={isCommandToolId(tool) ? CommandIcon : tool === "ssh" ? ComputerTerminal02Icon
     : tool === "orbstack" || tool === "colima" ? ContainerIcon : CloudIcon} size={12} strokeWidth={1.75} aria-hidden="true" />;
 }
 
-function ToolInformation({ entries }: { entries: BarTool[] }) {
+function ToolInformation({ entries, actions }: { entries: BarTool[]; actions: EntryActions }) {
+  const onOpenDetails = actions.onOpenDetails;
   const container = useRef<HTMLDivElement>(null);
   const measurer = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(entries.length);
   // A clock tick or menu toggle must not restart the observer. Labels can change
   // with an environment update; font loading and container resizing also refit.
-  const signature = JSON.stringify(entries.map(({ tool, value }) => [tool, value]));
+  const signature = JSON.stringify([actions.mode, entries.map(({ tool, value }) => [tool, value])]);
   useLayoutEffect(() => {
     const region = container.current, measure = measurer.current;
     if (!region || !measure) return;
@@ -72,20 +125,13 @@ function ToolInformation({ entries }: { entries: BarTool[] }) {
     return () => { disposed = true; observer?.disconnect(); document.fonts?.removeEventListener("loadingdone", fit); };
   }, [signature]);
   const visible = entries.slice(0, capacity), overflow = entries.slice(capacity);
-  const contents = (entry: BarTool) => <><ToolIcon tool={entry.tool} /><span className="terminal-status__override">{entry.value}</span></>;
+  const contents = (entry: BarTool) => <><ToolIcon tool={entry.tool} />{actions.mode !== "minimal" && <span className="terminal-status__override">{entry.value}</span>}</>;
   return <div ref={container} className="terminal-status__tools" role="group" aria-label="Terminal environments">
     <TooltipProvider delayDuration={350}>
-      {visible.map((entry) => <Tooltip key={entry.tool}>
-        <TooltipTrigger asChild><span className="terminal-status__tool" data-tool={entry.tool} data-evidence={entry.kind}
-          tabIndex={0} aria-label={`${entry.label} · ${entry.detail}`}>
-          {contents(entry)}
-        </span></TooltipTrigger>
-        <TooltipContent side="top" sideOffset={8} className="terminal-status-tooltip">
-          <span className="terminal-status-tooltip__name">{entry.label}</span><span>{entry.detail}</span>
-        </TooltipContent>
-      </Tooltip>)}
+      {visible.map((entry) => <ToolEntry key={entry.tool} entry={entry} actions={actions} />)}
       {overflow.length > 0 && <Tooltip>
-        <TooltipTrigger asChild><span className="terminal-status__tool-overflow" tabIndex={0}
+        <TooltipTrigger asChild><span className="terminal-status__tool-overflow" tabIndex={0} role="button" onClick={onOpenDetails}
+          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpenDetails(); } }}
           aria-label={`${overflow.length} more environments: ${overflow.map(({ label, value }) => `${label}: ${value}`).join("; ")}. Open terminal status details.`}>
           +{overflow.length}
         </span></TooltipTrigger>
@@ -181,7 +227,10 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   const toolCommand = safe?.sensitive || command.length > 480 ? "" : command;
   const signals = detectStatusToolSignals(toolCommand);
   const activities = detectCommandToolActivities(toolCommand);
-  const pinned = [...new Set(display.pinned.map(canonicalStatusToolId))];
+  const workspaceRoot = useWorkspaceRoot() || null;
+  const workspaceOwnPins = Boolean(workspaceRoot && display.workspaces?.[workspaceRoot]);
+  const mode: StatusBarMode = display.mode ?? "contextual";
+  const pinned = [...new Set(effectivePins(display, workspaceRoot).map(canonicalStatusToolId))];
   const currentTools = [...new Set<PinnedStatusTool>([
     ...signals.map((signal) => signal.tool), ...activities.map((activity) => canonicalStatusToolId(activity.id)),
   ])];
@@ -220,10 +269,13 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
     return () => window.clearInterval(timer);
   }, [running, detailsOpen, snapshot?.startedAt]);
 
+  /* Readiness is the shell now; the result is the previous command. They are
+     shown as two segments so "Ready" never hides, or is hidden by, a failure. */
   const stateLabel = leafId == null ? "No terminal" : !connected
     ? ({ starting: "Starting", "slow-start": "Starting", error: "Connection error", disconnected: "Disconnected", unresponsive: "Not responding", exited: "Exited" } as Record<string, string>)[connection.state]
-    : running ? "Running" : failed ? `Failed (${lastRun!.exitCode})`
-      : lastRun?.exitCode === null ? "Result unavailable" : snapshot?.atPrompt ? "Ready" : "Shell open";
+    : running ? "Running" : snapshot?.atPrompt ? "Ready" : "Shell open";
+  const resultLabel = !connected || running || failureShown || !lastRun ? null
+    : failed ? `Failed (${lastRun.exitCode})` : lastRun.exitCode === null ? "Result unavailable" : null;
   const stateTitle = !connected ? connection.message || stateLabel
     : safeCommand ? `${running ? "Current" : "Last"} command: ${safeCommand}${lastRun && !running ? ` · ${lastRun.exitCode === null ? "result unavailable" : `exit ${lastRun.exitCode}`}` : ""} · Open terminal logs`
       : `${snapshot?.atPrompt ? "Shell prompt observed" : "Shell prompt has not been verified"} · Open terminal logs`;
@@ -252,6 +304,14 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
     if (evidence?.ambiguous) return `${toolLabel(tool)} has multiple invocations with different or unknown overrides in this command. No single current target can be inferred.`;
     return `${toolLabel(tool)} · ${currentTools.includes(tool) ? `${running ? "Current" : "Last"} command activity` : (snapshot?.recentTools ?? []).some((recent) => canonicalStatusToolId(recent.id) === tool) ? "Earlier activity in this terminal scope" : "Not observed here"}. ${unavailableReason(tool) || "No reliable current target; kept in the menu until one is known."} No account, installation or connection checks. Remote terminals never inherit local defaults.`;
   };
+  const toolProvenance = (tool: PinnedStatusTool): ContextProvenance => {
+    if (configuredValue(tool)) return "local-config";
+    const evidence = toolEvidence.find((item) => item.tool === tool);
+    if (evidence?.overrides.length) return "command-selected";
+    if (evidence?.ambiguous) return "unknown";
+    if (currentTools.includes(tool) || (snapshot?.recentTools ?? []).some((recent) => canonicalStatusToolId(recent.id) === tool)) return "activity";
+    return "unknown";
+  };
   const toolSummary = (tool: PinnedStatusTool) => {
     const value = configuredValue(tool);
     if (value) return `Configured · ${value}`;
@@ -265,18 +325,25 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   // current command selectors or relevant, resolved idle configurations qualify.
   // Last-command values stay in details, even when their tool is pinned.
   const barEntries: BarTool[] = running ? toolEvidence.filter(({ overrides }) => overrides.length > 0).map(({ tool, overrides }) => ({
-    tool, label: toolLabel(tool), value: overrides.map(({ value }) => value).join(" / "), detail: toolDetail(tool), kind: "current",
+    tool, label: toolLabel(tool), value: overrides.map(({ value }) => value).join(" / "), detail: toolDetail(tool), kind: "current" as const,
+    provenance: "command-selected" as const, pinned: pinned.includes(tool),
   })) : (["kubernetes", "docker"] as const).flatMap((tool) => {
     const value = configuredValue(tool);
-    return value ? [{ tool, label: toolLabel(tool), value, detail: configuredDetail(tool)!, kind: "configured" as const }] : [];
+    return value ? [{ tool, label: toolLabel(tool), value, detail: configuredDetail(tool)!, kind: "configured" as const, provenance: "local-config" as const, pinned: pinned.includes(tool) }] : [];
   });
+  /* Always-show-pinned: a pinned tool without a target appears by name only.
+     It never borrows the last command's selector as if it were current. */
+  if (mode === "pinned") for (const tool of pinned) {
+    if (barEntries.some((entry) => entry.tool === tool) || (tool === "orbstack" && barEntries.some((entry) => entry.tool === "docker"))) continue;
+    const provenance = toolProvenance(tool) === "activity" ? "activity" : "unknown";
+    barEntries.push({ tool, label: toolLabel(tool), value: toolLabel(tool), detail: `${toolLabel(tool)} · pinned · no current target`, kind: "pinned", provenance, pinned: true });
+  }
   const isPriority = (tool: PinnedStatusTool) => pinned.includes(tool) || (tool === "docker" && pinned.includes("orbstack"));
   barEntries.sort((left, right) => Number(isPriority(right.tool)) - Number(isPriority(left.tool)));
   const setPinned = (tool: PinnedStatusTool, checked: boolean) => {
     const restoreFocus = document.activeElement?.getAttribute("data-status-tool") === tool;
-    updateStatusBarPreferences({ ...display,
-      pinned: checked ? [...new Set([...pinned, tool])] : pinned.filter((value) => value !== tool),
-    });
+    updateStatusBarPreferences(withPins(display, workspaceRoot,
+      checked ? [...new Set([...pinned, tool])] : pinned.filter((value) => value !== tool)));
     if (restoreFocus) requestAnimationFrame(() => {
       const row = Array.from(menuContent.current?.querySelectorAll<HTMLElement>("[data-status-tool]") ?? [])
         .find((element) => element.getAttribute("data-status-tool") === tool);
@@ -287,7 +354,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
     className="husk-context-menu-item terminal-status-menu__tool terminal-status-menu__observed-tool" data-status-tool={tool}
     aria-label={`Pin ${toolLabel(tool)}`} aria-describedby={`${summaryId}-${tool}`} title={toolDetail(tool)}
     onCheckedChange={(checked) => setPinned(tool, checked === true)} onSelect={(event) => event.preventDefault()}>
-    <span className="terminal-status-menu__tool-row"><span className="terminal-status-menu__tool-name"><span className="terminal-status-menu__tool-dot" data-tool={tool} aria-hidden="true" />{toolLabel(tool)}</span><span id={`${summaryId}-${tool}`} className="terminal-status-menu__hint">{toolSummary(tool)}</span></span>
+    <span className="terminal-status-menu__tool-row"><span className="terminal-status-menu__tool-name"><span className="terminal-status-menu__tool-icon" data-tool={tool} aria-hidden="true"><ToolIcon tool={tool} /></span>{toolLabel(tool)}<ProvenanceChip provenance={toolProvenance(tool)} /></span><span id={`${summaryId}-${tool}`} className="terminal-status-menu__hint">{toolSummary(tool)}</span></span>
   </DropdownMenuCheckboxItem>;
   const catalog = [
     ...STATUS_TOOL_CATALOG,
@@ -318,12 +385,13 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
       if (paths.length) onSendToTerminal(paths.map(shq).join(" "));
     }} onDragOver={(event) => event.preventDefault()}>
     <div className="terminal-status__main">
-      <button type="button" className="terminal-status__state" data-state={failed ? "failed" : running ? "running" : connected ? "idle" : "unavailable"}
-        onClick={openLogs} title={stateTitle} aria-label={`${stateLabel} · Open terminal logs`}>
+      <button type="button" className="terminal-status__state" data-state={running ? "running" : connected ? "idle" : "unavailable"} data-result={failed ? "failed" : undefined}
+        onClick={openLogs} title={stateTitle} aria-label={`${stateLabel}${resultLabel ? ` · last command ${resultLabel.toLowerCase()}` : ""} · Open terminal logs`}>
         <span className="terminal-status__dot" aria-hidden="true" />
         <span className="terminal-status__state-label">{stateLabel}</span>
+        {resultLabel && <span className="terminal-status__result" data-result={failed ? "failed" : "unknown"}>{resultLabel}</span>}
         {(running || failed) && safeCommand && <span className="terminal-status__command">{safeCommand}</span>}
-        {connected && duration != null && <span className="terminal-status__duration">· {formatDuration(duration)}</span>}
+        {connected && duration != null && <span className="terminal-status__duration">· {formatDuration(duration, running)}</span>}
       </button>
       <span className="terminal-status__target" data-scope={scope} title={scope === "remote"
         ? `${target} · Observed terminal target, not the file browser selection. No remote status probes.`
@@ -340,7 +408,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         {git.changed > 0 && <span className="terminal-status__warning">{git.changed} {git.changed === 1 ? "change" : "changes"}</span>}
         {git.ahead > 0 && <span>↑{git.ahead}</span>}{git.behind > 0 && <span>↓{git.behind}</span>}
       </button>}
-      {barEntries.length > 0 && <ToolInformation entries={barEntries} />}
+      {barEntries.length > 0 && <ToolInformation entries={barEntries} actions={{ mode, onOpenDetails: () => setDetailsOpen(true), onTogglePin: setPinned }} />}
     </div>
     {display.machineMetrics && <span className="terminal-status__machine" title={`This computer (not the remote host) · ${machineText}`}>
       This computer{vitals ? ` · ${Math.round(vitals.cpu_percent)}% CPU` : " · —"}
@@ -387,10 +455,21 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
                     }
                   }}
                   onCheckedChange={(checked) => setPinned(entry.id, checked === true)} onSelect={(event) => event.preventDefault()}>
-                  <span className="terminal-status-menu__tool-row"><span className="terminal-status-menu__tool-name"><span className="terminal-status-menu__tool-dot" data-tool={entry.id} aria-hidden="true" />{entry.label}</span><span className="terminal-status-menu__hint">{entry.executables.join(" / ")}</span></span>
+                  <span className="terminal-status-menu__tool-row"><span className="terminal-status-menu__tool-name"><span className="terminal-status-menu__tool-icon" data-tool={entry.id} aria-hidden="true"><ToolIcon tool={entry.id} /></span>{entry.label}</span><span className="terminal-status-menu__hint">{entry.executables.join(" / ")}</span></span>
                 </DropdownMenuCheckboxItem>)}
               </div> : null;
             })}
+          </div>
+        <div className="terminal-status-menu__display" role="group" aria-label="Status bar display">
+            <DropdownMenuLabel>Status bar</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={mode} onValueChange={(value) => updateStatusBarPreferences({ ...display, mode: value as StatusBarMode })}>
+              {([["contextual", "When known"], ["pinned", "Always show pinned"], ["minimal", "Icons only"]] as const).map(([value, label]) =>
+                <DropdownMenuRadioItem key={value} value={value} className="husk-context-menu-item terminal-status-menu__mode" onSelect={(event) => event.preventDefault()}>{label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+            {workspaceRoot && <DropdownMenuCheckboxItem className="husk-context-menu-item terminal-status-menu__workspace-pins" checked={workspaceOwnPins}
+              title="Use separate pins in this workspace. Other workspaces keep the global pins."
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => updateStatusBarPreferences(withWorkspacePins(display, workspaceRoot, checked === true))}>Pins for this workspace only</DropdownMenuCheckboxItem>}
           </div>
           <p className="terminal-status-menu__note">Select a tool to pin it. This only changes the status bar. Glyph won’t install anything, run commands or connect to an account.</p>
         </> : <>
@@ -415,7 +494,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         <div className="terminal-status-menu__integrations">
           <div className="terminal-status-menu__tool-list" role="group" aria-label="Terminal tools" aria-describedby={`${summaryId}-help`}>
             <p className="terminal-status-menu__help" id={`${summaryId}-help`}>
-              Select a tool to pin or unpin it. Pinned tools appear first in the status bar when their target is known.
+              Select to pin or unpin. Pinned tools appear first in the status bar when their target is known.
             </p>
             {pinned.length > 0 && <><DropdownMenuLabel>Pinned<span className="terminal-status-menu__label-hint">{pinned.length}</span></DropdownMenuLabel>{pinned.map(toolRow)}</>}
             {(observedTools.length > 0 || pinned.length === 0) && <>
@@ -425,7 +504,10 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
           </div>
           <DropdownMenuItem ref={addIntegration} className="husk-context-menu-item terminal-status-menu__add" onSelect={(event) => { event.preventDefault(); setCatalogOpen(true); }}><span aria-hidden="true">＋</span>Add integration<span className="terminal-status-menu__add-arrow" aria-hidden="true">›</span></DropdownMenuItem>
         </div>
-        <p className="terminal-status-menu__note">Glyph finds tools in your commands and settings. It doesn’t check whether you’re connected.</p>
+        <div className="terminal-status-menu__footer">
+          <p className="terminal-status-menu__note">Read from your commands and local config. Nothing is run or signed in.</p>
+          <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__connections" onSelect={() => openSettingsTo("connections")}>Manage connections<span className="terminal-status-menu__add-arrow" aria-hidden="true">›</span></DropdownMenuItem>
+        </div>
         <div className="terminal-status-menu__machine">
           <DropdownMenuLabel>This computer<time className="terminal-status-menu__label-hint">{new Date(clock).toLocaleTimeString([], { hour12: false })}</time></DropdownMenuLabel>
           <p className="terminal-status-menu__machine-note">Local metrics · not the remote host</p>

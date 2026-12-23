@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fixtures = vi.hoisted(() => ({
   status: { state: "ready" } as { state: string }, logs: vi.fn(() => true), copy: vi.fn(), vitals: vi.fn(),
   isRepo: vi.fn(), statusFiles: vi.fn(), branch: vi.fn(), counts: vi.fn(), send: vi.fn(), sourceControl: vi.fn(), contexts: vi.fn(),
@@ -26,6 +26,8 @@ vi.mock("../components/ui/dropdown-menu", async () => {
     DropdownMenuSeparator: () => <hr />,
     DropdownMenuItem: ({ children, onSelect, ...props }: any) => <button {...props} role="menuitem" onClick={onSelect}>{children}</button>,
     DropdownMenuCheckboxItem: ({ children, checked, onCheckedChange, onSelect: _onSelect, ...props }: any) => <button {...props} role="menuitemcheckbox" aria-checked={checked} onClick={() => onCheckedChange(!checked)}>{children}</button>,
+    DropdownMenuRadioGroup: ({ children, value, onValueChange }: any) => <div role="group" data-value={value} onClick={(event: any) => { const v = event.target.closest("[data-radio-value]")?.getAttribute("data-radio-value"); if (v) onValueChange(v); }}>{children}</div>,
+    DropdownMenuRadioItem: ({ children, value, onSelect: _onSelect, ...props }: any) => <button {...props} role="menuitemradio" data-radio-value={value}>{children}</button>,
   };
 });
 import { TerminalBottomBar } from "./TerminalBottomBar";
@@ -630,7 +632,10 @@ it("shows configured context and namespace directly with accessible tool names, 
   expect(docker.querySelector(".terminal-status__override")?.textContent).toBe("orbstack");
   expect(kube.getAttribute("aria-label")).toContain("Kubernetes");
   expect(kube.getAttribute("aria-label")).toContain("Configured does not mean connected");
-  expect(kube.tagName).toBe("SPAN"); expect(kube.tabIndex).toBe(0); expect(kube.getAttribute("role")).not.toBe("button");
+  // 08C (Context Bar): entries now open a contextual popover, so they are
+  // popup triggers; still spans (no nested <button> in the fitted group).
+  expect(kube.tagName).toBe("SPAN"); expect(kube.tabIndex).toBe(0);
+  expect(kube.getAttribute("role")).toBe("button"); expect(kube.getAttribute("aria-haspopup")).toBe("dialog"); expect(kube.getAttribute("aria-expanded")).toBe("false");
   expect(host.querySelector(".terminal-status__tool-overflow")).toBeNull();
   expect(host.querySelector('.terminal-status__tool[data-tool="aws"]')).toBeNull();
   await click(".terminal-status__more");
@@ -724,4 +729,64 @@ it("shows the full target and provenance on keyboard focus without becoming a bu
   expect(entry.tagName).toBe("SPAN");
   expect(host.querySelector(".terminal-status__tools button")).toBeNull();
   expect(fixtures.send).not.toHaveBeenCalled();
+});
+
+describe("Context Bar refinements (08C)", () => {
+  it("formats subsecond and short durations precisely, whole seconds while running", async () => {
+    const { formatDuration } = await import("./TerminalBottomBar");
+    expect([340, 2400, 5000, 65_000].map((ms) => formatDuration(ms))).toEqual(["340ms", "2.4s", "5s", "1m 5s"]);
+    expect(formatDuration(5321, true)).toBe("5s");
+  });
+
+  it("shows shell readiness separately from the previous command's result", async () => {
+    startTerminalStatusCommand(1, "pnpm test", 1000); completeTerminalStatusCommand(1, 2, 1340); observeTerminalStatusPrompt(1, true);
+    await render();
+    expect(host.querySelector(".terminal-status__state-label")?.textContent).toBe("Ready");
+    expect(host.querySelector(".terminal-status__result")?.textContent).toBe("Failed (2)");
+    expect(host.querySelector(".terminal-status__state")?.getAttribute("data-state")).toBe("idle");
+    expect(host.querySelector(".terminal-status__duration")?.textContent).toContain("340ms");
+    expect(host.querySelector(".terminal-status__state")?.getAttribute("aria-label")).toBe("Ready · last command failed (2) · Open terminal logs");
+  });
+
+  it("labels each tool's provenance distinctly and never as connected", async () => {
+    fixtures.contexts.mockReturnValue({ kubernetes: { context: "staging", namespace: null, source: "config" }, docker: null, kubernetesReason: null, dockerReason: null });
+    startTerminalStatusCommand(1, "aws --profile dev s3 ls", 1000); completeTerminalStatusCommand(1, 0, 2000); observeTerminalStatusPrompt(1, true);
+    updateStatusBarPreferences({ pinned: ["kubernetes", "terraform"], machineMetrics: false });
+    await render(); await click(".terminal-status__more");
+    const chip = (tool: string) => host.querySelector(`[data-status-tool="${tool}"] .terminal-status-provenance`)?.textContent;
+    expect([chip("kubernetes"), chip("aws"), chip("terraform")]).toEqual(["Local config", "Command-selected", "Unknown"]);
+    expect(host.querySelector('[role="menu"]')?.textContent).not.toMatch(/\bConnected\b|\bVerified\b/);
+  });
+
+  it("opens a contextual popover from a visible entry without running anything", async () => {
+    fixtures.contexts.mockReturnValue({ kubernetes: { context: "staging", namespace: null, source: "config" }, docker: null, kubernetesReason: null, dockerReason: null });
+    await render();
+    const entry = host.querySelector<HTMLElement>('.terminal-status__tool[data-tool="kubernetes"]')!;
+    await act(async () => { entry.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    const dialog = document.querySelector('[aria-label="Kubernetes context"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain("Local config");
+    expect(dialog.textContent).toContain("staging");
+    expect(Array.from(dialog.querySelectorAll("button"), (button) => button.textContent)).toEqual(["Copy", "Pin", "Details"]);
+    expect(fixtures.copy).not.toHaveBeenCalled();
+  });
+
+  it("always-show-pinned mode shows a pinned tool by name only, never a stale selector", async () => {
+    startTerminalStatusCommand(1, "aws --profile old-prod s3 ls", 1000); completeTerminalStatusCommand(1, 0, 2000); observeTerminalStatusPrompt(1, true);
+    updateStatusBarPreferences({ pinned: ["aws"], machineMetrics: false, mode: "pinned" });
+    await render();
+    const aws = host.querySelector<HTMLElement>('.terminal-status__tool[data-tool="aws"]')!;
+    expect(aws.getAttribute("data-evidence")).toBe("pinned");
+    expect(aws.textContent).toBe("AWS");
+    expect(aws.getAttribute("aria-label")).not.toContain("old-prod");
+  });
+
+  it("icons-only mode hides values but keeps them in the accessible name", async () => {
+    fixtures.contexts.mockReturnValue({ kubernetes: { context: "staging", namespace: null, source: "config" }, docker: null, kubernetesReason: null, dockerReason: null });
+    updateStatusBarPreferences({ pinned: [], machineMetrics: false, mode: "minimal" });
+    await render();
+    const kube = host.querySelector<HTMLElement>('.terminal-status__tool[data-tool="kubernetes"]')!;
+    expect(kube.querySelector(".terminal-status__override")).toBeNull();
+    expect(kube.getAttribute("aria-label")).toContain("staging");
+  });
 });

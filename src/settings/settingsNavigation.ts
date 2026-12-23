@@ -6,7 +6,23 @@ export type SettingsNavigateDetail = { area: SettingsAreaId; target?: string };
 /** Ask the open Settings page to move to another area (and optionally reveal
  *  a control). It goes through the page's own draft confirmation. */
 export function openSettingsArea(area: SettingsAreaId, target?: string): void {
+  pendingArea = null;
   window.dispatchEvent(new CustomEvent<SettingsNavigateDetail>(SETTINGS_NAVIGATE_EVENT, { detail: { area, target } }));
+}
+
+/* From outside Settings (for example the Context Bar): open the in-app
+   Settings page at an area. The page is lazy, so a not-yet-mounted page takes
+   the request on mount instead of missing the navigation event. */
+let pendingArea: { area: SettingsAreaId; target?: string } | null = null;
+export function openSettingsTo(area: SettingsAreaId, target?: string): void {
+  window.dispatchEvent(new CustomEvent("husk:open-settings"));
+  openSettingsArea(area, target);
+  pendingArea = { area, target };
+}
+export function takePendingSettingsArea(): { area: SettingsAreaId; target?: string } | null {
+  const pending = pendingArea;
+  pendingArea = null;
+  return pending;
 }
 
 export const SETTINGS_FOCUS_EVENT = "husk:settings-focus";
