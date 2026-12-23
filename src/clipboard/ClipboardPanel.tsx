@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ClipboardIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { useClipHistory, deleteClip, clearClips } from "./store";
+import { useClipHistory, deleteClip } from "./store";
+import { CLEAR_CLIPBOARD_QUESTION, useClearClipboardConfirm } from "./clearConfirm";
 import { toast } from "../toast";
 import { fontStack } from "../styles/fonts";
 import { getPrefs } from "../settings/preferences";
@@ -42,6 +43,7 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  const clear = useClearClipboardConfirm(() => inputRef.current?.focus());
 
   const prefs = getPrefs();
   const fontFamily = fontStack(prefs.fontFamily);
@@ -79,7 +81,8 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        // Escape backs out of the confirmation first, then closes.
+        if (clear.confirming) clear.cancel(); else onClose();
       }
     };
     const onClick = (e: MouseEvent) => {
@@ -93,7 +96,7 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onClick);
     };
-  }, [onClose, position, anchorRef]);
+  }, [onClose, position, anchorRef, clear]);
 
   const copy = (text: string) => {
     void writeText(text);
@@ -184,14 +187,24 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
           ))
         )}
       </div>
-      <div className="husk-popover-footer">
-        <span>{filtered.length} item{filtered.length === 1 ? "" : "s"}</span>
-        {history.length > 0 && (
-          <button type="button" onClick={clearClips} className="husk-popover-footer-action" title="Clear all">
-            Clear all
-          </button>
-        )}
-      </div>
+      {clear.confirming ? (
+        <div className="husk-popover-footer husk-popover-confirm" role="alertdialog" aria-label="Clear clipboard history">
+          <span>{CLEAR_CLIPBOARD_QUESTION}</span>
+          <span className="husk-popover-confirm-actions">
+            <button type="button" onClick={clear.cancel} className="husk-popover-footer-action" autoFocus>Cancel</button>
+            <button type="button" onClick={clear.confirm} className="husk-popover-footer-action husk-popover-footer-danger">Clear history</button>
+          </span>
+        </div>
+      ) : (
+        <div className="husk-popover-footer">
+          <span>{filtered.length} item{filtered.length === 1 ? "" : "s"}</span>
+          {history.length > 0 && (
+            <button type="button" onClick={clear.ask} className="husk-popover-footer-action" title="Clear all">
+              Clear all…
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

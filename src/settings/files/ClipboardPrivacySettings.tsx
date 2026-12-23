@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { CLEAR_CLIPBOARD_QUESTION, useClearClipboardConfirm } from "../../clipboard/clearConfirm";
 import { CfgAct, CfgComment, CfgEnum, CfgRow } from "../config/controls";
 import { setPrefs, usePrefs, type ClipboardHistoryMode } from "../preferences";
-import { clearClips, hydrateClipVault, removeClips, savedClipCount, sensitiveClips, useClipHistory, useClipVault } from "../../clipboard/store";
+import { hydrateClipVault, removeClips, savedClipCount, sensitiveClips, useClipHistory, useClipVault } from "../../clipboard/store";
 
 /** Show enough to recognise an entry without displaying the secret itself. */
 function mask(text: string): string {
@@ -14,8 +15,8 @@ export function ClipboardPrivacySettings() {
   const live = useClipHistory();
   const vault = useClipVault();
   const [reviewing, setReviewing] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [status, setStatus] = useState("");
+  const clear = useClearClipboardConfirm(() => { setReviewing(false); setStatus("Clipboard history cleared."); });
   // Re-read on every render so counts follow the live history and removals.
   void live;
   const saved = savedClipCount();
@@ -74,15 +75,15 @@ export function ClipboardPrivacySettings() {
     </>}
 
     <CfgRow name="clearClipboardHistory" searchId="clearClipboardHistory"
-      comment={confirmClear
-        ? "Clear clipboard history from this launch and from disk? This cannot be undone. Your system clipboard is not changed."
+      comment={clear.confirming
+        ? CLEAR_CLIPBOARD_QUESTION
         : vault.locked
           ? `Encrypted history on this device cannot be opened right now${saved ? `, plus ${saved} older unencrypted item${saved === 1 ? "" : "s"}` : ""}. Clearing deletes it without reading it.`
           : `${saved} item${saved === 1 ? "" : "s"} saved on this device.`}>
-      {confirmClear ? <>
-        <CfgAct danger onClick={() => { setConfirmClear(false); setReviewing(false); void clearClips().then(() => setStatus("Clipboard history cleared.")); }}>Confirm clear history</CfgAct>{" "}
-        <CfgAct onClick={() => setConfirmClear(false)}>Cancel</CfgAct>
-      </> : <CfgAct danger disabled={saved === 0 && live.length === 0 && !vault.locked} onClick={() => { setConfirmClear(true); setStatus(""); }}>Clear clipboard history</CfgAct>}
+      {clear.confirming ? <>
+        <CfgAct danger onClick={clear.confirm}>Confirm clear history</CfgAct>{" "}
+        <CfgAct onClick={clear.cancel}>Cancel</CfgAct>
+      </> : <CfgAct danger disabled={saved === 0 && live.length === 0 && !vault.locked} onClick={() => { clear.ask(); setStatus(""); }}>Clear clipboard history</CfgAct>}
     </CfgRow>
     {status && <CfgComment><span role="status">{status}</span></CfgComment>}
   </>;

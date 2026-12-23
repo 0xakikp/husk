@@ -1418,6 +1418,25 @@ button {
   color: #ff5f5f;
 }
 
+/* Clear confirmation: readable, not the dim item counter. */
+.husk-popover-confirm {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 6px 2px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary, #a8a8a8);
+}
+.husk-popover-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+}
+.husk-popover-confirm .husk-popover-footer-action { color: var(--text-primary, #e6e6e6); }
+.husk-popover-confirm .husk-popover-footer-danger { color: #ff6b6b; }
+.husk-popover-footer-action:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+
 /* Light mode needs less elevation, not another set of focus/selection colors. */
 :root[data-theme="light"] .term-hist {
   --hist-shadow: 0 12px 38px rgb(0 0 0 / 10%);

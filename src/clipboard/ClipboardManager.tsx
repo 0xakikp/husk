@@ -1,9 +1,11 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { useClipHistory, clearClips } from "./store";
+import { useClipHistory } from "./store";
+import { CLEAR_CLIPBOARD_QUESTION, useClearClipboardConfirm } from "./clearConfirm";
 import { toast } from "../toast";
 
 export function ClipboardManager({ onClose }: { onClose: () => void }) {
   const history = useClipHistory();
+  const clear = useClearClipboardConfirm();
 
   const copy = (t: string) => {
     void writeText(t);
@@ -16,7 +18,7 @@ export function ClipboardManager({ onClose }: { onClose: () => void }) {
         <div className="modal-header">
           <span>Clipboard history</span>
           <span className="modal-head-actions">
-            <button type="button" className="ai-icon" title="Clear" onClick={clearClips}>
+            <button type="button" className="ai-icon" title="Clear" onClick={clear.ask} disabled={history.length === 0}>
               🗑
             </button>
             <button type="button" className="ai-icon" onClick={onClose} aria-label="Close">
@@ -24,6 +26,13 @@ export function ClipboardManager({ onClose }: { onClose: () => void }) {
             </button>
           </span>
         </div>
+        {clear.confirming && (
+          <div role="alertdialog" aria-label="Clear clipboard history" className="modal-body">
+            <p>{CLEAR_CLIPBOARD_QUESTION}</p>
+            <button type="button" onClick={clear.cancel} autoFocus>Cancel</button>{" "}
+            <button type="button" onClick={clear.confirm}>Clear history</button>
+          </div>
+        )}
         <div className="modal-body">
           {history.length === 0 ? (
             <p className="rb-empty">

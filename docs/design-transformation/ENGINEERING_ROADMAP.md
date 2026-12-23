@@ -58,6 +58,10 @@ Each phase has its own implementation scope and approval checkpoint.
 
 ### 1. Existing capability audit (Phase 09)
 
+**Recorded from Phase 08B (clipboard encryption):**
+- Evaluate Linux secure storage for encrypted clipboard history and other credentials: the Secret Service API (libsecret), GNOME Keyring and KWallet, including headless and locked-session behavior. Until then Linux reports Saved clipboard history as unavailable rather than storing the key beside the records.
+- Windows native verification of the clipboard vault through Credential Manager remains outstanding.
+
 Inspect, and record as existing, partial or missing:
 
 - **Editing and files:** the Monaco editor, file explorer, workspace management, Git integration.
@@ -293,6 +297,7 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - **Terminal personalization:** onboarding, prompt customization, shell independence, configuration safety and the clean-install experience. See [TERMINAL_PERSONALIZATION.md](TERMINAL_PERSONALIZATION.md).
 - **Phase 08B security, shell and experience items:**
   - Clipboard privacy: private markers, best-effort secret skip, modes, no silent deletion, no automatic AI use.
+  - Clipboard encryption at rest (`src-tauri/src/clipboard_vault.rs`, `src/clipboard/store.ts`): nonce uniqueness (random 96-bit per write), key generation (`SystemRandom`, 256-bit), authenticated encryption (AES-256-GCM with AAD), key separation (keychain only), atomic persistence (tmp + rename, 0600), concurrent access (serialized writes; two windows writing at once), interrupted-migration recovery and idempotency, fail-closed behavior with no plaintext fallback, missing-key handling, and the shared clear confirmation. Evidence: [phase08b/clipboard](../../design/review/phase08b/clipboard/README.md).
   - zsh-autosuggestions: the pause stays scoped to Glyph sessions and covered by real-zsh tests; no second engine.
   - The Setup Assistant never runs remote scripts.
   - The CORE right dock, its adaptive width and terminal reflow during animation.
