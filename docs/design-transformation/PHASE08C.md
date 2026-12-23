@@ -32,19 +32,17 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | Status bar (TerminalBottomBar) | Done | `phase08c/04` | 74c5d52 (CORE footer is 12 px; menus were 8-10 px); d17fab4 fixed "1 changes" |
 | Terminal strips and navigation | Done | `phase08c/05` | 74c5d52. **Decision:** strips stay monospace. They annotate terminal output inside the terminal, so they follow the terminal's typography (terminal DNA); rule 3 applies to UI chrome |
 | Explorer, Working set, Editor | Type floor done | `phase08c/06` | 232af8e (destination picker 8-10.5 px). Editor surfaces not yet reviewed natively |
-| Git / Source Control | Not started | | |
-| SSH and SFTP | Type floor done | | 7418fdb (SftpView had 24 sub-11 px sizes). Not reviewed natively: needs an SSH fixture |
-| Kubernetes, Docker, Tailscale | Not started | | |
-| Notes / Vault | Not started | | |
-| Saved Fixes, Jobs, Workflows, Timeline | Type floor done | | 7418fdb (workflow CSS 18 sizes). Visual review pending |
+| Git / Source Control | Done (rail) | `phase08c/12`, `15-git-*`, `17-git-diff-gutter` | 8aa0b65: prose upstream state in the UI face; rail diff 52% / 220-460 px (was ~2 patch lines); one-line hunk hint; 3em line numbers; neutral scrollbars app-wide. Expanded diff and review panel not re-reviewed |
+| SSH and SFTP | Remotes done; SFTP type floor only | `phase08c/14-remotes`, `15-remotes-after` | b151c42: the browse-SSH button sat outside a min-h-full wrapper, forcing a permanent scrollbar. SFTP needs an SSH fixture to review natively |
+| Kubernetes, Docker, Tailscale | Done (empty and setup states) | `phase08c/16-*`, `17-docker-after`, `17-tailscale-after` | 7997690: no-contexts state; unreachable daemon with raw error under Details; missing API key as setup, not error. Populated lists need fixtures (no real clusters are contacted). Ports capture discarded: it listed real host processes |
+| Notes / Vault | Reviewed, no change | `phase08c/14-notes` | Empty state is CORE-consistent |
+| Saved Fixes, Jobs, Workflows, Timeline | Workflows and Timeline done | `phase08c/14-workflows`, `14-timeline`, `15-timeline-after` | b151c42: Timeline "clear" text button became a labelled icon so the title no longer truncates. Saved Fixes and Jobs not yet reviewed natively |
 | Beautiful Logs | Not started | | Evolve the existing viewer; no duplicate |
 | Clipboard History | Done | `phase08c/07` | 0c57c8c: theme tokens (meta/footer were #444/#333 on fixed black), UI face, muted CORE label; clip text stays monospace |
-| Command Center (palette) | Not started | | Highlight issue recorded in 08B |
+| Command Center (palette) | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |
 | Context menus and dialogs | Not started | | |
 | About Glyph | Done | `phase08c/08`, `09` | 1881e5a and follow-up: approved lockup, brief headline, six shipped principles, real shortcuts only (no ⌘, binding exists), privacy and guide disclosures, real version, existing updater. **Limit:** no third-party acknowledgements file exists, so the page links the MIT LICENSE only; generating notices is a Phase 09 licensing item |
-| First-launch onboarding (WelcomeDialog) | Not started | | |
+| First-launch onboarding (WelcomeDialog) | Done (returning view verified) | `phase08c/11-welcome-before`, `-after` | UI face, opaque popover, mark plus name instead of the green "GLYPH / WELCOME" kicker, 12–14 px text, path in mono. First-run variant shares the CSS; not captured because it needs a fresh prefs profile |
 | Terminal personalization | Not started | | |
 | Home / startup | Not started | | |
 
-| Command Center | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |
-| First-launch onboarding | Done (returning view verified) | `phase08c/11-welcome-before`, `-after` | UI face, opaque popover, mark plus name instead of the green "GLYPH / WELCOME" kicker, 12–14 px text, path in mono. First-run variant shares the CSS; not captured because it needs a fresh prefs profile |
