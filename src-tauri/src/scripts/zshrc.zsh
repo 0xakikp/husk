@@ -70,20 +70,26 @@ j() {
   cd "$target" 2>/dev/null || { echo "Cannot cd to: $target"; return 1; }
 }
 
-# Auto-save last dir before every cd
-chpwd() {
+# Auto-save last dir before every cd. A hook, not a chpwd() definition, so a
+# chpwd the person defined in .zshrc keeps running.
+_husk_chpwd() {
   _husk_last_dir="$OLDPWD"
 }
+autoload -Uz add-zsh-hook 2>/dev/null && add-zsh-hook chpwd _husk_chpwd
 
-setopt HIST_IGNORE_ALL_DUPS      # Remove older duplicate entries
-setopt HIST_SAVE_NO_DUPS         # Don't write duplicate entries to history file
+# History. Phase 09 audit: this block runs after the person's .zshrc, so it
+# must not discard their history or move it. HIST_IGNORE_ALL_DUPS and
+# HIST_SAVE_NO_DUPS deleted older entries from the real history file; the
+# non-destructive pair below only skips repeats and hides them in search.
+setopt HIST_IGNORE_DUPS          # Skip a command identical to the one before
+setopt HIST_FIND_NO_DUPS         # Search shows each command once; file keeps all
 setopt HIST_REDUCE_BLANKS        # Trim whitespace from commands
 setopt HIST_VERIFY               # Show expanded history before executing
 setopt SHARE_HISTORY             # Share history across all zsh sessions instantly
 setopt EXTENDED_HISTORY          # Save timestamp and duration
-HISTFILE="${HOME}/.zsh_history"
-HISTSIZE=100000
-SAVEHIST=100000
+: ${HISTFILE:="${HOME}/.zsh_history"}   # keep a custom or XDG history file
+(( ${HISTSIZE:-0} < 100000 )) && HISTSIZE=100000   # raise, never lower
+(( ${SAVEHIST:-0} < 100000 )) && SAVEHIST=100000
 
 # ---------------------------------------------------------------------------
 # Colorful defaults for common commands
@@ -190,6 +196,24 @@ _husk_disable_autosuggestions
 unfunction _husk_disable_autosuggestions 2>/dev/null || true
 # Ensure the bundled copy is never loaded either.
 ZSH_AUTOSUGGEST_DISABLE="1"
+
+# Re-disable on every prompt: plugin managers (zinit turbo, zsh-defer, antigen)
+# may load autosuggestions after the guard above. Deleting the accept widgets
+# is not enough on its own, because the plugin also wraps forward-char and
+# end-of-line, and those wrappers accept a suggestion unless the plugin's own
+# _ZSH_AUTOSUGGEST_DISABLED flag is set. Session-scoped: nothing is written.
+_husk_redisable_autosuggestions() {
+  if (( $+functions[_zsh_autosuggest_disable] && ! ${+_ZSH_AUTOSUGGEST_DISABLED} )); then
+    _zsh_autosuggest_disable 2>/dev/null || true
+  fi
+  local widget
+  for widget in autosuggest-suggest autosuggest-accept autosuggest-accept-or-clear autosuggest-clear autosuggest-fetch autosuggest-toggle autosuggest-execute; do
+    if (( $+widgets[$widget] )); then
+      zle -D $widget 2>/dev/null || true
+    fi
+  done
+}
+# end _husk_redisable_autosuggestions
 
 # Real-time syntax highlighting (commands green, errors red, strings yellow, paths underlined)
 # Skip if user already has it loaded in their ~/.zshrc
@@ -343,14 +367,7 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
     if (( $+functions[_zsh_autosuggest_clear] )); then
       _zsh_autosuggest_clear 2>/dev/null
     fi
-    # Nuclear re-disable: plugin managers (zsh-defer, antigen, etc.) may load
-    # autosuggestions after our initial guard. Strip accept widgets on every
-    # prompt so arrow keys from click-to-position never paste a previous command.
-    for widget in autosuggest-suggest autosuggest-accept autosuggest-accept-or-clear autosuggest-clear autosuggest-fetch autosuggest-toggle autosuggest-execute; do
-      if (( $+widgets[$widget] )); then
-        zle -D $widget 2>/dev/null || true
-      fi
-    done
+    _husk_redisable_autosuggestions
   }
 
   _husk_preexec() {

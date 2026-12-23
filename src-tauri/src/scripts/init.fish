@@ -7,6 +7,12 @@ if set -q __HUSK_HOOKS_LOADED
 end
 set -g __HUSK_HOOKS_LOADED 1
 
+# Same session-only rule as zsh (3104f81): Glyph owns suggestions, and the
+# shell's own ghost text can be accepted by the arrow keys Glyph sends for
+# click-to-position, which looks like a phantom paste. fish 3.4+ honours this
+# global; nothing is written to universal variables or config.fish.
+set -g fish_autosuggestion_enabled 0
+
 set -g __HUSK_HOST (uname -n 2>/dev/null; or echo localhost)
 
 # URL-encode a path keeping `/` intact so it stays valid inside file://.

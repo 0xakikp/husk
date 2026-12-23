@@ -425,6 +425,13 @@ mod no_user_config_writes {
     /// Phase 09 audit: integration scripts once ran `git config --global` on
     /// every shell start. Shell integration must never write user config.
     #[test]
+    fn fish_turns_off_its_own_suggestions_for_the_session_only() {
+        let fish = include_str!("scripts/init.fish");
+        assert!(fish.contains("set -g fish_autosuggestion_enabled 0"));
+        assert!(!fish.contains("set -U") && !fish.contains("set --universal"));
+    }
+
+    #[test]
     fn bundled_scripts_never_write_git_config() {
         for (name, body) in [
             ("zshrc.zsh", include_str!("scripts/zshrc.zsh")),
