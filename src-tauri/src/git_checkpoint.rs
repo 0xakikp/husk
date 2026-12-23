@@ -628,6 +628,36 @@ mod tests {
     }
 
     #[test]
+    fn a_checkpoint_during_a_merge_conflict_leaves_the_conflict_in_place() {
+        let (_dir, repo) = fixture(true);
+        git(&repo, &["checkout", "-q", "-b", "topic"]);
+        fs::write(repo.root.join("a.txt"), "theirs\n").unwrap();
+        git(&repo, &["commit", "-q", "-am", "topic"]);
+        git(&repo, &["checkout", "-q", "main"]);
+        fs::write(repo.root.join("a.txt"), "ours\n").unwrap();
+        git(&repo, &["commit", "-q", "-am", "main"]);
+        assert!(repo.run(&["merge", "--no-edit", "topic"], None, &[]).is_err(), "the merge stops on a conflict");
+        let marked = read(&repo, "a.txt").unwrap();
+        assert!(marked.contains("<<<<<<<"));
+        let unmerged = git(&repo, &["ls-files", "--unmerged"]);
+        assert_eq!(unmerged.lines().count(), 3);
+        let index = index_bytes(&repo);
+        let merge_head = git(&repo, &["rev-parse", "MERGE_HEAD"]);
+
+        let checkpoint = repo.create("Before using theirs", true).unwrap();
+
+        assert_eq!(index_bytes(&repo), index, "the conflict stays in the real index");
+        assert_eq!(git(&repo, &["ls-files", "--unmerged"]), unmerged);
+        assert_eq!(git(&repo, &["rev-parse", "MERGE_HEAD"]), merge_head);
+        assert_eq!(git(&repo, &["show", &format!("{}:a.txt", checkpoint.oid)]), marked, "the file as it was, markers and all");
+        // After an abort, the file as it was mid-merge can still be restored.
+        git(&repo, &["merge", "--abort"]);
+        assert_eq!(read(&repo, "a.txt").unwrap(), "ours\n");
+        repo.restore(&checkpoint.id, vec!["a.txt".into()]).unwrap();
+        assert_eq!(read(&repo, "a.txt").unwrap(), marked);
+    }
+
+    #[test]
     fn lists_what_changed_since_and_restores_only_the_chosen_files() {
         let (_dir, repo) = fixture(true);
         fs::write(repo.root.join("a.txt"), "checkpointed\n").unwrap();

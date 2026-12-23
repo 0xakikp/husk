@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn() }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("../toast", () => ({ toast: mock.toast }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: mock.copy }));
@@ -10,7 +10,9 @@ vi.mock("../components/Modal", () => ({ Modal: ({ children }: { children: ReactN
 vi.mock("./GitGraphPanel", () => ({ GitGraphPanel: ({ onClose }: { onClose: () => void }) => <div>Local history view<button onClick={onClose}>Back</button></div> }));
 vi.mock("./IssuesPanel", () => ({ IssuesPanel: () => <div>Local issues view</div> }));
 vi.mock("./review", () => ({ detectReviewProvider: mock.provider }));
-vi.mock("./patches", () => ({ canStageDiffHunks: mock.canStage, stageDiffHunk: mock.stageHunk, readConflictVersions: async () => ({ base: "base", ours: "ours", theirs: "theirs" }) }));
+vi.mock("./patches", () => ({ canStageDiffHunks: mock.canStage, stageDiffHunk: mock.stageHunk, readConflictVersions: async () => ({ base: "base", ours: "ours", theirs: "theirs", oids: { base: "1".repeat(40), ours: "2".repeat(40), theirs: "3".repeat(40) } }) }));
+vi.mock("./conflicts", () => ({ conflictOperation: mock.operation, abortOperation: mock.abort, takeConflictSide: mock.take,
+  OPERATION_NAME: { merge: "merge", rebase: "rebase", "cherry-pick": "cherry-pick", revert: "revert", am: "patch series" } }));
 vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, onOpenFile, onStageHunk }: { text: string; onOpenFile?: () => void; onStageHunk?: (index: number) => Promise<void> }) => <div><pre>{text}</pre>{onOpenFile && <button onClick={onOpenFile}>Open file</button>}{onStageHunk && <button onClick={() => void onStageHunk(0)}>Stage change</button>}</div> }));
 vi.mock("./RepositoryActions", () => ({ RepositoryActions: ({ kind, onClose }: { kind: string; onClose: () => void }) => <div>Repository workflow: {kind}<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: checkpoints<button onClick={onClose}>Back to Git</button></div> }));
@@ -20,6 +22,7 @@ vi.mock("./client", () => ({ repositorySnapshot: mock.snapshot, stageFiles: mock
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
+import { clearState, markModified } from "../editor/dirtyStore";
 import type { GitFile, RepositorySnapshot } from "./client";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
@@ -32,6 +35,7 @@ beforeEach(() => {
   mock.diff.mockReset().mockResolvedValue("-before\n+after"); mock.untracked.mockReset().mockResolvedValue("+new file");
   mock.provider.mockReset().mockResolvedValue({ kind: "none", supportsIssues: false });
   mock.stageHunk.mockReset().mockResolvedValue(undefined); mock.canStage.mockReset().mockReturnValue(false);
+  mock.operation.mockReset().mockResolvedValue(null); mock.abort.mockReset().mockResolvedValue(undefined); mock.take.mockReset().mockResolvedValue(undefined);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -112,12 +116,59 @@ it("isolates conflicts from bulk staging and requires explicit resolution review
   mock.snapshot.mockResolvedValue(repo([file("conflict.ts", "U", "U"), file("safe.ts")])); await render(); await input("Blocked commit");
   expect(button("Commit staged").disabled).toBe(true); await click("Stage all"); expect(mock.stage).toHaveBeenCalledWith(["safe.ts"], "/repo");
   mock.stage.mockClear(); await click("Resolve conflict.ts"); expect(mock.stage).not.toHaveBeenCalled();
-  await act(async () => { await vi.waitFor(() => expect(host.textContent).toContain("removing conflict markers")); });
+  await act(async () => { await vi.waitFor(() => expect(host.textContent).toContain("remove the conflict markers")); });
   await click("Cancel"); expect(mock.stage).not.toHaveBeenCalled();
   await click("Resolve conflict.ts"); expect(button("Mark resolved").disabled).toBe(true);
   await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await click("Mark resolved"); expect(mock.stage).toHaveBeenCalledWith(["conflict.ts"], "/repo");
 });
+it("names the stopped operation and aborts it only once confirmed, after rechecking the repository", async () => {
+  // A fresh snapshot per refresh, as repositorySnapshot returns.
+  mock.snapshot.mockImplementation(async () => repo([file("conflict.ts", "U", "U")]));
+  await render();
+  expect(mock.operation).toHaveBeenCalledWith("/repo");
+  expect(host.textContent).not.toContain("stopped on these conflicts");
+  mock.operation.mockResolvedValue("merge");
+  await click("Refresh local status");
+  await act(async () => { await vi.waitFor(() => expect(host.textContent).toContain("A merge stopped on these conflicts.")); });
+  await click("Abort merge…"); expect(mock.abort).not.toHaveBeenCalled();
+  // Unsaved editor text inside the repository stops it, as a pull would be.
+  markModified("/repo/notes.md", 2);
+  await click("Abort merge"); expect(mock.abort).not.toHaveBeenCalled();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Aborting the merge failed", message: "Save or close unsaved editor files before changing the working tree." }));
+  clearState("/repo/notes.md");
+  await click("Abort merge…");
+  const snapshots = mock.snapshot.mock.calls.length;
+  await click("Abort merge");
+  expect(mock.abort).toHaveBeenCalledWith("/repo", "merge");
+  expect(mock.snapshot.mock.calls.length).toBeGreaterThan(snapshots);
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Aborting the merge completed" }));
+  // No conflicts: nothing is read and nothing is offered.
+  mock.operation.mockClear(); mock.snapshot.mockImplementation(async () => repo());
+  await click("Refresh local status");
+  expect(mock.operation).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("stopped on these conflicts");
+});
+
+it("uses one side of a conflict and keeps the review open for marking it resolved", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("conflict.ts", "U", "U")]));
+  await render(); await click("Resolve conflict.ts");
+  await act(async () => { await vi.waitFor(() => expect(button("Use ours for this file")).toBeDefined()); });
+  await click("Use ours for this file");
+  expect(mock.take).toHaveBeenCalledWith("conflict.ts", "ours", "2".repeat(40), "/repo");
+  expect(host.textContent).toContain("The working file now has Side 2 · ours. Check it, then mark it resolved.");
+  expect(mock.stage).not.toHaveBeenCalled();
+  await act(async () => host.querySelector<HTMLInputElement>(".git-resolution-check input")!.click());
+  await click("Mark resolved"); expect(mock.stage).toHaveBeenCalledWith(["conflict.ts"], "/repo");
+  // A failed attempt says so and claims nothing.
+  mock.take.mockRejectedValueOnce(new Error("This side of the conflict changed since it was shown."));
+  await click("Resolve conflict.ts");
+  await act(async () => { await vi.waitFor(() => expect(button("Use ours for this file")).toBeDefined()); });
+  await click("Use ours for this file");
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Using ours failed", message: "This side of the conflict changed since it was shown." }));
+  expect(host.textContent).not.toContain("The working file now has");
+});
+
 it("refuses to bulk-stage a file that became conflicted after it was displayed", async () => {
   await render();
   mock.snapshot.mockResolvedValue(repo([file("modified.ts", "U", "U")]));

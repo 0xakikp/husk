@@ -14,6 +14,8 @@ import { detectReviewProvider, type ReviewProvider } from "./review";
 import { canStageDiffHunks, stageDiffHunk } from "./patches";
 import { GitDiffView } from "./GitDiffView";
 import { ConflictReview } from "./ConflictReview";
+import { ConflictOperationBar } from "./ConflictOperation";
+import { abortOperation, conflictOperation, takeConflictSide, OPERATION_NAME, type ConflictOperation } from "./conflicts";
 import { GitActionsMenu } from "./GitActionsMenu";
 import {
   repositorySnapshot, stageFiles, unstageFiles, filePaths, stagePaths, commit, push, pull, fetch as gitFetch,
@@ -66,6 +68,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [resolveFile, setResolveFile] = useState<GitFile | null>(null);
+  const [conflictOp, setConflictOp] = useState<ConflictOperation | null>(null);
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [provider, setProvider] = useState<ReviewProvider | null>(null);
   const alive = useRef(true);
@@ -115,6 +118,15 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
 
   const files = snapshot?.files ?? [];
   const conflicts = files.filter((file) => file.conflicted);
+  const hasConflicts = conflicts.length > 0;
+  // Which stopped operation owns the conflicts, read again with each refresh
+  // while there are any (a few local reads; nothing when there are none).
+  useEffect(() => {
+    let cancelled = false;
+    if (!snapshot || !hasConflicts) { setConflictOp(null); return; }
+    conflictOperation(snapshot.repoRoot).then((value) => { if (!cancelled) setConflictOp(value); }, () => { if (!cancelled) setConflictOp(null); });
+    return () => { cancelled = true; };
+  }, [snapshot, hasConflicts]);
   const staged = files.filter((file) => file.staged && !file.conflicted);
   const unstaged = files.filter((file) => file.unstaged && !file.conflicted);
   const disabled = !active || loading || Boolean(error) || !snapshot || operation !== null;
@@ -135,12 +147,13 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       if (!fresh || fresh.repoRoot !== reviewed.repoRoot || fresh.branch !== reviewed.branch || fresh.detached !== reviewed.detached || fresh.unborn !== reviewed.unborn) {
         throw new Error("The repository or branch changed. Review the refreshed status and try again.");
       }
-      if (["Pulling", "Switching branch", "Creating branch", "Saving stash", "Applying stash"].includes(label)
+      if ((["Pulling", "Switching branch", "Creating branch", "Saving stash", "Applying stash"].includes(label) || label.startsWith("Aborting "))
         && (getUnsavedPathWithin(fresh.repoRoot) || getUnsavedPathWithin(workspace))) throw new Error("Save or close unsaved editor files before changing the working tree.");
       await action(fresh);
       toast({ title: label === "Committing" ? "Committed" : `${label} completed`, message: visiblePath(reviewed.repoRoot), variant: "success" });
       if (alive.current) {
-        after?.(); previewVersion.current += 1; setPreview(null); setResolveFile(null);
+        // `after` runs last, so an action may keep the conflict review open.
+        previewVersion.current += 1; setPreview(null); setResolveFile(null); after?.();
       }
     } catch (cause) {
       toast({ title: `${label} failed`, message: errorText(cause), variant: "error" });
@@ -279,7 +292,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
           </div>}
           <textarea aria-label="Commit message" value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
             onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
-          <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflicts` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
+          <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
           <div className="git-commit-actions"><button type="button" className="git-button git-button-primary" disabled={!canCommit} onClick={doCommit}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
             ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
             : <button type="button" className="git-button" disabled={!canPush} title={pushHint} onClick={() => void runAction("Pushing", (repo) => {
@@ -287,14 +300,16 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
             return push(repo.repoRoot);
           })}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}</button>}</div>
           {snapshot.behind > 0 && <button type="button" className="git-button" disabled={!canPull} title={files.length ? "Commit or stash your changes before pulling" : "Fast-forward only; no automatic merge or rebase"} onClick={doPull}>Pull ↓{snapshot.behind}</button>}
-          {conflicts.length > 0 && <p className="git-warning">Resolve conflicts before committing. Stage all excludes conflicted files. <button type="button" className="git-text-button" onClick={() => openConflict(conflicts[0])}>Review {conflicts.length} conflicts</button></p>}
+          {conflicts.length > 0 && <p className="git-warning">Resolve conflicts before committing. Stage all excludes conflicted files. <button type="button" className="git-text-button" onClick={() => openConflict(conflicts[0])}>Review {conflicts.length} conflict{conflicts.length === 1 ? "" : "s"}</button></p>}
+          {hasConflicts && conflictOp && <ConflictOperationBar key={conflictOp} operation={conflictOp} disabled={disabled} onAbort={() => runAction(`Aborting the ${OPERATION_NAME[conflictOp]}`, (repo) => abortOperation(repo.repoRoot, conflictOp))} />}
           {operation && <div role="status" className="git-operation">{operation}…</div>}
         </div>
         {files.length > 0 && <div className="git-file-search"><input type="search" aria-label="Filter changed files" placeholder={`Filter ${files.length} changed files…`} value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
         <div className="git-files" aria-busy={refreshing}>
           {files.length === 0 ? <div className="git-panel-empty"><strong>Working tree clean</strong><p>{snapshot.unborn ? "No files to commit yet." : "No staged or unstaged changes."}</p></div> : <>{fileGroup("Conflicts", conflicts, "conflict")}{fileGroup("Staged", staged, "staged")}{fileGroup("Changes", unstaged, "working")}</>}
         </div>
-        {resolveFile && <Suspense fallback={<div role="status">Loading conflict review…</div>}><ConflictReview file={resolveFile} cwd={snapshot.repoRoot} disabled={disabled} onClose={() => setResolveFile(null)} onOpenFile={onOpenFile ? () => openWorkingFile(resolveFile) : undefined} onResolved={() => runAction("Staging resolution", (repo) => stageFiles(filePaths(resolveFile), repo.repoRoot))} /></Suspense>}
+        {resolveFile && <Suspense fallback={<div role="status">Loading conflict review…</div>}><ConflictReview key={resolveFile.path} file={resolveFile} cwd={snapshot.repoRoot} disabled={disabled} operation={conflictOp} onClose={() => setResolveFile(null)}
+          onTakeSide={(side, oid, done) => runAction(side === "ours" ? "Using ours" : "Using theirs", (repo) => takeConflictSide(resolveFile.path, side, oid, repo.repoRoot), () => { setResolveFile(resolveFile); done(); })} onOpenFile={onOpenFile ? () => openWorkingFile(resolveFile) : undefined} onResolved={() => runAction("Staging resolution", (repo) => stageFiles(filePaths(resolveFile), repo.repoRoot))} /></Suspense>}
         {preview && <section className="git-diff" aria-label="Diff preview">
           <header><div><strong>{preview.file.index === "?" ? "Untracked file" : preview.staged ? "Staged changes" : "Working-tree changes"}</strong><span title={preview.file.path}>{visiblePath(preview.file.path)}</span></div><button type="button" className="git-icon-button" aria-label="Refresh diff" onClick={() => void showDiff(preview.file, preview.staged)}><HugeiconsIcon icon={Refresh01Icon} size={16} /></button><button type="button" className="git-icon-button" aria-label="Close diff" onClick={() => { previewVersion.current += 1; setPreview(null); }}>×</button></header>
           {preview.file.originalPath && <div className="git-diff-rename">{visiblePath(preview.file.originalPath)} → {visiblePath(preview.file.path)}</div>}

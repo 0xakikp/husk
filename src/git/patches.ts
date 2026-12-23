@@ -78,7 +78,12 @@ export async function commitDiff(hash: string, cwd: string): Promise<string> {
   return runGit(["show", "--format=fuller", "--no-ext-diff", "--no-textconv", "--no-color", "--first-parent", "--patch", "--stat", hash, "--"], cwd, { allowTruncated: true });
 }
 
-export type ConflictVersions = { base: string | null; ours: string | null; theirs: string | null };
+export type ConflictVersions = {
+  base: string | null; ours: string | null; theirs: string | null;
+  /** The blob each side was read from, so an action on a side can check it
+   *  is still the version that was shown. */
+  oids?: { base: string | null; ours: string | null; theirs: string | null };
+};
 
 export async function readConflictVersions(path: string, cwd: string): Promise<ConflictVersions> {
   literalGitPaths([path]);
@@ -102,5 +107,5 @@ export async function readConflictVersions(path: string, cwd: string): Promise<C
     return result.stdout;
   };
   const [base, ours, theirs] = await Promise.all([read(1), read(2), read(3)]);
-  return { base, ours, theirs };
+  return { base, ours, theirs, oids: { base: stages.get(1) ?? null, ours: stages.get(2) ?? null, theirs: stages.get(3) ?? null } };
 }

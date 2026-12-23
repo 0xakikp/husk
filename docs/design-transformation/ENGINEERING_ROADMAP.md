@@ -283,6 +283,16 @@ Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in 
   - Tab counts: 3, 10, 25 and 50, with long titles, pinned tabs, split terminals, remote sessions, running agents and modified files.
   - Conditions: narrow windows, all four themes, keyboard-only use, reduced motion and rendering performance.
   - Compared with the approved CORE prototype (`design/core/`).
+- **Relaxed adaptive sizing (second operator brief, 2026-12-23).** Tabs feel unnecessarily compact when there is room. Refine the CORE tab design with the existing tab architecture and CORE tokens:
+  - A comfortable preferred width of about 160–200 px when space permits, and a maximum around 220 px to evaluate.
+  - Tabs compress gradually as more open, down to a readable minimum, and then the strip scrolls with the overflow and navigator behaviour above.
+  - Slightly more horizontal padding. Close buttons stay consistently aligned.
+  - The active-tab shape, accent indicators and identity, the bar height (or only a minimal increase), and the Split, Focus and other toolbar controls stay as they are.
+  - A few tabs never stretch across the whole window.
+  - No layout shift on hover, selection, opening or closing.
+  - No title tooltip when the whole title is already visible.
+  - Terminal and editor tabs follow the same sizing principles, each keeping its own needs.
+  - Verified with 1, 2, 5, 10 and 25 tabs, at several window sizes and in all four appearances.
 
 **Audit (2026-12-23, read-only, before any change).** `src/shell/TabBar.tsx` renders one strip for terminals (`useTerminalTabs.ts`) and files (`openFiles` in `App.tsx`).
 - **Exists:**
@@ -299,6 +309,7 @@ Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in 
 - **Missing:**
   - Running, unsaved, remote and agent indicators on tabs. The data exists: OSC 133 command state, `dirtyStore` and the quit guard's classification.
   - Recent-tab switching and grouping.
+- **Sizing (audited for the second brief):** each chip is sized to its content: icon, title, 12 px of left padding and a 28 px close button. It never shrinks (`shrink-0`) and is capped at 220 px. So short titles give 59–109 px tabs, and many tabs overflow into a strip whose scrollbar is hidden. Every chip carries a native title tooltip, even when its whole title shows. The bar is 32 px and a chip 29 px.
 - **Fixed at once instead of waiting:** closing a file tab discarded its unsaved edits without asking, and quitting did not count unsaved files. Closing now asks Save, Don't save or Cancel, and the quit confirmation lists unsaved files ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2).
 - **To check while building (inferred, not yet observed):**
   - The reveal effect re-runs on every terminal-tab update, such as a command finishing or a retitle. It may snap the strip back while someone is browsing it.
@@ -306,7 +317,7 @@ Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in 
   - AI conversations are keyed by tab id, while restore renumbers the ids.
   - Switching to a workspace with no open files under it may drop that workspace's remembered editor tabs.
 
-**Scheduling:** after the remaining 10B items and before 10C, so the agent indicators can use 10C's task state. Evidence goes to the Phase 12 Astra audit.
+**Scheduling:** after the remaining 10B items and before 10C, so the agent indicators can use 10C's task state. Sizing is built first, since the overflow affordances and the navigator depend on the widths it sets. Evidence goes to the Phase 12 Astra audit.
 
 ### Context Bar (recorded 2026-12-23)
 

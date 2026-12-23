@@ -1,6 +1,6 @@
 # Tab management and overflow · in progress
 
-Recorded in the [roadmap](ENGINEERING_ROADMAP.md) ("Tab management and overflow") from the operator's brief of 2026-12-23. It is built after the remaining 10B items and before 10C. Evidence: `design/review/tabs/`. Phase 12's Astra audit covers it.
+Recorded in the [roadmap](ENGINEERING_ROADMAP.md) ("Tab management and overflow") from the operator's brief of 2026-12-23, with a second brief the same day on relaxed adaptive sizing. It is built after the remaining 10B items and before 10C, sizing first. Evidence: `design/review/tabs/`. Phase 12's Astra audit covers it.
 
 ## 1. Audit
 

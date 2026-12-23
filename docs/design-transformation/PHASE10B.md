@@ -13,7 +13,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | AI commit messages that need review | `assist.ts` drafts a message into the commit box; nothing commits until the person does | Exists |
 | PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) |
 | Branch and commit graph, file history, blame | `GitGraphPanel`, `GitHistoryDialog`, `blame` in `client.ts` | Exists |
-| Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial |
+| Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial → take a side and abort done (§5); merges and rebases are still started in the terminal |
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
 | Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing |
@@ -40,6 +40,7 @@ Undo for AI edits (PHASE10A §18) lasts only as long as the session and covers o
 - By the person: *Checkpoints…* in the Source Control menu, with an optional name.
 - Automatically before an AI edit set is applied (`applyPendingEditSet`), labelled "Before AI edits to N files". It is best effort: outside a repository, or when Git refuses, the set still applies, and its own all-or-nothing write and Undo are unchanged. Permission is checked again after the checkpoint, right before the write.
 - Automatically before every restore, so a restore can always be undone.
+- Automatically before using one side of a conflict, and before aborting a merge, rebase, cherry-pick or revert (§5). Both discard work, so there the checkpoint is required: if it cannot be taken, nothing is changed.
 
 Glyph keeps the 30 newest automatic checkpoints and every one the person took.
 
@@ -57,13 +58,14 @@ A refusal in steps 1–3 writes nothing and takes no checkpoint. Staged changes 
 **Privacy.** An untracked file that is not ignored, such as a `.env` missing from `.gitignore`, is copied into the repository's own object store, as `git stash -u` would do. It never leaves the machine through Glyph. Deleting the checkpoint makes it unreachable.
 
 **Tests.**
-- `git_checkpoint.rs` (6, on real repositories):
+- `git_checkpoint.rs` (7, on real repositories):
   - A checkpoint leaves HEAD, status, the index bytes and the stash list unchanged, and holds edits and untracked files but not ignored ones.
   - Works before the first commit.
   - Lists what changed since, restores only the chosen files and leaves the index alone, and its automatic checkpoint undoes the restore.
   - Keeps the newest automatic checkpoints and every manual one.
   - Never replaces a folder or writes through a link, and takes no checkpoint when it refuses.
   - Refuses unknown ids, paths outside the work tree and a file behind a link to an outside folder.
+  - During a merge conflict, a checkpoint leaves the conflict in the index and MERGE_HEAD in place, and holds the file with its markers; after `git merge --abort`, that file can be restored from it.
 - `checkpoints.test.ts`:
   - Only manual checkpoints are recorded in the timeline.
   - An automatic checkpoint never throws.
@@ -171,3 +173,67 @@ An incomplete or malformed list is refused, not partly shown. Attributes from ne
 - The warning's wording when a command is running in that terminal. The panel test covers it.
 
 **Test driver note.** During this run other windows covered the sandbox window entirely. WebKit then treats the page as hidden, so it stopped painting and Source Control stopped refreshing, which is intended. The panel stayed at *Loading repository…* until the window was moved so part of it showed. `sb.sh frame` now takes a position for that, and `sb.sh scroll` scrolls a named control into view; neither activates the app.
+
+## 5. Conflict actions: use one side, abort the operation
+
+The conflict review compared ours, theirs and base, but resolving still meant editing the file by hand or leaving Glyph, and a merge or rebase could only be abandoned in the terminal. Source Control now names the stopped operation, can use one side for a file, and can abort the operation. Merges and rebases are still started in the terminal; Glyph helps finish or back out of one. Everything is in `src/git/conflicts.ts`, through the environment-isolated `shell_run_command` (§2).
+
+**Which operation stopped.** When the repository has conflicts, Glyph reads what `git status` itself reads. It checks the rebase state folders `rebase-merge` and `rebase-apply` first, because a rebase that stops on a merge also writes MERGE_HEAD and only `git rebase --abort` ends it. Then it checks MERGE_HEAD, CHERRY_PICK_HEAD and REVERT_HEAD. A `rebase-apply` folder holding `applying` is `git am`, which Glyph names and leaves to the terminal. Conflicts from applying a stash have no operation and nothing to abort, so nothing is offered. The check repeats with each refresh while there are conflicts, and never runs otherwise.
+
+**Using one side** (*Use ours for this file*, *Use theirs for this file*, under that side's preview):
+- It runs `git checkout --ours` or `--theirs` for the file, which writes it as Git would: filters, line endings and the executable bit included.
+- The index keeps the conflict. *Mark resolved* stays the person's step, and the earlier "I reviewed" confirmation is cleared.
+- It is refused unless the file still has that side as the regular-file blob that was shown. Without a conflict, `git checkout --ours` would quietly put back the staged version and discard later edits.
+- It is refused while the editor holds unsaved text for the file.
+- A checkpoint of the working tree is taken first, so the file as it was, markers and hand edits included, can be restored.
+- A side that deleted the file offers no button. The review says to delete the working file and mark it resolved; *Mark resolved*'s `git add --all` then records the deletion.
+- The review says what "ours" and "theirs" mean for the operation. In a rebase they are swapped: "ours" is the branch being rebased onto, and "theirs" is the commit being replayed.
+
+**Aborting** (*Abort merge…*, and likewise for rebase, cherry-pick and revert):
+- The confirmation says what happens: Git returns the branch and files to how they were before the operation started, and the resolutions so far are discarded.
+- On *Abort merge*, Glyph rechecks the repository and branch, refuses while an editor holds unsaved text in the repository, and reads the operation again. It never aborts an operation other than the one the person saw.
+- It then takes a checkpoint and runs `git merge --abort`, or the matching `--abort`.
+
+**Tests:**
+- `conflicts.integration.test.ts` (real Git, isolated fixture):
+  - A stopped merge is named. *Use theirs* writes theirs after the checkpoint (which saw the marked file) and keeps all three index entries. It is refused for a blob other than the one shown (mutation-checked), changes nothing when the checkpoint fails, and never touches a file whose conflict was resolved and then edited.
+  - Aborting refuses a different operation and a failed checkpoint (mutation-checked), then aborts the merge back to HEAD.
+  - A rebase is named, and its sides read as the swap above; aborting returns the branch to its tip.
+  - Cherry-picks and reverts are named and aborted.
+  - `git am` is named but not aborted (mutation-checked); a stash conflict has no operation.
+  - A side that deleted the file is taken by deleting the working file and marking it resolved, through *Mark resolved*'s own staging call.
+- `ConflictReview.test.tsx`:
+  - Using a side calls the action with the shown blob, reports the result only once it worked, and clears the confirmation.
+  - Unsaved text, an action that did not finish, and a deleted side are refused.
+  - The rebase explanation is shown.
+  - The abort bar asks before aborting, and a patch series is left to the terminal.
+- `SourceControlPanel.test.tsx`:
+  - The operation is read only when there are conflicts.
+  - An abort goes through the confirmation and the repository recheck, and is refused while editor text is unsaved (mutation-checked).
+  - Using a side keeps the review open for *Mark resolved*, which ordering in `runAction` now allows (mutation-checked). A failed attempt is reported and claims nothing.
+- `git_checkpoint.rs`: a checkpoint during a merge conflict (§3).
+
+**Native verification** (sandbox build; a linked worktree `conflict-lab` made in the `relay` fixture for the run, on a new branch `lab/ours`, with `lab/theirs` changing the same line of `merge-lab.txt`; evidence `design/review/phase10b/`)
+
+| Step | Result | Evidence |
+|---|---|---|
+| `git merge lab/theirs` in the terminal stops on the conflict | Source Control names it, "A merge stopped on these conflicts.", with *Abort merge…* and the conflicted file | `08-conflict-merge-stopped.png` |
+| *Review 1 conflict* › *Side 3 · theirs* | Theirs is shown, with *Use theirs for this file* and what it does | `09-conflict-review-theirs.png` |
+| *Use theirs for this file* | The working file became theirs. `git ls-files -u` still listed all three stages, and MERGE_HEAD was kept. A checkpoint "Before using theirs for merge-lab.txt" held the file as it was, conflict markers included. The review said what changed, and *Mark resolved* stayed disabled until its confirmation is checked (clearing a checked confirmation is covered by `ConflictReview.test.tsx`) | `10-conflict-used-theirs.png` |
+| *Abort merge…* | The confirmation says what aborting does. Nothing changed before it was confirmed: MERGE_HEAD and the three stages were still there | `11-conflict-abort-confirm.png` |
+| *Abort merge* | MERGE_HEAD was gone, HEAD unchanged, the file was ours again and the tree clean. A checkpoint "Before aborting the merge" held the file as it was: theirs after *Use theirs*, the marked file otherwise | — |
+| `git rebase lab/ours` on `lab/theirs` stops; *Refresh Git* | "Detached HEAD", "A rebase stopped on these conflicts." and *Abort rebase…*. The review explains the swapped sides | `12-conflict-rebase-stopped.png`, `13-conflict-rebase-sides.png` |
+| *Abort rebase* | `lab/theirs` was checked out again at its own tip, the `rebase-merge` folder was gone, and a "Before aborting the rebase" checkpoint was taken | — |
+| Cleanup | The conflict-lab tab was closed, the worktree removed, both branches and every checkpoint ref deleted, and `relay.worktrees` removed. relay's refs, `git status --porcelain` and files matched the state before the run | — |
+
+Every step was run again on the final build, except the rebase review (`13`), which shows only the review panel; neither fix below changed it.
+
+**Defects found and fixed during verification:**
+- When *Abort merge…* wrapped to a second line, it began with a space, and the button's padding indented it further. The line is now a flex row: the button wraps as a unit and lines up with the sentence above.
+- With one conflict, the panel said "1 conflicts" and "Review 1 conflicts". It now uses the singular.
+
+**Not verified natively:**
+- The refusal while an editor holds unsaved text. The driver cannot type into the editor without activating the app (§4). The panel and review tests cover it.
+- Aborting a cherry-pick or a revert, `git am`, a stash conflict and a side that deleted the file were not run in the app. The real-Git integration test covers each.
+
+**Test driver note.** The focus guard in `sb.sh` treated an app without a bundle id as an evidence app. During this run the operator was in such an app, a development build started from a terminal. Each driver call then handed focus to the operator's last bundled app, taking it from the app they were using. The guard's hand-back message on every call showed it. The guard now acts only when the evidence app itself is in front, and remembers an unbundled app by its process id so a real hand-back returns to it.

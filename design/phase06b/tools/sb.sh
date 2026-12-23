@@ -43,15 +43,30 @@ F=$(front)
 # value that is not a bundle id: System Events answers "missing value" for a
 # frontmost process without one, and recording that (10A) made every later
 # hand-back fail silently.
-is_evidence_bundle() { case "$1" in com.akikp.husk.glyph-dev.*|*husk-core-study*|""|*" "*|*[!A-Za-z0-9.-]*) return 0 ;; *.*) return 1 ;; *) return 0 ;; esac; }
+#
+# The two tests are kept apart (10B): "not a bundle id" is not an evidence
+# app. Folding it into the evidence test made the guard "return" focus
+# whenever the operator was in an unbundled app (a dev binary run from a
+# terminal), taking focus away from it on every call. Such an app is
+# recorded by its process id instead, so a hand-back finds it again.
+is_evidence_bundle() { case "$1" in com.akikp.husk.glyph-dev.*|*husk-core-study*) return 0 ;; *) return 1 ;; esac; }
+is_bundle_id() { case "$1" in ""|*" "*|*[!A-Za-z0-9.-]*) return 1 ;; *.*) return 0 ;; *) return 1 ;; esac; }
+is_pid() { case "$1" in ""|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 FB=$(front_bundle)
-if [ "$F" != "$PID" ] && ! pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$F" && ! is_evidence_bundle "$FB"; then printf '%s\n' "$FB" > "$STATE"; fi
+if is_pid "$F" && [ "$F" != "$PID" ] && ! pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$F"; then
+  if is_bundle_id "$FB"; then is_evidence_bundle "$FB" || printf '%s\n' "$FB" > "$STATE"
+  else printf 'pid:%s\n' "$F" > "$STATE"; fi
+fi
 guard() {
-  local f fb; f=$(front); fb=$(front_bundle)
-  if { pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$f" || is_evidence_bundle "$fb"; } && [ -s "$STATE" ] && ! is_evidence_bundle "$(cat "$STATE")"; then
-    osascript -e "tell application id \"$(cat "$STATE")\" to activate" >/dev/null 2>&1 || true
-    echo "sb: $1 activated itself; returned focus to $(cat "$STATE")" >&2
-  fi
+  local f fb s; f=$(front); fb=$(front_bundle); s=$(cat "$STATE" 2>/dev/null || true)
+  { pgrep -f "husk-core-study|glyph-dev-sandbox" | grep -qx "$f" || is_evidence_bundle "$fb"; } || return 0
+  case "$s" in
+    pid:*) is_pid "${s#pid:}" || return 0
+      osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is ${s#pid:}) to true" >/dev/null 2>&1 || true ;;
+    *) { is_bundle_id "$s" && ! is_evidence_bundle "$s"; } || return 0
+      osascript -e "tell application id \"$s\" to activate" >/dev/null 2>&1 || true ;;
+  esac
+  echo "sb: $1 activated itself; returned focus to $s" >&2
 }
 trap 'guard "$WIN"' EXIT
 geom() { read -r ID X Y W H < <("$ROOT/.glyph-dev/window-id" "$WIN"); }

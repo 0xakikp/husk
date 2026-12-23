@@ -59,7 +59,7 @@ it("loads immutable commit objects without interpreting arbitrary revisions or o
 it("resolves conflict stage objects before reading immutable blobs", async () => {
   mock.run.mockImplementation(async (args: string[]) => args[0] === "ls-files" ? `100644 ${oid} 1\ta.txt\0` + `100644 ${"b".repeat(40)} 3\ta.txt\0` : "9\n");
   mock.output.mockImplementation(async (args: string[]) => ({ stdout: args[2] === oid ? "base\n" : "incoming\n" }));
-  expect(await readConflictVersions("a.txt", "/repo")).toEqual({ base: "base\n", ours: null, theirs: "incoming\n" });
+  expect(await readConflictVersions("a.txt", "/repo")).toEqual({ base: "base\n", ours: null, theirs: "incoming\n", oids: { base: oid, ours: null, theirs: "b".repeat(40) } });
   expect(mock.run).toHaveBeenCalledWith(["ls-files", "--unmerged", "-z", "--", "a.txt"], "/repo");
   expect(mock.output).toHaveBeenCalledWith(["cat-file", "blob", oid], "/repo");
 });
