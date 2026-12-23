@@ -458,6 +458,33 @@ export function getActiveTerminalKubeconfigSnapshot(): TerminalKubeconfigSnapsho
   });
 }
 
+/** Observed work for quit protection: a command is running only between an
+ * observed start (OSC 133 C / preexec) and its completion. Idle shells, closed
+ * and disposed sessions, and starting PTYs report nothing. Labels go through
+ * safeTimelineCommand, so secrets in arguments are never shown. */
+export type TerminalWork = Readonly<{
+  leafId: number; label: string; executable: string; startedAt: number;
+  /** The shell itself is on a remote host (SSH/Mosh entered in this terminal). */
+  remote: boolean; host: string | null;
+}>;
+export function listTerminalWork(): TerminalWork[] {
+  const work: TerminalWork[] = [];
+  for (const session of sessions.values()) {
+    if (session.disposed || session.ptyOpening || !session.commandStartedAt) continue;
+    if (session.connection?.status.state !== "ready") continue;
+    const raw = session.currentCommand.trim();
+    const safe = raw ? safeTimelineCommand(raw) : null;
+    const executable = safe?.command ? (safe.command.split(/\s+/).find((token) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(token) && token !== "sudo" && token !== "env") ?? "") : "";
+    const remote = session.isRemoteShell;
+    work.push(Object.freeze({
+      leafId: session.leafId, label: safe?.display || "A running command", executable: executable.split("/").pop() ?? "",
+      startedAt: session.commandStartedAt, remote,
+      host: remote ? session.commandOutputScope.target(true) ?? session.remoteTarget : null,
+    }));
+  }
+  return work;
+}
+
 /** Read-only metadata for this exact local terminal. A typed draft does not
  * change its exported environment; unlike command staging, this needs no empty
  * prompt. Enter/preexec, scope changes and PTY restarts invalidate the capture. */

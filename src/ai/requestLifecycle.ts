@@ -31,3 +31,6 @@ export function cancelAiRequest(request: AiRequest): void {
 export function assertAiRequest(request: AiRequest): void {
   if (!isCurrentAiRequest(request)) throw new DOMException("Request stopped", "AbortError");
 }
+
+/** Conversations with a reply still streaming, for quit protection. */
+export function activeAiRequestCount(): number { return active.size; }

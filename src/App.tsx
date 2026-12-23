@@ -27,6 +27,8 @@ import { detachedChat } from "./ai/popout";
 import type { OpenFile } from "./editor/EditorArea";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
 import { applyClosedTerminalRetention, endRetainedTerminals, useClosedTerminals } from "./terminal/closedTerminals";
+import { QuitConfirmDialog } from "./shell/QuitConfirmDialog";
+import { installQuitRequestHandler } from "./shell/quitGuard";
 import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
 import { flushNativeConfig } from "./settings/nativeConfig";
@@ -549,6 +551,12 @@ function App() {
   activeFileRef.current = activeFile;
   const term = useTerminalTabs();
   const closedTerminals = useClosedTerminals();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void installQuitRequestHandler().then((unlisten) => { if (cancelled) unlisten(); else stop = unlisten; });
+    return () => { cancelled = true; stop?.(); };
+  }, []);
   useEffect(() => { applyClosedTerminalRetention(prefs.closedTerminalRetention); }, [prefs.closedTerminalRetention]);
   const terminalTabsApiRef = useRef(term);
   terminalTabsApiRef.current = term;
@@ -1477,6 +1485,7 @@ function App() {
         />
         {workflowCapture && <Suspense fallback={null}><WorkflowCapture /></Suspense>}
 
+        <QuitConfirmDialog />
         <DialogHost
           aiEnabled={prefs.aiEnabled}
           welcomeOpen={welcomeOpen}

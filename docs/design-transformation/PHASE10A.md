@@ -120,3 +120,70 @@ Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); 
 - The Undo notification read "Its shell keeps running for 2 minutes" (`07-reopen-undo-toast.png`).
 - About 8 seconds later Cmd+Shift+T reopened the tab with the same process and its output intact: ticks 6–27 had been produced while it was closed, and the status bar showed it running for 26 s (`08-reopen-live-reattached.png`).
 - Reconstruction after expiry is covered by unit tests only. It was not observed natively in this pass.
+
+## 7. Next Step Strip removed (operator decision, 2026-12-23)
+
+### What was removed
+
+The standalone NEXT strip shown after successful commands:
+- `terminal/NextStepStrip.tsx`, `terminal/nextSteps.ts` and its tests;
+- the registry hooks: record on success; clear on failure, restart and dispose; collapse on typing;
+- the WorkspacePanels mount;
+- `ai/assist.suggestNextCommand`, which only the strip used.
+
+### What was kept
+
+All of these remain and none depended on the strip:
+- the separate CommandFollowupBar / `ai/commandFollowup.ts` (Ask Glyph Auto follow-up and AI command result analysis);
+- autocomplete, Recall, history, the command outline, Workflows (including the workflow suggestion strip), Ask Glyph, the Command Failure Experience and Task Mode.
+
+No replacement notification was added. `nextStepRemoval.test.ts` locks the removal and the follow-up's presence. The continuity matrix row 17 was updated.
+
+### Rule reuse audit
+
+The strip's deterministic rules are **not** ported into the suggestion engine. Each was checked for target correctness:
+
+| Rule | Target problem |
+|---|---|
+| kubectl apply/rollout → `rollout status`, `get events` | Keeps `-n` but drops `--context`, `--kubeconfig` and `KUBECONFIG=`, so the follow-up could run against a different cluster than the command it follows. The workload name came from command output. |
+| terraform init/apply → validate, plan, output, state list | Ignores `-chdir`, `TF_WORKSPACE` and the cwd at completion. |
+| docker compose up → ps, logs | Drops `-f` and `-p`, so it could target a different project. |
+| git commit → `git push --dry-run` | Contacts the remote: not a local inspection. |
+| git merge/rebase → status/log; package install → test/outdated | Target-safe, but no better than the existing history and Composer suggestions. |
+
+None was scope-aware: on a remote shell they would suggest against the remote host. The useful remainder is already covered by history ranking and Command Composer.
+
+## 8. Quit protection (approved 2026-12-23)
+
+### Entry points
+
+- **Menu Quit (Cmd+Q):** previously the predefined item terminated the app with no check, bypassing even the chat-save guard. It is now a custom "Quit Glyph" item. Rust emits `glyph://quit-requested` to the main window, which runs protection, saves chats and terminal history, then calls `app_quit`. `app_quit` refuses any window except main.
+- **Closing the main window:** the existing chat-save close guard now runs protection first.
+
+### What is checked (observed state only)
+
+- Terminal commands between an observed start and completion (`registry.listTerminalWork`). These include commands in retained closed terminals, which are labelled.
+- Background jobs that have not exited (`shell_bg_list`). If the list fails, the dialog says the jobs could not be checked.
+- Ask Glyph replies still streaming.
+
+Idle shells, including idle retained terminals, never prompt.
+
+### How work is grouped
+
+- **On this computer:** commands, coding agents (claude, codex, aider, gemini and others), jobs and AI replies.
+- **Connected to remote hosts:** the dialog states that quitting closes the connection, and that remote work stops unless it runs in tmux, screen or nohup.
+
+### Interaction
+
+- "Keep working" is focused and is also what Escape and an outside click do. "Quit anyway" is the destructive action.
+- If saving fails after confirmation, Glyph stays open and says why.
+
+### Native verification (sandbox)
+
+- `sleep 600`, then Cmd+Q: the dialog listed the command (`design/review/phase10a/09-quit-protection.png`).
+- Escape: Glyph stayed open and the command kept running.
+- Ctrl+C, then Cmd+Q: Glyph quit with no prompt.
+
+### Limitations
+
+macOS Dock "Quit", logout and restart send `terminate:` directly. Tauri does not expose `applicationShouldTerminate`, so those paths are not protected. They are recorded for Phase 11 and Astra.

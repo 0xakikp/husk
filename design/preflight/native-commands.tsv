@@ -138,3 +138,4 @@ tailscale::tailscale_test_connection	42
 tailscale::tailscale_set_prefs	42
 tailscale::tailscale_get_prefs	42
 tailscale::tailscale_generate_ssh_command	42
+app_quit	2,8

@@ -1,0 +1,20 @@
+.quit-confirm[data-slot="alert-dialog-content"] { max-width: 440px; gap: 16px; }
+.quit-confirm__groups { display: grid; gap: 12px; max-height: 280px; overflow-y: auto; }
+.quit-confirm__groups h3 { margin: 0 0 6px; color: var(--muted-foreground); font: 500 11px/1.4 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
+.quit-confirm__groups ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.quit-confirm__groups li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.quit-confirm__kind { color: var(--muted-foreground); font: 500 11px/1.4 var(--font-sans); }
+.quit-confirm__title { overflow: hidden; color: var(--foreground); font: 12px/1.45 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.quit-confirm__effect { color: var(--muted-foreground); font: 11.5px/1.45 var(--font-sans); }
+.quit-confirm li[data-kind="remote-connection"], .quit-confirm li[data-kind="remote-command"] { border-style: dashed; }
+.quit-confirm [data-slot="alert-dialog-footer"] { gap: 8px; }
+.quit-confirm [data-slot="alert-dialog-cancel"] {
+  min-height: 30px; padding: 0 14px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--foreground); color: var(--background); font: 500 12px var(--font-sans);
+}
+.quit-confirm [data-slot="alert-dialog-action"] {
+  min-height: 30px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--destructive) 45%, var(--border)); border-radius: 6px;
+  background: transparent; color: var(--destructive); font: 500 12px var(--font-sans);
+}
+.quit-confirm [data-slot="alert-dialog-action"]:hover { background: color-mix(in srgb, var(--destructive) 12%, transparent); }
+.quit-confirm [data-slot="alert-dialog-cancel"]:focus-visible, .quit-confirm [data-slot="alert-dialog-action"]:focus-visible { outline: 2px solid var(--ring, var(--foreground)); outline-offset: 2px; }

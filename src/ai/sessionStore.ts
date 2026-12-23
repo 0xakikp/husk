@@ -352,6 +352,12 @@ function installPersistenceLifecycle() {
       if (closeInProgress || closeCompleted) return;
       closeInProgress = true;
       try {
+        // Quit protection (main window only): observed running work asks
+        // first; "Keep working" leaves the window open and the guard in place.
+        if (win.label === "main") {
+          const { confirmQuitIfBusy } = await import("../shell/quitGuard");
+          if (!await confirmQuitIfBusy()) return;
+        }
         // A retry also restores protection before trying storage again. If
         // changes arrive during native unsubscription, restore the guard BEFORE
         // awaiting another save so duplicate close requests cannot bypass it.

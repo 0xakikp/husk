@@ -50,7 +50,13 @@ use tauri::Manager;
  */
 #[cfg(target_os = "macos")]
 fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
-    use tauri::menu::{AboutMetadata, MenuBuilder, SubmenuBuilder};
+    use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+
+    /* Quit asks the main window first (quit protection: running commands,
+    agents, jobs). The predefined Quit item terminates without that. */
+    let quit = MenuItemBuilder::with_id(QUIT_MENU_ID, "Quit Glyph")
+        .accelerator("CmdOrCtrl+Q")
+        .build(app)?;
 
     let app_menu = SubmenuBuilder::new(app, "Glyph")
         .about(Some(AboutMetadata::default()))
@@ -61,7 +67,7 @@ fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         .hide_others()
         .show_all()
         .separator()
-        .quit()
+        .item(&quit)
         .build()?;
 
     let edit_menu = SubmenuBuilder::new(app, "Edit")
@@ -85,6 +91,29 @@ fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+const QUIT_MENU_ID: &str = "glyph-quit";
+
+/// Quit requested from the menu: the main window runs quit protection and
+/// saves, then calls `app_quit`. Without a main window there is nothing to
+/// protect, so exit directly.
+fn request_quit(app: &tauri::AppHandle) {
+    use tauri::Emitter;
+    if app.get_webview_window("main").is_some() && app.emit_to("main", "glyph://quit-requested", ()).is_ok() {
+        return;
+    }
+    app.exit(0);
+}
+
+/// Called by the main window after the person confirmed and work was saved.
+#[tauri::command]
+fn app_quit(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main window can quit Glyph.".into());
+    }
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _diagnostics = diagnostics::init();
@@ -97,6 +126,11 @@ pub fn run() {
             }
             if let tauri::WindowEvent::Focused(true) = event {
                 let _ = window.show();
+            }
+        })
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == QUIT_MENU_ID {
+                request_quit(app);
             }
         })
         .plugin(tauri_plugin_opener::init())
@@ -281,7 +315,8 @@ pub fn run() {
             tailscale::tailscale_test_connection,
             tailscale::tailscale_set_prefs,
             tailscale::tailscale_get_prefs,
-            tailscale::tailscale_generate_ssh_command
+            tailscale::tailscale_generate_ssh_command,
+            app_quit
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
