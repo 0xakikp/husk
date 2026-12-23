@@ -37,7 +37,7 @@ const source: Parameters<typeof useChatWindow>[0] = {
   model: { providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", source: "inherited", messages: 2 },
   models: [{ providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", label: "GPT-4.1", billing: "api" }],
   task: null, review: [],
-  pickModel: vi.fn(), onReview: vi.fn(),
+  pickModel: vi.fn(), onReview: vi.fn(), saveNote: vi.fn(),
 };
 let root: ReturnType<typeof createRoot>;
 let open: ReturnType<typeof useChatWindow>;
@@ -102,4 +102,15 @@ it("publishes scope, model and review state but never keys", async () => {
   const view = calls[calls.length - 1]?.[2];
   expect(view?.scope).toBe("Workspace · app");
   expect(JSON.stringify(view)).not.toMatch(/apiKey|baseURL/);
+});
+
+it("opens Save note in the main window only for a finished reply", () => {
+  source.messages = [{ role: "user", content: "q" }, { role: "assistant", content: "answer" }, { role: "assistant", content: "", streaming: true }];
+  receive({ type: "save-note", index: 0 });
+  receive({ type: "save-note", index: 2 });
+  receive({ type: "save-note", index: -1 });
+  expect(source.saveNote).not.toHaveBeenCalled();
+  receive({ type: "save-note", index: 1 });
+  expect(source.saveNote).toHaveBeenCalledExactlyOnceWith(1);
+  source.messages = [];
 });

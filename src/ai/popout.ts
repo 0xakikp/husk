@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { AiMessage } from "./sessionStore";
 import type { Prefs } from "../settings/preferences";
 import type { ModelOption } from "./modelOptions";
+import { describeResponseProvenance, type ResponseProvenance } from "./responseProvenance";
 
 export const CHAT_WINDOW = "ask-husk";
 export const CHAT_INPUT = "ask-husk:input";
@@ -11,7 +12,9 @@ export const CHAT_VIEW = "ask-husk:view";
 export type ChatView = {
   name: string;
   workspace: string;
-  messages: Pick<AiMessage, "role" | "content" | "streaming" | "notice">[];
+  /** `provenance` is the described trace saved with a finished reply: labels,
+      sizes and paths as the docked view shows them, never context contents. */
+  messages: (Pick<AiMessage, "role" | "content" | "streaming" | "notice"> & { provenance?: ResponseProvenance })[];
   input: string;
   busy: boolean;
   blocked: string;
@@ -32,12 +35,18 @@ export type ChatView = {
 export type ChatInput =
   | { type: "draft" | "send"; text: string; revision: number }
   | { type: "stop" | "attach" | "ready" | "privacy" | "review" }
+  /** Index into the projected transcript; the main window re-checks it. */
+  | { type: "save-note"; index: number }
   /** `confirmed` is required when the provider changes in a conversation
       with history; the main window checks again before applying. */
   | { type: "model"; providerId: string; model: string; confirmed: boolean };
 
+export const TRANSCRIPT_LIMIT = 100;
 export function transcript(messages: AiMessage[]): ChatView["messages"] {
-  return messages.slice(-100).map(({ role, content, streaming, notice }) => ({ role, content, streaming, notice }));
+  return messages.slice(-TRANSCRIPT_LIMIT).map(({ role, content, streaming, notice, trace }) =>
+    role === "assistant" && trace && !streaming
+      ? { role, content, streaming, notice, provenance: describeResponseProvenance(trace) }
+      : { role, content, streaming, notice });
 }
 
 type Detached = { owner: string; route: string; privacy: boolean; focus: () => void };

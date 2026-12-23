@@ -223,6 +223,58 @@ All approved; recorded in [HANDOFF.md](HANDOFF.md):
 
 All of these land in 10A. Advanced cloud and runtime context resolution stays in 10D.
 
+### Ask Glyph major visual fidelity pass (recorded 2026-12-23, 10A)
+
+Compared with the CORE prototype and native study at equal sizes. One conversation architecture and one composer serve the right dock, left dock, full workspace and detached window; no competing chat implementation.
+
+- **Conversation library:** single-line titles, sans type, rename, archive and delete revealed on hover or keyboard focus (always shown on touch). Automatically created empty pane and workspace chats move under a collapsed **Not started (n)** section; a draft, task or current selection keeps a chat in the main list. Search across chats and messages, scopes, drafts and the resizable, collapsible sidebar are unchanged. Pinned conversations and workspace grouping were evaluated and deferred: the date groups plus Not started already remove the clutter, and pinning needs a storage field.
+- **Reading:** in the full workspace the question is a left-ruled heading ("You" label, time beside it); its Copy and Reuse float at its top-right on hover or focus. Model names appear once per reply.
+- **Response provenance (operator requirement):** each reply keeps provider and model, execution mode, granted access, workspace name and full path, context sources and sizes, tools and omitted history, all read from the trace saved with that reply, never from current settings. A compact summary (`model · mode · n sources`) sits in a refined action row with Copy, Save note and Ask again; **Details** opens one shared execution-details surface (`src/ai/responseProvenance.ts`, `src/ai/ResponseDetails.tsx`). The newest reply keeps its actions in view; earlier ones reveal them on hover or focus. Nothing was removed.
+- **Parity:** the detached window now shows the same provenance and details and offers Copy, Save note (completed in Glyph, where Vault capture lives) and Ask again (through the same checked send path). Only the described provenance crosses windows, never raw context.
+- **Astra (12):** major visual fidelity requirement. Compare every Ask Glyph surface against CORE in Graphite, Carbon, AMOLED and Light; check that provenance and security information remain reachable and that keyboard and screen reader access match the visible actions.
+
+### Theme identity and visual parity (recorded 2026-12-23)
+
+Carbon must not be the only theme with the full CORE treatment. Graphite, AMOLED Black and Light each need a deliberate identity, not a recolour or inversion:
+
+- surface hierarchy and depth;
+- typography and contrast;
+- accent colours;
+- borders and separators;
+- hover, selection and focus states;
+- shadows, transparency and materials;
+- terminal ANSI colours and cursor visibility;
+- AI conversation and code blocks;
+- composer, Command Center and popovers;
+- Beautiful Logs, Settings and every other surface.
+
+AMOLED keeps true black surfaces while preserving hierarchy through borders, type weight and accent. Light should read as a designed, professional theme rather than an inverted dark one. Independent terminal personalization and user-selected accents stay intact.
+
+- **Plan:** audit each theme's token set against Carbon's CORE overrides (`src/terminal/GlyphAskCarbon.css` and the theme files). Move shared CORE structure into theme-neutral rules, then craft per-theme tokens. Review native screenshots and interactions for every theme at equal sizes and states.
+- **Astra (12):** theme-specific visual fidelity, accessibility and contrast (WCAG AA for text and focus indicators) in all four appearances.
+
+### Remote development checkpoints (recorded 2026-12-23)
+
+Development moves from local-only to remote checkpoints on `design/transformation`, after a pre-push audit:
+- history and outgoing commits;
+- secrets and personal information, including screenshots and recordings;
+- build artifacts and large files;
+- GitHub Actions triggers;
+- repository visibility.
+
+The existing HUSK repository is public. Nothing is pushed until the operator approves public visibility or authorizes a private backup repository. After approval:
+- push the existing branch with its history intact;
+- run relevant regression tests before each push;
+- never force-push without approval.
+
+Prohibited throughout:
+- pushing to `main` or merging into it;
+- renaming the repository;
+- releases, production tags or version bumps;
+- changes to signing or updater infrastructure.
+
+The Astra audit is still required before the final merge, migration and release.
+
 ## Professional development capability matrix (filled in Phase 09)
 
 One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).
@@ -357,6 +409,8 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
   - The CORE right dock, its adaptive width and terminal reflow during animation.
   - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
+- **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
+- **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
 
 ## Remember this fix removed (recorded 2026-12-23, Phase 08C)

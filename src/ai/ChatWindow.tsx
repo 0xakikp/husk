@@ -89,7 +89,17 @@ export function ChatWindow() {
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     }}>
       {!view ? "Connecting to Glyph…" : !view.messages.length ? "What can I help you with?" : null}
-      {view?.messages.map((m, i) => <ChatMessage key={i} {...m} />)}
+      {view?.messages.map((m, i) => {
+        if (m.role !== "assistant") return <ChatMessage key={i} {...m} />;
+        // Ask again resends the question this reply answered, through the
+        // same checked send path as the composer below.
+        let question = "";
+        for (let j = i - 1; j >= 0; j -= 1) if (view.messages[j].role === "user") { question = view.messages[j].content; break; }
+        const canAsk = !!question.trim() && !view.blocked && !view.busy;
+        return <ChatMessage key={i} {...m}
+          onSaveNote={() => void send({ type: "save-note", index: i })}
+          onAskAgain={canAsk ? () => { follow.current = true; void send({ type: "send", text: question, revision: ++revision.current }); } : undefined} />;
+      })}
     </div>
     <footer>
       {view?.task ? (

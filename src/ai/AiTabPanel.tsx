@@ -106,6 +106,7 @@ export function AiTabPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [showUnstarted, setShowUnstarted] = useState(false);
   const [query, setQuery] = useState("");
   const [focusMode, setFocusMode] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -231,7 +232,12 @@ export function AiTabPanel({
     return sessions.filter((s) => sessionMatchesQuery(s, q));
   }, [sessions, query]);
 
-  const activeList = filtered.filter((s) => !s.archived);
+  /* Empty pane/workspace chats are created automatically. They stay one click
+     away under "Not started", not listed as chat history. A draft, task or the
+     current selection keeps a chat in the main list. */
+  const isUnstarted = (s: typeof sessions[0]) => s.messages.length === 0 && !s.input?.trim() && !s.task && s.id !== activeSession.id;
+  const unstartedList = filtered.filter((s) => !s.archived && isUnstarted(s));
+  const activeList = filtered.filter((s) => !s.archived && !isUnstarted(s));
   const archivedList = filtered.filter((s) => s.archived);
 
   const groupedActive = useMemo(() => {
@@ -309,10 +315,8 @@ export function AiTabPanel({
         key={s.id}
         data-session-id={s.id}
         className={cn(
-          "ai-session-row group relative flex min-w-0 items-start gap-2 rounded-md border px-2 py-1 font-mono text-[11px] transition-all",
-          isActive
-            ? "border-primary/60 bg-primary/[0.07] text-foreground"
-            : "border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          "ai-session-row group relative flex min-w-0 items-center gap-2 rounded-md px-2 transition-colors",
+          isActive ? "is-active text-foreground" : "text-muted-foreground hover:text-foreground"
         )}
       >
         {editingId === s.id ? (
@@ -337,8 +341,8 @@ export function AiTabPanel({
               onClick={() => selectSession(s.id)}
               aria-current={isActive ? "true" : undefined}
               aria-label={`${s.name}${isArchived ? ", archived" : ""}`}
-              title={s.name}
-              className="flex flex-1 min-w-0 flex-col items-start text-left"
+              title={preview && preview !== "No messages yet" ? `${s.name}\n${preview}` : s.name}
+              className="ai-session-row-main flex flex-1 min-w-0 flex-col items-start text-left"
             >
               <span className="ai-session-row-title flex min-w-0 w-full items-center gap-1.5">
                 <span
@@ -351,7 +355,7 @@ export function AiTabPanel({
                 >
                   <HugeiconsIcon icon={isTerminal ? ComputerTerminal02Icon : BubbleChatIcon} size={12} strokeWidth={1.75} />
                 </span>
-                <span className="truncate font-medium">{s.name}</span>
+                <span className="ai-session-row-name">{s.name}</span>
                 {isTerminal && showTerminalBadge && (
                   <span className="ai-session-terminal-badge shrink-0 rounded border border-emerald-400/20 px-1 py-px text-[11px] font-medium uppercase tracking-wide text-emerald-400/70">
                     terminal
@@ -369,13 +373,11 @@ export function AiTabPanel({
                   </span>
                 )}
               </span>
-              <span className="ai-session-preview ml-4 mt-px text-[11px] text-muted-foreground/45 group-hover:text-muted-foreground/60 transition-colors line-clamp-1">
-                {preview}
-              </span>
+              <span className="ai-session-preview sr-only">{preview}</span>
             </button>
 
             {/* actions — hidden until hover/selected */}
-            <div className={cn("ai-session-row-actions flex items-center gap-0.5 shrink-0", !isActive && "opacity-0 group-hover:opacity-100 transition-opacity")}>
+            <div className="ai-session-row-actions flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => startRename(s.id, s.name)}
@@ -518,7 +520,7 @@ export function AiTabPanel({
           </div>
         </div>
         <div className="ai-session-list flex-1 overflow-y-auto p-2" aria-label="Conversations">
-          {groupedActive.length === 0 && archivedList.length === 0 ? (
+          {groupedActive.length === 0 && archivedList.length === 0 && unstartedList.length === 0 ? (
             <div className="ai-session-empty px-2 py-6 text-center text-[11.5px] text-muted-foreground/40" role="status">
               {query.trim() ? "No matching chats" : "No chats yet"}
             </div>
@@ -526,7 +528,7 @@ export function AiTabPanel({
             <div className="flex flex-col gap-3">
               {groupedActive.map(([group, items]) => (
                 <div key={group} className="flex flex-col gap-0.5">
-                  <div className="ai-session-date px-2 pb-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/35">
+                  <div className="ai-session-date px-2 pb-0.5">
                     {group}
                   </div>
                   {items.map((s) => sessionRow(s))}
@@ -534,6 +536,14 @@ export function AiTabPanel({
               ))}
             </div>
           )}
+
+          {unstartedList.length > 0 && <div className="ai-session-unstarted">
+            <button type="button" className="ai-session-section-toggle" aria-expanded={showUnstarted} onClick={() => setShowUnstarted((value) => !value)}>
+              <span>Not started</span><span className="ai-session-section-count">{unstartedList.length}</span>
+              <HugeiconsIcon icon={ArrowRight01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: showUnstarted ? "rotate(90deg)" : undefined }} />
+            </button>
+            {showUnstarted && <div className="flex flex-col gap-0.5 mt-1">{unstartedList.map((session) => sessionRow(session))}</div>}
+          </div>}
 
           {archivedList.length > 0 && (
             <div className="mt-3 pt-2 border-t border-border/30">

@@ -51,7 +51,13 @@
   - Advanced AWS/Azure/GCP/OCI/Terraform/Python/Conda resolution stays in 10D.
 - **AI output budget:** decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
 
+**Recorded requirements (2026-12-23, see roadmap):**
+- Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
+- Theme identity and visual parity across Graphite, Carbon, AMOLED and Light (queued next, after the Ask Glyph pass).
+- Remote checkpoints for `design/transformation`: pre-push audit first; nothing is pushed until the operator approves public visibility of the HUSK repository or a private backup.
+
 **Pending decisions (operator):**
+- **Push destination:** the HUSK repository is public. Approve public visibility for `design/transformation` or authorize a private backup repository; the pre-push audit result is in this session's report.
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.

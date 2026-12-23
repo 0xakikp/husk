@@ -18,7 +18,9 @@ describe("Ask Husk motion", () => {
       expect(css).not.toContain(`@keyframes ${oldAnimation}`);
     }
     expect(rule(".ctx-inspector")).toContain("animation: husk-surface-in");
-    expect(rule(".ai-reply-trace-details")).toContain("animation: husk-surface-in");
+    // Shared by docked, full and detached Ask Glyph, so it lives with ResponseDetails.
+    const details = readFileSync(new URL("../ai/ResponseDetails.css", import.meta.url), "utf8");
+    expect(details.slice(details.indexOf(".ai-reply-trace-details {"), details.indexOf("}", details.indexOf(".ai-reply-trace-details {")))).toContain("animation: husk-surface-in var(--motion-normal) var(--motion-ease) both");
   });
 
   it("never interpolates the terminal-facing panel dimensions", () => {

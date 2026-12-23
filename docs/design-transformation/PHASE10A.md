@@ -187,3 +187,32 @@ Idle shells, including idle retained terminals, never prompt.
 ### Limitations
 
 macOS Dock "Quit", logout and restart send `terminate:` directly. Tauri does not expose `applicationShouldTerminate`, so those paths are not protected. They are recorded for Phase 11 and Astra.
+
+## 9. Ask Glyph visual fidelity pass and response provenance
+
+Compared against the CORE prototype (`design/review/transformation/core/ask.png`) and the native study at 1380×850. The shared composer and conversation store serve every surface; no new chat implementation.
+
+- **Conversation library** (`src/ai/AiTabPanel.tsx`, `.css`): single-line sans titles that use the full row; the preview moved to the tooltip and screen-reader text. Rename, archive and delete overlay the row on hover or keyboard focus (always visible on touch). Automatically created empty chats are under a collapsed **Not started (n)**; a draft, a task or the current selection keeps a chat in the main list. Search, scopes, archive and the resizable sidebar are unchanged.
+- **Reading** (`FullChatTranscript.css`): in the full workspace the question is a left-ruled heading with "You" and its time beside it; Copy and Reuse float at the top-right on hover or focus. Font-size preferences are never overridden (existing invariant).
+- **Response provenance:** `describeResponseProvenance()` reads only the trace saved with a reply:
+  - model and provider;
+  - mode (API or signed-in subscription);
+  - access (read-only, reviewed changes, or auto-apply, with an explanation; older replies say edit access wasn't recorded);
+  - workspace name and full path, or SSH host and path;
+  - each context source with its size;
+  - tools with their state;
+  - omitted history.
+
+  The action row shows `model · mode · n sources`, then Details, Copy, Save note and Ask again. Details opens `ResponseDetails`, which every surface shares. Its text is selectable, and it scrolls into view. The duplicate model label in the message head is gone when a trace exists. The newest reply keeps its actions visible; earlier replies reveal them on hover or focus.
+- **Detached window** (`ChatMessage.tsx`, `ChatWindow.tsx`, `useChatWindow.ts`): the same summary and details, with Copy, Save note and Ask again:
+  - Save note sends `save-note` with a transcript index. The main window re-checks that it is a finished reply, docks, and opens Vault capture.
+  - Ask again resends the preceding question through the existing checked `send` path, and is hidden while busy or blocked.
+  - Only described provenance crosses windows, never raw context. User messages still carry only role and text.
+- **Fix:** WebKit leaves a column-flex scroller's bottom padding out of the scrollable area, so the latest reply's action row was clipped under the transcript edge (visible in the before shot). A trailing `::after` spacer fixes it.
+- **Tests:** `responseProvenance.test.ts` (5), detached reply actions (2), save-note mapping (1). Two tests now follow relocated rules: the snippet test scopes to the snippet's own Copy button, and the reveal-animation assertion moved to `ResponseDetails.css`.
+- **Evidence:** `design/review/phase10a/10-ask-glyph-before.png`, `11-ask-glyph-after-carbon.png`, and `12-ask-glyph-details-{carbon,graphite,amoled,light}.png` (expanded details in each appearance, synthetic sandbox).
+- **Not done or known:**
+  - Recordings of switching, search, hover, resize, streaming and dock transitions are not captured yet. Synthetic pointer and keyboard events didn't reach the webview in this session; AX press works.
+  - The docked and detached views were not re-shot natively.
+  - The "Latest response" pill can still appear over a just-expanded details panel on the newest reply. This predates the change; the follow state stays "away" although the view is at the end, and the cause is not yet found.
+  - Pinned conversations and workspace grouping were evaluated and deferred (see roadmap).

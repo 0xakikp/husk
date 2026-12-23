@@ -1020,6 +1020,14 @@
   line-height: 1.6;
 }
 
+/* WebKit leaves a column flex scroller's bottom padding out of its scrollable
+   area, so the newest reply's action row sat under the edge even when
+   following the latest message. A trailing spacer is always counted. */
+.composer-messages::after {
+  content: "";
+  flex: 0 0 12px;
+}
+
 .composer-full .composer-messages {
   font-size: var(--composer-font-size, 12px);
   line-height: 1.6;
@@ -1216,23 +1224,8 @@
   transition: color var(--motion-fast) var(--motion-ease);
 }
 
-.ai-reply-trace-summary:hover { color: color-mix(in srgb, var(--foreground) 75%, transparent); }
-.ai-reply-trace-dot { color: var(--primary); font-size: 7px; }
-.ai-reply-trace-sep,
-.ai-reply-trace-summary-context {
-  flex: 0 0 auto;
-  color: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
-  white-space: nowrap;
-}
-
-.ai-reply-trace-sep { color: color-mix(in srgb, var(--muted-foreground) 35%, transparent); }
-
-.ai-reply-trace-summary-provider {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.ai-reply-trace-summary:hover { color: color-mix(in srgb, var(--foreground) 80%, transparent); }
+.ai-reply-trace-summary[aria-expanded="true"] { color: var(--foreground); }
 
 .ai-reply-trace-summary-details {
   flex: 0 0 auto;
@@ -1246,25 +1239,45 @@
   display: none;
 }
 
-.ai-reply-trace-details {
-  display: grid;
-  gap: 3px;
-  margin-top: 3px;
-  border-left: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  padding: 4px 0 4px 8px;
-  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
+.ai-reply-trace-summary-chevron {
+  flex: 0 0 auto;
+  transition: transform var(--motion-fast) var(--motion-ease);
 }
 
-.ai-reply-trace-detail-row {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 7px;
-  font-size: 11px;
-  line-height: 1.45;
+.ai-reply-trace-summary-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
-.ai-reply-trace-detail-row > span { color: color-mix(in srgb, var(--muted-foreground) 60%, transparent); }
-.ai-reply-trace-detail-row > strong { min-width: 0; color: color-mix(in srgb, var(--foreground) 78%, transparent); font-weight: 500; overflow-wrap: anywhere; }
+.ai-reply-trace-summary:focus-visible,
+.msg-act:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+/* Progressive disclosure for message actions. The newest reply keeps them in
+   view; earlier messages reveal them on hover or keyboard focus, so they stay
+   reachable by Tab and keep their names. Touch devices always show them. */
+.msg-block:not(.is-latest) .msg-block-foot {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+
+.msg-block:not(.is-latest):hover .msg-block-foot,
+.msg-block:not(.is-latest):focus-within .msg-block-foot {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .msg-block:not(.is-latest) .msg-block-foot { opacity: 1; }
+  .composer-full .msg-block .msg-time { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-block-foot, .ai-reply-trace-summary-chevron { transition: none; }
+}
 
 .msg-act {
   display: inline-flex;

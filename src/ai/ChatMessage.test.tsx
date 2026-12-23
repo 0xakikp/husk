@@ -24,8 +24,8 @@ it("formats mixed prose and shell commands in order and copies only the code", a
   expect(host.querySelector("pre code")?.textContent).toBe(code);
   expect(host.textContent).not.toContain("```");
   expect(host.textContent).toMatch(/failed.*Try this:.*ls.*Then check/s);
-  expect(host.querySelectorAll("button")).toHaveLength(1);
-  await act(async () => host.querySelector("button")!.click());
+  expect(host.querySelectorAll(".popout-snippet button")).toHaveLength(1);
+  await act(async () => host.querySelector<HTMLButtonElement>(".popout-snippet button")!.click());
   expect(writeText).toHaveBeenCalledExactlyOnceWith(code);
   expect(host.textContent).toContain("Copied");
 });
@@ -37,4 +37,28 @@ it("preserves partial streamed snippets, lists and literal HTML without executin
   expect(host.querySelectorAll(".wb-md-li")).toHaveLength(2);
   expect(host.querySelector("pre")?.textContent).toBe("  <div>");
   expect(host.querySelector("img")).toBeNull();
+});
+
+it("offers the docked reply actions and saved provenance in the detached window", async () => {
+  const onAskAgain = vi.fn(), onSaveNote = vi.fn();
+  const provenance = { summary: "gpt-5 · API · 1 source", label: "Response details: OpenAI, gpt-5", rows: [
+    { key: "workspace" as const, label: "Workspace", value: "relay", items: ["/sandbox/projects/relay"], code: true },
+  ] };
+  await act(async () => root.render(<ChatMessage role="assistant" content="Answer" provenance={provenance} onAskAgain={onAskAgain} onSaveNote={onSaveNote} />));
+  const details = host.querySelector<HTMLButtonElement>(".popout-reply-summary")!;
+  expect(details.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => details.click());
+  expect(host.querySelector(".ai-reply-trace-details")?.textContent).toContain("/sandbox/projects/relay");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Copy message"]')!.click());
+  expect(writeText).toHaveBeenLastCalledWith("Answer");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Save response to Vault"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Ask again"]')!.click());
+  expect(onSaveNote).toHaveBeenCalledOnce();
+  expect(onAskAgain).toHaveBeenCalledOnce();
+});
+
+it("hides Ask again when the main window would refuse it", async () => {
+  await act(async () => root.render(<ChatMessage role="assistant" content="Answer" />));
+  expect(host.querySelector('[aria-label="Ask again"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Copy message"]')).not.toBeNull();
 });

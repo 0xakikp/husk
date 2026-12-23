@@ -1,5 +1,7 @@
 import { BRAND } from "../brand/brand";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { describeResponseProvenance } from "../ai/responseProvenance";
+import { ResponseDetails } from "../ai/ResponseDetails";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Cancel01Icon,
@@ -13,7 +15,6 @@ import {
   ArrowDown01Icon,
   Folder01Icon,
   NotebookIcon,
-  MoreHorizontalIcon,
   ArrowUp02Icon,
   Alert02Icon,
   Copy01Icon,
@@ -281,84 +282,62 @@ function CollapsibleMarkdownText({ text, workspaceRoot, full = false, streaming 
 
 function AiReplyTraceRow({ trace }: { trace: AiReplyTrace }) {
   const [expanded, setExpanded] = useState(false);
-  const detailsRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDListElement>(null);
+  const detailsId = useId();
   useLayoutEffect(() => {
     if (!expanded || !detailsRef.current) return;
     const details = detailsRef.current;
     const transcript = details.closest<HTMLElement>(".composer-messages");
     if (!transcript) return;
-    const detailsRect = details.getBoundingClientRect();
-    const transcriptRect = transcript.getBoundingClientRect();
-    if (detailsRect.bottom > transcriptRect.bottom) {
-      transcript.scrollTop += detailsRect.bottom - transcriptRect.bottom + 8;
-    }
+    /* Bring the whole panel into view. Measure again once it has laid out
+       and finished its short reveal, so the last reply's details are never
+       left under the transcript edge. */
+    const reveal = () => {
+      const detailsRect = details.getBoundingClientRect();
+      const transcriptRect = transcript.getBoundingClientRect();
+      if (detailsRect.bottom > transcriptRect.bottom) {
+        transcript.scrollTop += detailsRect.bottom - transcriptRect.bottom + 8;
+      }
+      // The latest reply settles at the end, so the reader is still following
+      // and no "Latest response" pill covers its details.
+      if (!details.closest(".msg-block")?.nextElementSibling) {
+        transcript.scrollTop = transcript.scrollHeight;
+      }
+      // A small programmatic change may not produce a scroll event; tell the
+      // transcript so its follow state matches what the reader sees.
+      transcript.dispatchEvent(new Event("scroll"));
+    };
+    reveal();
+    const frame = requestAnimationFrame(reveal);
+    details.addEventListener("animationend", reveal, { once: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      details.removeEventListener("animationend", reveal);
+    };
   }, [expanded]);
-  /* The full provider label is useful in the expanded inspection, but it made
-     the inline trace unreadable in a narrow dock (for example “Codex (my
-     subscription) · model · subscription…”). The summary states only the
-     choice the user needs at a glance; all exact information remains one click
-     away below. */
-  const providerName = trace.providerLabel.replace(/\s*\(my subscription\)\s*/i, "").trim();
-  const summaryProvider = trace.mode === "subscription"
-    ? `Signed-in ${providerName}`
-    : `API ${providerName}`;
+  /* Read from the trace saved with this reply, never current settings. The
+     summary names the model, how it ran and how much context went with it;
+     provider, granted access, the full workspace path, each context source and
+     tool are one click away in the shared details surface. */
+  const provenance = useMemo(() => describeResponseProvenance(trace), [trace]);
   return (
     <div className="ai-reply-trace">
       <button
         type="button"
         className="ai-reply-trace-summary"
         onClick={() => setExpanded((value) => !value)}
-        title="Show the model, attached context, and tools used for this answer"
+        title="Show the provider, access, workspace, context and tools for this answer"
+        aria-label={provenance.label}
         aria-expanded={expanded}
+        aria-controls={expanded ? detailsId : undefined}
       >
-        <span className="ai-reply-trace-dot" aria-hidden="true">●</span>
-        <span className="ai-reply-trace-summary-provider" title={trace.providerLabel}>{summaryProvider}</span>
-        <span className="ai-reply-trace-sep">·</span>
-        <span className="ai-reply-trace-summary-context">{trace.context.length} context</span>
+        <span className="ai-reply-trace-summary-provider">{provenance.summary}</span>
         <span className="ai-reply-trace-summary-details">
-          <span className="ai-reply-trace-summary-details-label">{expanded ? "Hide" : "Details"}<HugeiconsIcon icon={ArrowDown01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: expanded ? "rotate(180deg)" : undefined }} /></span>
-          <HugeiconsIcon
-            icon={MoreHorizontalIcon}
-            size={12}
-            strokeWidth={1.8}
-            className="ai-reply-trace-summary-details-icon"
-            aria-hidden="true"
-          />
+          <span className="ai-reply-trace-summary-details-label">{expanded ? "Hide details" : "Details"}</span>
+          <HugeiconsIcon icon={ArrowDown01Icon} size={11} strokeWidth={1.8} className="ai-reply-trace-summary-chevron" aria-hidden="true" style={{ transform: expanded ? "rotate(180deg)" : undefined }} />
         </span>
       </button>
-      {expanded && (
-        <div ref={detailsRef} className="ai-reply-trace-details">
-          <div className="ai-reply-trace-detail-row">
-            <span>model</span>
-            <strong>{trace.providerLabel} · {trace.modelLabel}</strong>
-          </div>
-          <div className="ai-reply-trace-detail-row">
-            <span>access</span>
-            <strong>{trace.mode === "subscription"
-              ? trace.workspaceAutoApply
-                ? "signed-in · Glyph actions · auto-apply enabled"
-                : "signed-in · Glyph actions · reviewed changes"
-              : "API · Glyph actions · reviewed changes"}</strong>
-          </div>
-          <div className="ai-reply-trace-detail-row">
-            <span>workspace</span>
-            <strong>{trace.remoteWorkspace
-              ? `SSH ${trace.remoteWorkspace.host}:${trace.remoteWorkspace.path}`
-              : trace.workspacePath || "general chat · no workspace selected"}</strong>
-          </div>
-          <div className="ai-reply-trace-detail-row">
-            <span>context</span>
-            <strong>{trace.context.length ? trace.context.map((item) => `${item.label} (${formatKb(item.bytes)})`).join(" · ") : "message only"}</strong>
-          </div>
-          {!!trace.historyMessagesOmitted && <div className="ai-reply-trace-detail-row"><span>history</span><strong>{trace.historyMessagesOmitted} older messages omitted from this request; full chat saved</strong></div>}
-          {trace.tools.length > 0 && (
-            <div className="ai-reply-trace-detail-row">
-              <span>tools</span>
-              <strong>{trace.tools.map((tool) => `${tool.state === "complete" ? "✓" : tool.state === "running" ? "…" : tool.state} ${tool.name}`).join(" · ")}</strong>
-            </div>
-          )}
-        </div>
-      )}
+      {expanded && <ResponseDetails provenance={provenance} id={detailsId} ref={detailsRef} />}
     </div>
   );
 }
@@ -2906,6 +2885,12 @@ export function TerminalAiComposer({
      missing-key warning would keep reporting the old choice. Safe above the early
      return below — a hook after it would change hook order between renders. */
   const cfg = useConfig();
+  /* The newest finished reply keeps its actions in view; earlier ones reveal
+     them on hover or keyboard focus. */
+  let latestReplyIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === "assistant" && !messages[index].kind) { latestReplyIndex = index; break; }
+  }
   const conversationModel = resolveConversationModel(session, cfg, activeAgent?.model);
   const provider = conversationModel.provider;
   const currentModel = conversationModel.model;
@@ -3011,6 +2996,11 @@ export function TerminalAiComposer({
       setConversationModel(sessionId, { providerId, model });
     },
     onReview: () => {},
+    saveNote: (index) => {
+      const message = getSession(sessionId).messages[index];
+      if (!message) return;
+      showNoteCaptureActions(Math.max(16, window.innerWidth / 2 - 140), Math.max(16, window.innerHeight / 3), message.content, index);
+    },
     enabled: prefs.aiEnabled, name: session.name, workspace: workspaceScopePath || "",
     messages, input, busy: busy || automaticBusy,
     context: detached?.owner === owner ? contextItems.map(item => item.label) : [],
@@ -3545,7 +3535,7 @@ export function TerminalAiComposer({
           )
         ) : (
           messages.map((msg, i) => messageRenderCache.current.render(msg, [
-            sessionId, i, msg.content, msg.kind, msg.role, msg.timestamp, msg.streaming, msg.trace, msg.notice, msg.incomplete,
+            sessionId, i, i === latestReplyIndex, msg.content, msg.kind, msg.role, msg.timestamp, msg.streaming, msg.trace, msg.notice, msg.incomplete,
             dockSide, variant, activeAgent?.color, activeAgentName, currentModel, provider.defaultModel,
             workspacePath, copiedIdx, msgCopiedIdx === `${sessionId}:${msg.id ?? i}`,
           ], () => {
@@ -3643,7 +3633,7 @@ export function TerminalAiComposer({
             return (
               <div
                 key={i}
-                className={cn("msg-block", isUser ? "msg-block-user" : "msg-block-ai")}
+                className={cn("msg-block", isUser ? "msg-block-user" : "msg-block-ai", i === latestReplyIndex && "is-latest")}
                 onContextMenu={!isUser && !msg.streaming ? (event) => openResponseContextMenu(event, msg.content, i) : undefined}
               >
                 <div className="msg-block-head">
@@ -3657,9 +3647,11 @@ export function TerminalAiComposer({
                   >
                     {isUser ? "you" : activeAgentName.toLowerCase()}
                   </span>
-                  {!isUser && (
+                  {/* A reply with a saved trace names its model in the action row
+                      below; repeating it here was redundant metadata. */}
+                  {!isUser && !msg.trace && (
                     <span className="msg-meta">
-                      {(msg.trace?.modelLabel || currentModel).toLowerCase()}
+                      {currentModel.toLowerCase()}
                     </span>
                   )}
                   {timeLabel && <span className="msg-time">{timeLabel}</span>}
@@ -3688,7 +3680,7 @@ export function TerminalAiComposer({
                       title={messageCopied ? "Copied" : "Copy message"}
                     >
                       <HugeiconsIcon icon={messageCopied ? Tick02Icon : Copy01Icon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
-                      <span className="msg-act-label">{messageCopied ? "copied" : "copy"}</span>
+                      <span className="msg-act-label">{messageCopied ? "Copied" : "Copy"}</span>
                     </button>
                     {isUser ? (
                       <button
@@ -3699,7 +3691,7 @@ export function TerminalAiComposer({
                         title="Copy this message into your draft without changing history"
                       >
                         <HugeiconsIcon icon={PencilEdit02Icon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
-                        <span className="msg-act-label">reuse</span>
+                        <span className="msg-act-label">Reuse</span>
                       </button>
                     ) : (
                       <>
@@ -3712,7 +3704,7 @@ export function TerminalAiComposer({
                             title="Save or append to a Vault note"
                           >
                             <HugeiconsIcon icon={NotebookIcon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
-                            <span className="msg-act-label">save note</span>
+                            <span className="msg-act-label">Save note</span>
                           </button>
                         )}
                         <button
@@ -3723,7 +3715,7 @@ export function TerminalAiComposer({
                           title="Ask this question again using the current chat and context"
                         >
                           <HugeiconsIcon icon={RepeatIcon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
-                          <span className="msg-act-label">ask again</span>
+                          <span className="msg-act-label">Ask again</span>
                         </button>
                       </>
                     )}

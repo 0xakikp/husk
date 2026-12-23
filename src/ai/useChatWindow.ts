@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { AiMessage } from "./sessionStore";
 import { captureTerminalTarget, isCurrentTerminalTarget } from "./terminalTarget";
-import { CHAT_INPUT, CHAT_VIEW, CHAT_WINDOW, detachedChat, setDetachedChat, transcript, type ChatInput, type ChatView } from "./popout";
+import { CHAT_INPUT, CHAT_VIEW, CHAT_WINDOW, TRANSCRIPT_LIMIT, detachedChat, setDetachedChat, transcript, type ChatInput, type ChatView } from "./popout";
 
 type Source = Omit<ChatView, "messages" | "privacy" | "revision"> & {
   messages: AiMessage[];
@@ -16,6 +16,8 @@ type Source = Omit<ChatView, "messages" | "privacy" | "revision"> & {
   stop: () => void;
   pickModel: (providerId: string, model: string, confirmed: boolean) => void;
   onReview: () => void;
+  /** Open Save note for this message in the main window. */
+  saveNote: (index: number) => void;
   close: (hide: boolean) => void;
   error: () => void;
 };
@@ -23,7 +25,8 @@ type Source = Omit<ChatView, "messages" | "privacy" | "revision"> & {
 let opening = false;
 
 // One native view, never a second session store. Limit streaming updates to
-// ten per second and never relay raw terminal context, credentials or traces.
+// ten per second and never relay raw terminal context, credentials or raw
+// traces; only the described provenance a reply already shows when docked.
 export function useChatWindow(source: Source) {
   const latest = useRef(source);
   const link = useRef<{ refresh: () => void; dispose: () => void } | null>(null);
@@ -119,6 +122,16 @@ export function useChatWindow(source: Source) {
           if (s.busy || typeof action.providerId !== "string" || typeof action.model !== "string") return;
           s.pickModel(action.providerId, action.model, action.confirmed === true);
           refresh();
+        } else if (action.type === "save-note") {
+          // Vault capture lives in the main window. Re-check the target there:
+          // only a finished reply, mapped from the projected transcript.
+          if (!Number.isSafeInteger(action.index) || action.index < 0) return;
+          const index = Math.max(0, s.messages.length - TRANSCRIPT_LIMIT) + action.index;
+          const message = s.messages[index];
+          if (!message || message.role !== "assistant" || message.streaming || !message.content.trim()) return;
+          attach = true;
+          s.saveNote(index);
+          void child.close().then(() => main.setFocus()).catch(() => finish(true));
         } else if (action.type === "review") {
           attach = true;
           s.onReview();

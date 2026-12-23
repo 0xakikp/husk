@@ -39,7 +39,7 @@
 }
 
 .ai-session-row {
-  padding: 7px 7px;
+  padding: 6px 8px;
   gap: 4px;
   border-color: transparent;
   border-radius: 5px;
@@ -47,10 +47,7 @@
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
-.ai-session-row:has([aria-current="true"]) {
-  background: var(--hover);
-  border-color: transparent;
-}
+
 
 .ai-session-row-title { min-height: 18px; }
 .ai-session-preview {
@@ -70,9 +67,53 @@
   padding: 0;
 }
 
-.ai-session-row-actions { gap: 0; }
+/* Titles use the full row. Rename, archive and delete overlay the end of the
+   row on hover or keyboard focus, over a fade so text never collides with
+   them; they stay in the tab order with their names. */
+.ai-session-row { position: relative; min-height: 32px; }
+.ai-session-row.is-active { background: var(--hover); color: var(--foreground); }
+.ai-session-row:not(.is-active):hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.ai-session-row-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.ai-session-row-main > span:first-child { width: 100%; min-width: 0; }
+.ai-session-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  gap: 0;
+  padding-left: 18px;
+  transform: translateY(-50%);
+  background: linear-gradient(to right, transparent, var(--row-bg, var(--panel, var(--bg))) 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+.ai-session-row.is-active { --row-bg: var(--hover); }
 .ai-session-row:hover .ai-session-row-actions,
-.ai-session-row:focus-within .ai-session-row-actions { opacity: 1; }
+.ai-session-row:focus-within .ai-session-row-actions { opacity: 1; pointer-events: auto; }
+.ai-session-row:not(.is-active):hover { --row-bg: color-mix(in srgb, var(--hover) 60%, var(--panel, var(--bg))); }
+
+.ai-session-section-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: 500 11.5px/1.4 var(--font-sans);
+}
+.ai-session-section-toggle:hover { color: var(--foreground); background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.ai-session-section-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 
 .ai-session-date {
   margin: 5px 0;
@@ -131,7 +172,7 @@
 .ai-tab-panel[data-compact] .ai-session-row { min-height: 44px; }
 
 @media (hover: none) {
-  .ai-session-row .ai-session-row-actions { opacity: 1; }
+  .ai-session-row .ai-session-row-actions { opacity: 1; pointer-events: auto; }
   .ai-session-heading button { width: 36px; height: 36px; }
   .ai-session-row-actions button { min-width: 28px; min-height: 36px; }
 }

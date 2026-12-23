@@ -84,3 +84,55 @@
 .composer-full .msg-block-compact:focus-within .msg-time {
   opacity: 1;
 }
+
+/* CORE reading column: the question reads as a left-ruled heading rather than
+   a chat bubble. "You" stays as a small label; its time and actions appear on
+   hover or keyboard focus. Shared composer, so docked chat keeps its bubble. */
+.composer-full .msg-block-user {
+  position: relative;
+  align-self: stretch;
+  max-width: none;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+
+.composer-full .msg-block-user .msg-role-user {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.composer-full .msg-block-user .msg-block-body {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.composer-full .msg-block-user .msg-time,
+.composer-full .msg-block-ai:not(.is-latest) .msg-time {
+  opacity: 0;
+}
+
+.composer-full .msg-block:hover .msg-time,
+.composer-full .msg-block:focus-within .msg-time {
+  opacity: 1;
+}
+
+
+/* The question's Copy and Reuse float at its top-right on hover or focus, so
+   hidden controls never lengthen the quote rule. */
+.composer-full .msg-block-user .msg-block-after {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.composer-full .msg-block-user .msg-block-foot {
+  padding: 0;
+  background: var(--background, var(--bg));
+}
+
+/* Its time sits beside "You", leaving the top-right for those actions. */
+.composer-full .msg-block-user .msg-time {
+  margin-left: 0;
+}

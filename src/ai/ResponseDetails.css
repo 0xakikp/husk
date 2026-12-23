@@ -1,0 +1,55 @@
+/* Expanded execution details: the same surface in every Ask Glyph view.
+   Label column, then a value with its supporting lines (full path, each
+   context source and size, each tool). Selectable so a path can be copied. */
+.ai-reply-trace-details {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 2px;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+  padding: 8px 10px;
+  user-select: text;
+  -webkit-user-select: text;
+  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
+}
+
+.ai-reply-trace-detail-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ai-reply-trace-detail-row > dt {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.ai-reply-trace-detail-row > dd {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+}
+
+.ai-reply-trace-detail-value {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ai-reply-trace-detail-item {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.ai-reply-trace-detail-item.is-code,
+.ai-reply-trace-detail-row[data-row="model"] .ai-reply-trace-detail-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
