@@ -63,7 +63,10 @@ fn write_store(app: &AppHandle, map: &HashMap<String, String>) -> Result<(), Str
     let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec(map).map_err(|e| e.to_string())?;
 
-    // 0600: only the owning user can read or write the secrets file.
+    // 0600: only the owning user can read or write the secrets file. The mode
+    // applies only when the file is created, so a temp file left by an
+    // interrupted write (possibly with wider permissions) is removed first.
+    let _ = fs::remove_file(&tmp);
     let mut f = fs::OpenOptions::new()
         .write(true)
         .create(true)
