@@ -1673,92 +1673,74 @@
   }
 }
 
-/* ── Task Mode ─────────────────────────────────────────────────────────── */
+/* ── Task Mode (Phase 08B, CORE) ───────────────────────────────────────────
+   One calm surface: the objective first, a sentence-case status, a four-step
+   stepper from real task evidence, and quiet actions. No uppercase labels,
+   no monospace, no micro type. */
 
 .task-mode-card {
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--border));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--primary) 4%, var(--background));
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--primary) 78%, transparent);
-  font-family: var(--wb-mono);
+  padding: 12px 14px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 3%, var(--background));
+  /* The one semantic accent: a quiet primary edge marks supervised work. */
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
+  font-family: inherit;
 }
-
-.task-mode-card.is-paused { border-color: color-mix(in srgb, #eab308 38%, var(--border)); }
-.task-mode-card.is-stopped { border-color: color-mix(in srgb, var(--destructive) 34%, var(--border)); }
-.task-mode-card.is-completed { border-color: color-mix(in srgb, var(--primary) 22%, var(--border)); }
+.task-mode-card.is-paused .task-mode-status { color: #d9a93f; }
+.task-mode-card.is-stopped .task-mode-status { color: color-mix(in srgb, var(--destructive) 85%, var(--foreground)); }
 
 .task-mode-head,
-.task-mode-summary,
-.task-mode-meta,
 .task-mode-actions {
   display: flex;
   align-items: center;
 }
-
-.task-mode-head {
-  gap: 6px;
-  min-height: 27px;
-  padding: 4px 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 64%, transparent);
-  color: color-mix(in srgb, var(--foreground) 88%, transparent);
-  font-size: 8.5px;
-  letter-spacing: .09em;
-}
-
-.task-mode-marker { color: var(--primary); }
-.task-mode-spacer { flex: 1; }
-
-.task-mode-status {
-  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
-  border-radius: 4px;
-  padding: 1px 4px;
-  color: color-mix(in srgb, var(--primary) 88%, var(--foreground));
-  font-size: 7.5px;
-  letter-spacing: .05em;
-}
-
-.task-mode-card.is-paused .task-mode-status { color: #eab308; }
-.task-mode-card.is-stopped .task-mode-status { color: var(--destructive); }
-
-.task-mode-icon-btn {
-  border-radius: 4px;
-  padding: 2px 4px;
-  color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
-  font-size: 8px;
-  transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
-}
-
-.task-mode-icon-btn:hover {
-  background: color-mix(in srgb, var(--primary) 9%, transparent);
-  color: var(--primary);
-}
-
-.task-mode-summary {
-  gap: 10px;
-  padding: 7px 8px 6px;
-}
-
+.task-mode-head { gap: 8px; min-height: 22px; }
+.task-mode-marker { flex-shrink: 0; color: var(--primary); }
 .task-mode-objective {
+  flex: 1;
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
-  color: color-mix(in srgb, var(--foreground) 86%, transparent);
-  font-size: 9.5px;
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.task-mode-icon-btn {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
+  font-size: 12px;
+}
+.task-mode-icon-btn:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.task-mode-icon-btn:focus-visible,
+.task-mode-actions button:focus-visible { outline: 1px solid var(--primary); outline-offset: 1px; }
+
+.task-mode-subline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  min-width: 0;
+  color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
+  font-size: 12px;
+}
+.task-mode-status { color: var(--foreground); }
+.task-mode-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .task-mode-progress {
-  width: 72px;
-  height: 3px;
-  flex: 0 0 auto;
+  position: relative;
+  height: 2px;
+  margin-top: 10px;
   overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 60%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-
 .task-mode-progress > span {
   display: block;
   height: 100%;
@@ -1767,91 +1749,68 @@
   transition: width var(--motion-normal) var(--motion-ease);
 }
 
-.task-mode-meta {
-  gap: 7px;
-  padding: 0 8px 6px;
-  color: color-mix(in srgb, var(--muted-foreground) 62%, transparent);
-  font-size: 8px;
-  letter-spacing: .08em;
-}
-
-.task-mode-meta strong {
-  min-width: 0;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--foreground) 70%, transparent);
-  font-weight: 500;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .task-mode-stages {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-block: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
 }
-
-.task-mode-stage {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 1px 5px;
-  min-width: 0;
-  padding: 6px 7px;
+.task-mode-stage { min-width: 0; }
+.task-mode-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  font-size: 12px;
 }
-
-.task-mode-stage + .task-mode-stage { border-left: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.task-mode-stage-mark { grid-row: 1 / 3; display: inline-flex; align-items: center; color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
-.task-mode-stage strong { overflow: hidden; font-size: 8.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.task-mode-stage > span:last-child { overflow: hidden; color: color-mix(in srgb, var(--muted-foreground) 56%, transparent); font-size: 7.5px; text-overflow: ellipsis; white-space: nowrap; }
+.task-mode-stage-mark { display: inline-flex; flex-shrink: 0; color: color-mix(in srgb, var(--muted-foreground) 50%, transparent); }
+.task-mode-stage strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.task-mode-stage-detail {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-mode-stage.is-active .task-mode-stage-head,
+.task-mode-stage.is-review .task-mode-stage-head { color: var(--foreground); }
 .task-mode-stage.is-active .task-mode-stage-mark,
 .task-mode-stage.is-complete .task-mode-stage-mark { color: var(--primary); }
-.task-mode-stage.is-review .task-mode-stage-mark { color: #eab308; }
+.task-mode-stage.is-review .task-mode-stage-mark { color: #d9a93f; }
 .task-mode-stage.is-failed .task-mode-stage-mark { color: var(--destructive); }
-.composer-warn-icon { display: inline-block; margin-right: 3px; vertical-align: -1px; }
-.ai-reply-trace-summary-details-label { display: inline-flex; align-items: center; gap: 2px; }
 
 .task-mode-actions {
-  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 5px;
-  padding: 6px 8px;
+  gap: 6px;
+  margin-top: 12px;
 }
-
 .task-mode-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 5px;
-  padding: 3px 6px;
-  color: color-mix(in srgb, var(--foreground) 74%, transparent);
-  font-size: 8px;
-  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 7px;
+  color: var(--foreground);
+  font-size: 12px;
 }
-
-.task-mode-actions button:hover {
-  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  color: var(--primary);
-}
-
-.task-mode-actions button.is-primary { border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); color: var(--primary); }
-.task-mode-actions button.is-terminal {
-  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
-  background: color-mix(in srgb, var(--primary) 7%, transparent);
-  color: color-mix(in srgb, var(--primary) 88%, var(--foreground));
-}
-.task-mode-actions button:disabled {
-  cursor: not-allowed;
-  opacity: .42;
-}
-.task-mode-actions button.is-danger { color: color-mix(in srgb, var(--destructive) 82%, var(--foreground)); }
+.task-mode-actions button:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.task-mode-actions button.is-primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground, #0b0d0c); }
+.task-mode-actions button.is-terminal { color: var(--primary); }
+.task-mode-actions button:disabled { opacity: 0.45; cursor: default; }
+.task-mode-actions button.is-danger { color: color-mix(in srgb, var(--destructive) 85%, var(--foreground)); }
 
 @container (max-width: 440px) {
   .composer-dock-side .task-mode-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .composer-dock-side .task-mode-stage:nth-child(3) { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-  .composer-dock-side .task-mode-stage:nth-child(4) { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-  .composer-dock-side .task-mode-progress { width: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-mode-progress > span { transition: none; }
 }
 
 /* ── Markdown rendering in AI messages ──────────────────────────────────── */

@@ -508,53 +508,53 @@ function TaskModeCard({
   const stages = deriveAiTaskStages(task);
   const progress = taskProgress(task);
   const needsReview = stages.some((stage) => stage.state === "review");
-  const statusLabel = task.status !== "running" ? task.status.toUpperCase()
-    : busy ? "AI WORKING" : activity || (needsReview ? "NEEDS REVIEW" : "AWAITING YOU");
+  const statusLabel = task.status === "running"
+    ? busy ? "Working" : activity || (needsReview ? "Needs your review" : "Waiting for you")
+    : task.status === "paused" ? "Paused" : task.status === "stopped" ? "Stopped" : "Finished";
+  const current = stages.find((stage) => stage.state === "review") ?? stages.find((stage) => stage.state === "active");
 
   return (
-    <section className={cn("task-mode-card", `is-${task.status}`)} aria-label="Task Mode">
+    <section className={cn("task-mode-card", `is-${task.status}`)} aria-label={`Task: ${task.objective}`}>
       <div className="task-mode-head">
         <GlyphActivity className="task-mode-marker" state={task.status === "running" && busy ? "working" : needsReview ? "review" : "idle"} size={14} />
-        <strong>TASK MODE</strong>
-        <span className="task-mode-status">{statusLabel}</span>
-        <span className="task-mode-spacer" />
+        <div className="task-mode-objective" title={task.objective}>{task.objective}</div>
         {(task.status === "running" || task.status === "paused") && (
-          <button type="button" className="task-mode-icon-btn" onClick={onStop} title="Stop AI work and follow-ups. Running shell commands need a separate interrupt.">Stop Task</button>
+          <button type="button" className="task-mode-icon-btn" onClick={onStop} title="Stop AI work and follow-ups. Running shell commands need a separate interrupt.">Stop</button>
         )}
-        <button type="button" className="task-mode-icon-btn" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? "hide" : `${progress}%`}
+        <button type="button" className="task-mode-icon-btn" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+          {expanded ? "Hide" : "Details"}
         </button>
       </div>
-      <div className="task-mode-summary">
-        <div className="task-mode-objective" title={task.objective}>{task.objective}</div>
-        <div
-          className="task-mode-progress"
-          role="progressbar"
-          aria-label="Task evidence progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-        >
-          <span style={{ width: `${progress}%` }} />
-        </div>
+      <div className="task-mode-subline">
+        <span className="task-mode-status" role="status">{statusLabel}</span>
+        {current ? <span>· {current.label}</span> : null}
+        <span className="task-mode-where" title={task.workspacePath}>· {workspaceDisplayName(task.workspacePath)}</span>
+      </div>
+      <div
+        className="task-mode-progress"
+        role="progressbar"
+        aria-label="Task evidence progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+      >
+        <span style={{ width: `${progress}%` }} />
       </div>
       {expanded && (
         <>
-          <div className="task-mode-meta">
-            <span>WORKSPACE</span>
-            <strong title={task.workspacePath}>{workspaceDisplayName(task.workspacePath)}</strong>
-          </div>
-          <div className="task-mode-stages">
+          <ol className="task-mode-stages" aria-label="Task stages">
             {stages.map((stage) => (
-              <div key={stage.id} className={cn("task-mode-stage", `is-${stage.state}`)}>
-                <span className="task-mode-stage-mark" aria-hidden="true">
-                  <HugeiconsIcon icon={stage.state === "complete" ? Tick02Icon : stage.state === "failed" ? Cancel01Icon : stage.state === "review" ? Alert02Icon : CircleIcon} size={12} strokeWidth={stage.state === "active" ? 3 : 1.8} />
+              <li key={stage.id} className={cn("task-mode-stage", `is-${stage.state}`)} aria-current={stage === current ? "step" : undefined}>
+                <span className="task-mode-stage-head">
+                  <span className="task-mode-stage-mark" aria-hidden="true">
+                    <HugeiconsIcon icon={stage.state === "complete" ? Tick02Icon : stage.state === "failed" ? Cancel01Icon : stage.state === "review" ? Alert02Icon : CircleIcon} size={12} strokeWidth={stage.state === "active" ? 3 : 1.8} />
+                  </span>
+                  <strong>{stage.label}</strong>
                 </span>
-                <strong>{stage.label}</strong>
-                <span title={stage.detail}>{stage.detail}</span>
-              </div>
+                <span className="task-mode-stage-detail" title={stage.detail}>{stage.detail}</span>
+              </li>
             ))}
-          </div>
+          </ol>
           <div className="task-mode-actions">
             {needsReview && <button type="button" className="is-primary" onClick={onReview}>Review changes</button>}
             {task.status === "running" && onRunTerminalSteps && (
