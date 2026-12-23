@@ -2520,7 +2520,8 @@ export function TerminalAiComposer({
           });
         }
         const pendingIds = new Set(pending.map((edit) => edit.id));
-        const appliedBySource = new Map(applied.flatMap((edit) => edit.sourceEditId ? [[edit.sourceEditId, edit] as const] : []));
+        // A file applied with others may carry several proposals.
+        const appliedBySource = new Map(applied.flatMap((edit) => (edit.sourceEditIds ?? (edit.sourceEditId ? [edit.sourceEditId] : [])).map((id) => [id, edit] as const)));
         for (const event of task.events) {
           if (event.type !== "edit-proposed" || event.state !== "review") continue;
           const sourceId = event.id.startsWith("task-edit-proposed-")

@@ -3,9 +3,11 @@ import {
   getPendingEdits,
   removePendingEdit,
   applyPendingEdit,
+  applyPendingEditSet,
   getAppliedEdits,
   subscribePendingEdits,
   undoAppliedEdit,
+  undoAppliedEditGroup,
   type AppliedEdit,
   type PendingEdit,
 } from "./pendingEdits";
@@ -160,9 +162,18 @@ function SessionAppliedEditsActivity({ sessionId }: { sessionId?: string }) {
 
   const undoLatest = async () => {
     setUndoingLatest(true);
+    const name = newest.path.split("/").pop() || newest.path;
+    // Files applied together go back together, or not at all.
+    const group = newest.groupId ? edits.filter((edit) => edit.groupId === newest.groupId).length : 1;
+    if (newest.groupId && group > 1) {
+      const result = await undoAppliedEditGroup(newest.groupId);
+      setUndoingLatest(false);
+      if (result.ok) toast({ title: `Undid ${result.files} files`, variant: "success", duration: 2200 });
+      else toast({ title: "Could not undo the change", message: result.reason, variant: "error", duration: 6000 });
+      return;
+    }
     const result = await undoAppliedEdit(newest);
     setUndoingLatest(false);
-    const name = newest.path.split("/").pop() || newest.path;
     if (result.ok) toast({ title: `Undid ${name}`, variant: "success", duration: 2200 });
     else toast({ title: `Could not undo ${name}`, message: result.reason, variant: "error", duration: 6000 });
   };
@@ -209,7 +220,27 @@ function SessionPendingEditsReview({ sessionId }: { sessionId?: string }) {
     setBusyAll(true);
     let applied = 0;
     const failures: string[] = [];
+    // Several local edits of one chat go in as one change, all or nothing;
+    // a lone edit and remote edits keep the one-at-a-time path.
+    const groups = new Map<string, PendingEdit[]>();
+    const singles: PendingEdit[] = [];
     for (const e of edits) {
+      if (e.remoteHost || !e.workspaceRoot) { singles.push(e); continue; }
+      const key = `${e.sessionId ?? ""}\u0000${e.workspaceRoot}`;
+      groups.set(key, [...(groups.get(key) ?? []), e]);
+    }
+    for (const group of groups.values()) {
+      if (group.length === 1) { singles.unshift(group[0]); continue; }
+      if (cancellation.current.signal.aborted) break;
+      const res = await applyPendingEditSet(group, { signal: cancellation.current.signal });
+      if (res.ok) {
+        applied += group.length;
+        for (const e of group) removePendingEdit(e.id);
+      } else {
+        failures.push(`Nothing from these ${group.length} edits was applied: ${res.reason}`);
+      }
+    }
+    for (const e of singles) {
       if (cancellation.current.signal.aborted) break;
       const res = await applyPendingEdit(e, { signal: cancellation.current.signal });
       if (res.ok) {

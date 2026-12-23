@@ -6,12 +6,31 @@ const fixtures = vi.hoisted(() => ({
   session: { id: "chat", workspacePath: "/workspace", workspaceEditAccess: true, remoteWorkspace: undefined as undefined | { kind: "ssh"; host: string; path: string } },
   remote: { isRemote: false, host: "server" },
   fileToolsEnabled: true,
+  /** For changesets: file text by path (null = use `content` for any path). */
+  disk: null as Map<string, string> | null,
 }));
 vi.mock("../settings/preferences", () => ({ getPrefs: () => ({ aiEnabled: true, aiFileToolsEnabled: fixtures.fileToolsEnabled }) }));
 vi.mock("./sessionStore", () => ({ getAllSessions: () => [fixtures.session] }));
 vi.mock("./terminalContext", () => ({ getActiveRemoteTerminal: () => fixtures.remote }));
 vi.mock("../fs", () => ({
-  readFileScoped: vi.fn(async () => fixtures.content),
+  readFileScoped: vi.fn(async (path: string) => {
+    if (!fixtures.disk) return fixtures.content;
+    if (!fixtures.disk.has(path)) throw new Error("No such file");
+    return fixtures.disk.get(path)!;
+  }),
+  // Mirrors the native checks: every file must still hold `expected` (null:
+  // must not exist) before anything is written.
+  applyChangesetScoped: vi.fn(async (_root: string, files: Array<{ path: string; expected: string | null; contents: string | null }>) => {
+    const disk = fixtures.disk!;
+    for (const file of files) {
+      if ((disk.get(file.path) ?? null) !== file.expected) throw new Error(`${file.path} changed after it was reviewed; nothing was written`);
+    }
+    for (const file of files) {
+      if (file.contents === null) disk.delete(file.path);
+      else disk.set(file.path, file.contents);
+    }
+    return files.map((file) => file.path);
+  }),
   writeFileScoped: vi.fn(async (_path: string, content: string) => { fixtures.content = content; }),
   writeNewFileScoped: vi.fn(async (_path: string, content: string) => { fixtures.content = content; }),
   deleteFileScoped: vi.fn(async () => {}),
@@ -24,8 +43,8 @@ vi.mock("../remote/remoteFs", () => ({
   sshDeleteFileScoped: vi.fn(async () => {}),
 }));
 
-import { applyPendingEdit, getAppliedEdits, replaceVerifiedEdit, undoAppliedEdit } from "./pendingEdits";
-import { createDirScoped, readFileScoped, writeFileScoped, writeNewFileScoped } from "../fs";
+import { applyPendingEdit, applyPendingEditSet, getAppliedEdits, replaceVerifiedEdit, undoAppliedEdit, undoAppliedEditGroup } from "./pendingEdits";
+import { applyChangesetScoped, createDirScoped, readFileScoped, writeFileScoped, writeNewFileScoped } from "../fs";
 import { sshReadFileScoped, sshWriteFileScoped } from "../remote/remoteFs";
 
 let sequence = 0;
@@ -38,6 +57,7 @@ beforeEach(() => {
   fixtures.fileToolsEnabled = true;
   fixtures.session = { id: `edit-chat-${sequence++}`, workspacePath: "/workspace", workspaceEditAccess: true, remoteWorkspace: undefined };
   fixtures.remote = { isRemote: false, host: "server" };
+  fixtures.disk = null;
 });
 
 describe("verified edit application", () => {
@@ -128,5 +148,82 @@ describe("verified edit application", () => {
     vi.mocked(writeFileScoped).mockClear();
     expect(await undoAppliedEdit(getAppliedEdits(fixtures.session.id)[0])).toMatchObject({ ok: false, reason: expect.stringContaining("cannot be undone safely") });
     expect(writeFileScoped).not.toHaveBeenCalled();
+  });
+});
+
+describe("edit sets applied as one change", () => {
+  const a = "/workspace/src/a.ts";
+  const b = "/workspace/src/b.ts";
+  const c = "/workspace/src/new/c.ts";
+  const original = new Map([[a, "const a = 1;\nconst b = 2;\n"], [b, "export {};\n"]]);
+  const proposals = () => [
+    edit({ id: "e1", path: a, search: "a = 1", replace: "a = 10" }),
+    edit({ id: "e2", path: a, search: "b = 2", replace: "b = 20" }),
+    edit({ id: "e3", path: c, operation: "create", search: "", replace: "export const c = 3;\n" }),
+    edit({ id: "e4", path: b, search: "export {};", replace: "export { c } from \"./new/c\";" }),
+  ];
+
+  beforeEach(() => {
+    fixtures.disk = new Map(original);
+    vi.mocked(applyChangesetScoped).mockClear();
+    vi.mocked(createDirScoped).mockClear();
+  });
+
+  it("writes every file in one native change, and Undo restores them together", async () => {
+    expect(await applyPendingEditSet(proposals())).toEqual({ ok: true, files: 3, edits: 4 });
+    expect(applyChangesetScoped).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applyChangesetScoped).mock.calls[0][1]).toEqual([
+      { path: a, expected: original.get(a), contents: "const a = 10;\nconst b = 20;\n" },
+      { path: c, expected: null, contents: "export const c = 3;\n" },
+      { path: b, expected: original.get(b), contents: "export { c } from \"./new/c\";\n" },
+    ]);
+    expect(createDirScoped).toHaveBeenCalledWith("/workspace/src/new", "/workspace");
+    const applied = getAppliedEdits(fixtures.session.id);
+    expect(applied.map((item) => [item.path, item.operation, item.sourceEditIds])).toEqual([[a, "edit", ["e1", "e2"]], [c, "create", ["e3"]], [b, "edit", ["e4"]]]);
+    expect(new Set(applied.map((item) => item.groupId)).size).toBe(1);
+
+    expect(await undoAppliedEditGroup(applied[0].groupId!)).toMatchObject({ ok: true, files: 3 });
+    expect([...fixtures.disk!.entries()]).toEqual([...original.entries()]);
+    expect(getAppliedEdits(fixtures.session.id)).toEqual([]);
+  });
+
+  it("writes nothing when one edit no longer matches its file", async () => {
+    const stale = proposals();
+    stale[1] = { ...stale[1], search: "b = 3" };
+    expect(await applyPendingEditSet(stale)).toMatchObject({ ok: false, reason: expect.stringMatching(/^a\.ts: .*file changed/) });
+    expect(applyChangesetScoped).not.toHaveBeenCalled();
+    expect([...fixtures.disk!.entries()]).toEqual([...original.entries()]);
+    expect(getAppliedEdits(fixtures.session.id)).toEqual([]);
+  });
+
+  it("refuses a create over an existing file, and a file that changed before the write", async () => {
+    fixtures.disk!.set(c, "already here\n");
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: false, reason: expect.stringContaining("c.ts already exists") });
+    fixtures.disk!.delete(c);
+    vi.mocked(readFileScoped).mockImplementationOnce(async (path: string) => {
+      const text = fixtures.disk!.get(path)!;
+      fixtures.disk!.set(path, `${text}// saved meanwhile\n`);
+      return text;
+    });
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: false, reason: expect.stringContaining("changed after it was reviewed; nothing was written") });
+    expect(fixtures.disk!.has(c)).toBe(false);
+    expect(getAppliedEdits(fixtures.session.id)).toEqual([]);
+  });
+
+  it("undoes nothing once a file changed after Glyph applied it", async () => {
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: true });
+    const [first] = getAppliedEdits(fixtures.session.id);
+    fixtures.disk!.set(b, "edited by hand\n");
+    expect(await undoAppliedEditGroup(first.groupId!)).toMatchObject({ ok: false, reason: expect.stringContaining("changed after Glyph applied it; nothing was undone") });
+    expect(fixtures.disk!.get(c)).toBe("export const c = 3;\n");
+    expect(getAppliedEdits(fixtures.session.id)).toHaveLength(3);
+  });
+
+  it("applies only one chat's local edits, with its permission checked first", async () => {
+    expect(await applyPendingEditSet([edit({ id: "x" }), edit({ id: "y", sessionId: "other" })])).toMatchObject({ ok: false, reason: expect.stringContaining("one chat's local workspace") });
+    expect(await applyPendingEditSet([edit({ id: "x" }), edit({ id: "y", remoteHost: "server" })])).toMatchObject({ ok: false });
+    fixtures.fileToolsEnabled = false;
+    expect(await applyPendingEditSet(proposals())).toMatchObject({ ok: false, reason: expect.stringContaining("disabled") });
+    expect(applyChangesetScoped).not.toHaveBeenCalled();
   });
 });

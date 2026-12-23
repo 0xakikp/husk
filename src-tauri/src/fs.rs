@@ -583,13 +583,15 @@ pub fn delete_path(path: String) -> Result<(), String> {
 }
 
 /// One file of a reviewed multi-file change: the exact text the person
-/// reviewed and the text to write.
+/// reviewed and the text to write. `expected: null` creates the file, which
+/// must not exist yet, in a folder that does. `contents: null` removes the
+/// file; Undo uses that for a file the change created.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangesetFile {
     path: String,
-    expected: String,
-    contents: String,
+    expected: Option<String>,
+    contents: Option<String>,
 }
 
 const CHANGESET_MAX_FILES: usize = 500;
@@ -606,14 +608,18 @@ fn changeset_temp(target: &Path, index: usize) -> Result<PathBuf, String> {
     Ok(parent.join(format!(".{name}.glyph-{}-{nonce}-{index}.tmp", std::process::id())))
 }
 
-/// Write `bytes` beside `target` without touching it, keeping its permissions.
-fn stage_file(target: &Path, bytes: &[u8], index: usize, permissions: fs::Permissions) -> Result<PathBuf, String> {
+/// Write `bytes` beside `target` without touching it, with the target's
+/// permissions when it has some (a new file keeps the default).
+fn stage_file(target: &Path, bytes: &[u8], index: usize, permissions: Option<fs::Permissions>) -> Result<PathBuf, String> {
     let temp = changeset_temp(target, index)?;
     let result = (|| -> io::Result<()> {
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
-        fs::set_permissions(&temp, permissions)
+        match permissions {
+            Some(permissions) => fs::set_permissions(&temp, permissions),
+            None => Ok(()),
+        }
     })();
     match result {
         Ok(()) => Ok(temp),
@@ -624,12 +630,41 @@ fn stage_file(target: &Path, bytes: &[u8], index: usize, permissions: fs::Permis
     }
 }
 
-/// Validate and apply a reviewed changeset (Phase 10A §17–18). All or nothing:
-/// - every file must already exist inside `root` after resolving symlinks,
-///   be a regular file, appear once, and still hold exactly `expected`;
+enum ChangeKind {
+    Replace(fs::Permissions),
+    Create,
+    Remove,
+}
+
+/// What a committed step did, so a later failure can put it back.
+enum Done {
+    Replaced,
+    Created,
+    Removed(PathBuf),
+}
+
+/// Move staged text to a new file's place without ever replacing one: the
+/// name is reserved first (failing if anything holds it), then the staged
+/// file is renamed over that empty placeholder.
+fn create_from_staged(temp: &Path, target: &Path) -> io::Result<()> {
+    fs::OpenOptions::new().write(true).create_new(true).open(target)?;
+    if let Err(error) = fs::rename(temp, target) {
+        let _ = fs::remove_file(target);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Validate and apply a reviewed changeset (Phase 10A §17-18). All or nothing:
+/// - a changed or removed file must already exist inside `root` after
+///   resolving symlinks, be a regular file, and still hold exactly `expected`;
+///   a removed file must not be a link itself;
+/// - a created file must not exist, and its folder must exist inside `root`;
+/// - every file appears once, directly or through a link;
 /// - new contents are staged as temporary files beside their targets first;
-/// - only then are they renamed over the originals, in order;
-/// - if any step fails, files already replaced get their reviewed text back.
+/// - only then are they moved into place in order, and removed files are set
+///   aside, to be deleted only once every step has succeeded;
+/// - if any step fails, the steps already taken are undone.
 ///
 /// Returns the canonical paths that changed.
 pub fn apply_changeset(root: &str, files: &[ChangesetFile]) -> Result<Vec<PathBuf>, String> {
@@ -639,57 +674,124 @@ pub fn apply_changeset(root: &str, files: &[ChangesetFile]) -> Result<Vec<PathBu
     if files.len() > CHANGESET_MAX_FILES {
         return Err(format!("a change can touch at most {CHANGESET_MAX_FILES} files"));
     }
-    let total: usize = files.iter().map(|f| f.contents.len()).sum();
-    if total > CHANGESET_MAX_TOTAL_BYTES || files.iter().any(|f| f.contents.len() > CHANGESET_MAX_FILE_BYTES) {
+    let size = |f: &ChangesetFile| f.contents.as_ref().map_or(0, |c| c.len());
+    let total: usize = files.iter().map(size).sum();
+    if total > CHANGESET_MAX_TOTAL_BYTES || files.iter().any(|f| size(f) > CHANGESET_MAX_FILE_BYTES) {
         return Err("the change is too large to apply in one step".to_string());
     }
-    let mut targets: Vec<(PathBuf, fs::Permissions)> = Vec::with_capacity(files.len());
+    let mut targets: Vec<(PathBuf, ChangeKind)> = Vec::with_capacity(files.len());
     for file in files {
-        let target = scoped_existing_path(&file.path, root)?;
-        let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
-        if !metadata.is_file() {
-            return Err(format!("{} is not a regular file", file.path));
-        }
+        let (target, kind) = match (&file.expected, &file.contents) {
+            (None, None) => return Err(format!("{} is neither created, changed nor removed", file.path)),
+            (None, Some(_)) => {
+                let candidate = scoped_destination_path(&file.path, root)?;
+                let (Some(parent), Some(name)) = (candidate.parent(), candidate.file_name()) else {
+                    return Err(format!("{} is not a file path", file.path));
+                };
+                // The nearest existing ancestor is inside the root; the
+                // folder itself must exist, since no folders are made here.
+                let parent = fs::canonicalize(parent)
+                    .ok()
+                    .filter(|p| p.is_dir())
+                    .ok_or_else(|| format!("the folder for {} does not exist", file.path))?;
+                let target = parent.join(name);
+                if fs::symlink_metadata(&target).is_ok() {
+                    return Err(format!("{} already exists; nothing was written", file.path));
+                }
+                (target, ChangeKind::Create)
+            }
+            (Some(expected), contents) => {
+                if contents.is_none() {
+                    let link = fs::symlink_metadata(&file.path).map_err(|e| format!("could not read {}: {e}", file.path))?;
+                    if link.file_type().is_symlink() {
+                        return Err(format!("{} is a link; only regular files are removed", file.path));
+                    }
+                }
+                let target = scoped_existing_path(&file.path, root)?;
+                let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
+                if !metadata.is_file() {
+                    return Err(format!("{} is not a regular file", file.path));
+                }
+                let current = fs::read(&target).map_err(|e| format!("could not read {}: {e}", file.path))?;
+                if current != expected.as_bytes() {
+                    return Err(format!("{} changed after it was reviewed; nothing was written", file.path));
+                }
+                let kind = if contents.is_some() { ChangeKind::Replace(metadata.permissions()) } else { ChangeKind::Remove };
+                (target, kind)
+            }
+        };
         if targets.iter().any(|(seen, _)| seen == &target) {
             return Err(format!("{} appears twice in this change (directly or through a link)", file.path));
         }
-        let current = fs::read(&target).map_err(|e| format!("could not read {}: {e}", file.path))?;
-        if current != file.expected.as_bytes() {
-            return Err(format!("{} changed after it was reviewed; nothing was written", file.path));
-        }
-        targets.push((target, metadata.permissions()));
+        targets.push((target, kind));
     }
-    let mut staged: Vec<PathBuf> = Vec::with_capacity(files.len());
-    for (index, (file, (target, permissions))) in files.iter().zip(&targets).enumerate() {
-        match stage_file(target, file.contents.as_bytes(), index, permissions.clone()) {
-            Ok(temp) => staged.push(temp),
+    let mut staged: Vec<Option<PathBuf>> = Vec::with_capacity(files.len());
+    for (index, (file, (target, kind))) in files.iter().zip(&targets).enumerate() {
+        let permissions = match kind {
+            ChangeKind::Replace(permissions) => Some(permissions.clone()),
+            ChangeKind::Create => None,
+            ChangeKind::Remove => {
+                staged.push(None);
+                continue;
+            }
+        };
+        let contents = file.contents.as_deref().unwrap_or_default();
+        match stage_file(target, contents.as_bytes(), index, permissions) {
+            Ok(temp) => staged.push(Some(temp)),
             Err(error) => {
-                for temp in &staged {
+                for temp in staged.iter().flatten() {
                     let _ = fs::remove_file(temp);
                 }
                 return Err(format!("{error}; nothing was written"));
             }
         }
     }
-    for index in 0..staged.len() {
-        if let Err(error) = fs::rename(&staged[index], &targets[index].0) {
-            let mut unrestored = Vec::new();
-            for done in 0..index {
-                let (target, permissions) = &targets[done];
-                let restored = stage_file(target, files[done].expected.as_bytes(), files.len() + done, permissions.clone())
-                    .and_then(|temp| fs::rename(&temp, target).map_err(|e| { let _ = fs::remove_file(&temp); e.to_string() }));
-                if restored.is_err() {
-                    unrestored.push(files[done].path.clone());
+    let mut done: Vec<Done> = Vec::with_capacity(files.len());
+    for index in 0..targets.len() {
+        let (target, kind) = &targets[index];
+        let step = match (kind, &staged[index]) {
+            (ChangeKind::Replace(_), Some(temp)) => fs::rename(temp, target).map(|_| Done::Replaced).map_err(|e| e.to_string()),
+            (ChangeKind::Create, Some(temp)) => create_from_staged(temp, target).map(|_| Done::Created).map_err(|e| {
+                if e.kind() == io::ErrorKind::AlreadyExists { "it was created by something else meanwhile".to_string() } else { e.to_string() }
+            }),
+            (ChangeKind::Remove, None) => changeset_temp(target, 2 * files.len() + index)
+                .and_then(|backup| fs::rename(target, &backup).map(|_| Done::Removed(backup)).map_err(|e| e.to_string())),
+            _ => Err("internal changeset error".to_string()),
+        };
+        match step {
+            Ok(step) => done.push(step),
+            Err(error) => {
+                let mut unrestored = Vec::new();
+                for (earlier, step) in done.iter().enumerate().rev() {
+                    let (target, kind) = &targets[earlier];
+                    let restored = match (step, kind) {
+                        (Done::Replaced, ChangeKind::Replace(permissions)) => {
+                            let expected = files[earlier].expected.as_deref().unwrap_or_default();
+                            stage_file(target, expected.as_bytes(), files.len() + earlier, Some(permissions.clone()))
+                                .and_then(|temp| fs::rename(&temp, target).map_err(|e| { let _ = fs::remove_file(&temp); e.to_string() }))
+                        }
+                        (Done::Created, _) => fs::remove_file(target).map_err(|e| e.to_string()),
+                        (Done::Removed(backup), _) => fs::rename(backup, target).map_err(|e| e.to_string()),
+                        _ => Err("internal changeset error".to_string()),
+                    };
+                    if restored.is_err() {
+                        unrestored.push(files[earlier].path.clone());
+                    }
                 }
+                for temp in staged[index..].iter().flatten() {
+                    let _ = fs::remove_file(temp);
+                }
+                return Err(if unrestored.is_empty() {
+                    format!("could not change {}: {error}; every file was put back as it was", files[index].path)
+                } else {
+                    format!("could not change {}: {error}; these files need checking: {}", files[index].path, unrestored.join(", "))
+                });
             }
-            for temp in &staged[index..] {
-                let _ = fs::remove_file(temp);
-            }
-            return Err(if unrestored.is_empty() {
-                format!("could not replace {}: {error}; every file was restored to its reviewed text", files[index].path)
-            } else {
-                format!("could not replace {}: {error}; these files keep the new text and need checking: {}", files[index].path, unrestored.join(", "))
-            });
+        }
+    }
+    for step in &done {
+        if let Done::Removed(backup) = step {
+            let _ = fs::remove_file(backup);
         }
     }
     Ok(targets.into_iter().map(|(target, _)| target).collect())
@@ -1031,7 +1133,7 @@ mod tests {
         fs::write(&a, "let a = 1;\n").unwrap();
         fs::write(&b, "let b = 2;\r\n").unwrap();
         let r = root.to_string_lossy().to_string();
-        let file = |p: &Path, expected: &str, contents: &str| ChangesetFile { path: p.to_string_lossy().into(), expected: expected.into(), contents: contents.into() };
+        let file = |p: &Path, expected: &str, contents: &str| ChangesetFile { path: p.to_string_lossy().into(), expected: Some(expected.into()), contents: Some(contents.into()) };
 
         // Stale review: b changed meanwhile, so neither file is written.
         let stale = apply_changeset(&r, &[file(&a, "let a = 1;\n", "let x = 1;\n"), file(&b, "let b = 3;\r\n", "let y = 2;\r\n")]);
@@ -1068,17 +1170,88 @@ mod tests {
         fs::write(&secret, "keep").unwrap();
         symlink(&outside, root.join("link")).unwrap();
         let r = root.to_string_lossy().to_string();
-        let escape = ChangesetFile { path: root.join("link/secret.txt").to_string_lossy().into(), expected: "keep".into(), contents: "gone".into() };
+        let escape = ChangesetFile { path: root.join("link/secret.txt").to_string_lossy().into(), expected: Some("keep".into()), contents: Some("gone".into()) };
         assert!(apply_changeset(&r, &[escape]).is_err());
         assert_eq!(fs::read_to_string(&secret).unwrap(), "keep");
 
         let script = root.join("run.sh");
         fs::write(&script, "echo 1\n").unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-        let edit = ChangesetFile { path: script.to_string_lossy().into(), expected: "echo 1\n".into(), contents: "echo 2\n".into() };
+        let edit = ChangesetFile { path: script.to_string_lossy().into(), expected: Some("echo 1\n".into()), contents: Some("echo 2\n".into()) };
         apply_changeset(&r, &[edit]).unwrap();
         assert_eq!(fs::metadata(&script).unwrap().permissions().mode() & 0o777, 0o755);
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&outside);
+    }
+
+    fn change(p: &Path, expected: Option<&str>, contents: Option<&str>) -> ChangesetFile {
+        ChangesetFile { path: p.to_string_lossy().into(), expected: expected.map(Into::into), contents: contents.map(Into::into) }
+    }
+
+    #[test]
+    fn changeset_creates_and_removes_files_without_replacing_any() {
+        let root = scratch("changeset-create");
+        fs::create_dir_all(root.join("src")).unwrap();
+        let a = root.join("src/a.ts");
+        let created = root.join("src/new.ts");
+        fs::write(&a, "a\n").unwrap();
+        let r = root.to_string_lossy().to_string();
+
+        let done = apply_changeset(&r, &[change(&a, Some("a\n"), Some("b\n")), change(&created, None, Some("new\n"))]).unwrap();
+        assert_eq!(done.len(), 2);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "b\n");
+        assert_eq!(fs::read_to_string(&created).unwrap(), "new\n");
+
+        // A file that exists, a missing folder, a path outside the root, and
+        // a change that neither writes nor removes are all refused whole.
+        let exists = apply_changeset(&r, &[change(&a, Some("b\n"), Some("c\n")), change(&created, None, Some("again\n"))]);
+        assert!(exists.unwrap_err().contains("already exists"));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "b\n");
+        assert!(apply_changeset(&r, &[change(&root.join("missing/x.ts"), None, Some("x"))]).unwrap_err().contains("does not exist"));
+        assert!(apply_changeset(&r, &[change(&root.join("../outside.ts"), None, Some("x"))]).is_err());
+        assert!(apply_changeset(&r, &[change(&a, None, None)]).is_err());
+
+        // Removing needs the reviewed text, and Undo of the change above
+        // removes the created file and restores the other in one step.
+        assert!(apply_changeset(&r, &[change(&created, Some("stale\n"), None)]).unwrap_err().contains("changed after it was reviewed"));
+        apply_changeset(&r, &[change(&a, Some("b\n"), Some("a\n")), change(&created, Some("new\n"), None)]).unwrap();
+        assert_eq!(fs::read_to_string(&a).unwrap(), "a\n");
+        assert!(!created.exists());
+        let leftovers: Vec<_> = fs::read_dir(root.join("src")).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(leftovers.is_empty());
+
+        #[cfg(unix)]
+        {
+            let link = root.join("src/link.ts");
+            std::os::unix::fs::symlink(&a, &link).unwrap();
+            assert!(apply_changeset(&r, &[change(&link, Some("a\n"), None)]).unwrap_err().contains("is a link"));
+            assert!(a.exists());
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn changeset_puts_earlier_steps_back_when_a_later_one_fails() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("changeset-rollback");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("locked")).unwrap();
+        let a = root.join("src/a.ts");
+        let created = root.join("src/new.ts");
+        let kept = root.join("locked/b.ts");
+        fs::write(&a, "a\n").unwrap();
+        fs::write(&kept, "b\n").unwrap();
+        // Removing from a read-only folder fails only when that step runs,
+        // after a.ts was replaced and new.ts created.
+        fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o555)).unwrap();
+        let r = root.to_string_lossy().to_string();
+        let error = apply_changeset(&r, &[change(&a, Some("a\n"), Some("x\n")), change(&created, None, Some("new\n")), change(&kept, Some("b\n"), None)]).unwrap_err();
+        fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(error.contains("every file was put back"), "{error}");
+        assert_eq!(fs::read_to_string(&a).unwrap(), "a\n");
+        assert!(!created.exists());
+        assert_eq!(fs::read_to_string(&kept).unwrap(), "b\n");
+        let _ = fs::remove_dir_all(&root);
     }
 }

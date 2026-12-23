@@ -30,6 +30,10 @@ export interface AppliedEdit {
   sessionId?: string;
   before: string | null;
   after: string;
+  /** Files applied together as one change share this, and Undo restores them together. */
+  groupId?: string;
+  /** Every proposal that produced this file's text (several edits to one file). */
+  sourceEditIds?: string[];
   timestamp: number;
 }
 
@@ -70,9 +74,17 @@ export function getAppliedEdits(sessionId?: string): AppliedEdit[] {
   return appliedEdits.filter((edit) => !sessionId || edit.sessionId === sessionId);
 }
 
+/** Keep the newest `keep` entries, dropping a group whole rather than in part,
+ * so its Undo never restores only some of its files. */
+function trimApplied(list: AppliedEdit[], keep = 40): AppliedEdit[] {
+  if (list.length <= keep) return list;
+  const dropped = new Set(list.slice(0, list.length - keep).flatMap((edit) => edit.groupId ? [edit.groupId] : []));
+  return list.slice(-keep).filter((edit) => !edit.groupId || !dropped.has(edit.groupId));
+}
+
 function recordAppliedEdit(edit: PendingEdit, before: string | null, after: string): void {
   if (!edit.workspaceRoot) return;
-  appliedEdits = [
+  appliedEdits = trimApplied([
     ...appliedEdits,
     {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -86,7 +98,7 @@ function recordAppliedEdit(edit: PendingEdit, before: string | null, after: stri
       after,
       timestamp: Date.now(),
     },
-  ].slice(-40);
+  ]);
   notify();
 }
 
@@ -230,6 +242,107 @@ export async function applyPendingEdit(edit: PendingEdit, options: { signal?: Ab
   } catch (e) {
     return { ok: false, path: edit.path, reason: e instanceof Error ? e.message : String(e) };
   }
+}
+
+export type ApplySetResult =
+  | { ok: true; files: number; edits: number }
+  | { ok: false; reason: string };
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Apply one chat's proposed local edits as a single change (Phase 10A §18).
+ *
+ * Each file's new text comes from its current text and every edit proposed
+ * for it, in order, with the same unique-match rules as a single edit. The
+ * native changeset then writes every file or none: it refuses if any file
+ * changed after it was read here, and puts back what it already wrote if a
+ * later file fails. Undo restores the whole set the same way.
+ */
+export async function applyPendingEditSet(edits: PendingEdit[], options: { signal?: AbortSignal } = {}): Promise<ApplySetResult> {
+  if (edits.length === 0) return { ok: true, files: 0, edits: 0 };
+  const first = edits[0];
+  const root = first.workspaceRoot;
+  if (!root || edits.some((edit) => edit.remoteHost || edit.workspaceRoot !== root || edit.sessionId !== first.sessionId)) {
+    return { ok: false, reason: "these edits do not belong to one chat's local workspace; apply them one at a time" };
+  }
+  try {
+    await requireEditAuthority(first, options.signal);
+  } catch (error) {
+    return { ok: false, reason: reasonOf(error) };
+  }
+  const { applyChangesetScoped, createDirScoped, readFileScoped } = await import("../fs");
+  const byPath = new Map<string, PendingEdit[]>();
+  for (const edit of edits) byPath.set(edit.path, [...(byPath.get(edit.path) ?? []), edit]);
+  const files: Array<{ path: string; before: string | null; after: string; sources: string[] }> = [];
+  try {
+    for (const [path, list] of byPath) {
+      const name = path.split("/").pop() || path;
+      let before: string | null = null;
+      let text: string;
+      if (list[0].operation === "create") {
+        const existing = await readFileScoped(path, root).then((value) => value, () => null);
+        if (existing !== null) throw new Error(`${name} already exists; review it before replacing anything`);
+        text = list[0].replace;
+      } else {
+        before = await readFileScoped(path, root);
+        text = replaceVerifiedEdit(before, list[0]);
+      }
+      for (const edit of list.slice(1)) {
+        if (edit.operation === "create") throw new Error(`${name} is created after other edits to it; ask again`);
+        try { text = replaceVerifiedEdit(text, edit); } catch (error) { throw new Error(`${name}: ${reasonOf(error)}`); }
+      }
+      files.push({ path, before, after: text, sources: list.map((edit) => edit.id) });
+    }
+    for (const file of files) {
+      const parent = file.path.slice(0, file.path.lastIndexOf("/"));
+      if (file.before === null && parent) await createDirScoped(parent, root).catch(() => {});
+    }
+    await requireEditAuthority(first, options.signal);
+    const changed = files.filter((file) => file.before !== file.after);
+    await applyChangesetScoped(root, changed.map((file) => ({ path: file.path, expected: file.before, contents: file.after })), changed.map((file) => file.path));
+  } catch (error) {
+    return { ok: false, reason: reasonOf(error) };
+  }
+  const groupId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const now = Date.now();
+  appliedEdits = trimApplied([
+    ...appliedEdits,
+    ...files.map((file) => ({
+      id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+      sourceEditId: file.sources[0],
+      sourceEditIds: file.sources,
+      path: file.path,
+      operation: file.before === null ? "create" as const : "edit" as const,
+      workspaceRoot: root,
+      sessionId: first.sessionId,
+      before: file.before,
+      after: file.after,
+      groupId,
+      timestamp: now,
+    })),
+  ], Math.max(40, files.length));
+  notify();
+  return { ok: true, files: files.length, edits: edits.length };
+}
+
+/** Undo a change applied by applyPendingEditSet, all or nothing: only if
+ * every file still holds exactly the text Glyph wrote. */
+export async function undoAppliedEditGroup(groupId: string): Promise<ApplySetResult> {
+  const group = appliedEdits.filter((edit) => edit.groupId === groupId);
+  if (group.length === 0) return { ok: false, reason: "this change is no longer available to undo" };
+  const { applyChangesetScoped } = await import("../fs");
+  const changed = group.filter((edit) => edit.before !== edit.after);
+  try {
+    await applyChangesetScoped(group[0].workspaceRoot, changed.map((edit) => ({ path: edit.path, expected: edit.after, contents: edit.before })), changed.map((edit) => edit.path));
+  } catch (error) {
+    return { ok: false, reason: reasonOf(error).replace("changed after it was reviewed; nothing was written", "changed after Glyph applied it; nothing was undone") };
+  }
+  appliedEdits = appliedEdits.filter((edit) => edit.groupId !== groupId);
+  notify();
+  return { ok: true, files: group.length, edits: group.reduce((sum, edit) => sum + (edit.sourceEditIds?.length ?? 1), 0) };
 }
 
 /** Undo only if the exact file content Husk wrote is still present. This makes

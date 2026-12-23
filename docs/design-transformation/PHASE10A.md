@@ -618,3 +618,28 @@ A mutation check reverted four of the fixes one at a time; the tests caught each
 - **Configuration.** `workspace/configuration` is answered only for sections Glyph knows. Anything else, such as typescript-language-server's `formattingOptions`, gets `null`, so servers use their defaults. The person's settings for a server are not yet editable in Glyph.
 - **Approvals.** An executable approval names a path and arguments, not a file hash. Replacing the file at an approved path keeps the approval, as it does in other editors.
 - **Review size.** Review refuses files over 2 MB, and edits over 500 files or 20,000 changes.
+
+## 18. AI edits applied as one change
+
+Before this, *apply all* in an AI chat wrote the proposed edits one file at a time. If the third of five failed, because the file had changed or an edit no longer matched, the first two stayed written and the rest stayed queued. The task was then half done, and the person had to work out which half.
+
+**Now.** Several local edits from one chat go in as one change (`applyPendingEditSet` in `src/ai/pendingEdits.ts`):
+- Each file's new text is computed from its current text and every edit proposed for it, in order, with the same rules as a single edit: one unique match, and a whole-file overwrite only over the text it replaced.
+- The native changeset from §17 (`apply_changeset_scoped`) then writes every file or none. It refuses if any file changed after Glyph read it. If a later file fails, it puts back what it already wrote.
+- The chat's edit permission and workspace are checked before the files are read, and again just before the write.
+- One Undo restores the whole set, again all or nothing. It refuses if any file has changed since Glyph wrote it.
+- Task Mode links each applied file to every proposal that produced it, so several edits to one file are not reported as discarded.
+
+A lone edit, and edits for an SSH workspace, keep the one-at-a-time path. Per-file Undo stays available for each file in the set.
+
+**Native changeset.** It can now create and remove files as well as replace them:
+- `expected: null` creates a file. The file must not exist, not even as a dangling link, and its folder must already exist inside the root. The name is reserved before the staged text moves in, so nothing is ever replaced.
+- `contents: null` removes a regular file that still holds the reviewed text. Undo of a created file uses this. The file is set aside first and deleted only after every other step has succeeded.
+- A failed step undoes the earlier ones: replaced text goes back, created files are removed, and removed files return.
+
+Folders for new files are created just before the write, as the one-at-a-time path did. If the write is then refused, those empty folders stay.
+
+**Tests:**
+- `fs.rs`: two new tests. One covers create, replace and remove together; refusing an existing file, a missing folder, a path outside the root, an empty change and a link; and Undo. The other makes a later step fail and checks that the earlier ones are put back.
+- `pendingEdits.test.ts`: five new tests. They cover one native call for four edits across three files, a stale edit, a create over an existing file, a file saved between the read and the write, Undo after a hand edit, and mixed chats or remote edits.
+- `PendingEditsReview.test.tsx`: two new tests. A chat's local edits go in as one set and remote edits stay single; a refused set leaves every edit queued.

@@ -32,6 +32,7 @@
   - Verified against real servers: TypeScript, both through typescript-language-server and through TypeScript 7's own `tsc --lsp`; Python (Pyright); Go (gopls); Rust (rust-analyzer); and C (clangd).
   - Kotlin (JetBrains) is experimental. The other adapters are unverified and say so in Settings.
   - Native check in the sandbox with clangd (§17 Native verification): trust, diagnostics, a reviewed three-file rename with Undo, restart and quit. It found that clangd's index goes stale after a reviewed rename; such one-file renames are now reviewed with a note.
+- AI edits applied as one change (PHASE10A §18): *apply all* writes a chat's local edits all or nothing through the §17 native changeset, which can now also create and remove files. Undo restores the set the same way.
 
 **Operator refinements in 08C during 10A:**
 - Command failure notification (4389009, d318429).
@@ -39,7 +40,7 @@
 
 **Next:**
 - 10A remaining:
-  - The Task Mode plan model, and multi-file changesets on the raised budget, reusing the reviewed changeset engine from §17.
+  - The Task Mode plan model. Multi-file changes on the raised budget now apply as one change (§18).
   - Failure actions on blocks.
 - Then the 10A regression and checkpoint, then 10B.
 
@@ -117,6 +118,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10A (see Next above). Last full regression (language servers, 2026-12-23): Vitest 366 files / 4,611 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 245; coverage 68 rows / 149 refs / 153 commands; round02, updater, updates.test and diff check pass.
+**Next action:** continue Phase 10A (see Next above). Last full regression (AI edit sets, 2026-12-23): Vitest 367 files / 4,618 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 247; coverage 68 rows / 149 refs / 153 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

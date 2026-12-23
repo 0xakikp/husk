@@ -32,10 +32,12 @@ export const deleteFileScoped = (path: string, root: string) =>
   mutate("delete_file_scoped", { path, root }, [path]);
 export const createDirScoped = (path: string, root: string) =>
   mutate("create_dir_scoped", { path, root }, [path]);
-/** Reviewed multi-file text changes, written natively all or nothing: every
-    path must be an existing regular file inside `root` (symlinks resolved)
-    whose bytes still equal `expected`. Returns the canonical paths written. */
-export type ChangesetFile = { path: string; expected: string; contents: string };
+/** Reviewed multi-file text changes, written natively all or nothing. A file
+    with `expected` text must be a regular file inside `root` (symlinks
+    resolved) whose bytes still equal it; `expected: null` creates a file that
+    must not exist yet, in a folder that does; `contents: null` removes the
+    file. Returns the canonical paths changed. */
+export type ChangesetFile = { path: string; expected: string | null; contents: string | null };
 export async function applyChangesetScoped(root: string, files: ChangesetFile[], notify: string[] = []): Promise<string[]> {
   try {
     return await invoke<string[]>("apply_changeset_scoped", { root, files });
