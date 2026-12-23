@@ -51,3 +51,16 @@ Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); 
 - The Ask Glyph composer requests 16,384 only when the user has granted workspace edit access for that conversation. Other paths keep 2,048: follow-ups, `generateOnce`, and conversations without edit access.
 - No request is made to verify this; providers bill generated tokens, so the higher cap is a ceiling, not a spend. Subscription CLIs are unaffected because they manage their own limits.
 - Pending decision: whether per-model budgets should come from the model registry instead of a single ceiling.
+
+## 5. Command blocks
+
+- Blocks reuse the existing per-command anchors in `TerminalScrollNavigation`: OSC 133 C/D start and end markers, exit code and duration. These already drive jump to command, the command picker and end-of-output jumps. No second block model was added.
+- New: a failed command (non-zero exit) gets a 2 px edge rule beside its output rows.
+  - It is an xterm decoration in the terminal's left padding: `pointer-events: none`, `aria-hidden`, and no text is written.
+  - It is disposed with the command's markers when scrollback trims them.
+  - It is capped at 500 rows, and uses `CanvasText` in forced-colors mode.
+- Evidence: `design/review/phase10a/05-failed-command-block.png` (native sandbox).
+- Deferred:
+  - Moving the failure notification's actions onto the block: this needs a keyboard path into decorations.
+  - Per-block copy and Quick Look.
+  - Block height does not re-measure after a reflow on resize.

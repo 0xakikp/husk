@@ -192,3 +192,15 @@
 .terminal-navigation button.terminal-navigation-command-end:hover, .terminal-navigation button.terminal-navigation-command-end:focus-visible { color: var(--text); border-color: var(--border); }
 .terminal-navigation button.terminal-navigation-workflow { display: flex; justify-content: space-between; width: 100%; min-height: 29px; margin-top: 6px; color: var(--text); }
 .terminal-navigation button.terminal-navigation-workflow span { color: var(--text-muted); font: 11px/1 var(--font-mono); }
+
+/* Command block (Phase 10A): an edge rule beside failed output, drawn in the
+   terminal's left padding so it never covers a glyph or takes pointer input. */
+.xterm .terminal-command-block {
+  pointer-events: none;
+  background: none !important;
+  margin-left: -6px;
+  width: 2px !important;
+  border-radius: 1px;
+}
+.xterm .terminal-command-block.is-failed { background: color-mix(in oklab, var(--destructive) 70%, transparent) !important; }
+@media (forced-colors: active) { .xterm .terminal-command-block.is-failed { background: CanvasText !important; } }

@@ -1,4 +1,4 @@
-import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
+import type { IDecoration, IDisposable, IMarker, Terminal } from "@xterm/xterm";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 
 export type ScrollNavigationCommand = {
@@ -38,7 +38,7 @@ export type ScrollNavigationSnapshot = {
 };
 
 type CommandAnchor = Omit<ScrollNavigationCommand, "line" | "endLine" | "outputRows" | "durationMs">
-  & { marker: IMarker; end: IMarker | null; finishedAt: number | null };
+  & { marker: IMarker; end: IMarker | null; finishedAt: number | null; block?: IDecoration };
 type PeekAnchor = { end: IMarker; target: IMarker | null; spanRows: number; offset: number };
 const UPDATE_INTERVAL_MS = 100;
 const COMMAND_LIMIT = 200;
@@ -49,7 +49,9 @@ const describeCommand = (raw: string) => {
   const safe = safeTimelineCommand(raw);
   return safe.command ? { label: safe.display, command: safe.command } : { label: safe.display };
 };
-const disposeCommand = (command: CommandAnchor) => { command.marker.dispose(); command.end?.dispose(); };
+const disposeCommand = (command: CommandAnchor) => { command.block?.dispose(); command.marker.dispose(); command.end?.dispose(); };
+/** Failed blocks taller than this keep only their first rows marked. */
+const BLOCK_ROW_LIMIT = 500;
 
 /** Viewport-only navigation. No input, file reads, or unbounded transcript copy.
  * Markers follow xterm's retained rows, not a guessed total number of lines. */
@@ -443,9 +445,25 @@ export class TerminalScrollNavigation {
         const buffer = this.term.buffer.normal;
         command.end = this.markerAt(buffer.baseY + buffer.cursorY);
       }
+      if (exitCode !== null && exitCode !== 0) this.markFailedBlock(command);
     }
     this.runningCommandId = null;
     this.publish();
+  }
+
+  /** Command block (Phase 10A): a thin edge rule beside a failed command's
+   *  rows. An xterm decoration, so nothing is written into terminal text; it
+   *  is disposed with the command's markers when scrollback trims them. */
+  private markFailedBlock(command: CommandAnchor) {
+    if (command.block || !command.end || command.marker.isDisposed || command.end.isDisposed) return;
+    const rows = Math.min(BLOCK_ROW_LIMIT, Math.max(1, command.end.line - command.marker.line));
+    const block = this.term.registerDecoration?.({ marker: command.marker, x: 0, width: 1, height: rows, layer: "top" });
+    if (!block) return;
+    command.block = block;
+    block.onRender((element) => {
+      element.classList.add("terminal-command-block", "is-failed");
+      element.setAttribute("aria-hidden", "true");
+    });
   }
 
   setActive(active: boolean) {

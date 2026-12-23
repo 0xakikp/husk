@@ -581,3 +581,23 @@ describe("viewport-only navigation in real xterm buffers", () => {
     expect(commands[3].command).toBeUndefined();
   });
 });
+
+describe("command blocks", () => {
+  it("decorates only failed commands, spanning their output rows, without writing terminal text", async () => {
+    const { term, navigation, write, rowText } = setup({ rows: 10 });
+    const register = vi.spyOn(term, "registerDecoration");
+    navigation.startCommand("pnpm build");
+    await write("ok\r\n");
+    navigation.finishCommand(0);
+    expect(register).not.toHaveBeenCalled();
+    navigation.startCommand("pnpm test");
+    await write("one\r\ntwo\r\nthree\r\n");
+    navigation.finishCommand(2);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register.mock.calls[0][0]).toMatchObject({ x: 0, width: 1, height: 3, layer: "top" });
+    expect([0, 1, 2, 3].map(rowText)).toEqual(["ok", "one", "two", "three"]);
+    const block = register.mock.results[0].value;
+    navigation.reset();
+    expect(block?.isDisposed).toBe(true);
+  });
+});
