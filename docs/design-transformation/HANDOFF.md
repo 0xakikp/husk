@@ -1,10 +1,10 @@
-# Live handoff · 2026-12-23 · Phase 08B in progress (autonomous run)
+# Live handoff · 2026-12-23 · Phase 09 closing (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Now:**
 - Writer: Claude Code. Branch `design/transformation` in `/Users/akikp/husk/design-lab.local`. Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
-- Phase 08B is being completed. The partial checkpoint ([PHASE08B.md](PHASE08B.md)) was accepted; the remaining items are landing as focused commits.
+- Phase 09 is closing (see below). 08B and 08C are complete.
 
 **Done in 08B since the partial checkpoint:**
 - Input ownership and focus safety (62a8d3b), keyboard width separator (684c766, 7bdebc9), tab ARIA (19d26a7), AX driver (9d122ad, b7ba9ce).
@@ -18,12 +18,15 @@
 
 **Phase 08C: complete** (status, decisions, follow-ups and the Remember this fix removal: [PHASE08C.md](PHASE08C.md); evidence: `design/review/phase08c/README.md`).
 
-**Now: Phase 09** (audits and justified remediation). Start with the audits that 08C fed: the shortcut conflict audit (⌘⇧V does nothing while the Ask Glyph input has focus), Ports privacy in captures, dependency licensing (no acknowledgements file exists for About), then shell independence, autocomplete and phantom paste, credential storage and Linux Secret Service, Windows/Linux compatibility, log performance, Git identity isolation, CLI agent authentication, MCP security, performance and memory, clean install and upgrade.
+**Phase 09: remediation complete; capability matrix being filled** ([PHASE09.md](PHASE09.md); evidence `design/review/phase09/`). Commits e7339d0 → b773a9f: shortcut conflicts; third-party notices and licence check; keychain service restriction; MCP approval gate, environment allowlist and result bound; shell integration no longer writes `~/.gitconfig` or deletes history; bash reported the previous command (fixed, verified in bash 5.2); integration-file race on restore (fixed, verified natively); bracketed, sanitised paste; one-line guard for Run/Insert/autocomplete; crash-report scrubbing; gh/git lookups bounded; PowerShell exit status. Regression after b773a9f: tsc clean; Vitest 345 files / 4,375 passed / 2 skipped; Rust 232; preflight, updater, notices `--check` and diff check pass.
+
+**Next: Phase 10A** after the matrix lands in ENGINEERING_ROADMAP.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
-- Linux saved clipboard history is unavailable until Phase 09 evaluates Secret Service; Saved behaves like This launch there.
+- Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
+- Windows/Linux Ctrl chords in the terminal; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
 
