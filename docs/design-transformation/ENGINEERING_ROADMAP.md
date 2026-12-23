@@ -233,6 +233,16 @@ Initial rows to audit:
 
 The question is whether essential work gets done without returning to another IDE. Limitations are documented honestly.
 
+## About page and brand identity (recorded 2026-12-23, Phase 08C)
+
+The About Glyph page still shows legacy HUSK branding, old positioning and a rigid dashboard layout. Phase 08C redesigns it completely.
+
+- **Brand:** the approved F Refined Form Glyph logo, the Obsidian application icon and the custom lowercase wordmark. Remove legacy HUSK visual assets from user-facing About surfaces; keep internal compatibility identifiers where required.
+- **Positioning:** a premium, terminal-native development and infrastructure workspace. Suggested headline "Your terminal. Reimagined."; suggested description "A terminal-native workspace for building software, understanding systems and working with intelligence." Principles: exceptional terminal experience; professional AI-assisted development; connected infrastructure and investigation tools; local-first architecture; no mandatory account or cloud dependency; user-controlled AI providers and coding agents. Advertise only what the current build actually ships.
+- **Design (CORE, editorial):** prominent identity, refined typography, generous spacing, a restrained signature logo animation (reduced motion respected); actual version and build information; working update controls; what's new and release notes; documentation; keyboard shortcut discovery; privacy and security; open-source licenses and acknowledgements; issue reporting; developer attribution. No card walls, uppercase micro-labels, rigid grids or dashboard styling.
+- **Integrity:** reuse the existing updater, documentation, repository and licensing architecture. No hardcoded versions, no fabricated update availability, existing controls preserved. Repository links must stay valid through the approved HUSK-to-Glyph repository migration; bundle identifiers, update endpoints and repository names do not change early. Accessible and responsive.
+- **Astra (12):** brand consistency, truthful capability claims, updater behavior and link validity.
+
 ## Connections (recorded 2026-12-23, built in Phase 08B)
 
 Settings gains a **Connections** section, built on the 08A Settings architecture. It is the single place to manage AI engines and external services. Ask Glyph's compact picker reads the same configuration, so there is no second source of truth.
