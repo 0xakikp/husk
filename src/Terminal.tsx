@@ -19,7 +19,6 @@ import { TerminalSessionNotice } from "./terminal/TerminalSessionNotice";
 import { TerminalWelcome } from "./terminal/TerminalWelcome";
 import { TerminalNavigation } from "./terminal/TerminalNavigation";
 import { dismissTerminalWelcome } from "./terminal/terminalWelcomeState";
-import { openSavedFixes } from "./terminal/savedFixesView";
 import { useAutocomplete } from "./terminal/useAutocomplete";
 import { AutocompleteBar } from "./terminal/AutocompleteBar";
 import {
@@ -927,9 +926,6 @@ export function TerminalView({
             </button>
             <button type="button" className="ectx-item" onClick={() => { setMenu(null); openHistory(); }}>
               History…
-            </button>
-            <button type="button" className="ectx-item" onClick={() => { setMenu(null); openSavedFixes(leafId); }}>
-              Saved fixes…
             </button>
             {onOpenLogs && <button type="button" className="ectx-item" onClick={() => { setMenu(null); onOpenLogs(leafId); }}>Open terminal logs</button>}
             {menu.selectedText || menu.recentRun ? (

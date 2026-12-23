@@ -21,7 +21,7 @@ Implementation refers to the existing baseline or the named partial improvement.
 | 13 | Scrollback, clear vs erase, archived output, retention and recovery | Baseline + partial study | Pending | 2k lines retained · study only |
 | 14 | Scrollbar, preview scrub, reading place, latest, command jumps | Baseline + partial study | Pending | Outline navigation · study only |
 | 15 | Beautiful Logs, levels, frozen Explore, tables, charts, headings | Retain baseline | Pending | Pending |
-| 16 | Failure hints, retry, saved fixes and library | Retain baseline | Pending | Pending |
+| 16 | Failure hints and retry (saved fixes and library removed in 08C, approved exception) | Retain baseline; saved fixes removed | Pending | Pending |
 | 17 | Environment, sensitive output, port, Git, task and next-step strips | Retain baseline | Pending | Pending |
 | 18 | Bottom bar, pinned/detected tools, context details and system vitals | Retain baseline | Pending | Pending |
 | 19 | Home, resume, recent work, notes, bookmarks, jobs, disk exploration | Separate experiment | Await merge review | Pending |

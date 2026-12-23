@@ -14,7 +14,7 @@ untouched. Both get every supported Glyph capability.
 | Area | Existing implementation | Notes |
 | --- | --- | --- |
 | Shell integration | `src-tauri/src/scripts/` — zshrc/zshenv/zprofile/zlogin, bashrc, init.fish, profile.ps1. Emits OSC 7 (cwd) and OSC 133 A/B/C/D (prompt, command start, exit code). User rc files are sourced first. | Already the source of command lifecycle events. Do not duplicate it. |
-| Event consumers | `src/terminal/shellCommandMarkers.ts`, `promptTracker.ts`, `commandOutputCapture.ts`, `failureStore.ts`, `contextCapture.ts` | Deduplicate theme-emitted OSC 133. They feed saved fixes, failures and AI context. |
+| Event consumers | `src/terminal/shellCommandMarkers.ts`, `promptTracker.ts`, `commandOutputCapture.ts`, `failureStore.ts`, `contextCapture.ts` | Deduplicate theme-emitted OSC 133. They feed failures and AI context. |
 | Login shell | `src-tauri/src/shell.rs` (`user_login_shell`, `SHELL_NAMES`), `shell_init.rs` | Reads the account record and `$SHELL`. |
 | Powerlevel10k | `zshrc.zsh` detects a p10k right-prompt `newline` layout and mitigates the zsh resize bug for that session only. | It does not edit `.p10k.zsh`, and the user can opt out. |
 | Bundled plugins | zsh-autosuggestions, zsh-syntax-highlighting, fzf key bindings (MIT) | Shipped inside the app. Nothing is downloaded. |
@@ -135,7 +135,7 @@ Use only observed shell events (OSC 133 and OSC 7 from the integration layer) fo
 - outlines;
 - command-to-output navigation;
 - exit status, duration, cwd and git context;
-- continuation, saved fixes and workflows;
+- continuation and workflows;
 - Ask Glyph, pane-aware AI and error investigation.
 
 Never infer or fabricate lifecycle information. Never send command history or terminal content to AI providers automatically. The existing context review boundary applies.

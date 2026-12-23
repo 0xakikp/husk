@@ -24,7 +24,6 @@ it("keeps terminal dismiss controls legible without enlarging status or text act
 it("resets padding and size for secondary terminal close controls", () => {
   for (const [name, selector] of [
     ["TerminalWelcome.css", ".terminal-welcome__dismiss"],
-    ["RememberFixStrip.css", ".remember-fix button.remember-fix__dismiss"],
     ["OutputExplorePanel.css", ".output-explore-heading > button"],
     ["TerminalSelectionActions.css", ".terminal-selection-actions .terminal-selection-dismiss"],
     ["TerminalNavigation.css", ".terminal-navigation button.terminal-navigation-icon"],

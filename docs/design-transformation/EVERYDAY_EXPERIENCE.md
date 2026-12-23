@@ -67,7 +67,7 @@ This is the existing feature to preserve, refine and deepen. It is not a new log
   - investigate a time range;
   - draft incident and RCA summaries that cite line evidence;
   - label confirmed findings, hypotheses and missing information;
-  - find related saved fixes.
+  - find related workflows.
 - **Continuity:** copy and export (raw, filtered, summary); Save to Vault; bookmarks, annotations and saved filters; links to the originating command block.
 - **Keyboard:** row focus, `/` to search, j/k movement, and shortcut discoverability.
 

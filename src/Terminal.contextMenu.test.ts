@@ -16,7 +16,6 @@ vi.mock("./ai/terminalContext", () => ({ getPromptPosition: () => null, isComman
 vi.mock("./ai/terminalTarget", () => ({ captureTerminalTarget: vi.fn(() => ({ ptyId: state.activePtyId, isRemote: false, host: null, cwd: "/workspace" })) }));
 vi.mock("./terminal/stageScreenCommand", () => ({ captureScreenCommandTarget: vi.fn(() => null), stageScreenCommand: vi.fn() }));
 vi.mock("./shellHistory", async (importOriginal) => ({ ...await importOriginal<typeof import("./shellHistory")>(), getShellHistory: vi.fn(async () => []) }));
-vi.mock("./terminal/savedFixesView", () => ({ openSavedFixes: vi.fn() }));
 vi.mock("./terminal/TerminalSelectionActions", () => ({ TerminalSelectionActions: () => null }));
 vi.mock("./TerminalHistory", () => ({ TerminalHistoryPanel: (props: { entries: string[]; loading: boolean; loadError?: string; onRetry?: () => void; onClose: () => void }) => createElement("div", { "data-testid": "history-panel", "data-loading": String(props.loading) },
   "History picker", ...props.entries.map((command) => createElement("span", { key: command, "data-history-command": true }, command)),
@@ -41,7 +40,6 @@ vi.mock("./terminal/registry", () => ({
 }));
 
 import { TerminalView } from "./Terminal";
-import { openSavedFixes } from "./terminal/savedFixesView";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getShellHistory, type HistoryRow } from "./shellHistory";
@@ -401,19 +399,11 @@ it("permanently excludes a restored terminal even when its summary prop is later
   expectNoShellMutation();
 });
 
-it("opens Saved fixes without terminal selection or AI permission, and closes the context menu", async () => {
+it("no longer offers Saved fixes, which was removed in Phase 08C", async () => {
   await render(); await openMenu();
-  const saved = menuButton("Saved fixes…"); expect(saved.disabled).toBe(false);
+  expect(container.textContent).not.toContain("Saved fixes");
   expect(container.textContent).not.toContain("Explain here"); expect(container.textContent).not.toContain("Save selection to Vault");
-  await act(async () => saved.click());
-  expect(openSavedFixes).toHaveBeenCalledExactlyOnceWith(73); expect(container.querySelector('[role="menu"]')).toBeNull();
   expectNoShellMutation();
-});
-
-it("targets the clicked leaf, not a different active terminal or global PTY", async () => {
-  await render([91, 42]); await openMenu(0);
-  await act(async () => menuButton("Saved fixes…").click());
-  expect(openSavedFixes).toHaveBeenCalledExactlyOnceWith(91); expectNoShellMutation();
 });
 
 it("copies the clicked pane's last command without writing to either shell", async () => {
@@ -427,18 +417,18 @@ it("copies the clicked pane's last command without writing to either shell", asy
 
 it("keeps standard context actions available with AI disabled", async () => {
   await render(); await openMenu();
-  for (const label of ["Copy", "Paste", "Select all", "Clear screen", "Erase scrollback…", "Find…", "History…", "Split right", "Split down", "Close pane", "Saved fixes…"]) expect(menuButton(label).disabled).toBe(false);
+  for (const label of ["Copy", "Paste", "Select all", "Clear screen", "Erase scrollback…", "Find…", "History…", "Split right", "Split down", "Close pane"]) expect(menuButton(label).disabled).toBe(false);
   await act(async () => menuButton("History…").click());
   expect(getShellHistory).toHaveBeenCalledOnce(); expect(container.querySelector('[data-testid="history-panel"]')).not.toBeNull();
-  expect(openSavedFixes).not.toHaveBeenCalled(); expectNoShellMutation();
+  expectNoShellMutation();
 });
 
 it("preserves selected-text AI/Vault actions and ordinary Copy behavior", async () => {
   state.aiEnabled = true; state.selected = "npm test";
   await render(); await openMenu();
-  for (const label of ["Explain here", "Review before running…", "Modify command with AI…", "Save selection to Vault", "Append selection to existing note…", "Saved fixes…"]) expect(menuButton(label).disabled).toBe(false);
+  for (const label of ["Explain here", "Review before running…", "Modify command with AI…", "Save selection to Vault", "Append selection to existing note…"]) expect(menuButton(label).disabled).toBe(false);
   await act(async () => menuButton("Copy").click());
-  expect(writeText).toHaveBeenCalledExactlyOnceWith("npm test"); expect(openSavedFixes).not.toHaveBeenCalled();
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("npm test");
   expect(container.querySelector('[role="menu"]')).toBeNull(); expectNoShellMutation();
 });
 

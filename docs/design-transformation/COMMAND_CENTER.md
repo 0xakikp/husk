@@ -127,7 +127,7 @@ Principles:
 Recall extends `TerminalHistory` and `historySearch` with:
 - exact, fuzzy, recency and frequency ranking, workspace-aware and session-aware;
 - success and failure filters;
-- cwd and environment context, saved commands, related saved fixes and output where it was captured;
+- cwd and environment context, saved commands and related workflows;
 - optional intent-based or semantic search, with local indexing first and no unnecessary model dependency.
 
 A selected entry is inserted for review and never executed. Sensitive exclusions and privacy controls apply.
@@ -137,7 +137,7 @@ A selected entry is inserted for review and never executed. Sensitive exclusions
 These systems are connected through the existing pieces, with no new store:
 - shell integration (OSC 133 and OSC 7), prompt context and command lifecycle;
 - autocomplete, Composer, history and Recall;
-- session outline, Beautiful Logs, Saved Fixes, workflows and Ask Glyph.
+- session outline, Beautiful Logs, workflows and Ask Glyph. (Saved Fixes was removed in Phase 08C; legacy records are reachable as workflow drafts.)
 
 Each item is labelled **observed** (shell events), **inferred** (parsing) or **AI-generated**. No command metadata is fabricated. Terminal content is never sent to a provider automatically.
 

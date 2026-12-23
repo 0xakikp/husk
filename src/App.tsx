@@ -49,6 +49,7 @@ import { readActiveTerminal, getActiveTerminalExit, subscribeTerminalState, focu
 import { openActiveTerminalLogs } from "./terminal/registry";
 import { loadAccounts as loadTotpAccounts } from "./totp/store";
 import { useLauncherItems, type LauncherCtx } from "./command-palette/useLauncherItems";
+import { legacySavedFixCommands } from "./workflows/legacySavedFixes";
 import { captureLauncherTerminalTarget, stageLauncherCommand } from "./command-palette/terminalActions";
 import { assertLauncherFileSource } from "./command-palette/fileTargets";
 import { getNotesDirectory, pinNote, unpinNote } from "./notes/store";
@@ -1239,7 +1240,13 @@ function App() {
     [showSidebarView, openLauncherFile, openNote, openFiles, openAi, browseK8sContext, launcherTerminalTarget],
   );
 
-  const launcherItems = useLauncherItems(paletteOpen, paletteInput, commands, launcherCtx);
+  // Fixes saved by the removed "Remember this fix" feature stay reachable,
+  // read-only, as workflow drafts to review. Read only while the palette is open.
+  const paletteCommands = useMemo(
+    () => paletteOpen ? [...commands, ...legacySavedFixCommands()] : commands,
+    [commands, paletteOpen],
+  );
+  const launcherItems = useLauncherItems(paletteOpen, paletteInput, paletteCommands, launcherCtx);
 
   const closeFile = (path: string) => {
     const file = openFiles.find((f) => f.path === path);

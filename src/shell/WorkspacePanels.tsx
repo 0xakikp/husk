@@ -8,7 +8,6 @@ import { TerminalStack } from "../TerminalStack";
 import { FailureStrip } from "../terminal/FailureStrip";
 import type { FailureExplainRequest } from "../terminal/FailureStrip";
 import { NextStepStrip } from "../terminal/NextStepStrip";
-import { RememberFixStrip } from "../terminal/RememberFixStrip";
 import { PortDetectedStrip } from "../terminal/PortDetectedStrip";
 import { GitActivityStrip } from "../terminal/GitActivityStrip";
 import { SensitiveOutputStrip } from "../terminal/SensitiveOutputStrip";
@@ -16,9 +15,8 @@ import { EnvironmentWarningStrip } from "../terminal/EnvironmentWarningStrip";
 import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
 import { useDetachedChat } from "../ai/popout";
-import { focusActiveTerminal, getActiveTerminalPtyId } from "../ai/terminalContext";
+import { focusActiveTerminal } from "../ai/terminalContext";
 import { SETTINGS_FOCUS_EVENT } from "../settings/settingsNavigation";
-import { getSessionHandle } from "../terminal/registry";
 import { TerminalLogs } from "../terminal/TerminalLogs";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { toast } from "../toast";
@@ -311,10 +309,6 @@ export function WorkspacePanels({
             onExplain={onExplainFailure}
           />
           <EnvironmentWarningStrip leafId={activeLeafId} />
-          {activeKind === "term" && activeLeafId != null && <RememberFixStrip leafId={activeLeafId} onClose={() => {
-            const handle = getSessionHandle(activeLeafId);
-            if (handle && handle.getPtyId() != null && handle.getPtyId() === getActiveTerminalPtyId()) handle.focus();
-          }} />}
           <SensitiveOutputStrip leafId={activeLeafId} />
           <PortDetectedStrip leafId={activeLeafId} onOpenBrowser={onOpenBrowser} />
           <GitActivityStrip leafId={activeLeafId} onOpenSourceControl={onOpenSourceControl} />

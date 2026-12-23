@@ -36,7 +36,7 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | SSH and SFTP | Remotes done; SFTP type floor only | `phase08c/14-remotes`, `15-remotes-after` | b151c42: the browse-SSH button sat outside a min-h-full wrapper, forcing a permanent scrollbar. SFTP needs an SSH fixture to review natively |
 | Kubernetes, Docker, Tailscale | Done (empty and setup states) | `phase08c/16-*`, `17-docker-after`, `17-tailscale-after` | 7997690: no-contexts state; unreachable daemon with raw error under Details; missing API key as setup, not error. Populated lists need fixtures (no real clusters are contacted). Ports capture discarded: it listed real host processes |
 | Notes / Vault | Reviewed, no change | `phase08c/14-notes` | Empty state is CORE-consistent |
-| Saved Fixes, Jobs, Workflows, Timeline | Done | `phase08c/14-workflows`, `14-timeline`, `15-timeline-after` | b151c42: Timeline "clear" text button became a labelled icon so the title no longer truncates. Jobs reviewed (`18-jobs`), no change. Saved Fixes done (`25-saved-fix*`): the strip stays mono; the panel form reads in the UI face, and its inputs no longer overflow the right edge (content-box width:100%) |
+| Saved Fixes, Jobs, Workflows, Timeline | Done | `phase08c/14-workflows`, `14-timeline`, `15-timeline-after` | b151c42: Timeline "clear" text button became a labelled icon so the title no longer truncates. Jobs reviewed (`18-jobs`), no change. Saved Fixes: **removed** at the operator's instruction (see below); its 08C restyle (`25-saved-fix*`, 5bfeb53) is superseded |
 | Beautiful Logs | Chrome done | `phase08c/18-logs`, `18-logs-after` | Uppercase mono "LOGS · LIVE" and controls become sentence-case UI face; state reads Live/Paused; the glow on the live dot is removed. Log rows stay monospace (terminal DNA). Feature work (search, export, shared viewer) is Phase 10D |
 | Clipboard History | Done | `phase08c/07` | 0c57c8c: theme tokens (meta/footer were #444/#333 on fixed black), UI face, muted CORE label; clip text stays monospace |
 | Command Center (palette) | Highlight fixed | `phase08c/10-palette-readme-before`, `-after` | File results arrive after cmdk auto-selects the first row, so the highlight stayed on a wallpaper. It now follows the top result until the person moves it with keys or the pointer. **Open:** weak fuzzy matches (wallpapers for "README") still list; ranking is unchanged |
@@ -55,3 +55,22 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 - ⌘⇧V does nothing while the Ask Glyph input has focus (Phase 09 shortcut audit).
 - Expanded diff, the Git review panel, SFTP and populated Kubernetes/Docker/Tailscale lists need fixtures to review natively.
 - While driving the Saved Fixes check, two keystroke batches landed in the focused Ask Glyph input instead of the terminal and were sent to the localhost fixture server (`fixture-ai.mjs`, request #3). No external provider was involved. The driver now focuses `Terminal input` explicitly before typing.
+
+## Remember this fix removed (operator instruction, 2026-12-23)
+
+An explicitly approved exception to preserving every HUSK feature. Dependency audit:
+
+| Touch point | Finding | Action |
+| --- | --- | --- |
+| Terminal strip (`RememberFixStrip`) in `WorkspacePanels` | Only consumer of the fix store's UI | Removed |
+| Terminal context menu "Saved fixes…" (`savedFixesView`) | Dedicated navigation | Removed |
+| `registry.ts` run recording (`recordCompletedFixRun`, `clearFixRuns`, per-command output marker) | Existed only to capture runs for fixes | Removed. The marker that was registered on every command is gone too |
+| `commandOutputCapture.ts` | `captureCommandOutput` and `boundCommandOutput` had no other consumer; `CommandOutputScopeTracker` is still used for the welcome banner's local/remote check | Capture removed, tracker kept |
+| Ask Glyph, Beautiful Logs, command history, Command Center | No dependency on the fix store | Unchanged |
+| Settings, shortcuts | None existed | Nothing to remove |
+
+**Saved data.** Records under `localStorage["husk.remembered-fixes.v1"]` are left exactly as they are; nothing reads them at startup, rewrites or deletes them. `src/workflows/legacySavedFixes.ts` reads them with the feature's original validation, including the secret scan. Each valid fix appears in the Command Center under **Saved fixes (legacy)**, only when such records exist. **Review as workflow** stages a normal workflow draft (name, notes, commands, stop on error) for the person to review and save; nothing runs. This consolidates the useful part (a reusable, reviewed command sequence) into Workflows without a replacement feature.
+
+**Tests.** Removed with the feature: `RememberFixStrip.test`, `savedFixesView.test`, `fixMemory.test` and the two capture-bounding tests. Added: `legacySavedFixes.test` (4: data untouched, validation, draft content, no entries without data) and a context-menu regression that "Saved fixes" is gone. `Terminal.savedFixes.test.ts` is renamed `Terminal.contextMenu.test.ts`; its other menu tests are unchanged.
+
+**Native verification** (`26-legacy-fixes-palette`, `26-legacy-fix-draft`, `26-no-fix-strip`). One synthetic record was seeded into the sandbox wrapper's own WebKit storage (bundle `com.akikp.husk.glyph-dev.glyph-dev-sandbox`, never the production app) after backing the database up to the scratchpad. The Command Center listed it under Saved fixes (legacy); Enter opened an unsaved workflow draft with both steps, and nothing ran. A failed `ls` followed by a successful retry showed no fix strip, and no control named Remember or Saved fix exists in the window. After the draft was discarded and the app quit, the stored record was byte-identical (964 bytes). The draft description first ran two sentences together ("verification.Moved") because the field is single-line; the separator is now a space.

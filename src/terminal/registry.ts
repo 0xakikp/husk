@@ -55,9 +55,7 @@ import { TerminalPromptTracker } from "./promptTracker";
 import { ShellCommandMarkers } from "./shellCommandMarkers";
 import { TerminalRunReceipts, type TerminalRunTarget } from "./runReceipts";
 import { parseRemoteShellTarget } from "./remoteShell";
-import { CommandOutputScopeTracker, captureCommandOutput } from "./commandOutputCapture";
-import { clearFixRuns, recordCompletedFixRun } from "./fixMemory";
-import type { IMarker } from "@xterm/xterm";
+import { CommandOutputScopeTracker } from "./commandOutputCapture";
 import { KUBECONFIG_OSC, KubeconfigOutputFilter, TerminalKubeconfigCapture, type TerminalKubeconfigSnapshot } from "./kubeconfigCapture";
 import { CONTEXT_OSC, TerminalContextCapture, type TerminalContextSnapshot } from "./contextCapture";
 import { STARTING_TERMINAL, TerminalSessionConnection, boundedTerminalRequest, type NativeTerminalStatus, type TerminalSessionStatus } from "./sessionLifecycle";
@@ -182,7 +180,6 @@ type Session = {
   runReceipts: TerminalRunReceipts;
   /** Absolute buffer row where the running command's output began (OSC 133 C). */
   cmdStartRow: number | null;
-  commandOutputStart: { marker: IMarker; ptyId: number; cwd: string; remoteHost: string | null } | null;
   /** Command lifecycle is retained per PTY so hidden terminal tabs can still
    * report their own completion state without corrupting the active terminal. */
   currentCommand: string;
@@ -412,12 +409,9 @@ export async function restartSession(leafId: number): Promise<void> {
     session.isRemoteShell = false;
     session.remoteTarget = null;
     session.commandOutputScope = new CommandOutputScopeTracker();
-    session.commandOutputStart?.marker.dispose();
-    session.commandOutputStart = null;
     session.liveOutputTail = "";
     session.decoder = new TextDecoder();
     session.kubeconfigOutputFilter = new KubeconfigOutputFilter();
-    clearFixRuns(leafId);
     clearFailure(leafId);
     clearNextSteps(leafId);
     clearGitActivity(leafId);
@@ -639,7 +633,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     shellCommandMarkers: new ShellCommandMarkers(),
     runReceipts: new TerminalRunReceipts(),
     cmdStartRow: null,
-    commandOutputStart: null,
     currentCommand: "",
     commandStartedAt: 0,
     liveOutputTail: "",
@@ -696,12 +689,10 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   term.parser.registerOscHandler(7, (data) => {
     const cwd = parseOsc7Cwd(data);
     if (cwd) {
-      const previousCwd = session.cwd;
       session.cwd = cwd;
-      const hostChanged = session.commandOutputScope.observeCwd(data, session.isRemoteShell);
+      session.commandOutputScope.observeCwd(data, session.isRemoteShell);
       observeStatusScope(session, cwd);
       observeTerminalWelcomeCwd(leafId, cwd, session.commandOutputScope.target(session.isRemoteShell) === null);
-      if (hostChanged || previousCwd !== cwd) clearFixRuns(session.leafId);
       if (session.active) setActiveTerminalCwd(cwd);
       /* Workspace root follows the terminal so timeline/explorer/root never
          drift — local shells only, a remote path is not a local folder. */
@@ -744,24 +735,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       session.navigation.finishCommand(exitCode);
       completeTerminalStatusCommand(leafId, exitCode, Date.now());
       if (session.active) setActiveTerminalExit(exitCode);
-      const commandOutputStart = session.commandOutputStart;
-      session.commandOutputStart = null;
-      if (commandOutputStart) {
-        const command = session.currentCommand;
-        // A navigation command, remote transition, or unknown host must never
-        // mix two identities. Interactive SSH transcripts are not one run.
-        if (term.buffer.active.type === "normal" && commandOutputStart.ptyId === session.ptyId && commandOutputStart.cwd === session.cwd
-          && commandOutputStart.remoteHost === session.commandOutputScope.target(session.isRemoteShell)
-          && !parseRemoteShellTarget(command)) {
-          const captured = captureCommandOutput(term.buffer.active, commandOutputStart.marker.isDisposed ? null : commandOutputStart.marker.line);
-          const run = {
-            leafId: session.leafId, ptyId: commandOutputStart.ptyId, cwd: commandOutputStart.cwd,
-            remoteHost: commandOutputStart.remoteHost, command, ...captured, exitCode, at: Date.now(),
-          };
-          recordCompletedFixRun(run);
-        }
-        commandOutputStart.marker.dispose();
-      }
       /* Harvest just this command's output, using the row marked at C. Bounded on
          both axes: a build can emit tens of thousands of rows, and this runs on
          every prompt. */
@@ -877,7 +850,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       const endedRemoteShell = Boolean(parseRemoteShellTarget(session.currentCommand));
       if (endedRemoteShell) {
         session.commandOutputScope.leaveRemote();
-        clearFixRuns(session.leafId);
       }
       if (session.active) clearCurrentCommand();
       session.currentCommand = "";
@@ -896,16 +868,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       invalidateTerminalConfig(session);
       const b = term.buffer.active;
       session.cmdStartRow = b.baseY + b.cursorY;
-      session.commandOutputStart?.marker.dispose();
-      session.commandOutputStart = null;
-      const outputTarget = session.commandOutputScope.target(session.isRemoteShell);
-      if (b.type === "normal" && session.ptyId != null && session.cwd && outputTarget !== undefined && !parseRemoteShellTarget(session.currentCommand)) {
-        const marker = term.registerMarker(0);
-        if (marker) session.commandOutputStart = {
-          marker, ptyId: session.ptyId, cwd: session.cwd,
-          remoteHost: outputTarget,
-        };
-      }
       session.liveOutputTail = "";
       if (!session.commandStartedAt) session.commandStartedAt = Date.now();
       session.navigation.startCommand(session.currentCommand, session.commandStartedAt);
@@ -946,7 +908,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     if (remoteTarget) {
       dismissTerminalWelcome(leafId);
       session.commandOutputScope.enterRemote();
-      clearFixRuns(session.leafId);
       session.isRemoteShell = true;
       session.remoteTarget = remoteTarget;
       if (session.active) setActiveRemoteTerminal({ isRemote: true, host: remoteTarget });
@@ -973,7 +934,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       if (cmd.isRemote) dismissTerminalWelcome(leafId);
       if (cmd.isRemote) session.commandOutputScope.enterRemote();
       else session.commandOutputScope.leaveRemote();
-      clearFixRuns(session.leafId);
       session.isRemoteShell = cmd.isRemote;
       if (!cmd.isRemote) session.remoteTarget = null;
       observeStatusScope(session, undefined, true);
@@ -1528,14 +1488,12 @@ export function disposeSession(leafId: number): void {
   session.prefsUnsub?.();
   session.runReceipts.clear();
   session.promptTracker.clear();
-  session.commandOutputStart?.marker.dispose();
   session.term.dispose();
   sessions.delete(leafId);
   if (!sessions.size) { stopWakeChecks?.(); stopWakeChecks = null; setTerminalRunInterrupter(null); }
   outputListeners.delete(leafId);
   logsOpeners.delete(leafId);
   clearFailure(leafId);
-  clearFixRuns(leafId);
   clearNextSteps(leafId);
   clearGitActivity(leafId);
   clearPorts(leafId);

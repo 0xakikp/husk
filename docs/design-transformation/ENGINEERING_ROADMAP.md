@@ -314,3 +314,7 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
   - Working set, Ask about this pane, the outline's End jump, workflow capture from observed commands and editor continuation: check each against the review-before-send and paths-only rules. See [PHASE08B.md](PHASE08B.md).
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
+
+## Remember this fix removed (recorded 2026-12-23, Phase 08C)
+
+The operator removed Remember this fix as a standalone capability, an explicit exception to preserving every HUSK feature. Saved records stay on the device unchanged and are reachable read-only from the Command Center as workflow drafts. No replacement feature is to be introduced under another name. Details and the dependency audit: [PHASE08C.md](PHASE08C.md#remember-this-fix-removed-operator-instruction-2026-12-23).
