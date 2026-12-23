@@ -10,7 +10,7 @@ import type { AiReplyTrace } from "./sessionStore";
    contents, prompts, credentials or endpoints. */
 
 export type ProvenanceRow = {
-  key: "model" | "mode" | "access" | "workspace" | "context" | "tools" | "history";
+  key: "model" | "mode" | "access" | "workspace" | "context" | "tools" | "history" | "limit";
   label: string;
   value: string;
   /** Secondary lines, such as a full path or each context source. */
@@ -87,6 +87,12 @@ export function describeResponseProvenance(trace: AiReplyTrace): ResponseProvena
     const label = (state: AiReplyTrace["tools"][number]["state"]) => state === "complete" ? "done" : state;
     rows.push({ key: "tools", label: "Tools", value: `${trace.tools.length} ${trace.tools.length === 1 ? "action" : "actions"}`,
       items: trace.tools.map((tool) => `${tool.name} · ${label(tool.state)}`) });
+  }
+  // Recorded since output budgets became task-aware; older replies have none.
+  const limit = trace.replyLimit;
+  if (limit && Number.isFinite(limit.tokens) && limit.tokens > 0) {
+    rows.push({ key: "limit", label: "Reply limit", value: `${Math.floor(limit.tokens).toLocaleString("en-US")} tokens`,
+      items: [typeof limit.reason === "string" ? limit.reason.slice(0, 80) : "Recorded"] });
   }
   if (trace.historyMessagesOmitted) {
     rows.push({ key: "history", label: "History", value: `${trace.historyMessagesOmitted} older messages omitted from this request`, items: ["The full chat is still saved"] });

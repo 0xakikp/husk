@@ -1993,6 +1993,16 @@ button {
   background: var(--text-faint);
 }
 
+/* Retained closed terminals (Background jobs): same rows, a quiet heading,
+   text actions so Reopen and End are unambiguous. */
+.jobs-retained { margin: 4px 0 12px; }
+.jobs-retained h3 { margin: 0 0 6px; color: var(--glyph-secondary, var(--text-muted)); font: 560 12px/1.3 var(--font-sans); letter-spacing: 0; }
+.jobs-retained .jobs-pick { cursor: default; }
+.jobs-text-action { flex: none; min-height: 26px; padding: 0 8px; border-radius: 6px; color: var(--glyph-secondary, var(--text-muted)); font: 12px var(--font-sans); }
+.jobs-text-action:hover { background: var(--hover); color: var(--text); }
+.jobs-text-action:focus-visible { outline: 2px solid var(--glyph-accent, var(--primary)); outline-offset: -2px; }
+.jobs-text-action.is-danger { color: var(--destructive, #e0675b); }
+
 .rb-item.active {
   background: var(--hover);
   border-radius: 6px;

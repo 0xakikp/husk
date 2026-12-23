@@ -6,21 +6,21 @@ beforeEach(() => { localStorage.clear(); updateStatusBarPreferences({ pinned: []
 it("defaults to no pinned tools or always-on machine polling", () => {
   for (const raw of [null, "bad json", "null", "{}", "[]"]) expect(parseStatusBarPreferences(raw)).toEqual({ pinned: [], machineMetrics: false });
 });
-it("accepts known tools and a real boolean, with no duplicates", () => {
+it("accepts known tools and a real boolean, with no duplicates, in the person's order", () => {
   expect(parseStatusBarPreferences(JSON.stringify({ pinned: ["aws", "unknown", "aws", "docker"], machineMetrics: "true" })))
-    .toEqual({ pinned: ["docker", "aws"], machineMetrics: false });
+    .toEqual({ pinned: ["aws", "docker"], machineMetrics: false });
 });
 it("round-trips safe directly used CLI IDs, but not paths or command arguments", () => {
   const pinned = ["cli:az", "cli:teamctl", "cli:az", "cli:/opt/bin/tool", "cli:az account show", "cli:$TOOL", "cli:", "cli:bad\n", "docker"];
   updateStatusBarPreferences({ pinned, machineMetrics: false } as Parameters<typeof updateStatusBarPreferences>[0]);
-  const parsed = { pinned: ["docker", "azure", "cli:teamctl"], machineMetrics: false };
+  const parsed = { pinned: ["azure", "cli:teamctl", "docker"], machineMetrics: false };
   expect(getStatusBarPreferences()).toEqual(parsed);
   expect(parseStatusBarPreferences(localStorage.getItem("husk.terminal.statusbar.v1"))).toEqual(parsed);
 });
 it("migrates legacy activity pins into richer adapters without duplicates", () => {
   const pinned = ["cli:az", "azure", "cli:oci", "oci", "cli:orb", "cli:orbctl", "orbstack", "cli:uv", "cli:python3", "python", "cli:psql"];
   expect(parseStatusBarPreferences(JSON.stringify({ pinned }))).toEqual({
-    pinned: ["oci", "azure", "orbstack", "python", "cli:psql"], machineMetrics: false,
+    pinned: ["azure", "oci", "orbstack", "python", "cli:psql"], machineMetrics: false,
   });
 });
 it("persists display choices only, never arbitrary host, command, or target data", () => {
@@ -41,4 +41,20 @@ it("keeps the default shape, and validates display modes and workspace pins", as
   const own = withWorkspacePins({ pinned: ["aws"], machineMetrics: false }, "/work/b", true);
   expect(own.workspaces).toEqual({ "/work/b": ["aws"] });
   expect(withWorkspacePins(own, "/work/b", false)).toEqual({ pinned: ["aws"], machineMetrics: false });
+});
+
+it("keeps pins saved in catalogue order unchanged, and moves a pin within the list in effect", async () => {
+  const { withMovedPin, effectivePins } = await import("./statusBarPreferences");
+  // Pins saved before custom ordering were stored in catalogue order.
+  const legacy = parseStatusBarPreferences(JSON.stringify({ pinned: ["kubernetes", "docker", "aws"] }));
+  expect(legacy.pinned).toEqual(["kubernetes", "docker", "aws"]);
+  const moved = withMovedPin(legacy, null, "aws", -1);
+  expect(moved.pinned).toEqual(["kubernetes", "aws", "docker"]);
+  expect(withMovedPin(moved, null, "kubernetes", -1)).toBe(moved);
+  expect(withMovedPin(moved, null, "terraform", 1)).toBe(moved);
+  // A workspace with its own pins reorders only those.
+  const own = { ...legacy, workspaces: { "/work/a": ["docker", "aws"] as const } };
+  const reordered = withMovedPin(own, "/work/a", "docker", 1);
+  expect(effectivePins(reordered, "/work/a")).toEqual(["aws", "docker"]);
+  expect(reordered.pinned).toEqual(["kubernetes", "docker", "aws"]);
 });

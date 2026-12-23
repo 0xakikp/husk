@@ -16,7 +16,7 @@ import { shq } from "../lib/shellQuote";
 import { getSessionStatus, subscribeSessionStatus, openTerminalLogs } from "./registry";
 import { getTerminalStatus, subscribeTerminalStatus, type TerminalStatusSnapshot } from "./statusBarState";
 import { STATUS_TOOLS, STATUS_TOOL_LABELS, STATUS_TOOL_CATALOG, canonicalStatusToolId, statusToolOverrides, detectStatusToolSignals, detectCommandToolActivities, commandToolLabel, isCommandToolId } from "./statusBarTools";
-import { useStatusBarPreferences, updateStatusBarPreferences, effectivePins, withPins, withWorkspacePins, type PinnedStatusTool, type StatusBarMode } from "./statusBarPreferences";
+import { useStatusBarPreferences, updateStatusBarPreferences, effectivePins, withMovedPin, withPins, withWorkspacePins, type PinnedStatusTool, type StatusBarMode } from "./statusBarPreferences";
 import { useWorkspaceRoot } from "../workspace/store";
 import { useSystemVitals } from "./vitals/useSystemVitals";
 import { STARTING_TERMINAL, type TerminalSessionStatus } from "./sessionLifecycle";
@@ -49,12 +49,18 @@ type BarTool = {
   kind: "current" | "configured" | "pinned";
   provenance: ContextProvenance; pinned: boolean;
 };
-type EntryActions = { mode: StatusBarMode; onOpenDetails: () => void; onTogglePin: (tool: PinnedStatusTool, pinned: boolean) => void };
+type EntryActions = {
+  mode: StatusBarMode; onOpenDetails: () => void; onTogglePin: (tool: PinnedStatusTool, pinned: boolean) => void;
+  /** Position among pins, for Move left / Move right (absent when not pinned). */
+  pinIndex?: (tool: PinnedStatusTool) => { index: number; count: number } | null;
+  onMovePin?: (tool: PinnedStatusTool, delta: -1 | 1) => void;
+};
 
 /** A lightweight popover per visible entry. Reads only what the bar already
  *  holds; opening it runs nothing and contacts nothing. */
 function ToolEntry({ entry, actions }: { entry: BarTool; actions: EntryActions }) {
   const [open, setOpen] = useState(false);
+  const position = actions.pinIndex?.(entry.tool) ?? null;
   const copy = () => {
     void writeText(entry.value).then(() => toast({ title: `${entry.label} value copied`, variant: "info" }))
       .catch(() => toast({ title: "Could not copy", variant: "error" }));
@@ -79,6 +85,10 @@ function ToolEntry({ entry, actions }: { entry: BarTool; actions: EntryActions }
       <div className="terminal-status-entry__actions">
         {entry.kind !== "pinned" && <button type="button" onClick={copy}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy</button>}
         <button type="button" onClick={() => { actions.onTogglePin(entry.tool, !entry.pinned); setOpen(false); }}>{entry.pinned ? "Unpin" : "Pin"}</button>
+        {entry.pinned && position && position.count > 1 && actions.onMovePin ? <>
+          <button type="button" disabled={position.index === 0} aria-label={`Move ${entry.label} left`} onClick={() => actions.onMovePin!(entry.tool, -1)}>Move left</button>
+          <button type="button" disabled={position.index === position.count - 1} aria-label={`Move ${entry.label} right`} onClick={() => actions.onMovePin!(entry.tool, 1)}>Move right</button>
+        </> : null}
         <button type="button" onClick={() => { setOpen(false); actions.onOpenDetails(); }}>Details</button>
       </div>
     </PopoverContent>
@@ -338,8 +348,14 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
     const provenance = toolProvenance(tool) === "activity" ? "activity" : "unknown";
     barEntries.push({ tool, label: toolLabel(tool), value: toolLabel(tool), detail: `${toolLabel(tool)} · pinned · no current target`, kind: "pinned", provenance, pinned: true });
   }
-  const isPriority = (tool: PinnedStatusTool) => pinned.includes(tool) || (tool === "docker" && pinned.includes("orbstack"));
-  barEntries.sort((left, right) => Number(isPriority(right.tool)) - Number(isPriority(left.tool)));
+  // Pinned entries first, in the person's pin order; then everything else as found.
+  const pinRank = (tool: PinnedStatusTool) => {
+    const index = pinned.indexOf(tool);
+    if (index >= 0) return index;
+    return tool === "docker" && pinned.includes("orbstack") ? pinned.indexOf("orbstack") : Number.POSITIVE_INFINITY;
+  };
+  barEntries.sort((left, right) => pinRank(left.tool) - pinRank(right.tool));
+  const movePin = (tool: PinnedStatusTool, delta: -1 | 1) => updateStatusBarPreferences(withMovedPin(display, workspaceRoot, tool, delta));
   const setPinned = (tool: PinnedStatusTool, checked: boolean) => {
     const restoreFocus = document.activeElement?.getAttribute("data-status-tool") === tool;
     updateStatusBarPreferences(withPins(display, workspaceRoot,
@@ -353,7 +369,15 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   const toolRow = (tool: PinnedStatusTool) => <DropdownMenuCheckboxItem key={tool} checked={pinned.includes(tool)}
     className="husk-context-menu-item terminal-status-menu__tool terminal-status-menu__observed-tool" data-status-tool={tool}
     aria-label={`Pin ${toolLabel(tool)}`} aria-describedby={`${summaryId}-${tool}`} title={toolDetail(tool)}
-    onCheckedChange={(checked) => setPinned(tool, checked === true)} onSelect={(event) => event.preventDefault()}>
+    onCheckedChange={(checked) => setPinned(tool, checked === true)} onSelect={(event) => event.preventDefault()}
+    onKeyDown={(event) => {
+      // Alt+↑/↓ reorders a pinned row, keeping focus on it.
+      if (!event.altKey || !pinned.includes(tool) || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault(); event.stopPropagation();
+      movePin(tool, event.key === "ArrowUp" ? -1 : 1);
+      requestAnimationFrame(() => menuContent.current?.querySelector<HTMLElement>(`[data-status-tool="${tool}"]`)?.focus());
+    }}
+    aria-keyshortcuts={pinned.includes(tool) ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>
     <span className="terminal-status-menu__tool-row"><span className="terminal-status-menu__tool-name"><span className="terminal-status-menu__tool-icon" data-tool={tool} aria-hidden="true"><ToolIcon tool={tool} /></span>{toolLabel(tool)}<ProvenanceChip provenance={toolProvenance(tool)} /></span><span id={`${summaryId}-${tool}`} className="terminal-status-menu__hint">{toolSummary(tool)}</span></span>
   </DropdownMenuCheckboxItem>;
   const catalog = [
@@ -408,7 +432,8 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         {git.changed > 0 && <span className="terminal-status__warning">{git.changed} {git.changed === 1 ? "change" : "changes"}</span>}
         {git.ahead > 0 && <span>↑{git.ahead}</span>}{git.behind > 0 && <span>↓{git.behind}</span>}
       </button>}
-      {barEntries.length > 0 && <ToolInformation entries={barEntries} actions={{ mode, onOpenDetails: () => setDetailsOpen(true), onTogglePin: setPinned }} />}
+      {barEntries.length > 0 && <ToolInformation entries={barEntries} actions={{ mode, onOpenDetails: () => setDetailsOpen(true), onTogglePin: setPinned, onMovePin: movePin,
+        pinIndex: (tool) => pinned.includes(tool) ? { index: pinned.indexOf(tool), count: pinned.length } : null }} />}
     </div>
     {display.machineMetrics && <span className="terminal-status__machine" title={`This computer (not the remote host) · ${machineText}`}>
       This computer{vitals ? ` · ${Math.round(vitals.cpu_percent)}% CPU` : " · —"}
@@ -494,7 +519,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         <div className="terminal-status-menu__integrations">
           <div className="terminal-status-menu__tool-list" role="group" aria-label="Terminal tools" aria-describedby={`${summaryId}-help`}>
             <p className="terminal-status-menu__help" id={`${summaryId}-help`}>
-              Select to pin or unpin. Pinned tools appear first in the status bar when their target is known.
+              Select to pin or unpin. Pinned tools appear first in the status bar, in this order; Alt+↑ or Alt+↓ moves one.
             </p>
             {pinned.length > 0 && <><DropdownMenuLabel>Pinned<span className="terminal-status-menu__label-hint">{pinned.length}</span></DropdownMenuLabel>{pinned.map(toolRow)}</>}
             {(observedTools.length > 0 || pinned.length === 0) && <>

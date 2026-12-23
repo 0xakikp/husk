@@ -25,7 +25,7 @@ const RETENTION_LABEL = { "30s": "30 seconds", "2m": "2 minutes", "10m": "10 min
 
 /** Close no longer disposes directly: the closed-terminal store either defers
  *  the registry's disposeSession for the retention window or calls it now. */
-function closeIntoRecents(closed: { title: string; color?: string; root: Pane; focused: number }, reopen: (id: number) => void): ClosedTerminal {
+function closeIntoRecents(closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin }, reopen: (id: number) => void): ClosedTerminal {
   const prefs = getPrefs();
   const entry = retainClosedTerminal(closed, prefs.closedTerminalRetention);
   if (prefs.closedTerminalUndo) {
@@ -42,6 +42,7 @@ function closeIntoRecents(closed: { title: string; color?: string; root: Pane; f
   return entry;
 }
 import { findLeaf, leafIds } from "./terminal/paneUtils";
+import { paneOrigin, restorePane, type PaneOrigin } from "./terminal/paneRestore";
 import { resolveTerminalLaunchCwd } from "./terminal/launchOptions";
 
 export type TermTab = {
@@ -288,7 +289,10 @@ export function useTerminalTabs() {
     if (!tab || !findLeaf(tab.root, leafId)) return;
     const root = removePane(tab.root, leafId);
     const leaf = findLeaf(tab.root, leafId)!;
-    closeIntoRecents({ title: root === null ? tab.title : `${tab.title} pane`, color: tab.color, root: leaf, focused: leafId }, (entryId) => reopenRef.current(entryId));
+    closeIntoRecents({
+      title: root === null ? tab.title : `${tab.title} pane`, color: tab.color, root: leaf, focused: leafId,
+      origin: root === null ? undefined : paneOrigin(tab.root, leafId, tabId) ?? undefined,
+    }, (entryId) => reopenRef.current(entryId));
     if (root === null) {
       // last pane in the tab — close the tab
       const idx = tabsRef.current.findIndex((t) => t.id === tabId);
@@ -318,6 +322,15 @@ export function useTerminalTabs() {
   const reopenClosed = useCallback((entryId?: number): boolean => {
     const reopened = takeClosedTerminal(entryId);
     if (!reopened) return false;
+    // A closed split pane goes back where it was when its tab and a sibling
+    // survive (paneRestore.ts); otherwise it opens as its own tab.
+    const home = reopened.origin && tabsRef.current.find((tab) => tab.id === reopened.origin!.tabId);
+    const restored = home ? restorePane(home.root, reopened.origin!, reopened.root) : null;
+    if (home && restored) {
+      setTabs((prev) => prev.map((tab) => tab.id === home.id ? { ...tab, root: restored.root, focused: reopened.focused, maximized: false } : tab));
+      setActiveId(home.id);
+      return true;
+    }
     const id = nextId.current++;
     setTabs((prev) => [...prev, { id, title: reopened.title, color: reopened.color, root: reopened.root, focused: reopened.focused }]);
     setActiveId(id);

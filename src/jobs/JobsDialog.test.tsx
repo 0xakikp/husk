@@ -77,3 +77,28 @@ it("does not stack job-list requests while a native response is stalled", async 
   await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
   expect(calls.bgList).toHaveBeenCalledTimes(2);
 });
+
+it("lists closed terminals that are still running, with Reopen and a confirmed End", async () => {
+  const closed = await import("../terminal/closedTerminals");
+  closed.resetClosedTerminalsForTests();
+  const disposed: number[] = [];
+  closed.setClosedTerminalDisposer((id) => disposed.push(id));
+  const entry = closed.retainClosedTerminal({ title: "build", root: { kind: "leaf", id: 41, initialCwd: "/relay" }, focused: 41 }, "2m", Date.now());
+  // An ended (reconstruct-only) entry is not activity and is not listed.
+  closed.retainClosedTerminal({ title: "old", root: { kind: "leaf", id: 42 }, focused: 42 }, "off");
+  const onReopen = vi.fn();
+  await act(async () => root.render(createElement(JobsDialog, { onClose: () => {}, onReopenTerminal: onReopen })));
+  const section = host.querySelector('[aria-label="Closed terminals still running"]')!;
+  expect(section.textContent).toContain("build");
+  expect(section.textContent).not.toContain("old");
+  expect(section.textContent).toMatch(/ends in [12]m/);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Reopen build"]')!.click());
+  expect(onReopen).toHaveBeenCalledWith(entry.id);
+  // End asks once more before ending the shell.
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="End build"]')!.click());
+  expect(disposed).toEqual([42]);
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Confirm ending build"]')!.click());
+  expect(disposed).toEqual([42, 41]);
+  expect(host.querySelector('[aria-label="Closed terminals still running"]')).toBeNull();
+  closed.resetClosedTerminalsForTests();
+});

@@ -122,3 +122,30 @@ it("falls back to home for invalid launch values when no terminal cwd is availab
   await act(async () => { tabs.addTab(circular as unknown as string); });
   expect(lastCwd()).toBe("/fixture/home");
 });
+
+it("reopens a closed split pane in its original position and ratio, with a new tab as fallback", async () => {
+  await render();
+  const first = tabs.tabs[0].focused;
+  await act(async () => tabs.splitLeaf(1, first, "col"));
+  const second = tabs.tabs[0].focused;
+  await act(async () => tabs.ratioLeaf(1, tabs.tabs[0].root.id, 0.3));
+  await act(async () => tabs.closeLeaf(1, second));
+  expect(leafIds(tabs.tabs[0].root)).toEqual([first]);
+  await act(async () => { expect(tabs.reopenClosed()).toBe(true); });
+  // Same tab, same direction, side and ratio; no extra tab.
+  expect(tabs.tabs).toHaveLength(1);
+  const restored = tabs.tabs[0].root;
+  expect(restored).toMatchObject({ kind: "split", dir: "col", ratio: 0.3, a: { id: first } });
+  expect(tabs.tabs[0].focused).toBe(leafIds(restored)[1]);
+  expect(tabs.activeId).toBe(1);
+
+  // Fallback: the sibling is gone (its tab was closed), so the pane opens as a tab.
+  const nowSecond = leafIds(restored)[1];
+  await act(async () => tabs.closeLeaf(1, nowSecond));
+  await act(async () => tabs.addTab());
+  await act(async () => tabs.closeTab(1));
+  const before = tabs.tabs.length;
+  await act(async () => { tabs.reopenClosed(); }); // reopens the closed tab 1 (newest)
+  await act(async () => { tabs.reopenClosed(); }); // the pane: its home tab no longer exists
+  expect(tabs.tabs.length).toBe(before + 2);
+});

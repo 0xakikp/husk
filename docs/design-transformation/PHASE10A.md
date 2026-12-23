@@ -299,3 +299,35 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
   - Logs and Task Mode in each appearance;
   - semantic Tailwind status colours elsewhere (93 raw uses, mostly success, error and warning), which are left as they are because they carry meaning;
   - the hover interactions listed in HANDOFF.md.
+
+## 13. Approved queue: shortcut, split restore, retained activity, pin order, reply budgets
+
+- **Ctrl+Shift+T conflict test (`isReopenClosedShortcut`, `reopenShortcut.test.ts`):**
+  - **macOS:** ⌘⇧T only. Ctrl+Shift+T goes back to the shell (readline ^T, transpose), the same fix the Phase 09 audit made for unshifted chords.
+  - **Windows and Linux:** Ctrl+Shift+T, matching VS Code and browsers. The Windows key is excluded, since the OS owns it. Alt is excluded too, because AltGr arrives as Ctrl+Alt.
+  - Tests cover: no collision with new tab (⌘T or Ctrl+T), with Shift+T typing, or with the ⇧W, ⇧A and ⇧L chords; the physical key under other layouts and IMEs; and one binding, documented in Keyboard Shortcuts.
+  - Known expectation difference: GNOME Terminal and Windows Terminal use Ctrl+Shift+T for "new tab". Glyph follows the reopen convention, and with nothing to reopen it focuses the terminal as before.
+- **Split-pane restore (`paneRestore.ts`):**
+  - A closed pane records its tab, its sibling subtree, the split direction, its side and the ratio.
+  - **Reopen:** puts it back exactly when the sibling is intact; splits it in beside a surviving sibling pane when the layout changed; otherwise opens a new tab.
+  - Live retention reattaches the same shell, and reconstruction uses fresh shells in the same position. A pane is never duplicated.
+  - **Native:** `24-reopen-split-pane-in-place.png` shows split, closed (with the Undo notice) and reopened in place with focus.
+- **Retained sessions in the activity experience:** Background jobs lists "Closed terminals still running", with the time remaining, Reopen and a confirmed End.
+  - It uses the existing store, adds no storage, and does not list ended entries.
+  - **Native:** `25-retained-terminal-in-background-jobs.png`, then `26-reopen-from-background-jobs.png`, where Reopen restored the pane into its split.
+- **Context Bar custom pin ordering:**
+  - Pins keep the person's order. Pins saved earlier were stored in catalogue order, so they read back unchanged.
+  - The bar shows pinned entries in pin order. A pinned entry's popover offers Move left and Move right; in the menu's Pinned list, Alt+↑/↓ reorders.
+  - Workspace-specific pins reorder only themselves.
+  - Native reordering is not yet verified (see HANDOFF.md).
+- **Reply budgets (`outputBudget.ts`), decoupled from edit access:**
+
+  | Task | Budget | When |
+  |---|---|---|
+  | conversation | 2,048 | default |
+  | analysis | 8,192 | reviews, audits, architecture or "explain how…" requests, or Task Mode, when real code context is attached or a workspace is selected |
+  | edit | 16,384 | edit access granted |
+
+  - The hard ceiling stays 16,384, and a model's own limit lowers it when known. Subscription CLIs get no budget (they manage their own).
+  - Each reply records its limit and reason, shown as "Reply limit" in Details. Older replies show nothing.
+  - No provider call is made to decide the budget.

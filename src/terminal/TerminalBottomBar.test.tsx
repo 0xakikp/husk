@@ -790,3 +790,20 @@ describe("Context Bar refinements (08C)", () => {
     expect(kube.getAttribute("aria-label")).toContain("staging");
   });
 });
+
+it("shows pinned entries in the person's pin order and moves them from an entry's details", async () => {
+  updateStatusBarPreferences({ pinned: ["terraform", "aws", "gcloud"], machineMetrics: false, mode: "pinned" });
+  await render();
+  const order = () => [...host.querySelectorAll<HTMLElement>('.terminal-status__tool[data-evidence="pinned"]')].map((entry) => entry.dataset.tool);
+  expect(order()).toEqual(["terraform", "aws", "gcloud"]);
+  const aws = host.querySelector<HTMLElement>('.terminal-status__tool[data-tool="aws"]')!;
+  await act(async () => aws.click());
+  const left = document.querySelector<HTMLButtonElement>('[aria-label^="Move AWS"][aria-label$="left"]')
+    ?? document.querySelector<HTMLButtonElement>('[aria-label$=" left"]')!;
+  expect(left).not.toBeNull();
+  await act(async () => left.click());
+  expect(order()).toEqual(["aws", "terraform", "gcloud"]);
+  // The first pin cannot move further left.
+  const first = document.querySelector<HTMLButtonElement>('[aria-label$=" left"]');
+  expect(first?.disabled).toBe(true);
+});

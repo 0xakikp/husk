@@ -47,6 +47,7 @@ export function DialogHost({
   totpOpen,
   setTotpOpen,
   jobsOpen,
+  onReopenClosedTerminal,
   setJobsOpen,
   suggestOpen,
   setSuggestOpen,
@@ -98,6 +99,8 @@ export function DialogHost({
   totpOpen: boolean;
   setTotpOpen: Setter<boolean>;
   jobsOpen: boolean;
+  /** Reopens a retained closed terminal from Background jobs. */
+  onReopenClosedTerminal?: (id: number) => void;
   setJobsOpen: Setter<boolean>;
   suggestOpen: boolean;
   setSuggestOpen: Setter<boolean>;
@@ -150,7 +153,7 @@ export function DialogHost({
           gets a real dialog (movable, non-blocking, Esc to close). */}
       {totpOpen && lazyPanel(<TotpDialog onClose={() => setTotpOpen(false)} variant="modal" />, "Authenticator")}
       <DialogLayer open={jobsOpen}>
-        {lazyPanel(<JobsDialog onClose={() => setJobsOpen(false)} />, "Jobs")}
+        {lazyPanel(<JobsDialog onClose={() => setJobsOpen(false)} onReopenTerminal={onReopenClosedTerminal} />, "Jobs")}
       </DialogLayer>
       <DialogLayer open={aiEnabled && suggestOpen}>
         <SuggestDialog onClose={() => setSuggestOpen(false)} />

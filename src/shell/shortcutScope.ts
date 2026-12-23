@@ -38,3 +38,20 @@ const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform
 export function appModifier(event: { metaKey: boolean; ctrlKey: boolean }, mac = IS_MAC): boolean {
   return mac ? event.metaKey : event.metaKey || event.ctrlKey;
 }
+
+/**
+ * Reopen Closed Terminal (operator decision 2026-12-23, conflict tested):
+ * ⌘⇧T on macOS, where Ctrl+Shift+T must stay with the shell (it reaches
+ * readline as ^T, transpose); Ctrl+Shift+T on Windows and Linux, matching VS
+ * Code and browsers. The Windows key is the OS's, and Alt is excluded so AltGr
+ * (Ctrl+Alt on Windows) layouts keep their characters. Matches the physical key
+ * or the produced letter, like every other global shortcut.
+ */
+export function isReopenClosedShortcut(
+  event: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+  mac = IS_MAC,
+): boolean {
+  if (!event.shiftKey || event.altKey) return false;
+  if (event.key.toLowerCase() !== "t" && event.code !== "KeyT") return false;
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}

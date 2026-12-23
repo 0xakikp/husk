@@ -47,7 +47,7 @@
   - Use observed process state, and distinguish local processes from remote jobs that may continue.
   - No prompt for idle sessions; the safe default is keep working; never silently end important work.
 - **Context Bar:**
-  - Custom pin ordering is approved. Keep workspace pins, global defaults, provenance, fitting and all integrations.
+  - Custom pin ordering is approved (built: PHASE10A §13). Keep workspace pins, global defaults, provenance, fitting and all integrations.
   - Advanced AWS/Azure/GCP/OCI/Terraform/Python/Conda resolution stays in 10D.
 - **AI output budget:** decouple from edit permission. Evaluate provider-, model- and task-aware budgets, including long read-only reviews and architecture analysis, with cost controls and provider limits kept.
 
@@ -69,6 +69,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Expanding Details inside the detached Ask Glyph window.
 - Hover-revealed Pin and Unpin in the Working Set.
 - Detached-window Save note, which was driven indirectly; confirm the Vault capture opens from a real click.
+- Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.

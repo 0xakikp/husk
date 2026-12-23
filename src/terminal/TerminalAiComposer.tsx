@@ -35,7 +35,8 @@ import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { publishTerminalRuns } from "../ai/pendingTerminalRuns";
 import { conversationScope, mayAttachFocusedPane, scopeLabel, scopeRank } from "../ai/conversationScope";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
-import { EDIT_OUTPUT_TOKENS, streamChat } from "../ai/client";
+import { streamChat } from "../ai/client";
+import { replyBudget, replyTask } from "../ai/outputBudget";
 import { TextBatch } from "../ai/textBatch";
 import { MessageRenderCache } from "./messageRenderCache";
 import { composerKeyAction, previousUserQuestion } from "./composerInput";
@@ -2023,6 +2024,18 @@ export function TerminalAiComposer({
 
     const agent = getActiveAgent();
     const modelId = resolvedModel.model;
+    /* Reply budget from the task, provider and model, not from edit access
+       alone (outputBudget.ts). Kept on the trace so the reply shows it. */
+    const budget = replyBudget({
+      task: replyTask({
+        editAccess: workspaceEditAccess,
+        prompt: text,
+        hasCodeContext: Boolean(workspacePath || remoteWorkspace)
+          || sendItems.some((item) => item.kind === "file" || item.kind === "editor-file" || item.kind === "selection" || item.kind === "workspace"),
+        taskMode: taskAtRequest?.status === "running",
+      }),
+      providerKind: provider.kind,
+    });
     // First message: pin the inherited default so later changes to the
     // default never move this conversation to another provider.
     pinConversationModel(sessionId, { providerId: provider.id, model: modelId });
@@ -2042,6 +2055,7 @@ export function TerminalAiComposer({
       workspaceAutoApply: subscriptionAutoApplyActive || undefined,
       context: sendItems.map((item) => ({ label: item.label, bytes: item.bytes })),
       tools: [],
+      replyLimit: budget.tokens ? { tokens: budget.tokens, reason: budget.reason } : undefined,
     };
     setMessages((prev) => {
       const next = [...prev];
@@ -2123,7 +2137,7 @@ export function TerminalAiComposer({
           apiKey,
           baseURL: resolvedModel.baseURL,
           workspacePath: workspacePath || undefined,
-          maxOutputTokens: workspaceEditAccess ? EDIT_OUTPUT_TOKENS : undefined,
+          maxOutputTokens: budget.tokens,
         },
         system,
         bounded.messages,

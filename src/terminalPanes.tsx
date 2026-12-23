@@ -21,6 +21,8 @@ export type Pane =
 
 let paneSeq = 1000;
 const nextPaneId = () => (paneSeq += 1);
+/** A fresh split or leaf id from the same sequence as every other pane. */
+export const allocatePaneId = nextPaneId;
 
 export function newLeaf(initialCwd?: string): Pane {
   return { kind: "leaf", id: nextPaneId(), historyKey: createScrollbackKey(), initialCwd: resolveTerminalLaunchCwd(initialCwd) };

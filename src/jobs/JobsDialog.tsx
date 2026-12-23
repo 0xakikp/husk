@@ -4,8 +4,54 @@ import { getWorkspaceRoot } from "../workspace/store";
 import { toast } from "../toast";
 import { Modal } from "../components/Modal";
 import { appendJobLogTail } from "./logTail";
+import { endClosedTerminal, useClosedTerminals, type ClosedTerminal } from "../terminal/closedTerminals";
 
-export function JobsDialog({ onClose }: { onClose: () => void }) {
+function remaining(expiresAt: number | null, now: number): string {
+  if (expiresAt === null) return "";
+  const seconds = Math.max(0, Math.round((expiresAt - now) / 1000));
+  return seconds >= 60 ? `ends in ${Math.floor(seconds / 60)}m ${seconds % 60}s` : `ends in ${seconds}s`;
+}
+
+/** Closed terminals whose shells are still running (Reopen Closed Terminal's
+ *  retention window), shown beside background jobs because both are work that
+ *  continues out of view. Reopen reattaches; End is explicit and confirmed. */
+function RetainedTerminals({ entries, onReopen }: { entries: readonly ClosedTerminal[]; onReopen?: (id: number) => void }) {
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!entries.length) return null;
+  return (
+    <section className="jobs-retained" aria-label="Closed terminals still running">
+      <h3>Closed terminals still running</h3>
+      <div className="rb-list">
+        {entries.map((entry) => (
+          <div key={entry.id} className="rb-item">
+            <span className="jobs-pick" title={entry.cwd}>
+              <span className="jobs-dot on" />
+              <span className="jobs-cmd">{entry.title}{entry.panes > 1 ? ` · ${entry.panes} panes` : ""}</span>
+              <span className="rb-steps">{remaining(entry.expiresAt, now)}</span>
+            </span>
+            {onReopen ? (
+              <button type="button" className="jobs-text-action" aria-label={`Reopen ${entry.title}`} onClick={() => onReopen(entry.id)}>Reopen</button>
+            ) : null}
+            {confirming === entry.id ? (
+              <button type="button" className="jobs-text-action is-danger" aria-label={`Confirm ending ${entry.title}`}
+                onClick={() => { endClosedTerminal(entry.id); setConfirming(null); }}>End now</button>
+            ) : (
+              <button type="button" className="jobs-text-action" aria-label={`End ${entry.title}`} onClick={() => setConfirming(entry.id)}>End</button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function JobsDialog({ onClose, onReopenTerminal }: { onClose: () => void; onReopenTerminal?: (id: number) => void }) {
+  const retained = useClosedTerminals().filter((entry) => entry.live);
   const [jobs, setJobs] = useState<BgJob[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [log, setLog] = useState({ text: "", trimmed: false });
@@ -96,6 +142,8 @@ export function JobsDialog({ onClose }: { onClose: () => void }) {
               ▶
             </button>
           </div>
+
+          <RetainedTerminals entries={retained} onReopen={onReopenTerminal} />
 
           {jobs.length === 0 ? (
             <p className="rb-empty">No background jobs. Run one above — its output is captured here.</p>

@@ -49,9 +49,10 @@ export type ChatConfig = {
 
 /** A conversational answer rarely needs more than this. */
 export const DEFAULT_OUTPUT_TOKENS = 2048;
-/** Whole-file writes and multi-file edits need room for full file contents.
- *  Only granted when the user has turned on workspace edit access; tokens are
- *  billed as generated, so the cap is a ceiling, not a spend. */
+/** The hard ceiling, and the budget for edits (whole-file writes and
+ *  multi-file changes). The budget per request comes from the task, provider
+ *  and model (outputBudget.ts); tokens are billed as generated, so the cap is
+ *  a ceiling, not a spend. */
 export const EDIT_OUTPUT_TOKENS = 16_384;
 
 export function outputTokenBudget(requested: number | undefined): number {

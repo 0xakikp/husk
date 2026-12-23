@@ -6,7 +6,7 @@ import { AppHeader, headerContext } from "./shell/AppHeader";
 import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
 import { enterFocus, leaveFocus, type FocusRestore } from "./shell/focusMode";
-import { appModifier, globalTabShortcutAllowed } from "./shell/shortcutScope";
+import { appModifier, globalTabShortcutAllowed, isReopenClosedShortcut } from "./shell/shortcutScope";
 import { SPLIT_YIELD_QUERY, showSidebarState, sidebarVisible, sidebarYields, toggleSidebarState } from "./shell/sidebarYield";
 import { TabBar } from "./shell/TabBar";
 import { useCompactWorkspace, useMediaQuery } from "./shell/useCompactWorkspace";
@@ -524,7 +524,7 @@ function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "a", "KeyA")) {
         e.preventDefault();
         setSwitcherOpen((v) => !v);
-      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "t", "KeyT")) {
+      } else if (isReopenClosedShortcut(e)) {
         // Reopen the most recently closed terminal. With nothing to reopen it
         // keeps its earlier meaning: bring keyboard focus to the terminal.
         e.preventDefault();
@@ -1503,6 +1503,7 @@ function App() {
           setTotpOpen={setTotpOpen}
           jobsOpen={jobsOpen}
           setJobsOpen={setJobsOpen}
+          onReopenClosedTerminal={(id) => { setJobsOpen(false); setActiveKind("term"); terminalTabsApiRef.current.reopenClosed(id); }}
           suggestOpen={suggestOpen}
           setSuggestOpen={setSuggestOpen}
           explainCtx={explainCtx}

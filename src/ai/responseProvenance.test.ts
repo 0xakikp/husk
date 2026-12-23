@@ -57,4 +57,11 @@ describe("response provenance", () => {
     expect(JSON.stringify(reply)).not.toContain("bytes");
     expect(streaming.provenance).toBeUndefined();
   });
+
+  it("shows the recorded reply limit and its reason, and nothing for older replies", () => {
+    expect(row(trace, "limit")).toBeUndefined();
+    expect(row({ ...trace, replyLimit: { tokens: 8192, reason: "Read-only analysis" } }, "limit"))
+      .toMatchObject({ label: "Reply limit", value: "8,192 tokens", items: ["Read-only analysis"] });
+    expect(row({ ...trace, replyLimit: { tokens: Number.NaN, reason: "x" } }, "limit")).toBeUndefined();
+  });
 });

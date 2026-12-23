@@ -20,11 +20,25 @@ export type StatusBarPreferences = Readonly<{
 const DEFAULTS: StatusBarPreferences = { pinned: [], machineMetrics: false };
 const MAX_WORKSPACES = 32;
 
+/* Pins keep the person's order (custom pin ordering, approved 2026-12-23).
+   Pins saved before that were stored already in catalogue order, so they read
+   back unchanged. Unknown ids drop, legacy ids migrate, the first copy wins. */
 function parsePins(value: unknown): PinnedStatusTool[] {
   const pins: PinnedStatusTool[] = Array.isArray(value)
     ? value.filter((id: unknown) => isCommandToolId(id) || STATUS_TOOLS.includes(id as StatusTool)).map(canonicalStatusToolId)
     : [];
-  return [...STATUS_TOOLS.filter((tool) => pins.includes(tool)), ...new Set<CommandToolId>(pins.filter(isCommandToolId))];
+  return [...new Set(pins)];
+}
+
+/** Moves one pin a step earlier (-1) or later (+1) in the bar, in whichever
+ *  list is in effect (this workspace's own pins, or the global ones). */
+export function withMovedPin(preferences: StatusBarPreferences, workspaceRoot: string | null | undefined, tool: PinnedStatusTool, delta: -1 | 1): StatusBarPreferences {
+  const pins = [...effectivePins(preferences, workspaceRoot)];
+  const from = pins.indexOf(tool);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= pins.length) return preferences;
+  [pins[from], pins[to]] = [pins[to], pins[from]];
+  return withPins(preferences, workspaceRoot, pins);
 }
 
 const validRoot = (root: string) => root.length > 0 && root.length <= 1024 && !/[\x00-\x1f\x7f]/.test(root)

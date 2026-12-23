@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { newLeaf, type Pane } from "../terminalPanes";
 import { leafIds } from "./paneUtils";
+import type { PaneOrigin } from "./paneRestore";
 
 /**
  * Reopen Closed Terminal (Phase 10A, workspace continuation).
@@ -37,6 +38,8 @@ export type ClosedTerminal = {
   /** Directory of the focused pane, for labels. */
   cwd?: string;
   panes: number;
+  /** Where a single closed split pane sat, so reopen can put it back. */
+  origin?: PaneOrigin;
 };
 
 type Entry = ClosedTerminal & { timer: ReturnType<typeof setTimeout> | null };
@@ -72,7 +75,7 @@ function end(entry: Entry) {
 /** Records a closed tab or pane. With retention off, or when the window is
  *  zero, its sessions are disposed now, exactly as before this feature. */
 export function retainClosedTerminal(
-  closed: { title: string; color?: string; root: Pane; focused: number },
+  closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin },
   retention: ClosedTerminalRetention,
   now = Date.now(),
 ): ClosedTerminal {
@@ -80,7 +83,7 @@ export function retainClosedTerminal(
   const entry: Entry = {
     id: ++seq, title: closed.title, color: closed.color, root: closed.root, focused: closed.focused,
     closedAt: now, live: ms > 0, expiresAt: ms > 0 ? now + ms : null, timer: null,
-    cwd: findCwd(closed.root, closed.focused), panes: leafIds(closed.root).length,
+    cwd: findCwd(closed.root, closed.focused), panes: leafIds(closed.root).length, origin: closed.origin,
   };
   entries = [entry, ...entries];
   if (entry.live) {
@@ -111,7 +114,7 @@ function liveRoot(node: Pane): Pane {
   return { ...node, a: liveRoot(node.a), b: liveRoot(node.b) };
 }
 
-export type Reopened = { title: string; color?: string; root: Pane; focused: number; live: boolean };
+export type Reopened = { title: string; color?: string; root: Pane; focused: number; live: boolean; origin?: PaneOrigin };
 
 /** Removes an entry (the newest by default) and returns what to reopen. Live
  *  entries return their original root so the same sessions reattach. */
@@ -123,14 +126,24 @@ export function takeClosedTerminal(id?: number): Reopened | null {
   entry.timer = null;
   let result: Reopened;
   if (entry.live) {
-    result = { title: entry.title, color: entry.color, root: liveRoot(entry.root), focused: entry.focused, live: true };
+    result = { title: entry.title, color: entry.color, root: liveRoot(entry.root), focused: entry.focused, live: true, origin: entry.origin };
   } else {
     const root = reconstructPane(entry.root);
     const ids = leafIds(root);
-    result = { title: entry.title, color: entry.color, root, focused: ids[0], live: false };
+    result = { title: entry.title, color: entry.color, root, focused: ids[0], live: false, origin: entry.origin };
   }
   publish();
   return result;
+}
+
+/** Explicit termination of one retained session (Background jobs). The
+ *  entry stays available for reconstruction, like endRetainedTerminals. */
+export function endClosedTerminal(id: number): boolean {
+  const entry = entries.find((item) => item.id === id && item.live);
+  if (!entry) return false;
+  end(entry);
+  publish();
+  return true;
 }
 
 /** Explicit permanent termination of every retained session. Entries stay

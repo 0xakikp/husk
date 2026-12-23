@@ -30,6 +30,8 @@ export type AiReplyTrace = {
   workspaceAutoApply?: boolean;
   context: { label: string; bytes: number }[];
   tools: AiToolTrace[];
+  /** The reply budget sent with this request, and why (outputBudget.ts). */
+  replyLimit?: { tokens: number; reason: string };
   historyMessagesOmitted?: number;
 };
 
