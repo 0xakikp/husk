@@ -264,7 +264,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         <div className="git-summary">
           <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{snapshot.unborn && <span>first commit</span>}</div>
           <div className="git-repo-path" title={snapshot.repoRoot}>Local · {visiblePath(snapshot.repoRoot)}</div>
-          <div className="git-upstream" title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}</div>
+          <div className={snapshot?.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}</div>
           {snapshot.upstream && !snapshot.upstreamGone && <div className="git-review-links">
             {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
             {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}

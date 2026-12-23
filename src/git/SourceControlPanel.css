@@ -25,6 +25,8 @@
 .git-resolve-review .git-conflict-tabs { flex-wrap:wrap; }
 .git-conflict-tabs [aria-pressed="true"] { border-color:var(--primary); }
 .git-diff > .git-diff-view { min-height:0; flex:1; }
+/* The rail is narrow: keep the hunk guidance to one line (full text in its title). */
+.git-diff > .git-diff-view .git-diff-hint { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .git-icon-button { display:inline-flex; box-sizing:border-box; width:28px; height:28px; padding:0; align-items:center; justify-content:center; flex-shrink:0; border:1px solid transparent; border-radius:5px; color:var(--muted-foreground); background:transparent; font-size:18px; }
 .git-icon-button svg { width:16px; height:16px; flex-shrink:0; }
 .git-icon-button:hover:not(:disabled), .git-file-action:hover:not(:disabled) { color:var(--primary); background:color-mix(in srgb,var(--primary) 9%,transparent); }
@@ -69,7 +71,7 @@
 .git-resolve-review { flex-shrink:0; margin:6px; padding:8px; border:1px solid #e9b94966; border-radius:6px; font-size:11px; overflow-wrap:anywhere; }
 .git-resolve-review p { line-height:1.5; color:var(--muted-foreground); }
 .git-resolve-review > div { display:flex; gap:6px; }
-.git-diff { flex:0 1 38%; min-height:110px; max-height:320px; display:flex; flex-direction:column; border-top:1px solid color-mix(in srgb,var(--primary) 25%,var(--border)); background:color-mix(in srgb,var(--background) 85%,transparent); }
+.git-diff { flex:0 1 52%; min-height:220px; max-height:460px; display:flex; flex-direction:column; border-top:1px solid color-mix(in srgb,var(--primary) 25%,var(--border)); background:color-mix(in srgb,var(--background) 85%,transparent); }
 .git-diff > header { display:flex; align-items:center; gap:3px; padding:7px 9px; }
 .git-diff > header > div { min-width:0; flex:1; display:flex; flex-direction:column; gap:3px; }
 .git-diff > header strong { color:var(--primary); font-size:11px; font-weight:500; }

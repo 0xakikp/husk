@@ -30,3 +30,6 @@
 .git-diff-view-expanded { flex: 1; }
 .git-diff-view-expanded .git-diff-code { max-height: none; }
 @media (max-width: 600px) { .git-diff-expanded { inset: 16px 10px; } }
+/* In the narrow source-control rail, two 4.2em line-number columns took a
+   third of the width; numbers up to four digits still fit at 3em. */
+.git-diff > .git-diff-view:not(.git-diff-view-expanded) .git-diff-lineno { flex-basis: 3em; width: 3em; padding: 0 4px 0 0; }

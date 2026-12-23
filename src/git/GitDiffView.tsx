@@ -41,7 +41,7 @@ export function GitDiffView({ text, title = "Review changes", onOpenFile, onStag
       {!expanded && <button type="button" onClick={() => setExpanded(true)}>Expand diff</button>}
     </div>
     {error && <p className="git-diff-error" role="alert">{error}</p>}
-    {stageable && <p className="git-diff-hint">Stage a hunk to include only that change in your next commit. Your working file stays unchanged.</p>}
+    {stageable && <p className="git-diff-hint" title="Stage a hunk to include only that change in your next commit. Your working file stays unchanged.">Stage a hunk to include only that change in your next commit. Your working file stays unchanged.</p>}
     <div className="git-diff-code" tabIndex={0} role="region" aria-label="Changes with old and new line numbers">
       <pre>{lines.slice(0, MAX_RENDERED_LINES).map((line, index) => <DiffRow key={index} line={line} stage={stageable ? stage : undefined} disabled={stagingDisabled || pending !== null} pending={pending} />)}</pre>
       {!text && <p className="git-diff-empty">No differences to display.</p>}
