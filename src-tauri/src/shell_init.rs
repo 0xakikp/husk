@@ -89,7 +89,6 @@ fn apply_common(cmd: &mut CommandBuilder, cwd: Option<String>) {
 
 #[cfg(unix)]
 mod unix {
-    use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -297,20 +296,62 @@ mod unix {
             }
         }
         // Atomic replace: a parallel shell startup must never source a half-written file.
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__huskv2_tmp__");
-        let tmp = PathBuf::from(tmp);
+        // Phase 09: the temp name is unique per write. With one shared name,
+        // terminals restored together after an update renamed each other's
+        // temp file away, the loser's rename failed, and its shell started
+        // without integration (no prompt marks, history or Retry).
+        let tmp = super::unique_tmp_path(path);
         fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
         fs::rename(&tmp, path).map_err(|e| {
             let _ = fs::remove_file(&tmp);
             format!("rename {} -> {}: {e}", tmp.display(), path.display())
         })
     }
+
+    #[cfg(test)]
+    mod concurrent_write_tests {
+        use super::write_if_changed;
+
+        /// Terminals restored together after an update all rewrite the same
+        /// integration files at once; every one must succeed.
+        #[test]
+        fn parallel_rewrites_of_one_file_all_succeed() {
+            let dir = std::env::temp_dir().join(format!("glyph-shell-init-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(".zshrc");
+            for round in 0..20 {
+                std::fs::write(&path, format!("stale {round}")).unwrap();
+                let content = format!("fresh {round}\n").repeat(4096);
+                let results: Vec<_> = (0..8)
+                    .map(|_| {
+                        let (path, content) = (path.clone(), content.clone());
+                        std::thread::spawn(move || write_if_changed(&path, &content))
+                    })
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .map(|t| t.join().unwrap())
+                    .collect();
+                assert!(results.iter().all(Result::is_ok), "round {round}: {results:?}");
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+            }
+            let leftovers = std::fs::read_dir(&dir).unwrap().count();
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert_eq!(leftovers, 1, "temp files left behind");
+        }
+    }
+}
+
+/// A temp path next to `path`, unique to this process and write.
+pub(crate) fn unique_tmp_path(path: &std::path::Path) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".__huskv2_tmp_{}_{}__", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    std::path::PathBuf::from(name)
 }
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -369,9 +410,7 @@ mod windows {
                 return Ok(());
             }
         }
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__huskv2_tmp__");
-        let tmp = PathBuf::from(tmp);
+        let tmp = super::unique_tmp_path(path);
         fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
         fs::rename(&tmp, path).map_err(|e| {
             let _ = fs::remove_file(&tmp);
