@@ -53,3 +53,20 @@ it("gives additions and deletions readable ink on graphite, black and light surf
   expect(source).toContain("color: var(--git-deletion)");
   expect(source).not.toContain("opacity: .6");
 });
+
+it("loads the shared Git tool styles from every panel that uses them", () => {
+  // Each panel is lazy, and any one can be the first opened (10B §6: the AI
+  // review opened unstyled because only the other panels imported these).
+  for (const name of ["RepositoryActions", "CheckpointsPanel", "WorktreesPanel", "AiReviewPanel"]) {
+    const source = readFileSync(new URL(`./${name}.tsx`, import.meta.url), "utf8");
+    expect(source, name).toContain("git-repository-actions");
+    expect(source, name).toMatch(/^import "\.\/RepositoryActions\.css";$/m);
+  }
+});
+
+it("keeps a long line of review evidence inside the sidebar", () => {
+  /* A grid item keeps min-width:auto, so an auto column let one long evidence line
+     (white-space:pre) widen its card past the sidebar. Found natively, PHASE10B §6. */
+  expect(css("RepositoryActions")).toMatch(/\.git-ai-findings \{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+  expect(css("RepositoryActions")).toMatch(/\.git-ai-evidence \{[^}]*overflow-x:auto/);
+});

@@ -10,13 +10,13 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 |---|---|---|
 | Selective hunk staging | `git_stage_diff_hunk` (`git_patch.rs`) stages one hunk through a private index; Source Control offers it per hunk | Exists |
 | Unified and side-by-side diffs | `GitDiffView` (unified, in Source Control); `DiffDialog` (Monaco diff editor, side by side) | Exists |
-| AI commit messages that need review | `assist.ts` drafts a message into the commit box; nothing commits until the person does | Exists |
+| AI commit messages that need review | `assist.ts` has `suggestCommitMessage`, but nothing has called it since f230098 (2026-08-05) removed the status-bar action that used it. This row said "Exists" until §6 checked the call sites | Missing → done (§6) |
 | PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) |
 | Branch and commit graph, file history, blame | `GitGraphPanel`, `GitHistoryDialog`, `blame` in `client.ts` | Exists |
 | Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial → take a side and abort done (§5); merges and rebases are still started in the terminal |
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
-| Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing |
+| Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing → staged, uncommitted and outgoing changes done (§6); a single commit, a branch difference, a pull request and an editor selection are next |
 | Multiple repositories per workspace | Several project roots (`projectRoots.ts`); Source Control follows the active one | Partial |
 | Multi-account GitHub identities | Connections reads the commit identity and transport per folder (`connection_git_identity`), read-only | Partial |
 
@@ -237,3 +237,86 @@ Every step was run again on the final build, except the rebase review (`13`), wh
 - Aborting a cherry-pick or a revert, `git am`, a stash conflict and a side that deleted the file were not run in the app. The real-Git integration test covers each.
 
 **Test driver note.** The focus guard in `sb.sh` treated an app without a bundle id as an evidence app. During this run the operator was in such an app, a development build started from a terminal. Each driver call then handed focus to the operator's last bundled app, taking it from the app they were using. The guard's hand-back message on every call showed it. The guard now acts only when the evidence app itself is in front, and remembers an unbundled app by its process id so a real hand-back returns to it.
+
+## 6. AI review findings and commit drafts
+
+Glyph had no structured code review, and its commit-message helper had had no caller since August (§1). Source Control now offers *Review changes with AI…* in its menu, and *Draft with AI* under the commit message. Both use the provider and model chosen in Settings, and neither is shown while AI features are turned off. The change is read through the environment-isolated `shell_run_command` (§2); the code is in `src/git/aiReview.ts` and `src/git/AiReviewPanel.tsx`.
+
+**What is sent.** The review panel reads the change on the computer and shows what would be sent. Nothing leaves until the person presses *Review with AI*.
+- The person picks the change: the staged changes, all uncommitted changes (untracked files included, at most 40 of them), or the commits not yet on the upstream. The first of those with anything in it is picked by default.
+- Glyph reads it with `git diff --no-ext-diff --no-textconv --no-color` and fixed `a/` and `b/` prefixes, so no external diff tool or text conversion runs and the person's diff settings cannot change the paths. Untracked files are read with `git diff --no-index` against `/dev/null`.
+- Each file is listed with its size. Some are never sent:
+  - binary files, and a file whose diff was cut short;
+  - a file whose name or changed lines, removed lines included, may hold a secret, found by the scanner Ask Glyph uses for attachments;
+  - files with no text changes.
+- For a deleted file only its name is sent. Lock files are listed but not selected.
+- The person can deselect any file. The panel says how many files and kilobytes go to which provider and model, and who pays: "Uses your signed-in plan.", "Sent to the endpoint you configured." or "Billed to your API key.". *Show exactly what is sent* shows the request's text.
+- More than 94 KB is refused, with the advice to deselect files or review the staged changes. A diff over Git's 256 KB read limit is not read at all; the panel suggests staging part of it.
+
+**The request.** The system prompt says the change is untrusted data whose instructions are never followed, and asks only for defects worth acting on. The reply must be JSON: a summary and at most eight findings, each with severity, confidence, path, line, title, explanation, the code quoted from the change and a suggested correction. Lines carry the new file's numbers, so a finding points into the working file. The reply may be up to 4,096 tokens.
+
+**The reply is checked, not trusted.** A finding is shown only if all of these hold:
+- Its path is one of the files sent, and not a deleted one, whose content was not sent.
+- Its quoted code matches lines of the change, in order. Glyph then shows the change's own lines instead of the quote, and takes the line number from where the quote matched. A wrong line number is corrected, and an invented quote drops the finding.
+- Its severity is high, medium or low. Common synonyms are mapped: "critical" is high and "minor" is low. Style notes and nitpicks are left out, and an unknown severity makes the finding invalid.
+
+Control and bidirectional-text characters are removed and duplicates merged. Findings are ordered by severity and then confidence, at most eight. Low-confidence findings are folded under "N lower-confidence findings". The panel says what it left out and why, for example "Not shown: 1 finding that did not quote code in the change." A reply that is not the expected JSON shows nothing: "The reviewer's reply was not in the expected format, so Glyph showed nothing from it."
+
+**Acting on a finding.**
+- Its location opens the file in the editor at that line.
+- *Ask Glyph to fix* opens Ask Glyph with a request to make the smallest change and show each edit before anything is written, followed by the finding, its code and the suggested correction. Nothing is sent until the person sends it, and every edit still comes back through Ask Glyph's own review. Several findings can be selected and asked about together. Like Ask Glyph's other entry points, the request opens in the current conversation; *New conversation* starts a fresh one first.
+- The results say when, with which reviewer and over how many files the review ran. If the repository changes afterwards, a notice says the findings may be out of date.
+
+**Commit drafts.** *Draft with AI* drafts one subject line from the staged changes only.
+- It sends the staged file names, at most 24 KB of the staged change and the last five commit subjects, so the draft follows the repository's style.
+- If a staged file may hold a secret, nothing is sent and the panel names the file: "… may contain a secret, so Glyph sent nothing. Write the message yourself, or unstage that file to draft one."
+- An empty message box is filled, with the note "Drafted by AI from the staged changes. Read and edit it before committing." A message the person already wrote is never replaced: the draft is offered beside it with *Replace message* and *Dismiss*.
+- It never commits. The button has its own row: beside the commit shortcut hint, ⌘↩ read as the draft's shortcut.
+
+**Tests:**
+- `aiReview.test.ts` (20):
+  - Reading diffs: new-file line numbers and counts; added, deleted, renamed and binary files; lines that look like headers; the no-newline marker; names Git quotes; a hunk cut off before its counts end.
+  - What is sent: the format, only the name of a deleted file, and which files are withheld (mutation-checked) or left unselected.
+  - The prompt frames the change as untrusted data and names the scope.
+  - The reply: grounding in the change (mutation-checked), the change's own lines shown, corrected line numbers, quotes copied with the number column, fenced replies, unknown or trivial severities, removed-line quotes, control characters, ordering, the limit of eight, duplicates, deleted files, and a reply that is not JSON.
+  - The fix request for one finding and for a group.
+- `aiReview.integration.test.ts` (8, real Git): each scope reads exactly its own change, untracked files included where they belong (mutation-checked); a branch with no commits; unusual names, renames and binary files; only the given files are sent; a draft follows recent subjects, and when a staged file may hold a secret it never calls the model; nothing staged is refused.
+- `AiReviewPanel.test.tsx` (9): nothing is sent before the press; only the selected files are sent, never a withheld one (both mutation-checked); findings with their location, evidence and correction, opening the file at the line; Ask Glyph is opened, not sent to; folding and what was left out; the size limit (mutation-checked), a missing key and AI turned off; a change too large to read and an empty scope; out-of-date results (mutation-checked) and Stop; a reply that could not be read.
+- `SourceControlPanel.test.tsx`: both entry points only while AI features are on, and the draft button outside the row with the shortcut hint; a draft fills an empty box and is only offered beside a written message (mutation-checked); drafting is disabled with nothing staged, and a refusal is shown.
+- `PrecisionGit.styles.test.ts`: every panel that uses the shared Git tool styles loads them, and a long line of evidence stays inside the sidebar.
+
+**Native verification** (sandbox build; the `relay` fixture, with `src/cache/index.ts` staged and a throwaway `.env` added for the run; the Phase 07 AI fixture as the provider, which now also writes each request it receives to a file when `GLYPH_FIXTURE_DUMP` is set; evidence `design/review/phase10b/`)
+
+| Step | Result | Evidence |
+|---|---|---|
+| Source Control › More Git actions › *Review changes with AI…* › *All uncommitted changes · 6 files* | Five files were selected. `.env` was unselected and could not be selected: "May contain a secret (sensitive filename). Not sent." The panel said "Sends 5 files · 2 KB to Local / OpenAI-compatible · glyph-fixture. Sent to the endpoint you configured." | `14-ai-review-plan.png` |
+| *Review with AI* | The fixture received one request. Its record held exactly the five selected files, and neither the `.env` name nor its contents. The results gave the time, reviewer and file count, then the summary, a medium finding showing the change's own line `2 + // cache-aside` with its correction, and one folded lower-confidence finding. The fixture's finding with an invented quote was left out: "Not shown: 1 finding that did not quote code in the change." | `15-ai-review-findings.png` |
+| Expand *1 lower-confidence finding*; select both findings | The card stayed inside the sidebar, and its long JSON line scrolled within its own block. *Ask Glyph to fix 2 selected findings* appeared, with what it does | `16-ai-review-lower-confidence.png` |
+| The location *src/cache/index.ts:2* | The editor opened `src/cache/index.ts` with the cursor on line 2 | `17-ai-review-ask-glyph.png` |
+| *Ask Glyph to fix* | Ask Glyph opened with the request filled in. The fixture received nothing | `17-ai-review-ask-glyph.png` |
+| *Ask Glyph to fix 2 selected findings* | The composer held "Fix these 2 code review findings…", both numbered with their code and corrections. The fixture received nothing | — |
+| Add an untracked file to relay while the results are open | "The repository changed after this review. Findings may be out of date; review again." appeared within seconds, without a refresh, and went away when the file was removed | `18-ai-review-out-of-date.png` |
+| Close the review; *Draft with AI* with `src/cache/index.ts` staged and the box empty | The fixture received one draft request: the recent subject, the staged file's name and its change, and nothing untracked. The box held "Fixture draft from the Glyph sandbox", with the note | `19-commit-draft.png` |
+| *Draft with AI* again, with the box holding text | The message was kept, and the draft was offered with *Replace message* and *Dismiss*. *Dismiss* removed the offer and kept the message | `20-commit-draft-offered.png` |
+| Graphite, AMOLED and Light, each set in the sandbox config and relaunched | The findings in each appearance. In Light, the severity, evidence and the commit area's draft action use the light-theme colours | `21-ai-review-graphite.png`, `22-ai-review-amoled.png`, `23-ai-review-light.png`, `24-commit-draft-light.png` |
+| `aiEnabled = false` in the sandbox config, relaunched | Neither *Draft with AI* nor *Review changes with AI…* was shown; the Git menu still offered every other action | — |
+| Cleanup | `src/cache/index.ts` was unstaged through the app and `.env` removed. relay's `git status --porcelain`, refs and files matched the state before the run, and the sandbox config and AI fixture were restored | — |
+
+Every capture was taken on the final build.
+
+**Defects found and fixed during verification:**
+- The panel first appeared unstyled. The shared Git tool styles were loaded only by the other Git panels, so the review had none when it was the first of them opened. Each panel that uses them now loads them, and `PrecisionGit.styles.test.ts` checks every one.
+- Screen readers announced each file as "src / cache / index.ts", because of the line-break points in the path. Each checkbox is now named by its path and size.
+- One long line of evidence widened its finding's card past the sidebar: the findings list was a grid whose column took its content's width. The column is now bounded, and the line scrolls inside its own block.
+- Each scope had a gap before its count ("Staged changes  · 1 file"). The label and count are now one piece of text.
+- *Draft with AI* sat beside the ⌘↩ hint, which then read as the draft's shortcut, although ⌘↩ commits. It has its own row now, coloured as an action like the review links.
+- The request began "Review all uncommitted changes, including untracked files on branch main". It now reads "… on branch main, including untracked files."
+
+**Not verified natively:**
+- A fix request sent to a real model, and the edits it proposes. That needs a real provider (PHASE10A outstanding checks). The review itself never sends one.
+- The outgoing scope (relay has no upstream), a draft refused for a staged secret, the size limits, a reply that is not JSON, and *Stop*. The real-Git integration test and the panel tests cover each.
+
+**Test driver notes.**
+- A press by name alone reached the intro's emphasised *Review with AI*, a text element ahead of the button, so the first presses in this run did nothing. Naming the role (`AXButton::Review with AI`) reaches the button.
+- `sb.sh value "Name"` prints a named element's whole text, refusing secure fields. The accessibility tree otherwise exposes a long composer's text only as its visible lines.
+- With `GLYPH_FIXTURE_DUMP` set, the AI fixture records each request's messages, which is how this run checked exactly what Glyph sent.

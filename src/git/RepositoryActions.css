@@ -57,3 +57,54 @@
 .git-worktree-form-title { color:var(--foreground); font-size:11px; font-weight:500; }
 .git-worktree-target { font-family:var(--font-mono); font-size:11px; overflow-wrap:anywhere; }
 .git-worktree-prune { margin-top:2px; }
+/* AI review (PHASE10B §6). */
+.git-ai-review-scope, .git-ai-review-files { margin:8px 0; padding:0; border:0; min-width:0; }
+.git-ai-review-scope legend, .git-ai-review-files legend { padding:0; margin-bottom:2px; color:var(--muted-foreground); font-size:11px; }
+.git-ai-review-scope .git-action-checkbox { margin:5px 0; color:var(--foreground); font-size:12px; }
+.git-ai-review-count { color:var(--muted-foreground); }
+.git-ai-review-file { margin:6px 0!important; color:var(--foreground)!important; }
+.git-ai-review-file-text { display:grid; gap:1px; min-width:0; }
+.git-ai-review-path { overflow-wrap:anywhere; font-family:var(--font-mono); font-size:11.5px; line-height:1.35; }
+.git-ai-review-file-meta, .git-ai-review-send { font-size:11px; color:var(--muted-foreground); }
+.git-ai-review-preview summary, .git-ai-tentative summary { cursor:pointer; color:var(--muted-foreground); font-size:11px; }
+.git-ai-tentative summary { margin:8px 0; }
+.git-ai-review-preview pre { max-height:260px; overflow:auto; margin:6px 0 0; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font:11px/1.5 var(--font-mono); white-space:pre; }
+.git-ai-review-run { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 4px; }
+.git-repository-actions .git-ai-review-primary { font-weight:600; background:color-mix(in srgb,var(--primary) 16%,transparent); }
+.git-ai-review-results { margin-top:12px; padding-top:4px; border-top:1px solid var(--border); }
+.git-ai-review-summary, .git-ai-review-empty { color:var(--foreground); }
+/* One bounded column: a grid item keeps min-width:auto, so without minmax(0,1fr) a long
+   evidence line (white-space:pre) set the card's width and pushed it past the sidebar. */
+.git-ai-findings { list-style:none; margin:8px 0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.git-ai-finding article { min-width:0; padding:8px 9px; border:1px solid var(--border); border-left-width:3px; border-radius:5px; }
+.git-ai-finding.is-high article { border-left-color:#f87171; }
+.git-ai-finding.is-medium article { border-left-color:#e9b949; }
+.git-ai-finding.is-low article { border-left-color:var(--muted-foreground); }
+.git-ai-finding-head { display:flex; align-items:baseline; gap:7px; min-width:0; }
+.git-ai-finding-head h3 { margin:0; font-size:12px; font-weight:600; line-height:1.4; overflow-wrap:anywhere; }
+.git-ai-severity { flex-shrink:0; font-size:11px; font-weight:600; }
+.git-ai-finding.is-high .git-ai-severity { color:#f87171; }
+.git-ai-finding.is-medium .git-ai-severity { color:#e9b949; }
+.git-ai-finding.is-low .git-ai-severity { color:var(--muted-foreground); }
+.git-repository-actions .git-ai-finding-location { display:inline-block; margin:3px 0 0; padding:0; border:0; background:transparent; color:var(--primary); font:11.5px/1.4 var(--font-mono); text-align:left; overflow-wrap:anywhere; }
+.git-repository-actions button.git-ai-finding-location:hover:not(:disabled) { background:transparent; text-decoration:underline; }
+.git-repository-actions span.git-ai-finding-location { color:var(--muted-foreground); }
+.git-repository-actions .git-ai-finding-text { white-space:pre-wrap; color:var(--foreground); }
+.git-ai-evidence { display:grid; margin:6px 0; padding:5px 0; overflow-x:auto; border-radius:4px; background:color-mix(in srgb,var(--foreground) 4%,transparent); font:11.5px/1.55 var(--font-mono); }
+.git-ai-evidence span { display:block; padding:0 8px 0 2px; white-space:pre; }
+.git-ai-evidence .is-added { color:#9be3b2; background:color-mix(in srgb,#9be3b2 8%,transparent); }
+.git-ai-evidence .is-removed { color:#f3aaaa; background:color-mix(in srgb,#f3aaaa 8%,transparent); }
+.git-ai-suggestion { margin-top:6px; }
+.git-ai-suggestion strong { color:var(--muted-foreground); font-size:11px; font-weight:600; }
+.git-repository-actions .git-ai-suggestion p { margin:2px 0 0; }
+.git-ai-finding-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-top:6px; }
+.git-ai-finding-actions .git-action-checkbox { margin:0!important; align-items:center; color:var(--foreground); font-size:11px; }
+.git-ai-finding-actions .git-action-checkbox input { margin-top:0; }
+.git-ai-confidence { margin-right:auto; color:var(--muted-foreground); font-size:11px; }
+.git-repository-actions > footer.git-ai-review-group { flex-direction:column; align-items:flex-start; }
+[data-theme="light"] .git-ai-finding.is-high article { border-left-color:#b42335; }
+[data-theme="light"] .git-ai-finding.is-high .git-ai-severity { color:#b42335; }
+[data-theme="light"] .git-ai-finding.is-medium article { border-left-color:#855a08; }
+[data-theme="light"] .git-ai-finding.is-medium .git-ai-severity { color:#855a08; }
+[data-theme="light"] .git-ai-evidence .is-added { color:#21683a; background:color-mix(in srgb,#21683a 8%,transparent); }
+[data-theme="light"] .git-ai-evidence .is-removed { color:#a22e37; background:color-mix(in srgb,#a22e37 8%,transparent); }

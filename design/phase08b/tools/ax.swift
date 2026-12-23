@@ -12,6 +12,7 @@
 //   ax PID focus  "Label" [nth]   give it keyboard focus
 //   ax PID menu   "Label" [nth]   open its context menu (AXShowMenu)
 //   ax PID scroll "Label" [nth]   scroll it into view (AXScrollToVisible)
+//   ax PID value  "Label" [nth]   print its whole text value (not secure fields)
 //   ax PID find   "Label"         list matches: role, name, frame
 //   ax PID names  [ROLE]          list named elements (discovery)
 // A label may carry a role: "AXRadioButton::relay".
@@ -82,7 +83,7 @@ case "names":
       return false
     }
   }
-case "find", "press", "focus", "menu", "scroll":
+case "find", "press", "focus", "menu", "scroll", "value":
   var seen = 0
   var found: AXUIElement?
   // WebKit builds its accessibility tree lazily: the first query after a
@@ -103,6 +104,15 @@ case "find", "press", "focus", "menu", "scroll":
   }
   if command == "find" { exit(seen > 0 ? 0 : 1) }
   guard let element = found else { FileHandle.standardError.write("ax: no element named \(label) (#\(nth))\n".data(using: .utf8)!); exit(1) }
+  if command == "value" {
+    // names() keeps values under 200 characters; this reads one element whole,
+    // for example a composer's prefilled text. Never a secure field.
+    guard string(element, kAXRoleAttribute as String) != "AXSecureTextField", (string(element, kAXSubroleAttribute as String) ?? "") != "AXSecureTextField" else {
+      FileHandle.standardError.write("ax: refusing to read a secure field\n".data(using: .utf8)!); exit(1)
+    }
+    print(string(element, kAXValueAttribute as String) ?? "")
+    exit(0)
+  }
   let result = command == "press" ? AXUIElementPerformAction(element, kAXPressAction as CFString)
     : command == "menu" ? AXUIElementPerformAction(element, kAXShowMenuAction as CFString)
     : command == "scroll" ? AXUIElementPerformAction(element, "AXScrollToVisible" as CFString)

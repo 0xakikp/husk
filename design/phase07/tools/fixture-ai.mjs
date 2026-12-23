@@ -5,9 +5,12 @@
 // provider. Glyph's real client, streaming, cancellation, transcript and
 // review paths run unchanged; only the reply text is canned. Every reply says
 // it is a fixture. Binds 127.0.0.1 only, never forwards anything anywhere,
-// and logs request shapes (not content) so evidence can be checked.
+// and logs request shapes (not content) so evidence can be checked. With
+// GLYPH_FIXTURE_DUMP=<file> it also appends each request's messages to that
+// file, one JSON line each, to check exactly what Glyph sent (PHASE10B §6).
 //
-//   [GLYPH_FIXTURE_CHUNK_MS=28] node design/phase07/tools/fixture-ai.mjs [port=1234]
+//   [GLYPH_FIXTURE_CHUNK_MS=28] [GLYPH_FIXTURE_DUMP=file] node design/phase07/tools/fixture-ai.mjs [port=1234]
+import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? 1234);
@@ -60,6 +63,28 @@ const TASK_FOLLOW_UP = [
   "The next step is the regression test for an empty result.",
 ].join("");
 
+// Code review (10B §6): canned findings that quote real added lines of the
+// change in the request, so Glyph's own checks keep them, plus one that
+// quotes code not in the change, which Glyph must drop. Titles say "Fixture".
+function reviewReply(messages) {
+  const user = [...messages].reverse().find((message) => message?.role === "user")?.content ?? "";
+  const text = typeof user === "string" ? user : JSON.stringify(user);
+  const added = [];
+  let path = "";
+  for (const line of text.split("\n")) {
+    const file = /^=== File: (.+) \((?:added|modified|renamed[^)]*)\) ===$/.exec(line);
+    if (file) { path = file[1]; continue; }
+    const code = /^\s*(\d+) \+ (.*)$/.exec(line);
+    if (path && code && code[2].replace(/\s/g, "").length >= 8) added.push({ path, line: Number(code[1]), code: code[2] });
+  }
+  const [first, second] = [added[0], added.find((entry) => entry.path !== added[0]?.path) ?? added[1]];
+  const findings = [];
+  if (first) findings.push({ severity: "medium", confidence: "medium", path: first.path, line: first.line, endLine: first.line, title: "Fixture: this line is a canned finding", explanation: "The Glyph sandbox fixture quotes the first added line so the finding can be checked. It is not a real review.", evidence: first.code, suggestion: "No change needed; this is a fixture." });
+  findings.push({ severity: "high", confidence: "high", path: first?.path ?? "missing.ts", line: 1, endLine: 1, title: "Fixture: code that is not in the change", explanation: "Glyph must drop this finding because its evidence is not in the change.", evidence: "fixtureOnlyCodeThatIsNotInTheChange();", suggestion: "" });
+  if (second) findings.push({ severity: "low", confidence: "low", path: second.path, line: second.line, endLine: second.line, title: "Fixture: a lower-confidence finding", explanation: "Shown folded, because its confidence is low.", evidence: second.code, suggestion: "" });
+  return JSON.stringify({ summary: "Fixture review from the Glyph sandbox; no model involved.", findings });
+}
+
 let served = 0;
 const sse = (res, payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`);
 
@@ -79,12 +104,18 @@ createServer((req, res) => {
   req.on("end", () => {
     let request = {};
     try { request = JSON.parse(body); } catch { /* shape logged below */ }
-    const taskMode = JSON.stringify(request.messages ?? []).includes("Glyph Task Mode");
+    const all = JSON.stringify(request.messages ?? []);
+    const taskMode = all.includes("Glyph Task Mode");
+    const review = all.includes("Glyph code review");
+    const draft = all.includes("You write one git commit subject line");
     const laterTurn = (request.messages ?? []).some((message) => message?.role === "assistant");
-    const text = taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY) : REPLIES[served++ % REPLIES.length];
+    const text = review ? (served++, reviewReply(request.messages ?? []))
+      : draft ? (served++, "Fixture draft from the Glyph sandbox")
+      : taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY) : REPLIES[served++ % REPLIES.length];
     const id = `fixture-${served}`;
     const model = request.model ?? "glyph-fixture";
-    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}${taskMode ? " task" : ""}`);
+    if (process.env.GLYPH_FIXTURE_DUMP) appendFileSync(process.env.GLYPH_FIXTURE_DUMP, `${JSON.stringify({ request: served, messages: request.messages ?? [] })}\n`);
+    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}${taskMode ? " task" : ""}${review ? " review" : ""}${draft ? " draft" : ""}`);
     if (request.stream !== true) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id, object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }] }));

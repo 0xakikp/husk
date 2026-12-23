@@ -10,6 +10,7 @@ import { getWorkspaceRoot, useWorkspaceRoot } from "../workspace/store";
 import { toast } from "../toast";
 import { getUnsavedPathWithin } from "../editor/dirtyStore";
 import { onRepositoryFilesChanged } from "../editor/fileChanges";
+import { usePrefs } from "../settings/preferences";
 import { detectReviewProvider, type ReviewProvider } from "./review";
 import { canStageDiffHunks, stageDiffHunk } from "./patches";
 import { GitDiffView } from "./GitDiffView";
@@ -29,8 +30,11 @@ const RepositoryActions = lazy(() => import("./RepositoryActions").then((module)
 const CheckpointsPanel = lazy(() => import("./CheckpointsPanel").then((module) => ({ default: module.CheckpointsPanel })));
 const WorktreesPanel = lazy(() => import("./WorktreesPanel").then((module) => ({ default: module.WorktreesPanel })));
 const GitReviewPanel = lazy(() => import("./GitReviewPanel").then((module) => ({ default: module.GitReviewPanel })));
+const AiReviewPanel = lazy(() => import("./AiReviewPanel").then((module) => ({ default: module.AiReviewPanel })));
 type Props = { onClose?: () => void; inline?: boolean; active?: boolean; onOpenGitGraph?: () => void; onOpenIssues?: () => void; onOpenFile?: (path: string, name: string) => void };
-type Workflow = "branches" | "publish" | "stash" | "checkpoints" | "worktrees" | "incoming" | "outgoing" | "provider";
+type Workflow = "branches" | "publish" | "stash" | "checkpoints" | "worktrees" | "incoming" | "outgoing" | "provider" | "ai-review";
+type Draft = { busy: boolean; suggestion: string | null; note: string | null; error: string | null };
+const NO_DRAFT: Draft = { busy: false, suggestion: null, note: null, error: null };
 type Preview = { file: GitFile; staged: boolean; text: string; loading: boolean; error?: string };
 const errorText = (error: unknown) => {
   const text = error instanceof Error ? error.message : "Git could not complete the request.";
@@ -71,6 +75,9 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   const [conflictOp, setConflictOp] = useState<ConflictOperation | null>(null);
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [provider, setProvider] = useState<ReviewProvider | null>(null);
+  const [draft, setDraft] = useState<Draft>(NO_DRAFT);
+  const aiEnabled = usePrefs().aiEnabled;
+  const drafting = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const locked = useRef(false);
   const pending = useRef<Promise<void> | null>(null);
@@ -79,7 +86,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   messageRef.current = message;
   const updateMessage = (value: string) => { setMessage(value); onMessage(value); };
 
-  useEffect(() => { alive.current = true; return () => { alive.current = false; previewVersion.current += 1; }; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; previewVersion.current += 1; drafting.current?.abort(); }; }, []);
   const refresh = useCallback((): Promise<void> => {
     if (pending.current) return pending.current;
     if (!workspace) { setLoading(false); return Promise.resolve(); }
@@ -167,6 +174,28 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     }
   };
 
+  /* A subject line from the staged changes, drafted only on request. It goes
+     into an empty message box, or is offered beside a message the person has
+     already written; committing is always their own step. */
+  const draftMessage = async () => {
+    if (!snapshot || draft.busy) return;
+    drafting.current?.abort();
+    const controller = new AbortController();
+    drafting.current = controller;
+    setDraft({ ...NO_DRAFT, busy: true });
+    try {
+      const { draftCommitSubject } = await import("./aiReview");
+      const subject = await draftCommitSubject(snapshot, controller.signal);
+      if (!alive.current || controller.signal.aborted) return;
+      if (messageRef.current.trim()) setDraft({ ...NO_DRAFT, suggestion: subject });
+      else { updateMessage(subject); setDraft({ ...NO_DRAFT, note: "Drafted by AI from the staged changes. Read and edit it before committing." }); }
+    } catch (cause) {
+      if (alive.current && !controller.signal.aborted) setDraft({ ...NO_DRAFT, error: errorText(cause) });
+    } finally {
+      if (drafting.current === controller) drafting.current = null;
+    }
+  };
+
   const doCommit = () => {
     if (!canCommit) return;
     const submitted = message.trim();
@@ -227,6 +256,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         <button type="button" disabled={disabled} onClick={() => openWorkflow("stash")}>Stashes…</button>
         <button type="button" disabled={disabled} title="Save this working tree without changing it, and put files back later" onClick={() => openWorkflow("checkpoints")}>Checkpoints…</button>
         <button type="button" disabled={disabled} title="Work on several branches at once, each in its own folder" onClick={() => openWorkflow("worktrees")}>Worktrees…</button>
+        {aiEnabled && <button type="button" disabled={disabled} title="Ask your AI provider to review a change for defects. Glyph shows what would be sent first." onClick={() => openWorkflow("ai-review")}>Review changes with AI…</button>}
         <button type="button" disabled={!canPull} title={files.length ? "Commit or stash changes before pulling" : "Fast-forward only"} aria-label="Pull" onClick={doPull}>Pull · fast-forward only</button>
         <button type="button" disabled={disabled || !snapshot?.hasRemote} onClick={() => openWorkflow("provider")}>Pull / merge request…</button>
         {provider?.supportsIssues && <button type="button" aria-label="GitHub issues" onClick={onOpenIssues}>GitHub issues…</button>}
@@ -271,6 +301,8 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         ? <CheckpointsPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : workflow === "worktrees"
         ? <WorktreesPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
+        : workflow === "ai-review"
+        ? <AiReviewPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
         : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} />}
     </Suspense>;
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;
@@ -293,6 +325,11 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
           <textarea aria-label="Commit message" value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
             onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
           <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
+          {/* Its own row: beside the ⌘↩ hint, the hint read as this button's shortcut, and ⌘↩ commits. */}
+          {aiEnabled && <div className="git-draft-row"><button type="button" className="git-text-button" disabled={disabled || draft.busy || staged.length === 0} title={staged.length ? "Draft a subject line from the staged changes with AI. Nothing is committed." : "Stage changes to draft a message"} onClick={() => void draftMessage()}>{draft.busy ? "Drafting…" : "Draft with AI"}</button></div>}
+          {draft.suggestion && <div className="git-draft-suggestion" role="group" aria-label="AI draft"><p><span>AI draft:</span> {draft.suggestion}</p><div><button type="button" className="git-text-button" onClick={() => { updateMessage(draft.suggestion!); setDraft({ ...NO_DRAFT, note: "Drafted by AI from the staged changes. Read and edit it before committing." }); }}>Replace message</button><button type="button" className="git-text-button" onClick={() => setDraft(NO_DRAFT)}>Dismiss</button></div></div>}
+          {draft.note && message.trim() && <p className="git-draft-note" role="status">{draft.note}</p>}
+          {draft.error && <p className="git-warning" role="alert">{draft.error}</p>}
           <div className="git-commit-actions"><button type="button" className="git-button git-button-primary" disabled={!canCommit} onClick={doCommit}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
             ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
             : <button type="button" className="git-button" disabled={!canPush} title={pushHint} onClick={() => void runAction("Pushing", (repo) => {

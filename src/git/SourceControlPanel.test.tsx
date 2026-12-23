@@ -2,7 +2,10 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
+vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
+vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
+vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: ai-review<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("../toast", () => ({ toast: mock.toast }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: mock.copy }));
@@ -36,6 +39,7 @@ beforeEach(() => {
   mock.provider.mockReset().mockResolvedValue({ kind: "none", supportsIssues: false });
   mock.stageHunk.mockReset().mockResolvedValue(undefined); mock.canStage.mockReset().mockReturnValue(false);
   mock.operation.mockReset().mockResolvedValue(null); mock.abort.mockReset().mockResolvedValue(undefined); mock.take.mockReset().mockResolvedValue(undefined);
+  mock.draft.mockReset(); mock.aiEnabled = true;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -226,4 +230,45 @@ it("opens the reviewed local file and stages only the chosen hunk through prefli
   await click("View working diff for modified.ts"); await click("Open file"); expect(onOpenFile).toHaveBeenCalledWith("/repo/modified.ts", "modified.ts");
   await click("Stage change"); expect(mock.stageHunk).toHaveBeenCalledWith(expect.objectContaining({ path: "modified.ts" }), "-before\n+after", 0, "/repo");
   expect(mock.stage).not.toHaveBeenCalled();
+});
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+it("offers an AI review and a drafted message only while AI features are on", async () => {
+  mock.aiEnabled = false; mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await render();
+  expect(button("Review changes with AI…")).toBeUndefined(); expect(button("Draft with AI")).toBeUndefined();
+  mock.aiEnabled = true; await render();
+  expect(button("Draft with AI")).toBeDefined();
+  /* Not beside the ⌘↩ hint, which would read as the draft's shortcut; ⌘↩ commits. */
+  expect(button("Draft with AI").closest(".git-commit-meta")).toBeNull();
+  await click("Review changes with AI…"); expect(host.textContent).toContain("Repository workflow: ai-review");
+  await click("Back to Git"); expect(host.textContent).toContain("staged.ts");
+  expect(mock.draft).not.toHaveBeenCalled();
+});
+
+it("drafts a subject into an empty message box and offers it beside one already written", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); mock.draft.mockResolvedValue("Treat empty cache entries as present"); await render();
+  await click("Draft with AI"); await settle();
+  expect(mock.draft).toHaveBeenCalledWith(expect.objectContaining({ repoRoot: "/repo", branch: "feature" }), expect.any(AbortSignal));
+  expect(host.querySelector("textarea")!.value).toBe("Treat empty cache entries as present");
+  expect(host.querySelector(".git-draft-note")?.textContent).toBe("Drafted by AI from the staged changes. Read and edit it before committing.");
+  expect(mock.commit).not.toHaveBeenCalled();
+  await input("My own words"); mock.draft.mockResolvedValue("A second draft");
+  await click("Draft with AI"); await settle();
+  expect(host.querySelector("textarea")!.value).toBe("My own words");
+  expect(host.querySelector('[aria-label="AI draft"]')?.textContent).toContain("AI draft: A second draft");
+  await click("Replace message");
+  expect(host.querySelector("textarea")!.value).toBe("A second draft");
+  expect(host.querySelector('[aria-label="AI draft"]')).toBeNull();
+  expect(mock.commit).not.toHaveBeenCalled();
+});
+
+it("needs staged changes to draft, and says why a draft was refused", async () => {
+  await render();
+  expect(button("Draft with AI").disabled).toBe(true);
+  mock.snapshot.mockImplementation(async () => repo([file("settings.ts", "M", " ")])); await click("Refresh Git"); await settle();
+  mock.draft.mockRejectedValue(new Error("settings.ts may contain a secret, so Glyph sent nothing."));
+  await click("Draft with AI"); await settle();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("settings.ts may contain a secret, so Glyph sent nothing.");
+  expect(host.querySelector("textarea")!.value).toBe("");
 });

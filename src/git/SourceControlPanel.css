@@ -40,6 +40,15 @@
 .git-summary textarea:focus { border-color:color-mix(in srgb,var(--primary) 50%,var(--border)); }
 .git-summary textarea::placeholder, .git-file-search input::placeholder { color:var(--muted-foreground); opacity:.75; }
 .git-commit-meta { display:flex; justify-content:space-between; gap:4px; flex-wrap:wrap; font-size:11px; color:var(--muted-foreground); }
+.git-draft-row { display:flex; margin-top:-3px; }
+/* An action, coloured like the review links above the message, not a caption. */
+.git-draft-row .git-text-button { margin-inline-start:-3px; padding:1px 3px; color:var(--primary); }
+.git-draft-suggestion { display:grid; gap:3px; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-size:11px; line-height:1.5; }
+.git-draft-suggestion p { margin:0; color:var(--foreground); overflow-wrap:anywhere; }
+.git-draft-suggestion p span { color:var(--muted-foreground); }
+.git-draft-suggestion div { display:flex; flex-wrap:wrap; gap:8px; }
+.git-draft-suggestion .git-text-button { margin-inline-start:-3px; }
+.git-draft-note { margin:0; color:var(--muted-foreground); font-size:11px; line-height:1.5; }
 .git-commit-actions { display:flex; gap:6px; }
 .git-commit-actions > button { flex:1; }
 .git-button { border:1px solid color-mix(in srgb,var(--primary) 25%,var(--border)); background:color-mix(in srgb,var(--primary) 6%,transparent); color:var(--primary); border-radius:5px; padding:5px 8px; font-size:11px; line-height:1.5; }
