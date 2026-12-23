@@ -3,8 +3,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const lens = vi.hoisted(() => ({ load: vi.fn(), peek: vi.fn(() => null as unknown) }));
-vi.mock("../ai/projectLens", () => ({ loadProjectLensSnapshot: lens.load, peekProjectLensSnapshot: lens.peek }));
+const lens = vi.hoisted(() => ({ load: vi.fn(), peek: vi.fn(() => null as unknown), listeners: new Set<() => void>() }));
+vi.mock("../ai/projectLens", () => ({
+  loadProjectLensSnapshot: lens.load,
+  peekProjectLensSnapshot: lens.peek,
+  subscribeProjectLens: (fn: () => void) => { lens.listeners.add(fn); return () => lens.listeners.delete(fn); },
+}));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => "/w/relay" }));
 vi.mock("../ai/store", () => ({ useConfig: () => ({ providerId: "openai", model: "gpt-4.1", baseURL: "" }), providerBaseURL: () => "" }));
 
@@ -47,4 +51,13 @@ it("never inspects the project by itself; inspecting is an explicit action", asy
   expect(lens.load).toHaveBeenCalledWith("/w/relay", true);
   expect(host.textContent).toContain("main · 2 changed");
   expect(host.textContent).toContain("Nothing was sent anywhere.");
+});
+
+it("shows a snapshot another surface reads later, with its own time, without inspecting", async () => {
+  await mount();
+  expect(host.textContent).toContain("has not been inspected");
+  lens.peek.mockReturnValue({ root: "/w/relay", name: "relay", generatedAt: Date.now(), stack: [], scripts: [], topLevel: [], git: { isRepository: true, branch: "dev", changedFiles: 0 }, sources: [], context: "" });
+  await act(async () => lens.listeners.forEach((fn) => fn()));
+  expect(host.textContent).toContain("dev · 0 changed");
+  expect(lens.load).not.toHaveBeenCalled();
 });

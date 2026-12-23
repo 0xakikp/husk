@@ -13,7 +13,7 @@ import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { useSessionReviewQueue } from "../ai/reviewQueue";
 import { askAboutFocusedTerminal, openComposer } from "../ai/bubbleStore";
 import { useActiveTerminalCwd, useActiveTerminalExit, useActiveTerminalPane, readActiveTerminalCommand, subscribeTerminalState } from "../ai/terminalContext";
-import { loadProjectLensSnapshot, peekProjectLensSnapshot, type ProjectLensSnapshot } from "../ai/projectLens";
+import { loadProjectLensSnapshot, peekProjectLensSnapshot, subscribeProjectLens, type ProjectLensSnapshot } from "../ai/projectLens";
 import { workspaceDisplayName } from "../ai/workspaceScope";
 import { useWorkspaceRoot } from "../workspace/store";
 import { usePrefs } from "../settings/preferences";
@@ -46,7 +46,11 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
   const [inspecting, setInspecting] = useState(false);
   const [lensError, setLensError] = useState("");
 
-  useEffect(() => { setSnapshot(root ? peekProjectLensSnapshot(root) : null); setLensError(""); }, [root]);
+  useEffect(() => {
+    setSnapshot(root ? peekProjectLensSnapshot(root) : null);
+    setLensError("");
+    return root ? subscribeProjectLens(() => setSnapshot(peekProjectLensSnapshot(root))) : undefined;
+  }, [root]);
 
   const paneChats = pane ? getAllSessions().filter((session) => {
     const scope = conversationScope(session);
@@ -69,8 +73,7 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
   return (
     <section className="context-panel" aria-label="Context">
       <header className="context-panel-head">
-        <h2>Context</h2>
-        <span>From this device only</span>
+        <span>Focused pane, conversation and project · from this device only</span>
         <button type="button" className="context-panel-close" onClick={onClose} aria-label="Close context" title="Close context">
           <HugeiconsIcon icon={Cancel01Icon} size={15} strokeWidth={1.75} />
         </button>
