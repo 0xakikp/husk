@@ -5,6 +5,7 @@ const fixtures = vi.hoisted(() => ({
   files: new Map<string, string>(),
   session: { id: "chat", workspacePath: "/workspace", workspaceEditAccess: true },
   readOnlyMcp: true,
+  mcpIntegration: "github" as "github" | undefined,
 }));
 vi.mock("../fs", () => ({
   readDirScoped: vi.fn(async () => []),
@@ -30,7 +31,7 @@ vi.mock("./codebaseSearch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./codebaseSearch")>();
   return { ...actual, buildCodebaseIndex: vi.fn(async () => new Map()), searchCodebase: vi.fn(() => []) };
 });
-vi.mock("../mcp/store", () => ({ loadMcpServers: () => [{ id: "server", name: "Integration", enabled: true, readOnly: fixtures.readOnlyMcp }] }));
+vi.mock("../mcp/store", () => ({ loadMcpServers: () => [{ id: "server", name: "Integration", enabled: true, readOnly: fixtures.readOnlyMcp, integration: fixtures.mcpIntegration }] }));
 vi.mock("../mcp/client", () => ({ getAllMcpTools: () => [{ serverId: "server", name: "tool" }], callMcpTool: vi.fn() }));
 
 import { executeHuskAction } from "./actionBroker";
@@ -53,6 +54,7 @@ beforeEach(() => {
   fixtures.files.clear();
   fixtures.session = { id: `broker-chat-${sequence++}`, workspacePath: "/workspace", workspaceEditAccess: true };
   fixtures.readOnlyMcp = true;
+  fixtures.mcpIntegration = "github";
 });
 
 describe("workspace action permission boundary", () => {
@@ -144,6 +146,20 @@ describe("MCP action results", () => {
     expect(await executeHuskAction(request, context())).toMatchObject({ state: "queued" });
     expect(callMcpTool).not.toHaveBeenCalled();
     expect(getPendingMcpActions()[0]).toMatchObject({ sessionId: fixtures.session.id, request });
+  });
+  it("queues a custom server even when its config claims read-only", async () => {
+    fixtures.mcpIntegration = undefined;
+    const request = { kind: "mcp.call" as const, serverId: "server", toolName: "tool", input: {} };
+    expect(await executeHuskAction(request, context())).toMatchObject({ state: "queued" });
+    expect(callMcpTool).not.toHaveBeenCalled();
+  });
+
+  it("bounds inline read-only output before it reaches the model", async () => {
+    vi.mocked(callMcpTool).mockResolvedValueOnce({ content: [{ type: "text", text: "x".repeat(40_000) }] });
+    const result = await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, context());
+    expect(result.state).toBe("complete");
+    expect(result.result!.length).toBeLessThan(16_500);
+    expect(result.result).toMatch(/\[Result truncated\]$/);
   });
 });
 

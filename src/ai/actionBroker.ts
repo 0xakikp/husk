@@ -20,6 +20,8 @@ import {
   type RemoteWorkspaceScope,
 } from "./remoteWorkspace";
 
+const MCP_RESULT_LIMIT = 16_384;
+
 /**
  * The one local boundary for model-requested work. Providers can differ in how
  * they formulate a request (native API tool call or a signed-in CLI proposal),
@@ -321,7 +323,12 @@ export async function executeHuskAction(
         /* A generic MCP declaration cannot reliably tell us whether a request
            mutates remote state. Only an explicitly read-only integration can
            execute inline; every other call uses the visible approval queue. */
-        if (!server.readOnly && !context.confirmMcpCall) {
+        // Phase 09 audit: `readOnly` is a plain config flag, so an edited or
+        // imported config could mark any server read-only. Only the built-in
+        // GitHub integration, which enforces GITHUB_READ_ONLY itself, may skip
+        // the queue.
+        const inlineReadOnly = server.readOnly === true && server.integration === "github";
+        if (!inlineReadOnly && !context.confirmMcpCall) {
           addPendingMcpAction({ request, sessionId: context.sessionId, label: actionLabel });
           return {
             state: "queued",
@@ -332,7 +339,10 @@ export async function executeHuskAction(
         }
         checkCancellation(context);
         const response = await callMcpTool(request.serverId, request.toolName, request.input);
-        const output = mcpResultToString(response);
+        // Same bound as the approval-queue path, so one call cannot flood the
+        // model's context.
+        const fullOutput = mcpResultToString(response);
+        const output = fullOutput.length <= MCP_RESULT_LIMIT ? fullOutput : `${fullOutput.slice(0, MCP_RESULT_LIMIT)}\n[Result truncated]`;
         if (response && typeof response === "object" && (response as { isError?: unknown }).isError === true) {
           return protectToolResult({ state: "error", summary: `${actionLabel} failed`, result: output || "The integration reported an error.", activity: actionLabel }, "MCP action", [actionLabel]);
         }

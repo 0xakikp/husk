@@ -499,6 +499,25 @@ fn start_session(mut cmd: Command, slot: OwnedSemaphorePermit) -> Result<Arc<Mcp
     }))
 }
 
+/// Inherited variables an MCP launcher (npx, uvx, docker, node, python) needs
+/// to start: search path, home and user, locale, temp dirs, proxy and CA
+/// settings, Docker's endpoint and Windows system locations. Nothing that
+/// carries a credential by convention.
+fn mcp_env_passthrough(name: &str) -> bool {
+    const EXACT: &[&str] = &[
+        "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TERM", "TZ",
+        "TMPDIR", "TMP", "TEMP",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+        "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+        "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
+        "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "COMSPEC", "PATHEXT",
+        "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles",
+        "ProgramFiles(x86)", "CommonProgramFiles", "HOMEDRIVE", "HOMEPATH",
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+    ];
+    EXACT.contains(&name) || name.starts_with("LC_") || name.starts_with("XDG_")
+}
+
 #[tauri::command]
 pub async fn mcp_spawn(
     state: State<'_, McpState>,
@@ -520,6 +539,18 @@ pub async fn mcp_spawn(
     let resolved = run_blocking_command(move || resolve_configured_program(&command)).await?;
     let mut cmd = Command::new(resolved);
     cmd.args(&args);
+    // Phase 09 audit: MCP servers previously inherited Glyph's whole
+    // environment, which can include provider keys or GH_TOKEN when Glyph is
+    // started from a terminal. Pass only what a launcher needs; configured
+    // env and keychain-resolved secrets are added below.
+    cmd.env_clear();
+    for (key, value) in std::env::vars_os() {
+        if let Some(name) = key.to_str() {
+            if mcp_env_passthrough(name) {
+                cmd.env(&key, value);
+            }
+        }
+    }
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
@@ -967,5 +998,20 @@ mod tests {
         let mut queue = McpQueue::default();
         assert!(queue.push("x".repeat(MAX_LINE_BYTES + 1)).is_err());
         assert!(queue.lines.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod env_passthrough_tests {
+    use super::mcp_env_passthrough;
+
+    #[test]
+    fn launcher_variables_pass_and_credentials_do_not() {
+        for name in ["PATH", "HOME", "LC_ALL", "XDG_RUNTIME_DIR", "DOCKER_HOST", "SystemRoot", "HTTPS_PROXY"] {
+            assert!(mcp_env_passthrough(name), "{name} should pass");
+        }
+        for name in ["GITHUB_TOKEN", "GH_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "NPM_TOKEN", "SSH_AUTH_SOCK"] {
+            assert!(!mcp_env_passthrough(name), "{name} must not pass");
+        }
     }
 }
