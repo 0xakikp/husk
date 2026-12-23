@@ -3739,7 +3739,10 @@ export function TerminalAiComposer({
             height permanently. That is most of why the dock's non-scrolling
             chrome (236px) could not fit the row it lives in (216px) and spilled
             over the command bar. */}
-        {messages.length === 0 && (
+        {/* Contextual starters already offer the next step; the saved templates
+            stay one keystroke away as /refactor, /explain… so they only take
+            the empty state when there is no starter to show. */}
+        {messages.length === 0 && starters.length === 0 && (
           <div className="composer-prompt-templates">
             {prefs.aiPromptTemplates.map((t) => (
               <button
