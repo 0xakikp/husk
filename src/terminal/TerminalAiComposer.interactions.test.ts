@@ -103,3 +103,13 @@ it("follows a saved side width that changes outside a drag, so keyboard resizing
   expect(handle).toContain("tabIndex={0}");
   expect(handle).toContain("sideResizeKey(event.key, event.shiftKey, dockLeft ? \"left\" : \"right\", sideLayout.width, sideLayout.max)");
 });
+
+it("attaches a parked command and its draft to a detached chat instead of dropping them", () => {
+  const open = source.slice(source.indexOf("return registerComposerOpen((text, options) => {"), source.indexOf("/* sessionId in deps is load-bearing"));
+  expect(open).toContain("if (chat && chat.owner !== owner) return;");
+  expect(open).toContain("if (!chat) setOpen(true);");
+  expect(open).not.toContain("chat.focus(); return;");
+  expect(open.indexOf("setAttachedRuns(")).toBeGreaterThan(0);
+  expect(open.indexOf("setAttachedRuns(")).toBeLessThan(open.indexOf("chat?.focus();"));
+  expect(open.indexOf("setInput(text);")).toBeLessThan(open.indexOf("chat?.focus();"));
+});

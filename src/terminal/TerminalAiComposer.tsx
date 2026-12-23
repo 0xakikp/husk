@@ -1859,12 +1859,17 @@ export function TerminalAiComposer({
   useEffect(() => {
     if (!registerOpen) return;
     return registerComposerOpen((text, options) => {
+      /* Detached, this composer still owns the draft and the attachments, and
+         the chat window shows both: attach here, then bring that window
+         forward. Before 10A §20 the window only came forward, and the
+         command Investigate or Ask had parked was silently left behind. */
       const chat = detachedChat();
-      if (chat) { if (chat.owner === owner) chat.focus(); return; }
-      setOpen(true);
+      if (chat && chat.owner !== owner) return;
+      if (!chat) setOpen(true);
+      const focusInput = () => { if (!chat) setTimeout(() => textareaRef.current?.focus(), 50); };
       if (options?.attachTerminal) {
         setTerminalAttachRequest((count) => count + 1);
-        setTimeout(() => textareaRef.current?.focus(), 50);
+        focusInput();
       }
       /* The failure strip parks a failed command's output for attachment.
          Peek (not consume): several composers open at once and each dedupes
@@ -1875,8 +1880,9 @@ export function TerminalAiComposer({
       }
       if (text) {
         setInput(text);
-        setTimeout(() => textareaRef.current?.focus(), 50);
+        focusInput();
       }
+      chat?.focus();
     });
     /* sessionId in deps is load-bearing: the composer instance is reused
        across tab switches, and a stale registration would write the opened

@@ -4,7 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { commandSummary, observedWorkflowSteps, TerminalNavigation } from "./TerminalNavigation";
 import { clearWorkflowCaptureRequest, getWorkflowCaptureRequest } from "../workflows/captureRequest";
-import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./scrollNavigation";
+import type { CommandOutput, ScrollNavigationSnapshot, TerminalScrollNavigation } from "./scrollNavigation";
+
+const clipboard = vi.hoisted(() => ({ writeText: vi.fn(async (_text: string) => {}) }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => clipboard);
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("../toast", () => ({ toast }));
+const investigateCommand = vi.hoisted(() => vi.fn());
+vi.mock("./investigateCommand", () => ({ investigateCommand }));
 
 const HELP_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
 let root: Root;
@@ -59,6 +66,7 @@ function fixture(patch: Partial<ScrollNavigationSnapshot> = {}) {
     }),
     latest: vi.fn(() => update({ viewportRow: snapshot.baseRow, atBottom: true, hasNewOutput: false, canGoBack: true })),
     back: vi.fn(), jumpCommand: vi.fn(), jumpCommandEnd: vi.fn(), adjacentCommand: vi.fn(),
+    commandOutput: vi.fn((_id: number): CommandOutput | null => null),
     clearNotice: vi.fn(() => update({ notice: null })),
   };
   return { api, navigation: api as unknown as TerminalScrollNavigation, update, snapshot: () => snapshot, listeners };
@@ -538,7 +546,7 @@ it("only offers real retained command landmarks, filters locally, and shows know
   await click("pnpm build");
   expect(model.api.jumpCommand).toHaveBeenCalledExactlyOnceWith(3);
   expect(document.activeElement).toBe(button("Commands ⌄"));
-  expect(host.querySelector('[aria-label="Jump to command output"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Command output"]')).toBeNull();
   await click("Previous command output"); await click("Next command output");
   expect(model.api.adjacentCommand.mock.calls).toEqual([[-1], [1]]);
 });
@@ -656,11 +664,55 @@ it("shows what each finished command printed and jumps to where its output ends"
   ], currentCommandId: 1 });
   await render(); await click("Commands ⌄");
   const rows = [...host.querySelectorAll(".terminal-navigation-command-row")].map((row) => row.textContent);
-  expect(rows).toEqual(["tail -f app.log", "pnpm testexit 142 lines · 2.4sEnd"]);
+  expect(rows).toEqual(["tail -f app.log", "pnpm testexit 142 lines · 2.4sEndCopyAsk"]);
   expect(button("Jump to end of output: tail -f app.log")).toBeUndefined();
   await click("Jump to end of output: pnpm test");
   expect(model.api.jumpCommandEnd).toHaveBeenCalledExactlyOnceWith(1);
   expect(model.api.jumpCommand).not.toHaveBeenCalled();
+});
+
+it("copies a finished command with its output and opens Ask Glyph on a failed one", async () => {
+  model = fixture({ viewportRow: 600, commands: [
+    { id: 1, line: 100, label: "pnpm test", exitCode: 1, at: 1, endLine: 142, outputRows: 42, durationMs: 2_400 },
+    { id: 2, line: 300, label: "pnpm build", exitCode: 0, at: 2, endLine: 320, outputRows: 20, durationMs: 900 },
+    { id: 3, line: 500, label: "tail -f app.log", exitCode: null, at: 3, endLine: null, outputRows: null, durationMs: null },
+  ] });
+  model.api.commandOutput.mockImplementation((id: number) => id === 1
+    ? { label: "pnpm test", output: "FAIL router.test.ts", exitCode: 1, at: 1, truncated: false }
+    : id === 2 ? { label: "pnpm build", output: "built 3 files", exitCode: 0, at: 2, truncated: true } : null);
+  await render(); await click("Commands ⌄");
+  // A running command has no output yet; only a failure offers Ask.
+  expect(button("Copy command and output: tail -f app.log")).toBeUndefined();
+  expect(button("Ask Glyph about: tail -f app.log")).toBeUndefined();
+  expect(button("Ask Glyph about: pnpm build")).toBeUndefined();
+
+  await click("Copy command and output: pnpm build");
+  expect(clipboard.writeText).toHaveBeenCalledExactlyOnceWith("$ pnpm build\nbuilt 3 files\n… (output shortened)");
+  expect(toast).toHaveBeenCalledExactlyOnceWith({ title: "Command and the first part of its output copied", variant: "info" });
+  expect(host.querySelector('input[type="search"]')).not.toBeNull();
+
+  clipboard.writeText.mockRejectedValueOnce(new Error("denied"));
+  await click("Copy command and output: pnpm test");
+  expect(clipboard.writeText).toHaveBeenLastCalledWith("$ pnpm test\nFAIL router.test.ts");
+  expect(toast).toHaveBeenLastCalledWith({ title: "Could not copy", variant: "error" });
+
+  await click("Ask Glyph about: pnpm test");
+  expect(investigateCommand).toHaveBeenCalledExactlyOnceWith({ command: "pnpm test", output: "FAIL router.test.ts", exitCode: 1, at: 1 });
+  expect(host.querySelector('input[type="search"]')).toBeNull();
+  expect(document.activeElement).toBe(button("Commands ⌄"));
+  expect(model.api.jumpCommand).not.toHaveBeenCalled();
+});
+
+it("says when a command's output has left scrollback instead of copying or asking", async () => {
+  model = fixture({ viewportRow: 600, commands: [
+    { id: 1, line: 100, label: "pnpm test", exitCode: 1, at: 1, endLine: 142, outputRows: 42, durationMs: 2_400 },
+  ] });
+  await render(); await click("Commands ⌄");
+  await click("Copy command and output: pnpm test");
+  await click("Ask Glyph about: pnpm test");
+  expect(clipboard.writeText).not.toHaveBeenCalled();
+  expect(investigateCommand).not.toHaveBeenCalled();
+  expect(toast.mock.calls.map(([options]) => options.title)).toEqual(["That output is no longer retained", "That output is no longer retained"]);
 });
 
 it("summarises output size and duration compactly", () => {

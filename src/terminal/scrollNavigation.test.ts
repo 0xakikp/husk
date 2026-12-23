@@ -611,3 +611,66 @@ describe("command blocks without output", () => {
     expect(register).not.toHaveBeenCalled();
   });
 });
+
+describe("command output for Copy and Ask Glyph", () => {
+  it("returns what a finished command printed, rejoining wrapped rows exactly, under its redacted label", async () => {
+    const { navigation, write, snapshot } = setup({ cols: 10, rows: 5 });
+    await write("$ prompt\r\n");
+    navigation.startCommand("pnpm test", 1_000);
+    // Ten columns: the first row ends in a printed space, then the line wraps.
+    await write("abcd efgh ijk\r\nFAIL one\r\n\r\n\r\n");
+    navigation.finishCommand(1, 3_000);
+    navigation.startCommand("export GITHUB_TOKEN=ghp_0123456789abcdefghijklmnopqrstuvwxyzAB", 4_000);
+    await write("done\r\n");
+    navigation.finishCommand(0, 4_500);
+    const [first, second] = snapshot().commands;
+    expect(navigation.commandOutput(first.id)).toEqual({ label: "pnpm test", output: "abcd efgh ijk\nFAIL one", exitCode: 1, at: 1_000, truncated: false });
+    expect(navigation.commandOutput(second.id)).toEqual({ label: "[sensitive command]", output: "done", exitCode: 0, at: 4_000, truncated: false });
+  });
+
+  it("does not add a space where a wide character wrapped past the last column", async () => {
+    const { navigation, write, snapshot } = setup({ cols: 10, rows: 5 });
+    navigation.startCommand("cat names.txt");
+    // Nine columns, then a two-column character that cannot fit in the tenth.
+    await write("abcdefghi\u6f22\u5b57\r\n");
+    navigation.finishCommand(0);
+    expect(navigation.commandOutput(snapshot().commands[0].id)?.output).toBe("abcdefghi\u6f22\u5b57");
+  });
+
+  it("has nothing for a running, unknown, expired or disposed command", async () => {
+    const { navigation, write, snapshot } = setup({ rows: 5, scrollback: 20 });
+    navigation.startCommand("make", 0);
+    await write(output(3));
+    navigation.finishCommand(2, 10);
+    const finished = snapshot().commands[0].id;
+    expect(navigation.commandOutput(finished)?.output).toBe("line 0\nline 1\nline 2");
+    navigation.startCommand("tail -f log", 20);
+    await write(output(2, "tail"));
+    expect(navigation.commandOutput(snapshot().commands[1].id)).toBeNull();
+    expect(navigation.commandOutput(999)).toBeNull();
+    await write(output(60, "newer"));
+    expect(navigation.commandOutput(finished)).toBeNull();
+    navigation.dispose();
+    expect(navigation.commandOutput(snapshot().commands[1]?.id ?? 2)).toBeNull();
+  });
+
+  it("takes at most 2,000 rows and 64 KiB, and says when it shortened the output", async () => {
+    const rows = setup({ cols: 20, rows: 5, scrollback: 2_300 });
+    rows.navigation.startCommand("seq 2100");
+    await rows.write(output(2_100, "n"));
+    rows.navigation.finishCommand(0);
+    const byRows = rows.navigation.commandOutput(rows.snapshot().commands[0].id)!;
+    expect(byRows.truncated).toBe(true);
+    expect(byRows.output.split("\n")).toHaveLength(2_000);
+    expect(byRows.output.endsWith("n 1999")).toBe(true);
+
+    const chars = setup({ cols: 200, rows: 5, scrollback: 500 });
+    chars.navigation.startCommand("cat wide.log");
+    await chars.write(Array.from({ length: 400 }, () => "x".repeat(199)).join("\r\n") + "\r\n");
+    chars.navigation.finishCommand(0);
+    const byChars = chars.navigation.commandOutput(chars.snapshot().commands[0].id)!;
+    expect(byChars.truncated).toBe(true);
+    expect(byChars.output.length).toBeLessThanOrEqual(64 * 1024);
+    expect(byChars.output.split("\n")).toHaveLength(327);
+  });
+});

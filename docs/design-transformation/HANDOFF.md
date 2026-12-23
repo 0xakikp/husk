@@ -1,10 +1,10 @@
-# Live handoff · 2026-12-23 · Phase 10A in progress (autonomous run)
+# Live handoff · 2026-12-23 · Phase 10A complete, 10B next (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Now:**
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
-- Phase 10A is in progress ([PHASE10A.md](PHASE10A.md)). 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
+- Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20); 10B is next. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
 **Done in 08B since the partial checkpoint:**
 - Input ownership and focus safety (62a8d3b), keyboard width separator (684c766, 7bdebc9), tab ARIA (19d26a7), AX driver (9d122ad, b7ba9ce).
@@ -33,16 +33,16 @@
   - Kotlin (JetBrains) is experimental. The other adapters are unverified and say so in Settings.
   - Native check in the sandbox with clangd (§17 Native verification): trust, diagnostics, a reviewed three-file rename with Undo, restart and quit. It found that clangd's index goes stale after a reviewed rename; such one-file renames are now reviewed with a note.
 - AI edits applied as one change (PHASE10A §18): *apply all* writes a chat's local edits all or nothing through the §17 native changeset, which can now also create and remove files. Undo restores the set the same way.
+- Task Mode plan (PHASE10A §19): the AI keeps a checklist plan that the task card shows as "N of M done", saved with the task. The list is bounded and scrolls to the next step, and replies draw checklists with marks. Checked natively against the fixture, through a restart and an updated plan.
+- Command block actions (PHASE10A §20): Copy and Ask on the command picker's rows, bounded to 2,000 rows and 64 KiB, using redacted labels. Investigate and Ask now also attach to a detached chat window, which before only came forward and silently dropped the output. Checked natively, except Copy, which would have replaced the operator's clipboard.
 
 **Operator refinements in 08C during 10A:**
 - Command failure notification (4389009, d318429).
 - Context Bar targeted evolution (5b59dbb; PHASE08C §Context Bar).
 
 **Next:**
-- 10A remaining:
-  - The Task Mode plan model. Multi-file changes on the raised budget now apply as one change (§18).
-  - Failure actions on blocks.
-- Then the 10A regression and checkpoint, then 10B.
+- Phase 10A is complete with §20 (checkpoint commit after 107aaad, a4d6f73 and the plan and block-action commit). Operator review of 10A is still open under the autonomous run.
+- 10B: start with the audit in roadmap §4–5b against the existing Git code, then fill the gaps the capability matrix names: worktrees, conflict resolution, checkpoints and rollback, per-hunk review of AI patches, structured review findings. First hardening item found while planning: Git run through `shell_run_command` inherits the app's `GIT_*` environment (CAPABILITY_MATRIX "not verified").
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
 - **Reopen Closed Terminal:**
@@ -89,6 +89,8 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Settings sidebar yield: watch the reveal motion when leaving Settings, and that a scrolled long file tree keeps its scroll position (PHASE10A §16).
 - Language servers: the status bar notice raised by a real server's error, and tooltips on pointer hover (PHASE10A §17).
 - Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
+- AI edits as one change (PHASE10A §18): *apply all* with a provider that proposes edits to several files, and Undo of the set. The sandbox fixture proposes no edits, so this was verified by tests only.
+- Command picker Copy (PHASE10A §20): not pressed natively, so as not to replace the operator's clipboard.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
@@ -118,6 +120,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10A (see Next above). Last full regression (AI edit sets, 2026-12-23): Vitest 367 files / 4,618 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 247; coverage 68 rows / 149 refs / 153 commands; round02, updater, updates.test and diff check pass.
+**Next action:** start Phase 10B (see Next above). Last full regression (10A checkpoint, 2026-12-23): Vitest 369 files / 4,632 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 247; coverage 68 rows / 149 refs / 153 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

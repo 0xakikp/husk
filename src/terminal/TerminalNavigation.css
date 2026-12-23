@@ -185,6 +185,8 @@
 
 /* Session outline: each retained command shows how much it printed and how
    long it took, and can jump to where its output ends. */
+/* Wider than the other cards: a row carries End, Copy and Ask (10A §20). */
+.terminal-navigation-card.terminal-navigation-commands { width: min(400px, calc(100% - 39px)); }
 .terminal-navigation-command-row { display: flex; align-items: center; gap: 6px; }
 .terminal-navigation-command-row > .terminal-navigation-command { flex: 1; min-width: 0; }
 .terminal-navigation-command-meta { flex: 0 0 auto; color: var(--text-muted); font: 11px/1 var(--font-mono); white-space: nowrap; }

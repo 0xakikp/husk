@@ -1,6 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import type { ScrollNavigationCommand, TerminalScrollNavigation } from "./scrollNavigation";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { requestWorkflowStepsCapture } from "../workflows/captureRequest";
+import { toast } from "../toast";
+import { investigateCommand } from "./investigateCommand";
 import "./TerminalNavigation.css";
 
 const HELP_DISMISSED_KEY = "husk.terminal.scroll-navigation.help-dismissed.v2";
@@ -294,6 +297,29 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
     (panel === "commands" ? commandButton : helpButton).current?.focus({ preventScroll: true });
   }
 
+  /* Block actions (10A §20): the picker is the keyboard path to a command's
+     output, so Copy and Ask Glyph live on its rows rather than on the
+     decorative edge rule beside the output. */
+  function retained(id: number) {
+    const run = navigation.commandOutput(id);
+    if (!run) toast({ title: "That output is no longer retained", message: "It has left terminal scrollback.", variant: "info" });
+    return run;
+  }
+  function copyCommand(id: number) {
+    const run = retained(id);
+    if (!run) return;
+    const text = `$ ${run.label}\n${run.output}${run.truncated ? "\n… (output shortened)" : ""}`.trim();
+    void writeText(text)
+      .then(() => toast({ title: run.truncated ? "Command and the first part of its output copied" : "Command and output copied", variant: "info" }))
+      .catch(() => toast({ title: "Could not copy", variant: "error" }));
+  }
+  function askAbout(id: number) {
+    const run = retained(id);
+    if (!run) return;
+    investigateCommand({ command: run.label, output: run.output, exitCode: run.exitCode, at: run.at });
+    closePanel();
+  }
+
   function jumpAndFocusRail(action: () => void) {
     cancel();
     action();
@@ -388,7 +414,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
       <div className="terminal-navigation-muted">Pull left to slow down. Jobs keep running.</div>
     </aside>}
 
-    {panel === "commands" && <section id={`${id}-commands`} className="terminal-navigation-card terminal-navigation-commands" aria-label="Jump to command output">
+    {panel === "commands" && <section id={`${id}-commands`} className="terminal-navigation-card terminal-navigation-commands" aria-label="Command output">
       <div className="terminal-navigation-card-heading"><strong>Command output</strong><button type="button" className="terminal-navigation-icon" aria-label="Close command picker" onClick={closePanel}>×</button></div>
       <input ref={search} type="search" aria-label="Filter retained commands" placeholder="Find a command…" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
       <div className="terminal-navigation-command-list">
@@ -402,6 +428,12 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
           {command.endLine !== null && <button type="button" className="terminal-navigation-command-end"
             aria-label={`Jump to end of output: ${command.label}`} title="Jump to where this output ends"
             onClick={() => { navigation.jumpCommandEnd(command.id); closePanel(); }}>End</button>}
+          {command.endLine !== null && <button type="button" className="terminal-navigation-command-end"
+            aria-label={`Copy command and output: ${command.label}`} title="Copy the command and its retained output"
+            onClick={() => copyCommand(command.id)}>Copy</button>}
+          {command.endLine !== null && command.exitCode !== null && command.exitCode !== 0 && <button type="button" className="terminal-navigation-command-end"
+            aria-label={`Ask Glyph about: ${command.label}`} title="Open Ask Glyph with this command and its output attached. Nothing is sent until you review it."
+            onClick={() => askAbout(command.id)}>Ask</button>}
         </div>)}
         {!matches.length && <p className="terminal-navigation-muted">No matching retained commands.</p>}
       </div>
@@ -410,7 +442,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
         onClick={() => { requestWorkflowStepsCapture(observedWorkflowSteps(matches), "terminal-history"); closePanel(); }}>
         Save as workflow… <span>{observedWorkflowSteps(matches).length} {observedWorkflowSteps(matches).length === 1 ? "command" : "commands"}</span>
       </button>}
-      <p className="terminal-navigation-muted">Jump only; nothing runs. Up to 200 retained command starts.</p>
+      <p className="terminal-navigation-muted">Nothing runs from this list. Up to 200 retained command starts.</p>
     </section>}
 
     {panel === "help" && <section id={`${id}-help`} className="terminal-navigation-card terminal-navigation-help" aria-label="How to navigate terminal output">

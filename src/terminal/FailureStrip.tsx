@@ -11,13 +11,11 @@ import {
   expandFailure,
   useFailure,
 } from "./failureStore";
-import { setPendingRunAttachment } from "../ai/terminalContext";
-import { openComposer } from "../ai/bubbleStore";
+import { investigateCommand } from "./investigateCommand";
 import { toast } from "../toast";
 import { retryFailure } from "./retryFailure";
 import { getSessionHandle } from "./registry";
 
-const INVESTIGATE_PROMPT = "Help me investigate this command failure. What went wrong, and what is the smallest safe next step?";
 const LEAVE_MS = 140;
 
 function commandLabel(command: string): string {
@@ -61,18 +59,12 @@ export function FailureStrip({ leafId }: { leafId: number | null }) {
   const kindLabel = sentence(FAILURE_KIND_LABEL[record.kind]);
   const exit = record.exitCode == null ? "Failed" : `Exit ${record.exitCode}`;
 
-  const investigate = () => {
-    setPendingRunAttachment({
-      command: record.command,
-      output: record.output,
-      exitCode: record.exitCode,
-      at: record.at,
-    });
-    openComposer(INVESTIGATE_PROMPT);
-    /* Every open composer attaches a copy; the slot has done its job once
-       they've had a render cycle to read it. */
-    window.setTimeout(() => setPendingRunAttachment(null), 800);
-  };
+  const investigate = () => investigateCommand({
+    command: record.command,
+    output: record.output,
+    exitCode: record.exitCode,
+    at: record.at,
+  });
 
   const copyError = () => {
     const text = `$ ${record.command}\n${record.output}`.trim();

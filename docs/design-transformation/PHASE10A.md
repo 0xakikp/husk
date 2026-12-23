@@ -61,8 +61,8 @@ Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); 
   - It is capped at 500 rows, and uses `CanvasText` in forced-colors mode.
 - Evidence: `design/review/phase10a/05-failed-command-block.png` (native sandbox).
 - Deferred:
-  - Moving the failure notification's actions onto the block: this needs a keyboard path into decorations.
-  - Per-block copy and Quick Look.
+  - Moving the failure notification's actions onto the block: this needs a keyboard path into decorations. §20 puts Copy and Ask Glyph on the command picker's rows instead, which is that keyboard path.
+  - Quick Look of a block's output.
   - Block height does not re-measure after a reflow on resize.
 
 ## 6. Reopen Closed Terminal and session recovery
@@ -677,3 +677,48 @@ The sandbox's local provider pointed at the fixture on 127.0.0.1:1235, through G
 **Defects found and fixed here:**
 - In a 790-pixel window, the first plan already left room for only a line of the conversation, and a plan of eight steps would have pushed it out. The list now has a bounded height and scrolls (see *Fitting it*).
 - The reply showed the plan as bullets with literal `[x]` and `[ ]`, although Glyph had asked for that format. Replies now draw checklist items (see *In the reply*).
+
+## 20. Command block actions
+
+§5 deferred block actions because a decoration beside the output has no keyboard path. The command picker (Commands ⌄ above the terminal's scroll rail) already lists every retained command, with its exit code and End, so the actions go on its rows.
+
+**Now:**
+- **Copy.** Every finished command whose end is still retained has Copy. It copies `$ command` and the output, and the toast says whether all of it was copied.
+- **Ask.** A failed command also has Ask. It opens Ask Glyph with the command and its output attached and the same drafted question as the failure notification's Investigate (`investigateCommand.ts`, now shared by both). Nothing is sent until the person reviews and sends it. The usual check for possible secrets in attached context still applies when it is sent.
+- **What is taken** (`TerminalScrollNavigation.commandOutput`):
+  - The rows between the command's start and end markers. The command line itself is not repeated, because the start marker is the first output row (OSC 133 C).
+  - Wrapped rows are joined back into their lines.
+  - At most 2,000 rows and 64 KiB; past either, the output is shortened and the toast or attachment says so.
+  - The command is its redacted label, so a command that looked like it held a credential appears as "[sensitive command]".
+  - When scrollback has dropped the output, Copy and Ask say "That output is no longer retained" and do nothing.
+- **Detached chat.** Before this, Investigate and Ask only brought a detached Ask Glyph window forward: the command, its output and the drafted question were silently left behind. The composer that owns the detached chat now attaches them and sets the draft, which the window shows, and then brings it forward.
+
+**Tests:**
+- `scrollNavigation.test.ts`: four new tests in a real xterm buffer.
+  - A finished command's output: a printed space at a wrap survives and blank rows at the end are dropped. A sensitive command keeps its redacted label.
+  - A wide character that wraps past the last column does not gain a space.
+  - Nothing for a running, unknown, expired or disposed command.
+  - The 2,000-row and 64 KiB bounds.
+- `TerminalNavigation.test.tsx`: two new tests.
+  - Copy and Ask appear only where they apply. Copy writes the text and reports a shortened copy or a refused clipboard. Ask hands the run to Ask Glyph and closes the picker.
+  - Output that has left scrollback is neither copied nor sent.
+- `TerminalAiComposer.interactions.test.ts`: with a detached chat, the owning composer attaches the parked command and draft before bringing the window forward.
+
+### Native verification (sandbox)
+
+In the sandbox terminal, `seq 1 60`, then a `printf` that prints three lines of a test failure and exits 1:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Commands ⌄ | The failed row has End, Copy and Ask; the successful row has End and Copy | `41-command-picker-copy-ask.png` |
+| Ask on the failed row | The docked Ask Glyph opens with "run · printf 'FAIL src/rout… · exit 1" attached and the drafted question. Nothing is sent | `42-picker-ask-docked.png` |
+| Detach Ask Glyph, clear its draft, then Ask again | The chat window shows the drafted question, and its context list gains the run: Context goes from 2 to 3 | `43-picker-ask-detached-window.png` |
+
+Copy was not pressed natively, because it would have replaced the operator's own clipboard. It is covered by the unit tests.
+
+**Defects found and fixed here:**
+- With a detached chat, the attachment and the draft were dropped (see *Detached chat*). This was there before §20: the failure notification's Investigate had the same fault.
+- With three actions, a failed command's label shrank to "printf 'FA…". The picker is now 400 px wide instead of 350.
+- The picker's footnote still said "Jump only" and its accessible name was "Jump to command output". They now read "Nothing runs from this list" and "Command output".
+
+**Not done:** Quick Look of a block's output, and actions on the decoration itself (§5).

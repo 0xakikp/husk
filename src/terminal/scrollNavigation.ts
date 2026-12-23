@@ -52,6 +52,11 @@ const describeCommand = (raw: string) => {
 const disposeCommand = (command: CommandAnchor) => { command.block?.dispose(); command.marker.dispose(); command.end?.dispose(); };
 /** Failed blocks taller than this keep only their first rows marked. */
 const BLOCK_ROW_LIMIT = 500;
+/** Copy and Ask Glyph take at most this much of a command's output. */
+const OUTPUT_ROW_LIMIT = 2_000;
+const OUTPUT_CHAR_LIMIT = 64 * 1024;
+
+export type CommandOutput = { label: string; output: string; exitCode: number | null; at: number; truncated: boolean };
 
 /** Viewport-only navigation. No input, file reads, or unbounded transcript copy.
  * Markers follow xterm's retained rows, not a guessed total number of lines. */
@@ -467,6 +472,35 @@ export class TerminalScrollNavigation {
       element.classList.add("terminal-command-block", "is-failed");
       element.setAttribute("aria-hidden", "true");
     });
+  }
+
+  /** A finished command's retained output, for Copy and Ask Glyph in the
+   *  command picker. Bounded to its first OUTPUT_ROW_LIMIT rows and
+   *  OUTPUT_CHAR_LIMIT characters; null once scrollback has dropped it. The
+   *  label is the redacted display, never a sensitive command. */
+  commandOutput(id: number): CommandOutput | null {
+    if (this.disposed) return null;
+    const command = this.commands.find(candidate => candidate.id === id);
+    if (!command?.end || command.marker.isDisposed || command.end.isDisposed) return null;
+    const buffer = this.term.buffer.normal;
+    const start = command.marker.line;
+    const end = Math.min(command.end.line, start + OUTPUT_ROW_LIMIT);
+    const lines: string[] = [];
+    let size = 0;
+    let truncated = command.end.line > end;
+    for (let row = start; row < end; row++) {
+      const line = buffer.getLine(row);
+      if (!line) break;
+      // Trimming drops only cells nothing was written to: a space printed at
+      // a wrap survives, and the empty cell a wide character wraps past does not.
+      const text = line.translateToString(true);
+      size += text.length + 1;
+      if (size > OUTPUT_CHAR_LIMIT) { truncated = true; break; }
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    return { label: command.label, output: lines.join("\n"), exitCode: command.exitCode, at: command.at, truncated };
   }
 
   setActive(active: boolean) {
