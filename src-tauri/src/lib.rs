@@ -24,6 +24,7 @@ mod shell_init;
 mod tailscale;
 mod terminal_context;
 mod timeline;
+mod quit_hook;
 mod vitals;
 
 use jobs::JobsState;
@@ -110,7 +111,17 @@ fn app_quit(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> 
     if window.label() != "main" {
         return Err("Only the main window can quit Glyph.".into());
     }
-    app.exit(0);
+    quit_hook::approve_and_exit(&app);
+    Ok(())
+}
+
+/// The main window kept working after a system quit request (Dock, logout).
+#[tauri::command]
+fn app_quit_cancel(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main window can answer a quit request.".into());
+    }
+    quit_hook::cancel(&app);
     Ok(())
 }
 
@@ -146,6 +157,8 @@ pub fn run() {
                 diagnostics::set_storage_directory(directory.clone());
             }
             app.manage(SftpManager::with_app_data_dir(app_data_dir));
+            // Dock Quit, logout, restart and Apple Events reach quit protection too.
+            quit_hook::install(app.handle());
 
             /* Non-fatal on purpose. Built with `?` inside setup, a menu that
             failed to construct would return Err from setup and stop the app
@@ -316,7 +329,8 @@ pub fn run() {
             tailscale::tailscale_set_prefs,
             tailscale::tailscale_get_prefs,
             tailscale::tailscale_generate_ssh_command,
-            app_quit
+            app_quit,
+            app_quit_cancel
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -184,9 +184,28 @@ Idle shells, including idle retained terminals, never prompt.
 - Escape: Glyph stayed open and the command kept running.
 - Ctrl+C, then Cmd+Q: Glyph quit with no prompt.
 
-### Limitations
+### System quit paths (macOS, 2026-12-23; supersedes the earlier limitation)
 
-macOS Dock "Quit", logout and restart send `terminate:` directly. Tauri does not expose `applicationShouldTerminate`, so those paths are not protected. They are recorded for Phase 11 and Astra.
+- **Lifecycle APIs reviewed:**
+  - Tauri 2.11's `RunEvent::ExitRequested` fires only for `app.exit` and closing the last window.
+  - tao 0.35's AppKit delegate implements `applicationWillTerminate:` (already too late) but not `applicationShouldTerminate:`.
+  - Neither sees a `terminate:` sent by the Dock, logout, restart, shutdown or a `quit` Apple Event.
+- **Fix (`src-tauri/src/quit_hook.rs`):** at launch, Glyph adds `applicationShouldTerminate:` to tao's delegate class through the Objective-C runtime (`class_addMethod`). This is not swizzling, and if a future tao implements the method itself, Glyph's is not added.
+  - **Approved quit, or no main window:** terminate now.
+  - **Otherwise:** reply "later" (`NSTerminateLater`), show and focus the main window, and emit the same `glyph://quit-requested` as Cmd+Q.
+  - **The window then answers:**
+    - nothing running: quits at once, so logout is never held up by an idle Glyph;
+    - Quit anyway: `app_quit` replies yes;
+    - Keep working, or a failed save: `app_quit_cancel` replies no, and macOS stops the logout or restart with its own notice.
+  - Tauri IPC and the dialog keep working while AppKit waits in its modal run-loop mode; this was verified natively.
+- **Native verification (sandbox, `quit` Apple Event sent to the sandbox wrapper's bundle ID; the same `terminate:` path as Dock Quit and logout):**
+  - Idle: quit immediately.
+  - `sleep 600`: the protection dialog appeared while the Apple Event waited (`32-system-quit-protection.png`).
+    - Keep working: the sender received "User cancelled (-128)", Glyph stayed open and `sleep` kept running.
+    - Quit anyway: the event succeeded, Glyph quit and `sleep` ended.
+  - Cmd+Q still quits an idle Glyph.
+- **Not exercised natively:** an actual Dock menu click (needs a real pointer) and a real logout or restart (disruptive on the test machine). Both go through the same `terminate:` selector and are listed for Astra.
+- **Other platforms:** Windows end-of-session (`WM_QUERYENDSESSION`) and Linux session end are not hooked. Tauri exposes neither, and both platforms give an app only seconds and no modal UI during a session end. This is a genuine limitation, recorded for Phase 11.
 
 ## 9. Ask Glyph visual fidelity pass and response provenance
 

@@ -112,7 +112,8 @@ export async function confirmQuitIfBusy(): Promise<boolean> {
   return quit;
 }
 
-/** Menu Quit (macOS Cmd+Q): protection, then the same saves as closing the
+/** Menu Quit (macOS Cmd+Q), and on macOS also Dock Quit, logout, restart and
+ *  Apple Event quit (src-tauri/src/quit_hook.rs): protection, then the same saves as closing the
  *  window, then the native exit. Any failure keeps Glyph open and says why. */
 export async function installQuitRequestHandler(): Promise<() => void> {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return () => {};
@@ -121,8 +122,11 @@ export async function installQuitRequestHandler(): Promise<() => void> {
   return listen("glyph://quit-requested", async () => {
     if (busy) return;
     busy = true;
+    // A system request (Dock Quit, logout, restart) is waiting in AppKit for
+    // an answer; keeping Glyph open must say no, or macOS keeps waiting.
+    const keepRunning = () => invoke("app_quit_cancel").catch(() => {});
     try {
-      if (!await confirmQuitIfBusy()) return;
+      if (!await confirmQuitIfBusy()) { await keepRunning(); return; }
       const [{ flushSessionPersistence, hasUnsavedSessions }, { flushTerminalHistories }] = await Promise.all([
         import("../ai/sessionStore"), import("../terminal/scrollbackPersistence"),
       ]);
@@ -131,6 +135,7 @@ export async function installQuitRequestHandler(): Promise<() => void> {
       await invoke("app_quit");
     } catch (error) {
       confirmedQuit = false;
+      await keepRunning();
       const { toast } = await import("../toast/store");
       toast({ title: "Glyph did not quit", message: `${error instanceof Error ? error.message : String(error)} Your work is still open.`, variant: "error", duration: 0 });
     } finally { busy = false; }
