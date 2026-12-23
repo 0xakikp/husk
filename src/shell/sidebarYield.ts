@@ -9,8 +9,16 @@ export const SPLIT_YIELD_QUERY = "(max-width: 1119px)";
 
 export type SidebarState = { open: boolean; override: boolean };
 
-export function sidebarYields(narrow: boolean, compact: boolean, splitVisible: boolean): boolean {
-  return narrow && !compact && splitVisible;
+/**
+ * Settings also takes the sidebar's room while it is the active surface: the
+ * rail stays, the stored open state is untouched, and leaving Settings brings
+ * the same panel back (it stays mounted, so tree, selection and scroll keep).
+ * A sidebar that was already closed stays closed. An explicit request (rail
+ * or header toggle) still shows it inside Settings until Settings is left.
+ */
+export function sidebarYields(narrow: boolean, compact: boolean, splitVisible: boolean, settingsActive = false): boolean {
+  if (compact) return false; // compact uses the overlay
+  return settingsActive || (narrow && splitVisible);
 }
 
 export function sidebarVisible(state: SidebarState, yielding: boolean): boolean {

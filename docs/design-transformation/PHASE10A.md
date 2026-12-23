@@ -359,3 +359,51 @@ Compared against the CORE prototype (`design/review/transformation/core/ask.png`
     - Actions use chip material, and the primary action uses accent with ink.
   - **Task strip:** sentence-case "Running" and "Complete" with no letter tracking, in accent and text tones instead of fixed emerald. Stop uses the destructive tone on hover only.
   - **Not yet verified natively:** the Task Mode card needs a live supervised task with a real provider, as does the task strip, so both are recorded as an outstanding native check.
+
+## 15. Language-server evaluation, code symbols and project understanding
+
+### Evaluation
+
+| Option | What it gives | Cost and risk | Decision |
+|---|---|---|---|
+| Monaco's bundled workers (TS/JS, JSON, CSS, HTML), as today | In-file syntax, diagnostics and completion for open files. No project resolution: no tsconfig, no `node_modules` types, nothing for files that are not open. | Already shipped and offline. | Keep. |
+| Declaration index over the existing code index (built, below) | Workspace "go to symbol" and a project outline for AI, in 13 languages. | Reads nothing new and executes nothing. Approximate: no references, types or imports. | Ship now. |
+| Native LSP bridge: Rust spawns a server already installed on PATH (typescript-language-server, rust-analyzer, pyright, gopls) over stdio, and Monaco talks to it through a thin JSON-RPC adapter | Definitions, references, rename, project diagnostics and hover types: VS Code-level intelligence. | Servers run project code (tsserver plugins, build scripts, proc macros), so this needs workspace trust. Memory: rust-analyzer can use gigabytes. Process lifecycle on tab and workspace change. Remote workspaces need the server on the remote host. Never installed automatically (security boundary). | Next candidate (10B/10D): opt-in per workspace, detected servers only, TypeScript and Rust first. |
+| Tree-sitter grammars (WASM) | Accurate outlines and folding with no execution. | About 0.3–1 MB a grammar and a loader. | Defer. Adopt only if the declaration index proves too approximate. |
+
+**Pending decision (operator):** whether to approve the opt-in LSP bridge, which would spawn user-installed servers after per-workspace consent.
+
+### Built
+
+- **Declarations (`src/code/symbols.ts`):**
+  - Declarations are recognized from syntax for TS/JS (including Vue, Svelte and Astro), Python, Rust, Go, Java, Kotlin, Scala, C#, Swift, Ruby and shell.
+  - Each symbol records its kind, line and export status, plus its enclosing class, struct or impl.
+  - Comments are skipped, and so are control-flow look-alikes and overlong lines. A file yields at most 400 symbols.
+  - Symbols are cached per indexed file, and the cache follows the index's existing invalidation.
+- **Go to symbol:** the palette's `code:` scope (also `sym:` and `symbol:`) lists up to 8 matching declarations under "Symbols", ahead of the ranked code matches. Choosing one opens the file at that line.
+  - **Ranking order:** exact, then prefix, then camel-case or snake_case initials (`utt` finds `useTerminalTabs`), then substring, then subsequence.
+  - **Adjustments:** exported and top-level declarations rank higher; tests and build output rank lower.
+- **Project understanding:** Project Lens adds an outline of exported declarations (at most 2,500 characters, without tests), but only when Glyph already holds a fresh code index for that root.
+  - Project Lens itself still never crawls the workspace or reads extra files.
+  - The index already excludes `.env*`, keys and lockfiles. The outline contains names, never file contents.
+- **Tests:** `src/code/symbols.test.ts`, a palette test in `useLauncherItems.test.ts`, and a declarations test in `projectLens.test.ts`.
+
+## 16. Settings takes the sidebar's room (operator request, 2026-12-23)
+
+- **Behavior:** while Settings is the active surface, the expanded workspace sidebar yields and the rail stays. Leaving Settings brings back the same panel: same tool, width, file tree, selection and scroll, because hidden panels stay mounted.
+  - A sidebar that was already closed stays closed.
+  - The rail or the header toggle can still show the sidebar inside Settings, until Settings is left.
+- **Implementation:** reuses the existing derived yield (`sidebarYields`, the narrow split-pane rule).
+  - The stored open state and the saved preference are never written.
+  - Compact layouts are excluded, since they use the overlay.
+  - No terminal, editor, job or AI task is touched.
+- **Motion:** the existing CORE reveal (`glyph-sidebar-in`, Glyph panel timing) plays when the panel returns. Reduced motion, and motion turned off, zero that timing.
+- **Native (sandbox):**
+  - `30-settings-sidebar-yield-restore.png`: Source Control open, then Settings full-width with the rail kept, then Source Control restored.
+  - Three repeated cycles with Files kept the expanded `src` tree.
+  - A sidebar hidden before Settings stayed hidden afterwards.
+  - Pressing Source Control on the rail inside Settings showed the panel with Settings still open.
+  - At 1000×720 the sidebar yielded and returned.
+  - `31-settings-sidebar-yield-all-appearances.png` shows Carbon, Graphite, AMOLED and Light.
+  - The reveal animation itself was not recorded. Scroll restoration is assumed from the panels staying mounted, not measured.
+- **Native, symbols:** `29-go-to-symbol.png`. `code: cache` lists the `cache` constant under Symbols ahead of code matches, and Return opened `src/cache/index.ts`.

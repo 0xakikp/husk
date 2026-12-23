@@ -9,6 +9,23 @@ describe("sidebar yield (CORE responsive priority)", () => {
     expect(sidebarYields(true, false, false)).toBe(false);
   });
 
+  it("yields while Settings is active at any width, but never in compact layouts", () => {
+    expect(sidebarYields(false, false, false, true)).toBe(true);
+    expect(sidebarYields(true, false, false, true)).toBe(true);
+    expect(sidebarYields(false, true, false, true)).toBe(false);
+    expect(sidebarYields(false, false, false, false)).toBe(false);
+  });
+
+  it("restores the previous state on leaving Settings: open returns, closed stays closed", () => {
+    const open = { open: true, override: false };
+    const closed = { open: false, override: false };
+    const inSettings = sidebarYields(false, false, false, true);
+    expect(sidebarVisible(open, inSettings)).toBe(false);
+    expect(sidebarVisible(open, sidebarYields(false, false, false, false))).toBe(true);
+    expect(sidebarVisible(closed, inSettings)).toBe(false);
+    expect(sidebarVisible(closed, sidebarYields(false, false, false, false))).toBe(false);
+  });
+
   it("hides an open sidebar while yielding without changing its stored state", () => {
     const open = { open: true, override: false };
     expect(sidebarVisible(open, true)).toBe(false);

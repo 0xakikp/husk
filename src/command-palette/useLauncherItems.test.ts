@@ -174,6 +174,19 @@ it("shares one code scan across queries and resolves ranked results against its 
   expect(ctx.openFileAtLine).toHaveBeenCalledWith("/alpha/src/parser.ts", "parser.ts", 12);
 });
 
+it("lists declarations as Symbols ahead of code matches and opens them at their line", async () => {
+  fixture.index = new Map([["src/parser.ts", { path: "src/parser.ts", content: "", lines: ["", "export function parsePod() {}", "class PodCache {", "  evictPod() {", "  }", "}"], size: 1, mtime: 1 }]]);
+  vi.mocked(buildCodebaseIndex).mockResolvedValue(fixture.index);
+  vi.mocked(searchCodebase).mockReturnValue([{ path: "src/parser.ts", score: 9, snippet: "parsePod", matches: [{ line: 2, text: "parsePod()" }] }]);
+  await render("code: pod"); await advance();
+  const symbolRows = items.filter((entry) => entry.group === "Symbols");
+  expect(symbolRows.map((entry) => entry.label)).toEqual(["PodCache", "parsePod", "PodCache.evictPod"]);
+  expect(symbolRows[1].detail).toBe("function · src/parser.ts:2");
+  expect(items.findIndex((entry) => entry.group === "Symbols")).toBeLessThan(items.findIndex((entry) => entry.id === "code:/alpha/src/parser.ts"));
+  await symbolRows[2].run();
+  expect(ctx.openFileAtLine).toHaveBeenCalledWith("/alpha/src/parser.ts", "parser.ts", 4);
+});
+
 it("cancels old code scans and ignores their late completion after switching roots or closing", async () => {
   const old = deferred<Awaited<ReturnType<typeof buildCodebaseIndex>>>();
   const current = deferred<Awaited<ReturnType<typeof buildCodebaseIndex>>>();

@@ -684,6 +684,7 @@ function App() {
     splitYieldWidth,
     compactWorkspace,
     activeKind === "term" && activeTermTab?.root.kind === "split" && !activeTermTab.maximized,
+    activeKind === "settings",
   );
   sidebarYieldRef.current = yieldingSidebar;
   useEffect(() => { if (!yieldingSidebar) setSidebarOverride(false); }, [yieldingSidebar]);

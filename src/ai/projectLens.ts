@@ -1,11 +1,14 @@
 import { readDirScoped, readFileScoped, type DirEntry } from "../fs";
 import { currentBranch, isRepo, status } from "../git/client";
 import { normalizeWorkspacePath, resolveWorkspacePath, workspaceDisplayName } from "./workspaceScope";
+import { getCodebaseIndex, getIndexedRoot, isCodebaseIndexFresh } from "./codebaseSearch";
+import { projectOutline, workspaceSymbols } from "../code/symbols";
 
 const MAX_TOP_LEVEL_ENTRIES = 40;
 const MAX_README_CHARS = 3_500;
 const MAX_MANIFEST_CHARS = 1_600;
 const CACHE_TTL_MS = 30_000;
+const MAX_OUTLINE_CHARS = 2_500;
 
 const IGNORED_ROOT_ENTRIES = new Set([
   ".git",
@@ -39,6 +42,8 @@ export type ProjectLensSnapshot = {
   topLevel: Array<{ name: string; isDirectory: boolean }>;
   git: { isRepository: boolean; branch: string; changedFiles: number; changedPaths?: string[] };
   sources: string[];
+  /** Exported declarations, only when a code index for this root already exists. */
+  declarations?: string;
   context: string;
 };
 
@@ -47,6 +52,8 @@ export type ProjectLensInputs = {
   entries: DirEntry[];
   files: Record<string, string>;
   git: ProjectLensSnapshot["git"];
+  /** Pre-built outline from the existing code index; Project Lens never builds one. */
+  declarations?: string;
   generatedAt?: number;
 };
 
@@ -146,6 +153,7 @@ export function createProjectLensSnapshot(inputs: ProjectLensInputs): ProjectLen
   const stack = detectStack(entryNames, inputs.files, pkg.dependencies);
   const packageManager = detectPackageManager(entryNames);
   const name = pkg.name || workspaceDisplayName(root);
+  const declarations = inputs.declarations?.trim() ? truncate(inputs.declarations, MAX_OUTLINE_CHARS) : undefined;
   const topLevel = visibleEntries.map((entry) => ({ name: entry.name, isDirectory: entry.is_dir }));
   const sourceBlocks = sources.map((source) => (
     `--- ${source} (bounded excerpt) ---\n${sourceExcerpt(source, inputs.files[source] ?? "", pkg.summary)}`
@@ -166,6 +174,7 @@ export function createProjectLensSnapshot(inputs: ProjectLensInputs): ProjectLen
     `Top level (${topLevel.length}${inputs.entries.length > topLevel.length ? "+" : ""} shown):\n${topLevel.map((entry) => `- ${entry.isDirectory ? "[dir]" : "[file]"} ${entry.name}${entry.isDirectory ? "/" : ""}`).join("\n") || "(empty)"}`,
     pkg.scripts.length ? `Package commands:\n${pkg.scripts.map((script) => `- ${script.name}: ${script.command}`).join("\n")}` : "",
     ...sourceBlocks,
+    declarations ? `Declarations (exported, from Glyph's existing code index; bounded):\n${declarations}` : "",
   ].filter(Boolean).join("\n\n");
 
   return {
@@ -178,8 +187,17 @@ export function createProjectLensSnapshot(inputs: ProjectLensInputs): ProjectLen
     topLevel,
     git: inputs.git,
     sources,
+    ...(declarations ? { declarations } : {}),
     context,
   };
+}
+
+/** The outline of the code index Glyph already holds for this root, or nothing.
+    Reads no files: Project Lens stays a bounded root-metadata reading. */
+function existingDeclarations(root: string): string | undefined {
+  if (getIndexedRoot() !== root || !isCodebaseIndexFresh(root)) return undefined;
+  const outline = projectOutline(workspaceSymbols(getCodebaseIndex()), MAX_OUTLINE_CHARS);
+  return outline || undefined;
 }
 
 async function readProjectFiles(root: string, entries: DirEntry[]): Promise<Record<string, string>> {
@@ -230,6 +248,7 @@ export async function loadProjectLensSnapshot(rootValue: string, refresh = false
         changedFiles: changed.length,
         changedPaths: changed.slice(0, 20).map((file) => file.path),
       },
+      declarations: existingDeclarations(root),
     });
     cache.set(root, { at: Date.now(), snapshot });
     listeners.forEach((listener) => listener());

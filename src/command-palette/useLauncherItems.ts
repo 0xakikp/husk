@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { Command, LauncherKind } from "./CommandPalette";
+import { searchSymbols, symbolKindLabel, workspaceSymbols, type CodeSymbol } from "../code/symbols";
 import {
   loadNoteEntries,
   loadDockerContainers,
@@ -135,7 +136,7 @@ export function useLauncherItems(
   const [searchRevision, setSearchRevision] = useState(0);
   const [grepState, setGrepState] = useState<{ root: string; query: string; results: GrepResult[]; notice: string | null; error: string | null }>({ root: "", query: "", results: [], notice: null, error: null });
   const [grepBusy, setGrepBusy] = useState(false);
-  const [codeState, setCodeState] = useState<{ root: string; query: string; results: SearchResult[] }>({ root: "", query: "", results: [] });
+  const [codeState, setCodeState] = useState<{ root: string; query: string; results: SearchResult[]; symbols?: CodeSymbol[] }>({ root: "", query: "", results: [] });
   const [codeIndexing, setCodeIndexing] = useState(false);
   const [codeRevision, setCodeRevision] = useState(0);
   const [codeError, setCodeError] = useState<{ root: string; message: string } | null>(null);
@@ -291,7 +292,10 @@ export function useLauncherItems(
       return;
     }
     const t = setTimeout(() => {
-      setCodeState({ root: workspaceRoot, query, results: searchCodebase(query, 30, codeSnapshot.index!) });
+      // Declarations first ("go to symbol"), then ranked code matches. Both
+      // read the same index; symbols are extracted once per indexed file.
+      const symbols = searchSymbols(query, workspaceSymbols(codeSnapshot.index!), 8);
+      setCodeState({ root: workspaceRoot, query, results: searchCodebase(query, 30, codeSnapshot.index!), symbols });
     }, 150);
     return () => clearTimeout(t);
   }, [codeActive, query, workspaceRoot, codeSnapshot]);
@@ -626,7 +630,22 @@ export function useLauncherItems(
     }
 
     if (scopedKind === "code") {
-      const results = codeState.root === workspaceRoot && codeState.query === query ? codeState.results : [];
+      const current = codeState.root === workspaceRoot && codeState.query === query;
+      for (const symbol of current ? codeState.symbols ?? [] : []) {
+        const path = resolveWorkspacePath(symbol.path, codeState.root);
+        if (!path) continue;
+        const name = symbol.path.split("/").pop() ?? symbol.path;
+        const qualified = symbol.container ? `${symbol.container}.${symbol.name}` : symbol.name;
+        extra.push({
+          id: `symbol:${path}:${symbol.line}:${symbol.name}`, kind: "code", label: qualified,
+          detail: `${symbolKindLabel(symbol.kind)} · ${symbol.path}:${symbol.line}`,
+          hint: symbolKindLabel(symbol.kind),
+          keywords: symbol.name, group: "Symbols", alwaysShow: true,
+          run: () => ctx.openFileAtLine(path, name, symbol.line),
+          secondary: { label: "copy name", run: () => copy(symbol.name) },
+        });
+      }
+      const results = current ? codeState.results : [];
       for (const result of results) {
         // The index stores relative paths. Resolve against the root captured
         // with this result, never whichever workspace is active on invocation.

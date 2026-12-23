@@ -74,4 +74,14 @@ describe("Project Lens", () => {
     expect(snapshot.context).toContain("excerpt truncated by Glyph");
     expect(snapshot.context.length).toBeLessThan(5_000);
   });
+
+  it("adds a bounded declarations outline only when one is supplied", () => {
+    const base = { root: "/work/demo", entries: [entry("src", true)], files: {}, git: { isRepository: false, branch: "", changedFiles: 0 } };
+    const without = createProjectLensSnapshot(base);
+    expect(without.declarations).toBeUndefined();
+    expect(without.context).not.toContain("Declarations");
+    const withOutline = createProjectLensSnapshot({ ...base, declarations: `src/router.ts: Router (class)\n${"x".repeat(4_000)}` });
+    expect(withOutline.context).toContain("Declarations (exported, from Glyph's existing code index; bounded):\nsrc/router.ts: Router (class)");
+    expect(withOutline.declarations!.length).toBeLessThan(2_600);
+  });
 });

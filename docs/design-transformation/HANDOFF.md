@@ -72,9 +72,11 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Hover-revealed Pin and Unpin in the Working Set.
 - Detached-window Save note, which was driven indirectly; confirm the Vault capture opens from a real click.
 - Task Mode card and task strip in all four appearances (warning tone, field material, accent rule). Both need a live supervised task; only Logs was checked natively.
+- Settings sidebar yield: watch the reveal motion when leaving Settings, and that a scrolled long file tree keeps its scroll position (PHASE10A §16).
 - Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
 
 **Pending decisions (operator):**
+- Language servers: approve an opt-in LSP bridge that spawns servers already installed on PATH after per-workspace consent, TypeScript and Rust first (PHASE10A §15). Until then, Glyph uses the declaration index and Monaco's bundled workers.
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
