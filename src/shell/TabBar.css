@@ -1,4 +1,10 @@
 .husk-tab-bar {
+  /* Tabs share one comfortable width while there is room, compress evenly to
+     a readable minimum as more open, and only then does the strip scroll. A
+     shared width, rather than one per title, keeps every tab in place when a
+     terminal retitles itself or a tab becomes active. */
+  --husk-tab-width: 184px;
+  --husk-tab-min-width: 128px;
   box-sizing: border-box;
   flex: 0 0 32px;
   width: 100%;
@@ -12,10 +18,47 @@
 }
 /* CORE: "+" follows the last tab; layout actions sit at the far end. */
 .husk-tab-strip { flex: 0 1 auto; }
-.husk-tab-chip {
+.husk-tab-chip,
+.husk-tab-rename {
   box-sizing: border-box;
+  flex: 0 1 var(--husk-tab-width);
+  width: var(--husk-tab-width);
+  min-width: var(--husk-tab-min-width);
+}
+/* Pinned tabs are compact anchors: as wide as their label, up to a cap, and
+   never compressed. */
+.husk-tab-chip[data-pinned="true"],
+.husk-tab-rename[data-pinned="true"] {
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
-  max-width: 220px;
+  max-width: 152px;
+}
+.husk-tab-main { padding-left: 14px; }
+.husk-tab-chip { padding-right: 14px; }
+/* The close button keeps the same place at the end of every tab, shown or not. */
+.husk-tab-chip[data-closable="true"] { padding-right: 5px; }
+.husk-tab-rename { padding: 0 14px; }
+.husk-tab-label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.husk-tab-label-text,
+.husk-tab-chip[data-pinned="true"] .husk-tab-label::after {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A pinned tab fits its title, so a hidden copy reserves the title's width in
+   the active weight (set by the shell theme): selecting it moves nothing.
+   Other tabs share one width and need no copy. */
+.husk-tab-chip[data-pinned="true"] .husk-tab-label::after {
+  content: attr(data-label);
+  height: 0;
+  visibility: hidden;
+}
+.husk-tab-chip {
   height: 29px;
   border-radius: 4px 4px 0 0;
   color: var(--text-muted);
@@ -85,7 +128,19 @@
 }
 
 .husk-tab-panes { flex: 0 0 auto; color: var(--text-muted); }
-.husk-tab-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; margin-left: auto; }
+/* The layout actions sit over a hidden copy of their widest labels, so the
+   room the tabs share stays the same whichever tab is active. */
+.husk-tab-trailing {
+  display: grid;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-items: end;
+  margin-left: auto;
+}
+.husk-tab-trailing > * { grid-area: 1 / 1; }
+.husk-tab-actions,
+.husk-tab-actions-reserve { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.husk-tab-actions-reserve { visibility: hidden; pointer-events: none; }
 .husk-tab-action {
   box-sizing: border-box;
   display: inline-flex;
@@ -108,6 +163,8 @@
   color: var(--text-strong);
 }
 .husk-tab-action-icon { width: 28px; padding: 0; }
+.husk-tab-action-pair { display: inline-grid; justify-items: center; }
+.husk-tab-action-pair > * { grid-area: 1 / 1; }
 .husk-tab-action:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -2px; }
 @media (max-width: 760px) {
   .husk-tab-action:not(.husk-tab-action-icon) { padding: 0 5px; }

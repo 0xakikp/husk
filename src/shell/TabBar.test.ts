@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -215,7 +217,6 @@ it("navigates labeled tabs without activating terminals until Enter or Space is 
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   expect(tabs[0].tabIndex).toBe(0);
   expect(tabs[1].tabIndex).toBe(-1);
-  expect(tabs[0].title).toBe("Long-running terminal 1");
   tabs[0].focus();
   await act(async () => tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
   expect(document.activeElement).toBe(tabs[1]);
@@ -267,10 +268,11 @@ it("uses a real close button and does not activate or rename a tab when closing 
   for (const tab of tabs) expect(tab.querySelector("button, [role='button'], input, a[href]")).toBeNull();
   const chip = (tab: HTMLElement) => tab.closest<HTMLElement>(".husk-tab-chip")!;
   expect(chip(tabs[0]).getAttribute("role")).toBe("presentation");
-  const button = chip(tabs[0]).querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!;
+  // Each close button names its tab for assistive technology.
+  const button = chip(tabs[0]).querySelector<HTMLButtonElement>('[aria-label="Close Long-running terminal 1"]')!;
   expect(button.tagName).toBe("BUTTON");
   expect(button.tabIndex).toBe(0);
-  expect(chip(tabs[1]).querySelector<HTMLButtonElement>('[aria-label="Close tab"]')!.tabIndex).toBe(-1);
+  expect(chip(tabs[1]).querySelector<HTMLButtonElement>('[aria-label="Close Long-running terminal 2"]')!.tabIndex).toBe(-1);
   await act(async () => tabs[1].click());
   expect(props.onSelectTerm).toHaveBeenCalledOnce();
   expect(props.onCloseTerm).not.toHaveBeenCalled();
@@ -290,11 +292,15 @@ it("preserves pinned tabs, saved color identities, file paths, and double-click 
   const tab = container.querySelector<HTMLElement>('[aria-label="Production"]')!;
   const chip = tab.closest<HTMLElement>(".husk-tab-chip")!;
   expect(chip.style.getPropertyValue("--tab-color")).toBe("#f59e0b");
-  expect(chip.querySelector('[aria-label="Close tab"]')).toBeNull();
+  expect(chip.querySelector(".husk-tab-close")).toBeNull();
+  expect(chip.dataset.pinned).toBe("true");
+  expect(chip.dataset.closable).toBeUndefined();
   expect(container.querySelector<HTMLElement>('[aria-label="index.ts"]')!.title).toBe("/workspace/src/index.ts");
   await act(async () => tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
   const input = container.querySelector<HTMLInputElement>('[aria-label="Rename terminal tab"]')!;
   expect(input.value).toBe("Production");
+  // The rename field follows the same width rules as the tab it replaces.
+  expect(input.closest<HTMLElement>(".husk-tab-rename")!.dataset.pinned).toBe("true");
   await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   expect(props.onRenameTerm).toHaveBeenCalledExactlyOnceWith(1, "Production");
 });
@@ -318,7 +324,9 @@ it("offers CORE pane actions only when given, wired to the supplied handlers", a
   const buttons = () => [...container.querySelectorAll<HTMLButtonElement>(".husk-tab-actions button")];
   expect(buttons().map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Split", "Focus", "Session outline"]);
   // "+" stays next to the tabs, before the layout actions.
-  expect(container.querySelector(".husk-tab-new")!.nextElementSibling!.classList.contains("husk-tab-actions")).toBe(true);
+  const trailing = container.querySelector(".husk-tab-new")!.nextElementSibling!;
+  expect(trailing.classList.contains("husk-tab-trailing")).toBe(true);
+  expect(trailing.querySelector(".husk-tab-actions")).not.toBeNull();
   await act(async () => buttons().forEach((b) => b.click()));
   expect(controls.onSplit).toHaveBeenCalledOnce();
   expect(controls.onSwitchPane).not.toHaveBeenCalled();
@@ -330,4 +338,115 @@ it("offers CORE pane actions only when given, wired to the supplied handlers", a
   expect(buttons()[2].getAttribute("aria-pressed")).toBe("true");
   await act(async () => buttons()[0].click());
   expect(controls.onSwitchPane).toHaveBeenCalledOnce();
+});
+
+function chipFor(name: string): HTMLElement {
+  return container.querySelector<HTMLElement>(`[role="tab"][aria-label="${name}"]`)!.closest<HTMLElement>(".husk-tab-chip")!;
+}
+
+function hover(element: HTMLElement) {
+  element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }));
+}
+
+it("offers a terminal's title on hover only while the tab cuts it off, and a file's path always", async () => {
+  await act(async () => root.render(createElement(TabBar, tabBarProps({
+    termTabs: [
+      { id: 1, title: "relay", root: { kind: "leaf", id: 1 }, focused: 1 },
+      { id: 2, title: "a-very-long-working-directory-name", root: { kind: "leaf", id: 2 }, focused: 2 },
+    ],
+    openFiles: [{ path: "/workspace/src/index.ts", name: "index.ts" }],
+  }))));
+  const tab = (name: string) => chipFor(name).querySelector<HTMLElement>('[role="tab"]')!;
+  const text = (name: string) => chipFor(name).querySelector<HTMLElement>(".husk-tab-label-text")!;
+  expect(chipFor("relay").querySelector<HTMLElement>(".husk-tab-label")!.dataset.label).toBe("relay");
+
+  await act(async () => hover(chipFor("relay")));
+  expect(tab("relay").hasAttribute("title")).toBe(false);
+
+  const long = "a-very-long-working-directory-name";
+  Object.defineProperties(text(long), { scrollWidth: { value: 240, configurable: true }, clientWidth: { value: 96, configurable: true } });
+  await act(async () => hover(chipFor(long)));
+  expect(tab(long).title).toBe(long);
+  // Once it fits again (a wider window), the next hover drops the tooltip.
+  Object.defineProperty(text(long), "clientWidth", { value: 240, configurable: true });
+  await act(async () => hover(chipFor(long)));
+  expect(tab(long).hasAttribute("title")).toBe(false);
+
+  await act(async () => hover(chipFor("index.ts")));
+  expect(tab("index.ts").title).toBe("/workspace/src/index.ts");
+});
+
+it("holds tab widths while closing tabs with the pointer, until the pointer leaves the bar or a tab opens", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const width = this.classList.contains("husk-tab-chip") ? 141.5 : 0;
+    return { x: 0, y: 0, left: 0, right: width, top: 0, bottom: 37, width, height: 37, toJSON: () => ({}) };
+  });
+  const props = crowdedTabBarProps();
+  await act(async () => root.render(createElement(TabBar, props)));
+  const list = container.querySelector<HTMLElement>('[role="tablist"]')!;
+  const close = (name: string) => chipFor(name).querySelector<HTMLButtonElement>(".husk-tab-close")!;
+
+  // A key press on the close button (detail 0) closes without holding widths.
+  await act(async () => close("Long-running terminal 3").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+  expect(props.onCloseTerm).toHaveBeenLastCalledWith(3);
+  expect(list.style.getPropertyValue("--husk-tab-width")).toBe("");
+
+  await act(async () => close("Long-running terminal 4").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+  expect(props.onCloseTerm).toHaveBeenLastCalledWith(4);
+  expect(list.style.getPropertyValue("--husk-tab-width")).toBe("141.5px");
+  expect(list.style.getPropertyValue("--husk-tab-min-width")).toBe("141.5px");
+
+  const bar = container.querySelector<HTMLElement>(".husk-tab-bar")!;
+  await act(async () => bar.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body })));
+  expect(list.style.getPropertyValue("--husk-tab-width")).toBe("");
+
+  await act(async () => close("Long-running terminal 5").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+  expect(list.style.getPropertyValue("--husk-tab-width")).toBe("141.5px");
+  const more = [...props.termTabs, { id: 21, title: "New", root: { kind: "leaf" as const, id: 21 }, focused: 21 }];
+  await act(async () => root.render(createElement(TabBar, { ...props, termTabs: more })));
+  expect(list.style.getPropertyValue("--husk-tab-width")).toBe("");
+});
+
+it("keeps room for the widest layout actions whenever a terminal is open, so tab widths never follow the active tab", async () => {
+  await act(async () => root.render(createElement(TabBar, tabBarProps({
+    openFiles: [{ path: "/workspace/src/index.ts", name: "index.ts" }],
+    active: { kind: "file", path: "/workspace/src/index.ts" },
+  }))));
+  const reserve = container.querySelector<HTMLElement>(".husk-tab-trailing .husk-tab-actions-reserve")!;
+  expect(reserve.getAttribute("aria-hidden")).toBe("true");
+  expect(reserve.querySelector("button")).toBeNull();
+  // Each slot holds both of its labels, so it is as wide as the wider one.
+  expect([...reserve.querySelectorAll(".husk-tab-action-pair")].map((slot) => [...slot.children].map((label) => label.textContent)))
+    .toEqual([["Split", "Switch pane"], ["Focus", "Restore"]]);
+  expect(container.querySelector(".husk-tab-actions")).toBeNull();
+
+  await act(async () => root.render(createElement(TabBar, tabBarProps({
+    termTabs: [],
+    openFiles: [{ path: "/workspace/src/index.ts", name: "index.ts" }],
+    active: { kind: "file", path: "/workspace/src/index.ts" },
+  }))));
+  expect(container.querySelector(".husk-tab-trailing")).toBeNull();
+});
+
+it("sizes tabs to one shared width that compresses to a readable minimum, with compact pinned tabs", () => {
+  const css = readFileSync(resolve("src/shell/TabBar.css"), "utf8");
+  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0];
+  expect(css).toMatch(/--husk-tab-width: 1[6-9]\dpx;/);
+  expect(css).toMatch(/--husk-tab-min-width: 1[0-4]\dpx;/);
+  const shared = rule(".husk-tab-chip,\n.husk-tab-rename");
+  for (const declaration of ["flex: 0 1 var(--husk-tab-width)", "width: var(--husk-tab-width)", "min-width: var(--husk-tab-min-width)"]) {
+    expect(shared).toContain(declaration);
+  }
+  const pinned = rule('.husk-tab-chip[data-pinned="true"],\n.husk-tab-rename[data-pinned="true"]');
+  for (const declaration of ["flex: 0 0 auto", "width: auto", "max-width: 152px"]) expect(pinned).toContain(declaration);
+  // The title's hidden copy reserves its active weight; the shell sets that weight.
+  const copy = css.slice(css.lastIndexOf('.husk-tab-chip[data-pinned="true"] .husk-tab-label::after {')).split("}")[0];
+  for (const declaration of ["content: attr(data-label)", "height: 0", "visibility: hidden"]) expect(copy).toContain(declaration);
+  expect(css).not.toMatch(/(^|\n)\.husk-tab-label::after/);
+  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8");
+  expect(shell).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: 530; }");
+  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: 530;/);
+  // Chips fill the bar less its top padding in either density, never more.
+  expect(shell.match(/height: calc\(var\(--glyph-tab\) - 5px\);/g)).toHaveLength(2);
+  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
 });

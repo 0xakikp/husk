@@ -126,7 +126,8 @@
 }
 :root[data-glyph] .husk-tab-chip {
   position: relative;
-  height: 37px;
+  /* The bar less its top padding, in either density. */
+  height: calc(var(--glyph-tab) - 5px);
   border-radius: 10px 10px 0 0;
   font-size: 13px;
   transition:
@@ -138,6 +139,7 @@
   color: var(--text-strong);
   font-weight: 530;
 }
+:root[data-glyph] .husk-tab-label::after { font-weight: 530; }
 /* CORE active tab: an underline into the well plus a short cap at the top. */
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
   box-shadow: inset 0 -2px 0 var(--chrome-accent);
@@ -156,7 +158,7 @@
   opacity: 0;
 }
 :root[data-glyph] .husk-tab-rename {
-  height: 37px;
+  height: calc(var(--glyph-tab) - 5px);
   border-radius: 10px 10px 0 0;
 }
 :root[data-glyph] .husk-tab-bar .husk-tab-new,
@@ -171,8 +173,11 @@
 :root[data-glyph] .husk-tab-bar .husk-tab-new {
   margin-bottom: 5px;
 }
-:root[data-glyph] .husk-tab-actions {
+:root[data-glyph] .husk-tab-actions,
+:root[data-glyph] .husk-tab-actions-reserve {
   gap: 4px;
+}
+:root[data-glyph] .husk-tab-trailing {
   margin-bottom: 5px;
 }
 :root[data-glyph] .husk-tab-action[aria-pressed="true"] {

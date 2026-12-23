@@ -51,8 +51,25 @@ function revealTabInStrip(tab: HTMLElement, strip: HTMLElement): void {
   else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right + 8;
 }
 
+/* A tab's title. The hidden copy in the active weight (TabBar.css) keeps a
+   content-sized tab, such as a pinned one, as wide when it becomes active, so
+   selecting it never shifts the tabs beside it. */
+function TabLabel({ text }: { text: string }) {
+  return (
+    <span className="husk-tab-label" data-label={text}>
+      <span className="husk-tab-label-text">{text}</span>
+    </span>
+  );
+}
+
+/* Labels of the terminal layout actions; PaneActions shows one of each pair,
+   and the bar reserves room for the wider one (see TrailingActions). */
+const PANE_ACTION_LABELS = { split: "Split", switchPane: "Switch pane", focus: "Focus", restore: "Restore" } as const;
+
 type TabChipProps = {
   label: string;
+  /** Hover text that adds something the tab never shows, such as a file's
+   *  path. Without it, the title is offered on hover only when it is cut off. */
   title?: string;
   active: boolean;
   onClick: () => void;
@@ -77,6 +94,7 @@ type TabChipProps = {
 
 function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, children }: TabChipProps) {
   const chipRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const mouseDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
   /* Persisted tab colours use the original Tailwind border-class tokens. Keep
      accepting those values, but translate them into a real colour variable so
@@ -104,7 +122,18 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
     mouseDownRef.current = null;
   };
 
+  /* Measured on hover rather than observed per tab: the title is offered
+     only when the tab cuts it off, and a file's path (`title`) always. */
+  const offerTitleIfCut = () => {
+    const main = mainRef.current;
+    if (!main || title) return;
+    const text = main.querySelector<HTMLElement>(".husk-tab-label-text");
+    if (text && text.scrollWidth > text.clientWidth) main.setAttribute("title", label);
+    else main.removeAttribute("title");
+  };
+
   const handleMouseEnter = () => {
+    offerTitleIfCut();
     if (isMouseDragging) {
       onMouseDragEnter?.();
     }
@@ -126,6 +155,8 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       role="presentation"
       data-active-tab={active ? "true" : undefined}
       data-tab-color={tabColor ? "true" : undefined}
+      data-pinned={pinned ? "true" : undefined}
+      data-closable={onClose ? "true" : undefined}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
       // The chip's padding still selects, as before; only the tab is focusable.
       onClick={(e) => { if (e.target === e.currentTarget) onClick(); }}
@@ -141,10 +172,9 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={cn(
-        /* Size to the label, capped for long names. Only the strip scrolls;
-           the new-tab action remains at the far edge in its own fixed slot. */
-        "husk-tab-chip group relative flex shrink-0 items-center gap-1 overflow-hidden select-none",
-        onClose ? "pr-1" : "pr-3",
+        /* Width comes from TabBar.css: one shared width that compresses
+           evenly to a readable minimum; pinned tabs fit their label. */
+        "husk-tab-chip group relative flex items-center gap-1 overflow-hidden select-none",
         animate && "animate-tab-slide-in",
         dragOver && "ring-1 ring-primary/50 bg-primary/5",
         draggable && "cursor-grab active:cursor-grabbing",
@@ -152,12 +182,13 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       )}
     >
       <div
+        ref={mainRef}
         role="tab"
         aria-label={label}
         aria-selected={active}
         tabIndex={active ? 0 : -1}
-        title={title ?? label}
-        className="husk-tab-main flex min-w-0 flex-1 items-center gap-1.5 self-stretch pl-3"
+        title={title}
+        className="husk-tab-main flex min-w-0 flex-1 items-center gap-1.5 self-stretch"
         onClick={onClick}
         onKeyDown={(e) => {
         if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -179,7 +210,7 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
         <button
           type="button"
           tabIndex={active ? 0 : -1}
-          aria-label="Close tab"
+          aria-label={`Close ${label}`}
           onClick={handleCloseClick}
           onMouseDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
@@ -333,6 +364,25 @@ export function TabBar({
   const canClose = termTabs.length + openFiles.length > 1;
   const tabBarRef = useRef<HTMLDivElement>(null);
 
+  /* Closing tabs with the pointer keeps the others at their width until the
+     pointer leaves the bar, so compressed tabs do not widen under it and the
+     next tab's close button arrives where the last one was. */
+  const [heldWidth, setHeldWidth] = useState<number | null>(null);
+  const tabCount = termTabs.length + openFiles.length + (settingsOpen ? 1 : 0) + (aiOpen ? 1 : 0);
+  const tabCountRef = useRef(tabCount);
+  useEffect(() => {
+    // Opening a tab ends the hold: it may need the room to compress into.
+    if (tabCount > tabCountRef.current) setHeldWidth(null);
+    tabCountRef.current = tabCount;
+  }, [tabCount]);
+  const holdWidthsOnPointerClose = (event: React.MouseEvent) => {
+    // detail is 0 when a key activated the button; only pointer clicks hold.
+    if (event.detail === 0) return;
+    const chip = (event.target as Element).closest(".husk-tab-close")?.closest<HTMLElement>(".husk-tab-chip");
+    const width = chip?.getBoundingClientRect().width ?? 0;
+    if (width > 0) setHeldWidth(width);
+  };
+
   // Mouse-based drag state (more reliable than HTML5 DnD in Tauri/WebKit)
   const [mouseDrag, setMouseDrag] = useState<{ kind: "term" | "file"; fromIndex: number } | null>(null);
   const [mouseDragOverIndex, setMouseDragOverIndex] = useState<number | null>(null);
@@ -389,7 +439,7 @@ export function TabBar({
   };
 
   return (
-    <div className="husk-tab-bar flex min-w-0 items-center" onContextMenu={(event) => {
+    <div className="husk-tab-bar flex min-w-0 items-center" onPointerLeave={() => setHeldWidth(null)} onContextMenu={(event) => {
       if (event.defaultPrevented || (event.target as HTMLElement).closest('input, [role="menu"]')) return;
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY, kind: "strip", id: -1 });
@@ -398,11 +448,17 @@ export function TabBar({
       ref={scrollRef}
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
+      {/* As wide as the strip, so tabs compress into it before it scrolls. */}
       <div
-        className="flex w-max min-w-full items-center gap-0.5"
+        className="husk-tab-list flex min-w-0 items-center gap-0.5"
         ref={tabBarRef}
         role="tablist"
         aria-label="Workspace tabs"
+        style={heldWidth === null ? undefined : ({
+          "--husk-tab-width": `${heldWidth}px`,
+          "--husk-tab-min-width": `${heldWidth}px`,
+        } as React.CSSProperties)}
+        onClickCapture={holdWidthsOnPointerClose}
         onDragOver={handleDragOver}
         onKeyDown={(e) => {
           if (e.altKey || e.ctrlKey || e.metaKey || e.target !== (e.target as HTMLElement).closest('[role="tab"]')) return;
@@ -436,7 +492,7 @@ export function TabBar({
             }}
           >
             <GlyphMark size={13} className="tab-identity-icon shrink-0" />
-            <span className="truncate">{BRAND.ask}</span>
+            <TabLabel text={BRAND.ask} />
           </TabChip>
         )}
 
@@ -498,7 +554,7 @@ export function TabBar({
               isMouseDragging={mouseDrag?.kind === "file" && mouseDrag.fromIndex === originalIndex}
             >
               <img src={fileIconUrl(f.name)} className="size-3.5 shrink-0" alt="" />
-              <span className="truncate">{f.name}</span>
+              <TabLabel text={f.name} />
             </TabChip>
           );
         })}
@@ -507,7 +563,9 @@ export function TabBar({
           editingId === t.id ? (
             <div
               key={`t${t.id}`}
-              className="husk-tab-rename flex shrink-0 items-center gap-1.5 px-3"
+              /* Same width rules as a tab (TabBar.css), so renaming moves nothing. */
+              className="husk-tab-rename flex items-center gap-1.5"
+              data-pinned={t.pinned ? "true" : undefined}
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={2} className="shrink-0" />
               <input
@@ -526,7 +584,7 @@ export function TabBar({
                     setEditingId(null);
                   }
                 }}
-                className="w-24 min-w-0 bg-transparent text-foreground outline-none"
+                className="min-w-0 flex-1 bg-transparent text-foreground outline-none"
               />
             </div>
           ) : (
@@ -584,7 +642,7 @@ export function TabBar({
               isMouseDragging={mouseDrag?.kind === "term" && mouseDrag.fromIndex === index}
             >
               <HugeiconsIcon icon={ComputerTerminal02Icon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
-              <span className="truncate">{t.title}</span>
+              <TabLabel text={t.title} />
               {leafIds(t.root).length > 1 && (
                 <span className="husk-tab-panes" aria-hidden="true">
                   {" · "}{leafIds(t.root).length}
@@ -651,7 +709,7 @@ export function TabBar({
               isMouseDragging={mouseDrag?.kind === "file" && mouseDrag.fromIndex === originalIndex}
             >
               <img src={fileIconUrl(f.name)} className="size-3.5 shrink-0" alt="" />
-              <span className="truncate">{f.name}</span>
+              <TabLabel text={f.name} />
             </TabChip>
           );
         })}
@@ -668,7 +726,7 @@ export function TabBar({
             animate={animationsEnabled}
           >
             <HugeiconsIcon icon={Settings01Icon} size={13} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Settings</span>
+            <TabLabel text="Settings" />
           </TabChip>
         ) : null}
         {aiOpen && !aiPinned && (
@@ -686,7 +744,7 @@ export function TabBar({
             }}
           >
             <GlyphMark size={13} className="tab-identity-icon shrink-0" />
-            <span className="truncate">{BRAND.ask}</span>
+            <TabLabel text={BRAND.ask} />
           </TabChip>
         )}
       </div>
@@ -704,7 +762,7 @@ export function TabBar({
         >
           <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
         </Button>
-        {paneControls && <PaneActions controls={paneControls} />}
+        {termTabs.length > 0 || paneControls ? <TrailingActions controls={paneControls} /> : null}
 
         {/* Context menu for rename/color/close */}
         {menu
@@ -892,6 +950,26 @@ export type PaneControls = {
   onToggleOutline: () => void;
 };
 
+/* The layout actions follow the active terminal, and their labels change when
+   it splits or focuses. While any terminal is open the bar keeps room for the
+   wider label of each pair, so selecting a file, Settings or Ask Glyph, or
+   splitting a terminal, never changes the width the tabs share. */
+function TrailingActions({ controls }: { controls: PaneControls | null }) {
+  const pair = (a: string, b: string) => (
+    <span className="husk-tab-action husk-tab-action-pair"><span>{a}</span><span>{b}</span></span>
+  );
+  return (
+    <div className="husk-tab-trailing">
+      <div className="husk-tab-actions-reserve" aria-hidden="true">
+        {pair(PANE_ACTION_LABELS.split, PANE_ACTION_LABELS.switchPane)}
+        {pair(PANE_ACTION_LABELS.focus, PANE_ACTION_LABELS.restore)}
+        <span className="husk-tab-action husk-tab-action-icon" />
+      </div>
+      {controls && <PaneActions controls={controls} />}
+    </div>
+  );
+}
+
 /* CORE tab-row actions for the active terminal: Split becomes Switch pane once
    the tab is split, Focus solos the work (Restore undoes it), and the outline
    opens the session Timeline. Each drives the real pane and sidebar state. */
@@ -905,7 +983,7 @@ function PaneActions({ controls }: { controls: PaneControls }) {
         onClick={split ? controls.onSwitchPane : controls.onSplit}
         title={split ? "Move focus to the next pane" : "Split terminal (⌘D)"}
       >
-        {split ? "Switch pane" : "Split"}
+        {split ? PANE_ACTION_LABELS.switchPane : PANE_ACTION_LABELS.split}
       </button>
       <button
         type="button"
@@ -914,7 +992,7 @@ function PaneActions({ controls }: { controls: PaneControls }) {
         onClick={controls.onToggleFocus}
         title={controls.focusMode ? "Restore the sidebar and panes" : "Focus the current pane"}
       >
-        {controls.focusMode ? "Restore" : "Focus"}
+        {controls.focusMode ? PANE_ACTION_LABELS.restore : PANE_ACTION_LABELS.focus}
       </button>
       <button
         type="button"

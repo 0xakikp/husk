@@ -29,15 +29,15 @@ Evidence paths are relative to `design/review/`.
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
 | 10B | In progress: §1–§7 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd` |
-| Tab management | In progress: audit and the unsaved-text fix done; sizing, overflow and the navigator next | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673` |
+| Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, sizing commit (see `git log`) |
 | 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 172 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 174 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, at `0024ccd`): tsc clean; Vitest 382 files, 4,737 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-24, relaxed tab sizing): tsc clean; Vitest 382 files, 4,741 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
 
 ## 2. Launch the builds
 
@@ -85,7 +85,9 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Quit protection (⌘Q, window close, Dock, logout, Apple Event) | Partial (a real Dock click and a real logout not exercised) | `phase10a/09`, `32` | PHASE10A §8 |
 | Unsaved editor text on tab close and on quit | Native | `tabs/01–03` | TAB_MANAGEMENT §2 |
 | Windows and Linux end of session | Blocked (Tauri exposes neither) | — | PHASE10A §8 |
-| Relaxed adaptive sizing, overflow, Tab Navigator, MRU, Close Others | Not started (next after 10B) | — | TAB_MANAGEMENT §1; roadmap |
+| Relaxed adaptive sizing: shared 184 px width compressing to 128 px, compact pinned tabs, stable Split and Focus, named close buttons | Native, except the pointer-only width hold and hover tooltip (tests) | `tabs/04–10` | TAB_MANAGEMENT §3 |
+| Overflow signposting, Tab Navigator, MRU, ⌘1–9 order, indicators, Close Others | Not started (after 10B's repository awareness) | — | TAB_MANAGEMENT §1, §3; roadmap |
+| True terminal Focus Mode (operator brief, 2026-12-24) | Not started (after tab management, before 10C) | — | roadmap |
 
 ### Workspace sidebar and Working Set
 
@@ -183,8 +185,9 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Logs; Settings yield; Language servers | composites `phase10a/28`, `31`, `36` |
 | AI review (§6, §7) | `phase10b/14–15` and `25–29` Carbon; `21–23` and `30–32` Graphite, AMOLED, Light |
 | Settings in Light and AMOLED | `phase10a/23` |
+| Tab sizing, with compact density | `tabs/06-sizing-appearances.png` |
 
-No four-appearance evidence yet for: the Task Mode card and strip, tabs and the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar.
+No four-appearance evidence yet for: the Task Mode card and strip, the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar.
 
 ## 5. Recordings
 
@@ -202,7 +205,7 @@ None yet for 10B or the tab work: their checks are captured as stills.
 
 The full lists are in each phase document. The ones most likely to matter on return:
 
-- **Tabs** (TAB_MANAGEMENT §1): every close button is named "Close tab"; only the right-click menu lists every tab; no Close Others; Ctrl+Tab cycles terminals only; tabs never shrink; ⌘K does not find tabs.
+- **Tabs** (TAB_MANAGEMENT §1, §3): only the right-click menu lists every tab; nothing signposts hidden tabs once the strip scrolls; no Close Others; Ctrl+Tab cycles terminals only; ⌘K does not find tabs. Fixed in §3: tabs never shrank, close buttons were all named "Close tab", selecting a tab shifted its neighbours, and compact density kept 37 px tabs in a 36 px bar.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
 - **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.
@@ -212,7 +215,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 
 ## 7. Outstanding manual verification
 
-- **Needs a real pointer:** hover row actions and reply actions; dragging to Manual width; LSP hover tooltips; Context Bar Move left and right; a right-click inside a partial editor selection. The test driver has no secondary click and cannot hover.
+- **Needs a real pointer:** hover row actions and reply actions; dragging to Manual width; LSP hover tooltips; Context Bar Move left and right; a right-click inside a partial editor selection; tab widths holding while tabs are closed with the pointer, and the tooltip on a cut-off tab title. The test driver has no secondary click and cannot hover.
 - **Needs a real AI provider:** Task Mode in each appearance; *apply all* and Undo; the automatic checkpoint before AI edits; a fix sent from an AI review; AI-driven search; the model-switch review.
 - **Needs credentials or accounts:** the signed-upgrade lab; real GitHub accounts, gh and pull requests; Windows Credential Manager.
 - **Needs other platforms or hardware:** a real Dock quit, logout and restart; Windows and Linux generally.

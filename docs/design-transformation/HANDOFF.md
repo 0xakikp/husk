@@ -48,7 +48,8 @@
   - Repository awareness (roadmap §5b): confirmation before publishing to the default or a designated branch, a repository identity check, consistent indicators. Task provenance is 10C.
   - Multi-account identity management (roadmap, Multi-account developer identity) and multiple repositories per workspace (both Partial in PHASE10B §1).
 - Return-review package and hands-on acceptance checklist (extended authorization): [RETURN_REVIEW.md](RETURN_REVIEW.md) and [ACCEPTANCE.md](ACCEPTANCE.md), first written after the §7 checkpoint from an inventory checked against the phase documents. Update both at each checkpoint.
-- Tab management and overflow (operator briefs, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. The second brief, relaxed adaptive tab sizing, is built first within it. One defect the audit found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
+- Tab management and overflow (operator briefs, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. The second brief, relaxed adaptive tab sizing, was built first within it ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §3, verified natively except the pointer-only width hold and hover tooltip). The rest follows 10B's repository awareness. One defect the audit found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
+- True terminal Focus Mode (operator brief, 2026-12-24): queued after tab management and before 10C, as its own roadmap item with a read-only audit of today's Focus (it closes the sidebar and solos the focused pane, which the brief replaces with keeping splits).
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
 - **Reopen Closed Terminal:**
@@ -126,6 +127,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10B (see Next above). Last full regression (AI review scopes, PHASE10B §7, 2026-12-24): Vitest 382 files / 4,737 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 256; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
+**Next action:** 10B repository awareness (see Next above), then the rest of tab management, then True terminal Focus Mode. Last full regression (relaxed tab sizing, TAB_MANAGEMENT §3, 2026-12-24): Vitest 382 files / 4,741 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 256; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

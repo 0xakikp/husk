@@ -14,6 +14,9 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 
 - [ ] **Unsaved text on close.** Open `src/cache/index.ts`, type a character, and close the tab. Glyph asks first; Cancel keeps the text. Quit with it unsaved: the quit dialog lists the file. Evidence: `tabs/01–03`.
 - [ ] **⌘1–9 from the editor.** With the editor focused, ⌘1 switches to the first tab. Evidence: `phase06b/refined/editor-cmd1.png`.
+- [ ] **Tab sizing.** Open tabs one at a time with +. The first few stay the same comfortable width without stretching. As more open they narrow evenly, and only then does the strip scroll. Selecting a file tab, or splitting a terminal (*Split* becomes *Switch pane*), moves no tab. Evidence: `tabs/04–10`. Source: TAB_MANAGEMENT §3.
+- [ ] **Closing with the pointer** (*not verifiable with the test driver*). With enough tabs that they have narrowed, close several in a row with the pointer. The tabs keep their width, so the next close button arrives under the pointer. Move the pointer off the bar: they widen again. Source: TAB_MANAGEMENT §3.
+- [ ] **Tab tooltips** (*not verifiable with the test driver*). Hover a terminal tab whose whole title shows: no tooltip. Rename one to a long title and hover it: the full title appears. A file tab always shows its path. Source: TAB_MANAGEMENT §3.
 - [ ] **Language server** (needs `clangd`). Open relay's `native/main.c`. Until the folder is trusted there is only highlighting, and the status bar offers "Trust folder for C, C++ and Objective-C…". Trust it in the native dialog, then introduce an error: a diagnostic appears. A rename across three files is reviewed before it is written, and one Undo reverts all of it. Evidence: `phase10a/33–38`. Source: PHASE10A §17.
 - [ ] **Go to symbol.** ⌘K, type `sym:` and part of a function name. The declaration opens. Evidence: `phase10a/29`.
 

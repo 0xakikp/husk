@@ -319,6 +319,30 @@ Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in 
 
 **Scheduling:** after the remaining 10B items and before 10C, so the agent indicators can use 10C's task state. Sizing is built first, since the overflow affordances and the navigator depend on the widths it sets. Evidence goes to the Phase 12 Astra audit.
 
+**Built so far:** relaxed adaptive sizing (2026-12-24, [TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §3). Tabs share 184 px and compress evenly to 128 px before the strip scrolls. Pinned tabs are compact. The bar keeps room for the layout actions, and widths hold while tabs are closed with the pointer. Overflow signposting, the navigator, ⌘1–9 order and indicators follow.
+
+### True terminal Focus Mode (recorded 2026-12-24)
+
+Operator brief: the Focus button behaves mainly as a sidebar collapse. Make it a genuine distraction-free terminal mode, not another sidebar toggle.
+
+**Requirement:**
+- **While active:**
+  - Hidden: the navigation rail, the workspace sidebar, the docked Ask Glyph (temporarily), the Working Set and contextual inspectors, the command outline, unnecessary breadcrumbs and toolbar chrome, and the bottom status bar.
+  - The terminal tab bar is reduced to minimal controls or temporarily hidden.
+  - The active terminal workspace gets the maximum available space.
+- **Splits:** existing terminal splits are kept by default.
+- **Exit:** a subtle, accessible Exit Focus control and a keyboard shortcut. Escape is never taken from an application running in the terminal.
+- **Continuity:** running processes, AI requests, drafts, editor buffers, terminal sessions and workspace state all survive. Exiting restores the previous layout exactly: sidebar widths, active panels, docking state and visibility preferences.
+- **Architecture:** reuse the existing Focus Mode and layout architecture. No repeated terminal resizing during transitions. Reduced motion is respected.
+- **Verification:** all four appearances, several terminal splits, active AI tasks and different window sizes.
+
+**Audit (2026-12-24, read-only).** `toggleFocusMode` in `App.tsx` with `src/shell/focusMode.ts`:
+- Entering closes the sidebar and maximizes (solos) the focused pane of a split tab. Leaving reopens the sidebar if it was open and undoes only the maximize it applied.
+- It leaves the rail, header, status bar, tab bar, Ask Glyph dock and outline as they are. Soloing the focused pane conflicts with the new "keep splits by default".
+- Entry points: the tab bar's Focus/Restore action (terminal tabs only) and the palette's "Toggle focus mode". No dedicated shortcut was found in this read.
+
+**Scheduling:** after tab management, which already reworks the tab bar and its layout actions, and before 10C. Evidence goes to the Phase 12 Astra audit.
+
 ### Context Bar (recorded 2026-12-23)
 
 The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.
