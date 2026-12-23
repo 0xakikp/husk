@@ -33,6 +33,11 @@ const source: Parameters<typeof useChatWindow>[0] = {
   workspace: "/app", messages: [], input: "draft", busy: false, context: [], blocked: "",
   chrome: { theme: "dark", darkTheme: "graphite", accentColor: "#abcdef", fontFamily: "iosevka", animationsEnabled: true },
   edit: vi.fn(), send: vi.fn(async () => {}), stop: vi.fn(), close: vi.fn(), error: vi.fn(),
+  scope: "Workspace · app",
+  model: { providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", source: "inherited", messages: 2 },
+  models: [{ providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", label: "GPT-4.1", billing: "api" }],
+  task: null, review: [],
+  pickModel: vi.fn(), onReview: vi.fn(),
 };
 let root: ReturnType<typeof createRoot>;
 let open: ReturnType<typeof useChatWindow>;
@@ -78,4 +83,23 @@ it("never sends to a different terminal and keeps chat hidden on private close",
 it("only projects visible text, not attachments or internal metadata", () => {
   const [message] = transcript([{ role: "user", content: "hello", images: [{ dataUrl: "hidden" }], id: "internal" }]);
   expect(JSON.parse(JSON.stringify(message))).toEqual({ role: "user", content: "hello" });
+});
+
+it("relays a model choice with its confirmation flag and ignores it while busy", async () => {
+  receive({ type: "model", providerId: "anthropic", model: "claude-sonnet-4-5", confirmed: true });
+  expect(source.pickModel).toHaveBeenCalledWith("anthropic", "claude-sonnet-4-5", true);
+  vi.mocked(source.pickModel).mockClear();
+  source.busy = true;
+  await act(async () => root.render(<Host />));
+  receive({ type: "model", providerId: "openai", model: "gpt-4.1", confirmed: false });
+  expect(source.pickModel).not.toHaveBeenCalled();
+  source.busy = false;
+});
+
+it("publishes scope, model and review state but never keys", async () => {
+  vi.advanceTimersByTime(200);
+  const calls = native.emit.mock.calls as unknown as [string, string, { scope: string }][];
+  const view = calls[calls.length - 1]?.[2];
+  expect(view?.scope).toBe("Workspace · app");
+  expect(JSON.stringify(view)).not.toMatch(/apiKey|baseURL/);
 });

@@ -13,6 +13,8 @@ export function ChatWindow() {
   const [draft, setDraft] = useState("");
   const [top, setTop] = useState(false);
   const [error, setError] = useState("");
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [confirm, setConfirm] = useState<{ providerId: string; providerLabel: string; model: string } | null>(null);
   const revision = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +52,15 @@ export function ChatWindow() {
     if (list.current && follow.current) list.current.scrollTop = list.current.scrollHeight;
   }, [view?.messages]);
 
+  function choose(providerId: string, providerLabel: string, model: string) {
+    if (!view) return;
+    // Same rule as the main window: a different provider receives this
+    // conversation's history, so it is confirmed first.
+    if (providerId !== view.model.providerId && view.model.messages > 0) { setConfirm({ providerId, providerLabel, model }); return; }
+    void send({ type: "model", providerId, model, confirmed: false });
+    setModelsOpen(false);
+  }
+
   function submit() {
     if (!view || view.blocked || view.busy || !draft.trim()) return;
     follow.current = true;
@@ -60,6 +71,7 @@ export function ChatWindow() {
       <div className="popout-title" title={view?.workspace}>
         <HugeiconsIcon icon={Folder01Icon} size={16} />
         <strong>{view?.name || "Ask Glyph"}</strong>
+        {view?.scope ? <span className="popout-scope">{view.scope}</span> : null}
       </div>
       <button aria-pressed={top} aria-label="Always on top" title="Always on top" onClick={() => {
         void win.setAlwaysOnTop(!top).then(() => setTop(!top)).catch(() => setError("Could not change window priority."));
@@ -80,7 +92,21 @@ export function ChatWindow() {
       {view?.messages.map((m, i) => <ChatMessage key={i} {...m} />)}
     </div>
     <footer>
-      {(error || view?.blocked) && <aside role="status">{error || view?.blocked}</aside>}
+      {view?.task ? (
+        <div className="popout-task" role="status">
+          <span className="popout-task-objective" title={view.task.objective}>{view.task.objective}</span>
+          <span>{view.task.status === "running" ? (view.task.stage || "Working") : view.task.status} · {view.task.progress}%</span>
+          <span className="popout-task-bar" aria-hidden="true"><span style={{ width: `${view.task.progress}%` }} /></span>
+        </div>
+      ) : null}
+      {view?.review.length ? (
+        <div className="popout-review" role="alert">
+          <strong>{view.review.length} waiting for your review</strong>
+          <ul>{view.review.slice(0, 4).map((item, i) => <li key={i}>{item}</li>)}</ul>
+          <button type="button" onClick={() => void send({ type: "review" })}>Review in Glyph</button>
+        </div>
+      ) : null}
+      {(error || (view?.blocked && !view.review.length)) && <aside role="status">{error || view?.blocked}</aside>}
       <details>
         <summary>
           <HugeiconsIcon icon={ArrowDown01Icon} size={13} />
@@ -88,8 +114,44 @@ export function ChatWindow() {
           <span>Context · {view?.context.length ?? 0}</span>
         </summary>
         {view?.context.map((label, i) => <div key={i}>{label}</div>)}
-        Dock to manage attachments, review actions or change models.
+        Dock to manage attachments.
       </details>
+      {view ? (
+        <div className="popout-model">
+          <button type="button" aria-expanded={modelsOpen} disabled={view.busy}
+            title={`${view.model.providerLabel} · ${view.model.model} — ${view.model.source === "default" ? "follows the default until the first message" : "kept for this conversation"}. Change for this conversation.`}
+            onClick={() => { setModelsOpen((value) => !value); setConfirm(null); }}>
+            {view.model.providerLabel} · {view.model.model}
+          </button>
+          {modelsOpen ? (
+            <div className="popout-model-menu" role="dialog" aria-label="Model for this conversation">
+              {confirm ? (
+                <div role="alertdialog" aria-label={`Switch this conversation to ${confirm.providerLabel}`}>
+                  <p><strong>Continue with {confirm.providerLabel}?</strong></p>
+                  <p>From the next message, this conversation’s {view.model.messages} earlier message{view.model.messages === 1 ? "" : "s"} go to {confirm.providerLabel} instead of {view.model.providerLabel}.</p>
+                  <div className="popout-model-actions">
+                    <button type="button" autoFocus onClick={() => setConfirm(null)}>Cancel</button>
+                    <button type="button" className="is-primary" onClick={() => {
+                      void send({ type: "model", providerId: confirm.providerId, model: confirm.model, confirmed: true });
+                      setConfirm(null); setModelsOpen(false);
+                    }}>Switch</button>
+                  </div>
+                </div>
+              ) : view.models.length ? view.models.map((option) => {
+                const active = option.providerId === view.model.providerId && option.model === view.model.model;
+                return (
+                  <button key={`${option.providerId}:${option.model}`} type="button" aria-current={active || undefined}
+                    className={active ? "is-active" : undefined}
+                    onClick={() => choose(option.providerId, option.providerLabel, option.model)}>
+                    <span>{option.label}</span>
+                    <small>{option.providerLabel}{option.billing === "subscription" ? " · subscription" : option.billing === "api" ? " · API" : ""}</small>
+                  </button>
+                );
+              }) : <p>No provider is ready. Set one up in Settings → Connections.</p>}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div className="popout-input">
         <textarea ref={input} autoFocus rows={1} aria-label="Ask Glyph" placeholder="Ask Glyph…" value={draft}
           readOnly={!view || view.busy || !!view.blocked} onChange={e => {

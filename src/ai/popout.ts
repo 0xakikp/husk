@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { AiMessage } from "./sessionStore";
 import type { Prefs } from "../settings/preferences";
+import type { ModelOption } from "./modelOptions";
 
 export const CHAT_WINDOW = "ask-husk";
 export const CHAT_INPUT = "ask-husk:input";
@@ -17,11 +18,23 @@ export type ChatView = {
   context: string[];
   privacy: boolean;
   revision: number;
+  /** "Pane · relay", "Workspace · relay", "General". */
+  scope: string;
+  /** The conversation's provider and model, and the options it may switch to.
+      Labels and ids only; never keys or endpoints. */
+  model: { providerId: string; providerLabel: string; model: string; source: "default" | "inherited" | "chosen"; messages: number };
+  models: ModelOption[];
+  task: { objective: string; status: string; progress: number; stage: string } | null;
+  /** Pending approvals, described; they are reviewed in the main window. */
+  review: string[];
   chrome: Pick<Prefs, "theme" | "darkTheme" | "accentColor" | "fontFamily" | "animationsEnabled">;
 };
 export type ChatInput =
   | { type: "draft" | "send"; text: string; revision: number }
-  | { type: "stop" | "attach" | "ready" | "privacy" };
+  | { type: "stop" | "attach" | "ready" | "privacy" | "review" }
+  /** `confirmed` is required when the provider changes in a conversation
+      with history; the main window checks again before applying. */
+  | { type: "model"; providerId: string; model: string; confirmed: boolean };
 
 export function transcript(messages: AiMessage[]): ChatView["messages"] {
   return messages.slice(-100).map(({ role, content, streaming, notice }) => ({ role, content, streaming, notice }));

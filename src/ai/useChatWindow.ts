@@ -14,6 +14,8 @@ type Source = Omit<ChatView, "messages" | "privacy" | "revision"> & {
   edit: (text: string) => void;
   send: (text: string) => Promise<void>;
   stop: () => void;
+  pickModel: (providerId: string, model: string, confirmed: boolean) => void;
+  onReview: () => void;
   close: (hide: boolean) => void;
   error: () => void;
 };
@@ -74,6 +76,7 @@ export function useChatWindow(source: Source) {
         name: s.name, workspace: s.workspace, messages: transcript(s.messages),
         input: s.input, busy: s.busy, context: s.context, blocked: block(),
         privacy: !!detachedChat()?.privacy, chrome: s.chrome, revision,
+        scope: s.scope, model: s.model, models: s.models, task: s.task, review: s.review,
       };
       void child.emitTo(CHAT_WINDOW, CHAT_VIEW, view).catch(() => finish(true));
     };
@@ -112,6 +115,14 @@ export function useChatWindow(source: Source) {
           refresh();
         } else if (action.type === "stop") {
           s.stop();
+        } else if (action.type === "model") {
+          if (s.busy || typeof action.providerId !== "string" || typeof action.model !== "string") return;
+          s.pickModel(action.providerId, action.model, action.confirmed === true);
+          refresh();
+        } else if (action.type === "review") {
+          attach = true;
+          s.onReview();
+          void child.close().then(() => main.setFocus()).catch(() => finish(true));
         } else if (action.type === "draft" || action.type === "send") {
           if (!Number.isSafeInteger(action.revision) || action.revision <= revision || typeof action.text !== "string") return;
           revision = action.revision;

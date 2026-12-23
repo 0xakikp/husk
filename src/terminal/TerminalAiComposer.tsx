@@ -29,7 +29,9 @@ import {
 import { cn } from "../lib/utils";
 import { getPrefs, resolveAiConversationFontSize, usePrefs, setPrefs } from "../settings/preferences";
 import { loadConfig, getKey, useConfig } from "../ai/store";
-import { resolveConversationModel } from "../ai/conversationModel";
+import { resolveConversationModel, switchNeedsReview } from "../ai/conversationModel";
+import { modelOptionList, useCliAvailability } from "../ai/modelOptions";
+import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { conversationScope, mayAttachFocusedPane, scopeLabel, scopeRank } from "../ai/conversationScope";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
 import { streamChat } from "../ai/client";
@@ -138,6 +140,7 @@ import {
   getAllSessions,
   getSession,
   pinConversationModel,
+  setConversationModel,
   updateSession,
   updateExistingSession,
   subscribeSessions,
@@ -724,6 +727,7 @@ export function TerminalAiComposer({
   const activeTerminalCwd = useActiveTerminalCwd();
   const activeRemoteTerminal = useActiveRemoteTerminal();
   const activePane = useActiveTerminalPane();
+  const cliModels = useCliAvailability();
   const activeTerminalPtyId = useSyncExternalStore(subscribeTerminalState, getActiveTerminalPtyId);
   const commandFollowup = useCommandFollowup(sessionId);
   const followupOwnerId = useId();
@@ -2994,8 +2998,32 @@ export function TerminalAiComposer({
     setPilotRequest({ id: Date.now(), task: objective });
   };
 
+  const detachedHere = detached?.owner === owner;
+  const detachedReview = detachedHere ? [
+    ...collectReviewItems(sessionId, getPendingEdits(), getPendingMcpActions(), [
+      ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
+      ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
+      ...(pendingRemoteRun ? [{ ...pendingRemoteRun, id: "remote-run" as const }] : []),
+    ]).map((item) => `${item.label} · ${item.target}`),
+    ...(sensitivePrompt ? ["Possible secrets in the attached context"] : []),
+    ...(budgetPrompt ? ["Attached context is over the budget"] : []),
+    ...(pendingTaskStart ? ["Confirm the task’s project context"] : []),
+  ] : [];
+  const detachedTaskStage = activeTask ? deriveAiTaskStages(activeTask).find((stage) => stage.state === "active" || stage.state === "review") : undefined;
   const detach = useChatWindow({
     owner, route: activeRoute, conversation: session.conversationId || session.id,
+    scope: sessionScopeLabel.kind === "Standalone" ? "General" : `${sessionScopeLabel.kind} · ${sessionScopeLabel.name}`,
+    model: { providerId: provider.id, providerLabel: provider.label, model: currentModel, source: conversationModel.source, messages: messages.length },
+    models: detachedHere ? modelOptionList(cliModels.availability, cliModels.codexModels, { providerId: provider.id, model: currentModel }) : [],
+    task: activeTask ? { objective: activeTask.objective, status: activeTask.status, progress: taskProgress(activeTask), stage: detachedTaskStage?.label ?? "" } : null,
+    review: detachedReview,
+    pickModel: (providerId, model, confirmed) => {
+      const current = getSession(sessionId);
+      const allowed = modelOptionList(cliModels.availability, cliModels.codexModels).some((option) => option.providerId === providerId && option.model === model);
+      if (!allowed || (switchNeedsReview(current, provider, providerId) && !confirmed)) return;
+      setConversationModel(sessionId, { providerId, model });
+    },
+    onReview: () => {},
     enabled: prefs.aiEnabled, name: session.name, workspace: workspaceScopePath || "",
     messages, input, busy: busy || automaticBusy,
     context: detached?.owner === owner ? contextItems.map(item => item.label) : [],

@@ -3,17 +3,12 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AiChipIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { CLI_SUBSCRIPTION_MODE, PROVIDERS, getProvider, type Provider } from "./providers";
-import { MODELS } from "./models";
 import { updateConfig, useConfig, getKey, subscribeKeys } from "./store";
 import { getSession, setConversationModel, useSessions } from "./sessionStore";
 import { resolveConversationModel, switchNeedsReview } from "./conversationModel";
 import { connectionEnabled } from "./connections";
-import { codexCliModels, type CodexCliModel } from "./codexCli";
-import { codexModelOptions } from "./codexModels";
+import { modelsFor, providerUsable, useCliAvailability } from "./modelOptions";
 import {
-  CLI_PROVIDER_IDS,
-  EMPTY_CLI_AVAILABILITY,
-  cliAvailable,
   cliDisplayName,
   cliLoginHelp as cliLoginHelpText,
   type CliAvailability,
@@ -55,9 +50,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
   useEffect(() => subscribeKeys(() => refreshKeys((version) => version + 1)), []);
   const [open, setOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
-  const [cliAvailability, setCliAvailability] = useState<CliAvailability>(EMPTY_CLI_AVAILABILITY);
-  const [cliAvailabilityChecked, setCliAvailabilityChecked] = useState(false);
-  const [codexModels, setCodexModels] = useState<CodexCliModel[]>([]);
+  const { availability: cliAvailability, checked: cliAvailabilityChecked, codexModels, refreshCodex } = useCliAvailability();
   const rootRef = useRef<HTMLDivElement>(null);
   const selectRef = useRef<HTMLButtonElement>(null);
   const planRef = useRef<HTMLButtonElement>(null);
@@ -66,30 +59,6 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
      footer inside it — so on a short dock the top would be silently clipped and
      providers would vanish off the top edge rather than scroll. */
   const [maxHeight, setMaxHeight] = useState(320);
-
-  useEffect(() => {
-    let active = true;
-    let revision = 0;
-    const refreshCliAvailability = (refresh = false) => {
-      const current = ++revision;
-      void Promise.all(CLI_PROVIDER_IDS.map((cli) => cliAvailable(cli, refresh))).then((results) => {
-        if (!active || current !== revision) return;
-        setCliAvailability(Object.fromEntries(CLI_PROVIDER_IDS.map((cli, index) => [cli, results[index]])) as CliAvailability);
-        setCliAvailabilityChecked(true);
-      });
-    };
-    refreshCliAvailability();
-    void codexCliModels().then(setCodexModels);
-    const onAvailabilityChanged = () => refreshCliAvailability();
-    const onWindowFocus = () => refreshCliAvailability(true);
-    window.addEventListener("husk-cli-availability-changed", onAvailabilityChanged);
-    window.addEventListener("focus", onWindowFocus);
-    return () => {
-      active = false;
-      window.removeEventListener("husk-cli-availability-changed", onAvailabilityChanged);
-      window.removeEventListener("focus", onWindowFocus);
-    };
-  }, []);
 
   useLayoutEffect(() => {
     if (!open && !limitsOpen) return;
@@ -156,11 +125,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
           : { label: "needs setup", detail: "Add an API key in Settings → AI." };
   const scopeNote = resolved.source === "default" ? "follows the default until the first message" : resolved.source === "chosen" ? "chosen for this conversation" : "kept for this conversation";
   const selectionLabel = `${provider.label} · ${currentModel} · ${status.label} — ${status.detail} ${scopeNote[0].toUpperCase()}${scopeNote.slice(1)}. Change provider or model for this conversation.`;
-  const usable = PROVIDERS.filter((p) => {
-    if (!connectionEnabled(p.id)) return false;
-    if (p.kind === "cli") return cliReady(p, cliAvailability);
-    return p.keyless || !!getKey(p.id);
-  });
+  const usable = PROVIDERS.filter((p) => providerUsable(p, cliAvailability));
 
   const apply = (choice: { providerId: string; model: string } | null) => {
     setConversationModel(sessionId, choice);
@@ -186,7 +151,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
         ref={selectRef}
         type="button"
         onClick={() => {
-          if (!open) void codexCliModels(true).then(setCodexModels);
+          if (!open) refreshCodex();
           setOpen((v) => !v);
           setPendingSwitch(null);
           setLimitsOpen(false);
@@ -260,9 +225,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
             </p>
           ) : (
             usable.map((p) => {
-              const models = p.cli === "codex"
-                ? codexModelOptions(codexModels, provider.id === p.id ? currentModel : undefined)
-                : MODELS.filter((model) => model.provider.id === p.id);
+              const models = modelsFor(p, codexModels, provider.id === p.id ? currentModel : undefined);
               return (
                 <div key={p.id} className="py-0.5">
                   <div className="px-2.5 py-1 text-[9px] font-semibold tracking-[0.12em] text-muted-foreground/50 uppercase">
@@ -276,7 +239,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
                   )}
                   {/* A provider with no registered models still needs to be
                       selectable — custom gateways carry user-typed model ids. */}
-                  {(models.length > 0 ? models : [{ id: p.defaultModel, label: p.defaultModel }]).map((m) => {
+                  {models.map((m) => {
                     const active = provider.id === p.id && currentModel === m.id;
                     return (
                       <button
