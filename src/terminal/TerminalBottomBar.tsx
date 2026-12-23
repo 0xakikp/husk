@@ -333,7 +333,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
       {git?.branch && <button type="button" className="terminal-status__git" onClick={onOpenSourceControl}
         title={`${git.branch} · ${git.changed} changed files · ${git.ahead} ahead, ${git.behind} behind · Open Source Control`}>
         <span className="terminal-status__branch">⑂ {git.branch}</span>
-        {git.changed > 0 && <span className="terminal-status__warning">{git.changed} changes</span>}
+        {git.changed > 0 && <span className="terminal-status__warning">{git.changed} {git.changed === 1 ? "change" : "changes"}</span>}
         {git.ahead > 0 && <span>↑{git.ahead}</span>}{git.behind > 0 && <span>↓{git.behind}</span>}
       </button>}
       {barEntries.length > 0 && <ToolInformation entries={barEntries} />}
@@ -405,7 +405,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
           {git?.branch && <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__git" aria-label="Open Source Control"
             title={`${git.branch} · ${git.changed} changes · ↑${git.ahead} ↓${git.behind}`} onSelect={onOpenSourceControl}>
             <HugeiconsIcon icon={GitBranchIcon} size={12} /><span className="terminal-status-menu__git-branch">{git.branch}</span>
-            <span className="terminal-status-menu__git-changes" data-changed={git.changed > 0}>{git.changed} changes</span><span className="terminal-status-menu__git-sync">↑{git.ahead} ↓{git.behind}</span>
+            <span className="terminal-status-menu__git-changes" data-changed={git.changed > 0}>{git.changed} {git.changed === 1 ? "change" : "changes"}</span><span className="terminal-status-menu__git-sync">↑{git.ahead} ↓{git.behind}</span>
           </DropdownMenuItem>}
         </div>
         <div className="terminal-status-menu__integrations">

@@ -95,7 +95,7 @@ it("preserves search focus against menu hover without blocking result clicks", a
 
 it("shows local prompt, folder and Git without unrelated installed tools", async () => {
   await render(); expect(host.textContent).toContain("Ready"); expect(host.textContent).toContain("Local");
-  expect(host.textContent).toContain("husk"); expect(host.textContent).toContain("main"); expect(host.textContent).toContain("1 changes");
+  expect(host.textContent).toContain("husk"); expect(host.textContent).toContain("main"); expect(host.textContent).toContain("1 change"); expect(host.textContent).not.toContain("1 changes");
   expect(host.querySelectorAll(".terminal-status__tool")).toHaveLength(0);
   expect(fixtures.isRepo).toHaveBeenCalledWith("/work/husk"); expect(fixtures.vitals).toHaveBeenLastCalledWith(false);
 });
