@@ -258,6 +258,56 @@ Part of workspace continuation. Requirement:
 
 Built in 10A; see [PHASE10A.md](PHASE10A.md) §6. Validation is in Phase 11, and the Phase 12 Astra audit covers background shell retention.
 
+### Tab management and overflow (recorded 2026-12-23, built after 10B)
+
+Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in the CORE design language. Nothing that exists is duplicated.
+
+**Requirement:**
+- **Adaptive tab bar:**
+  - Widths adapt, with a readable minimum, and the active tab is always visible.
+  - Horizontal scrolling is smooth, overflow is clearly signposted, and pinned tabs are compact.
+  - Tabs keep stable positions, and close actions fit the context.
+  - Running-process and unsaved-file indicators reflect observed state. Tabs reorder by drag and drop.
+  - No excessive compression, no permanent multi-row bar and no layout jitter.
+- **Tab Navigator:** a searchable overview of open tabs, built on the existing Command Center and workspace navigation.
+  - It searches by title, file name and path, workspace, repository and branch, terminal type, and local or remote.
+  - It shows only observed state and never invents metadata.
+  - It supports keyboard navigation, recent-tab switching and direct activation, with an accessible entry point in the tab bar.
+- **Optional grouping:** evaluate collapsible groups for projects, terminal sessions and AI agents, reusing workspace and repository associations. Grouping stays optional and adds no permanent chrome.
+- **Continuity:** these are preserved:
+  - Live processes, split layouts, editor buffers and unsaved changes.
+  - Tab shortcuts, Reopen Closed Terminal and background retention.
+  - Workspace isolation and AI conversation associations.
+  - Overflow never closes, recreates or ends a session.
+- **Verification:**
+  - Tab counts: 3, 10, 25 and 50, with long titles, pinned tabs, split terminals, remote sessions, running agents and modified files.
+  - Conditions: narrow windows, all four themes, keyboard-only use, reduced motion and rendering performance.
+  - Compared with the approved CORE prototype (`design/core/`).
+
+**Audit (2026-12-23, read-only, before any change).** `src/shell/TabBar.tsx` renders one strip for terminals (`useTerminalTabs.ts`) and files (`openFiles` in `App.tsx`).
+- **Exists:**
+  - Chips sized to content up to 220 px, with truncation. The active tab is scrolled into view, and the vertical wheel scrolls the strip.
+  - Pinned tabs stay on the left. Roving focus works with the arrow keys, Home and End.
+  - Drag reordering works among terminals and among files.
+  - Reopen Closed Terminal works.
+  - Hidden terminals stay mounted, so overflow can stay purely presentational.
+- **Partial:**
+  - The only list of every tab is a right-click menu, with no arrow-key navigation. Pinned tabs keep their full labels.
+  - There is no Close Others, Close to the Right, Close Saved or Close All.
+  - Ctrl+Tab cycles terminals only. ⌘1–9 counts terminals, then files, which no longer matches the visual order once files or Ask are pinned.
+  - ⌘K finds open files but not terminal tabs. ⌘⇧A is a grid with no search.
+- **Missing:**
+  - Running, unsaved, remote and agent indicators on tabs. The data exists: OSC 133 command state, `dirtyStore` and the quit guard's classification.
+  - Recent-tab switching and grouping.
+- **Fixed at once instead of waiting:** closing a file tab discarded its unsaved edits without asking, and quitting did not count unsaved files. Closing now asks Save, Don't save or Cancel, and the quit confirmation lists unsaved files ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2).
+- **To check while building (inferred, not yet observed):**
+  - The reveal effect re-runs on every terminal-tab update, such as a command finishing or a retitle. It may snap the strip back while someone is browsing it.
+  - Compact density has a 36 px row but 37 px chips.
+  - AI conversations are keyed by tab id, while restore renumbers the ids.
+  - Switching to a workspace with no open files under it may drop that workspace's remembered editor tabs.
+
+**Scheduling:** after the remaining 10B items and before 10C, so the agent indicators can use 10C's task state. Evidence goes to the Phase 12 Astra audit.
+
 ### Context Bar (recorded 2026-12-23)
 
 The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.
@@ -509,6 +559,12 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - **Local-first validation:** every terminal intelligence feature works with networking disabled and no provider configured.
 - **Git experience:** sidebar fidelity in every theme, review and diff quality, identity isolation, safety (no automatic commit, push, merge or history change) and agent attribution.
 - **Workspace sidebar:** header, explorer, Working Set, rail and status bar as one composition in every theme; Working Set categories, actions and split behaviour.
+- **Tab management:**
+  - Overflow at 3, 10, 25 and 50 tabs.
+  - Indicators that show only observed state.
+  - The Tab Navigator, and grouping if built.
+  - Unsaved-file protection on close and quit.
+  - Overflow never closes, recreates or ends a session.
 - **Repository awareness:** consistent repository, branch, detached HEAD, changes, upstream, worktree, identity and scope across every surface; per-task provenance; stale approvals invalidated after a branch or worktree change; no inferred protection, authentication or sync status.
 - **Native interaction checks (real pointer, not unit tests):** the outstanding list in HANDOFF.md: hover row actions in Ask Glyph and the Working Set, detached Details expansion, detached Save note.
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.

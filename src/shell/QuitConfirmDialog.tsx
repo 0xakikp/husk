@@ -6,12 +6,13 @@ import { useQuitConfirmation, type QuitWorkItem } from "./quitGuard";
 import "./QuitConfirmDialog.css";
 
 const GROUPS: { title: string; kinds: QuitWorkItem["kind"][] }[] = [
+  { title: "Unsaved files", kinds: ["unsaved"] },
   { title: "On this computer", kinds: ["agent", "command", "job", "ai"] },
   { title: "Connected to remote hosts", kinds: ["remote-connection", "remote-command"] },
 ];
 const KIND_LABEL: Record<QuitWorkItem["kind"], string> = {
   agent: "Coding agent", command: "Command", job: "Background job", ai: "Ask Glyph",
-  "remote-connection": "Remote connection", "remote-command": "Remote command",
+  "remote-connection": "Remote connection", "remote-command": "Remote command", unsaved: "Unsaved file",
 };
 
 /** Keep working is the default (focused, Esc and outside click). */
@@ -19,13 +20,18 @@ export function QuitConfirmDialog() {
   const pending = useQuitConfirmation();
   if (!pending) return null;
   const { items, resolve } = pending;
-  const count = items.length;
+  const unsaved = items.filter((item) => item.kind === "unsaved").length;
+  const running = items.length - unsaved;
+  const summary = [
+    unsaved ? `${unsaved === 1 ? "1 file has" : `${unsaved} files have`} unsaved changes.` : "",
+    running ? `${running === 1 ? "1 item is" : `${running} items are`} still running.` : "",
+  ].filter(Boolean).join(" ");
   return <AlertDialog open onOpenChange={(open) => { if (!open) resolve(false); }}>
     <AlertDialogContent className="quit-confirm" onEscapeKeyDown={() => resolve(false)}>
       <AlertDialogHeader>
-        <AlertDialogTitle>Quit Glyph while work is running?</AlertDialogTitle>
+        <AlertDialogTitle>{running ? "Quit Glyph while work is running?" : "Quit Glyph without saving?"}</AlertDialogTitle>
         <AlertDialogDescription>
-          {count === 1 ? "1 item is still running." : `${count} items are still running.`} Quitting ends local work and closes remote connections.
+          {summary} {running ? "Quitting ends local work and closes remote connections." : "Keep working to save them first."}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <div className="quit-confirm__groups">
@@ -34,7 +40,7 @@ export function QuitConfirmDialog() {
           return entries.length ? <section key={group.title} aria-label={group.title}>
             <h3>{group.title}</h3>
             <ul>{entries.map((item) => <li key={item.id} data-kind={item.kind}>
-              <span className="quit-confirm__kind">{KIND_LABEL[item.kind]}{item.retained ? " · closed terminal" : ""}</span>
+              {item.kind !== "unsaved" && <span className="quit-confirm__kind">{KIND_LABEL[item.kind]}{item.retained ? " · closed terminal" : ""}</span>}
               <code className="quit-confirm__title">{item.title}</code>
               <span className="quit-confirm__effect">{item.effect}</span>
             </li>)}</ul>

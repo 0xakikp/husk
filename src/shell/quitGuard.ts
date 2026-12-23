@@ -4,11 +4,12 @@ import { useSyncExternalStore } from "react";
  * Quit protection. Lists only work Glyph has actually observed running:
  * - terminal commands between an observed start and completion (OSC 133);
  * - background jobs that have not exited (shell_bg_list);
- * - Ask Glyph replies still streaming.
+ * - Ask Glyph replies still streaming;
+ * - editor files with unsaved text, which quitting loses.
  * Idle shells, including idle retained closed terminals, never prompt.
  * The safe default is to keep working; nothing is ended until "Quit anyway".
  */
-export type QuitWorkKind = "agent" | "command" | "remote-connection" | "remote-command" | "job" | "ai";
+export type QuitWorkKind = "agent" | "command" | "remote-connection" | "remote-command" | "job" | "ai" | "unsaved";
 export type QuitWorkItem = Readonly<{
   id: string;
   kind: QuitWorkKind;
@@ -99,7 +100,28 @@ export async function collectQuitWork(): Promise<QuitWorkItem[]> {
   const items = classifyQuitWork(listTerminalWork(), jobs, activeAiRequestCount(), retained);
   if (jobsUnknown) items.push({ id: "jobs-unknown", kind: "job", title: "Background jobs could not be checked",
     effect: "If any are running, quitting ends them." });
-  return items;
+  return [...items, ...await unsavedEditorWork()];
+}
+
+const UNSAVED_EFFECT = {
+  modified: "Its unsaved changes are lost.",
+  new: "It was never saved; its text is lost.",
+  deleted: "Deleted on disk; the text in the editor is lost.",
+} as const;
+
+/** Editor files whose unsaved text quitting would lose. Only files already
+ *  marked unsaved are checked, so Monaco is never loaded just to quit. */
+export async function unsavedEditorWork(): Promise<QuitWorkItem[]> {
+  const { unsavedPaths } = await import("../editor/dirtyStore");
+  const candidates = unsavedPaths();
+  if (!candidates.length) return [];
+  const { unsavedStateOf } = await import("../editor/unsavedFiles");
+  return candidates.flatMap(({ path }) => {
+    const state = unsavedStateOf(path);
+    // Folder and name, so two files with one name stay distinguishable.
+    const title = path.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || path;
+    return state ? [{ id: `unsaved-${path}`, kind: "unsaved" as const, title, effect: UNSAVED_EFFECT[state] }] : [];
+  });
 }
 
 let confirmedQuit = false;

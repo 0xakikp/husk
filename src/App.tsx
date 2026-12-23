@@ -29,6 +29,8 @@ import { registerLocalFileOpener } from "./editor/navigation";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
 import { applyClosedTerminalRetention, endRetainedTerminals, useClosedTerminals } from "./terminal/closedTerminals";
 import { QuitConfirmDialog } from "./shell/QuitConfirmDialog";
+import { UnsavedCloseDialog } from "./editor/UnsavedCloseDialog";
+import { readyToClose } from "./editor/closeGuard";
 import { installQuitRequestHandler } from "./shell/quitGuard";
 import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
@@ -1283,20 +1285,25 @@ function App() {
   );
   const launcherItems = useLauncherItems(paletteOpen, paletteInput, paletteCommands, launcherCtx);
 
-  const closeFile = (path: string) => {
-    const file = openFiles.find((f) => f.path === path);
-    if (file?.pinned) return; // Cannot close pinned files
-    const idx = openFiles.findIndex((f) => f.path === path);
-    const next = openFiles.filter((f) => f.path !== path);
+  const removeFileTab = (path: string) => {
+    const current = openFilesRef.current;
+    const idx = current.findIndex((f) => f.path === path);
+    if (idx < 0) return;
+    const next = current.filter((f) => f.path !== path);
+    openFilesRef.current = next;
     setOpenFiles(next);
-    if (activeFile === path) {
-      if (next.length) {
-        setActiveFile(next[Math.max(0, idx - 1)].path);
-      } else {
-        setActiveFile(null);
-        setActiveKind("term");
-      }
+    if (activeFileRef.current === path) {
+      const fallback = next.length ? next[Math.max(0, idx - 1)].path : null;
+      activeFileRef.current = fallback;
+      setActiveFile(fallback);
+      if (!fallback) setActiveKind("term");
     }
+  };
+  /* Closing a tab disposes its editor model, so unsaved text asks first. */
+  const closeFile = async (path: string) => {
+    const file = openFilesRef.current.find((f) => f.path === path);
+    if (!file || file.pinned) return; // Cannot close pinned files
+    if (await readyToClose(file)) removeFileTab(path);
   };
 
   const pinFile = (path: string) => {
@@ -1497,6 +1504,7 @@ function App() {
         {workflowCapture && <Suspense fallback={null}><WorkflowCapture /></Suspense>}
 
         <QuitConfirmDialog />
+        <UnsavedCloseDialog />
         <DialogHost
           aiEnabled={prefs.aiEnabled}
           welcomeOpen={welcomeOpen}

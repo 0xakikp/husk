@@ -32,6 +32,13 @@ export function getUnsavedPathWithin(path: string): string | null {
   return null;
 }
 
+/** Every file whose editor is not clean, for quit protection. */
+export function unsavedPaths(): Array<{ path: string; state: Exclude<FileState, "clean"> }> {
+  const out: Array<{ path: string; state: Exclude<FileState, "clean"> }> = [];
+  for (const [path, entry] of dirtyMap) if (entry.state !== "clean") out.push({ path, state: entry.state });
+  return out;
+}
+
 /** Record the version actually written, without discarding edits made while
  * persistence was pending. A successful save also recreates deleted files. */
 export function markSaved(path: string, versionId?: number, currentVersionId = versionId): void {

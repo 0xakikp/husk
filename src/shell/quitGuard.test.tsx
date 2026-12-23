@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { classifyQuitWork, requestQuitConfirmation } from "./quitGuard";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const editors = vi.hoisted(() => ({ paths: [] as Array<{ path: string; state: "modified" | "new" | "deleted" }>, lose: new Map<string, "modified" | "new" | "deleted" | null>(), loaded: false }));
+vi.mock("../editor/dirtyStore", () => ({ unsavedPaths: () => editors.paths }));
+vi.mock("../editor/unsavedFiles", () => { editors.loaded = true; return { unsavedStateOf: (path: string) => editors.lose.get(path) ?? null }; });
+import { classifyQuitWork, requestQuitConfirmation, unsavedEditorWork } from "./quitGuard";
 import { QuitConfirmDialog } from "./QuitConfirmDialog";
 
 const term = (over: Partial<Parameters<typeof classifyQuitWork>[0][number]> = {}) =>
@@ -32,6 +35,20 @@ describe("quit protection", () => {
   });
 });
 
+describe("unsaved editor files on quit", () => {
+  it("lists files whose text quitting would lose, without loading the editor when none are marked", async () => {
+    editors.paths = []; editors.loaded = false;
+    expect(await unsavedEditorWork()).toEqual([]);
+    expect(editors.loaded).toBe(false);
+    editors.paths = [{ path: "/w/src/router.ts", state: "modified" }, { path: "/w/missing.ts", state: "new" }, { path: "/w/gone.md", state: "deleted" }];
+    editors.lose = new Map([["/w/src/router.ts", "modified"], ["/w/missing.ts", null], ["/w/gone.md", "deleted"]]);
+    expect((await unsavedEditorWork()).map((item) => [item.kind, item.title, item.effect])).toEqual([
+      ["unsaved", "src/router.ts", "Its unsaved changes are lost."],
+      ["unsaved", "w/gone.md", "Deleted on disk; the text in the editor is lost."],
+    ]);
+  });
+});
+
 describe("QuitConfirmDialog", () => {
   let root: Root; let host: HTMLDivElement;
   beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
@@ -52,5 +69,16 @@ describe("QuitConfirmDialog", () => {
     const quit = Array.from(document.querySelectorAll('[role="alertdialog"] button')).find((button) => button.textContent === "Quit anyway") as HTMLButtonElement;
     await act(async () => quit.click());
     expect(result).toBe(true);
+  });
+
+  it("says when only unsaved files would be lost", async () => {
+    await act(async () => root.render(<QuitConfirmDialog />));
+    await act(async () => { void requestQuitConfirmation([{ id: "unsaved-/w/src/a.ts", kind: "unsaved", title: "src/a.ts", effect: "Its unsaved changes are lost." }]); });
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.querySelector("h2")?.textContent).toBe("Quit Glyph without saving?");
+    expect(dialog.textContent).toContain("1 file has unsaved changes. Keep working to save them first.");
+    expect(dialog.querySelector('[aria-label="Unsaved files"] li')?.textContent).toBe("src/a.tsIts unsaved changes are lost.");
+    const keep = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "Keep working")!;
+    await act(async () => keep.click());
   });
 });

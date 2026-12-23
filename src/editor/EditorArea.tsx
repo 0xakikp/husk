@@ -14,6 +14,7 @@ import {
   registerEditorDocument,
 } from "@/ai/editorStore";
 import { markSaved, markModified, markNew, markDeleted, clearState, getFileState } from "./dirtyStore";
+import { saveEditorFile } from "./unsavedFiles";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { toast } from "../toast";
 import { watchFileChanges, watchRepositoryChanges } from "./fileChanges";
@@ -185,18 +186,7 @@ export function EditorArea({
       if (visibleRef.current && path && model && model.uri.fsPath === path) {
         const file = filesRef.current.find((f) => f.path === path);
         if (!file) return;
-        const host = file.remoteHost;
-        const savedVersion = model.getAlternativeVersionId();
-        const save = host
-          ? sshWriteFile(host, path, model.getValue())
-          : writeFile(path, model.getValue());
-        void save.then(() => {
-          if (model.isDisposed() || monaco.editor.getModel(model.uri) !== model) return;
-          markSaved(path, savedVersion, model.getAlternativeVersionId());
-          lspModelSaved(model);
-          /* Timeline records the save event — path only, never contents. */
-          recordTimelineEvent("file", `Edited ${path.split("/").pop() || path}`, { path });
-        }).catch((error) => {
+        void saveEditorFile(path, file.remoteHost).catch((error) => {
           toast({ title: "Failed to save file", message: String(error), variant: "error" });
         });
       }

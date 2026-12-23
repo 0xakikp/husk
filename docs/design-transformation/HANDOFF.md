@@ -46,7 +46,7 @@
   - Worktree list, add and remove. `git worktree remove` deletes ignored files such as `.env` without `--force`, so Glyph lists them and asks first.
   - Conflict actions: take a side, abort a merge or rebase.
   - Structured AI review findings.
-- Tab management and overflow (operator brief, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. One defect it found is fixed at once instead of waiting: closing a file tab discards unsaved edits without asking.
+- Tab management and overflow (operator brief, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. One defect it found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
 - **Reopen Closed Terminal:**
@@ -124,6 +124,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** continue Phase 10B (see Next above). Last full regression (10B checkpoints, 2026-12-23): Vitest 371 files / 4,643 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
+**Next action:** continue Phase 10B (see Next above). Last full regression (unsaved-text protection, 2026-12-23): Vitest 373 files / 4,651 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 158 commands; round02, updater, updates.test and diff check pass.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).
