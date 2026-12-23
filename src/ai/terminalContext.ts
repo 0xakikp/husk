@@ -209,6 +209,26 @@ export function useActiveTerminalExit(): number | null {
   return useSyncExternalStore(subscribeTerminalState, getActiveTerminalExit);
 }
 
+/** The focused terminal pane: its stable key (the persisted history key, so it
+ *  survives restarts with the layout) and the leaf id for this launch. Pane
+ *  conversations use it to refuse output from any other pane. */
+export type ActiveTerminalPane = { key: string; leafId: number };
+let activePane: ActiveTerminalPane | null = null;
+
+export function setActiveTerminalPane(next: ActiveTerminalPane | null): void {
+  if (activePane?.key === next?.key && activePane?.leafId === next?.leafId) return;
+  activePane = next;
+  emitTerminalState();
+}
+
+export function getActiveTerminalPane(): ActiveTerminalPane | null {
+  return activePane;
+}
+
+export function useActiveTerminalPane(): ActiveTerminalPane | null {
+  return useSyncExternalStore(subscribeTerminalState, getActiveTerminalPane);
+}
+
 export function useActiveRemoteTerminal(): ActiveRemoteTerminal {
   return useSyncExternalStore(subscribeTerminalState, getActiveRemoteTerminal);
 }

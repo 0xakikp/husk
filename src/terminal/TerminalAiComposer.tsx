@@ -30,6 +30,7 @@ import { cn } from "../lib/utils";
 import { getPrefs, resolveAiConversationFontSize, usePrefs, setPrefs } from "../settings/preferences";
 import { loadConfig, getKey, useConfig } from "../ai/store";
 import { resolveConversationModel } from "../ai/conversationModel";
+import { conversationScope, mayAttachFocusedPane, scopeLabel, scopeRank } from "../ai/conversationScope";
 import { ModelSwitcher } from "../ai/ModelSwitcher";
 import { streamChat } from "../ai/client";
 import { TextBatch } from "../ai/textBatch";
@@ -56,6 +57,8 @@ import {
   focusActiveTerminal,
   useActiveTerminalCwd,
   useActiveRemoteTerminal,
+  useActiveTerminalPane,
+  getActiveTerminalPane,
   type CommandRun,
 } from "../ai/terminalContext";
 import { captureReturnFocus, modalOwnsInput, restoreInputOwner, surfaceOwnsInput } from "../shell/inputOwnership";
@@ -720,6 +723,7 @@ export function TerminalAiComposer({
   const activeWorkspaceRoot = useWorkspaceRoot();
   const activeTerminalCwd = useActiveTerminalCwd();
   const activeRemoteTerminal = useActiveRemoteTerminal();
+  const activePane = useActiveTerminalPane();
   const activeTerminalPtyId = useSyncExternalStore(subscribeTerminalState, getActiveTerminalPtyId);
   const commandFollowup = useCommandFollowup(sessionId);
   const followupOwnerId = useId();
@@ -785,6 +789,9 @@ export function TerminalAiComposer({
   }, [open, dockSide]);
 
   const session = getSession(sessionId);
+  const sessionScope = conversationScope(session);
+  const sessionScopeLabel = scopeLabel(sessionScope);
+  const paneScopeMismatch = sessionScope.kind === "pane" && !mayAttachFocusedPane(sessionScope, { paneKey: activePane?.key });
   const messages = session.messages;
   const input = session.input;
   const transcript = useComposerTranscript(scrollRef, sessionId, messages, busy, status, open);
@@ -1329,6 +1336,8 @@ export function TerminalAiComposer({
       : activeRemoteTerminal.isRemote
         ? true
         : !workspacePath || isPathInWorkspace(activeTerminalCwd, workspacePath);
+    // A pane conversation accepts output only from its own pane.
+    const paneAllowsTerminal = mayAttachFocusedPane(conversationScope(getSession(sessionId)), { paneKey: activePane?.key });
     if (remoteWorkspace) {
       items.push(mk({
         id: "workspace",
@@ -1403,7 +1412,7 @@ export function TerminalAiComposer({
         removable: true,
       }));
     }
-    if (includeTerminal && terminalMatchesScope) {
+    if (includeTerminal && terminalMatchesScope && paneAllowsTerminal) {
       /* Show the size. Terminal scrollback routinely contains echoed API keys,
          kubectl output, connection strings and internal hostnames, and all of it
          leaves the machine on send — so how much is going is worth stating, and
@@ -1470,7 +1479,7 @@ export function TerminalAiComposer({
       }));
     }
     return items;
-  }, [activeRemoteTerminal, currentFile, fileName, fileCache, selection, includeFile, includeSelection, includeTerminal, attachedRuns, attachedFiles, excludeProjectMemory, projectLens, projectLensAttached, prefs.aiGlobalInstructions, prefs.aiPersonalMemory, tick, workspacePath, workspaceScopePath, remoteWorkspace, activeTerminalCwd]);
+  }, [activeRemoteTerminal, currentFile, fileName, fileCache, selection, includeFile, includeSelection, includeTerminal, attachedRuns, attachedFiles, excludeProjectMemory, projectLens, projectLensAttached, prefs.aiGlobalInstructions, prefs.aiPersonalMemory, tick, workspacePath, workspaceScopePath, remoteWorkspace, activeTerminalCwd, activePane, sessionId]);
 
   const removeContextItem = useCallback((id: string) => {
     pendingSendRef.current = null;
@@ -1565,6 +1574,11 @@ export function TerminalAiComposer({
   const handledTerminalAttach = useRef(0);
   const attachCurrentTerminal = useCallback(() => {
     const selected = getSession(sessionId);
+    const selectedScope = conversationScope(selected);
+    if (!mayAttachFocusedPane(selectedScope, { paneKey: getActiveTerminalPane()?.key })) {
+      toast({ title: "This conversation belongs to another pane", message: `Focus ${selectedScope.kind === "pane" ? selectedScope.label : "its pane"} to attach its output. Other panes are never attached to it.`, variant: "warning" });
+      return;
+    }
     const remote = normalizeRemoteWorkspace(selected.remoteWorkspace);
     if (remote && (!activeRemoteTerminal.isRemote || activeRemoteTerminal.host !== remote.host)) {
       toast({ title: "This chat belongs to another SSH host", message: `Focus ${remote.host} before attaching terminal output.`, variant: "warning" });
@@ -1591,28 +1605,48 @@ export function TerminalAiComposer({
   }, [terminalAttachRequest, attachCurrentTerminal]);
 
   const sessionGroups = useMemo(() => {
+    /* Grouped by what each conversation belongs to, closest to the focused
+       surface first. Navigation is explicit: focusing a pane or tab never
+       switches the conversation shown here by itself. */
     const selected = getSession(sessionId);
-    const selectedRoot = normalizeWorkspacePath(selected.workspacePath);
-    const selectedRemote = normalizeRemoteWorkspace(selected.remoteWorkspace);
+    const routedTab = /^tab-(\d+)$/.exec(routedSessionId);
+    const surface = {
+      tabId: routedTab ? Number(routedTab[1]) : undefined,
+      paneKey: activePane?.key,
+      workspacePath: normalizeWorkspacePath(currentWorkspacePath) || undefined,
+    };
     const visible = getAllSessions().filter((item) => !item.archived && item.id !== sessionId);
-    const sameWorkspace = selectedRemote
-      ? visible.filter((item) => {
-          const remote = normalizeRemoteWorkspace(item.remoteWorkspace);
-          return remote?.host === selectedRemote.host && remote.path === selectedRemote.path;
-        })
-      : selectedRoot
-      ? visible.filter((item) => normalizeWorkspacePath(item.workspacePath) === selectedRoot)
-      : [];
-    const sameIds = new Set(sameWorkspace.map((item) => item.id));
-    const other = visible.filter((item) => !sameIds.has(item.id));
+    const labels = ["This pane", "This tab", "This workspace", "Standalone", "Elsewhere"];
+    const limits = [6, 6, 6, 4, 8];
+    const buckets: AiSession[][] = labels.map(() => []);
+    for (const item of visible) {
+      const scope = conversationScope(item);
+      const rank = scope.kind === "workspace"
+        ? (surface.workspacePath && normalizeWorkspacePath(scope.workspacePath) === surface.workspacePath ? 2 : 4)
+        : scopeRank(scope, surface);
+      buckets[rank].push(item);
+    }
     return [
-      { label: sessionId === routedSessionId ? "CURRENT TERMINAL" : "CURRENT CHAT", sessions: [selected] },
-      ...(sameWorkspace.length ? [{ label: "THIS WORKSPACE", sessions: sameWorkspace.slice(0, 6) }] : []),
-      ...(other.length ? [{ label: "OTHER CHATS", sessions: other.slice(0, 8) }] : []),
+      { label: sessionId === routedSessionId ? "Current terminal" : "Current chat", sessions: [selected] },
+      ...labels.flatMap((label, index) => buckets[index].length ? [{ label, sessions: buckets[index].slice(0, limits[index]) }] : []),
     ];
     /* Session writes drive `tick`; it keeps names, ordering, and previews live
        without introducing a second store subscription into this composer. */
-  }, [routedSessionId, sessionId, tick]);
+  }, [routedSessionId, sessionId, tick, activePane, currentWorkspacePath]);
+
+  const createPaneChat = useCallback(() => {
+    if (busy || automaticBusy || !activePane) return;
+    const cwd = normalizeWorkspacePath(activeTerminalCwd);
+    const routedTab = /^tab-(\d+)$/.exec(routedSessionId);
+    const label = cwd ? `Pane · ${workspaceDisplayName(cwd)}` : "Terminal pane";
+    const created = createSession({
+      name: "New pane chat",
+      source: "terminal",
+      workspacePath: activeRemoteTerminal.isRemote ? undefined : currentWorkspacePath || undefined,
+      scope: { kind: "pane", paneKey: activePane.key, label, ...(routedTab ? { tabId: Number(routedTab[1]) } : {}) },
+    });
+    activateDockedSession(created.id, prefs.aiDefaultIncludeTerminal, false);
+  }, [activateDockedSession, activePane, activeRemoteTerminal.isRemote, activeTerminalCwd, automaticBusy, busy, currentWorkspacePath, prefs.aiDefaultIncludeTerminal, routedSessionId]);
 
   /* Chips cover the per-request attachments; instructions/memory stay visible
      through the footer count and the Inspector instead of crowding the row. */
@@ -3272,6 +3306,10 @@ export function TerminalAiComposer({
                 <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} aria-hidden="true" />
                 <span className="composer-crumb-session">{session.name}</span>
               </span>
+              <span className={cn("composer-scope-chip", paneScopeMismatch && "is-elsewhere")} title={paneScopeMismatch ? `${sessionScopeLabel.kind} · ${sessionScopeLabel.name} — not the focused pane. Its output is not attached; focus that pane to include it.` : `Belongs to: ${sessionScopeLabel.kind} · ${sessionScopeLabel.name}`}>
+                {sessionScopeLabel.kind === "Standalone" ? "General" : `${sessionScopeLabel.kind} · ${sessionScopeLabel.name}`}
+                {paneScopeMismatch ? " · not focused" : ""}
+              </span>
               {variant === "docked" && (
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
@@ -3309,7 +3347,7 @@ export function TerminalAiComposer({
                             <span className="composer-session-option-copy">
                               <strong>{item.name}</strong>
                               <small>
-                                {itemRoot ? workspaceDisplayName(itemRoot) : "No workspace"}
+                                {(() => { const scope = scopeLabel(conversationScope(item)); return `${scope.kind} · ${scope.name}`; })()}
                                 {item.id === routedSessionId ? " · this terminal" : ""}
                                 {item.task && (item.task.status === "running" || item.task.status === "paused") ? ` · task ${item.task.status}` : ""}
                                 {` · ${latestSessionPreview(item)}`}
@@ -3325,6 +3363,9 @@ export function TerminalAiComposer({
                 <div className="composer-session-menu-actions">
                   <button type="button" disabled={busy || automaticBusy} onClick={createDockedChat}>
                     <HugeiconsIcon icon={PlusSignIcon} size={10} strokeWidth={1.8} /> New chat
+                  </button>
+                  <button type="button" disabled={busy || automaticBusy || !activePane} onClick={createPaneChat} title="A conversation that belongs to the focused pane only. Output from other panes is never attached to it.">
+                    <HugeiconsIcon icon={ComputerTerminal02Icon} size={10} strokeWidth={1.8} /> New pane chat
                   </button>
                   <button type="button" onClick={handleOpenInAiTab}>
                     <HugeiconsIcon icon={MessageMultiple02Icon} size={10} strokeWidth={1.8} /> Open all chats

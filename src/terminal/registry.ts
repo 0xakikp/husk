@@ -29,6 +29,7 @@ import {
   setPromptPosition,
   setFocusTerminalFn,
   setActiveTerminalPtyId,
+  setActiveTerminalPane,
   setActiveTerminalDraftReader,
   setActiveRemoteTerminal,
   type CommandRun,
@@ -131,6 +132,8 @@ type TerminalLogsOpener = () => void;
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Session = {
+  /** Stable pane identity: the persisted history key. */
+  paneKey?: string;
   leafId: number;
   /** Distinguishes repeated routines across fresh PTYs without persisting any
    * terminal process identifiers. */
@@ -647,7 +650,8 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   sessions.set(leafId, session);
   const clearPolicy = installScrollbackClearPolicy(term);
   session.unlisteners.push(() => clearPolicy.dispose());
-  session.history = createTerminalHistory(term, historyOptions?.key ?? createScrollbackKey());
+  session.paneKey = historyOptions?.key ?? createScrollbackKey();
+  session.history = createTerminalHistory(term, session.paneKey);
   // Restore inert rendered text before installing OSC/bridge handlers and
   // before starting a PTY. Shell startup clears now preserve these rows too.
   await session.history.initialize(historyOptions?.restored === true);
@@ -1318,6 +1322,7 @@ export function setSessionActive(leafId: number, active: boolean): void {
     setActiveRemoteTerminal({ isRemote: session.isRemoteShell, ...(session.remoteTarget ? { host: session.remoteTarget } : {}) });
     setActiveTerminalPromptReader(() => session.active && !session.disposed ? session.promptTracker.position() : null);
     setActiveTerminalPtyId(session.ptyId);
+    setActiveTerminalPane(session.paneKey ? { key: session.paneKey, leafId } : null);
     setActiveTerminalReader(() => {
       const buf = session.term.buffer.active;
       const lines: string[] = [];

@@ -4239,3 +4239,22 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   color: color-mix(in srgb, var(--foreground) 55%, transparent);
 }
 .model-switcher-default > span { flex: 1; }
+
+/* Conversation scope (Phase 08B): what this conversation belongs to. */
+.composer-scope-chip {
+  flex-shrink: 1;
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+}
+.composer-scope-chip.is-elsewhere {
+  color: color-mix(in srgb, #e0b25c 85%, var(--foreground));
+}
+@container (max-width: 360px) {
+  .composer-scope-chip { display: none; }
+}
