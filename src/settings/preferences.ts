@@ -1,3 +1,4 @@
+import type { ClosedTerminalRetention } from "../terminal/closedTerminals";
 import { useSyncExternalStore } from "react";
 import type { TerminalThemePreset } from "../styles/terminalTheme";
 import type { FontFamilyId } from "../styles/fonts";
@@ -170,6 +171,10 @@ export type Prefs = {
   terminalCommandSpecs: boolean;
   /** Offer single-step saved commands as suggestions. */
   terminalSavedSuggestions: boolean;
+  /** How long a closed terminal's shells keep running so it can be reopened. */
+  closedTerminalRetention: ClosedTerminalRetention;
+  /** Show an Undo notification after closing a terminal. */
+  closedTerminalUndo: boolean;
   clipboardHistory: ClipboardHistoryMode;
   animationsEnabled: boolean;
   /** Legacy panel treatment preferences, retained for saved-config and custom
@@ -353,6 +358,8 @@ const DEFAULT: Prefs = {
   terminalSuggestions: "glyph",
   terminalCommandSpecs: true,
   terminalSavedSuggestions: true,
+  closedTerminalRetention: "2m",
+  closedTerminalUndo: true,
   clipboardHistory: "saved",
   animationsEnabled: true,
   frostedGlass: false,
@@ -394,7 +401,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
   terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
-  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
+  interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], closedTerminalRetention: ["off", "30s", "2m", "10m"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
 const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean?]>> = {

@@ -26,6 +26,7 @@ import { setAiQueryListener } from "./ai/terminalInput";
 import { detachedChat } from "./ai/popout";
 import type { OpenFile } from "./editor/EditorArea";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
+import { applyClosedTerminalRetention, endRetainedTerminals, useClosedTerminals } from "./terminal/closedTerminals";
 import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
 import { flushNativeConfig } from "./settings/nativeConfig";
@@ -522,9 +523,11 @@ function App() {
         e.preventDefault();
         setSwitcherOpen((v) => !v);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "t", "KeyT")) {
+        // Reopen the most recently closed terminal. With nothing to reopen it
+        // keeps its earlier meaning: bring keyboard focus to the terminal.
         e.preventDefault();
         setActiveKind("term");
-        focusActiveTerminal();
+        if (!terminalTabsApiRef.current.reopenClosed()) focusActiveTerminal();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -545,6 +548,8 @@ function App() {
   const activeFileRef = useRef<string | null>(activeFile);
   activeFileRef.current = activeFile;
   const term = useTerminalTabs();
+  const closedTerminals = useClosedTerminals();
+  useEffect(() => { applyClosedTerminalRetention(prefs.closedTerminalRetention); }, [prefs.closedTerminalRetention]);
   const terminalTabsApiRef = useRef(term);
   terminalTabsApiRef.current = term;
   const [activeKind, setActiveKind] = useState<ActiveKind>("term");
@@ -805,12 +810,26 @@ function App() {
       { id: "close-tab", label: "Close terminal tab", hint: "Ctrl/Cmd+Shift+W", primaryLabel: "Close tab",
         confirmation: { title: "Close terminal tab?", description: `Close ${term.tabs.find((tab) => tab.id === term.activeId)?.title ?? "this terminal"}? Its shells and running jobs may be terminated.`, confirmLabel: "Close tab" },
         run: () => terminalTabsApiRef.current.closeTab(term.activeId) },
+      ...closedTerminals.map((closed, index) => ({
+        id: `reopen-closed-${closed.id}`,
+        label: `Reopen ${closed.title}`,
+        hint: [closed.live ? "running · reattach" : "new shell in same folder", closed.panes > 1 ? `${closed.panes} panes` : "", index === 0 ? "Ctrl/Cmd+Shift+T" : ""].filter(Boolean).join(" · "),
+        keywords: `reopen closed terminal undo restore recent ${closed.cwd ?? ""}`,
+        run: () => { setActiveKind("term"); terminalTabsApiRef.current.reopenClosed(closed.id); },
+      })),
+      ...(closedTerminals.some((closed) => closed.live) ? [{
+        id: "end-closed-terminals", label: "End closed terminals now", hint: `${closedTerminals.filter((closed) => closed.live).length} still running`,
+        keywords: "terminate kill closed terminals background shells retained",
+        primaryLabel: "End now",
+        confirmation: { title: "End closed terminals?", description: "Shells from recently closed terminals are still running. Ending them stops their jobs now. They can still be reopened later as new shells in the same folders.", confirmLabel: "End now" },
+        run: () => { endRetainedTerminals(); },
+      }] : []),
       { id: "next-tab", label: "Next terminal tab", hint: "Ctrl/Cmd+Tab", run: () => { const api = terminalTabsApiRef.current; const i = api.tabs.findIndex((t) => t.id === api.activeId); const n = api.tabs[(i + 1) % api.tabs.length]; if (n) { api.setActiveId(n.id); setActiveKind(n.sftpOpen ? "sftp" : "term"); } } },
       { id: "prev-tab", label: "Previous terminal tab", hint: "Ctrl/Cmd+Shift+Tab", run: () => { const api = terminalTabsApiRef.current; const i = api.tabs.findIndex((t) => t.id === api.activeId); const p = api.tabs[(i - 1 + api.tabs.length) % api.tabs.length]; if (p) { api.setActiveId(p.id); setActiveKind(p.sftpOpen ? "sftp" : "term"); } } },
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome],
+    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals],
   );
 
   // ── Terminal tab universal shortcuts ──

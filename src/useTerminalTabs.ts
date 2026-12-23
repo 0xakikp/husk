@@ -16,6 +16,31 @@ import {
   type Pane,
 } from "./terminalPanes";
 import { disposeSession } from "./terminal/registry";
+import { retainClosedTerminal, setClosedTerminalDisposer, takeClosedTerminal, type ClosedTerminal } from "./terminal/closedTerminals";
+import { toast } from "./toast/store";
+
+setClosedTerminalDisposer(disposeSession);
+
+const RETENTION_LABEL = { "30s": "30 seconds", "2m": "2 minutes", "10m": "10 minutes" } as const;
+
+/** Close no longer disposes directly: the closed-terminal store either defers
+ *  the registry's disposeSession for the retention window or calls it now. */
+function closeIntoRecents(closed: { title: string; color?: string; root: Pane; focused: number }, reopen: (id: number) => void): ClosedTerminal {
+  const prefs = getPrefs();
+  const entry = retainClosedTerminal(closed, prefs.closedTerminalRetention);
+  if (prefs.closedTerminalUndo) {
+    toast({
+      title: entry.panes > 1 ? `Closed ${closed.title} (${entry.panes} panes)` : `Closed ${closed.title}`,
+      message: entry.live
+        ? `Its shell keeps running for ${RETENTION_LABEL[prefs.closedTerminalRetention as keyof typeof RETENTION_LABEL]}. Reopen with Cmd/Ctrl+Shift+T.`
+        : "The shell was ended. Reopen starts a new shell in the same folder.",
+      variant: "info",
+      duration: 6000,
+      action: { label: entry.live ? "Undo" : "Reopen", onClick: () => reopen(entry.id) },
+    });
+  }
+  return entry;
+}
 import { findLeaf, leafIds } from "./terminal/paneUtils";
 import { resolveTerminalLaunchCwd } from "./terminal/launchOptions";
 
@@ -212,12 +237,8 @@ export function useTerminalTabs() {
     const currentActive = activeIdRef.current;
     const idx = currentTabs.findIndex((t) => t.id === id);
     const tab = currentTabs[idx];
-    // Dispose all terminals in this tab
-    if (tab) {
-      for (const leafId of leafIds(tab.root)) {
-        disposeSession(leafId);
-      }
-    }
+    // Its terminals are retained for reopening, or disposed now when retention is off.
+    if (tab) closeIntoRecents({ title: tab.title, color: tab.color, root: tab.root, focused: tab.focused }, (entryId) => reopenRef.current(entryId));
     const remaining = currentTabs.filter((t) => t.id !== id);
     if (remaining.length === 0) {
       const fresh = nextId.current++;
@@ -266,8 +287,8 @@ export function useTerminalTabs() {
     const tab = tabsRef.current.find((t) => t.id === tabId);
     if (!tab || !findLeaf(tab.root, leafId)) return;
     const root = removePane(tab.root, leafId);
-    // Dispose the closed leaf's terminal
-    disposeSession(leafId);
+    const leaf = findLeaf(tab.root, leafId)!;
+    closeIntoRecents({ title: root === null ? tab.title : `${tab.title} pane`, color: tab.color, root: leaf, focused: leafId }, (entryId) => reopenRef.current(entryId));
     if (root === null) {
       // last pane in the tab — close the tab
       const idx = tabsRef.current.findIndex((t) => t.id === tabId);
@@ -291,6 +312,19 @@ export function useTerminalTabs() {
       focused: t.focused === leafId ? firstLeaf(root) : t.focused,
     }));
   }, [home]);
+
+  /** Reopens the newest closed terminal, or a specific one. A live entry
+   *  remounts its original leaf ids, so the running shells reattach. */
+  const reopenClosed = useCallback((entryId?: number): boolean => {
+    const reopened = takeClosedTerminal(entryId);
+    if (!reopened) return false;
+    const id = nextId.current++;
+    setTabs((prev) => [...prev, { id, title: reopened.title, color: reopened.color, root: reopened.root, focused: reopened.focused }]);
+    setActiveId(id);
+    return true;
+  }, []);
+  const reopenRef = useRef(reopenClosed);
+  reopenRef.current = reopenClosed;
 
   const focusLeaf = (tabId: number, leafId: number) =>
     updateTab(tabId, (t) => (t.focused === leafId ? t : { ...t, focused: leafId }));
@@ -434,6 +468,7 @@ export function useTerminalTabs() {
     toggleMaximizeLeaf,
     moveLeafToTab,
     closeLeaf,
+    reopenClosed,
     focusLeaf,
     focusLeafDirection,
     ratioLeaf,

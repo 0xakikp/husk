@@ -179,6 +179,19 @@ Recorded on 22 December 2026. The everyday capability matrix and the inventory o
 - clipboard history had no secret filtering. **Remediated in 08B** ([PHASE08B.md](PHASE08B.md) §Clipboard);
 - Glyph pauses zsh-autosuggestions inside its own sessions. **This is intentional** (corrected in 08B): Glyph's native suggestion dropdown replaces it, and pausing it fixed the phantom-paste bug (commit 3104f81). The pause is scoped to Glyph sessions and never edits the user's dotfiles. Regression tests now lock this in. An optional shell-native mode may come later, but only after the phantom-paste issue is fixed and covered by regression tests.
 
+### Reopen Closed Terminal and session recovery (recorded 2026-12-23, built in 10A)
+
+Part of workspace continuation. Requirement:
+- Cmd/Ctrl+Shift+T reopens the most recently closed terminal.
+- Recently closed terminals are listed in the Command Center.
+- Undo is offered after a close.
+- The original running session is restored when it is still available. Otherwise the terminal is reconstructed (layout, folders, title), and that case is clearly distinguished.
+- Retention is configurable and bounded, with explicit permanent termination.
+- No command replay and no remote reconnection.
+- It reuses the registry and session persistence; no second session manager.
+
+Built in 10A; see [PHASE10A.md](PHASE10A.md) §6. Validation is in Phase 11, and the Phase 12 Astra audit covers background shell retention.
+
 ## Professional development capability matrix (filled in Phase 09)
 
 One row per capability. Phase 09 fills every column from inspection of the code, not from memory. **Filled 2026-12-23: [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)** (21 rows; P0 items drive 10A–10D).

@@ -64,3 +64,59 @@ Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); 
   - Moving the failure notification's actions onto the block: this needs a keyboard path into decorations.
   - Per-block copy and Quick Look.
   - Block height does not re-measure after a reflow on resize.
+
+## 6. Reopen Closed Terminal and session recovery
+
+### Audit
+
+- **Registry** (`terminal/registry.ts`):
+  - The registry owns each PTY and xterm instance by leaf id.
+  - `createSession` returns an existing session.
+  - Unmounting only detaches the view; `disposeSession` is the single teardown.
+  - `moveLeafToTab` already relies on remounting a live leaf to move it between tabs.
+- **Close paths** (`useTerminalTabs.closeTab` / `closeLeaf`): both called `disposeSession` immediately, so nothing could be undone.
+- **Persistence:**
+  - The pane layout (with current folders and checkpoints) is saved for app relaunch.
+  - Opt-in saved output is keyed by a pane's `historyKey`, and closing a pane deletes it. That deletion is a privacy contract and is kept.
+  - Relaunch already marks rebuilt panes `restored`, which shows "layout restored · fresh shell" or "output restored · fresh shell".
+- **Shortcut audit:**
+  - Cmd/Ctrl+Shift+T was bound, undocumented, to "focus the active terminal" (App.tsx).
+  - Cmd/Ctrl+T (new tab) and Cmd/Ctrl+Shift+W (close tab) are adjacent bindings.
+  - No other binding, menu accelerator or native shortcut uses Shift+T.
+  - Decision: Shift+T now reopens. When nothing is waiting to reopen, it falls back to its earlier behaviour, so the old binding isn't lost.
+  - Ctrl+Shift+T on Windows/Linux joins the existing pending Ctrl-chord decision (§PHASE09 §8).
+
+### Design
+
+- New `src/terminal/closedTerminals.ts`: a recents list, not a session manager.
+  - Close hands the tab (or pane) to it.
+  - **Live retention**: the store defers the registry's own `disposeSession` for the retention window. The shell keeps running unseen, so builds, agents and SSH sessions survive an accidental close.
+    - Reopening remounts the *same leaf ids* and the Terminal reattaches to the untouched session: same process, output, folder and split layout.
+    - `restored` is cleared, so no restore notice claims a fresh shell.
+  - **Reconstruction**: after the window ends, the session is disposed exactly as an immediate close (its saved output is deleted). Only title, colour, split shape and ratios, and folders remain, in memory.
+    - Reopening creates fresh leaf ids marked `restored`, so the existing notice says "layout restored · fresh shell".
+    - Nothing is replayed. Launch folders are local-only (`resolveTerminalLaunchCwd`), so an SSH session is never reconnected.
+- **Limits:**
+  - Retention: Off / 30 s / 2 min (default) / 10 min.
+  - At most 3 live retained terminals; the oldest is ended first. At most 10 remembered entries.
+  - Shortening retention ends sessions already past the new deadline.
+  - Entries are memory-only: no new storage and no change to `huskv2.session.v1`.
+- **Explicit termination**: "End closed terminals now" in the Command Center (with confirmation). With retention set to Off, close ends the shell at once, as before.
+- **Command Center**: "Reopen ‹title›" per entry, with hint "running · reattach" or "new shell in same folder", the pane count, and the shortcut on the newest.
+- **Undo notification** (Settings → Terminal → closeUndo, on by default): "Closed relay", with Undo for live entries and Reopen for reconstructed ones.
+- **Isolation**:
+  - A retained session belongs to no tab, so it cannot become the active terminal, Ask Glyph context or a run target.
+  - Reopening is always a user action.
+
+### Not done
+
+- Closing a single pane reopens it as its own tab, not back into its former split position.
+- There is no quit guard for running terminal jobs in the app today (only Settings and AI-session close handlers). Quitting ends retained shells with the app, exactly like visible ones. A running-jobs quit confirmation is a pending decision.
+- Recently closed entries do not survive an app restart (deliberately: no new storage).
+
+### Native verification (sandbox)
+
+- A ticking loop ran in a new tab and the tab was closed at tick 5 (`06-reopen-before-close.png`).
+- The Undo notification read "Its shell keeps running for 2 minutes" (`07-reopen-undo-toast.png`).
+- About 8 seconds later Cmd+Shift+T reopened the tab with the same process and its output intact: ticks 6–27 had been produced while it was closed, and the status bar showed it running for 26 s (`08-reopen-live-reattached.png`).
+- Reconstruction after expiry is covered by unit tests only. It was not observed natively in this pass.

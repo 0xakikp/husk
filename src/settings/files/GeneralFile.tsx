@@ -1,5 +1,6 @@
 import { BRAND } from "../../brand/brand";
 import { usePrefs, setPrefs } from "../preferences";
+import type { ClosedTerminalRetention } from "../../terminal/closedTerminals";
 import type {
   WordWrap,
   EditorCursorStyle,
@@ -228,6 +229,16 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
         <CfgBool value={p.terminalSavedSuggestions} onChange={(v) => setPrefs({ terminalSavedSuggestions: v })} />
       </CfgRow>
       </>}
+      <CfgRow name="closedTerminals" searchId="terminal.closedTerminalRetention" comment="After you close a terminal, its shell keeps running in the background for this long so Cmd/Ctrl+Shift+T or Undo can bring it back exactly as it was. Up to 3 closed terminals are kept running; the oldest is ended first. After that, reopening starts a new shell in the same folder. Nothing is replayed and nothing reconnects. End them early with End closed terminals now in the Command Center.">
+        <CfgEnum<ClosedTerminalRetention>
+          value={p.closedTerminalRetention}
+          onChange={(closedTerminalRetention) => setPrefs({ closedTerminalRetention })}
+          options={[{ value: "off", label: "End immediately" }, { value: "30s", label: "30 seconds" }, { value: "2m", label: "2 minutes" }, { value: "10m", label: "10 minutes" }]}
+        />
+      </CfgRow>
+      <CfgRow name="closeUndo" searchId="terminal.closedTerminalUndo" comment="Show a notification with Undo after closing a terminal.">
+        <CfgBool value={p.closedTerminalUndo} onChange={(v) => setPrefs({ closedTerminalUndo: v })} />
+      </CfgRow>
       <CfgRow name="cursorBlink" searchId="terminal.cursorBlink" comment="Blink the terminal cursor.">
         <CfgBool value={p.cursorBlink} onChange={(v) => setPrefs({ cursorBlink: v })} />
       </CfgRow>

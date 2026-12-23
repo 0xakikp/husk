@@ -15,6 +15,7 @@ const SHORTCUTS = [
   { keys: "⌘/Ctrl S", desc: "Save file (editor)" },
   { keys: "⌘/Ctrl T", desc: "New terminal tab" },
   { keys: "⌘/Ctrl Shift W", desc: "Close terminal tab" },
+  { keys: "⌘/Ctrl Shift T", desc: "Reopen closed terminal (focuses the terminal when none)" },
   { keys: "⌘/Ctrl Tab", desc: "Next terminal tab" },
   { keys: "⌘/Ctrl Shift Tab", desc: "Previous terminal tab" },
   { keys: "⌘/Ctrl 1–9", desc: "Switch to tab 1–9" },
