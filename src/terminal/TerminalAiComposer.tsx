@@ -1554,7 +1554,7 @@ export function TerminalAiComposer({
     const selected = getSession(sessionId);
     const selectedScope = conversationScope(selected);
     if (!mayAttachFocusedPane(selectedScope, { paneKey: getActiveTerminalPane()?.key })) {
-      toast({ title: "This conversation belongs to another pane", message: `Focus ${selectedScope.kind === "pane" ? selectedScope.label : "its pane"} to attach its output. Other panes are never attached to it.`, variant: "warning" });
+      toast({ title: "This conversation belongs to another pane", message: `Focus ${selectedScope.kind === "pane" ? `the ${scopeLabel(selectedScope).name} pane` : "its pane"} to attach its output. Other panes are never attached to it.`, variant: "warning" });
       return;
     }
     const remote = normalizeRemoteWorkspace(selected.remoteWorkspace);
@@ -1632,7 +1632,7 @@ export function TerminalAiComposer({
     if (busy || automaticBusy || !activePane) return;
     const cwd = normalizeWorkspacePath(activeTerminalCwd);
     const routedTab = /^tab-(\d+)$/.exec(routedSessionId);
-    const label = cwd ? `Pane · ${workspaceDisplayName(cwd)}` : "Terminal pane";
+    const label = cwd ? workspaceDisplayName(cwd) : "Terminal";
     const created = createSession({
       name: "New pane chat",
       source: "terminal",
@@ -3336,7 +3336,7 @@ export function TerminalAiComposer({
             {variant === "docked" && sessionPickerOpen && (
               <div className="composer-session-menu" role="dialog" aria-label="Choose an AI conversation">
                 <div className="composer-session-menu-head">
-                  <span>CONVERSATIONS</span>
+                  <span>Conversations</span>
                   <small>Saved locally</small>
                 </div>
                 <div className="composer-session-menu-list">

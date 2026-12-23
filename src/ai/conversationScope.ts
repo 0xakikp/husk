@@ -68,7 +68,8 @@ export function scopeLabel(scope: ConversationScope, tabName?: (tabId: number) =
     case "standalone": return { kind: "Standalone", name: "General" };
     case "workspace": return { kind: "Workspace", name: folderName(scope.workspacePath) };
     case "tab": return { kind: "Tab", name: tabName?.(scope.tabId) ?? `Tab ${scope.tabId}` };
-    case "pane": return { kind: "Pane", name: scope.label };
+    // Early pane chats stored "Pane · relay"; the kind is shown separately.
+    case "pane": return { kind: "Pane", name: scope.label.replace(/^Pane · /, "") || "Terminal" };
   }
 }
 

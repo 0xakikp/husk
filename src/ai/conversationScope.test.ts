@@ -73,3 +73,8 @@ describe("per-conversation model", () => {
     expect(switchNeedsReview({ messages: [{}] }, anthropic, "openai")).toBe(true);
   });
 });
+
+it("shows a pane's folder once, including labels saved with the old prefix", () => {
+  expect(scopeLabel({ kind: "pane", paneKey: "k", label: "relay" })).toEqual({ kind: "Pane", name: "relay" });
+  expect(scopeLabel({ kind: "pane", paneKey: "k", label: "Pane · relay" })).toEqual({ kind: "Pane", name: "relay" });
+});
