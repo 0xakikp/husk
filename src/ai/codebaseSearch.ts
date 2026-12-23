@@ -1,4 +1,6 @@
 import { readDirScoped, readFileScoped } from "../fs";
+import { searchWorkspace, type WorkspaceSearchOutcome } from "../explorer/search";
+import { scanForSecrets } from "./contextItems";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./workspaceScope";
 import { watchFileChanges, watchRepositoryChanges } from "../editor/fileChanges";
 
@@ -184,6 +186,17 @@ export function clearCodebaseIndex(): void {
   for (const listener of invalidationListeners) { try { listener(); } catch { /* Independent subscribers. */ } }
 }
 
+/** Lower-case search terms without stop words, at most 16. */
+function queryTerms(query: string): string[] {
+  const terms: string[] = query.slice(0, 256)
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length > 1 && !["the", "and", "or", "in", "on", "at", "to", "for", "of", "with", "by", "is", "are", "was", "were", "be", "been", "have", "has", "had", "do", "does", "did", "will", "would", "could", "should", "may", "might", "can", "a", "an", "this", "that", "these", "those", "it", "its", "from", "as", "into", "through", "during", "before", "after", "above", "below", "between", "under", "again", "further", "then", "once", "here", "there", "when", "where", "why", "how", "all", "any", "both", "each", "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so", "than", "too", "very", "just", "now"].includes(t));
+
+  terms.splice(16);
+  return terms;
+}
+
 export interface SearchResult {
   path: string;
   score: number;
@@ -197,12 +210,7 @@ export function searchCodebase(query: string, limit = 10, snapshot = index): Sea
     return [];
   }
 
-  const terms = query.slice(0, 256)
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length > 1 && !["the", "and", "or", "in", "on", "at", "to", "for", "of", "with", "by", "is", "are", "was", "were", "be", "been", "have", "has", "had", "do", "does", "did", "will", "would", "could", "should", "may", "might", "can", "a", "an", "this", "that", "these", "those", "it", "its", "from", "as", "into", "through", "during", "before", "after", "above", "below", "between", "under", "again", "further", "then", "once", "here", "there", "when", "where", "why", "how", "all", "any", "both", "each", "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so", "than", "too", "very", "just", "now"].includes(t));
-
-  terms.splice(16);
+  const terms = queryTerms(query);
   if (terms.length === 0) {
     return [];
   }
@@ -304,4 +312,66 @@ export function formatSearchResults(results: SearchResult[]): string {
           : "")
     )
     .join("\n\n");
+}
+
+/* Phase 10A: AI search on the native engine (the one the Files search uses).
+   It honours .gitignore, covers up to 100k entries and needs no per-request
+   index, where the JavaScript index stops at 1,000 files. The same ignore
+   rules and scoring weights apply, and sensitive file names are excluded. */
+const NATIVE_TERMS = 4;
+const DEFINITION = (terms: string[]) => new RegExp(`(?:function|class|interface|type|const|let|var|def|fn|func|struct|enum|trait|impl)\\s+\\w*(?:${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "i");
+
+function excludedPath(rel: string): boolean {
+  const parts = rel.split("/");
+  const name = parts[parts.length - 1] ?? "";
+  return parts.slice(0, -1).some((dir) => ignoredDirectories.has(dir) || dir.endsWith(".egg-info"))
+    || ignoredFiles.test(name) || scanForSecrets(rel, "").length > 0;
+}
+
+export type NativeCodebaseSearch = { results: SearchResult[]; coverage: CodebaseCoverage };
+
+export async function searchCodebaseNative(root: string, query: string, limit = 10, signal?: AbortSignal): Promise<NativeCodebaseSearch> {
+  const terms = queryTerms(query).sort((a, b) => b.length - a.length).slice(0, NATIVE_TERMS);
+  const empty = { results: [], coverage: { partial: false, reasons: [], indexedFiles: 0, skippedFiles: 0 } };
+  if (!terms.length) return empty;
+  const runs: Promise<WorkspaceSearchOutcome>[] = [];
+  for (const term of terms) {
+    runs.push(searchWorkspace({ root, query: term, mode: "contents", maxResults: 300, signal }));
+    runs.push(searchWorkspace({ root, query: term, mode: "files", maxResults: 50, signal }));
+  }
+  const outcomes = await Promise.all(runs);
+  const byFile = new Map<string, { score: number; lines: Map<number, string> }>();
+  const definition = DEFINITION(terms);
+  outcomes.forEach((outcome, index) => {
+    const term = terms[Math.floor(index / 2)];
+    for (const hit of outcome.results) {
+      if (excludedPath(hit.rel)) continue;
+      const file = byFile.get(hit.rel) ?? { score: 0, lines: new Map<number, string>() };
+      if (hit.line == null) {
+        file.score += hit.name.toLowerCase().includes(term) ? 25 : 10;
+      } else if (!file.lines.has(hit.line)) {
+        const text = (hit.text ?? "").trim().slice(0, 600);
+        file.lines.set(hit.line, text);
+        file.score += 3 + (definition.test(text) ? 20 : 0);
+      } else {
+        file.score += 3;
+      }
+      byFile.set(hit.rel, file);
+    }
+  });
+  const reasons = new Set<string>();
+  let scanned = 0, skipped = 0;
+  for (const outcome of outcomes) {
+    scanned = Math.max(scanned, outcome.scannedFiles);
+    skipped = Math.max(skipped, outcome.skippedFiles);
+    if (outcome.truncated) reasons.add("Some terms matched more lines than were collected");
+    if (outcome.timedOut) reasons.add("The search stopped at its time limit");
+    if (outcome.reason) reasons.add(outcome.reason);
+  }
+  const results = [...byFile.entries()].map(([path, file]) => {
+    const matches = [...file.lines.entries()].sort((a, b) => a[0] - b[0]).slice(0, 5).map(([line, text]) => ({ line, text }));
+    return { path, score: file.score, matches, snippet: matches.map((m) => m.text).join("\n").slice(0, 2_000) };
+  }).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+  const cap = Math.max(1, Math.min(20, Number.isFinite(limit) ? Math.floor(limit) : 10));
+  return { results: results.slice(0, cap), coverage: { partial: reasons.size > 0, reasons: [...reasons], indexedFiles: scanned, skippedFiles: skipped } };
 }

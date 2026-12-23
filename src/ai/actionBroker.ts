@@ -6,6 +6,7 @@ import {
   buildCodebaseIndex,
   formatSearchResults,
   searchCodebase,
+  searchCodebaseNative,
 } from "./codebaseSearch";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./workspaceScope";
 import { addPendingMcpAction } from "./pendingActions";
@@ -264,11 +265,19 @@ export async function executeHuskAction(
             activity: "search remote workspace",
           };
         }
-        // Use this request's fresh snapshot. Another chat may build an index at
-        // the same time, and files may change between successive searches.
-        const index = await buildCodebaseIndex(scope.root, { signal: context.signal });
+        // Native engine first (.gitignore-aware, no per-request index). The
+        // JavaScript index stays as a fallback if the native search fails.
+        let results;
+        try {
+          results = (await searchCodebaseNative(scope.root, request.query, request.limit ?? 10, context.signal)).results;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") throw error;
+          // Use this request's fresh snapshot. Another chat may build an index
+          // at the same time, and files may change between searches.
+          const index = await buildCodebaseIndex(scope.root, { signal: context.signal });
+          results = searchCodebase(request.query, request.limit ?? 10, index);
+        }
         checkCancellation(context);
-        const results = searchCodebase(request.query, request.limit ?? 10, index);
         return protectToolResult({
           state: "complete",
           summary: `Searched workspace for ${request.query}`,

@@ -18,3 +18,14 @@ Contract kept from Phase 09: every candidate starts with exactly what was typed 
 The dropdown (`AutocompleteBar`) is restyled to CORE: an opaque popover, monospace for the command, interface type for descriptions. It flips above the cursor near the bottom edge, stays inside the window, and never takes focus (mouse-down no longer moves focus out of the terminal).
 
 Native: `01` (subcommands with descriptions), `02` (Tab inserted `git status` and nothing ran), `03` (flags). Tests: `suggestions/composer.test.ts`, `suggestions/engine.test.ts`, `useAutocomplete.test.tsx`.
+
+## 2. One code search engine for people and AI
+
+The matrix found two engines: the native `workspace_search` used by Files search (honours .gitignore, 100k entries, cancellable) and a JavaScript index the AI rebuilt per request (hard-coded ignores, 1,000 files). The AI's `workspace.search` now uses the native engine (`searchCodebaseNative` in `src/ai/codebaseSearch.ts`):
+- The four most specific query terms each get a content and a file-name search, in parallel.
+- Hits are merged with the previous scoring weights: file name 25, path 10, matching line 3, definition +20.
+- The same ignore rules apply, and sensitive file names (`.env*`, credentials, keys) are excluded before anything reaches the model. `protectToolResult` still withholds secret-looking output.
+- Coverage reports truncation or a time limit.
+- The JavaScript index remains only as a fallback if the native call fails. Cancellation still cancels.
+
+Tests: `codebaseSearchNative.test.ts` (merge, scoring, exclusions, stop words); existing `actionBroker` and `codebaseSearch` suites unchanged. Native: the engine is the one Files search has used since Phase 06 (11 Rust tests). An AI-driven search was not exercised natively, because the local fixture model does not issue tool calls.
