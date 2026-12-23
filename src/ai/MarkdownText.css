@@ -1,0 +1,13 @@
+/* Checklist items in AI replies ("- [ ] step", "- [x] step"), as Task Mode's
+   plan asks for. Loaded with MarkdownText, so the docked chat and the chat
+   window both draw them; the marks match the plan in the task card. */
+.wb-md-task-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 0.3em;
+  color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+}
+.wb-md-task.is-done .wb-md-task-mark { color: var(--primary); }
+.wb-md-task.is-done .wb-md-li-text { color: color-mix(in srgb, var(--muted-foreground) 90%, transparent); }
+:root[data-glyph] .wb-md-task.is-done .wb-md-task-mark { color: var(--glyph-accent); }

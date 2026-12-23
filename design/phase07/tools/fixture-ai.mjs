@@ -32,6 +32,34 @@ const REPLIES = [
   ].join(""),
 ];
 
+// Task Mode (10A §19): the system context asks for a plan as a checklist, so
+// a Task Mode request gets a reply that keeps one.
+const TASK_REPLY = [
+  "**Fixture response** · Glyph sandbox, Task Mode, no model involved.\n\n",
+  "The router suite fails because an empty result and a miss share one cache expiry.\n\n",
+  "Plan:\n",
+  "- [x] Read the failing router test\n",
+  "- [ ] Give empty results their own short expiry\n",
+  "- [ ] Add a regression test for an empty result\n",
+  "- [ ] Run the router suite\n\n",
+  "Nothing has been changed yet; the next step is the expiry change.",
+].join("");
+
+// A later turn of the same task: the plan grows and three steps are marked
+// done, so the task card's plan shows an update and has to scroll.
+const TASK_FOLLOW_UP = [
+  "**Fixture response** · Glyph sandbox, Task Mode, no model involved.\n\n",
+  "Updated plan:\n",
+  "- [x] Read the failing router test\n",
+  "- [x] Find where the router sets the cache expiry\n",
+  "- [x] Give empty results their own short expiry\n",
+  "- [ ] Add a regression test for an empty result\n",
+  "- [ ] Add a regression test for a separate miss\n",
+  "- [ ] Run the router suite\n",
+  "- [ ] Review the diff before staging\n\n",
+  "The next step is the regression test for an empty result.",
+].join("");
+
 let served = 0;
 const sse = (res, payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`);
 
@@ -51,10 +79,12 @@ createServer((req, res) => {
   req.on("end", () => {
     let request = {};
     try { request = JSON.parse(body); } catch { /* shape logged below */ }
-    const text = REPLIES[served++ % REPLIES.length];
+    const taskMode = JSON.stringify(request.messages ?? []).includes("Glyph Task Mode");
+    const laterTurn = (request.messages ?? []).some((message) => message?.role === "assistant");
+    const text = taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY) : REPLIES[served++ % REPLIES.length];
     const id = `fixture-${served}`;
     const model = request.model ?? "glyph-fixture";
-    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}`);
+    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}${taskMode ? " task" : ""}`);
     if (request.stream !== true) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id, object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }] }));

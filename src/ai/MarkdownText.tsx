@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { CircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { parseWorkspaceFileReference } from "./fileReferences";
 import { normalizeWorkspacePath } from "./workspaceScope";
+import { cn } from "../lib/utils";
+import "./MarkdownText.css";
+
+/** "[ ] step" or "[x] step" at the start of a list item: a checklist, such as
+ *  the plan Task Mode asks for. */
+const TASK_ITEM = /^\[([ xX])\]\s+(.*)$/;
 
 function renderInline(text: string, workspaceRoot?: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -53,19 +61,22 @@ export function MarkdownText({ text, workspaceRoot }: { text: string; workspaceR
         if (trimmed.startsWith("> ")) return <blockquote key={i}>{renderInline(trimmed.slice(2), workspaceRoot)}</blockquote>;
         const bullet = trimmed.match(/^[-*]\s+(.*)$/);
         const numbered = trimmed.match(/^(\d+)\.\s+(.*)$/);
-        if (bullet) {
+        const item = bullet ? bullet[1] : numbered?.[2];
+        if (item !== undefined) {
+          const task = item.match(TASK_ITEM);
+          const done = Boolean(task && task[1] !== " ");
           return (
-            <div key={i} className="wb-md-li">
-              <span className="wb-md-marker">•</span>
-              <span className="wb-md-li-text">{renderInline(bullet[1], workspaceRoot)}</span>
-            </div>
-          );
-        }
-        if (numbered) {
-          return (
-            <div key={i} className="wb-md-li">
-              <span className="wb-md-marker">{numbered[1]}.</span>
-              <span className="wb-md-li-text">{renderInline(numbered[2], workspaceRoot)}</span>
+            <div key={i} className={cn("wb-md-li", task && "wb-md-task", done && "is-done")}>
+              {(numbered || !task) && <span className="wb-md-marker">{numbered ? `${numbered[1]}.` : "•"}</span>}
+              {task && (
+                <span className="wb-md-task-mark" aria-hidden="true">
+                  <HugeiconsIcon icon={done ? Tick02Icon : CircleIcon} size={11} strokeWidth={1.8} />
+                </span>
+              )}
+              <span className="wb-md-li-text">
+                {renderInline(task ? task[2] : item, workspaceRoot)}
+                {done ? <span className="sr-only"> (done)</span> : null}
+              </span>
             </div>
           );
         }

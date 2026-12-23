@@ -3,8 +3,10 @@ import {
   appendAiTaskEvent,
   createAiTask,
   deriveAiTaskStages,
+  extractTaskPlan,
   isVerificationCommand,
   restoreAiTask,
+  setAiTaskPlan,
   taskModeSystemContext,
   taskCommandFingerprint,
   taskProgress,
@@ -67,5 +69,46 @@ describe("AI Task Mode", () => {
     expect(deriveAiTaskStages(task)[3].state).toBe("pending");
     task = appendAiTaskEvent(task, { id: "retry", type: "check", label: "pnpm test", state: "complete", startedAt: 26, at: 30 });
     expect(deriveAiTaskStages(task)[3].state).toBe("complete");
+  });
+});
+
+describe("Task Mode plan", () => {
+  it("reads the last checklist under a plan heading, in each heading style", () => {
+    for (const heading of ["Plan:", "## Plan", "**Plan**", "**Plan:**", "### Updated plan", "Revised plan:"]) {
+      expect(extractTaskPlan(`Looking at the code.\n\n${heading}\n- [x] Read the failing test\n- [ ] Fix the parser\n\nNext I will edit it.`), heading).toEqual([
+        { text: "Read the failing test", done: true },
+        { text: "Fix the parser", done: false },
+      ]);
+    }
+    const twice = "Plan:\n- [ ] One\n\nLater.\n\nPlan:\n1. [x] One\n2) [X] **Two**\n* [ ] Three";
+    expect(extractTaskPlan(twice)).toEqual([{ text: "One", done: true }, { text: "Two", done: true }, { text: "Three", done: false }]);
+  });
+
+  it("ignores ordinary lists, sentences about a plan and empty checklists", () => {
+    expect(extractTaskPlan("Steps:\n- [ ] not a plan heading")).toBeNull();
+    expect(extractTaskPlan("The plan is to fix it.\n- [ ] after a sentence")).toBeNull();
+    expect(extractTaskPlan("Plan:\n- read the code\n- fix it")).toBeNull();
+    expect(extractTaskPlan("Plan:\n\nNothing yet.")).toBeNull();
+    expect(extractTaskPlan("")).toBeNull();
+  });
+
+  it("bounds the plan, keeps it with the task and restores it after a restart", () => {
+    const long = `Plan:\n${Array.from({ length: 20 }, (_, i) => `- [ ] Step ${i + 1} ${"x".repeat(i === 0 ? 300 : 0)}`).join("\n")}`;
+    const steps = extractTaskPlan(long)!;
+    expect(steps).toHaveLength(12);
+    expect(steps[0].text.length).toBe(160);
+    expect(steps[0].text.endsWith("…")).toBe(true);
+
+    const task = setAiTaskPlan(createAiTask("Fix login", "/work/app", { now: 10 }), [{ text: "Find the bug", done: true }, { text: "Fix it", done: false }], 20);
+    expect(task.plan).toEqual({ steps: [{ text: "Find the bug", done: true }, { text: "Fix it", done: false }], at: 20 });
+    expect(restoreAiTask(JSON.parse(JSON.stringify(task)), 30)?.plan).toEqual(task.plan);
+    expect(restoreAiTask({ ...task, plan: { steps: [{ text: 1, done: "yes" }], at: 20 } }, 30)?.plan).toBeUndefined();
+    expect(restoreAiTask({ ...task, plan: "Plan: - [ ] x" }, 30)?.plan).toBeUndefined();
+  });
+
+  it("asks the AI for a checklist and to tick only steps with evidence", () => {
+    const context = taskModeSystemContext(createAiTask("Fix login", "/work/app"));
+    expect(context).toContain('"Plan:"');
+    expect(context).toContain("Mark a step done only when Glyph returned evidence for it.");
   });
 });

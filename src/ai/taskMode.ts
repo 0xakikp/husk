@@ -27,6 +27,11 @@ export type AiTaskEvent = {
   exitCode?: number | null;
 };
 
+/** One step of the plan the AI keeps in its replies. `done` is what the AI
+ * reports, not evidence: stages and checks stay the evidence. */
+export type AiTaskPlanStep = { text: string; done: boolean };
+export type AiTaskPlan = { steps: AiTaskPlanStep[]; at: number };
+
 export type AiTaskState = {
   id: string;
   objective: string;
@@ -35,6 +40,8 @@ export type AiTaskState = {
   createdAt: number;
   updatedAt: number;
   events: AiTaskEvent[];
+  /** The plan from the AI's latest reply that had one. */
+  plan?: AiTaskPlan;
 };
 
 export type AiTaskStageState = "pending" | "active" | "review" | "complete" | "failed";
@@ -47,6 +54,57 @@ export type AiTaskStage = {
 };
 
 const MAX_TASK_EVENTS = 48;
+const MAX_PLAN_STEPS = 12;
+const MAX_PLAN_STEP_LENGTH = 160;
+
+/** A line that introduces a plan: "Plan:", "## Plan", "**Updated plan**". The
+ * whole line must say so, so a sentence that mentions a plan never counts. */
+const PLAN_HEADING = /^\s{0,3}(?:#{1,6}\s+)?(?:\*\*|__)?\s*(?:(?:updated|revised|current)\s+)?plan\s*:?\s*(?:\*\*|__)?\s*:?\s*$/i;
+const PLAN_ITEM = /^\s{0,6}(?:[-*+]|\d{1,2}[.)])\s+\[([ xX])\]\s+(.*\S)\s*$/;
+
+function planStepText(raw: string): string {
+  const text = raw.replace(/^(\*\*|__)(.*)\1$/, "$2").replace(/\s+/g, " ").trim();
+  return text.length > MAX_PLAN_STEP_LENGTH ? `${text.slice(0, MAX_PLAN_STEP_LENGTH - 1)}…` : text;
+}
+
+/** The last plan in a Task Mode reply: a Markdown checklist right under a plan
+ * heading. Only checklist items count, so an ordinary list in an answer is
+ * never taken for a plan. Returns null when the reply has none. */
+export function extractTaskPlan(text: string): AiTaskPlanStep[] | null {
+  const lines = text.split(/\r\n|\r|\n/);
+  let found: AiTaskPlanStep[] | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!PLAN_HEADING.test(lines[index])) continue;
+    let next = index + 1;
+    while (next < lines.length && !lines[next].trim()) next += 1;
+    const steps: AiTaskPlanStep[] = [];
+    for (; next < lines.length; next += 1) {
+      const item = PLAN_ITEM.exec(lines[next]);
+      if (!item) break;
+      const stepText = planStepText(item[2]);
+      if (stepText) steps.push({ text: stepText, done: item[1] !== " " });
+    }
+    if (steps.length) found = steps.slice(0, MAX_PLAN_STEPS);
+    index = Math.max(index, next - 1);
+  }
+  return found;
+}
+
+export function setAiTaskPlan(task: AiTaskState, steps: AiTaskPlanStep[], now = Date.now()): AiTaskState {
+  return { ...task, plan: { steps: steps.slice(0, MAX_PLAN_STEPS), at: now }, updatedAt: Math.max(task.updatedAt, now) };
+}
+
+function restorePlan(raw: unknown): AiTaskPlan | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const value = raw as Partial<AiTaskPlan>;
+  if (!Array.isArray(value.steps) || typeof value.at !== "number") return undefined;
+  const steps = value.steps
+    .filter((step): step is AiTaskPlanStep => Boolean(step) && typeof step.text === "string" && typeof step.done === "boolean")
+    .slice(0, MAX_PLAN_STEPS)
+    .map((step) => ({ text: planStepText(step.text), done: step.done }))
+    .filter((step) => step.text);
+  return steps.length ? { steps, at: value.at } : undefined;
+}
 
 function makeId(prefix: string, now = Date.now()): string {
   return `${prefix}-${now}-${Math.random().toString(36).slice(2, 8)}`;
@@ -117,6 +175,7 @@ export function restoreAiTask(raw: unknown, now = Date.now()): AiTaskState | und
     : value.status === "paused" || value.status === "completed" || value.status === "stopped"
       ? value.status
       : "paused";
+  const plan = restorePlan(value.plan);
   const events = Array.isArray(value.events)
     ? value.events.filter((event): event is AiTaskEvent => Boolean(event) && typeof event.id === "string" && typeof event.label === "string").slice(-MAX_TASK_EVENTS).map((event) => event.state === "running" ? { ...event, state: "info" as const, detail: "Interrupted by application restart; run again to verify." } : event)
     : [];
@@ -128,6 +187,7 @@ export function restoreAiTask(raw: unknown, now = Date.now()): AiTaskState | und
     updatedAt: typeof value.updatedAt === "number" ? value.updatedAt : now,
     status,
     events,
+    ...(plan ? { plan } : {}),
   };
 }
 
@@ -211,6 +271,7 @@ export function taskModeSystemContext(task: AiTaskState): string {
     "Keep progress grounded in confirmed Glyph tool results and visible terminal output.",
     "Use the smallest useful next action. Never claim a command ran, a check passed, or a file changed unless Glyph returned evidence.",
     "File changes remain reviewable and commands remain subject to Glyph's workspace, draft-input, protected-target, and dangerous-command gates.",
+    "Keep a short plan for the objective as a Markdown checklist under a line that reads \"Plan:\", at most 8 steps: \"- [ ]\" for a step still to do and \"- [x]\" for one that is done. Repeat the whole checklist with updated marks whenever a step is done or the plan changes; Glyph shows the person the latest one. Mark a step done only when Glyph returned evidence for it.",
     "Briefly state what was established, what remains, and the next safe step. Do not manufacture completion percentages or hidden work.",
   ].join("\n");
 }

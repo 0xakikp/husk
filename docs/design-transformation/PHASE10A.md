@@ -643,3 +643,37 @@ Folders for new files are created just before the write, as the one-at-a-time pa
 - `fs.rs`: two new tests. One covers create, replace and remove together; refusing an existing file, a missing folder, a path outside the root, an empty change and a link; and Undo. The other makes a later step fail and checks that the earlier ones are put back.
 - `pendingEdits.test.ts`: five new tests. They cover one native call for four edits across three files, a stale edit, a create over an existing file, a file saved between the read and the write, Undo after a hand edit, and mixed chats or remote edits.
 - `PendingEditsReview.test.tsx`: two new tests. A chat's local edits go in as one set and remote edits stay single; a refused set leaves every edit queued.
+
+## 19. Task Mode plan
+
+The task card showed Glyph's evidence stages: Context, Work, Changes and Checks. It did not show the steps the AI intended, so nobody could see what it meant to do next or how far it thought it had got.
+
+**Now:**
+- **Asking for a plan.** The Task Mode system context asks the AI to keep a short plan under a line that reads "Plan:". It is a Markdown checklist of at most 8 steps. The AI repeats it with updated marks whenever a step is done or the plan changes, and may tick a step only when Glyph returned evidence for it.
+- **Reading it.** After each reply in a task, Glyph reads the last checklist under a plan heading (`extractTaskPlan` in `src/ai/taskMode.ts`). The headings it accepts are "Plan:", "## Plan", "**Plan**", "Updated plan" and "Revised plan". Only checklist items count, so an ordinary list in an answer is never taken for a plan.
+- **Showing it.** The task card shows the plan above the stages, with "N of M done" (`TaskModePlan.tsx`). Its tooltip says that a tick is what the AI reports, while the stages are Glyph's evidence. The progress bar still counts evidence only.
+- **Keeping it.** The plan is saved with the task and comes back after a restart. A restored plan has the same bounds as a new one: at most 12 steps of 160 characters.
+- **Fitting it.** The plan list is at most 108 px tall, about five and a half steps, so a long plan cannot push the conversation out of a short window. When a new plan arrives, the list scrolls so that the first step still to do is in view, with the step before it for context. A list that scrolls can be reached with Tab.
+- **In the reply.** Checklist items in any AI reply (`- [ ]`, `- [x]`, and numbered `1. [x]`) are drawn with the same circle and tick as the plan, not as literal brackets (`MarkdownText`). Its styles load with the component, so the chat window draws them too. A tick has the hidden text "(done)" for screen readers.
+
+**Tests:**
+- `taskMode.test.ts`: four new tests. They cover each heading style; the last plan in a reply wins; ordinary lists, sentences that mention a plan, and empty checklists are ignored; the bounds and restore; and the request in the system context.
+- `TaskModePlan.test.tsx`: two tests. One renders the steps and their done state, and nothing without a plan. The other gives the list a layout and checks that it scrolls to the first step still to do, back to the top for a fresh plan, and is focusable only while it scrolls.
+- `MarkdownText.test.tsx`: checked, unchecked and numbered checklist items get marks. A plain bullet, `[link]` text and `[]` stay ordinary list items.
+
+**Fixture.** The sandbox AI fixture (`design/phase07/tools/fixture-ai.mjs`) answers a Task Mode request with a reply that keeps a plan, so the card can be checked without a model. A later turn of the same task gets an updated plan of seven steps with three done, so the update and the scrolling can be checked too.
+
+### Native verification (sandbox)
+
+The sandbox's local provider pointed at the fixture on 127.0.0.1:1235, through Glyph's real streaming client: 7 tools offered and the Task Mode context sent. The Base URL was put back to 1234 afterwards.
+
+| Step | Result | Evidence |
+|---|---|---|
+| New chat, Task on, "Fix the failing router test", Start | The card shows "Plan 1 of 4 done": the first step ticked and dimmed, three circles, then the stages | `40-task-plan-in-card.png` |
+| Quit and relaunch | The task comes back paused with the same plan | |
+| Resume, then a follow-up | "Plan 3 of 7 done". The list scrolls, so the four steps still to do are all in view, with a thin scrollbar; Work shows 2 responses | `44-task-plan-updated-scrolled.png` |
+| Hide the card and read the reply | The checklist in the reply has ticks and circles, not `[x]` and `[ ]` | `45-reply-checklist-marks.png` |
+
+**Defects found and fixed here:**
+- In a 790-pixel window, the first plan already left room for only a line of the conversation, and a plan of eight steps would have pushed it out. The list now has a bounded height and scrolls (see *Fitting it*).
+- The reply showed the plan as bullets with literal `[x]` and `[ ]`, although Glyph had asked for that format. Replies now draw checklist items (see *In the reply*).

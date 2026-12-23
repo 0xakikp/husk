@@ -1746,6 +1746,18 @@
 .task-mode-stage.is-review .task-mode-stage-mark { color: #d9a93f; }
 .task-mode-stage.is-failed .task-mode-stage-mark { color: var(--destructive); }
 
+/* The AI's plan from its latest reply (taskMode.ts extractTaskPlan). */
+.task-mode-plan { margin: 12px 0 0; }
+.task-mode-plan-head { display: flex; align-items: baseline; gap: 6px; color: var(--foreground); font-size: 12px; font-weight: 500; }
+.task-mode-plan-head span { color: color-mix(in srgb, var(--muted-foreground) 75%, transparent); font-size: 11.5px; font-weight: 400; }
+.task-mode-plan ol { position: relative; display: grid; gap: 3px; max-height: 108px; margin: 6px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; }
+.task-mode-plan ol:focus-visible { border-radius: 3px; outline: 1px solid var(--primary); outline-offset: 2px; }
+.task-mode-plan-step { display: flex; align-items: flex-start; gap: 6px; min-width: 0; color: color-mix(in srgb, var(--foreground) 88%, transparent); font-size: 12px; line-height: 1.4; }
+.task-mode-plan-mark { display: inline-flex; flex-shrink: 0; margin-top: 2px; color: color-mix(in srgb, var(--muted-foreground) 50%, transparent); }
+.task-mode-plan-text { min-width: 0; overflow-wrap: anywhere; }
+.task-mode-plan-step.is-done { color: color-mix(in srgb, var(--muted-foreground) 85%, transparent); }
+.task-mode-plan-step.is-done .task-mode-plan-mark { color: var(--primary); }
+
 .task-mode-actions {
   flex-wrap: wrap;
   gap: 6px;

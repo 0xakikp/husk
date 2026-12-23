@@ -166,6 +166,8 @@ import {
   appendAiTaskEvent,
   createAiTask,
   deriveAiTaskStages,
+  extractTaskPlan,
+  setAiTaskPlan,
   setAiTaskStatus,
   taskCommandFingerprint,
   taskModeSystemContext,
@@ -174,6 +176,7 @@ import {
   type AiTaskState,
 } from "../ai/taskMode";
 import { CHAT_MAX_WIDTH, CHAT_MIN_WIDTH, chatLayout, countTerminalColumns, sideResizeKey, type ChatLayout } from "./chatWidth";
+import { TaskModePlan } from "./TaskModePlan";
 import "./TerminalAiComposer.css";
 import "./FullChatTranscript.css";
 import "./GlyphAskCarbon.css";
@@ -462,6 +465,7 @@ function TaskModeCard({
       </div>
       {expanded && (
         <>
+          <TaskModePlan plan={task.plan} />
           <ol className="task-mode-stages" aria-label="Task stages">
             {stages.map((stage) => (
               <li key={stage.id} className={cn("task-mode-stage", `is-${stage.state}`)} aria-current={stage === current ? "step" : undefined}>
@@ -2341,6 +2345,13 @@ export function TerminalAiComposer({
             : message));
         }
         if (parsed.rejected) toast({ title: "Ignored an invalid edit proposal", message: "Only valid workspace-scoped proposals can be reviewed.", variant: "error" });
+      }
+      // The AI keeps its plan in its replies (taskModeSystemContext); the
+      // task card shows the newest one.
+      const planTask = taskAtRequest;
+      const planSteps = planTask && assistantResponse ? extractTaskPlan(assistantResponse) : null;
+      if (planTask && planSteps) {
+        updateExistingSession(sessionId, (current) => current.task?.id === planTask.id ? { ...current, task: setAiTaskPlan(current.task, planSteps) } : current);
       }
     } catch (e) {
       textBatch.flush();

@@ -341,6 +341,7 @@
 :root[data-glyph] .task-mode-marker,
 :root[data-glyph] .task-mode-stage.is-active .task-mode-stage-mark,
 :root[data-glyph] .task-mode-stage.is-complete .task-mode-stage-mark { color: var(--glyph-accent); }
+:root[data-glyph] .task-mode-plan-step.is-done .task-mode-plan-mark { color: var(--glyph-accent); }
 :root[data-glyph] .task-mode-progress { background: var(--glyph-chip); }
 :root[data-glyph] .task-mode-progress > span { background: var(--glyph-accent); }
 :root[data-glyph] .task-mode-actions button {
