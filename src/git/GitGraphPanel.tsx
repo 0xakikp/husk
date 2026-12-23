@@ -6,6 +6,7 @@ import { structuredLog } from "./client";
 import { useWorkspaceRoot } from "../workspace/store";
 import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import "./GitAuxPanels.css";
+import { EXACT_INPUT } from "./exactInput";
 
 const PAGE_SIZE = 30;
 const MAX_COMMITS = 300;
@@ -47,7 +48,7 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} className="panel-header-action" aria-label="Close commit history"><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>
         </div>
         <p className="basis-full truncate text-[11px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
-        <input type="search" aria-label="Search loaded commits" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded commits…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
+        <input {...EXACT_INPUT} type="search" aria-label="Search loaded commits" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded commits…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
         {loading ? <p className="p-3 text-xs text-muted-foreground" role="status">Loading commits…</p> : error ? (

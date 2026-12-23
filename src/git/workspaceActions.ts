@@ -27,6 +27,25 @@ export async function listBranches(cwd: string): Promise<BranchEntry[]> {
   });
 }
 
+/** Each remote's default branch as this clone recorded it in
+ *  refs/remotes/<remote>/HEAD. Git writes that record on `git clone`,
+ *  `git remote set-head`, and (Git 2.48 and later) a fetch that finds it
+ *  missing; it may be stale. A remote without one is left out: its default
+ *  is unknown, never guessed from branch names. Reads local refs only; no
+ *  remote is contacted. */
+export async function recordedDefaultBranches(cwd: string): Promise<Map<string, string>> {
+  const out = await runGit(["for-each-ref", "--format=%(refname)%00%(symref)%00", "refs/remotes/*/HEAD", "refs/remotes/*/*/HEAD"], cwd);
+  const defaults = new Map<string, string>();
+  for (const [ref, symbolic] of records(out, 2)) {
+    const remote = ref.slice("refs/remotes/".length, -"/HEAD".length);
+    const prefix = `refs/remotes/${remote}/`;
+    if (ref.startsWith("refs/remotes/") && ref.endsWith("/HEAD") && remote && symbolic.startsWith(prefix) && symbolic.length > prefix.length) {
+      defaults.set(remote, symbolic.slice(prefix.length));
+    }
+  }
+  return defaults;
+}
+
 export async function listRemotes(cwd: string): Promise<RemoteEntry[]> {
   const names = (await runGit(["remote"], cwd)).split("\n").filter(Boolean);
   return Promise.all(names.map(async (name) => {

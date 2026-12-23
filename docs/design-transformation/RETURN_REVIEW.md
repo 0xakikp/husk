@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §7 checkpoint (`0024ccd`). The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §8 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -28,16 +28,16 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | In progress: §1–§7 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd` |
-| Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, sizing commit (see `git log`) |
+| 10B | In progress: §1–§8 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, §8's commit (see `git log`) |
+| Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92` |
 | 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 174 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 175 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, relaxed tab sizing): tsc clean; Vitest 382 files, 4,741 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-24, PHASE10B §8): tsc clean; Vitest 383 files, 4,765 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
 
 ## 2. Launch the builds
 
@@ -151,7 +151,9 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Conflicts: use one side, abort a stopped operation | Partial (merge and rebase natively; the rest by real-Git tests) | `phase10b/08–13` | PHASE10B §5 |
 | AI review of the staged, uncommitted or outgoing change; commit drafts | Partial (outgoing, secret refusal, size limits, non-JSON reply and Stop by tests) | `phase10b/14–24` | PHASE10B §6 |
 | AI review of one commit, a branch against another, editor code; a pull request's branch | Partial (the pull request needs gh and GitHub; the pickers' pop-ups by tests) | `phase10b/25–33` | PHASE10B §7 |
-| Repository awareness, multi-account identity, several repositories per workspace | Not started (next in 10B) | — | HANDOFF Next |
+| Asking before Push or Publish sends commits to a remote's recorded default branch or a branch named for the repository | Partial (names with bidirectional controls and an unreadable record by tests) | `phase10b/34–44` | PHASE10B §8 |
+| Repository awareness: the same wording on every surface, the worktree indicator, the identity check | Not started (next in 10B) | — | HANDOFF Next |
+| Multi-account identity, several repositories per workspace | Not started | — | HANDOFF Next |
 
 ### Context Bar, Logs, Settings
 
@@ -207,7 +209,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 
 - **Tabs** (TAB_MANAGEMENT §1, §3): only the right-click menu lists every tab; nothing signposts hidden tabs once the strip scrolls; no Close Others; Ctrl+Tab cycles terminals only; ⌘K does not find tabs. Fixed in §3: tabs never shrank, close buttons were all named "Close tab", selecting a tab shifted its neighbours, and compact density kept 37 px tabs in a 36 px bar.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
-- **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base.
+- **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base; asking before a push covers Glyph's own Push and Publish, not pushes typed in the terminal, and knows a remote's default only from the clone's `refs/remotes/<remote>/HEAD`.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.
 - **Capability limits** (CAPABILITY_MATRIX): `read_file` and `write_file` accept any absolute path; one workspace root; approval queues and the AI edit queue are lost on restart; CLI agents only plan.
 - **Security items left open** (PHASE09 §3, §8): `csp: null`, Linux secrets in a 0600 file, MCP secrets detected by variable name only.
@@ -231,6 +233,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - Language servers only in trusted folders, never the home folder or `/`, with credential-free environments.
 - Glyph's Git ignores another repository's `GIT_*` variables.
 - AI review sends nothing before the press, withholds files that may hold secrets, and shows only findings that quote what was sent.
+- Push and Publish ask before sending commits to a remote's recorded default branch or a named branch. The check is read again when the button is pressed, and a check that fails stops the push. Names with bidirectional controls are spelled out, and Git name fields no longer autocorrect (`release` had become `Release`).
 
 **Incidents** (all contained and documented):
 - Phase 06 captures that showed clipboard text and other windows were deleted, never committed.

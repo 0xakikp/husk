@@ -7,6 +7,7 @@ import { useWorkspaceRoot } from "../workspace/store";
 import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import { safeIssueUrl } from "./issueUrl";
 import "./GitAuxPanels.css";
+import { EXACT_INPUT } from "./exactInput";
 
 const PAGE_SIZE = 30;
 const MAX_ISSUES = 300;
@@ -45,7 +46,7 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} className="panel-header-action" aria-label="Close issues"><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>
         </div>
         <p className="basis-full truncate text-[11px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
-        <input type="search" aria-label="Search loaded issues" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded issues…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
+        <input {...EXACT_INPUT} type="search" aria-label="Search loaded issues" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded issues…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
         {loading ? <p role="status" className="p-3 text-xs text-muted-foreground">Loading open issues…</p> : error ? <div className="space-y-3 p-3"><p role="alert" className="break-words text-xs text-destructive">Could not load issues: {error}</p>{workspace && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}</div> : <>

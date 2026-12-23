@@ -7,6 +7,7 @@ import {
   type WorktreeEntry, type WorktreeRemoval,
 } from "./worktrees";
 import "./RepositoryActions.css";
+import { EXACT_INPUT } from "./exactInput";
 
 const readable = (error: unknown) => (error instanceof Error ? error.message : typeof error === "string" ? error : "Git could not complete this request.").slice(0, 2000);
 const display = (text: string) => text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
@@ -144,7 +145,7 @@ export function WorktreesPanel({ snapshot, onClose, onChanged, runAction }: {
           <label className="git-action-checkbox"><input type="radio" name="worktree-branch" checked={!createBranch} disabled={disabled || !free.length} onChange={() => { setCreateBranch(false); chooseBranch(""); }} />Existing branch</label>
         </fieldset>
         {createBranch
-          ? <label>Branch name<input aria-label="New branch name" value={branch} disabled={disabled} onChange={(event) => chooseBranch(event.target.value)} placeholder="feature/login" autoComplete="off" spellCheck={false} /></label>
+          ? <label>Branch name<input {...EXACT_INPUT} aria-label="New branch name" value={branch} disabled={disabled} onChange={(event) => chooseBranch(event.target.value)} placeholder="feature/login" autoComplete="off" spellCheck={false} /></label>
           : <label>Branch<select aria-label="Existing branch" value={branch} disabled={disabled} onChange={(event) => chooseBranch(event.target.value)}>
             <option value="">Choose a branch not checked out elsewhere</option>
             {free.map((entry) => <option key={entry.ref} value={entry.name}>{display(entry.name)}</option>)}
@@ -153,7 +154,7 @@ export function WorktreesPanel({ snapshot, onClose, onChanged, runAction }: {
           <option value="">Current commit{snapshot.branch && !snapshot.detached ? ` (${display(snapshot.branch)})` : ""}</option>
           {branches.map((entry) => <option key={entry.ref} value={entry.ref}>{entry.kind === "remote" ? `${display(entry.name)} · remote` : display(entry.name)}</option>)}
         </select></label>}
-        <label>Folder name<input aria-label="Worktree folder name" value={folder} disabled={disabled} onChange={(event) => { setFolder(event.target.value); setFolderEdited(true); }} placeholder="feature-login" maxLength={64} autoComplete="off" spellCheck={false} /></label>
+        <label>Folder name<input {...EXACT_INPUT} aria-label="Worktree folder name" value={folder} disabled={disabled} onChange={(event) => { setFolder(event.target.value); setFolderEdited(true); }} placeholder="feature-login" maxLength={64} autoComplete="off" spellCheck={false} /></label>
         {main && folder && <p className="git-action-hint git-worktree-target">Created at {wrappable(worktreeLocation(main.path, folder))}</p>}
         <button type="submit" disabled={disabled || !valid}>Add worktree</button>
       </form>

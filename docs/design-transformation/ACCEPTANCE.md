@@ -42,6 +42,16 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 - [ ] **AI review of a commit or a branch** (*AI*). Choose *One commit*, then *This branch against another*. Only that commit's files, or the branch's changes since it diverged, are listed. The results say which revision the line numbers belong to. Evidence: `phase10b/25–27`. Source: PHASE10B §7.
 - [ ] **AI review of editor code** (*AI*). Select lines in the editor, right-click inside the selection, and choose *Review Selection with AI…*. Source Control opens with *Selected code · path:a–b*, widened to whole lines. Evidence: `phase10b/28–29`.
 - [ ] **AI turned off.** Settings › AI off. Source Control shows neither *Review changes with AI…* nor *Draft with AI*, and the editor's menu has no AI section. Evidence: `phase10b/33`.
+- [ ] **Asking before a push to an important branch.** In a clone whose `origin/HEAD` names `main`, commit on `main` and open Source Control.
+  - The upstream line says "asks before push", and the button reads *Push ↑1…*.
+  - Press it: a question names the branch and why. *Cancel* or Escape pushes nothing; *Push to origin/main* pushes.
+  - With `origin/HEAD` deleted (`git remote set-head origin -d`), Push sends at once.
+  - Evidence: `phase10b/34–36`. Source: PHASE10B §8.
+- [ ] **Asking before publishing.** On a branch with no upstream, open *Publish & tracking*.
+  - With `main` as the destination, the review box says it is origin's default branch, and the button reads *Publish to main*.
+  - Under *Ask before publishing to*, name a branch of your own. It is listed in every worktree of the repository, and *Remove* forgets it.
+  - Evidence: `phase10b/37–40`.
+- [ ] **Branch names stay as typed.** Type `release` as the destination, then click elsewhere. It stays lowercase, and macOS offers no correction. Evidence: `phase10b/41` (the defect, before the fix).
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

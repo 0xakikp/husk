@@ -29,6 +29,13 @@
 .git-repository-actions > footer { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; border-top:1px solid var(--border); padding:9px 12px; font-size:11px; color:var(--muted-foreground); }
 [data-theme="light"] .git-action-warning { color:#855a08; }
 [data-theme="light"] .git-action-error { color:#b42335; }
+/* Ask before publishing (PHASE10B §8). */
+.git-publish-guard > strong { display:block; color:var(--foreground); font-size:11px; font-weight:500; }
+.git-publish-guard ul { list-style:none; margin:6px 0; padding:0; display:grid; gap:5px; }
+.git-publish-guard li { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; min-width:0; }
+.git-publish-guard li > span:first-child { font:11.5px/1.35 var(--font-mono); overflow-wrap:anywhere; }
+.git-publish-guard li > button { margin-inline-start:auto; padding:1px 7px; }
+.git-publish-guard > button { margin-top:4px; }
 /* Checkpoints (PHASE10B §3). */
 .git-checkpoint-files { margin:8px 0; padding:0; border:0; min-width:0; }
 .git-checkpoint-files legend { padding:0; }

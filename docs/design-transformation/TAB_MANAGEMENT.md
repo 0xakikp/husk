@@ -115,3 +115,4 @@ The capture of the quit dialog predates one refinement: each row now shows folde
 - The Tab Navigator in the Command Center, with recent-tab order.
 - ⌘1–9 in visual order.
 - Running and unsaved indicators. CORE marks a running terminal with a small ● and an unsaved file with •.
+- Editor tabs forgotten after visiting a folder. This was seen during PHASE10B §8's verification. Editor tabs are remembered per workspace (Phase 08B continuation) and reopened only for the folder Glyph starts in. If Glyph starts in another folder and a terminal then changes to the first one, that folder is recorded with no open files, and its tabs are lost. Workspace isolation, which this item must keep, should not forget them.

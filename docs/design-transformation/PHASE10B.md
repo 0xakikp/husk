@@ -418,3 +418,114 @@ Captures 25–32 were taken on the build before the last change, which only hide
 - The driver's `menu` action opens a context menu at the middle of the named element. For the editor, that point lay outside a partial selection, so Monaco moved the cursor there and hid the selection items, as a real right-click outside a selection does. Selecting to the end of the file put the point inside the selection.
 - ⌘A did not reach the editor: the driver's keys do not reach menu shortcuts. ⌘↑ then ⇧⌘↓ selects instead.
 - The editor's command palette (F1) runs the same action from the keyboard.
+
+## 8. Asking before publishing to an important branch
+
+This is the first safeguard in roadmap §5b. Source Control's *Push ↑N* sent commits to the upstream without asking anything. *Publish branch* reviewed the remote and destination but said nothing about what the destination was. Both now ask first when commits would go to an important branch. Code: `src/git/publishGuard.ts`, `src/git/SourceControlPanel.tsx`, `src/git/RepositoryActions.tsx`.
+
+**Which branches are important.** Only two kinds count, and both come from evidence on this computer.
+- **The remote's recorded default branch.** This is the clone's record in `refs/remotes/<remote>/HEAD`. Git writes it on `git clone` and `git remote set-head`. From Git 2.48 a fetch also writes it when it is missing, unless `remote.<name>.followRemoteHEAD` is `never`. A record belongs to one remote: `main` is important on `origin` only if `origin`'s record says so.
+- **A branch the person named for this repository.** Names are kept on this device and keyed by the repository's shared Git directory, so every worktree of the repository agrees. Only branch names are kept, never remotes, addresses or credentials. The limit is 32 branches for each of the 64 most recently changed repositories.
+
+Nothing is inferred from a branch's name. `main` or `master` without a record is not assumed to matter, and no remote is asked, which is the roadmap's "evidence only" rule. Branch protection on the host is neither read nor implied.
+
+**Push.** When the upstream is an important branch:
+- The upstream line in Source Control adds "· asks before push", with the reason on hover. The button reads *Push ↑2…*.
+- Pressing it reads the record again and pushes nothing yet. The question appears under the button and takes focus: "**Push 2 commits to origin/main?** main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD)." It offers *Push to origin/main* and *Cancel*. Escape or *Cancel* closes it and returns focus to *Push*.
+- If the record cannot be read when *Push* is pressed, nothing is pushed: "Glyph could not check origin/main before pushing: …".
+- The push goes to the upstream that was checked, or nowhere. If the upstream changes in between: "Upstream changed. Review the refreshed status and try again."
+- Any other branch pushes at once, as before.
+- The 10-second refresh never reads the record. It is read when the upstream changes, when a name is added or removed, and when *Push* is pressed.
+
+**Publish.** In *Publish & tracking*:
+- With an important destination, the review box adds "main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). Publishing adds this branch's commits to it." The button becomes *Publish to main*. The existing checkbox, "I reviewed the remote and destination", is the confirmation.
+- Pressing it reads the record again. The destination may have become important after the panel loaded, for example through a fetch or `git remote set-head` in a terminal. Then nothing is published: the reason appears in the review box, the checkbox is cleared, and the error ends "Review the destination again before publishing."
+- A new section, *Ask before publishing to*, lists:
+  - each recorded default, as "origin's default branch, as recorded in refs/remotes/origin/HEAD";
+  - each named branch, with *Remove*.
+- With no record, it says "This clone has no record of a remote's default branch (refs/remotes/<remote>/HEAD), so Glyph cannot tell which one it is. Name it below to be asked."
+- One button names the current destination, for example *Ask before publishing to release*. A field names any other branch.
+- Names are checked with `git check-ref-format`. A rejected name is reported beside the field and does not lock the panel.
+
+**Names that could mislead.** Git allows bidirectional controls in ref names, and they can change how a name reads. Wherever the guard shows a name (the question, the reason, the button and the error), these and other control characters are spelled out, for example `ma\u202eniarts`. The explorer already does this for file names.
+
+**What it does not change:** Git itself, the terminal, or pushes made there. It protects nothing on the host.
+
+**Tests:**
+- `publishGuard.test.ts` (7):
+  - The decision: only the selected remote's record counts; a named branch counts on any remote; a record outranks a name; a name alone means nothing.
+  - The wording, with names spelled out.
+  - Stored names are read defensively: malformed JSON, invalid names, duplicates and both limits, keeping the most recent.
+  - Naming and removing per repository, persistence, and forgetting an emptied repository.
+  - A fresh check that fails is an error, never "nothing to ask".
+  - Subscribers re-render, and names saved by an earlier session load.
+- `workspaceActions.integration.test.ts` (+1, real Git):
+  - A remote added without a record has no default.
+  - A clone's record is read, including for a remote with a slash in its name. A plain branch called `feature/HEAD` is ignored.
+  - One remote's record is not applied to another.
+  - A clone and its linked worktree share one Git directory, so a named branch asks in both.
+  - `git remote set-head -d` makes the default unknown again.
+  - Only `for-each-ref` and `rev-parse` ran.
+- `SourceControlPanel.test.tsx` (+9):
+  - Push asks; *Cancel* pushes nothing and returns focus.
+  - Confirming pushes once.
+  - Escape closes the question before anything outside it sees the key.
+  - An unimportant upstream pushes at once.
+  - An unreadable record pushes nothing.
+  - Naming a branch updates the marker, and a record made after the panel read it still asks.
+  - The push is bound to the upstream that was checked.
+  - An upstream that is not a remote branch still gets push()'s explanation.
+  - Names in the question are spelled out.
+- `RepositoryActions.test.tsx` (+6):
+  - The warning and label appear only for the recorded default.
+  - The unknown-default hint, and naming the destination and removing it.
+  - Naming from the field; a rejected name is shown beside it without locking the panel.
+  - A destination that became important stops the publish and shows why.
+  - An important destination the person already saw publishes without a second question.
+  - No branch is offered while the checkout is detached.
+- Mutation checks: 46, each caught by a failing test. Among them:
+  - the default matched on any remote;
+  - importance guessed from "main";
+  - a push without asking;
+  - an unreadable record treated as unimportant;
+  - the click trusting the reason read earlier;
+  - the confirmation not pushing;
+  - no fresh check on *Publish*;
+  - the check blocking a reason already shown;
+  - focus not moved in or returned;
+  - Escape leaking out;
+  - remotes with a slash missed;
+  - the per-worktree Git directory used as the key;
+  - names not spelled out.
+
+**Native verification** (sandbox build; evidence `design/review/phase10b/`, 1× captures of the workspace sidebar). The fixture, under the sandbox home, was a bare repository `guard-remote.git` and a clone `guard`. They were made with the fixture's identity and without the personal Git configuration, and the remote was a local path. The clone recorded `origin/HEAD → origin/main` and was one commit ahead.
+
+| Step | Result | Evidence |
+|---|---|---|
+| `cd ~/projects/guard` in a Glyph terminal | The upstream line read "origin/main · ↑1 ↓0 · asks before push", and the button *Push ↑1…* | `34-push-asks-marker.png` |
+| *Push ↑1…* | The question appeared; its accessible name was "Push 1 commit to origin/main? main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD)." *Push ↑1…* was disabled while it was open. The bare repository's `main` was unchanged | `35-push-question.png` |
+| *Cancel*, then *Push ↑1…* and Escape | Each closed the question; the bare repository was unchanged | — |
+| *Push ↑1…*, then *Push to origin/main* | The bare repository's `main` became the clone's commit, and the line read "↑0 ↓0 · asks before push" | `36-push-confirmed.png` |
+| No upstream and no record (`git branch --unset-upstream`, `git remote set-head origin -d`), then *Publish branch* | No warning; the button read *Publish branch*. The section said the clone has no record, and offered *Ask before publishing to main* | `37-publish-default-unknown.png` |
+| With the panel open, `git remote set-head origin main` in another shell; the review box ticked; *Publish branch* | Nothing was published. The toast "Publishing branch failed" said "main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). Review the destination again before publishing." The review box gained the warning, the box was cleared and the button read *Publish to main* | `38-publish-recorded-after-load.png` |
+| `release` typed into *Another branch*, then *Ask before publishing* | `release` was listed as "named for this repository", with *Remove*. The field was cleared | `39-publish-named-branch.png` |
+| A linked worktree `guard-linked` (`git worktree add`), opened through a Glyph terminal; *Publish branch*; destination `release` | The same list: `main` as origin's default, `release` as named. The review box said "You asked Glyph to check with you before publishing to release in this repository." The button read *Publish to release* | `40-publish-named-in-linked-worktree.png` |
+| *Remove* | `release` left the list in both folders, and the warning went | — |
+| Graphite, AMOLED and Light, each set in the sandbox config and relaunched; *Push ↑1…* | The question in each appearance; *Cancel* left the remote unchanged | `42-push-question-graphite.png`, `43-push-question-amoled.png`, `44-push-question-light.png` |
+| Cleanup | The fixture folders were deleted and the sandbox config restored. relay's HEAD and `git status --porcelain` matched the state before the run. `release` was removed with *Remove* in each build, so no names remain | — |
+
+Captures 34–39 were taken on the build before the defect below was fixed. The fix changes no pixels in them.
+
+**Defects found and fixed during verification:**
+- macOS corrected branch names as they were typed. After `release` was typed as the destination and focus moved on, the field read `Release`: the review box said `origin/Release`, and *Publish* would have created a second branch (`41-destination-autocorrected-before-fix.png`). The Git fields whose text must stay exact now turn off correction, capitals and spelling marks:
+  - in Publish, the destination and the branch to ask about;
+  - in Branches and Worktrees, the new branch name;
+  - in Worktrees, the folder name;
+  - the three searches.
+  Commit, stash and checkpoint messages are prose and keep them. Shared as `EXACT_INPUT` (`src/git/exactInput.ts`); tests in `RepositoryActions.test.tsx`, `WorktreesPanel.test.tsx` and `SourceControlPanel.test.tsx`. On the rebuilt app, the destination stayed `release` after focus moved, and no correction was offered.
+
+**Not verified natively:** a record that cannot be read, and names with bidirectional controls. Both are covered by tests.
+
+**Seen during verification, not part of this work:** editor tabs are remembered per workspace and reopened only for the folder Glyph starts in. One relaunch started in the linked worktree, and the terminal then changed back to relay with no relay file open. That recorded relay as having no open files, so relay's `src/cache/index.ts` tab was not reopened on the next launch. It was reopened by hand. This is recorded for the tab-management work, which keeps workspace isolation.
+
+**Test driver notes:** `focus "AXTextField::<name>"`, then `text`, types into a field that is not autofocused. Backspace is key 51.

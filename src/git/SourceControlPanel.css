@@ -65,6 +65,11 @@
 .git-operation-line .git-text-button { margin-inline-start:-3px; }
 .git-operation-note code { font:11px/1.5 var(--font-mono); }
 .git-operation-confirm { display:flex; flex-wrap:wrap; gap:6px; }
+/* Asking before a push to an important branch: the question reads as text,
+   so it keeps the foreground; the reason after it stays muted. */
+.git-push-ask strong { color:var(--foreground); font-weight:600; }
+.git-push-ask:focus { outline:none; }
+.git-push-ask:focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:4px; }
 .git-file-search { padding:8px 10px 3px; flex-shrink:0; }
 .git-file-search input { width:100%; min-width:0; border:1px solid var(--border); border-radius:5px; padding:5px 7px; background:transparent; color:var(--foreground); font-size:11px; outline:none; }
 .git-file-search input:focus { border-color:var(--primary); }

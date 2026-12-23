@@ -127,6 +127,18 @@ export async function status(cwd?: string | null): Promise<GitFile[]> {
   return parseStatus(await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd));
 }
 
+/** The repository's shared Git directory. Every worktree of one repository
+ *  has the same one, so a setting kept per repository follows it into its
+ *  worktrees. Git before 2.31 echoes the unknown --path-format option and
+ *  prints a path relative to `cwd`, which is resolved here. */
+export async function repositoryCommonDir(cwd: string): Promise<string> {
+  const lines = (await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)).split(/\r?\n/).filter(Boolean);
+  const dir = lines[lines.length - 1] ?? "";
+  if (!dir || dir.startsWith("--")) throw new Error("Git did not return the repository's Git directory.");
+  const absolute = /^(?:\/|[A-Za-z]:[\\/])/.test(dir) ? dir : `${cwd.replace(/[\\/]+$/, "")}/${dir.replace(/^\.\//, "")}`;
+  return absolute.replace(/[\\/]+$/, "");
+}
+
 export type RepositorySnapshot = Head & Tracking & { repoRoot: string; hasRemote: boolean; files: GitFile[] };
 
 export async function repositorySnapshot(cwd?: string | null): Promise<RepositorySnapshot | null> {

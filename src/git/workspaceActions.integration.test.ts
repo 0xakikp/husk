@@ -7,8 +7,9 @@ const mock = vi.hoisted(() => ({ invoke: vi.fn(), cwd: "" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mock.cwd }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => true) }));
-import { repositorySnapshot } from "./client";
-import { listBranches, listRemotes, createBranch, switchBranch, publishBranch, setBranchUpstream, listStashes, saveStash, inspectStash, applyStash } from "./workspaceActions";
+import { repositoryCommonDir, repositorySnapshot } from "./client";
+import { listBranches, listRemotes, createBranch, switchBranch, publishBranch, setBranchUpstream, listStashes, saveStash, inspectStash, applyStash, recordedDefaultBranches } from "./workspaceActions";
+import { checkPublish, setNamedBranch } from "./publishGuard";
 
 // Every write is isolated beneath a newly-created temporary directory. Never
 // load the developer's hooks, credentials, global Git config or network remotes.
@@ -67,6 +68,38 @@ it("publishes only to a reviewed local bare remote and can configure existing up
   await createBranch("second", cwd); await setBranchUpstream("second", "refs/remotes/team/published", cwd);
   expect((await repositorySnapshot(cwd))?.upstream).toBe("team/published");
   expect(setup(["for-each-ref", "--format=%(refname)", "refs/heads"], remotePath)).toBe("refs/heads/published\n");
+});
+it("knows a remote's default branch only from the clone's own record, shared by its worktrees", async () => {
+  const remotePath = join(fixture, "remote.git"); mkdirSync(remotePath); setup(["init", "--bare", "--template=", "--initial-branch=trunk"], remotePath);
+  setup(["remote", "add", "team", remotePath]); setup(["push", "team", "main:refs/heads/trunk", "main:refs/heads/develop", "main:refs/heads/feature/HEAD"]);
+  // Adding a remote records no default, and none is guessed from "main".
+  expect(await recordedDefaultBranches(cwd)).toEqual(new Map());
+  expect(await checkPublish({ remote: "team", branch: "main" }, cwd)).toBeNull();
+  // Clones record the remote's HEAD, also for remotes with a slash in their name.
+  const clone = join(fixture, "clone"); setup(["clone", "--template=", "--", remotePath, clone], fixture);
+  setup(["remote", "add", "team/mirror", remotePath], clone); setup(["fetch", "team/mirror"], clone); setup(["remote", "set-head", "team/mirror", "develop"], clone);
+  expect(setup(["for-each-ref", "--format=%(refname) %(symref)", "refs/remotes/origin/feature/HEAD"], clone)).toBe("refs/remotes/origin/feature/HEAD \n");
+  expect(await recordedDefaultBranches(clone)).toEqual(new Map([["origin", "trunk"], ["team/mirror", "develop"]]));
+  expect(await checkPublish({ remote: "origin", branch: "trunk" }, clone)).toEqual({ kind: "default", remote: "origin", branch: "trunk" });
+  // The record belongs to one remote: trunk on the mirror, and develop on origin, do not ask.
+  expect(await checkPublish({ remote: "team/mirror", branch: "trunk" }, clone)).toBeNull();
+  expect(await checkPublish({ remote: "origin", branch: "develop" }, clone)).toBeNull();
+  // Every worktree of the clone shares one Git directory, so a named branch asks in all of them.
+  const linked = join(fixture, "linked"); setup(["worktree", "add", "-b", "linked", "--", linked], clone);
+  const common = await repositoryCommonDir(clone);
+  expect(statSync(common)).toMatchObject({ dev: statSync(join(clone, ".git")).dev, ino: statSync(join(clone, ".git")).ino });
+  expect(await repositoryCommonDir(linked)).toBe(common);
+  setNamedBranch(common, "develop", true);
+  expect(await checkPublish({ remote: "origin", branch: "develop" }, linked)).toEqual({ kind: "named", remote: "origin", branch: "develop" });
+  setNamedBranch(common, "develop", false);
+  expect(await checkPublish({ remote: "origin", branch: "develop" }, linked)).toBeNull();
+  // Deleting the record makes the default unknown again.
+  setup(["remote", "set-head", "origin", "-d"], clone);
+  expect(await recordedDefaultBranches(linked)).toEqual(new Map([["team/mirror", "develop"]]));
+  expect(await checkPublish({ remote: "origin", branch: "trunk" }, clone)).toBeNull();
+  // Only local reads ran: nothing fetched, pushed or asked a remote.
+  const verbs = mock.invoke.mock.calls.map(([, request]) => (request as { args: string[] }).args.find((arg) => !arg.startsWith("-")));
+  expect(new Set(verbs)).toEqual(new Set(["for-each-ref", "rev-parse"]));
 });
 it("refuses to overwrite ignored local files when switching branches", async () => {
   writeFileSync(join(cwd, ".gitignore"), "ignored.txt\n"); setup(["add", "--", ".gitignore"]); setup(["commit", "-m", "Ignore local file"]);

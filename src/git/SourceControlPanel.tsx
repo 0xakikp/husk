@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FolderGitTwoIcon, GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -24,6 +24,8 @@ import {
 } from "./client";
 import "./SourceControlPanel.css";
 import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "./aiReviewRequests";
+import { checkPublish, describePublishReason, useNamedBranchesVersion, visibleRefName, type PublishReason, type PublishTarget } from "./publishGuard";
+import { EXACT_INPUT } from "./exactInput";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -251,6 +253,57 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     return pull(repo.repoRoot);
   });
 
+  /* Pushing to an important branch (the remote's recorded default, or one
+     named for this repository) asks first. The reason is read when the
+     upstream changes, for the marker and the button's ellipsis, and read
+     again when Push is pressed; the 10 s refresh never reads it. */
+  const pushTarget: PublishTarget | null = snapshot?.upstreamRemote && snapshot.upstreamRef?.startsWith("refs/heads/") && !snapshot.upstreamGone
+    ? { remote: snapshot.upstreamRemote, branch: snapshot.upstreamRef.slice("refs/heads/".length) } : null;
+  const pushTargetKey = pushTarget && snapshot ? `${snapshot.repoRoot}\0${pushTarget.remote}\0${pushTarget.branch}` : "";
+  const namedVersion = useNamedBranchesVersion();
+  const [pushGuard, setPushGuard] = useState<PublishReason | null>(null);
+  const [pushAsk, setPushAsk] = useState<PublishReason | null>(null);
+  const pushAskId = useId();
+  const pushAskRef = useRef<HTMLDivElement>(null);
+  const pushButtonRef = useRef<HTMLButtonElement>(null);
+  const returnToPush = useRef(false);
+  useEffect(() => {
+    setPushAsk(null);
+    if (!pushTarget || !snapshot) { setPushGuard(null); return; }
+    let cancelled = false;
+    checkPublish(pushTarget, snapshot.repoRoot).then((reason) => { if (!cancelled) setPushGuard(reason); }, () => { if (!cancelled) setPushGuard(null); });
+    return () => { cancelled = true; };
+    // pushTargetKey stands for the target and repository.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pushTargetKey, namedVersion]);
+  useEffect(() => {
+    if (pushAsk) pushAskRef.current?.focus();
+    else if (returnToPush.current) { returnToPush.current = false; pushButtonRef.current?.focus(); }
+  }, [pushAsk]);
+  const cancelPushAsk = () => { returnToPush.current = true; setPushAsk(null); };
+  /* `checked` is the target whose reason was read; the push goes there or
+     nowhere. Without one, push() refuses and explains (no remote branch). */
+  const runPush = (checked: PublishTarget | null) => void runAction("Pushing", (repo) => {
+    if (!repo.upstream || repo.upstream !== snapshot?.upstream || repo.upstreamGone || repo.behind > 0) throw new Error("Upstream changed or has incoming commits. Fetch and review before pushing.");
+    if (checked && (repo.upstreamRemote !== checked.remote || repo.upstreamRef !== `refs/heads/${checked.branch}`)) throw new Error("Upstream changed. Review the refreshed status and try again.");
+    return push(repo.repoRoot);
+  });
+  const requestPush = async () => {
+    if (!snapshot || !canPush) return;
+    if (!pushTarget) { runPush(null); return; }
+    let reason: PublishReason | null;
+    try { reason = await checkPublish(pushTarget, snapshot.repoRoot); }
+    catch (cause) {
+      // Fail closed: an unreadable record never becomes "not important".
+      toast({ title: "Pushing failed", message: `Glyph could not check ${visibleRefName(pushTarget.remote)}/${visibleRefName(pushTarget.branch)} before pushing: ${errorText(cause)}`, variant: "error" });
+      return;
+    }
+    if (!alive.current) return;
+    setPushGuard(reason);
+    if (reason) setPushAsk(reason);
+    else runPush(pushTarget);
+  };
+
   const branchLabel = snapshot?.detached ? `Detached HEAD · ${snapshot.branch}` : snapshot?.branch || "—";
   const upstreamLabel = snapshot?.upstreamGone ? `${snapshot.upstream} · unavailable`
     : snapshot?.upstream ? `${snapshot.upstream} · ↑${snapshot.ahead} ↓${snapshot.behind}`
@@ -328,7 +381,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
         <div className="git-summary">
           <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{snapshot.unborn && <span>first commit</span>}</div>
           <div className="git-repo-path" title={snapshot.repoRoot}>Local · {visiblePath(snapshot.repoRoot)}</div>
-          <div className={snapshot?.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}</div>
+          <div className={snapshot?.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}{pushGuard && <span className="git-upstream-guard" title={`${describePublishReason(pushGuard)} Glyph asks before pushing to it.`}> · asks before push</span>}</div>
           {snapshot.upstream && !snapshot.upstreamGone && <div className="git-review-links">
             {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
             {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
@@ -343,16 +396,21 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
           {draft.error && <p className="git-warning" role="alert">{draft.error}</p>}
           <div className="git-commit-actions"><button type="button" className="git-button git-button-primary" disabled={!canCommit} onClick={doCommit}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
             ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
-            : <button type="button" className="git-button" disabled={!canPush} title={pushHint} onClick={() => void runAction("Pushing", (repo) => {
-            if (!repo.upstream || repo.upstream !== snapshot.upstream || repo.upstreamGone || repo.behind > 0) throw new Error("Upstream changed or has incoming commits. Fetch and review before pushing.");
-            return push(repo.repoRoot);
-          })}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}</button>}</div>
+            : <button type="button" ref={pushButtonRef} className="git-button" disabled={!canPush || pushAsk !== null} title={pushGuard ? `${pushHint}. ${describePublishReason(pushGuard)} Glyph asks first.` : pushHint} onClick={() => void requestPush()}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}{pushGuard ? "…" : ""}</button>}</div>
+          {pushAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={pushAskId} tabIndex={-1} ref={pushAskRef}
+            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPushAsk(); } }}>
+            <p id={pushAskId}><strong>Push {snapshot.ahead} commit{snapshot.ahead === 1 ? "" : "s"} to {visibleRefName(pushAsk.remote)}/{visibleRefName(pushAsk.branch)}?</strong> {describePublishReason(pushAsk)}</p>
+            <div className="git-operation-confirm">
+              <button type="button" className="git-button" disabled={!canPush} onClick={() => { setPushAsk(null); runPush(pushAsk); }}>Push to {visibleRefName(pushAsk.remote)}/{visibleRefName(pushAsk.branch)}</button>
+              <button type="button" className="git-button" onClick={cancelPushAsk}>Cancel</button>
+            </div>
+          </div>}
           {snapshot.behind > 0 && <button type="button" className="git-button" disabled={!canPull} title={files.length ? "Commit or stash your changes before pulling" : "Fast-forward only; no automatic merge or rebase"} onClick={doPull}>Pull ↓{snapshot.behind}</button>}
           {conflicts.length > 0 && <p className="git-warning">Resolve conflicts before committing. Stage all excludes conflicted files. <button type="button" className="git-text-button" onClick={() => openConflict(conflicts[0])}>Review {conflicts.length} conflict{conflicts.length === 1 ? "" : "s"}</button></p>}
           {hasConflicts && conflictOp && <ConflictOperationBar key={conflictOp} operation={conflictOp} disabled={disabled} onAbort={() => runAction(`Aborting the ${OPERATION_NAME[conflictOp]}`, (repo) => abortOperation(repo.repoRoot, conflictOp))} />}
           {operation && <div role="status" className="git-operation">{operation}…</div>}
         </div>
-        {files.length > 0 && <div className="git-file-search"><input type="search" aria-label="Filter changed files" placeholder={`Filter ${files.length} changed files…`} value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
+        {files.length > 0 && <div className="git-file-search"><input {...EXACT_INPUT} type="search" aria-label="Filter changed files" placeholder={`Filter ${files.length} changed files…`} value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
         <div className="git-files" aria-busy={refreshing}>
           {files.length === 0 ? <div className="git-panel-empty"><strong>Working tree clean</strong><p>{snapshot.unborn ? "No files to commit yet." : "No staged or unstaged changes."}</p></div> : <>{fileGroup("Conflicts", conflicts, "conflict")}{fileGroup("Staged", staged, "staged")}{fileGroup("Changes", unstaged, "working")}</>}
         </div>

@@ -78,6 +78,11 @@ it("adds a worktree for a new branch in a folder named after it, beside the repo
   await type("Worktree folder name", "search");
   await type("New branch name", "feature/other");
   expect(host.querySelector<HTMLInputElement>('[aria-label="Worktree folder name"]')!.value).toBe("search");
+  // Branch and folder names stay exactly as typed: no autocorrect, capitals or spelling marks.
+  for (const label of ["New branch name", "Worktree folder name"]) {
+    const field = host.querySelector(`[aria-label="${label}"]`)!;
+    expect([field.getAttribute("autocorrect"), field.getAttribute("autocapitalize"), field.getAttribute("spellcheck")]).toEqual(["off", "off", "false"]);
+  }
 });
 
 it("offers only local branches not checked out elsewhere as existing branches", async () => {

@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -21,17 +21,19 @@ vi.mock("./RepositoryActions", () => ({ RepositoryActions: ({ kind, onClose }: {
 vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: checkpoints<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
-vi.mock("./client", () => ({ repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
+vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
+vi.mock("./client", () => ({ repositoryCommonDir: mock.common, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
 import { clearState, markModified } from "../editor/dirtyStore";
 import { requestAiReview, takeAiReviewRequest } from "./aiReviewRequests";
 import type { GitFile, RepositorySnapshot } from "./client";
+import { setNamedBranch } from "./publishGuard";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (cause: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
-let host: HTMLDivElement; let root: Root;
+let host: HTMLDivElement; let root: Root; let clone = 0;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); mock.workspace = "/repo"; vi.clearAllMocks();
   mock.snapshot.mockReset().mockResolvedValue(repo());
@@ -41,6 +43,7 @@ beforeEach(() => {
   mock.stageHunk.mockReset().mockResolvedValue(undefined); mock.canStage.mockReset().mockReturnValue(false);
   mock.operation.mockReset().mockResolvedValue(null); mock.abort.mockReset().mockResolvedValue(undefined); mock.take.mockReset().mockResolvedValue(undefined);
   mock.draft.mockReset(); mock.aiEnabled = true;
+  mock.defaults.mockReset().mockResolvedValue(new Map()); mock.common.mockReset().mockResolvedValue(`/repo/.git#${++clone}`);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -59,6 +62,8 @@ const input = async (value: string, selector = "textarea") => {
 
 it("shows actual upstream and separately exposes both sides of a partially staged file", async () => {
   mock.snapshot.mockResolvedValue(repo([file("partial.ts", "M", "M")])); await render();
+  const filter = host.querySelector('[aria-label="Filter changed files"]')!;
+  expect([filter.getAttribute("autocorrect"), filter.getAttribute("spellcheck")]).toEqual(["off", "false"]);
   expect(host.textContent).toContain("team/review · ↑2 ↓0"); expect(host.textContent).not.toContain("origin/");
   expect(host.textContent).toContain("1 staged · 1 unstaged");
   await click("View staged diff for partial.ts"); expect(mock.diff).toHaveBeenLastCalledWith("partial.ts", true, "/repo", undefined);
@@ -301,4 +306,71 @@ it("opens an AI review asked for in the editor or a pull request, and drops one 
   mock.aiEnabled = true; await render(); await settle();
   expect(host.textContent).not.toContain("Repository workflow: ai-review");
   expect(takeAiReviewRequest()).toBeNull();
+});
+const tracked = (patch: Partial<RepositorySnapshot> = {}) => repo([], { upstream: "origin/main", upstreamRemote: "origin", upstreamRef: "refs/heads/main", ...patch });
+const ask = () => host.querySelector<HTMLElement>(".git-push-ask");
+it("asks before pushing to the upstream's recorded default branch, and Cancel pushes nothing", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render();
+  expect(host.querySelector(".git-upstream")?.textContent).toBe("origin/main · ↑2 ↓0 · asks before push");
+  expect(button("Push ↑2…").title).toContain("main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). Glyph asks first.");
+  await click("Push ↑2…");
+  expect(mock.push).not.toHaveBeenCalled(); expect(ask()?.getAttribute("role")).toBe("group"); expect(document.activeElement).toBe(ask());
+  const label = document.getElementById(ask()!.getAttribute("aria-labelledby")!)!;
+  expect(label.textContent).toBe("Push 2 commits to origin/main? main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD).");
+  expect(button("Push ↑2…").disabled).toBe(true);
+  await click("Cancel");
+  expect(ask()).toBeNull(); expect(mock.push).not.toHaveBeenCalled(); expect(document.activeElement).toBe(button("Push ↑2…"));
+});
+it("pushes to an important branch once the person confirms it", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render();
+  await click("Push ↑2…"); await click("Push to origin/main");
+  expect(mock.push).toHaveBeenCalledTimes(1); expect(mock.push).toHaveBeenCalledWith("/repo"); expect(ask()).toBeNull();
+});
+it("closes the question with Escape before anything else sees the key", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render();
+  // React listens on its root (host), so the outside listener sits above it.
+  const outer = vi.fn(); document.body.addEventListener("keydown", outer);
+  await click("Push ↑2…");
+  await act(async () => ask()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  document.body.removeEventListener("keydown", outer);
+  expect(ask()).toBeNull(); expect(outer).not.toHaveBeenCalled(); expect(mock.push).not.toHaveBeenCalled(); expect(document.activeElement).toBe(button("Push ↑2…"));
+});
+it("pushes straight away when the upstream is neither the recorded default nor named", async () => {
+  mock.snapshot.mockResolvedValue(tracked({ upstream: "origin/feature", upstreamRef: "refs/heads/feature" })); mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render();
+  expect(host.querySelector(".git-upstream")?.textContent).not.toContain("asks before push");
+  await click("Push ↑2"); expect(mock.push).toHaveBeenCalledWith("/repo"); expect(ask()).toBeNull();
+});
+it("does not push when the record cannot be read at the moment Push is pressed", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); await render();
+  mock.defaults.mockRejectedValueOnce(new Error("cannot lock ref")); await click("Push ↑2");
+  expect(mock.push).not.toHaveBeenCalled(); expect(ask()).toBeNull();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Pushing failed", message: "Glyph could not check origin/main before pushing: cannot lock ref", variant: "error" }));
+});
+it("asks about a branch named for this repository, and reads the record again when Push is pressed", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); await render();
+  expect(host.querySelector(".git-upstream")?.textContent).not.toContain("asks before push");
+  await act(async () => setNamedBranch(`/repo/.git#${clone}`, "main", true));
+  expect(host.querySelector(".git-upstream")?.textContent).toContain("asks before push");
+  await act(async () => setNamedBranch(`/repo/.git#${clone}`, "main", false));
+  // Recorded after the panel read it: pressing Push still asks.
+  mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await click("Push ↑2");
+  expect(mock.push).not.toHaveBeenCalled(); expect(ask()?.textContent).toContain("main is origin's default branch");
+});
+it("pushes only to the upstream it checked", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); await render();
+  mock.snapshot.mockResolvedValue(tracked({ upstreamRef: "refs/heads/elsewhere" })); await click("Push ↑2");
+  expect(mock.push).not.toHaveBeenCalled();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Pushing failed", message: "Upstream changed. Review the refreshed status and try again." }));
+});
+it("lets push() explain an upstream that is not a remote branch", async () => {
+  mock.push.mockRejectedValueOnce(new Error("A valid upstream branch is required.")); await render();
+  await click("Push ↑2"); expect(mock.defaults).not.toHaveBeenCalled(); expect(mock.push).toHaveBeenCalledTimes(1);
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Pushing failed", message: "A valid upstream branch is required." }));
+});
+it("spells out characters in the branch name that could disguise where the push goes", async () => {
+  const branch = "ma\u202eniarts"; mock.snapshot.mockResolvedValue(tracked({ upstream: `origin/${branch}`, upstreamRef: `refs/heads/${branch}` }));
+  mock.defaults.mockResolvedValue(new Map([["origin", branch]])); await render();
+  await click("Push ↑2…");
+  expect(ask()?.textContent).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/); expect(ask()?.textContent).toContain("origin/ma\\u202eniarts?");
+  expect(button("Push to origin/ma\\u202eniarts")).toBeDefined();
 });

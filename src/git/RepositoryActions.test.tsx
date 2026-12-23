@@ -2,20 +2,24 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ branches: vi.fn(), remotes: vi.fn(), stashes: vi.fn(), create: vi.fn(), switch: vi.fn(), publish: vi.fn(), upstream: vi.fn(), save: vi.fn(), inspect: vi.fn(), apply: vi.fn() }));
-vi.mock("./workspaceActions", () => ({ listBranches: mock.branches, listRemotes: mock.remotes, listStashes: mock.stashes, createBranch: mock.create, switchBranch: mock.switch, publishBranch: mock.publish, setBranchUpstream: mock.upstream, saveStash: mock.save, inspectStash: mock.inspect, applyStash: mock.apply, displayRemoteUrl: (url: string) => url }));
+const mock = vi.hoisted(() => ({ branches: vi.fn(), remotes: vi.fn(), stashes: vi.fn(), create: vi.fn(), switch: vi.fn(), publish: vi.fn(), upstream: vi.fn(), save: vi.fn(), inspect: vi.fn(), apply: vi.fn(), defaults: vi.fn(), common: vi.fn(), checkName: vi.fn() }));
+vi.mock("./workspaceActions", () => ({ listBranches: mock.branches, listRemotes: mock.remotes, listStashes: mock.stashes, createBranch: mock.create, switchBranch: mock.switch, publishBranch: mock.publish, setBranchUpstream: mock.upstream, saveStash: mock.save, inspectStash: mock.inspect, applyStash: mock.apply, displayRemoteUrl: (url: string) => url, recordedDefaultBranches: mock.defaults, checkBranchName: mock.checkName }));
+vi.mock("./client", async (original) => ({ ...await original<typeof import("./client")>(), repositoryCommonDir: mock.common }));
 import { RepositoryActions, type RepositoryActionsProps } from "./RepositoryActions";
+import { namedBranches } from "./publishGuard";
 import type { RepositorySnapshot } from "./client";
 const clean: RepositorySnapshot = { repoRoot: "/repo", branch: "main", unborn: false, detached: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0, hasRemote: true, files: [] };
 const branch = (name: string, worktreePath: string | null = null) => ({ ref: `refs/heads/${name}`, name, oid: "a".repeat(40), kind: "local", upstream: null, worktreePath });
 const stash = { oid: "b".repeat(40), selector: "stash@{0}", subject: "Saved work", date: "2026-11-07" };
-let host: HTMLDivElement; let root: Root; let snapshot: RepositorySnapshot;
+let host: HTMLDivElement; let root: Root; let snapshot: RepositorySnapshot; let clone = 0;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); vi.clearAllMocks(); snapshot = { ...clean };
   mock.branches.mockReset().mockResolvedValue([branch("main", "/repo"), branch("feature"), branch("elsewhere", "/other-worktree")]);
   mock.remotes.mockReset().mockResolvedValue([{ name: "origin", fetchUrls: ["https://example.test/repo"], pushUrls: ["https://example.test/repo"] }]);
   mock.stashes.mockReset().mockResolvedValue([stash]); mock.inspect.mockReset().mockResolvedValue("+restored content");
   for (const fn of [mock.create, mock.switch, mock.publish, mock.upstream, mock.save, mock.apply]) fn.mockReset().mockResolvedValue("");
+  // Each test gets its own repository, so branches named in one never ask in another.
+  mock.defaults.mockReset().mockResolvedValue(new Map()); mock.common.mockReset().mockResolvedValue(`/repo/.git#${++clone}`); mock.checkName.mockReset().mockResolvedValue(undefined);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -58,4 +62,64 @@ it("prevents repeated publish submissions while a request is pending", async () 
   await render("publish"); await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => { button("Publish branch").click(); button("Publish branch").click(); });
   expect(mock.publish).toHaveBeenCalledTimes(1); await act(async () => finish());
+});
+const guard = () => host.querySelector<HTMLElement>('[aria-label="Ask before publishing"]')!;
+const review = () => host.querySelector<HTMLElement>(".git-action-review")!;
+it("warns and relabels publishing to the remote's recorded default branch only", async () => {
+  mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render("publish");
+  expect(review().textContent).toContain("main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). Publishing adds this branch's commits to it.");
+  expect(button("Publish to main")).toBeDefined(); expect(button("Publish branch")).toBeUndefined();
+  expect(guard().textContent).toContain("origin's default branch, as recorded in refs/remotes/origin/HEAD"); expect(guard().textContent).not.toContain("no record");
+  expect(button("Ask before publishing to main")).toBeUndefined();
+  await change('[aria-label="Publish destination branch"]', "feature/review");
+  expect(review().textContent).not.toContain("default branch"); expect(button("Publish branch")).toBeDefined();
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await act(async () => button("Publish branch").click());
+  expect(mock.publish).toHaveBeenCalledWith(expect.objectContaining({ destination: "feature/review" }), "/repo");
+});
+it("says the default is unknown, and asks about a branch named for this repository until it is removed", async () => {
+  await render("publish");
+  expect(guard().textContent).toContain("This clone has no record of a remote's default branch"); expect(review().textContent).not.toContain("default branch");
+  await act(async () => button("Ask before publishing to main").click());
+  expect(mock.checkName).toHaveBeenCalledWith("main", "/repo"); expect(namedBranches(`/repo/.git#${clone}`)).toEqual(["main"]);
+  expect(review().textContent).toContain("You asked Glyph to check with you before publishing to main in this repository.");
+  expect(button("Publish to main")).toBeDefined(); expect(button("Ask before publishing to main")).toBeUndefined();
+  const remove = guard().querySelector<HTMLButtonElement>('button[aria-label="Stop asking before publishing to main"]')!;
+  expect(remove.textContent).toBe("Remove"); await act(async () => remove.click());
+  expect(namedBranches(`/repo/.git#${clone}`)).toEqual([]); expect(button("Publish branch")).toBeDefined(); expect(review().textContent).not.toContain("You asked");
+});
+it("names another branch from the form, and shows a rejected name there without locking the panel", async () => {
+  await render("publish");
+  mock.checkName.mockRejectedValueOnce(new Error("Enter a valid branch name without spaces or control characters."));
+  await change('[aria-label="Branch to ask about before publishing"]', "two words"); await act(async () => button("Ask before publishing").click());
+  expect(guard().querySelector('[role="alert"]')?.textContent).toContain("Enter a valid branch name");
+  expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(false); expect(namedBranches(`/repo/.git#${clone}`)).toEqual([]);
+  await change('[aria-label="Branch to ask about before publishing"]', "release"); expect(guard().querySelector('[role="alert"]')).toBeNull();
+  await act(async () => button("Ask before publishing").click());
+  expect(namedBranches(`/repo/.git#${clone}`)).toEqual(["release"]); expect(host.querySelector<HTMLInputElement>('[aria-label="Branch to ask about before publishing"]')!.value).toBe("");
+  await change('[aria-label="Publish destination branch"]', "release"); expect(button("Publish to release")).toBeDefined();
+});
+it("stops a publish whose destination became important after the list loaded, and shows why", async () => {
+  await render("publish"); await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  mock.defaults.mockResolvedValue(new Map([["origin", "main"]]));
+  await act(async () => button("Publish branch").click());
+  expect(mock.publish).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). Review the destination again before publishing.");
+  expect(review().textContent).toContain("Publishing adds this branch's commits to it."); expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+});
+it("publishes to an important branch the person already saw, without a second question", async () => {
+  mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); await render("publish");
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await act(async () => button("Publish to main").click());
+  expect(mock.publish).toHaveBeenCalledWith(expect.objectContaining({ remote: "origin", destination: "main" }), "/repo");
+});
+it("offers no branch to name while the checkout is detached", async () => {
+  snapshot = { ...clean, detached: true, branch: "a1b2c3d4" }; await render("publish");
+  expect(host.textContent).toContain("Create or switch to a branch"); expect([...host.querySelectorAll("button")].some((node) => node.textContent?.includes("a1b2c3d4"))).toBe(false);
+});
+it("keeps branch names exactly as typed: no autocorrect, capitals or spelling marks", async () => {
+  const exact = (node: Element | null) => [node?.getAttribute("autocorrect"), node?.getAttribute("autocapitalize"), node?.getAttribute("spellcheck")];
+  await render("publish");
+  for (const label of ["Publish destination branch", "Branch to ask about before publishing"]) expect(exact(host.querySelector(`[aria-label="${label}"]`))).toEqual(["off", "off", "false"]);
+  await render("branches"); expect(exact(host.querySelector('[aria-label="New branch name"]'))).toEqual(["off", "off", "false"]);
+  // A stash message is prose and keeps the system's help.
+  await render("stash"); expect(exact(host.querySelector('[aria-label="Stash message"]'))).toEqual([null, null, null]);
 });
