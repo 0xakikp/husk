@@ -1,6 +1,10 @@
-# Phase 08C · application-wide experience refinement · in progress
+# Phase 08C · application-wide experience refinement · complete
 
 Authorised by the continuous development authorization (2026-12-23). Scope: every surface outside the Phase 07–08B work, brought to the CORE language without removing capability, duplicating systems or advertising anything that does not exist. Terminal DNA (typography, spacing, block cursor) is preserved.
+
+## Outcome
+
+Complete under the continuous authorization. Every surface in the table below was reviewed in the sandbox; defects found natively were fixed and re-captured. Remember this fix was removed at the operator's instruction. Full regression at the checkpoint: tsc clean; Vitest 341 files, 4,348 passed, 2 skipped; Rust 225 passed; coverage 68 rows / 150 references / 139 commands; round02, updater, updates.test and the diff check pass. Evidence index: `design/review/phase08c/README.md`.
 
 ## Rules applied in 08C
 

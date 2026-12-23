@@ -16,16 +16,18 @@
 
 **Phase 08B: complete** at the checkpoint commit that follows 25a6664 (see `git log`). Summary, defects found natively and limits: [PHASE08B.md](PHASE08B.md); evidence: `design/review/phase08b/completion/README.md`.
 
-**Now: Phase 08C** (application-wide refinement). Plan, rules, per-surface status and evidence: [PHASE08C.md](PHASE08C.md); captures in `design/review/phase08c/`.
-- Done: 11 px type floor everywhere (tool `design/phase08c/tools/type-floor.py`; what remains below 11 px is deliberate), Ask Glyph prose and menus, status bar ("1 change" fix), clipboard panel, About Glyph redesign.
-- Remaining, in order: Command Center highlight bug (08B finding); Home/startup and first-launch onboarding (WelcomeDialog); Git panel; Kubernetes, Docker, Tailscale views; Notes; Jobs, Workflows, Timeline, Saved Fixes visual review; Beautiful Logs visual pass (feature work is 10D); context menus and dialogs; terminal personalization; Context dock default height; the older Refactor/Explain/Tests chips beside the starters; ⌘⇧V while the chat input has focus (Phase 09 shortcut audit).
+**Phase 08C: complete** (status, decisions, follow-ups and the Remember this fix removal: [PHASE08C.md](PHASE08C.md); evidence: `design/review/phase08c/README.md`).
+
+**Now: Phase 09** (audits and justified remediation). Start with the audits that 08C fed: the shortcut conflict audit (⌘⇧V does nothing while the Ask Glyph input has focus), Ports privacy in captures, dependency licensing (no acknowledgements file exists for About), then shell independence, autocomplete and phantom paste, credential storage and Linux Secret Service, Windows/Linux compatibility, log performance, Git identity isolation, CLI agent authentication, MCP security, performance and memory, clean install and upgrade.
 
 **Pending decisions (operator):**
+- Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
+- A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history is unavailable until Phase 09 evaluates Secret Service; Saved behaves like This launch there.
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
 
-**Checkpoints:** Phase 06 af29835…2069533 · 06B to 3987cb9 · 07 25d86da…b87dc39 · 08A to b305846 · 08B a0a1c21 → latest `git log`.
+**Checkpoints:** Phase 06 af29835…2069533 · 06B to 3987cb9 · 07 25d86da…b87dc39 · 08A to b305846 · 08B a0a1c21…53db057 · 08C 77df4f5 → latest `git log`.
 
 **Launch for review:**
 - Sandbox: `GLYPH_DEV_SANDBOX=1 scripts/glyph-dev.sh launch` (add `GLYPH_DEV_SANDBOX_KEYSTORE=1` to use the stand-in clipboard key; the synthetic HOME has no keychain).
