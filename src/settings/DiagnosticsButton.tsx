@@ -22,7 +22,7 @@ export function DiagnosticsButton() {
   return <div className="about-diagnostics">
     <button type="button" className="about-text-action" disabled={busy} onClick={() => void copy()}
       title="Copy build details and content-free native panic metadata for troubleshooting">
-      {busy ? "copying diagnostics…" : "copy diagnostics"}
+      {busy ? "Copying diagnostics…" : "Copy diagnostics"}
     </button>
     {status && <small role={failed ? "alert" : "status"}>{status}</small>}
   </div>;

@@ -405,7 +405,7 @@
 .about-shortcuts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 12px; }
 .about-shortcuts dt { margin: 0; }
 .about-shortcuts dd { margin: 0; color: color-mix(in srgb, var(--foreground) 74%, transparent); font-size: 13px; }
-.about-shortcuts kbd { font-family: var(--font-mono); font-size: 12px; color: var(--foreground); }
+.about-shortcuts kbd { font-family: var(--font-sans); font-size: 13px; letter-spacing: 0.04em; color: var(--foreground); }
 .about-trust-disclosure, .about-guide-disclosure { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .about-trust-disclosure summary, .about-guide-disclosure summary { display: flex; align-items: center; min-height: 64px; cursor: pointer; list-style: none; }
 .about-trust-disclosure summary::-webkit-details-marker, .about-guide-disclosure summary::-webkit-details-marker { display: none; }

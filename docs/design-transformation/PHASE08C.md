@@ -31,17 +31,17 @@ In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
 | Ask Glyph composer and menus | Done | `phase08c/01`–`03` | 77df4f5 type floor; a9c2745 UI face for prose, opaque menus. Dots, marker and avatar keep glyph sizes |
 | Status bar (TerminalBottomBar) | Done | `phase08c/04` | 74c5d52 (CORE footer is 12 px; menus were 8-10 px); d17fab4 fixed "1 changes" |
 | Terminal strips and navigation | Done | `phase08c/05` | 74c5d52. **Decision:** strips stay monospace. They annotate terminal output inside the terminal, so they follow the terminal's typography (terminal DNA); rule 3 applies to UI chrome |
-| Explorer, Working set, Editor | Not started | | |
+| Explorer, Working set, Editor | Type floor done | `phase08c/06` | 232af8e (destination picker 8-10.5 px). Editor surfaces not yet reviewed natively |
 | Git / Source Control | Not started | | |
-| SSH and SFTP | Not started | | |
+| SSH and SFTP | Type floor done | | 7418fdb (SftpView had 24 sub-11 px sizes). Not reviewed natively: needs an SSH fixture |
 | Kubernetes, Docker, Tailscale | Not started | | |
 | Notes / Vault | Not started | | |
-| Saved Fixes, Jobs, Workflows, Timeline | Not started | | |
+| Saved Fixes, Jobs, Workflows, Timeline | Type floor done | | 7418fdb (workflow CSS 18 sizes). Visual review pending |
 | Beautiful Logs | Not started | | Evolve the existing viewer; no duplicate |
-| Clipboard History | Not started | | Monospace header and micro type |
+| Clipboard History | Done | `phase08c/07` | 0c57c8c: theme tokens (meta/footer were #444/#333 on fixed black), UI face, muted CORE label; clip text stays monospace |
 | Command Center (palette) | Not started | | Highlight issue recorded in 08B |
 | Context menus and dialogs | Not started | | |
-| About Glyph | Not started | | Brand brief in ENGINEERING_ROADMAP |
+| About Glyph | Done | `phase08c/08`, `09` | 1881e5a and follow-up: approved lockup, brief headline, six shipped principles, real shortcuts only (no ⌘, binding exists), privacy and guide disclosures, real version, existing updater. **Limit:** no third-party acknowledgements file exists, so the page links the MIT LICENSE only; generating notices is a Phase 09 licensing item |
 | First-launch onboarding (WelcomeDialog) | Not started | | |
 | Terminal personalization | Not started | | |
 | Home / startup | Not started | | |
