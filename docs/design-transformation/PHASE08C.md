@@ -1,0 +1,47 @@
+# Phase 08C · application-wide experience refinement · in progress
+
+Authorised by the continuous development authorization (2026-12-23). Scope: every surface outside the Phase 07–08B work, brought to the CORE language without removing capability, duplicating systems or advertising anything that does not exist. Terminal DNA (typography, spacing, block cursor) is preserved.
+
+## Rules applied in 08C
+
+1. **Type floor.** The CORE reference (`design/native/style.css`) sets no text below 11 px. The only exception is the 10 px file-type badge in the tree. 08C applies the same floor: running text, labels, buttons and metadata are at least 11 px. Icon-like badges may stay at 10 px.
+2. **Casing.** 11 px uppercase group labels with about 0.11em tracking are CORE's own section label (Explorer header, Settings groups, the transcript's "YOU"); they stay. Uppercase is not used for buttons, running text or titles, and a heading is not both uppercase and below 11 px.
+3. **Monospace** is for code, commands, paths, byte counts and terminal output, not for UI prose.
+4. **Surfaces** use the popover surface (`--popover`), never `--background` with alpha, wherever content sits over other content.
+5. **No fabricated state.** No percentages without a measured quantity, no "connected" without evidence, no placeholder features.
+6. **Evidence.** Each surface: a sandbox screenshot before and after, unit tests green, and limits recorded.
+
+## Inventory at start (sub-11 px sizes)
+
+Counts are from `grep` at 53db057. In stylesheets:
+- TerminalAiComposer.css 72; App.css 29; TerminalBottomBar.css 19; workflowUi.css 8; aiWorkflowProposal.css 7;
+- TerminalNavigation.css, OutputExplorePanel.css and ScreenAiPopover.css 6 each; RememberFixStrip.css 5;
+- WelcomeDialog.css and TerminalLogs.css 4 each; workflowLibrary.css and FileExplorer.css 3 each;
+- fewer than 3 each in 12 other files.
+
+In Tailwind arbitrary sizes (`text-[<11px]`), 108 in total:
+- SftpView 24, TerminalAiComposer 14, FileExplorer 11;
+- ModelSwitcher 8, CloudSyncDialog 7, AiTabPanel 7, QuickSwitcher 6;
+- fewer in others.
+
+## Surfaces
+
+| Surface | Status | Evidence | Notes |
+| --- | --- | --- | --- |
+| Ask Glyph composer and menus | In progress | | Context review and conversation menu done in 08B |
+| Status bar (TerminalBottomBar) | Not started | | Check the CORE status bar height before raising type |
+| Terminal strips and navigation | Not started | | |
+| Explorer, Working set, Editor | Not started | | |
+| Git / Source Control | Not started | | |
+| SSH and SFTP | Not started | | |
+| Kubernetes, Docker, Tailscale | Not started | | |
+| Notes / Vault | Not started | | |
+| Saved Fixes, Jobs, Workflows, Timeline | Not started | | |
+| Beautiful Logs | Not started | | Evolve the existing viewer; no duplicate |
+| Clipboard History | Not started | | Monospace header and micro type |
+| Command Center (palette) | Not started | | Highlight issue recorded in 08B |
+| Context menus and dialogs | Not started | | |
+| About Glyph | Not started | | Brand brief in ENGINEERING_ROADMAP |
+| First-launch onboarding (WelcomeDialog) | Not started | | |
+| Terminal personalization | Not started | | |
+| Home / startup | Not started | | |

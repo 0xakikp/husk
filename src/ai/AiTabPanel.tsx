@@ -343,7 +343,7 @@ export function AiTabPanel({
               <span className="ai-session-row-title flex min-w-0 w-full items-center gap-1.5">
                 <span
                   className={cn(
-                    "shrink-0 text-[10px] transition-colors",
+                    "shrink-0 text-[11.5px] transition-colors",
                     isActive
                       ? isTerminal ? "text-emerald-400" : "text-violet-400"
                       : "text-muted-foreground/40 group-hover:text-muted-foreground"
@@ -353,14 +353,14 @@ export function AiTabPanel({
                 </span>
                 <span className="truncate font-medium">{s.name}</span>
                 {isTerminal && showTerminalBadge && (
-                  <span className="ai-session-terminal-badge shrink-0 rounded border border-emerald-400/20 px-1 py-px text-[7px] font-medium uppercase tracking-wide text-emerald-400/70">
+                  <span className="ai-session-terminal-badge shrink-0 rounded border border-emerald-400/20 px-1 py-px text-[11px] font-medium uppercase tracking-wide text-emerald-400/70">
                     terminal
                   </span>
                 )}
                 {state && (
                   <span
                     className={cn(
-                      "ai-session-state-badge shrink-0 rounded border px-1 py-px text-[7px] font-medium uppercase tracking-wide",
+                      "ai-session-state-badge shrink-0 rounded border px-1 py-px text-[11px] font-medium uppercase tracking-wide",
                       state.className,
                     )}
                     title={state.label === "failure context" ? "This chat included failed terminal output as context" : state.label}
@@ -369,7 +369,7 @@ export function AiTabPanel({
                   </span>
                 )}
               </span>
-              <span className="ai-session-preview ml-4 mt-px text-[9px] text-muted-foreground/45 group-hover:text-muted-foreground/60 transition-colors line-clamp-1">
+              <span className="ai-session-preview ml-4 mt-px text-[11px] text-muted-foreground/45 group-hover:text-muted-foreground/60 transition-colors line-clamp-1">
                 {preview}
               </span>
             </button>
@@ -519,14 +519,14 @@ export function AiTabPanel({
         </div>
         <div className="ai-session-list flex-1 overflow-y-auto p-2" aria-label="Conversations">
           {groupedActive.length === 0 && archivedList.length === 0 ? (
-            <div className="ai-session-empty px-2 py-6 text-center text-[10px] text-muted-foreground/40" role="status">
+            <div className="ai-session-empty px-2 py-6 text-center text-[11.5px] text-muted-foreground/40" role="status">
               {query.trim() ? "No matching chats" : "No chats yet"}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
               {groupedActive.map(([group, items]) => (
                 <div key={group} className="flex flex-col gap-0.5">
-                  <div className="ai-session-date px-2 pb-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/35">
+                  <div className="ai-session-date px-2 pb-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/35">
                     {group}
                   </div>
                   {items.map((s) => sessionRow(s))}
@@ -542,7 +542,7 @@ export function AiTabPanel({
                 onClick={() => setShowArchived((v) => !v)}
                 aria-expanded={Boolean(query.trim()) || showArchived}
                 disabled={Boolean(query.trim())}
-                className="flex w-full items-center justify-between px-2 py-1 text-[10px] text-muted-foreground/60 hover:text-foreground transition-colors"
+                className="flex w-full items-center justify-between px-2 py-1 text-[11.5px] text-muted-foreground/60 hover:text-foreground transition-colors"
               >
                 <span>Archived ({archivedList.length})</span>
                 <HugeiconsIcon icon={ArrowRight01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: query.trim() || showArchived ? "rotate(90deg)" : undefined }} />

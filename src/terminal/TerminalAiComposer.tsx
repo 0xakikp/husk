@@ -3763,9 +3763,9 @@ export function TerminalAiComposer({
       {pendingRemoteRun?.sessionId === sessionId && (
         <div className="composer-pending-run is-workspace-mismatch" role="alert" tabIndex={-1} data-review-item="remote-run" data-review-kind="terminal" data-review-session={sessionId}>
           <div className="composer-pending-run-copy flex flex-col gap-1">
-            <span className="text-[10px] font-medium text-amber-400">Run this on SSH host {pendingRemoteRun.host}?</span>
-            <code className="text-[10px] text-foreground/80" title={pendingRemoteRun.command}>{pendingRemoteRun.command}</code>
-            <span className="text-[9.5px] text-muted-foreground">
+            <span className="text-[11.5px] font-medium text-amber-400">Run this on SSH host {pendingRemoteRun.host}?</span>
+            <code className="text-[11.5px] text-foreground/80" title={pendingRemoteRun.command}>{pendingRemoteRun.command}</code>
+            <span className="text-[11.5px] text-muted-foreground">
               This chat has terminal access only. Glyph will run the command in the visible SSH terminal once, without enabling remote file access.
             </span>
           </div>
@@ -3779,14 +3779,14 @@ export function TerminalAiComposer({
       {pendingWorkspaceRun?.sessionId === sessionId && (
         <div className="composer-pending-run is-workspace-mismatch" role="alert" tabIndex={-1} data-review-item="workspace-run" data-review-kind="terminal" data-review-session={sessionId}>
           <div className="composer-pending-run-copy flex flex-col gap-1">
-            <span className="text-[10px] font-medium text-amber-400">
+            <span className="text-[11.5px] font-medium text-amber-400">
               This chat and terminal are in different folders
             </span>
             <div className="composer-workspace-run-paths">
               <span><strong>Chat</strong><code title={pendingWorkspaceRun.workspacePath}>{pendingWorkspaceRun.workspacePath}</code></span>
               <span><strong>Terminal</strong><code title={pendingWorkspaceRun.terminalCwd}>{pendingWorkspaceRun.terminalCwd}</code></span>
             </div>
-            <span className="text-[9.5px] text-muted-foreground">
+            <span className="text-[11.5px] text-muted-foreground">
               Glyph stopped before running anything. Global command? Run it here once without changing the chat workspace.
             </span>
           </div>
@@ -3809,15 +3809,15 @@ export function TerminalAiComposer({
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
             {pendingRun.environmentReview ? (
               <>
-                <span className="text-[10px] font-medium text-amber-400">
+                <span className="text-[11.5px] font-medium text-amber-400">
                   <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {pendingRun.environmentReview}
                 </span>
-                <code className="text-[10px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
+                <code className="text-[11.5px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
               </>
             ) : (
               <>
-                <span className="text-[10px] font-medium text-amber-400"><HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Dangerous command — approve to run</span>
-                <code className="text-[10px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
+                <span className="text-[11.5px] font-medium text-amber-400"><HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Dangerous command — approve to run</span>
+                <code className="text-[11.5px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
               </>
             )}
           </div>
@@ -3835,10 +3835,10 @@ export function TerminalAiComposer({
       {budgetPrompt && (
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
-            <span className="text-[10px] font-medium text-amber-400">
+            <span className="text-[11.5px] font-medium text-amber-400">
               <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Context exceeds your {budgetKb} KB limit ({formatKb(budgetPrompt.total)} attached)
             </span>
-            <span className="text-[9.5px] text-muted-foreground">
+            <span className="text-[11.5px] text-muted-foreground">
               Nothing is cut silently — choose how to proceed.
             </span>
           </div>
@@ -3887,11 +3887,11 @@ export function TerminalAiComposer({
       {sensitivePrompt && (
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
-            <span className="text-[10px] font-medium text-amber-400">
+            <span className="text-[11.5px] font-medium text-amber-400">
               <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {sensitivePrompt.length} item{sensitivePrompt.length === 1 ? "" : "s"} may contain secrets:{" "}
               {sensitivePrompt.map((i) => i.label).join(", ")}
             </span>
-            <span className="text-[9.5px] text-muted-foreground">
+            <span className="text-[11.5px] text-muted-foreground">
               Possible {sensitivePrompt[0]?.sensitiveReasons.join(", ") ?? "secret"} — review before this leaves the machine.
             </span>
           </div>
@@ -3938,7 +3938,7 @@ export function TerminalAiComposer({
         {slashOpen && (
           <div className="composer-slash-palette" id={slashListId} role="listbox" aria-label="Composer commands">
             {filteredSlash.length === 0 ? (
-              <div className="px-3 py-2 text-[10px] text-muted-foreground">No commands</div>
+              <div className="px-3 py-2 text-[11.5px] text-muted-foreground">No commands</div>
             ) : (
               filteredSlash.map((cmd, idx) => (
                 <button
