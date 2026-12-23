@@ -95,7 +95,7 @@ export function ChatWindow() {
       {view?.task ? (
         <div className="popout-task" role="status">
           <span className="popout-task-objective" title={view.task.objective}>{view.task.objective}</span>
-          <span>{view.task.status === "running" ? (view.task.stage || "Working") : view.task.status} · {view.task.progress}%</span>
+          <span>{view.task.status === "running" ? (view.task.stage || "Working") : view.task.status.charAt(0).toUpperCase() + view.task.status.slice(1)}</span>
           <span className="popout-task-bar" aria-hidden="true"><span style={{ width: `${view.task.progress}%` }} /></span>
         </div>
       ) : null}
