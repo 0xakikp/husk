@@ -5,7 +5,7 @@ import { getActiveSessionId, getAllSessions, getSession, subscribeActiveSession,
 import { conversationScope, scopeLabel } from "../ai/conversationScope";
 import { resolveConversationModel } from "../ai/conversationModel";
 import { useConfig } from "../ai/store";
-import { taskProgress } from "../ai/taskMode";
+import { deriveAiTaskStages, type AiTaskState } from "../ai/taskMode";
 import { getPendingEdits, subscribePendingEdits } from "../ai/pendingEdits";
 import { getPendingMcpActions, subscribePendingMcpActions } from "../ai/pendingActions";
 import { getPendingTerminalRuns, subscribePendingTerminalRuns } from "../ai/pendingTerminalRuns";
@@ -27,6 +27,15 @@ import "./ContextPanel.css";
  */
 function useStore<T>(subscribe: (fn: () => void) => () => void, read: () => T): T {
   return useSyncExternalStore(subscribe, read);
+}
+
+/** Status and the current step, as the task card names them: no percentage,
+    which would suggest measured progress that does not exist. */
+function taskLine(task: AiTaskState): string {
+  const stages = deriveAiTaskStages(task);
+  const current = stages.find((stage) => stage.state === "review") ?? stages.find((stage) => stage.state === "active");
+  const status = task.status === "running" ? "Running" : task.status === "paused" ? "Paused" : task.status === "stopped" ? "Stopped" : "Finished";
+  return current && task.status === "running" ? `${status} · ${current.label}` : status;
 }
 
 export function ContextPanel({ onClose }: { onClose: () => void }) {
@@ -110,7 +119,7 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
             <p className="context-panel-lead">{conversation.name}</p>
             <p className="context-panel-muted">{scope.kind === "Standalone" ? "General" : `${scope.kind} · ${scope.name}`} · {model.provider.label} · {model.model}{model.source === "default" ? " (default)" : ""}</p>
             {conversation.task ? (
-              <p>Task: {conversation.task.objective} <span className="context-panel-muted">· {conversation.task.status} · {taskProgress(conversation.task)}%</span></p>
+              <p>Task: {conversation.task.objective} <span className="context-panel-muted">· {taskLine(conversation.task)}</span></p>
             ) : null}
             {waiting ? <p className="context-panel-attention">{waiting} waiting for your review</p> : null}
           </section>
