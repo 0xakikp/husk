@@ -1,3 +1,5 @@
+import { scanForSecrets } from "./contextItems";
+
 /** Terminal Pilot's protocol and safety gate are intentionally independent of
  * the UI. The model can propose only one next action; Husk decides whether the
  * action may run unattended or must stop for the user's approval. */
@@ -77,15 +79,30 @@ function onlyFlagsAndPaths(args: string[], flags: Set<string>): boolean {
   });
 }
 
+/* Phase 09/10A audit: cat/head/tail auto-ran on any path, so `cat /etc/…` or
+   `cat .env` reached the model with only a best-effort secret scan in between
+   (the Action Broker already refuses such reads). File readers now auto-run
+   only for relative paths inside the terminal's folder that do not look
+   sensitive; anything else still works, after the usual approval. */
+function readsOnlyLocalFiles(args: string[]): boolean {
+  let pathsOnly = false;
+  return args.every((arg) => {
+    if (arg === "--") { pathsOnly = true; return true; }
+    if (!pathsOnly && arg.startsWith("-")) return true;
+    return !arg.startsWith("/") && !arg.startsWith("~") && !/(?:^|\/)\.\.(?:\/|$)/.test(arg)
+      && scanForSecrets(arg, "").length === 0;
+  });
+}
+
 function isDiagnostic(args: string[]): boolean {
   const [program, subcommand, ...rest] = args;
   const tail = args.slice(1);
   if (program === "pwd") return tail.length === 0 || tail.length === 1 && ["-L", "-P"].includes(tail[0]);
   if (program === "ls") return onlyFlagsAndPaths(tail, new Set(["-a", "-l", "-h", "-la", "-al", "-lah", "-alh", "-lh", "-1", "-d", "--all"]));
-  if (program === "cat") return onlyFlagsAndPaths(tail, new Set(["-n", "-b", "-s", "-v"]));
+  if (program === "cat") return onlyFlagsAndPaths(tail, new Set(["-n", "-b", "-s", "-v"])) && readsOnlyLocalFiles(tail);
   if (program === "head" || program === "tail") {
-    if (tail[0] === "-n") return /^\d{1,4}$/.test(tail[1] ?? "") && onlyFlagsAndPaths(tail.slice(2), new Set());
-    return onlyFlagsAndPaths(tail, new Set());
+    if (tail[0] === "-n") return /^\d{1,4}$/.test(tail[1] ?? "") && onlyFlagsAndPaths(tail.slice(2), new Set()) && readsOnlyLocalFiles(tail.slice(2));
+    return onlyFlagsAndPaths(tail, new Set()) && readsOnlyLocalFiles(tail);
   }
   if (program === "git") {
     if (subcommand === "status") return rest.every((arg) => ["--short", "-s", "--branch", "-b", "--porcelain", "--porcelain=v1", "--porcelain=v2", "--untracked-files=no", "--untracked-files=normal", "--untracked-files=all"].includes(arg));

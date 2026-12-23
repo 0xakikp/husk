@@ -27,6 +27,9 @@ describe("Terminal Pilot protocol", () => {
     "find . -fprint /tmp/file", "git log --ext-diff", "tail -f app.log",
     "pwd\r touch file", "pwd\u001b[2J", "cat $(id)", "ls /tmp/*",
     "node --version app.js", "ls 'unterminated", "git status --porcelain; id",
+    // File readers outside the terminal's folder, or of sensitive files.
+    "cat /etc/hosts", "cat ~/.zshrc", "head -n 5 ../other/notes.txt", "tail .env.production",
+    "cat config/credentials.json", "cat -- /var/log/system.log",
   ])("requires review for %s", (command) => {
     expect(assessTerminalPilotCommand(command)).toMatchObject({ kind: "review" });
   });
