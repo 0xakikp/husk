@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn(), repoIdentities: vi.fn(), pushAccount: vi.fn(), settings: vi.fn() }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -22,6 +22,9 @@ vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
 vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
+// The repository's identities are read through Git elsewhere; here they are given.
+vi.mock("./repositoryIdentities", async (importOriginal) => ({ ...await importOriginal<typeof import("./repositoryIdentities")>(), readRepositoryIdentities: mock.repoIdentities, checkPushAccount: mock.pushAccount }));
+vi.mock("../settings/settingsNavigation", () => ({ openSettingsTo: mock.settings }));
 vi.mock("./commitIdentity", async (importOriginal) => ({ ...await importOriginal<typeof import("./commitIdentity")>(), readCommitAuthor: mock.author, readCommitIdentity: mock.identity, setRepositoryAuthor: mock.setAuthor }));
 vi.mock("../fs", async (importOriginal) => ({ ...await importOriginal<typeof import("../fs")>(), readDir: mock.readDir, homeDir: mock.home }));
 vi.mock("./client", () => ({ isRepo: mock.isRepo, runGit: mock.runGit, repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
@@ -34,6 +37,9 @@ import type { GitFile, RepositorySnapshot } from "./client";
 import { setNamedBranch } from "./publishGuard";
 import { resetOpenedRepositories } from "./openedRepository";
 import { resetRepositorySearch } from "./workspaceRepositories";
+import { getAccountStore, recordAccountCheck, resetAccountStore, setAccountLabel } from "../connections/accountAssignments";
+import { summarizeRemote, type RemoteAddress } from "./commitIdentity";
+import type { PushMismatch, RepositoryIdentities } from "./repositoryIdentities";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
 const AUTHOR = { status: "set", name: "Test Dev", email: "test@example.invalid", nameSource: { kind: "config", key: "user.name", scope: "global", origin: "/home/.gitconfig" }, emailSource: { kind: "config", key: "user.email", scope: "global", origin: "/home/.gitconfig" } } as const;
@@ -54,6 +60,9 @@ beforeEach(() => {
   mock.author.mockReset().mockResolvedValue({ author: AUTHOR, signing: { on: false } });
   mock.identity.mockReset().mockImplementation(async () => ({ author: AUTHOR, signing: { on: false }, remotes: [] }));
   mock.setAuthor.mockReset().mockResolvedValue(undefined);
+  mock.repoIdentities.mockReset().mockImplementation(async (repoRoot: string) => ({ repoRoot, key: null, keyRemoteName: null, otherRemotes: false, transport: null, active: [] }));
+  mock.pushAccount.mockReset().mockResolvedValue(null);
+  resetAccountStore();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -483,6 +492,97 @@ it("opens the identity details when the Command Center asks, before or after Sou
   expect(toggle()).toBeNull();
   mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await click("Refresh Git");
   expect(toggle()).not.toBeNull(); expect(details()).toBeNull();
+});
+
+/* The GitHub account for this repository (PHASE10B §12). Fixture accounts
+   only; the identities are given, and nothing contacts GitHub. */
+const KEY = { repository: "/repo/.git", root: "/repo", remote: { host: "github.com", owner: "team", name: "app" } };
+const WORK = { host: "github.com", login: "fixture-work" };
+const ghTransport = (address: RemoteAddress = summarizeRemote("https://github.com/team/app.git")) => ({ remote: "origin", address, github: KEY.remote, more: 0, helpers: [{ kind: "gh" as const }], username: null, sshCommand: false });
+const githubRepo = (patch: Partial<RepositoryIdentities> = {}): RepositoryIdentities => ({ repoRoot: "/repo", key: KEY, keyRemoteName: "origin", otherRemotes: false, transport: ghTransport(), active: [{ host: "github.com", login: "fixture-personal", envToken: null }], ...patch });
+const otherAccount = (uses: string | null = "fixture-personal"): PushMismatch => ({ assigned: WORK, source: { host: "github.com", account: WORK, source: "repository" }, uses, reason: uses ? "other-account" : "unknown-active" });
+const knowAccounts = () => recordAccountCheck([{ ...WORK, active: false, state: "ok", storage: "keyring" }, { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" }], 1);
+const accountLine = () => host.querySelector<HTMLButtonElement>(".git-account .git-identity-toggle");
+const accountRegion = () => host.querySelector('[role="region"][aria-label="GitHub account for this repository"]');
+const choice = (name: string) => [...host.querySelectorAll<HTMLButtonElement>(".git-account-choice")].find((node) => node.firstElementChild?.textContent === name)!;
+it("shows which GitHub account a GitHub repository uses, and nothing for one without a GitHub remote", async () => {
+  await render();
+  expect(accountLine()).toBeNull();
+  knowAccounts(); mock.repoIdentities.mockResolvedValue(githubRepo());
+  await act(async () => { root.unmount(); root = createRoot(host); }); await render();
+  expect(accountLine()?.textContent).toBe("GitHub as fixture-personal · gh’s active account, not assigned⌄");
+  expect(mock.repoIdentities).toHaveBeenLastCalledWith("/repo", null);
+  // gh's active account unknown: said so, never guessed.
+  mock.repoIdentities.mockResolvedValue(githubRepo({ active: [{ host: "github.com", login: null, envToken: null }] }));
+  await act(async () => { root.unmount(); root = createRoot(host); }); await render();
+  expect(accountLine()?.textContent).toBe("GitHub as gh’s active account · not assigned⌄");
+});
+it("assigns an account to this repository only, from its header, and changes nothing else", async () => {
+  knowAccounts(); setAccountLabel(WORK, "Work"); mock.repoIdentities.mockResolvedValue(githubRepo());
+  await render();
+  await act(async () => accountLine()!.click());
+  expect(accountRegion()).not.toBeNull();
+  expect(choice("No assignment").getAttribute("aria-pressed")).toBe("true");
+  expect(choice("fixture-personal").textContent).toContain("gh’s active account");
+  await act(async () => choice("Work (fixture-work)").click());
+  expect(getAccountStore().assignments).toEqual([{ repository: "/repo/.git", remote: "github.com/team/app", account: WORK, at: expect.any(Number) }]);
+  expect(choice("Work (fixture-work)").getAttribute("aria-pressed")).toBe("true");
+  expect(accountLine()?.textContent).toContain("GitHub as Work (fixture-work) · assigned");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("Glyph’s GitHub requests for team/app now use Work (fixture-work).");
+  // gh's helper still pushes as gh's active account: said on the line and below.
+  expect(accountLine()?.textContent).toContain("pushes as fixture-personal");
+  expect(accountRegion()?.textContent).toContain("This push signs in as fixture-personal, gh’s active account, not as Work (fixture-work) (assigned to this repository).");
+  expect(mock.setAuthor).not.toHaveBeenCalled(); expect(mock.push).not.toHaveBeenCalled();
+  await act(async () => choice("No assignment").click());
+  expect(getAccountStore().assignments).toEqual([]);
+  // Escape closes the choice and returns to the line.
+  await act(async () => accountRegion()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(accountRegion()).toBeNull(); expect(document.activeElement).toBe(accountLine());
+  await act(async () => accountLine()!.click());
+  await click("Manage GitHub accounts in Settings…"); expect(mock.settings).toHaveBeenCalledWith("connections");
+});
+it("asks before a push that signs in as another account, and asks again if that changed by the time it is confirmed", async () => {
+  mock.snapshot.mockResolvedValue(tracked({ upstream: "origin/feature", upstreamRef: "refs/heads/feature" })); mock.pushAccount.mockResolvedValue(otherAccount());
+  await render(); await click("Push ↑2");
+  expect(mock.pushAccount).toHaveBeenCalledWith("/repo", "origin"); expect(mock.push).not.toHaveBeenCalled();
+  const label = () => document.getElementById(ask()!.getAttribute("aria-labelledby")!)!.textContent;
+  expect(label()).toBe("Push 2 commits to origin/feature as fixture-personal? This push signs in as fixture-personal, gh’s active account, not as fixture-work (assigned to this repository).");
+  expect(ask()?.textContent).toContain("Glyph does not change how Git signs in.");
+  expect(document.activeElement).toBe(ask());
+  // Confirmed, but gh's active account changed meanwhile: asked again, nothing pushed.
+  mock.pushAccount.mockResolvedValue(otherAccount("fixture-octocat"));
+  await click("Push as fixture-personal");
+  expect(mock.push).not.toHaveBeenCalled(); expect(label()).toContain("as fixture-octocat?");
+  await click("Push as fixture-octocat");
+  expect(mock.push).toHaveBeenCalledTimes(1); expect(ask()).toBeNull();
+});
+it("asks once about both an important branch and another account", async () => {
+  mock.snapshot.mockResolvedValue(tracked()); mock.defaults.mockResolvedValue(new Map([["origin", "main"]])); mock.pushAccount.mockResolvedValue(otherAccount(null));
+  await render(); await click("Push ↑2…");
+  expect(ask()?.textContent).toContain("Push 2 commits to origin/main? main is origin's default branch, as this clone recorded it (refs/remotes/origin/HEAD). This push signs in as gh’s active account, which Glyph could not read, so it may not be fixture-work (assigned to this repository).");
+  await click("Push to origin/main anyway"); expect(mock.push).toHaveBeenCalledTimes(1);
+});
+it("does not push when the account cannot be checked, and opens the choice when asked to", async () => {
+  mock.snapshot.mockResolvedValue(tracked({ upstream: "origin/feature", upstreamRef: "refs/heads/feature" }));
+  mock.pushAccount.mockRejectedValueOnce(new Error("Git could not read its configuration.")); await render(); await click("Push ↑2");
+  expect(mock.push).not.toHaveBeenCalled(); expect(ask()).toBeNull();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Pushing failed", message: "Glyph could not check origin/feature before pushing: Git could not read its configuration." }));
+  knowAccounts(); mock.repoIdentities.mockResolvedValue(githubRepo()); mock.pushAccount.mockResolvedValue(otherAccount());
+  await act(async () => { root.unmount(); root = createRoot(host); }); await render();
+  await click("Push ↑2"); await click("Choose the account…");
+  expect(ask()).toBeNull(); expect(accountRegion()).not.toBeNull(); expect(mock.push).not.toHaveBeenCalled();
+});
+it("opens the account choice or the author form when the Command Center asks", async () => {
+  const { requestCommitIdentity } = await import("./identityRequests");
+  knowAccounts(); mock.repoIdentities.mockResolvedValue(githubRepo());
+  requestCommitIdentity("account"); await render();
+  expect(accountRegion()).not.toBeNull();
+  await act(async () => requestCommitIdentity("form"));
+  expect(host.querySelector('form[aria-label="Author for this repository"]')).not.toBeNull();
+  // The details name the GitHub account and how pushes sign in, apart from the author.
+  const details = host.querySelector('[role="region"][aria-label="Commit identity"]')!;
+  expect(details.textContent).toContain("GitHubfixture-personalGh’s active account, not assigned. Used for Glyph’s GitHub requests only.");
+  expect(details.textContent).toContain("Pushes to origin (github.com) over HTTPS sign in as fixture-personal, gh’s active account, through gh’s Git credential helper.");
 });
 
 /* A workspace folder that holds several repositories (PHASE10B §11). */

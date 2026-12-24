@@ -22,7 +22,9 @@ import {
   accountName, readActiveGitHubAccount, validGitHubHost, validGitHubLogin,
   type AccountRef, type ActiveGitHubAccount, type GitHubAccount,
 } from "../connections/connectionModel";
-import { accountSourceText, getAccountStore, type AccountStore, type EffectiveAccount, type GitHubRemote, type RepositoryKey } from "../connections/accountAssignments";
+import {
+  accountSourceText, effectiveAccount, getAccountStore, type AccountStore, type EffectiveAccount, type GitHubRemote, type RepositoryKey,
+} from "../connections/accountAssignments";
 
 const show = (text: string) => text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "�");
 
@@ -371,4 +373,25 @@ export const PUSH_MISMATCH_HELP = "Glyph does not change how Git signs in. To pu
 
 export function activeLogin(active: readonly ActiveGitHubAccount[], host: string): ActiveGitHubAccount | null {
   return active.find((entry) => entry.host === host) ?? null;
+}
+
+/** For the GitHub host a push goes to: the account Glyph's requests use
+ *  there, and whether the push will sign in as someone else. */
+export function identitiesMismatch(identities: RepositoryIdentities, store: AccountStore = getAccountStore()): PushMismatch | null {
+  const host = identities.transport?.github?.host;
+  if (!host) return null;
+  const effective = effectiveAccount(identities.key, host, activeLogin(identities.active, host), store);
+  return pushMismatch(effective, pushIdentity(identities.transport, identities.active));
+}
+
+/** Read just before a push or publish to `remote`. */
+export async function checkPushAccount(repoRoot: string, remote: string): Promise<PushMismatch | null> {
+  return identitiesMismatch(await readRepositoryIdentities(repoRoot, remote));
+}
+
+/** Whether a confirmed question still describes the push. */
+export function sameMismatch(left: PushMismatch | null, right: PushMismatch | null): boolean {
+  if (!left || !right) return left === right;
+  return left.reason === right.reason && left.uses === right.uses && left.assigned.host === right.assigned.host
+    && left.assigned.login.toLowerCase() === right.assigned.login.toLowerCase();
 }

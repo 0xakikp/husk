@@ -155,3 +155,30 @@ it("opens the details on request from the Command Center, reads again, and handl
   expect(details()).not.toBeNull(); expect(host.querySelector(".git-identity-form")).not.toBeNull();
   expect(handled).toHaveBeenCalledTimes(2);
 });
+
+/* PHASE10B §12: the GitHub account and how pushes sign in, apart from the
+   author. Fixture accounts; the identities are given, not read. */
+it("names the GitHub account and how pushes sign in, offers to change the author, and keeps the three apart", async () => {
+  const { assignAccount, recordAccountCheck, resetAccountStore } = await import("../connections/accountAssignments");
+  const { summarizeRemote } = await import("./commitIdentity");
+  resetAccountStore();
+  recordAccountCheck([{ host: "github.com", login: "fixture-work", active: false, state: "ok", storage: "keyring" }], 1);
+  const key = { repository: "/repo/.git", root: "/repo", remote: { host: "github.com", owner: "team", name: "app" } };
+  assignAccount(key, { host: "github.com", login: "fixture-work" }, 2);
+  const reload = vi.fn();
+  const identities = { root: "/repo", error: null, value: {
+    repoRoot: "/repo", key, keyRemoteName: "origin", otherRemotes: false, active: [{ host: "github.com", login: "fixture-personal", envToken: null }],
+    transport: { remote: "origin", address: summarizeRemote("https://github.com/team/app.git"), github: key.remote, more: 0, helpers: [{ kind: "gh" as const }], username: null, sshCommand: false },
+  } };
+  await act(async () => root.render(<CommitIdentityLine repoRoot="/repo" version={0} disabled={false} request={null} onRequestHandled={handled} identities={identities} onReloadIdentities={reload} />));
+  await act(async () => toggle().click());
+  expect(reload).toHaveBeenCalledTimes(1);
+  const text = details()!.textContent;
+  expect(text).toContain("GitHubfixture-workAssigned to this repository. Used for Glyph’s GitHub requests only.");
+  expect(text).toContain("Pushes to origin (github.com) over HTTPS sign in as fixture-personal, gh’s active account, through gh’s Git credential helper.");
+  expect(text).toContain("This push signs in as fixture-personal, gh’s active account, not as fixture-work (assigned to this repository).");
+  await click("Change the author for this repository…");
+  expect(host.querySelector('form[aria-label="Author for this repository"]')).not.toBeNull();
+  expect(button("Change the author for this repository…")).toBeUndefined();
+  resetAccountStore();
+});

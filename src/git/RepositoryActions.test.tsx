@@ -2,9 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ branches: vi.fn(), remotes: vi.fn(), stashes: vi.fn(), create: vi.fn(), switch: vi.fn(), publish: vi.fn(), upstream: vi.fn(), save: vi.fn(), inspect: vi.fn(), apply: vi.fn(), defaults: vi.fn(), common: vi.fn(), checkName: vi.fn() }));
+const mock = vi.hoisted(() => ({ branches: vi.fn(), remotes: vi.fn(), stashes: vi.fn(), create: vi.fn(), switch: vi.fn(), publish: vi.fn(), upstream: vi.fn(), save: vi.fn(), inspect: vi.fn(), apply: vi.fn(), defaults: vi.fn(), common: vi.fn(), checkName: vi.fn(), identities: vi.fn(), pushAccount: vi.fn() }));
 vi.mock("./workspaceActions", () => ({ listBranches: mock.branches, listRemotes: mock.remotes, listStashes: mock.stashes, createBranch: mock.create, switchBranch: mock.switch, publishBranch: mock.publish, setBranchUpstream: mock.upstream, saveStash: mock.save, inspectStash: mock.inspect, applyStash: mock.apply, displayRemoteUrl: (url: string) => url, recordedDefaultBranches: mock.defaults, checkBranchName: mock.checkName }));
 vi.mock("./client", async (original) => ({ ...await original<typeof import("./client")>(), repositoryCommonDir: mock.common }));
+vi.mock("./repositoryIdentities", async (original) => ({ ...await original<typeof import("./repositoryIdentities")>(), readRepositoryIdentities: mock.identities, checkPushAccount: mock.pushAccount }));
 import { RepositoryActions, type RepositoryActionsProps } from "./RepositoryActions";
 import { namedBranches } from "./publishGuard";
 import type { RepositorySnapshot } from "./client";
@@ -20,6 +21,8 @@ beforeEach(() => {
   for (const fn of [mock.create, mock.switch, mock.publish, mock.upstream, mock.save, mock.apply]) fn.mockReset().mockResolvedValue("");
   // Each test gets its own repository, so branches named in one never ask in another.
   mock.defaults.mockReset().mockResolvedValue(new Map()); mock.common.mockReset().mockResolvedValue(`/repo/.git#${++clone}`); mock.checkName.mockReset().mockResolvedValue(undefined);
+  mock.identities.mockReset().mockImplementation(async (repoRoot: string) => ({ repoRoot, key: null, keyRemoteName: null, otherRemotes: true, transport: null, active: [] }));
+  mock.pushAccount.mockReset().mockResolvedValue(null);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -122,4 +125,44 @@ it("keeps branch names exactly as typed: no autocorrect, capitals or spelling ma
   await render("branches"); expect(exact(host.querySelector('[aria-label="New branch name"]'))).toEqual(["off", "off", "false"]);
   // A stash message is prose and keeps the system's help.
   await render("stash"); expect(exact(host.querySelector('[aria-label="Stash message"]'))).toEqual([null, null, null]);
+});
+
+/* PHASE10B §12: who a publish signs in as. Fixture accounts; the identities
+   are given, and nothing contacts GitHub. */
+const WORK = { host: "github.com", login: "fixture-work" };
+const githubIdentities = async (repoRoot: string) => {
+  const { summarizeRemote } = await import("./commitIdentity");
+  const key = { repository: "/repo/.git", root: "/repo", remote: { host: "github.com", owner: "team", name: "app" } };
+  return { repoRoot, key, keyRemoteName: "origin", otherRemotes: false, active: [{ host: "github.com", login: "fixture-personal", envToken: null }],
+    transport: { remote: "origin", address: summarizeRemote("https://github.com/team/app.git"), github: key.remote, more: 0, helpers: [{ kind: "gh" as const }], username: null, sshCommand: false } };
+};
+const mismatch = { assigned: WORK, source: { host: "github.com", account: WORK, source: "repository" as const }, uses: "fixture-personal", reason: "other-account" as const };
+it("says who the publish signs in as, and that it is not the assigned account", async () => {
+  const { assignAccount, recordAccountCheck, resetAccountStore } = await import("../connections/accountAssignments");
+  resetAccountStore(); recordAccountCheck([{ ...WORK, active: false, state: "ok", storage: "keyring" }], 1);
+  assignAccount({ repository: "/repo/.git", root: "/repo", remote: { host: "github.com", owner: "team", name: "app" } }, WORK, 2);
+  mock.identities.mockImplementation(githubIdentities); mock.pushAccount.mockResolvedValue(mismatch);
+  await render("publish");
+  expect(mock.identities).toHaveBeenCalledWith("/repo", "origin");
+  const review = host.querySelector(".git-action-review")!;
+  expect(review.textContent).toContain("Pushes to origin (github.com) over HTTPS sign in as fixture-personal, gh’s active account, through gh’s Git credential helper.");
+  expect(review.textContent).toContain("This push signs in as fixture-personal, gh’s active account, not as fixture-work (assigned to this repository).");
+  expect(host.textContent).toContain("I reviewed the remote, destination and the account it signs in as.");
+  // Reviewed as shown: it publishes, after reading the account again.
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await act(async () => button("Publish branch").click());
+  expect(mock.pushAccount).toHaveBeenCalledWith("/repo", "origin"); expect(mock.publish).toHaveBeenCalledTimes(1);
+  resetAccountStore();
+});
+it("stops a publish whose sign-in changed after it was reviewed", async () => {
+  await render("publish");
+  expect(host.textContent).toContain("I reviewed the remote and destination.");
+  mock.pushAccount.mockResolvedValue(mismatch);
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await act(async () => button("Publish branch").click());
+  expect(mock.publish).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("This push signs in as fixture-personal, gh’s active account, not as fixture-work (assigned to this repository). Review the account again before publishing.");
+  expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  // An account that cannot be checked publishes nothing either.
+  mock.pushAccount.mockRejectedValue(new Error("Git could not read its configuration."));
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()); await act(async () => button("Publish branch").click());
+  expect(mock.publish).not.toHaveBeenCalled();
 });

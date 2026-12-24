@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RepositorySnapshot } from "./client";
 import type { HostedReview, ReviewProvider } from "./review";
 
-const mock = vi.hoisted(() => ({ workspace: "/project", detect: vi.fn(), directional: vi.fn(), hosted: vi.fn(), patch: vi.fn(), openUrl: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/project", detect: vi.fn(), directional: vi.fn(), hosted: vi.fn(), patch: vi.fn(), openUrl: vi.fn(), account: vi.fn() }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mock.openUrl }));
 vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, title }: { text: string; title: string }) => <pre aria-label={title}>{text}</pre> }));
@@ -15,6 +15,8 @@ vi.mock("./review", () => ({
   createReviewUrl: (provider: ReviewProvider, branch: string) => provider.webUrl ? `${provider.webUrl}/compare/${encodeURIComponent(branch)}` : null,
   reviewListUrl: (provider: ReviewProvider) => provider.webUrl ? `${provider.webUrl}/pulls` : null,
 }));
+// Which account the requests use is looked up in the repository; given here.
+vi.mock("./githubCli", async (importOriginal) => ({ ...await importOriginal<typeof import("./githubCli")>(), repositoryRequestAccount: mock.account }));
 import { GitReviewPanel } from "./GitReviewPanel";
 
 const snapshot: RepositorySnapshot = { repoRoot: "/project", branch: "feature/review", detached: false, unborn: false, upstream: "origin/feature/review", upstreamRemote: "origin", upstreamRef: "refs/heads/feature/review", upstreamGone: false, ahead: 1, behind: 0, hasRemote: true, files: [] };
@@ -31,6 +33,7 @@ beforeEach(() => {
   mock.hosted.mockReset().mockResolvedValue(hosted);
   mock.patch.mockReset().mockResolvedValue("+Useful patch\n");
   mock.openUrl.mockReset().mockResolvedValue(undefined);
+  mock.account.mockReset().mockResolvedValue({ host: "github.com", account: null, source: "gh-active" });
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -144,4 +147,18 @@ it("reviews a repository opened from a workspace folder that holds several", asy
     await render(<GitReviewPanel snapshot={{ ...snapshot, repoRoot: "/w/api" }} mode="provider" onClose={() => {}} />);
     expect(mock.detect).toHaveBeenCalled(); expect(container.textContent).not.toContain("repository changed");
   } finally { resetOpenedRepositories(); }
+});
+
+it("says which GitHub account review status is read as, before and after loading it", async () => {
+  mock.account.mockResolvedValue({ host: "github.com", account: { host: "github.com", login: "fixture-work" }, source: "repository" });
+  mock.hosted.mockResolvedValue({ ...hosted, account: { host: "github.com", account: { host: "github.com", login: "fixture-personal" }, source: "workspace", workspace: "/work/clients" } });
+  await render();
+  expect(mock.account).toHaveBeenCalledWith("/project", "github.com");
+  expect(container.textContent).toContain("Reads as fixture-work, assigned to this repository. Only review metadata and checks are read");
+  await click("Load review status");
+  expect(container.textContent).toContain("Reads as fixture-personal, the default for clients.");
+  // An account that cannot be looked up is said, never guessed.
+  mock.account.mockRejectedValue(new Error("fatal: not a git repository"));
+  await act(async () => root.unmount()); root = createRoot(container); await render();
+  expect(container.textContent).toContain("Glyph could not read which GitHub account this repository uses.");
 });

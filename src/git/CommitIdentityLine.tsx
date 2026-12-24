@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { displayEntryName } from "../explorer/entryNames";
 import { EXACT_INPUT } from "./exactInput";
+import { accountSourceText, effectiveAccount, useAccountStore } from "../connections/accountAssignments";
+import { activeLogin, identitiesMismatch, pushIdentity, pushIdentityText, pushMismatchText } from "./repositoryIdentities";
+import { effectiveName, type IdentitiesRead } from "./RepositoryAccountLine";
 import {
   checkAuthor, cleanedAddress, readCommitIdentity, removeRemoteCredentials, setRepositoryAuthor, signingWithoutKey,
   type CommitIdentity, type RemoteAddress, type Signing, type ValueSource,
@@ -66,7 +69,7 @@ type Removal = { remote: string; push: boolean; address: string | null; error: s
  *  the author form ("form", from the commit question). */
 export type IdentityRequest = "details" | "form";
 
-export function CommitIdentityLine({ repoRoot, version, disabled, request, onRequestHandled }: {
+export function CommitIdentityLine({ repoRoot, version, disabled, request, onRequestHandled, identities, onReloadIdentities }: {
   repoRoot: string;
   /** Changed after each commit attempt: read again. */
   version: number;
@@ -75,7 +78,12 @@ export function CommitIdentityLine({ repoRoot, version, disabled, request, onReq
    *  a remount (after a folder that is not a repository) never repeats it. */
   request: IdentityRequest | null;
   onRequestHandled: () => void;
+  /** The GitHub account and how pushes sign in (PHASE10B §12), read by the
+   *  owner; read again through `onReloadIdentities` when the details open. */
+  identities?: IdentitiesRead | null;
+  onReloadIdentities?: () => void;
 }) {
+  const store = useAccountStore();
   const [read, setRead] = useState<{ root: string; value: CommitIdentity | null; error: string | null } | null>(null);
   const [open, setOpen] = useState(false);
   const [readVersion, setReadVersion] = useState(0);
@@ -110,7 +118,7 @@ export function CommitIdentityLine({ repoRoot, version, disabled, request, onReq
   };
   useEffect(() => {
     if (!request) return;
-    setOpen(true); setReadVersion((value) => value + 1);
+    setOpen(true); setReadVersion((value) => value + 1); onReloadIdentities?.();
     if (request === "form") openForm();
     // Focus stays where the Command Center hands it back, as with "Open
     // source control": the palette is modal while the command runs, and it
@@ -125,7 +133,7 @@ export function CommitIdentityLine({ repoRoot, version, disabled, request, onReq
 
   const toggle = () => {
     // Opening reads again: config may have changed in a terminal.
-    if (!open) setReadVersion((value) => value + 1);
+    if (!open) { setReadVersion((value) => value + 1); onReloadIdentities?.(); }
     setOpen(!open); setForm(null); setRemoval(null);
   };
   const saveAuthor = async () => {
@@ -214,11 +222,34 @@ export function CommitIdentityLine({ repoRoot, version, disabled, request, onReq
             {show(remote.name)} · {remote.fetch.map(addressText).join("; ") || "no address"}
             {remote.pushConfigured && <> · push: {remote.push.map(addressText).join("; ")}</>}
           </span>)}</dd>
+          {identities !== undefined && <AccountRows read={identities} store={store} />}
         </dl>
+        {identity.author.status === "set" && !form &&
+          <div><button type="button" className="git-text-button git-identity-change" disabled={disabled} onClick={openForm}>Change the author for this repository…</button></div>}
         <p className="git-operation-note">The commit author, a GitHub account and the way Git reaches a remote are separate. Glyph changes none of them without asking.</p>
       </>}
     </div>}
   </div>;
+}
+
+/** The GitHub account Glyph's requests use, and who a push signs in as. */
+function AccountRows({ read, store }: { read: IdentitiesRead | null; store: ReturnType<typeof useAccountStore> }) {
+  const identities = read?.value ?? null;
+  const key = identities?.key ?? null;
+  const host = key?.remote.host ?? null;
+  const effective = identities && key && host ? effectiveAccount(key, host, activeLogin(identities.active, host), store) : null;
+  const mismatch = identities ? identitiesMismatch(identities, store) : null;
+  return <>
+    <dt>GitHub</dt>
+    <dd>{!read ? "Reading…" : read.error ? "Could not be read" : effective
+      ? <>{effectiveName(effective, store.accounts)}<span className="git-identity-source">{accountSourceText(effective)[0].toUpperCase()}{accountSourceText(effective).slice(1)}. Used for Glyph’s GitHub requests only.</span></>
+      : identities?.otherRemotes ? "No GitHub remote Glyph recognises" : "No GitHub remote"}</dd>
+    {identities?.transport && <>
+      <dt>Pushes</dt>
+      <dd>{pushIdentityText(pushIdentity(identities.transport, identities.active), identities.transport, store.accounts)}
+        {mismatch && <span className="git-warning">{pushMismatchText(mismatch, store.accounts)}</span>}</dd>
+    </>}
+  </>;
 }
 
 function authorSources(name: ValueSource, email: ValueSource): string {

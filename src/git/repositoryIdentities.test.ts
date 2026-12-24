@@ -4,10 +4,10 @@ vi.mock("./client", () => ({ repositoryCommonDir: mock.common, runGit: mock.runG
 vi.mock("./workspaceActions", () => ({ listRemotes: mock.remotes }));
 vi.mock("../connections/connectionModel", async (importOriginal) => ({ ...await importOriginal<typeof import("../connections/connectionModel")>(), readActiveGitHubAccount: mock.active }));
 import {
-  credentialHelpers, credentialSectionMatches, describeHelper, keyRemote, parseConfigPairs, parseGitHubRemote, pushIdentity, pushIdentityText,
-  pushMismatch, pushMismatchText, readRepositoryIdentities, readRepositoryKey, transportFor, type Transport,
+  checkPushAccount, credentialHelpers, credentialSectionMatches, describeHelper, identitiesMismatch, keyRemote, parseConfigPairs, parseGitHubRemote, pushIdentity, pushIdentityText,
+  pushMismatch, pushMismatchText, readRepositoryIdentities, readRepositoryKey, sameMismatch, transportFor, type Transport,
 } from "./repositoryIdentities";
-import { recordAccountCheck, resetAccountStore, type EffectiveAccount } from "../connections/accountAssignments";
+import { assignAccount, recordAccountCheck, resetAccountStore, setWorkspaceDefault, type EffectiveAccount } from "../connections/accountAssignments";
 
 /* Synthetic remotes and config only. Helper commands are fixtures; none is run. */
 const github = (host: string) => host === "github.com" || host === "ghe.example.invalid";
@@ -182,5 +182,45 @@ describe("reading a repository", () => {
     mock.common.mockRejectedValue(new Error("fatal: not a git repository"));
     await expect(readRepositoryIdentities("/work/app")).rejects.toThrow(/not a git repository/);
     await expect(readRepositoryKey("/work/app")).rejects.toThrow(/not a git repository/);
+  });
+});
+
+describe("the check before a push or publish", () => {
+  const gh = "credential.https://github.com.helper\n\0credential.https://github.com.helper\n!gh auth git-credential\0";
+  const KEY = { repository: "/work/app/.git", root: "/work/app", remote: { host: "github.com", owner: "team", name: "app" } };
+  beforeEach(() => {
+    recordAccountCheck([{ ...WORK, active: false, state: "ok", storage: "keyring" }, { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" }], 1);
+    mock.remotes.mockResolvedValue([remote("origin", "https://github.com/team/app.git")]);
+    mock.runGitOutput.mockResolvedValue({ stdout: gh, stderr: "", exit_code: 0 });
+  });
+
+  it("reads everything again and compares with the assignment as it is now", async () => {
+    expect(await checkPushAccount("/work/app", "origin")).toBeNull();
+    assignAccount(KEY, WORK, 2);
+    expect(await checkPushAccount("/work/app", "origin")).toMatchObject({ reason: "other-account", uses: "fixture-personal", assigned: WORK, source: { source: "repository" } });
+    // gh's active account is the assigned one: nothing to ask.
+    mock.active.mockImplementation(async (host: string) => ({ host, login: "fixture-work", envToken: null }));
+    expect(await checkPushAccount("/work/app", "origin")).toBeNull();
+  });
+
+  it("applies a workspace default too, and only on the push's own host", async () => {
+    setWorkspaceDefault("/work", "github.com", WORK, 2);
+    const identities = await readRepositoryIdentities("/work/app", "origin");
+    expect(identitiesMismatch(identities)).toMatchObject({ reason: "other-account", source: { source: "workspace" } });
+    expect(identitiesMismatch({ ...identities, transport: { ...identities.transport!, github: null } })).toBeNull();
+  });
+
+  it("fails rather than answering when the configuration cannot be read", async () => {
+    mock.remotes.mockRejectedValue(new Error("fatal: bad config line 3"));
+    await expect(checkPushAccount("/work/app", "origin")).rejects.toThrow(/bad config/);
+  });
+
+  it("tells a question that still holds from one that changed", () => {
+    const one = { assigned: WORK, source: assigned, uses: "fixture-personal", reason: "other-account" as const };
+    expect(sameMismatch(one, { ...one, assigned: { host: "github.com", login: "Fixture-Work" } })).toBe(true);
+    expect(sameMismatch(one, { ...one, uses: "fixture-octocat" })).toBe(false);
+    expect(sameMismatch(one, { ...one, reason: "unknown-active", uses: null })).toBe(false);
+    expect(sameMismatch(one, null)).toBe(false);
+    expect(sameMismatch(null, null)).toBe(true);
   });
 });

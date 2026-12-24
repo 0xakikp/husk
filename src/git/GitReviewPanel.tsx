@@ -12,6 +12,7 @@ import {
 import type { AiReviewRequest } from "./aiReviewRequests";
 import "./GitReviewPanel.css";
 import { headLabel } from "./repositoryWording";
+import { GitHubRequestAccount } from "./GitHubRequestAccount";
 
 export type GitReviewPanelProps = {
   snapshot: RepositorySnapshot;
@@ -103,7 +104,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, root }: GitReviewPan
           {provider.host && <p className="git-review-location">{provider.host}{provider.repository ? ` / ${provider.repository}` : ""}</p>}
           <p>{provider.explanation}</p>
           {provider.kind === "github" && <>
-            <p className="git-review-note">Uses the existing gh account. Only review metadata and checks are read; nothing is published or submitted.</p>
+            <p className="git-review-note"><GitHubRequestAccount repoRoot={initial.repoRoot} host={provider.host} used={hosted?.account} /> Only review metadata and checks are read; nothing is published or submitted.</p>
             <button type="button" className="git-review-primary" onClick={() => { void loadProvider(); }} disabled={hostedBusy || initial.unborn || initial.detached}>{hostedBusy ? "Loading review status…" : hosted ? "Refresh review status" : "Load review status"}</button>
             {(initial.unborn || initial.detached) && <p>Select a branch with a commit to load its review.</p>}
           </>}

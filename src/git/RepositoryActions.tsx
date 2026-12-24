@@ -10,6 +10,11 @@ import { describePublishReason, namedBranches, publishReason, setNamedBranch, us
 import "./RepositoryActions.css";
 import { EXACT_INPUT } from "./exactInput";
 import { headLabel } from "./repositoryWording";
+import {
+  checkPushAccount, identitiesMismatch, pushIdentity, pushIdentityText, pushMismatchText, readRepositoryIdentities, sameMismatch, PUSH_MISMATCH_HELP,
+  type RepositoryIdentities,
+} from "./repositoryIdentities";
+import { useAccountStore } from "../connections/accountAssignments";
 
 export type RepositoryActionRunner = (label: string, action: (fresh: RepositorySnapshot) => Promise<unknown>, after?: () => void) => Promise<void>;
 export type RepositoryActionsProps = {
@@ -40,6 +45,11 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
   const [askName, setAskName] = useState("");
   const [askError, setAskError] = useState<string | null>(null);
   const named = useNamedBranches(repository);
+  /* Who the publish signs in as (PHASE10B §12), for the chosen remote: read
+     when the remote changes, and again when Publish is pressed. */
+  const store = useAccountStore();
+  const [sendAs, setSendAs] = useState<{ root: string; remote: string; value: RepositoryIdentities | null; error: string | null } | null>(null);
+  const [sendAsVersion, setSendAsVersion] = useState(0);
   const [stashMessage, setStashMessage] = useState("");
   const [includeUntracked, setIncludeUntracked] = useState(false);
   const [selectedStash, setSelectedStash] = useState<StashEntry | null>(null);
@@ -80,6 +90,16 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
     finally { if (live.current && request === generation.current) setLoading(false); }
   }, [snapshot.repoRoot, kind]);
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    if (kind !== "publish" || !remoteName) { setSendAs(null); return; }
+    let cancelled = false;
+    const root = snapshot.repoRoot, remote = remoteName;
+    readRepositoryIdentities(root, remote).then(
+      (value) => { if (!cancelled) setSendAs({ root, remote, value, error: null }); },
+      (cause) => { if (!cancelled) setSendAs({ root, remote, value: null, error: readable(cause) }); },
+    );
+    return () => { cancelled = true; };
+  }, [kind, remoteName, snapshot.repoRoot, sendAsVersion]);
 
   const submit = async (label: string, action: (fresh: RepositorySnapshot) => Promise<unknown>, after?: () => void) => {
     if (locked.current || loading || error) return;
@@ -109,6 +129,8 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
   const target = destination.trim();
   const publishable = !snapshot.detached && !snapshot.unborn;
   const important = selectedRemote && target ? publishReason({ remote: selectedRemote.name, branch: target }, defaults, named) : null;
+  const signIn = sendAs && selectedRemote && sendAs.root === snapshot.repoRoot && sendAs.remote === selectedRemote.name ? sendAs : null;
+  const signInMismatch = signIn?.value ? identitiesMismatch(signIn.value, store) : null;
   // The destination can be named in one press when publishing to it would not ask yet.
   const askable = publishable && validBranchName(target) && !publishReason({ remote: selectedRemote?.name ?? "", branch: target }, defaults, named) ? target : "";
   const addAsk = async (name: string) => {
@@ -123,11 +145,17 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
      `git remote set-head` can record a default after the list loaded. A
      reason that was not on screen stops the publish and puts it there. */
   const publishChecked = async (options: { branch: string; remote: string; destination: string; expectedPushUrls: string[] }, root: string) => {
-    const [recorded, common] = await Promise.all([recordedDefaultBranches(root), repositoryCommonDir(root)]);
+    const shown = signInMismatch;
+    const [recorded, common, account] = await Promise.all([recordedDefaultBranches(root), repositoryCommonDir(root), checkPushAccount(root, options.remote)]);
     const reason = publishReason({ remote: options.remote, branch: options.destination }, recorded, namedBranches(common));
     if (reason && !important) {
       if (live.current) { setDefaults(recorded); setRepository(common); setReviewed(false); }
       throw new Error(`${describePublishReason(reason)} Review the destination again before publishing.`);
+    }
+    // The account it signs in as must be the one that was on screen.
+    if (!sameMismatch(account, shown)) {
+      if (live.current) { setReviewed(false); setSendAsVersion((value) => value + 1); }
+      throw new Error(account ? `${pushMismatchText(account, store.accounts)} Review the account again before publishing.` : "How this publish signs in changed. Review it again before publishing.");
     }
     return publishBranch(options, root);
   };
@@ -161,8 +189,11 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
         }}>
           <label>Remote<select aria-label="Publish remote" value={remoteName} disabled={disabled} onChange={(event) => { setRemoteName(event.target.value); setReviewed(false); }}><option value="">Choose a remote…</option>{remotes.map((remote) => <option key={remote.name} value={remote.name}>{display(remote.name)}</option>)}</select></label>
           <label>Destination branch<input {...EXACT_INPUT} aria-label="Publish destination branch" value={destination} disabled={disabled} onChange={(event) => { setDestination(event.target.value); setReviewed(false); }} autoComplete="off" /></label>
-          {selectedRemote && <div className="git-action-review"><strong>{display(snapshot.branch)} → {display(selectedRemote.name)}/{display(destination || "…")}</strong>{selectedRemote.pushUrls.map((url, i) => <p key={i}>{displayRemoteUrl(url)}</p>)}<p>Pushes this branch only and sets its upstream. No force-push. {selectedRemote.pushUrls.length > 1 ? "Every listed push address receives the branch." : ""}</p>{important && <p className="git-action-warning" role="note">{describePublishReason(important)} Publishing adds this branch's commits to it.</p>}</div>}
-          <label className="git-action-checkbox"><input type="checkbox" checked={reviewed} disabled={disabled || !selectedRemote} onChange={(event) => setReviewed(event.target.checked)} />I reviewed the remote and destination.</label>
+          {selectedRemote && <div className="git-action-review"><strong>{display(snapshot.branch)} → {display(selectedRemote.name)}/{display(destination || "…")}</strong>{selectedRemote.pushUrls.map((url, i) => <p key={i}>{displayRemoteUrl(url)}</p>)}<p>Pushes this branch only and sets its upstream. No force-push. {selectedRemote.pushUrls.length > 1 ? "Every listed push address receives the branch." : ""}</p>{important && <p className="git-action-warning" role="note">{describePublishReason(important)} Publishing adds this branch's commits to it.</p>}
+            {signIn?.value?.transport && <p className="git-action-sign-in">{pushIdentityText(pushIdentity(signIn.value.transport, signIn.value.active), signIn.value.transport, store.accounts)}</p>}
+            {signIn?.error && <p className="git-action-warning" role="note">Glyph could not read how this publish signs in: {signIn.error}</p>}
+            {signInMismatch && <p className="git-action-warning" role="note">{pushMismatchText(signInMismatch, store.accounts)} {PUSH_MISMATCH_HELP}</p>}</div>}
+          <label className="git-action-checkbox"><input type="checkbox" checked={reviewed} disabled={disabled || !selectedRemote} onChange={(event) => setReviewed(event.target.checked)} />I reviewed the remote{signInMismatch ? ", destination and the account it signs in as" : " and destination"}.</label>
           <button type="submit" disabled={disabled || !selectedRemote || !destination.trim() || !reviewed}>{important ? `Publish to ${display(important.branch)}` : "Publish branch"}</button>
         </form>
         {!loading && !remotes.length && <p className="git-action-hint">No remote configured. Add one in the terminal, then refresh. Glyph never creates a hosted repository automatically.</p>}

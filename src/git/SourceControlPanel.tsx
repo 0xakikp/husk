@@ -31,6 +31,10 @@ import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstream
 import { noteObservedHead } from "./observedHeads";
 import { readCommitAuthor } from "./commitIdentity";
 import { CommitIdentityLine, type IdentityRequest } from "./CommitIdentityLine";
+import { RepositoryAccountLine, useRepositoryIdentities } from "./RepositoryAccountLine";
+import { checkPushAccount, pushMismatchText, sameMismatch, PUSH_MISMATCH_HELP, type PushMismatch } from "./repositoryIdentities";
+import { useAccountStore } from "../connections/accountAssignments";
+import { accountName } from "../connections/connectionModel";
 import { closeRepository, useOpenedRepository, type OpenedRepository } from "./openedRepository";
 import { WorkspaceRepositoryList } from "./WorkspaceRepositoryList";
 import { displayEntryName } from "../explorer/entryNames";
@@ -53,6 +57,8 @@ const errorText = (error: unknown) => {
 };
 /** Returned by an action that asked a question instead of finishing. */
 const ASKED = Symbol("asked");
+/** A push that asks first: to an important branch, as another account, or both. */
+type PushAsk = { target: PublishTarget; reason: PublishReason | null; mismatch: PushMismatch | null };
 const visiblePath = (path: string) => path.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 export function SourceControlPanel(props: Props) {
@@ -226,9 +232,15 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   const [commitAsk, setCommitAsk] = useState<{ name: string; email: string } | null>(null);
   const [identityVersion, setIdentityVersion] = useState(0);
   const [identityRequest, setIdentityRequest] = useState<IdentityRequest | null>(null);
-  // "Show Git commit identity" in the Command Center.
+  const [accountRequest, setAccountRequest] = useState(false);
+  // The Command Center's repository identity, commit identity and GitHub
+  // account commands.
   useEffect(() => {
-    const take = () => { if (takeCommitIdentityRequest()) setIdentityRequest("details"); };
+    const take = () => {
+      const kind = takeCommitIdentityRequest();
+      if (kind === "account") setAccountRequest(true);
+      else if (kind) setIdentityRequest(kind);
+    };
     take();
     return onCommitIdentityRequest(take);
   }, []);
@@ -314,16 +326,25 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   }, [repoRoot]);
   const linkedWorktree = worktree?.linked && worktree.root === repoRoot ? worktree : null;
 
-  /* Pushing to an important branch (the remote's recorded default, or one
-     named for this repository) asks first. The reason is read when the
-     upstream changes, for the marker and the button's ellipsis, and read
-     again when Push is pressed; the 10 s refresh never reads it. */
+  /* The identities this repository acts with (PHASE10B §12): read with the
+     repository and its push remote, after each commit attempt, and when the
+     account line opens; never on the 10 s refresh. */
+  const accounts = useAccountStore().accounts;
+  const identities = useRepositoryIdentities(snapshot?.repoRoot ?? null, snapshot?.upstreamRemote ?? null, identityVersion);
+
+  /* Pushing asks first when it goes to an important branch (the remote's
+     recorded default, or one named for this repository), or when it will
+     sign in as someone other than the GitHub account assigned here. The
+     branch reason is read when the upstream changes, for the marker and the
+     button's ellipsis; both are read again when Push is pressed, and the
+     account again when a question is confirmed. The 10 s refresh reads
+     neither. */
   const pushTarget: PublishTarget | null = snapshot?.upstreamRemote && snapshot.upstreamRef?.startsWith("refs/heads/") && !snapshot.upstreamGone
     ? { remote: snapshot.upstreamRemote, branch: snapshot.upstreamRef.slice("refs/heads/".length) } : null;
   const pushTargetKey = pushTarget && snapshot ? `${snapshot.repoRoot}\0${pushTarget.remote}\0${pushTarget.branch}` : "";
   const namedVersion = useNamedBranchesVersion();
   const [pushGuard, setPushGuard] = useState<PublishReason | null>(null);
-  const [pushAsk, setPushAsk] = useState<PublishReason | null>(null);
+  const [pushAsk, setPushAsk] = useState<PushAsk | null>(null);
   const pushAskId = useId();
   const pushAskRef = useRef<HTMLDivElement>(null);
   const pushButtonRef = useRef<HTMLButtonElement>(null);
@@ -343,27 +364,40 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   }, [pushAsk]);
   const cancelPushAsk = () => { returnToPush.current = true; setPushAsk(null); };
   /* `checked` is the target whose reason was read; the push goes there or
-     nowhere. Without one, push() refuses and explains (no remote branch). */
-  const runPush = (checked: PublishTarget | null) => void runAction("Pushing", (repo) => {
+     nowhere. Without one, push() refuses and explains (no remote branch).
+     `asked` is a question the person confirmed: if the account the push
+     signs in as is no longer what it said, it is asked again instead. */
+  const runPush = (checked: PublishTarget | null, asked?: PushAsk) => void runAction("Pushing", async (repo) => {
     if (!repo.upstream || repo.upstream !== snapshot?.upstream || repo.upstreamGone || repo.behind > 0) throw new Error("Upstream changed or has incoming commits. Fetch and review before pushing.");
     if (checked && (repo.upstreamRemote !== checked.remote || repo.upstreamRef !== `refs/heads/${checked.branch}`)) throw new Error("Upstream changed. Review the refreshed status and try again.");
+    if (asked && checked) {
+      const now = await checkPushAccount(repo.repoRoot, checked.remote);
+      if (!sameMismatch(now, asked.mismatch) && (now || asked.reason)) {
+        if (alive.current) setPushAsk({ ...asked, mismatch: now });
+        return ASKED;
+      }
+    }
     return push(repo.repoRoot);
   });
   const requestPush = async () => {
     if (!snapshot || !canPush) return;
     if (!pushTarget) { runPush(null); return; }
     let reason: PublishReason | null;
-    try { reason = await checkPublish(pushTarget, snapshot.repoRoot); }
+    let mismatch: PushMismatch | null;
+    try { [reason, mismatch] = await Promise.all([checkPublish(pushTarget, snapshot.repoRoot), checkPushAccount(snapshot.repoRoot, pushTarget.remote)]); }
     catch (cause) {
-      // Fail closed: an unreadable record never becomes "not important".
+      // Fail closed: an unreadable record never becomes "not important",
+      // and an unreadable account never becomes "the assigned one".
       toast({ title: "Pushing failed", message: `Glyph could not check ${visibleRefName(pushTarget.remote)}/${visibleRefName(pushTarget.branch)} before pushing: ${errorText(cause)}`, variant: "error" });
       return;
     }
     if (!alive.current) return;
     setPushGuard(reason);
-    if (reason) setPushAsk(reason);
+    if (reason || mismatch) setPushAsk({ target: pushTarget, reason, mismatch });
     else runPush(pushTarget);
   };
+  const pushAskTitle = (ask: PushAsk) => `Push ${snapshot?.ahead ?? 0} commit${snapshot?.ahead === 1 ? "" : "s"} to ${visibleRefName(ask.target.remote)}/${visibleRefName(ask.target.branch)}${ask.mismatch?.uses ? ` as ${accountName({ host: ask.mismatch.assigned.host, login: ask.mismatch.uses }, accounts)}` : ""}?`;
+  const pushAskConfirm = (ask: PushAsk) => `Push${ask.reason ? ` to ${visibleRefName(ask.target.remote)}/${visibleRefName(ask.target.branch)}` : ""}${ask.mismatch ? ask.mismatch.uses ? ` as ${accountName({ host: ask.mismatch.assigned.host, login: ask.mismatch.uses }, accounts)}` : " anyway" : ""}`;
 
   // The picker names the branch; a branch without commits says so beside it.
   const branchLabel = snapshot ? headLabel({ ...snapshot, unborn: false }) : "—";
@@ -460,7 +494,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
             {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
             {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
           </div>}
-          <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} />
+          <RepositoryAccountLine repoRoot={snapshot.repoRoot} read={identities.read} workspace={workspace} request={accountRequest} onRequestHandled={() => setAccountRequest(false)} onReload={identities.reload} />
+          <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} identities={identities.read} onReloadIdentities={identities.reload} />
           <textarea aria-label="Commit message" value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
             onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
           <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
@@ -483,9 +518,11 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
           </div>}
           {pushAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={pushAskId} tabIndex={-1} ref={pushAskRef}
             onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPushAsk(); } }}>
-            <p id={pushAskId}><strong>Push {snapshot.ahead} commit{snapshot.ahead === 1 ? "" : "s"} to {visibleRefName(pushAsk.remote)}/{visibleRefName(pushAsk.branch)}?</strong> {describePublishReason(pushAsk)}</p>
+            <p id={pushAskId}><strong>{pushAskTitle(pushAsk)}</strong>{pushAsk.reason && <> {describePublishReason(pushAsk.reason)}</>}{pushAsk.mismatch && <> {pushMismatchText(pushAsk.mismatch, accounts)}</>}</p>
+            {pushAsk.mismatch && <p>{PUSH_MISMATCH_HELP}</p>}
             <div className="git-operation-confirm">
-              <button type="button" className="git-button" disabled={!canPush} onClick={() => { setPushAsk(null); runPush(pushAsk); }}>Push to {visibleRefName(pushAsk.remote)}/{visibleRefName(pushAsk.branch)}</button>
+              <button type="button" className="git-button" disabled={!canPush} onClick={() => { setPushAsk(null); runPush(pushAsk.target, pushAsk); }}>{pushAskConfirm(pushAsk)}</button>
+              {pushAsk.mismatch && <button type="button" className="git-button" onClick={() => { setPushAsk(null); setAccountRequest(true); }}>Choose the account…</button>}
               <button type="button" className="git-button" onClick={cancelPushAsk}>Cancel</button>
             </div>
           </div>}

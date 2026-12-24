@@ -8,6 +8,7 @@ import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import { safeIssueUrl } from "./issueUrl";
 import "./GitAuxPanels.css";
 import { EXACT_INPUT } from "./exactInput";
+import { requestAccountText } from "./githubCli";
 
 const PAGE_SIZE = 30;
 const MAX_ISSUES = 300;
@@ -16,21 +17,22 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
   const root = useGitRoot();
   const [page, setPage] = useState({ root, limit: PAGE_SIZE });
   const limit = page.root === root ? page.limit : PAGE_SIZE;
-  // Null for a folder that is not a repository.
+  // Null for a folder that is not a repository. `as`: the GitHub account
+  // the list was read as (PHASE10B §12).
   const load = useCallback(async (cwd: string, signal: AbortSignal) => {
     if (!(await isRepo(cwd))) return null;
-    if (signal.aborted) return [];
+    if (signal.aborted) return { issues: [] };
     const available = await hasGhCli(cwd);
-    if (signal.aborted) return [];
+    if (signal.aborted) return { issues: [] };
     if (!available) throw new Error("GitHub CLI is unavailable. Install gh and authenticate with gh auth login, then retry.");
     const result = await listIssues(cwd, limit);
     if (result.kind === "error") throw new Error(result.message);
-    return result.issues;
+    return { issues: result.issues, as: result.as };
   }, [limit]);
   const { data, loading, error, refresh } = useGitWorkspaceQuery(root, load);
   const [search, setSearch] = useState("");
   const [openError, setOpenError] = useState<{ root: string; message: string } | null>(null);
-  const issues = data ?? [];
+  const issues = data?.issues ?? [];
   const needle = search.trim().toLocaleLowerCase();
   const filtered = issues.filter((issue) => [`${issue.number}`, issue.title, issue.author?.login ?? "", ...issue.labels.map((label) => label.name)].some((value) => value.toLocaleLowerCase().includes(needle)));
 
@@ -54,6 +56,7 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
         {loading ? <p role="status" className="p-3 text-xs text-muted-foreground">Loading open issues…</p> : error ? <div className="space-y-3 p-3"><p role="alert" className="break-words text-xs text-destructive">Could not load issues: {error}</p>{root && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}</div> : data === null ? <p className="p-3 text-xs text-muted-foreground">Not a Git working tree. Open a repository in Source Control to see its issues.</p> : <>
           <p className="px-1 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} ${filtered.length === 1 ? "match" : "matches"} · ` : ""}{issues.length} open {issues.length === 1 ? "issue" : "issues"} loaded · opens in your browser</p>
+          {data?.as && <p className="px-1 pb-3 text-[11px] text-muted-foreground">Read as {requestAccountText(data.as)}.</p>}
           {openError?.root === root && <p role="alert" className="mb-3 text-xs text-destructive">{openError.message}</p>}
           {filtered.length === 0 ? <p className="p-3 text-xs text-muted-foreground">{needle ? "No matching issues in the loaded results." : "No open issues in this repository."}</p> : <ul className="space-y-2">
             {filtered.map((issue) => {
