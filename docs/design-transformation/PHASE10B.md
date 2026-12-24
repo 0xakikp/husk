@@ -17,7 +17,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
 | Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing → staged, uncommitted and outgoing changes done (§6); one commit, a branch against another, a pull request's branch and editor code done (§7) |
-| Multiple repositories per workspace | Several project roots (`projectRoots.ts`); Source Control follows the active one | Partial |
+| Multiple repositories per workspace | Source Control, History, Issues and the reviews read one folder, the workspace's. A folder that holds several repositories showed "Not a Git working tree". Pinned project roots (`projectRoots.ts`) group a folder into one workspace, but nothing can pin one now (§11) | Partial → done (§11): the repositories in a workspace folder are listed, and the one opened is what every Git view reads |
 | Multi-account GitHub identities | Connections lists the GitHub CLI's accounts on request, and read a commit identity through `connection_git_identity`, which missed an author set in the environment and Git's fallback address | Partial → the commit identity done (§10); switching and assigning GitHub accounts wait for a decision (§10) |
 
 ## 2. Git never inherits another repository
@@ -771,4 +771,96 @@ It proposes corrections for review and never rewrites Git config or remotes with
 - ⌘A does not reach a field in an app that is not frontmost, as PHASE09 records. Append to a field instead of replacing its text. The first try here appended to the address and saved a valid but unintended one; the step was redone with the author removed in a terminal (`64`, `65`).
 - Toasts close after a few seconds, so capture them within about a second of the action.
 
-**Next in 10B.** Multiple repositories per workspace. The account model waits for the operator's decision above.
+**Next in 10B.** Multiple repositories per workspace (§11). The account model waits for the operator's decision above.
+
+## 11. Several repositories in one workspace folder
+
+Roadmap §5 asks for multiple repositories per workspace. Code: `src/git/workspaceRepositories.ts` (finding them, and the check before opening one), `src/git/WorkspaceRepositoryList.tsx` (the list), `src/git/openedRepository.ts` (the repository Source Control has open, which the other Git views read).
+
+**Audit.** The workspace folder follows the terminal (`syncWorkspaceRootToCwd`): a pinned project root, else the repository's top folder, else the folder itself. Source Control, History, Issues, the Git history dialog and the incoming and outgoing review all read that one folder.
+- A folder that holds repositories without being one, such as a projects folder or a product folder with its front end and back end, showed "Not a Git working tree". The only way to commit in one of them was to move the terminal into it.
+- With that folder pinned as a project root, moving the terminal did not help. The workspace stays at the pinned folder, so Source Control kept saying "Not a Git working tree" while the terminal was inside a repository. (Folders pinned earlier still behave this way; nothing can pin one now, as noted below.)
+- The incoming and outgoing review refused any repository the workspace folder was not inside ("The workspace changed…"), so it could not have reviewed a repository below the workspace folder either.
+
+**Finding the repositories reads folders, never Git.** A repository's own config can name programs that Git runs even to report status: an `fsmonitor` hook, a clean filter for files whose timestamps changed, a hook when the index is written. A folder that holds repositories may hold one that was downloaded or unpacked rather than cloned, with a config nobody has read. So Glyph runs Git in a repository only once it is opened. Until then the list shows names, not branches or changes. A real-Git test configures an `fsmonitor` hook that leaves a marker. Finding the repository and checking it before opening leave no marker. Reading its status, as Source Control does once it is open, does leave one, so the trap is real and the first two checks are not empty.
+
+What is searched:
+- The workspace's folders and the folders inside them (two levels), breadth first, eight folders at a time.
+- A folder with a `.git` folder or file is a repository. A `.git` file is a linked worktree's or a submodule's; a link named `.git` does not count. A repository's own folders are not searched.
+- Skipped: hidden folders, links (they can leave the workspace or loop), and dependency and build folders, which can hold Git checkouts of their own (`node_modules`, `bower_components`, `vendor`, `target`, `dist`, `build`, `out`, `Pods`, `DerivedData`, `__pycache__`, `venv`).
+- At most 50 repositories and 400 folders. The list says when it stopped early and how many folders could not be read. A folder that cannot be read is skipped; the workspace folder itself must be readable.
+- Not searched at all: the home folder, the folders above it, and the folders of drives (`/Volumes`, `/mnt`, `/media`, `/run/media`). They hold everything, and on macOS reading Desktop, Documents or Downloads asks for permission. Source Control says so, and says what to open instead (`77`).
+
+When: when the list first shows for a workspace folder, and when the person presses *Search again* or *Refresh local status*. Never on the 10-second status refresh. The last search is kept, so going back from a repository shows the list at once; another workspace folder is searched afresh.
+
+**The list** replaces "Not a Git working tree" when the folder holds repositories:
+- "Repositories in multi 3", each by its path from the workspace folder, the parent part dimmed ("services/auth").
+- "Terminal" beside the repository the local terminal's folder is in, which happens when the workspace is a pinned folder. A remote terminal's folder is on another computer, so it marks nothing.
+- "Open one to see its branch and changes. Glyph runs Git only in the repository you open."
+- Names with control or bidirectional characters are spelled out, as in the file explorer.
+- With none found: "No repositories in multi or two folders down. Open a folder inside a local repository to review changes.", with *Search again*.
+
+**Opening one** asks Git first (`rev-parse --is-inside-work-tree`, then `--show-toplevel --show-prefix`). Glyph opens the folder only when Git reads it as the top folder of a repository. A `.git` folder Git does not accept, or a config whose `core.worktree` names another folder, gets "Git doesn’t read broken as the top folder of a repository, so Glyph didn’t open it." (`76`) Nothing is opened if the workspace changed meanwhile.
+
+**An opened repository** is shown as the workspace's own repository would be: status, staging, commit, push, branches, stashes, checkpoints, worktrees, reviews and the commit identity. Above it, "‹ multi / api" leads back to the list.
+- History, Issues, the Git history dialog and the incoming and outgoing review read the opened repository (`useGitRoot`). The review's check now compares with it, so a repository below the workspace folder can be reviewed.
+- The commit message is kept per repository.
+- The opened repository is kept per workspace folder for the session. Moving the terminal elsewhere and back finds it still open.
+- *Back* is unavailable while a Git action runs.
+- A repository that stops being one says so ("api is no longer a Git repository.") with the way back.
+- Unsaved editor files are checked under both the folder found and the top folder Git reports, and editors are told of changes under both. The two differ when the path goes through a link, such as `/tmp` on macOS.
+
+**Tests:**
+- `workspaceRepositories.test.ts` (7): what is found and in what order; what is not searched, by the folders read; unreadable folders; the limits, including that it stops reading once it has enough; reading eight at a time and stopping when asked; the folders not searched; the check before opening.
+- `workspaceRepositories.integration.test.ts` (2, real folders and real Git, isolated from personal config): repositories and a linked worktree found with no Git run, dependency folders and links never read, and only a repository's top folder opened (an empty `.git` folder and a `core.worktree` elsewhere are refused); the `fsmonitor` trap above.
+- `WorkspaceRepositoryList.test.tsx` (9): the list, the Terminal mark, opening and its refusals, a workspace that changes while opening, the kept search, the folders not searched, the empty and unreadable cases, the per-render check that one folder's list is never returned for another, and spelled-out names.
+- `openedRepository.test.ts` (2): one opened repository per workspace folder; only a folder inside it.
+- `SourceControlPanel.test.tsx` (+6): opening and going back without searching again; Refresh searching again only while the list shows; a commit message per repository; a repository that is no longer one; unsaved files and change notices under both names; *Back* while an action runs.
+- `GitReviewPanel.test.tsx` (+1) and `GitAuxPanels.test.tsx` (+2): the review, History, Issues and the history dialog read the opened repository, and say plainly when the folder is not a repository.
+- Mutation checks: 47, each caught by a failing test. One survived at first: dropping the check that keeps a new folder's first render from returning the previous folder's search. That frame lasts one paint, so the DOM tests never saw it; the per-render test was added for it. Another, removing the folder limit, hung the run: with the limit gone, a pass could read no folder and loop forever. The limit and the batch size are now one check, so every pass reads at least one folder.
+
+**Native verification** (sandbox build; evidence `design/review/phase10b/`, full-window 1× captures). A fixture `~/projects/multi` was made with the fixture's identity: `api` (one change), `web` (on `feature/login`, clean), `services/auth`, `docs` (not a repository), two repositories that must be skipped (`node_modules/left-pad`, `.cache/tool`) and `relay-link`, a link to relay.
+
+| Step | Result | Evidence |
+|---|---|---|
+| `cd ~/projects/multi` | "Repositories in multi 3": api, services/auth (its parent part dimmed) and web, with the note. The dependency, hidden and linked folders were not listed | `72-repositories-list.png` |
+| *Open api* | "‹ multi / api" above main, "Local only · no remote", "Commits as Fixture <fixture@example.invalid>" and `src/server.ts` modified | `73-repository-opened.png` |
+| *History* | The history of `…/multi/api`: "1 commit loaded from the current branch", "Start the API" | `74-history-follows-repository.png` |
+| *‹ multi*, with History still open | The list came back at once. History, now reading multi, said "Not a Git working tree. Open a repository in Source Control to see its history." | `75-history-not-a-repository.png` |
+| `broken/` with an empty `.git` folder, and `private/` with no permissions, added; *Search again*; *Open broken* | "Repositories in multi 4", "Git doesn’t read broken as the top folder of a repository, so Glyph didn’t open it." and "1 folder inside it could not be read." | `76-refused-and-unreadable.png` |
+| `cd ~` | "Not a Git working tree. Open a folder inside a local repository, or the folder that holds your repositories, to review changes. Glyph doesn’t search your home folder or the folders above it." | `77-home-not-searched.png` |
+| The list in Carbon, Graphite, Pitch Black and Light, each set in the sandbox config and relaunched; in Light, *Open web* | Each appearance. web: "‹ multi / web", feature/login, "Working tree clean" | `78-repositories-carbon.png`, `79-repositories-graphite.png`, `80-repositories-pitch-black.png`, `81-repositories-light.png`, `82-repository-opened-light.png` |
+| Cleanup | The sandbox config was restored and matched its original byte for byte; its Git config was never changed. The terminal went back to relay and relay's `src/cache/index.ts` tab was reopened. The fixture was deleted. relay's HEAD and `git status --porcelain` matched the state before the run | — |
+
+**Defects found and fixed:**
+- *Found natively.*
+  - Going back to the list with History open showed Git's own error in red ("fatal: not a git repository…"). That was already what History showed for any workspace folder that is not a repository; this change made it common. History, the Git history dialog and Issues now ask Git whether the folder is a repository first, and say so plainly. A failure to ask is still an error, with Retry.
+  - The back control's gaps were uneven, from the button's padding. They are now even, and the padding still leaves room for the focus ring.
+  - "1 commits loaded", "1 open issues loaded" and "1 matches" now use the singular.
+  - The home-folder message said what Glyph does not do, but not what to do instead. It now says to open the folder that holds the repositories.
+- *Found by mutation testing.* The folder limit was checked apart from the batch size, so without it a pass could read no folder and loop forever. They are now one check.
+
+**Not verified natively:**
+- The Terminal mark. It needs a pinned project root that holds repositories, and pinning has no control in the app now (see below). Tests cover it, including a remote terminal and a repository whose name begins the same.
+- More than 50 repositories or 400 folders, and a folder of drives: tests.
+- The incoming and outgoing review of an opened repository: the fixture has no remote. A test covers the check that used to refuse it.
+- Focus and the keyboard order, as in §10: neither the driver nor System Events reports focus in an app that is not frontmost. Tooltips, as in §9.
+
+**Seen during verification, not part of this work:**
+- Pinning a project root has no control. `src/header/WorkspacePath.tsx`, the only place that offered "⚑ Pin as project root", is no longer mounted anywhere; roots pinned before still apply (`findProjectRoot`). The §1 audit row assumed it could still be done.
+- Relaunching after the terminal had moved to another folder dropped relay's editor tab again (§8, §10). It was reopened from the Command Center.
+
+**Test driver notes:**
+- `press "AXButton::Open api"` opens a repository from the list, and `press "AXButton::Back to the repositories in multi"` goes back.
+- Give a folder its permissions back before deleting the fixture.
+
+**Not built, and why:**
+- *All repositories at once*, each with its own commit box, as some editors show them. One is shown at a time; the list is one click away.
+- *Branches and changes in the list*: they need Git in each repository, which the reason above rules out until it is opened.
+- *A repository inside a repository* that is not a submodule: Source Control shows the outer one.
+- *Searching deeper than two levels, or through links.*
+- *Keeping the opened repository across restarts.*
+
+**For the Phase 12 audit (seen, not changed here).** Source Control reads `git status` every 10 seconds in the workspace's repository, through the general Git transport. That transport does not turn off `core.fsmonitor` or hooks, which the Rust patch and checkpoint commands do. So a repository's own `fsmonitor` hook runs when the person opens it, or moves the terminal into it while Source Control is showing, as a Git-aware shell prompt would. The test above shows it. Turning it off would also turn off fsmonitor for people who use it in large repositories, so it is recorded rather than changed.
+
+**Next in 10B.** Nothing else is open in 10B except the GitHub accounts, which wait for the operator's decision (§10). Next: the rest of tab management, then True terminal Focus Mode, then 10C.

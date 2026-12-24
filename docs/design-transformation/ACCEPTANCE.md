@@ -64,6 +64,12 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - In the sandbox, take `email` out of its `.gitconfig`. *Commit staged* now asks before committing with the address Git would guess, and *Set an author…* saves one for this repository only. Put the line back afterwards.
   - Settings → Connections → Git identity says the same. In the Command Center, *Show Git commit identity* opens the details.
   - Evidence: `phase10b/56–71`. Source: PHASE10B §10.
+- [ ] **Several repositories in one folder.** In a scratch folder, make two repositories side by side, put a third one folder down, and `cd` the terminal into the scratch folder.
+  - Source Control lists them by their paths ("Repositories in … 3"), and says Glyph runs Git only in the repository you open.
+  - Open one. "‹ folder / name" appears above it, and History shows its commits. Go back: the list returns at once, and History says the folder is not a Git working tree, without an error.
+  - Add a folder with an empty `.git` folder and press *Search again*. Opening it is refused with the reason.
+  - `cd ~`: Source Control says it doesn't search the home folder, and what to open instead.
+  - Evidence: `phase10b/72–82`. Source: PHASE10B §11.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

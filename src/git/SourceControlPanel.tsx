@@ -30,6 +30,9 @@ import { EXACT_INPUT } from "./exactInput";
 import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstreamLabel as describeUpstream } from "./repositoryWording";
 import { readCommitAuthor } from "./commitIdentity";
 import { CommitIdentityLine, type IdentityRequest } from "./CommitIdentityLine";
+import { closeRepository, useOpenedRepository, type OpenedRepository } from "./openedRepository";
+import { WorkspaceRepositoryList } from "./WorkspaceRepositoryList";
+import { displayEntryName } from "../explorer/entryNames";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -53,25 +56,30 @@ const visiblePath = (path: string) => path.replace(/[\u0000-\u001f\u007f\u202a-\
 
 export function SourceControlPanel(props: Props) {
   const workspace = useWorkspaceRoot();
+  // A repository opened from a workspace folder that holds several.
+  const opened = useOpenedRepository(workspace);
+  const target = opened?.root ?? workspace;
   const drafts = useRef(new Map<string, string>());
   const [localPanel, setLocalPanel] = useState<"history" | "issues" | null>(null);
   const onMessage = (value: string) => {
-    if (value) drafts.current.set(workspace, value);
-    else drafts.current.delete(workspace);
+    if (value) drafts.current.set(target, value);
+    else drafts.current.delete(target);
   };
   // Navigation fallbacks never inject commands into a busy or remote terminal.
   if (localPanel) return <Suspense fallback={<div className="git-panel-empty">Loading…</div>}>
     {localPanel === "history" ? <HistoryPanel onClose={() => setLocalPanel(null)} /> : <IssuesPanel onClose={() => setLocalPanel(null)} />}
   </Suspense>;
-  return <RepositoryPanel key={workspace} {...props} workspace={workspace}
-    initialMessage={drafts.current.get(workspace) ?? ""} onMessage={onMessage}
+  return <RepositoryPanel key={`${workspace}\0${target}`} {...props} workspace={workspace} opened={opened}
+    initialMessage={drafts.current.get(target) ?? ""} onMessage={onMessage}
     onOpenGitGraph={props.onOpenGitGraph ?? (() => setLocalPanel("history"))}
     onOpenIssues={props.onOpenIssues ?? (() => setLocalPanel("issues"))} />;
 }
 
-function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline, active = true, onOpenGitGraph, onOpenIssues, onOpenFile }: Props & {
-  workspace: string; initialMessage: string; onMessage: (value: string) => void;
+function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose, inline, active = true, onOpenGitGraph, onOpenIssues, onOpenFile }: Props & {
+  workspace: string; opened: OpenedRepository | null; initialMessage: string; onMessage: (value: string) => void;
 }) {
+  // The folder Git reads: the opened repository, or else the workspace.
+  const cwd = opened?.root ?? workspace;
   const [snapshot, setSnapshot] = useState<RepositorySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -98,11 +106,11 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   useEffect(() => { alive.current = true; return () => { alive.current = false; previewVersion.current += 1; drafting.current?.abort(); }; }, []);
   const refresh = useCallback((): Promise<void> => {
     if (pending.current) return pending.current;
-    if (!workspace) { setLoading(false); return Promise.resolve(); }
+    if (!cwd) { setLoading(false); return Promise.resolve(); }
     setRefreshing(true);
     const request = (async () => {
       try {
-        const value = await repositorySnapshot(workspace);
+        const value = await repositorySnapshot(cwd);
         if (alive.current) { setSnapshot(value); setError(null); }
       } catch (cause) {
         if (alive.current) { setError(errorText(cause)); setSnapshot(null); }
@@ -113,7 +121,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     })();
     pending.current = request;
     return request;
-  }, [workspace]);
+  }, [cwd]);
 
   useEffect(() => {
     if (!active) return;
@@ -158,13 +166,13 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     try {
       // Bind writes to the displayed repository and recheck branch identity.
       await pending.current;
-      const fresh = await repositorySnapshot(workspace);
+      const fresh = await repositorySnapshot(cwd);
       if (!alive.current || getWorkspaceRoot() !== workspace) return;
       if (!fresh || fresh.repoRoot !== reviewed.repoRoot || fresh.branch !== reviewed.branch || fresh.detached !== reviewed.detached || fresh.unborn !== reviewed.unborn) {
         throw new Error("The repository or branch changed. Review the refreshed status and try again.");
       }
       if ((["Pulling", "Switching branch", "Creating branch", "Saving stash", "Applying stash"].includes(label) || label.startsWith("Aborting "))
-        && (getUnsavedPathWithin(fresh.repoRoot) || getUnsavedPathWithin(workspace))) throw new Error("Save or close unsaved editor files before changing the working tree.");
+        && (getUnsavedPathWithin(fresh.repoRoot) || getUnsavedPathWithin(cwd) || (opened && getUnsavedPathWithin(opened.folder)))) throw new Error("Save or close unsaved editor files before changing the working tree.");
       // An action that asked a question instead has done nothing yet.
       if (await action(fresh) === ASKED) return;
       toast({ title: label === "Committing" ? "Committed" : `${label} completed`, message: visiblePath(reviewed.repoRoot), variant: "success" });
@@ -178,7 +186,9 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       // A failed stash apply/pull or a commit hook may still change disk files.
       // Editor subscribers recheck unsaved state before and after each read.
       onRepositoryFilesChanged(reviewed.repoRoot);
-      if (workspace !== reviewed.repoRoot) onRepositoryFilesChanged(workspace);
+      if (cwd !== reviewed.repoRoot) onRepositoryFilesChanged(cwd);
+      // Editors may name its files by the path the workspace search found.
+      if (opened && opened.folder !== reviewed.repoRoot) onRepositoryFilesChanged(opened.folder);
       if (alive.current) { await refresh(); setOperation(null); }
       locked.current = false;
     }
@@ -357,11 +367,23 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   const upstreamLabel = snapshot ? describeUpstream(snapshot) : "";
   const pushHint = !snapshot?.upstream ? "Configure an upstream before pushing" : snapshot.upstreamGone ? "The upstream ref is unavailable; fetch or repair tracking first"
     : snapshot.detached ? "Check out a branch before pushing" : snapshot.behind > 0 ? "Remote-tracking branch is ahead; reconcile before pushing" : snapshot.ahead === 0 ? "No outgoing commits at the last fetch" : `Push ${snapshot.ahead} commit(s) to ${snapshot.upstream}`;
+  /* The repositories in a workspace folder that is not one: searched when
+     the list first shows and when the person refreshes, never on the 10 s
+     status refresh. */
+  const [searches, setSearches] = useState(0);
+  const searchAgain = () => setSearches((value) => value + 1);
+  const listing = Boolean(workspace) && !opened && !loading && !error && !snapshot;
+  const parentName = displayEntryName(workspace.replace(/\/+$/, "").split("/").pop() || workspace);
+  const back = opened && <div className="git-parent">
+    <button type="button" className="git-text-button" disabled={operation !== null} aria-label={`Back to the repositories in ${parentName}`} title={`Back to the repositories in ${parentName}`} onClick={() => closeRepository(workspace)}><span aria-hidden="true">‹ </span>{parentName}</button>
+    <span aria-hidden="true">/</span>
+    <span className="git-parent-name" title={visiblePath(opened.root)}>{displayEntryName(opened.relative)}</span>
+  </div>;
   const actions = <div className="git-panel-tools">
     <button type="button" className="git-text-button" aria-label="Commit history" title="Browse commits and their changes" onClick={onOpenGitGraph}>History</button>
     <button type="button" className="git-text-button" aria-label="Fetch" title="Fetch remote updates without changing files" disabled={disabled || !snapshot?.hasRemote} onClick={() => void runAction("Fetching", (repo) => gitFetch(repo.repoRoot))}>Fetch</button>
     <GitActionsMenu>
-        <button type="button" disabled={refreshing || operation !== null} onClick={() => void refresh()} aria-label="Refresh Git">Refresh local status</button>
+        <button type="button" disabled={refreshing || operation !== null} onClick={() => { if (listing) searchAgain(); void refresh(); }} aria-label="Refresh Git">Refresh local status</button>
         <button type="button" disabled={disabled} onClick={() => openWorkflow("branches")}>Branches…</button>
         <button type="button" disabled={disabled || snapshot?.detached || snapshot?.unborn} onClick={() => openWorkflow("publish")}>Publish / tracking…</button>
         <button type="button" disabled={disabled} onClick={() => openWorkflow("stash")}>Stashes…</button>
@@ -421,9 +443,11 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
 
   const body = <div className="git-panel">
     {inline ? <PanelHeader icon={FolderGitTwoIcon} title="Git" actions={actions} /> : <div className="git-dialog-tools">{actions}</div>}
+    {back}
     {!workspace ? <div className="git-panel-empty">Open a local folder to use source control.</div> : loading ? <div className="git-panel-empty" role="status">Loading repository…</div>
       : error ? <div className="git-panel-empty" role="alert"><strong>Could not read repository</strong><p>{error}</p><button type="button" className="git-button" onClick={() => void refresh()}>Retry</button></div>
-      : !snapshot ? <div className="git-panel-empty"><strong>Not a Git working tree</strong><p>Open a folder inside a local repository to review changes.</p></div>
+      : !snapshot && opened ? <div className="git-panel-empty"><strong>Not a Git working tree</strong><p>{displayEntryName(opened.relative)} is no longer a Git repository.</p><button type="button" className="git-button" onClick={() => closeRepository(workspace)}>Back to the repositories in {parentName}</button></div>
+      : !snapshot ? <WorkspaceRepositoryList workspace={workspace} again={searches} onSearchAgain={searchAgain} />
       : <>
         <div className="git-summary">
           <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{(snapshot.unborn || linkedWorktree) && <span className="git-branch-marks">{snapshot.unborn && <span>{NO_COMMITS_YET}</span>}{snapshot.unborn && linkedWorktree && <span aria-hidden="true">·</span>}{linkedWorktree && <span title={`Shares its history with ${sharedHistoryPath(linkedWorktree.commonDir)}`}>{LINKED_WORKTREE}</span>}</span>}</div>

@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn() }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -23,7 +23,8 @@ vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: ()
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
 vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
 vi.mock("./commitIdentity", async (importOriginal) => ({ ...await importOriginal<typeof import("./commitIdentity")>(), readCommitAuthor: mock.author, readCommitIdentity: mock.identity, setRepositoryAuthor: mock.setAuthor }));
-vi.mock("./client", () => ({ repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
+vi.mock("../fs", async (importOriginal) => ({ ...await importOriginal<typeof import("../fs")>(), readDir: mock.readDir, homeDir: mock.home }));
+vi.mock("./client", () => ({ isRepo: mock.isRepo, runGit: mock.runGit, repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
@@ -31,6 +32,8 @@ import { clearState, markModified } from "../editor/dirtyStore";
 import { requestAiReview, takeAiReviewRequest } from "./aiReviewRequests";
 import type { GitFile, RepositorySnapshot } from "./client";
 import { setNamedBranch } from "./publishGuard";
+import { resetOpenedRepositories } from "./openedRepository";
+import { resetRepositorySearch } from "./workspaceRepositories";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
 const AUTHOR = { status: "set", name: "Test Dev", email: "test@example.invalid", nameSource: { kind: "config", key: "user.name", scope: "global", origin: "/home/.gitconfig" }, emailSource: { kind: "config", key: "user.email", scope: "global", origin: "/home/.gitconfig" } } as const;
@@ -480,4 +483,96 @@ it("opens the identity details when the Command Center asks, before or after Sou
   expect(toggle()).toBeNull();
   mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await click("Refresh Git");
   expect(toggle()).not.toBeNull(); expect(details()).toBeNull();
+});
+
+/* A workspace folder that holds several repositories (PHASE10B §11). */
+type Tree = { [name: string]: Tree | "file" };
+let tree: Tree = {};
+const listing = async (path: string) => {
+  let node: Tree | "file" | undefined = tree;
+  for (const part of path.slice(mock.workspace.length).split("/").filter(Boolean)) node = typeof node === "object" ? node[part] : undefined;
+  if (typeof node !== "object") throw new Error(`Cannot read ${path}`);
+  return Object.entries(node).map(([name, value]) => ({ name, path: `${path}/${name}`, is_dir: value !== "file", is_symlink: false }));
+};
+beforeEach(() => {
+  tree = {};
+  mock.readDir.mockReset().mockImplementation(listing); mock.home.mockReset().mockResolvedValue("/home/dev");
+  mock.isRepo.mockReset().mockResolvedValue(true);
+  mock.runGit.mockReset().mockImplementation(async (_args: string[], cwd: string) => `${cwd}\n\n`);
+  resetRepositorySearch(); resetOpenedRepositories();
+});
+const several = () => {
+  mock.workspace = "/w";
+  tree = { api: { ".git": {} }, web: { ".git": {} }, docs: { "guide.md": "file" } };
+  mock.snapshot.mockImplementation(async (cwd: string) => cwd === "/w/api" ? repo([file("server.ts")], { repoRoot: "/w/api", branch: "main" })
+    : cwd === "/w/web" ? repo([], { repoRoot: "/w/web", branch: "login" }) : null);
+};
+it("lists the repositories in a workspace folder that is not one, opens one, and goes back without searching again", async () => {
+  several(); await render();
+  expect(host.textContent).toContain("Repositories in w 2");
+  const reads = mock.readDir.mock.calls.length;
+  await click("Open api");
+  expect(mock.snapshot).toHaveBeenLastCalledWith("/w/api");
+  expect(host.textContent).toContain("Local · /w/api");
+  expect(host.textContent).toContain("server.ts");
+  expect(host.querySelector(".git-parent-name")?.textContent).toBe("api");
+  await click("Back to the repositories in w");
+  expect(host.textContent).toContain("Repositories in w 2");
+  expect(mock.readDir).toHaveBeenCalledTimes(reads);
+});
+it("searches the folder again on Refresh while the list shows, never on the 10 s status refresh", async () => {
+  several(); vi.useFakeTimers(); await render();
+  const reads = mock.readDir.mock.calls.length; const snapshots = mock.snapshot.mock.calls.length;
+  await act(async () => vi.advanceTimersByTime(10_000));
+  expect(mock.snapshot.mock.calls.length).toBeGreaterThan(snapshots);
+  expect(mock.readDir).toHaveBeenCalledTimes(reads);
+  tree.mobile = { ".git": "file" };
+  await click("Refresh Git");
+  expect(mock.readDir.mock.calls.length).toBeGreaterThan(reads);
+  expect(host.textContent).toContain("Repositories in w 3");
+  // In an opened repository, Refresh reads its status and searches nothing.
+  await click("Open api"); const searched = mock.readDir.mock.calls.length;
+  await click("Refresh Git"); expect(mock.readDir).toHaveBeenCalledTimes(searched);
+});
+it("keeps each repository's commit message apart", async () => {
+  several(); await render();
+  await click("Open api"); await input("API change");
+  await click("Back to the repositories in w"); await click("Open web");
+  expect(host.querySelector("textarea")!.value).toBe("");
+  expect(host.textContent).toContain("login");
+  await click("Back to the repositories in w"); await click("Open api");
+  expect(host.querySelector("textarea")!.value).toBe("API change");
+});
+it("says when an opened repository is no longer one, and leads back to the list", async () => {
+  several(); await render(); await click("Open api");
+  mock.snapshot.mockResolvedValue(null); await click("Refresh Git");
+  expect(host.textContent).toContain("api is no longer a Git repository.");
+  const back = [...host.querySelectorAll<HTMLButtonElement>(".git-panel-empty button")].find((node) => node.textContent === "Back to the repositories in w")!;
+  await act(async () => back.click());
+  expect(host.textContent).toContain("Repositories in w 2");
+});
+it("checks unsaved editor files under both the folder it found and the top folder Git reports", async () => {
+  several(); mock.runGit.mockImplementation(async (_args: string[], cwd: string) => `/real${cwd}\n\n`);
+  mock.snapshot.mockImplementation(async (cwd: string) => cwd === "/real/w/api" ? repo([], { repoRoot: "/real/w/api", behind: 1, ahead: 0 }) : null);
+  await render(); await click("Open api");
+  expect(host.textContent).toContain("Local · /real/w/api");
+  const { watchRepositoryChanges } = await import("../editor/fileChanges");
+  const changed: string[] = []; const unwatch = watchRepositoryChanges((path) => { changed.push(path); });
+  markModified("/w/api/notes.md", 2);
+  await click("Pull");
+  expect(mock.pull).not.toHaveBeenCalled();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Pulling failed", message: "Save or close unsaved editor files before changing the working tree." }));
+  clearState("/w/api/notes.md");
+  await click("Pull"); expect(mock.pull).toHaveBeenCalledWith("/real/w/api");
+  // Editors hear of it by both names, and nothing outside the repository.
+  unwatch();
+  expect(new Set(changed)).toEqual(new Set(["/real/w/api", "/w/api"]));
+});
+it("does not go back to the list while a Git action runs", async () => {
+  several(); await render(); await click("Open api");
+  const fetching = deferred<string>(); mock.fetch.mockReturnValue(fetching.promise);
+  await click("Fetch");
+  expect(button("Back to the repositories in w").disabled).toBe(true);
+  await act(async () => fetching.resolve(""));
+  expect(button("Back to the repositories in w").disabled).toBe(false);
 });

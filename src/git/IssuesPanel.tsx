@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Bug01Icon, Cancel01Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { listIssues, hasGhCli } from "./client";
-import { useWorkspaceRoot } from "../workspace/store";
+import { isRepo, listIssues, hasGhCli } from "./client";
+import { useGitRoot } from "./openedRepository";
 import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import { safeIssueUrl } from "./issueUrl";
 import "./GitAuxPanels.css";
@@ -13,10 +13,13 @@ const PAGE_SIZE = 30;
 const MAX_ISSUES = 300;
 
 export function IssuesPanel({ onClose }: { onClose: () => void }) {
-  const workspace = useWorkspaceRoot();
-  const [page, setPage] = useState({ workspace, limit: PAGE_SIZE });
-  const limit = page.workspace === workspace ? page.limit : PAGE_SIZE;
+  const root = useGitRoot();
+  const [page, setPage] = useState({ root, limit: PAGE_SIZE });
+  const limit = page.root === root ? page.limit : PAGE_SIZE;
+  // Null for a folder that is not a repository.
   const load = useCallback(async (cwd: string, signal: AbortSignal) => {
+    if (!(await isRepo(cwd))) return null;
+    if (signal.aborted) return [];
     const available = await hasGhCli(cwd);
     if (signal.aborted) return [];
     if (!available) throw new Error("GitHub CLI is unavailable. Install gh and authenticate with gh auth login, then retry.");
@@ -24,9 +27,9 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
     if (result.kind === "error") throw new Error(result.message);
     return result.issues;
   }, [limit]);
-  const { data, loading, error, refresh } = useGitWorkspaceQuery(workspace, load);
+  const { data, loading, error, refresh } = useGitWorkspaceQuery(root, load);
   const [search, setSearch] = useState("");
-  const [openError, setOpenError] = useState<{ workspace: string; message: string } | null>(null);
+  const [openError, setOpenError] = useState<{ root: string; message: string } | null>(null);
   const issues = data ?? [];
   const needle = search.trim().toLocaleLowerCase();
   const filtered = issues.filter((issue) => [`${issue.number}`, issue.title, issue.author?.login ?? "", ...issue.labels.map((label) => label.name)].some((value) => value.toLocaleLowerCase().includes(needle)));
@@ -34,7 +37,7 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
   const openIssue = async (url: string) => {
     setOpenError(null);
     try { await openUrl(url); }
-    catch { setOpenError({ workspace, message: "Could not open the issue in your browser. Try again." }); }
+    catch { setOpenError({ root, message: "Could not open the issue in your browser. Try again." }); }
   };
 
   return (
@@ -45,13 +48,13 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh issues" title="Refresh issues" className="panel-header-action"><HugeiconsIcon icon={Refresh01Icon} size={16} /></button>
           <button type="button" onClick={onClose} className="panel-header-action" aria-label="Close issues"><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>
         </div>
-        <p className="basis-full truncate text-[11px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
+        <p className="basis-full truncate text-[11px] text-muted-foreground" title={root}>{root || "No project selected"}</p>
         <input {...EXACT_INPUT} type="search" aria-label="Search loaded issues" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded issues…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
-        {loading ? <p role="status" className="p-3 text-xs text-muted-foreground">Loading open issues…</p> : error ? <div className="space-y-3 p-3"><p role="alert" className="break-words text-xs text-destructive">Could not load issues: {error}</p>{workspace && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}</div> : <>
-          <p className="px-1 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} matches · ` : ""}{issues.length} open issues loaded · opens in your browser</p>
-          {openError?.workspace === workspace && <p role="alert" className="mb-3 text-xs text-destructive">{openError.message}</p>}
+        {loading ? <p role="status" className="p-3 text-xs text-muted-foreground">Loading open issues…</p> : error ? <div className="space-y-3 p-3"><p role="alert" className="break-words text-xs text-destructive">Could not load issues: {error}</p>{root && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}</div> : data === null ? <p className="p-3 text-xs text-muted-foreground">Not a Git working tree. Open a repository in Source Control to see its issues.</p> : <>
+          <p className="px-1 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} ${filtered.length === 1 ? "match" : "matches"} · ` : ""}{issues.length} open {issues.length === 1 ? "issue" : "issues"} loaded · opens in your browser</p>
+          {openError?.root === root && <p role="alert" className="mb-3 text-xs text-destructive">{openError.message}</p>}
           {filtered.length === 0 ? <p className="p-3 text-xs text-muted-foreground">{needle ? "No matching issues in the loaded results." : "No open issues in this repository."}</p> : <ul className="space-y-2">
             {filtered.map((issue) => {
               const url = safeIssueUrl(issue.url, issue.number);
@@ -63,7 +66,7 @@ export function IssuesPanel({ onClose }: { onClose: () => void }) {
               </li>;
             })}
           </ul>}
-          {issues.length >= limit && <div className="py-4 text-center text-[11px] text-muted-foreground">{limit < MAX_ISSUES ? <button type="button" onClick={() => setPage({ workspace, limit: Math.min(MAX_ISSUES, limit + PAGE_SIZE) })} className="rounded border border-border px-3 py-1.5 text-primary hover:border-primary/60">Load {PAGE_SIZE} more issues</button> : <p>Showing up to {MAX_ISSUES} open issues. More may be available on GitHub.</p>}</div>}
+          {issues.length >= limit && <div className="py-4 text-center text-[11px] text-muted-foreground">{limit < MAX_ISSUES ? <button type="button" onClick={() => setPage({ root, limit: Math.min(MAX_ISSUES, limit + PAGE_SIZE) })} className="rounded border border-border px-3 py-1.5 text-primary hover:border-primary/60">Load {PAGE_SIZE} more issues</button> : <p>Showing up to {MAX_ISSUES} open issues. More may be available on GitHub.</p>}</div>}
         </>}
       </div>
     </section>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { getWorkspaceRoot, useWorkspaceRoot } from "../workspace/store";
+import { getGitRoot, useGitRoot } from "./openedRepository";
 import type { RepositorySnapshot } from "./client";
 import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import { GitDiffView } from "./GitDiffView";
@@ -23,13 +23,13 @@ export type GitReviewPanelProps = {
 type LocalReview = { provider: ReviewProvider } | { directional: DirectionalReview };
 
 export function GitReviewPanel(props: GitReviewPanelProps) {
-  const workspace = useWorkspaceRoot();
+  const root = useGitRoot();
   const { snapshot, mode } = props;
-  const scope = [workspace, snapshot.repoRoot, snapshot.branch, snapshot.upstream, snapshot.upstreamRemote, snapshot.upstreamRef, mode].join("\0");
-  return <ReviewPanel key={scope} {...props} workspace={workspace} />;
+  const scope = [root, snapshot.repoRoot, snapshot.branch, snapshot.upstream, snapshot.upstreamRemote, snapshot.upstreamRef, mode].join("\0");
+  return <ReviewPanel key={scope} {...props} root={root} />;
 }
 
-function ReviewPanel({ snapshot, mode, onClose, onAiReview, workspace }: GitReviewPanelProps & { workspace: string }) {
+function ReviewPanel({ snapshot, mode, onClose, onAiReview, root }: GitReviewPanelProps & { root: string }) {
   // Freeze the reviewed branch/repository until this keyed panel is replaced.
   // Parent status polling does not itself repeat authenticated provider reads.
   const initial = useRef(snapshot).current;
@@ -37,11 +37,11 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, workspace }: GitRevi
   const alive = useRef(true);
   const patchGeneration = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; request.current?.abort(); patchGeneration.current++; }; }, []);
-  const current = () => alive.current && getWorkspaceRoot() === workspace;
+  const current = () => alive.current && getGitRoot() === root;
   const load = useCallback(async (_cwd: string, signal: AbortSignal): Promise<LocalReview> => {
-    if (!workspace || (workspace !== initial.repoRoot && !workspace.startsWith(`${initial.repoRoot}/`))) throw new Error("The workspace changed. Return to Git and reopen this review.");
+    if (!root || (root !== initial.repoRoot && !root.startsWith(`${initial.repoRoot}/`))) throw new Error("The repository changed. Return to Git and reopen this review.");
     return mode === "provider" ? { provider: await detectReviewProvider(initial) } : { directional: await loadDirectionalReview(initial, mode, signal) };
-  }, [initial, mode, workspace]);
+  }, [initial, mode, root]);
   const local = useGitWorkspaceQuery(initial.repoRoot, load);
   const provider = local.data && "provider" in local.data ? local.data.provider : null;
   const directional = local.data && "directional" in local.data ? local.data.directional : null;

@@ -3,9 +3,9 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const mock = vi.hoisted(() => ({ cwd: "/project", structuredLog: vi.fn(), log: vi.fn(), hasGhCli: vi.fn(), listIssues: vi.fn(), copy: vi.fn(), openUrl: vi.fn() }));
+const mock = vi.hoisted(() => ({ cwd: "/project", isRepo: vi.fn(), structuredLog: vi.fn(), log: vi.fn(), hasGhCli: vi.fn(), listIssues: vi.fn(), copy: vi.fn(), openUrl: vi.fn() }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.cwd }));
-vi.mock("./client", () => ({ structuredLog: mock.structuredLog, log: mock.log, hasGhCli: mock.hasGhCli, listIssues: mock.listIssues }));
+vi.mock("./client", () => ({ isRepo: mock.isRepo, structuredLog: mock.structuredLog, log: mock.log, hasGhCli: mock.hasGhCli, listIssues: mock.listIssues }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: mock.copy }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mock.openUrl }));
 vi.mock("../components/Modal", () => ({ Modal: ({ children, title, onClose }: { children: ReactNode; title: string; onClose: () => void }) => <div role="dialog" aria-label={title}><button onClick={onClose}>Close</button>{children}</div> }));
@@ -24,6 +24,7 @@ const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (err
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   mock.cwd = "/project";
+  mock.isRepo.mockReset().mockResolvedValue(true);
   mock.structuredLog.mockReset().mockResolvedValue([commit()]);
   mock.log.mockReset().mockResolvedValue("* abc123 (HEAD -> main) Commit");
   mock.hasGhCli.mockReset().mockResolvedValue(true);
@@ -65,8 +66,10 @@ it("offers bounded load-more instead of falsely claiming 30 commits are all hist
 });
 
 it("searches loaded commits and explains when only the loaded subset has no matches", async () => {
-  mock.structuredLog.mockResolvedValue([commit(1), commit(2)]); await graph(); await search("Change 2");
-  expect(host.textContent).toContain("1 matches"); expect(host.textContent).not.toContain("Change 1");
+  mock.structuredLog.mockResolvedValue([commit(1), commit(2)]); await graph();
+  expect(host.textContent).toContain("2 commits loaded from the current branch");
+  await search("Change 2");
+  expect(host.textContent).toContain("1 match · 2 commits loaded"); expect(host.textContent).not.toContain("Change 1");
   await search("absent"); expect(host.textContent).toContain("No matching commits in the loaded history");
 });
 
@@ -144,4 +147,39 @@ it("makes dialog failures retryable and follows workspace changes", async () => 
   mock.log.mockRejectedValueOnce(new Error("Repository inaccessible")); await history(); expect(host.textContent).toContain("Could not load history");
   await click("Retry"); expect(host.querySelector("pre")).not.toBeNull();
   mock.cwd = "/other"; mock.log.mockResolvedValue(""); await history(); expect(mock.log).toHaveBeenLastCalledWith(80, "/other"); expect(host.textContent).toContain("No commits yet");
+});
+
+it("shows the history and issues of the repository Source Control opened from a workspace folder that holds several", async () => {
+  const { closeRepository, openRepository } = await import("./openedRepository");
+  mock.cwd = "/w";
+  await act(async () => openRepository("/w", { root: "/w/api", folder: "/w/api", relative: "api" }));
+  try {
+    await graph();
+    expect(mock.structuredLog).toHaveBeenLastCalledWith(30, "/w/api");
+    expect(host.textContent).toContain("/w/api");
+    expect(host.textContent).toContain("1 commit loaded from the current branch");
+    await issues(); expect(mock.listIssues).toHaveBeenLastCalledWith("/w/api", 30);
+    expect(host.textContent).toContain("1 open issue loaded");
+    await history(); expect(mock.log).toHaveBeenLastCalledWith(80, "/w/api");
+    // Back to the list: the workspace folder again.
+    await act(async () => closeRepository("/w"));
+    expect(mock.log).toHaveBeenLastCalledWith(80, "/w");
+  } finally { await act(async () => closeRepository("/w")); }
+});
+
+it("says plainly when the folder is not a repository, instead of showing Git's error", async () => {
+  mock.isRepo.mockResolvedValue(false);
+  await graph();
+  expect(host.textContent).toContain("Not a Git working tree. Open a repository in Source Control to see its history.");
+  expect(host.querySelector("[role=alert]")).toBeNull(); expect(mock.structuredLog).not.toHaveBeenCalled();
+  await history();
+  expect(host.textContent).toContain("Not a Git working tree. Open a repository in Source Control to see its history.");
+  expect(host.textContent).not.toContain("No commits yet."); expect(mock.log).not.toHaveBeenCalled();
+  await issues();
+  expect(host.textContent).toContain("Not a Git working tree. Open a repository in Source Control to see its issues.");
+  expect(mock.hasGhCli).not.toHaveBeenCalled(); expect(mock.listIssues).not.toHaveBeenCalled();
+  // A failure to ask is still an error, with Retry.
+  mock.isRepo.mockRejectedValue(new Error("Git timed out or was interrupted. Refresh to try again."));
+  await act(async () => root.unmount()); root = createRoot(host); await graph();
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Git timed out");
 });

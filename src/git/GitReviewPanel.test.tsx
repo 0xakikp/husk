@@ -75,7 +75,7 @@ it("coalesces repeated provider clicks and aborts stale workspace requests", asy
 });
 
 it("does not use a stale repository snapshot after changing workspaces", async () => {
-  mock.workspace = "/other"; await render(); expect(mock.detect).not.toHaveBeenCalled(); expect(container.textContent).toContain("workspace changed");
+  mock.workspace = "/other"; await render(); expect(mock.detect).not.toHaveBeenCalled(); expect(container.textContent).toContain("repository changed");
 });
 
 it("explains unsupported providers instead of offering misleading GitHub buttons", async () => {
@@ -135,4 +135,13 @@ it("offers an AI review of the pull request's branch against its base, only whil
 it("names a detached HEAD in its header as the other Git views do", async () => {
   await render(<GitReviewPanel snapshot={{ ...snapshot, branch: "1a2b3c4d", detached: true, upstream: null }} mode="provider" onClose={() => {}} />);
   expect(container.querySelector("h2 + p")?.textContent).toBe("Detached at 1a2b3c4d");
+});
+
+it("reviews a repository opened from a workspace folder that holds several", async () => {
+  const { openRepository, resetOpenedRepositories } = await import("./openedRepository");
+  mock.workspace = "/w"; openRepository("/w", { root: "/w/api", folder: "/w/api", relative: "api" });
+  try {
+    await render(<GitReviewPanel snapshot={{ ...snapshot, repoRoot: "/w/api" }} mode="provider" onClose={() => {}} />);
+    expect(mock.detect).toHaveBeenCalled(); expect(container.textContent).not.toContain("repository changed");
+  } finally { resetOpenedRepositories(); }
 });

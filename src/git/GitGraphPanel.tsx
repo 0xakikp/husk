@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { structuredLog } from "./client";
-import { useWorkspaceRoot } from "../workspace/store";
+import { isRepo, structuredLog } from "./client";
+import { useGitRoot } from "./openedRepository";
 import { useGitWorkspaceQuery } from "./useGitWorkspaceQuery";
 import "./GitAuxPanels.css";
 import { EXACT_INPUT } from "./exactInput";
@@ -13,14 +13,16 @@ const MAX_COMMITS = 300;
 const GitCommitChanges = lazy(() => import("./GitCommitChanges").then((module) => ({ default: module.GitCommitChanges })));
 
 export function GitGraphPanel({ onClose }: { onClose: () => void }) {
-  const workspace = useWorkspaceRoot();
-  const [page, setPage] = useState({ workspace, limit: PAGE_SIZE });
-  const limit = page.workspace === workspace ? page.limit : PAGE_SIZE;
-  const load = useCallback((cwd: string) => structuredLog(limit, cwd), [limit]);
-  const { data, loading, error, refresh } = useGitWorkspaceQuery(workspace, load);
+  const root = useGitRoot();
+  const [page, setPage] = useState({ root, limit: PAGE_SIZE });
+  const limit = page.root === root ? page.limit : PAGE_SIZE;
+  // Null for a folder that is not a repository, such as a workspace folder
+  // that holds several while Source Control lists them.
+  const load = useCallback(async (cwd: string) => (await isRepo(cwd)) ? structuredLog(limit, cwd) : null, [limit]);
+  const { data, loading, error, refresh } = useGitWorkspaceQuery(root, load);
   const [search, setSearch] = useState("");
-  const [expanded, setExpanded] = useState<{ workspace: string; hash: string } | null>(null);
-  const [copy, setCopy] = useState<{ workspace: string; hash: string; failed: boolean } | null>(null);
+  const [expanded, setExpanded] = useState<{ root: string; hash: string } | null>(null);
+  const [copy, setCopy] = useState<{ root: string; hash: string; failed: boolean } | null>(null);
   const entries = data ?? [];
   const needle = search.trim().toLocaleLowerCase();
   const filtered = entries.filter((entry) => [entry.subject, entry.authorName, entry.hash].some((value) => value.toLocaleLowerCase().includes(needle)));
@@ -28,9 +30,9 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
   const copyHash = async (hash: string) => {
     try {
       await writeText(hash);
-      setCopy({ workspace, hash, failed: false });
+      setCopy({ root, hash, failed: false });
     } catch {
-      setCopy({ workspace, hash, failed: true });
+      setCopy({ root, hash, failed: true });
     }
   };
 
@@ -47,25 +49,25 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
           </button>
           <button type="button" onClick={onClose} className="panel-header-action" aria-label="Close commit history"><HugeiconsIcon icon={Cancel01Icon} size={16} /></button>
         </div>
-        <p className="basis-full truncate text-[11px] text-muted-foreground" title={workspace}>{workspace || "No project selected"}</p>
+        <p className="basis-full truncate text-[11px] text-muted-foreground" title={root}>{root || "No project selected"}</p>
         <input {...EXACT_INPUT} type="search" aria-label="Search loaded commits" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loaded commits…" className="h-8 w-full rounded-md border border-border bg-muted/20 px-2 text-xs outline-none focus:border-primary/60" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-busy={loading}>
         {loading ? <p className="p-3 text-xs text-muted-foreground" role="status">Loading commits…</p> : error ? (
           <div className="space-y-3 p-3">
             <p role="alert" className="break-words text-xs text-destructive">Could not load commit history: {error}</p>
-            {workspace && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}
+            {root && <button type="button" onClick={refresh} className="text-xs text-primary hover:underline">Retry</button>}
           </div>
-        ) : (
+        ) : data === null ? <p className="p-3 text-xs text-muted-foreground">Not a Git working tree. Open a repository in Source Control to see its history.</p> : (
           <>
-            <p className="px-2 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} matches · ` : ""}{entries.length} commits loaded from the current branch</p>
+            <p className="px-2 pb-3 text-[11px] text-muted-foreground">{needle ? `${filtered.length} ${filtered.length === 1 ? "match" : "matches"} · ` : ""}{entries.length} {entries.length === 1 ? "commit" : "commits"} loaded from the current branch</p>
             {filtered.length === 0 ? <p className="p-3 text-xs text-muted-foreground">{needle ? "No matching commits in the loaded history." : "No commits yet."}</p> : (
               <ol className="space-y-1">
                 {filtered.map((entry) => {
-                  const open = expanded?.workspace === workspace && expanded.hash === entry.hash;
-                  const copyState = copy?.workspace === workspace && copy.hash === entry.hash ? copy : null;
+                  const open = expanded?.root === root && expanded.hash === entry.hash;
+                  const copyState = copy?.root === root && copy.hash === entry.hash ? copy : null;
                   return <li key={entry.hash} className="min-w-0 rounded-md border border-border/50">
-                    <button type="button" aria-expanded={open} onClick={() => { setExpanded(open ? null : { workspace, hash: entry.hash }); setCopy(null); }} className="flex w-full min-w-0 flex-col gap-1.5 rounded-md p-3 text-left hover:bg-muted/40 focus-visible:outline focus-visible:outline-primary">
+                    <button type="button" aria-expanded={open} onClick={() => { setExpanded(open ? null : { root, hash: entry.hash }); setCopy(null); }} className="flex w-full min-w-0 flex-col gap-1.5 rounded-md p-3 text-left hover:bg-muted/40 focus-visible:outline focus-visible:outline-primary">
                       <span className="break-words text-xs font-medium">{entry.subject || "(No subject)"}</span>
                       <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground"><span className="font-mono text-primary">{entry.shortHash}</span><span className="min-w-0 break-words">{entry.authorName}</span><time>{entry.date}</time></span>
                     </button>
@@ -75,14 +77,14 @@ export function GitGraphPanel({ onClose }: { onClose: () => void }) {
                       <button type="button" onClick={() => void copyHash(entry.hash)} className="git-aux-action">{copyState && !copyState.failed ? "Copied hash" : "Copy commit hash"}</button>
                       {copyState?.failed && <p role="alert" className="text-destructive">Could not copy the hash. Try again.</p>}
                       <p className="text-muted-foreground">Changes are compared with the first parent for merge commits.</p>
-                      <Suspense fallback={<p role="status">Loading commit viewer…</p>}><GitCommitChanges hash={entry.hash} cwd={workspace} /></Suspense>
+                      <Suspense fallback={<p role="status">Loading commit viewer…</p>}><GitCommitChanges hash={entry.hash} cwd={root} /></Suspense>
                     </div>}
                   </li>;
                 })}
               </ol>
             )}
             {entries.length >= limit ? <div className="py-4 text-center text-[11px] text-muted-foreground">
-              {limit < MAX_COMMITS ? <button type="button" onClick={() => setPage({ workspace, limit: Math.min(MAX_COMMITS, limit + PAGE_SIZE) })} className="git-aux-action">Load {PAGE_SIZE} more commits</button> : <p>Showing the newest {MAX_COMMITS} commits. Older history remains in Git.</p>}
+              {limit < MAX_COMMITS ? <button type="button" onClick={() => setPage({ root, limit: Math.min(MAX_COMMITS, limit + PAGE_SIZE) })} className="git-aux-action">Load {PAGE_SIZE} more commits</button> : <p>Showing the newest {MAX_COMMITS} commits. Older history remains in Git.</p>}
             </div> : entries.length > 0 ? <p className="py-4 text-center text-[11px] text-muted-foreground">End of current branch history</p> : null}
           </>
         )}

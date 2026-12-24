@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §10 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §11 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -28,16 +28,16 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | In progress: §1–§10 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, §10's commit (see `git log`) |
+| 10B | §1–§11 done; only the GitHub accounts decision is open | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
 | Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92` |
 | 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 177 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 178 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, PHASE10B §10): tsc clean; Vitest 388 files, 4,806 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255 (one test went with `connection_git_identity`); coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-24, PHASE10B §11): tsc clean; Vitest 392 files, 4,835 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
 
 ## 2. Launch the builds
 
@@ -156,7 +156,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Repository identity check before an operation | Moved to 10C: it compares with what a task or approval recorded (task provenance) | — | PHASE10B §9; roadmap §5b |
 | Commit identity: the author Git would record and where it comes from, signing and remotes, the problems Git would hit, and corrections asked for, in Source Control, Connections and the Command Center | Partial (the fallback address read through the Accessibility tree, since Git's guess names this computer; focus by tests) | `phase10b/56–71` | PHASE10B §10 |
 | GitHub accounts: connect, label, switch and assign to workspaces or repositories | Needs a decision: the GitHub CLI has one active account per host for the whole computer | — | PHASE10B §10; §10 below |
-| Several repositories per workspace | Not started | — | HANDOFF Next |
+| Several repositories per workspace: the repositories in a workspace folder listed by reading folders only, one opened at a time, and History, Issues and the reviews reading the one opened | Partial (the Terminal mark needs a pinned folder, which nothing can pin now; limits and drive folders by tests) | `phase10b/72–82` | PHASE10B §11 |
 
 ### Context Bar, Logs, Settings
 
@@ -191,6 +191,8 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | AI review (§6, §7) | `phase10b/14–15` and `25–29` Carbon; `21–23` and `30–32` Graphite, AMOLED, Light |
 | Settings in Light and AMOLED | `phase10a/23` |
 | Tab sizing, with compact density | `tabs/06-sizing-appearances.png` |
+| Commit identity (§10) | `phase10b/66–69` |
+| Several repositories in one folder (§11) | `phase10b/78–82` |
 
 No four-appearance evidence yet for: the Task Mode card and strip, the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar.
 
@@ -237,6 +239,8 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - Glyph's Git ignores another repository's `GIT_*` variables.
 - AI review sends nothing before the press, withholds files that may hold secrets, and shows only findings that quote what was sent.
 - Push and Publish ask before sending commits to a remote's recorded default branch or a named branch. The check is read again when the button is pressed, and a check that fails stops the push. Names with bidirectional controls are spelled out, and Git name fields no longer autocorrect (`release` had become `Release`).
+- Repositories found inside a workspace folder are listed from folder reads alone; Git runs only in the one opened, since a repository's own config can name programs that even a status read runs (PHASE10B §11). The home folder, the folders above it and folders of drives are not searched.
+- For the Phase 12 audit: Source Control's 10-second status read leaves a repository's own `core.fsmonitor` and hooks on, as a Git-aware shell prompt does; the Rust patch and checkpoint commands turn them off (PHASE10B §11).
 
 **Incidents** (all contained and documented):
 - Phase 06 captures that showed clipboard text and other windows were deleted, never committed.

@@ -124,7 +124,7 @@ The existing Git tool is a production capability and is evolved, not replaced: `
   - structured AI code review with evidence-based inline findings (§4);
   - AI commit messages that always require review;
   - multi-account GitHub with workspace- and repository-specific identities (see Multi-account developer identity);
-  - multiple repositories per workspace;
+  - multiple repositories per workspace (a workspace folder's repositories listed by reading folders only; the one opened is what every Git view reads: PHASE10B §11);
   - worktree management;
   - branch and commit graphs;
   - file history and blame;
