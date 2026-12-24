@@ -125,13 +125,9 @@
   font-size: 13px;
 }
 /* Focus Mode (FOCUS_MODE.md): the tab bar is the only chrome, so on macOS it
-   gives the traffic lights the title bar's inset, and elsewhere the window
-   controls reach the window's top and right edges. */
+   gives the traffic lights the title bar's inset. */
 :root[data-glyph] .husk-tab-bar.husk-tab-bar-focus-mac {
   padding-left: 82px;
-}
-:root[data-glyph] .husk-tab-focus-actions .husk-window-controls {
-  margin: -5px -9px 0 6px;
 }
 :root[data-glyph] .husk-tab-chip {
   position: relative;
@@ -317,6 +313,29 @@
 }
 :root[data-glyph] .launcher-palette [data-slot="command-input"] {
   font-size: 16px;
+}
+/* In Focus Mode it drops from the Focus Capsule (FOCUS_MODE.md §6): just
+   under the pill and unfolding from its centre, on Glyph motion, which
+   reduced motion and Animations off make an instant change. */
+:root[data-glyph] .launcher-palette.launcher-palette-anchored {
+  top: calc(2 * var(--glyph-capsule-inset) + var(--glyph-capsule-size) + 2px);
+  transform-origin: 50% 0;
+}
+:root[data-glyph] .launcher-palette.launcher-palette-anchored[data-state="open"] {
+  animation: glyph-capsule-drop var(--glyph-panel) var(--glyph-ease);
+}
+:root[data-glyph] .launcher-palette.launcher-palette-anchored[data-state="closed"] {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  animation: glyph-capsule-rise var(--glyph-change) var(--glyph-ease);
+}
+@keyframes glyph-capsule-drop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes glyph-capsule-rise {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-6px) scale(0.96); }
 }
 :root[data-glyph] .launcher-palette [cmdk-item] {
   min-height: 38px;

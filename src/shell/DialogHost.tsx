@@ -69,6 +69,7 @@ export function DialogHost({
   paletteInput,
   setPaletteInput,
   paletteSeed,
+  paletteAnchored = false,
   commands,
   clipboardOpen,
   setClipboardOpen,
@@ -116,6 +117,8 @@ export function DialogHost({
   setPaletteInput: Setter<string>;
   /** What the field holds when the palette opens: `tabs: ` for the Tab Navigator. */
   paletteSeed: string;
+  /** Focus Mode: the palette drops from the Focus Capsule. */
+  paletteAnchored?: boolean;
   commands: Command[];
   clipboardOpen: boolean;
   setClipboardOpen: Setter<boolean>;
@@ -203,6 +206,7 @@ export function DialogHost({
           onInputChange={setPaletteInput}
           onClose={() => setPaletteOpen(false)}
           initialInput={paletteSeed}
+          anchored={paletteAnchored}
         />
       )}
       {clipboardOpen && lazyPanel(

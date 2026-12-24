@@ -1,8 +1,8 @@
 # True terminal Focus Mode (operator brief 2026-12-24)
 
-Requirement: [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §True terminal Focus Mode. Code: `src/shell/focusMode.ts`, `src/shell/FocusMode.css`, the Focus bar in `src/shell/TabBar.tsx`, the dock in `src/shell/WorkspacePanels.tsx`, and the wiring in `src/App.tsx`.
+Requirement: [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §True terminal Focus Mode, §Focus Mode visual refinement and §The Focus Capsule. Code: `src/shell/focusMode.ts`, `src/shell/FocusMode.css`, the Focus row in `src/shell/FocusBar.tsx` and `FocusBar.css` (mounted by `src/shell/TabBar.tsx`), the capsule's CORE tokens in `src/styles/glyph.css`, the anchored Tab Navigator in `src/command-palette/CommandPalette.tsx` and `src/shell/GlyphCarbonShell.css`, the dock in `src/shell/WorkspacePanels.tsx`, and the wiring in `src/App.tsx`.
 
-This checkpoint is the behaviour. The operator's Focus Mode Visual Refinement brief (2026-12-24) replaces the Focus bar's look next: §6.
+§1–§5 are the behaviour (checkpoint `0a40855`). §6 is the look: the visual refinement and the Focus Capsule, from three operator briefs of 2026-12-24.
 
 ## 1. What it replaces
 
@@ -33,12 +33,15 @@ Leaving it is therefore an exact restore by construction. Nothing hidden unmount
 - toasts and dialogs;
 - the Ask Glyph, Settings and editor tabs.
 
-**The tab bar is the only chrome**, so it takes on the title bar's duties:
-- its empty space is the window's drag region (tabs and buttons never are);
+**One row replaces the tab strip** (§6). The strip stays mounted but hidden, so its state and listeners survive Focus. The row is the only chrome, so it takes on the title bar's duties:
+- its empty space is the window's drag region (its controls never are);
 - on macOS it leaves the traffic lights the title bar's own inset (82 px in CORE, 88 px in the classic look);
 - on Windows and Linux it carries the window controls.
 
-The new-tab button and the layout actions step aside; Exit Focus sits at the far end. When Ask Glyph has reviews waiting, a **Review · N** control stays in sight. Choosing it ends Focus and shows the composer, where the reviews are. It never approves anything.
+In the row:
+- **The Focus Capsule**, at the window's centre, names the active tab: its icon, title, pane count and a dot while a command runs. It is shown for as long as Focus is on. Choosing it, or ⌘⇧A, opens the Tab Navigator, which drops from under it. ⌘1–⌘9 and the other tab shortcuts work as before.
+- **Exit Focus**, at the far end.
+- When Ask Glyph has reviews waiting, a **review control** with the count. Choosing it ends Focus and shows the composer, where the reviews are. It never approves anything.
 
 **Entering and leaving:**
 - the tab bar's Focus action, on a terminal tab;
@@ -68,11 +71,21 @@ Focus Mode is not remembered across restarts.
   - the scope: fields, the editor, dialogs and menus keep the chord;
   - the stylesheet hides exactly the listed chrome, never a terminal or a safety strip, with no transition.
 - `TabBar.focus.test.ts`:
-  - the minimal bar and working tabs;
-  - drag regions only on empty space;
+  - one row replaces the strip, and its Focus Capsule names the active tab and opens the Tab Navigator;
+  - the strip stays mounted behind the row, so its tabs and state survive Focus;
+  - the capsule follows whatever tab is active, says when the Tab Navigator is open, and marks a running command or an active file's unsaved text as the tab's chip does;
+  - drag regions only on empty space, and no strip menu from the row;
   - the traffic-light inset on macOS and window controls elsewhere;
   - the review control's wording and behaviour;
   - the ordinary bar outside Focus.
+- `FocusBar.test.tsx`:
+  - the capsule: the title, the pane count and the running dot, left out when there is one pane or nothing runs; a file's own icon and state; a long title kept whole for the tooltip and the accessible name;
+  - a minimal, named Exit Focus with its shortcut, and the waiting review;
+  - the stylesheet: centred on the window, one opaque, lifted surface with no veil, glass or blur, always shown, and states that change only its fill; no motion but the Tab Navigator's drop;
+  - pane headers restyled only inside Focus, and the normal strip's sizing left alone;
+  - the wiring: App tells the tab bar about Focus and the Tab Navigator, and in Focus anchors the palette to the capsule; the dialog host passes the anchor on to the palette.
+- `glyphAppearances.test.ts`: in every appearance the capsule's fill is opaque, and on the dark canvases it stands at least 1.3:1 off the canvas. Its lift has two layers, the ambient one blurred 24 px or more, and its height plus two insets equals the header's in both densities.
+- `GlyphCarbonShell.test.ts`: in Focus the Tab Navigator drops from the capsule, just under it, and stays hidden once it has risen.
 - `TabBar.test.ts`: the Focus action enters Focus Mode, carries its chord and keeps its reserved width.
 - `WorkspacePanels.test.tsx`:
   - the dock is parked without remounting and comes back with its draft;
@@ -80,12 +93,15 @@ Focus Mode is not remembered across restarts.
   - only the suggestion strips step aside.
 - `reviewIndicatorItems.test.ts`: the review count across conversations, the way each indicator lists them.
 - `focusMode.test.ts` also covers where the keyboard goes after a toggle and, at source level, App's reveal of Ask Glyph (Focus is committed before the composer takes the keyboard).
-- `GlyphCarbonShell.test.ts` and `TabBar.focus.test.ts`: the Focus bar's traffic-light inset equals the title bar's, in CORE and in the classic look.
+- `GlyphCarbonShell.test.ts`, `FocusBar.test.tsx` and `TabBar.focus.test.ts`: the Focus row's traffic-light inset equals the title bar's, in CORE and in the classic look.
 - `bubbleStore.test.ts` and `TerminalAiComposer.interactions.test.ts`: the composer's focus request goes through the input-ownership rules, or brings its detached chat forward.
 - `terminalPanes.view.test.tsx` and `Terminal.contextMenu.test.ts`: every pane of the shown tab is visible to the registry, focused or not (§5).
-- `CommandPalette.test.ts`: the Command Center returns the keyboard to where it was opened from, only when a command left it nowhere (§5).
+- `CommandPalette.test.ts`:
+  - the Command Center returns the keyboard to where it was opened from, only when a command left it nowhere (§5);
+  - it also does so when its host removes it as it closes, as happens with motion off (§6), and never takes the keyboard from a palette that is open again;
+  - anchored, it drops from the Focus Capsule and keeps where it opened until it has closed.
 
-**Mutations:** 75 hand-written mutations across the shortcut, the scope, the Focus bar, the dock, the stylesheet, the keyboard rules, the inset, the pane visibility fix, the Command Center fix, the composer reveal and the review count. All are caught. The last full run applied 73; the other two were then pointed at the final form of their line and were caught on their own. The harness is described in §4.
+**Mutations:** 151 hand-written mutations across the shortcut, the scope, the Focus row and its capsule, the capsule's material and geometry tokens, the Tab Navigator's anchoring, the dock, the stylesheet, the keyboard rules, the inset, the pane visibility fix, both Command Center fixes, the composer reveal and the review count. All are caught. The last full run applied all 151 and caught 149. The other two (a file tab's unsaved state in the capsule, and the dialog host passing the anchor to the palette) then got tests of their own, and both were caught when run again. The harness is described in §4.
 
 ## 4. Native verification
 
@@ -121,18 +137,104 @@ The harness for the mutations is a scratch script run from the worktree. Each mu
   - the review cue;
   - dragging the window by the Focus bar (the driver cannot drag, and the sandbox is never activated).
 - **⌘A in Ask Glyph did not select all under the driver.** The app menu has Select All, and the driver sends keys to an app that is never activated; this has not been checked with a real keyboard.
-- **The appearance and window-size passes move to §6,** because the refinement redesigns the bar.
+- **The appearance and window-size passes are in §6,** with the Focus Capsule that replaced this bar.
 
-## 6. Next: the visual refinement (operator brief 2026-12-24)
+## 6. The look: the visual refinement and the Focus Capsule (operator briefs 2026-12-24)
 
-The bar above still reads as an application toolbar. The refinement gives Focus Mode its own CORE look:
-- **A, Stealth:** a compact, recessed strip.
-- **B, Floating Navigator:** a compact selector for the active tab, with its title and pane count, that opens the Tab Navigator. All keyboard tab switching is kept, the native window controls stay reachable, and Exit Focus is minimal.
-- **C, Pure Terminal:** no persistent navigation, a discreet accessible Exit Focus, and navigation shown on intentional interaction.
+Three briefs, in order:
+1. **Visual refinement.** The Focus bar still read as an application toolbar. Explore A Stealth, B Floating Navigator (preferred) and C Pure Terminal (a possible immersion setting) natively in all four appearances, then choose.
+2. **The Focus Capsule.** A floating capsule at the top centre, after the raised floating tab bars of modern iPhone apps (not a Dynamic Island). It shows the active group's icon, title, pane count, a running-process cue and a minimal chevron. It is always visible in Focus, opens the existing Tab Navigator with an anchored animation, and the row has no full-width toolbar background.
+3. **The capsule's surface.** The first capsule read as a conventional pill-shaped dropdown. Refine the surface itself:
+   - a height of about 34–38 px with generous padding;
+   - an elevated surface distinct from the canvas, with an ambient shadow and edge highlights;
+   - never glossy or decorative.
 
-B is the preferred start, and C a possible optional immersion setting. The refinement also covers the split-pane headers, the focused-pane indicator, spacing, typography and dividers. The constraints:
-- normal mode's relaxed tab sizing is unchanged;
-- no extra borders, gradients, animations or oversized floating controls;
-- the same state preservation and one resize per transition;
-- reduced motion and keyboard access are respected;
-- A, B and C are captured natively in all four appearances before the final treatment is chosen.
+   Explore A, a soft elevated solid; B, translucent glass; and C, a minimal layered material. Capture all three natively in all four appearances, then choose.
+
+### Direction study (brief 1)
+
+One sandbox build carried all three directions. Evidence `focus/06`–`09` has one sheet per appearance, with rows for normal mode, A, B, C, and C with its navigation revealed.
+- **A, Stealth,** kept every tab in a recessed strip and still read as a toolbar.
+- **B, the Floating Navigator,** was chosen: a compact selector for the active tab, with its title and pane count, that opens the Tab Navigator.
+- **C, Pure Terminal,** hid navigation until asked for. Brief 2 made the capsule permanently visible, so C's hidden navigation was dropped and no immersion setting was added.
+
+### Material study (brief 3)
+
+One sandbox build carried the three materials and a temporary chord that switched the material and the height (34, 36 or 38 px). The chord and the two rejected materials were removed before the final build.
+
+Evidence:
+- `focus/10`–`13`: one sheet per appearance, with rows A, B and C and columns 34, 36 and 38 px, at 2×.
+- `focus/14`: A, B and C at 36 px side by side in all four appearances.
+
+**The diagnosis, measured on the native captures.** The first capsule was #1b1d1e on a #0e0f10 canvas in Carbon, about 1.2:1. In Pitch Black it was #0d0e10 on black. In Light it was white on #f9fafb, so only its hairline showed it.
+
+| Material | Verdict |
+|---|---|
+| A, soft elevated solid | **Chosen.** Clearest separation in every appearance. By tone it stands about 1.5:1 off the canvas in Carbon, 1.4:1 in Graphite and 1.34:1 in Pitch Black, with a top-edge highlight and a faint rim. In Light it is a white surface lifted by a contact shadow and a soft ambient one. |
+| B, translucent glass | **Rejected.** Nothing ever passes behind the capsule, which sits in its own row above the panes, so a backdrop blur has nothing to sample. The glass came out as a tint: in Carbon it matched A, in Graphite it turned the slate neutral grey, and its translucent fill left a halo around the running dot. CORE also keeps Glass exploratory ([CORE](CORE.md)), and Phase 05 rejects glass layers. |
+| C, minimal layered | **Rejected.** Its quieter plate sat closer to the canvas in the dark appearances. Its crisper hairline read nearer the outlined dropdown the brief rejects, and the identity disc added a second shape. |
+
+**Height.** At 34 px the capsule was tidy but tight. At 38 px it left only 5 px above it and made the 13 px text look small. The final is 37 px, which keeps the 36 px proportions and the same 6 px above and below. That makes the row exactly the header's height (49 px), so the capsule sits on the header's centre line, where Jump to… sits in normal mode. In compact density it is 30 px in the 42 px header.
+
+### The Focus Capsule as built
+
+**The row:**
+- one row in place of the strip, on the canvas, with no fill, rule or shadow of its own;
+- the header's height;
+- the strip stays mounted, hidden.
+
+**The capsule:**
+- **Placement:** centred on the window, not on the row the traffic lights shorten.
+- **Shape and spacing:**
+  - 37 px tall and fully rounded;
+  - 16 px before the icon, 14 px after the chevron, and 10 px between icon, title, pane count and chevron.
+- **Type:** a 13 px medium title and a 12.5 px secondary pane count.
+- **Width:** at most half the window or 480 px. A shortened title stays whole in the tooltip and the accessible name ("relay, 3 panes, running. Show all tabs").
+- **Running cue:** a badge on the icon, ringed in the capsule's fill, so a command starting or stopping never moves the capsule.
+
+**The material**, as CORE tokens in `styles/glyph.css`:
+- `--glyph-capsule`: an opaque fill, 5% of the text tone over the raised surface, and white on paper;
+- `--glyph-capsule-edge`: a top-edge highlight and a faint inner rim, with a dark outer edge in Carbon and Graphite, and on paper a 7% hairline;
+- `--glyph-capsule-lift`: a contact shadow and a soft ambient one.
+
+Hover and pressed change only the fill. Nothing in the row animates or changes size, so the capsule never resizes a terminal.
+
+**The Tab Navigator** is the existing searchable navigator, opened by the capsule or ⌘⇧A:
+- in Focus it drops from under the capsule (`--glyph-panel`, 220 ms) and rises back (`--glyph-change`, 160 ms);
+- reduced motion and Animations off cut both to nothing;
+- whether it is anchored is fixed when it opens, so ending Focus while it is open does not move it.
+
+**The far end:**
+- Exit Focus, and any waiting review, as 30 px controls;
+- the window controls beside them on Windows and Linux.
+
+**Pane headers in Focus:** 26 px and transparent. The focused pane is marked by an accent dot and a brighter label, not by a tint, an edge and the word "focused".
+
+### Native verification of the final build
+
+Evidence: `focus/20`–`33` and `focus/capsule-navigator.mp4` ([index](../../design/review/focus/README.md)).
+
+| Check | Result |
+|---|---|
+| Placement | The capsule's centre is at x 719.5 in a 1440 px window and on row 24 of the 49 px row: the window's centre and the header's centre line. The same at 760 px. |
+| Size | 37 px, plus a 1 px outer edge in Carbon and Graphite. Its width follows its content: 174 px for "relay · 3 panes", 96 px for "api", 472 px for a 50-character title (the cap is 480 px). |
+| Four appearances | An elevated surface in Carbon, Graphite, Pitch Black and Light (`20`–`23`). |
+| Running cue | While `sleep` runs, the accessible name is "relay, 3 panes, running. Show all tabs" and the dot shows on the icon. The capsule does not move. |
+| Long title, narrow window | Whole at 1440 px. At 760 px it is shortened with an ellipsis, and the pane count and chevron are kept (`28`, `29`). |
+| Many tabs | With 21 and with 33 tabs, the navigator's list scrolls and the capsule holds its place (`30`, `31`). |
+| The navigator from the capsule | It drops from under the capsule, 8 px below it (`24`, `25`, the recording). Escape closes it and the keyboard returns to the terminal. |
+| Resizes | One SIGWINCH per pane on entering (68×27 → 95×30, 30×27 → 44×30) and one on leaving. None for two navigator round trips, from the capsule and by ⌘⇧A (`32`, `33`). |
+| Motion | With motion on, the navigator's region makes 85% of its change in the first frame and settles over about 9 more (about 160 ms at 56 fps). With Animations off it appears in one frame and goes in one. |
+| The keyboard after the navigator closes | With motion on, it returns to the terminal in normal mode and in Focus, after opening from the capsule and by ⌘⇧A. With Animations off it was left nowhere until the fix below, and returns to the terminal after it. |
+
+**A defect found while verifying, fixed here.** With motion off (Animations off, or the OS's reduced motion), closing the Command Center or the Tab Navigator left the keyboard nowhere, in normal mode as well as in Focus. The dialog host drops the palette in the same render that closes it (`useExitPresence`), so the palette's keyboard return (§5, `0a40855`) never ran. The return now also runs as the palette is removed. Focus left in a palette that is open again is never taken from it. Tests in `CommandPalette.test.ts`: the host removing the palette as it closes, and a palette open again.
+
+### Limits
+
+- **The traffic lights stay where macOS puts them.** Their centre is about 8 px above the capsule's centre line, as it is beside the normal header's controls. Moving them is a native window change and was not made.
+- **Covered by tests only:**
+  - the hover and pressed fills (the driver never moves the pointer);
+  - the capsule's keyboard focus ring;
+  - compact density (30 px);
+  - the Windows and Linux window controls in the row.
+- **Reduced motion.** The OS setting was not switched. Animations off goes through the same `data-motion="off"` path, and `windowChrome.test.tsx` covers the OS query that feeds it.

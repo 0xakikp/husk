@@ -446,6 +446,17 @@ function ResultLabel({ command, query }: { command: Command; query: string }) {
   </span>;
 }
 
+/* After the palette closes, the keyboard goes back to the opener if it was
+   left nowhere: on the page, in a palette that is no longer open, or on an
+   inert surface. A palette open again keeps it. */
+function returnKeyboard(opener: HTMLElement): number {
+  return window.setTimeout(() => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !!active.closest('.launcher-palette:not([data-state="open"]), [inert]');
+    if (lost && opener.getClientRects().length) opener.focus({ preventScroll: true });
+  }, 0);
+}
+
 export function CommandPalette({
   open,
   commands,
@@ -453,6 +464,7 @@ export function CommandPalette({
   onInputChange,
   onClose,
   initialInput = "",
+  anchored = false,
 }: {
   open: boolean;
   commands: Command[];
@@ -461,7 +473,17 @@ export function CommandPalette({
   onClose: () => void;
   /** What the field holds when the palette opens, such as `tabs: ` for the Tab Navigator. */
   initialInput?: string;
+  /** Focus Mode: drop from the Focus Capsule instead of the usual place. */
+  anchored?: boolean;
 }) {
+  /* Where it opened holds until it has closed, so leaving Focus from the
+     palette never moves it mid-exit. */
+  const [anchoredOpen, setAnchoredOpen] = useState(anchored);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setAnchoredOpen(anchored);
+  }
   /* Local state is authoritative for what the field displays.
      It used to be `inputValue ?? internalInput`, i.e. the parent's state drove the
      value. That froze the field: `??` only falls back on null/undefined, never on
@@ -542,23 +564,25 @@ export function CommandPalette({
      Claiming the field below runs before Radix records its own return target,
      so Radix would only refocus the removed field. A command that moved focus
      (a tab, the editor, a dialog) keeps it, and an opener the command hid or
-     removed (no client rects either way) is left alone. Runs after Radix's
-     own 0 ms unmount focus. */
+     removed (no client rects either way) is left alone, and so is a palette
+     open again by then. Runs after Radix's own 0 ms unmount focus. */
   const openerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (open) return;
     const opener = openerRef.current;
     openerRef.current = null;
     if (!opener) return;
-    const timer = window.setTimeout(() => {
-      const active = document.activeElement;
-      const lost = !active || active === document.body || !!active.closest(".launcher-palette, [inert]");
-      if (lost && opener.getClientRects().length) {
-        opener.focus({ preventScroll: true });
-      }
-    }, 0);
+    const timer = returnKeyboard(opener);
     return () => window.clearTimeout(timer);
   }, [open]);
+  /* With motion off (Animations off, or the OS's reduced motion) the host
+     drops the palette in the same render that closes it, so the effect above
+     never sees it close: return the keyboard as it goes. */
+  useEffect(() => () => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener) returnKeyboard(opener);
+  }, []);
 
   /* Claim focus in a LAYOUT effect, which runs before passive effects — and
      Radix's focus scope autofocuses from a passive effect (useEffect). Winning
@@ -853,7 +877,7 @@ export function CommandPalette({
     <CommandDialog
       open={open}
       inert={!open}
-      className="launcher-palette"
+      className={cn("launcher-palette", anchoredOpen && "launcher-palette-anchored")}
       onOpenChange={(nextOpen) => { if (openRef.current && !nextOpen && !runningRef.current) onClose(); }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {

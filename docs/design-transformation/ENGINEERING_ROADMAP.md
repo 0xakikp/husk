@@ -391,6 +391,46 @@ Also:
 
 **Scheduling:** straight after the Focus Mode behaviour checkpoint, while that work is fresh. The Production Guard interim fixes follow.
 
+**Status (2026-12-24): done** ([FOCUS_MODE.md](FOCUS_MODE.md) §6). B, the Floating Navigator, was chosen. C's hidden navigation was dropped when the Focus Capsule brief below made the capsule always visible.
+
+### The Focus Capsule (recorded 2026-12-24)
+
+Operator brief: turn Focus Mode's navigation into a distinctive floating capsule at the top centre, after the raised floating tab bars of modern iPhone apps (not a Dynamic Island). Internal name: Focus Capsule.
+- **Look:**
+  - horizontally centred, with fully rounded ends;
+  - lifted slightly off the canvas, a little below the window's top edge;
+  - a theme-aware surface, comfortable spacing, and translucency only where it helps;
+  - minimal borders and shadows;
+  - no full-width toolbar background, and no conventional rectangular dropdown.
+- **Content:**
+  - the active group's icon and title;
+  - the pane count when there is more than one;
+  - a subtle running-process cue and a minimal chevron.
+
+  Always visible while Focus is on.
+- **Interaction:**
+  - it opens the existing searchable Tab Navigator, with a smooth, anchored opening and closing;
+  - keyboard tab switching is kept;
+  - long titles are handled, and the position stays stable with a comfortable target;
+  - no layout shift or terminal resize when the navigator opens;
+  - reduced motion is respected.
+- **Continuity:**
+  - the native window controls and Exit Focus stay reachable on their own;
+  - minimal pane identification, processes, splits and background AI activity are kept;
+  - no full tab bar or extra chrome;
+  - normal mode's tab sizing is unchanged.
+- **Verification:** native screenshots and recordings in Carbon, Graphite, AMOLED Black and Light, covering single terminals, splits, long names, many tabs and narrow windows.
+
+Follow-up brief the same day, the capsule's visual refinement. The first capsule looked like a conventional pill-shaped dropdown, so refine the surface itself:
+- about 34–38 px tall, with generous padding;
+- an elevated surface distinct from the canvas, with an ambient shadow and edge highlights;
+- comfortable spacing and understated type;
+- never oversized, glossy or decorative.
+
+Explore A, a soft elevated solid; B, refined translucent glass; and C, a minimal layered material. Compare them natively in all four appearances before choosing.
+
+**Status (2026-12-24): done** ([FOCUS_MODE.md](FOCUS_MODE.md) §6). A, the soft elevated solid, was chosen, at 37 px on the header's centre line. Found while verifying, and fixed: with motion off, closing the Command Center or the Tab Navigator left the keyboard nowhere.
+
 ### Context Bar (recorded 2026-12-23)
 
 The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.

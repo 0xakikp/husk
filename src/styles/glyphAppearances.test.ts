@@ -58,7 +58,7 @@ function contrast(a: string, b: string): number {
 }
 
 const MATERIALS = ["--glyph-canvas", "--glyph-surface", "--glyph-raised", "--glyph-text", "--glyph-secondary", "--glyph-accent", "--glyph-ink", "--glyph-line"];
-const SEMANTIC = Object.keys(base).filter(name => name.startsWith("--glyph-") && !MATERIALS.includes(name) && !/ui|literal|row|pad|header|footer|tab|node|press|change|panel$|arrival|ease/.test(name.slice(8)));
+const SEMANTIC = Object.keys(base).filter(name => name.startsWith("--glyph-") && !MATERIALS.includes(name) && !/ui|literal|row|pad|header|footer|tab|node|press|change|panel$|arrival|ease|capsule-(size|inset)/.test(name.slice(8)));
 // Text the CORE surfaces actually render, and the surface beneath it.
 const TEXT_PAIRS: Array<[string, string]> = [
   ["--glyph-text", "--glyph-canvas"], ["--glyph-text", "--glyph-surface"], ["--glyph-text", "--glyph-raised"],
@@ -66,6 +66,7 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ["--glyph-secondary", "--glyph-surface"], ["--glyph-secondary", "--glyph-raised"], ["--glyph-secondary", "--glyph-ask-panel"], ["--glyph-secondary", "--glyph-field"],
   ["--glyph-placeholder", "--glyph-field"], ["--glyph-placeholder", "--glyph-raised"],
   ["--glyph-chip-text", "--glyph-chip"],
+  ["--glyph-text", "--glyph-capsule"], ["--glyph-secondary", "--glyph-capsule"],
   ["--glyph-accent", "--glyph-ask-panel"], ["--glyph-accent", "--glyph-selection"],
   ["--glyph-ink", "--glyph-accent"], ["--glyph-ink", "--glyph-accent-hover"],
   ["--glyph-warn", "--glyph-ask-panel"], ["--glyph-warn", "--glyph-warn-surface"],
@@ -113,6 +114,26 @@ describe("Glyph appearance identity", () => {
     // White ink on a deep accent, where dark appearances use dark ink on a pale accent.
     expect(luminance(resolve(light["--glyph-ink"], light))).toBe(1);
     expect(luminance(resolve(carbonSet["--glyph-ink"], carbonSet))).toBeLessThan(0.05);
+  });
+
+  it("lifts the Focus Capsule off the canvas in every appearance, in the header's height", () => {
+    for (const appearance of APPEARANCES) {
+      const set = tokens(appearance, ACCENTS[0]);
+      // Opaque: resolve() reads only solid colours, so a translucent fill throws.
+      const fill = resolve(set["--glyph-capsule"], set);
+      // A shadow barely shows on a dark canvas, so there the tone carries the lift.
+      if (appearance !== "light") expect(contrast(fill, resolve(set["--glyph-canvas"], set)), appearance).toBeGreaterThanOrEqual(1.3);
+      // A contact shadow, and an ambient one with a wide, soft blur.
+      const layers = set["--glyph-capsule-lift"].split(/,(?![^(]*\))/);
+      expect(layers, appearance).toHaveLength(2);
+      expect(Number(/^\s*0 \d+px (\d+)px/.exec(layers[1])?.[1]), appearance).toBeGreaterThanOrEqual(24);
+    }
+    const compact = block(glyph, '[data-glyph][data-density="compact"]');
+    for (const set of [base, { ...base, ...compact }]) {
+      const px = (name: string) => Number(/^(\d+)px$/.exec(set[name])?.[1]);
+      expect(px("--glyph-capsule-size") + 2 * px("--glyph-capsule-inset")).toBe(px("--glyph-header"));
+      expect(px("--glyph-capsule-size")).toBeGreaterThanOrEqual(30);
+    }
   });
 
   it("lets the personal accent reach accent-derived tokens outside Carbon", () => {

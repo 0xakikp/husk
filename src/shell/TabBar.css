@@ -239,25 +239,12 @@
 @media (max-width: 760px) {
   .husk-tab-action:not(.husk-tab-action-icon) { padding: 0 5px; }
 }
-/* Focus Mode (FOCUS_MODE.md): the strip is the window's only chrome, so it
-   carries the drag region, Exit Focus and, on Windows and Linux, the window
-   controls. On macOS it leaves the traffic lights the title bar's room
-   (GlyphCarbonShell.css sets the CORE values). */
+/* Focus Mode (FOCUS_MODE.md): the bar is the window's only chrome, so it
+   carries the drag region and, on macOS, leaves the traffic lights the title
+   bar's room (GlyphCarbonShell.css sets the CORE value). FocusBar.css styles
+   the row Focus shows in it. */
 .husk-tab-bar.husk-tab-bar-focus { user-select: none; }
 .husk-tab-bar.husk-tab-bar-focus-mac { padding-left: 88px; }
-.husk-tab-focus-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-self: stretch;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-.husk-tab-focus-actions .husk-window-controls { align-self: stretch; margin: -2px -8px 0 6px; }
-.husk-tab-focus-review {
-  background: color-mix(in srgb, var(--chrome-accent, var(--accent)) 12%, transparent);
-  color: var(--text-strong);
-}
 @media (prefers-reduced-motion: reduce) {
   .husk-tab-action { transition: none; }
 }

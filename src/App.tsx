@@ -1642,6 +1642,7 @@ function App() {
               onCloseFiles={closeFileTabs}
               paneControls={paneControls}
               focusMode={focusMode}
+              focusNavigatorOpen={paletteOpen && parseQuery(paletteInput).kind === "tab"}
               onExitFocus={toggleFocusMode}
               focusReviewCount={pendingReviews}
               onFocusReview={reviewFromFocus}
@@ -1740,6 +1741,7 @@ function App() {
           paletteInput={paletteInput}
           setPaletteInput={setPaletteInput}
           paletteSeed={paletteSeed}
+          paletteAnchored={focusMode}
           commands={paletteRows}
           clipboardOpen={clipboardOpen}
           setClipboardOpen={setClipboardOpen}

@@ -1,4 +1,4 @@
-# Live handoff · 2026-12-24 · Focus Mode behaviour checkpoint; its visual refinement next (autonomous run)
+# Live handoff · 2026-12-24 · Focus Capsule checkpoint; the Production Guard interim fixes next (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
@@ -57,8 +57,17 @@
 - True terminal Focus Mode (operator brief, 2026-12-24): **the behaviour is done** ([FOCUS_MODE.md](FOCUS_MODE.md)). It is presentation only, keeps the splits, uses ⌘⇧Enter and never takes Escape. Each pane gets one PTY resize per transition, and AI replies and drafts carry on. It was verified natively; §4 lists what remains for tests only.
   - Verifying it found and fixed two older defects: unfocused split panes were never fitted (since `4722970`), and the Command Center left the keyboard nowhere after commands that do not move focus.
   - Recorded as follow-ups: a restored pane's shell starts at 80×24 before the pane is measured, so zsh's `%` mark can show at launch; panes under 20 columns keep their last grid (the scrollback guard).
-- **Next: the Focus Mode visual refinement** (operator brief, 2026-12-24; roadmap item of the same name). Explore A Stealth, B Floating Navigator (the preferred start) and C Pure Terminal (a possible optional immersion setting) natively in all four appearances, then choose. Normal mode's relaxed tab sizing is unchanged.
-- Production Guard (mandatory, 2026-12-24): the read-only audit is done ([PRODUCTION_GUARD.md](PRODUCTION_GUARD.md)). Its interim fixes (§5) come straight after the Focus Mode refinement:
+- Focus Mode's look (three operator briefs, 2026-12-24: the visual refinement, the Focus Capsule and the capsule's surface): **done** ([FOCUS_MODE.md](FOCUS_MODE.md) §6).
+  - **Direction study:** B, the Floating Navigator, was chosen over A Stealth and C Pure Terminal. C's hidden navigation was dropped when the capsule became always visible.
+  - **Material study:** A, a soft elevated solid, was chosen over B, translucent glass, and C, a minimal layered material. It is 37 px, on the header's centre line, and its materials are CORE tokens.
+  - **Verified natively:**
+    - all four appearances, at 1440 and 760 px;
+    - a 50-character title and 21 to 33 tabs;
+    - the anchored navigator, with one resize per pane per transition and none from the navigator;
+    - Animations off.
+  - **Found and fixed:** with motion off, closing the Command Center or the Tab Navigator left the keyboard nowhere. Its return, from the behaviour checkpoint, never ran because the host removes the palette as it closes.
+  - **Sandbox state:** the stress pass renamed the split tab and opened 24 tabs, which were then closed. The split tab's title is back to "relay" but now pinned as a rename, because the app cannot undo a rename.
+- Production Guard (mandatory, 2026-12-24): the read-only audit is done ([PRODUCTION_GUARD.md](PRODUCTION_GUARD.md)). Its interim fixes (§5) are next:
   - Pilot steps over SSH need approval;
   - follow-up keeps the conversation's provider;
   - Explain and Suggest respect sensitive output;
@@ -111,7 +120,7 @@
   - It extends `GitReviewPanel` and Source Control after an audit. There is no second Git client, and a provider adapter leaves room for GitLab.
   - Nothing is approved, commented or merged automatically.
   - Real-remote verification needs an authorized test account, which this run does not have, so it is recorded as blocked. Mocked-provider tests are labelled as such.
-- **Focus Mode** follows tab management (behaviour done 2026-12-24). Its **visual refinement** (operator brief, 2026-12-24) is next: B, the Floating Navigator, is the preferred start and C, Pure Terminal, a possible optional immersion setting, chosen after native comparisons in all four appearances. Then the Production Guard interim fixes, the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
+- **Focus Mode** is done (2026-12-24): the behaviour, and its look, the Focus Capsule. Next are the Production Guard interim fixes, then the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
 - **Production Guard and AI execution safety** (mandatory security requirement; roadmap item of the same name):
   - an environment policy for every AI-originated or automated action: production protected, reviewed execution or trusted development;
   - conservative behaviour for unclassified infrastructure;
@@ -180,10 +189,10 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** the Focus Mode behaviour checkpoint is committed and pushed. Next, the Focus Mode visual refinement (A, B and C compared natively in four appearances; B preferred, C as an optional setting); then the Production Guard interim fixes, the Git Identity Manager, the native pull request experience, 10C (task provenance and the repository identity check), 10D and Phase 11, stopping at the Phase 12 gate.
+**Next action:** the Focus Capsule checkpoint is committed and pushed. Next, the Production Guard interim fixes; then the Git Identity Manager, the native pull request experience, 10C (task provenance and the repository identity check), 10D and Phase 11, stopping at the Phase 12 gate.
 
-Last full regression (Focus Mode behaviour checkpoint, 2026-12-24):
-- Vitest: 399 files / 4,919 passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (Focus Capsule checkpoint, 2026-12-24):
+- Vitest: 400 files (399 passed, 1 skipped) / 4,944 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 255.
 - Coverage: 68 rows / 149 refs / 157 commands.
 - round02, updater, updates.test and the diff check pass.

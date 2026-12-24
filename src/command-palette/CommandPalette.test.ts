@@ -662,3 +662,62 @@ it("treats focus left in the closing palette or another inert surface as lost", 
   }
   terminal.remove();
 });
+
+/* With motion off, the host drops the palette in the same render that closes
+   it (useExitPresence), so the palette never sees itself close. */
+function Dropping({ commands }: { commands: Command[] }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  opened.open = () => setOpen(true);
+  return open ? createElement(CommandPalette, { open, commands, inputValue: query, onInputChange: setQuery, onClose: () => { close(); setOpen(false); } }) : null;
+}
+
+it("returns the keyboard when its host removes it as it closes, as it does with motion off", async () => {
+  const terminal = onScreen(document.body.appendChild(document.createElement("textarea")));
+  terminal.focus();
+  await act(async () => { root.render(createElement(Dropping, { commands: [command("Act")] })); });
+  await act(async () => opened.open());
+  await settle();
+  expect(document.activeElement).toBe(input());
+  await key("Escape");
+  await settle();
+  expect(close).toHaveBeenCalledOnce();
+  expect(document.querySelector(".launcher-palette")).toBeNull();
+  expect(document.activeElement).toBe(terminal);
+  terminal.remove();
+});
+
+it("never takes the keyboard from a palette that is open again", async () => {
+  const terminal = onScreen(document.body.appendChild(document.createElement("textarea")));
+  const surface = document.body.appendChild(document.createElement("div"));
+  surface.className = "launcher-palette";
+  surface.dataset.state = "open";
+  const field = surface.appendChild(document.createElement("input"));
+  try {
+    await runFrom(terminal, () => field.focus());
+    expect(document.activeElement).toBe(field);
+  } finally {
+    surface.remove();
+    terminal.remove();
+  }
+});
+
+it("drops from the Focus Capsule when anchored, and keeps where it opened until it has closed", async () => {
+  const surface = () => document.querySelector<HTMLElement>(".launcher-palette")!;
+  const show = (open: boolean, anchored: boolean) =>
+    act(async () => { root.render(createElement(CommandPalette, { open, anchored, commands: [command("Act")], onClose: close })); });
+  await show(true, true);
+  await settle();
+  expect(surface().classList.contains("launcher-palette-anchored")).toBe(true);
+  // Leaving Focus from the palette: it closes where it was, never moving mid-exit.
+  await show(true, false);
+  expect(surface().classList.contains("launcher-palette-anchored")).toBe(true);
+  await show(false, false);
+  // The next opening takes its place from what holds then.
+  await show(true, false);
+  await settle();
+  expect(surface().classList.contains("launcher-palette-anchored")).toBe(false);
+  await show(false, true);
+  await show(true, true);
+  expect(surface().classList.contains("launcher-palette-anchored")).toBe(true);
+});

@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Focus Mode behaviour checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Focus Capsule checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -28,9 +28,9 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24 and follow the Focus Mode visual refinement and the Production Guard interim fixes | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
+| 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24 and follow the Production Guard interim fixes | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
 | Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, `3e4cff3` |
-| Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path is done. Its interim fixes follow the Focus Mode visual refinement; enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) | the audit commit (see `git log`) |
+| Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path is done. Its interim fixes are next; enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) | the audit commit (see `git log`) |
 | 10C, 10D | Not started. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
@@ -91,7 +91,9 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | One visual order (⌘1–9, Ctrl+Tab from fields), running and unsaved indicators, overflow fades and count | Native, in four appearances and compact density, at 3 to 50 tabs and at 1000 and 760 px | `tabs/11–12`, `20–23` | TAB_MANAGEMENT §5 |
 | Tab Navigator (⌘⇧A, the overflow control, `tabs:`): recent first, observed state only, default results unchanged | Native | `tabs/13–14` | TAB_MANAGEMENT §6 |
 | Close Others and Close to the Right: kind and strip order, pinned tabs kept, the running-work question under retention, one unsaved-text question, one notice with Reopen, keyboard menu and focus return | Native, except agents and remote sessions (tests) | `tabs/15–19` | TAB_MANAGEMENT §7 |
-| True terminal Focus Mode: chrome hidden by presentation only, splits kept, ⌘⇧Enter with Escape never taken, one PTY resize per pane per transition, AI replies and drafts carried through | Native, except the Windows and Linux window controls, the review cue and window dragging (tests). The look is being refined next (operator brief, 2026-12-24) | `focus/02–05` | FOCUS_MODE §2, §4 |
+| True terminal Focus Mode: chrome hidden by presentation only, splits kept, ⌘⇧Enter with Escape never taken, one PTY resize per pane per transition, AI replies and drafts carried through | Native, except the Windows and Linux window controls, the review cue and window dragging (tests) | `focus/02–05` | FOCUS_MODE §2, §4 |
+| Focus Mode's look, the Focus Capsule: chosen from native studies of three directions and three materials in four appearances. Always visible, centred on the window and on the header's centre line, opaque and lifted; it opens the Tab Navigator anchored under it with no terminal resize; long titles, many tabs and narrow windows hold | Native, except hover, the focus ring, compact density and the Windows and Linux controls (tests) | `focus/06–33`, `focus/capsule-navigator.mp4` | FOCUS_MODE §6 |
+| With motion off, closing the Command Center or the Tab Navigator returns the keyboard (a defect in the behaviour checkpoint's fix) | Native | — | FOCUS_MODE §6 |
 | Unfocused split panes fit their own size (an older defect found during Focus Mode) | Native | `focus/01` | FOCUS_MODE §5 |
 | The Command Center returns the keyboard to where it was opened from after a command that leaves it nowhere (an older defect) | Native | — | FOCUS_MODE §5 |
 
@@ -232,11 +234,12 @@ The full lists are in each phase document. The ones most likely to matter on ret
   - Auto-apply can write hooks, build and CI files.
   - Approvals carry no Kubernetes, cloud or Terraform facts, and CLI agents inherit credentials.
 
-  The first five are the interim fixes after the Focus Mode refinement, together with a sixth found during Focus Mode: the active terminal does not follow keyboard focus moved into a pane by Tab or assistive technology. The rest is 10C.
+  The first five are the interim fixes, which are next, together with a sixth found during Focus Mode: the active terminal does not follow keyboard focus moved into a pane by Tab or assistive technology. The rest is 10C.
 - **Focus Mode** (FOCUS_MODE §5):
   - Panes under 20 columns keep their last grid (the scrollback guard).
   - A restored pane's shell starts at 80×24 before it is measured, so zsh's `%` mark can show at launch.
   - The Windows and Linux controls, the review cue and window dragging are verified by tests only.
+  - The Focus Capsule (FOCUS_MODE §6): the traffic lights stay where macOS puts them, about 8 px above the capsule's centre line. Hover, the focus ring and compact density are verified by tests only.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
 - **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base; asking before a push covers Glyph's own Push and Publish, not pushes typed in the terminal, and knows a remote's default only from the clone's `refs/remotes/<remote>/HEAD`.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.

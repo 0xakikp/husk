@@ -1,0 +1,213 @@
+/* Focus Mode's look (FOCUS_MODE.md §6). FocusMode.css decides what Focus
+   hides; this sheet is how what remains looks. Nothing here animates: the
+   Tab Navigator's drop from the capsule is in GlyphCarbonShell.css. The
+   capsule's materials and size are CORE tokens (styles/glyph.css). */
+
+/* ── The row ──────────────────────────────────────────────────────────────
+   One row replaces the strip, on the canvas: no fill, rule or shadow of its
+   own. The strip stays mounted, hidden, so its listeners survive Focus. */
+.husk-tab-bar[data-focus-mode] > :not(.glyph-focus-bar) { display: none !important; }
+.husk-tab-bar[data-focus-mode] {
+  position: relative;
+  flex-basis: 36px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-bottom: 0;
+  background: var(--bg);
+}
+.husk-tab-bar[data-focus-mode].husk-tab-bar-focus-mac { padding-left: 88px; }
+:root[data-glyph] .husk-tab-bar[data-focus-mode] {
+  flex-basis: calc(var(--glyph-capsule-size) + 2 * var(--glyph-capsule-inset));
+  height: calc(var(--glyph-capsule-size) + 2 * var(--glyph-capsule-inset));
+  padding: 0 10px 0 12px;
+  background: var(--bg);
+}
+:root[data-glyph] .husk-tab-bar[data-focus-mode].husk-tab-bar-focus-mac { padding-left: 82px; }
+
+.glyph-focus-bar {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+/* ── The Focus Capsule ────────────────────────────────────────────────────
+   Centred on the window, not on the row the traffic lights shorten, and held
+   there: its content never changes its height, and the running dot sits on
+   the icon, so a command starting or stopping never moves it. In CORE it is
+   a floating surface of its own, opaque and lifted (the tokens say how),
+   with room at its ends and 10 px between its parts. */
+.glyph-focus-capsule {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(44%, 420px);
+  height: 26px;
+  padding: 0 11px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, #282c2d 92%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:root[data-glyph] .glyph-focus-capsule {
+  top: var(--glyph-capsule-inset);
+  gap: 10px;
+  max-width: min(50%, 480px);
+  height: var(--glyph-capsule-size);
+  padding: 0 14px 0 16px;
+  background: var(--glyph-capsule);
+  box-shadow: var(--glyph-capsule-edge), var(--glyph-capsule-lift);
+  color: var(--glyph-text);
+  font-size: 13px;
+}
+:root[data-glyph] .glyph-focus-capsule:hover {
+  background: color-mix(in srgb, var(--glyph-capsule), var(--glyph-text) 5%);
+}
+:root[data-glyph] .glyph-focus-capsule:active,
+:root[data-glyph] .glyph-focus-capsule[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--glyph-capsule), var(--glyph-text) 9%);
+}
+.glyph-focus-capsule:focus-visible {
+  outline: 2px solid var(--chrome-accent, var(--accent));
+  outline-offset: 2px;
+}
+.glyph-focus-identity {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.glyph-focus-icon { flex: none; width: 13px; height: 13px; color: var(--text-muted); }
+:root[data-glyph] .glyph-focus-icon { width: 15px; height: 15px; color: var(--glyph-secondary); }
+/* The tab strip's own dot, as a badge: accent while a command runs. */
+.glyph-focus-state {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, #282c2d 92%, transparent);
+}
+:root[data-glyph] .glyph-focus-state {
+  color: var(--glyph-secondary);
+  box-shadow: 0 0 0 1.5px var(--glyph-capsule);
+}
+.glyph-focus-state[data-state="running"] { background: var(--chrome-accent, var(--accent)); }
+.glyph-focus-state[data-state="deleted"] { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.glyph-focus-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-strong);
+  font-weight: 500;
+}
+:root[data-glyph] .glyph-focus-title { color: var(--glyph-text); }
+.glyph-focus-panes { flex: none; color: var(--text-faint); }
+:root[data-glyph] .glyph-focus-panes { color: var(--glyph-secondary); font-size: 12.5px; }
+.glyph-focus-panes::before { content: "·"; margin-right: 8px; }
+:root[data-glyph] .glyph-focus-panes::before { margin: 0 9px 0 -1px; opacity: 0.7; }
+.glyph-focus-chevron { flex: none; margin-left: -1px; color: var(--text-faint); }
+:root[data-glyph] .glyph-focus-chevron { width: 13px; height: 13px; margin-left: -2px; color: var(--glyph-secondary); }
+
+/* ── The far end ──────────────────────────────────────────────────────────
+   Exit Focus and a waiting review, each on its own, beside the window
+   controls on Windows and Linux. */
+.glyph-focus-end {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 2px;
+  margin-left: auto;
+}
+.glyph-focus-exit,
+.glyph-focus-review {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  cursor: pointer;
+}
+.glyph-focus-exit:hover,
+.glyph-focus-review:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-strong);
+}
+.glyph-focus-review {
+  padding: 0 9px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.glyph-focus-review-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chrome-accent);
+}
+.glyph-focus-exit:focus-visible,
+.glyph-focus-review:focus-visible {
+  outline: 2px solid var(--chrome-accent, var(--accent));
+  outline-offset: -2px;
+}
+:root[data-glyph] :is(.glyph-focus-exit, .glyph-focus-review) { height: 30px; min-width: 30px; }
+.glyph-focus-end .husk-window-controls { margin: 0 -10px 0 6px; }
+
+/* ── The canvas ───────────────────────────────────────────────────────────
+   With the strip gone, the well's margin and rounded corners would frame
+   the terminals inside the window; the canvas runs to the edges instead. */
+:root[data-glyph] .precision-app[data-focus-mode] .precision-content {
+  margin: 0;
+  border-radius: 0;
+}
+
+/* ── Pane headers in Focus ────────────────────────────────────────────────
+   Quieter rows on the canvas. The focused pane is marked by a dot and a
+   brighter label, not by a tint, an edge and the word "focused". */
+:root[data-glyph] .precision-app[data-focus-mode] .pane-header {
+  flex-basis: 26px;
+  padding-left: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+:root[data-glyph] .precision-app[data-focus-mode] .pane-framed.focused .pane-header {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+:root[data-glyph] .precision-app[data-focus-mode] .pane-framed.focused .pane-label-text { color: var(--text); }
+:root[data-glyph] .precision-app[data-focus-mode] .pane-label-icon { display: none; }
+:root[data-glyph] .precision-app[data-focus-mode] .pane-label[aria-pressed="true"]::after { content: none; }
+:root[data-glyph] .precision-app[data-focus-mode] .pane-label::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-faint) 45%, transparent);
+}
+:root[data-glyph] .precision-app[data-focus-mode] .pane-label[aria-pressed="true"]::before {
+  background: var(--chrome-accent);
+}

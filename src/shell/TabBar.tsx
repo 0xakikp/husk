@@ -21,7 +21,7 @@ import type { OpenFile } from "../editor/EditorArea";
 import type { TermTab } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
 import { activeTabRef, stripFiles, tabRefKey, visualTabOrder } from "./tabOrder";
-import { TAB_INDICATOR_WORDS, useTabIndicators, type TabIndicator } from "./tabIndicators";
+import { TAB_INDICATOR_WORDS, useTabIndicators, type TabIndicator, type TabIndicators } from "./tabIndicators";
 import { bulkCloseTargets, type BulkCloseMode } from "./bulkClose";
 import {
   huskContextMenuContentClass,
@@ -30,9 +30,9 @@ import {
 } from "../components/HuskContextMenu";
 import "./TabBar.css";
 import { BRAND } from "../brand/brand";
-import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/lib/platform";
-import { WindowControls } from "./AppHeader";
+import { IS_MAC } from "@/lib/platform";
 import { focusShortcutAria, focusShortcutLabel } from "./focusMode";
+import { FocusBar, type FocusBarTarget } from "./FocusBar";
 import { GlyphMark } from "../brand/GlyphLogo";
 import { copyMenuText } from "../components/copyMenuText";
 import { useMenuPosition } from "../components/useMenuPosition";
@@ -360,6 +360,7 @@ export function TabBar({
   onCloseTerms,
   onCloseFiles,
   focusMode = false,
+  focusNavigatorOpen = false,
   onExitFocus,
   focusReviewCount = 0,
   onFocusReview,
@@ -402,9 +403,12 @@ export function TabBar({
   onCloseTerms?: (id: number, mode: BulkCloseMode) => unknown;
   /** Close other editor tabs, or those to the right of `path`. */
   onCloseFiles?: (path: string, mode: BulkCloseMode) => unknown;
-  /** True terminal Focus Mode: the strip is the only chrome, so it also
-   *  carries the window's drag region and controls, and Exit Focus. */
+  /** True terminal Focus Mode: the bar is the only chrome. FocusBar's row,
+   *  with the Focus Capsule, replaces the strip and carries the window's drag
+   *  region and controls, and Exit Focus. */
   focusMode?: boolean;
+  /** The Tab Navigator is open, dropped from the Focus Capsule. */
+  focusNavigatorOpen?: boolean;
   onExitFocus?: () => void;
   /** Ask Glyph reviews waiting while Focus hides the docked composer. */
   focusReviewCount?: number;
@@ -620,7 +624,7 @@ export function TabBar({
     <div className={cn("husk-tab-bar flex min-w-0 items-center", focusMode && "husk-tab-bar-focus", focusMode && IS_MAC && "husk-tab-bar-focus-mac")}
       data-focus-mode={focusMode ? "" : undefined} data-tauri-drag-region={focusMode ? "" : undefined}
       onPointerLeave={() => setHeldWidth(null)} onContextMenu={(event) => {
-      if (event.defaultPrevented || (event.target as HTMLElement).closest('input, [role="menu"]')) return;
+      if (focusMode || event.defaultPrevented || (event.target as HTMLElement).closest('input, [role="menu"]')) return;
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY, kind: "strip", id: -1 });
     }}>
@@ -629,7 +633,6 @@ export function TabBar({
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       data-overflow-left={overflow?.left ? "true" : undefined}
       data-overflow-right={overflow?.right ? "true" : undefined}
-      data-tauri-drag-region={focusMode ? "" : undefined}
     >
       {/* As wide as the strip, so tabs compress into it before it scrolls. */}
       <div
@@ -637,7 +640,6 @@ export function TabBar({
         ref={tabBarRef}
         role="tablist"
         aria-label="Workspace tabs"
-        data-tauri-drag-region={focusMode ? "" : undefined}
         style={heldWidth === null ? undefined : ({
           "--husk-tab-width": `${heldWidth}px`,
           "--husk-tab-min-width": `${heldWidth}px`,
@@ -966,9 +968,19 @@ export function TabBar({
         >
           <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
         </Button>}
-        {focusMode
-          ? <FocusActions onExit={onExitFocus} reviewCount={focusReviewCount} onReview={onFocusReview} />
-          : termTabs.length > 0 || paneControls ? <TrailingActions controls={paneControls} /> : null}
+        {!focusMode && (termTabs.length > 0 || paneControls) ? <TrailingActions controls={paneControls} /> : null}
+        {/* In Focus, FocusBar's one row replaces the strip. The strip stays
+            mounted, hidden, so nothing in it is lost (FocusBar.css). */}
+        {focusMode && (
+          <FocusBar
+            target={focusBarTarget(active, termTabs, openFiles, indicators)}
+            navigatorOpen={focusNavigatorOpen}
+            onOpenNavigator={onShowAllTabs}
+            onExit={onExitFocus}
+            reviewCount={focusReviewCount}
+            onReview={onFocusReview}
+          />
+        )}
 
         {/* Context menu for rename/color/close */}
         {menu
@@ -1198,36 +1210,27 @@ function TrailingActions({ controls }: { controls: PaneControls | null }) {
   );
 }
 
-/* Focus Mode's only controls. A review waiting in Ask Glyph stays in sight
-   while the docked composer is hidden; choosing it ends Focus and shows the
-   composer, where the review is. On Windows and Linux the window controls
-   move here with the title bar's other duty, the drag region. */
-function FocusActions({ onExit, reviewCount, onReview }: { onExit?: () => void; reviewCount: number; onReview?: () => void }) {
-  return (
-    <div className="husk-tab-focus-actions" role="group" aria-label="Focus Mode">
-      {reviewCount > 0 && onReview && (
-        <button
-          type="button"
-          className="husk-tab-action husk-tab-focus-review"
-          aria-label={`Needs you: ${reviewCount} pending review${reviewCount === 1 ? "" : "s"}. Exit Focus and open ${BRAND.ask}`}
-          title={`Exit Focus and review in ${BRAND.ask}`}
-          onClick={onReview}
-        >
-          Review · {reviewCount}
-        </button>
-      )}
-      <button
-        type="button"
-        className="husk-tab-action husk-tab-focus-exit"
-        aria-keyshortcuts={focusShortcutAria()}
-        title={`Exit Focus Mode (${focusShortcutLabel()})`}
-        onClick={onExit}
-      >
-        Exit Focus
-      </button>
-      {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls />}
-    </div>
-  );
+/* What the Focus Capsule names: the active tab, a terminal's pane count, and
+   the state dot the tab's chip would show. */
+function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenFile[], indicators: TabIndicators): FocusBarTarget {
+  switch (active.kind) {
+    case "term": {
+      const tab = termTabs.find((t) => t.id === active.id);
+      return {
+        kind: "term",
+        title: tab?.title ?? "Terminal",
+        panes: tab ? leafIds(tab.root).length : 1,
+        indicator: indicators.running.has(active.id) ? "running" : undefined,
+      };
+    }
+    case "file": {
+      const file = openFiles.find((f) => f.path === active.path);
+      return { kind: "file", title: file?.name ?? active.path, fileName: file?.name, indicator: indicators.unsaved.get(active.path) };
+    }
+    case "ai": return { kind: "ai", title: BRAND.ask };
+    case "settings": return { kind: "settings", title: "Settings" };
+    default: return { kind: "other", title: active.kind === "issues" ? "Issues" : "Git graph" };
+  }
 }
 
 /* CORE tab-row actions for the active terminal: Split becomes Switch pane once
