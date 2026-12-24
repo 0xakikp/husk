@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn(), repoIdentities: vi.fn(), pushAccount: vi.fn(), settings: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn(), repoIdentities: vi.fn(), pushAccount: vi.fn(), settings: vi.fn(), cliInfo: vi.fn() }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -25,6 +25,8 @@ vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults })
 // The repository's identities are read through Git elsewhere; here they are given.
 vi.mock("./repositoryIdentities", async (importOriginal) => ({ ...await importOriginal<typeof import("./repositoryIdentities")>(), readRepositoryIdentities: mock.repoIdentities, checkPushAccount: mock.pushAccount }));
 vi.mock("../settings/settingsNavigation", () => ({ openSettingsTo: mock.settings }));
+// gh --version, given: whether a chosen account can be used at all.
+vi.mock("../connections/connectionModel", async (importOriginal) => ({ ...await importOriginal<typeof import("../connections/connectionModel")>(), cliInfo: mock.cliInfo }));
 vi.mock("./commitIdentity", async (importOriginal) => ({ ...await importOriginal<typeof import("./commitIdentity")>(), readCommitAuthor: mock.author, readCommitIdentity: mock.identity, setRepositoryAuthor: mock.setAuthor }));
 vi.mock("../fs", async (importOriginal) => ({ ...await importOriginal<typeof import("../fs")>(), readDir: mock.readDir, homeDir: mock.home }));
 vi.mock("./client", () => ({ isRepo: mock.isRepo, runGit: mock.runGit, repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
@@ -62,7 +64,7 @@ beforeEach(() => {
   mock.setAuthor.mockReset().mockResolvedValue(undefined);
   mock.repoIdentities.mockReset().mockImplementation(async (repoRoot: string) => ({ repoRoot, key: null, keyRemoteName: null, otherRemotes: false, transport: null, active: [] }));
   mock.pushAccount.mockReset().mockResolvedValue(null);
-  resetAccountStore();
+  resetAccountStore(); mock.cliInfo.mockReset().mockResolvedValue({ tool: "gh", installed: true, path: "/fixture/bin/gh", version: "2.92.0", signIn: "found" });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -540,6 +542,20 @@ it("assigns an account to this repository only, from its header, and changes not
   expect(accountRegion()).toBeNull(); expect(document.activeElement).toBe(accountLine());
   await act(async () => accountLine()!.click());
   await click("Manage GitHub accounts in Settings…"); expect(mock.settings).toHaveBeenCalledWith("connections");
+});
+it("assigns nothing it cannot honour when gh is missing or keeps one account per host", async () => {
+  knowAccounts(); mock.repoIdentities.mockResolvedValue(githubRepo());
+  mock.cliInfo.mockResolvedValue({ tool: "gh", installed: true, path: "/fixture/bin/gh", version: "2.39.2", signIn: "found" });
+  await render(); await act(async () => accountLine()!.click());
+  expect(mock.cliInfo).toHaveBeenCalledWith("gh");
+  expect(accountRegion()?.textContent).toContain("This GitHub CLI (2.39.2) keeps one account per host, so Glyph can use only gh’s active account. Glyph needs gh 2.40 or later to use a chosen one.");
+  expect(choice("fixture-work").disabled).toBe(true); expect(choice("No assignment").disabled).toBe(false);
+  await act(async () => choice("fixture-work").click());
+  expect(getAccountStore().assignments).toEqual([]);
+  mock.cliInfo.mockResolvedValue({ tool: "gh", installed: false, path: null, version: null, signIn: "unknown" });
+  await act(async () => accountLine()!.click()); await act(async () => accountLine()!.click());
+  expect(accountRegion()?.textContent).toContain("The GitHub CLI is not installed, so Glyph cannot make GitHub requests or use a chosen account.");
+  expect(choice("fixture-work").disabled).toBe(true);
 });
 it("asks before a push that signs in as another account, and asks again if that changed by the time it is confirmed", async () => {
   mock.snapshot.mockResolvedValue(tracked({ upstream: "origin/feature", upstreamRef: "refs/heads/feature" })); mock.pushAccount.mockResolvedValue(otherAccount());

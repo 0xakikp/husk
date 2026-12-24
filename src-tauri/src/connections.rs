@@ -877,6 +877,14 @@ mod tests {
     }
 
     #[test]
+    fn hides_the_token_in_an_error_from_the_command_it_was_given_to() {
+        let gh = FakeGh::replying(vec![reply(FAKE_TOKEN, "", 0), Err(format!("could not start gh with GH_TOKEN={FAKE_TOKEN}"))]);
+        let error = run_gh_as(&gh, Path::new("gh"), &[], request(&["issue", "list"], account("github.com", "fixture-work"))).unwrap_err();
+        assert!(!error.contains(FAKE_TOKEN), "{error}");
+        assert!(error.contains(TOKEN_HIDDEN), "{error}");
+    }
+
+    #[test]
     fn reads_gh_active_account_locally_and_names_an_environment_token() {
         let none = |_: &str| false;
         let gh = FakeGh::replying(vec![reply("fixture-personal\n", "", 0)]);

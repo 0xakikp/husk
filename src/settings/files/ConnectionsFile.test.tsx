@@ -230,8 +230,12 @@ it("offers to copy a command it could not type, and refuses a host that is not o
   await typeInto(hostField, "github.com");
   await act(async () => button("Type gh auth login in the terminal…").click()); await settle();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Focus a verified local terminal first.");
+  // Nothing was typed, so no sign-in is waited for.
+  const { getAccountStore } = await import("../../connections/accountAssignments");
+  expect(getAccountStore().pendingSignIn).toBeNull();
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((node) => node.textContent === "Copy the command")!.click()); await settle();
   expect(fake.copy).toHaveBeenCalledWith("gh auth login --hostname github.com");
+  expect(getAccountStore().pendingSignIn).toEqual({ host: "github.com", previous: expect.any(String), at: expect.any(Number) });
 });
 
 it("says a GitHub CLI before 2.40 can use only its active account, and assigns nothing", async () => {
