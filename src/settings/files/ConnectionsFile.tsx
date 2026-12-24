@@ -9,9 +9,10 @@ import { connectionEnabled, setConnectionEnabled } from "../../ai/connections";
 import { loadMcpServers } from "../../mcp/store";
 import { useWorkspaceRoot } from "../../workspace/store";
 import {
-  cliInfo, cliState, githubAccounts, readGitHubAccounts, stateLabel,
-  type CliInfo, type CliTool, type ConnectionAccount, type ConnectionState,
+  cliInfo, cliState, stateLabel,
+  type CliInfo, type CliTool, type ConnectionState,
 } from "../../connections/connectionModel";
+import { GitHubAccounts } from "../../connections/GitHubAccounts";
 import { readCommitIdentity, type CommitIdentity } from "../../git/commitIdentity";
 import { addressText, sourceText } from "../../git/CommitIdentityLine";
 import { displayEntryName } from "../../explorer/entryNames";
@@ -169,9 +170,6 @@ function gitAuthorMark(git: CliInfo | null, root: string, read: IdentityRead): {
 function DeveloperServices() {
   const { infos } = useCliInfo(SERVICE_TOOLS);
   const root = useWorkspaceRoot();
-  const [accounts, setAccounts] = useState<ConnectionAccount[] | null>(null);
-  const [accountError, setAccountError] = useState("");
-  const [checking, setChecking] = useState(false);
   // The same read as Source Control's "Commits as …", so both say the same.
   const [identityRead, setIdentityRead] = useState<IdentityRead>({ state: "idle" });
   const mcpGitHub = loadMcpServers().some((server) => server.integration === "github" && server.enabled);
@@ -187,18 +185,6 @@ function DeveloperServices() {
       () => { if (live) setIdentityRead({ state: "failed" }); });
     return () => { live = false; };
   }, [root, git?.installed]);
-
-  const showAccounts = async () => {
-    setChecking(true);
-    setAccountError("");
-    try {
-      setAccounts(githubAccounts(await readGitHubAccounts(), mcpGitHub));
-    } catch (error) {
-      setAccountError(String(error));
-    } finally {
-      setChecking(false);
-    }
-  };
 
   const identity = identityRead.state === "read" ? identityRead.identity : null;
   const originRemote = identity?.remotes?.find((remote) => remote.name === "origin");
@@ -218,32 +204,11 @@ function DeveloperServices() {
           </div>
           <p className="conn-detail">
             {gh?.installed
-              ? `GitHub CLI${gh.version ? ` · ${gh.version.replace(/^gh version /, "")}` : ""}. Several accounts can be signed in; the active one is chosen in gh, never switched by Glyph.`
+              ? `GitHub CLI${gh.version ? ` · ${gh.version.replace(/^gh version /, "")}` : ""}. Glyph uses the GitHub CLI’s own accounts and keeps no tokens. Each repository can use its own account, chosen in Source Control; Glyph never switches gh’s active account.`
               : "Install the GitHub CLI and run gh auth login to connect accounts."}
           </p>
-          {mcpGitHub ? <p className="conn-meta">GitHub integration (MCP) is configured with its own token.</p> : null}
-          {accounts ? (
-            accounts.length ? (
-              <ul className="conn-accounts" aria-label="GitHub accounts">
-                {accounts.map((account) => (
-                  <li key={account.id}>
-                    <span className="conn-account-login">{account.login}</span>
-                    <span className="conn-meta">{account.host} · {account.source === "gh-cli" ? `GitHub CLI${account.storage ? ` (${account.storage})` : ""}` : "Integration"}</span>
-                    {account.active ? <span className="conn-tag">Active in gh</span> : null}
-                    {account.state === "invalid" ? <StateMark state="unavailable" label="Sign-in failed" /> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="conn-meta">No accounts are signed in to the GitHub CLI.</p>
-          ) : null}
-          {accountError ? <p className="conn-meta" role="alert">{accountError}</p> : null}
+          <GitHubAccounts gh={gh} workspace={root} mcpGitHub={mcpGitHub} />
         </div>
-        {gh?.installed ? (
-          <button type="button" className="conn-inline-action" disabled={checking} onClick={() => void showAccounts()}
-            title="Runs gh auth status, which checks your accounts with GitHub. Tokens are never shown or kept.">
-            {checking ? "Checking…" : accounts ? "Check again" : "Show accounts"}
-          </button>
-        ) : null}
       </li>
       <li className="conn-row" data-setting-key="connection.git">
         <div className="conn-main">

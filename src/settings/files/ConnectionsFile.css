@@ -108,6 +108,53 @@ p.conn-meta { display: flex; flex-wrap: wrap; gap: 12px; }
 .conn-accounts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 4px 0; }
 .conn-account-login { font-size: 13px; color: var(--foreground); }
 .conn-empty { margin: 4px 0 10px; font-size: 13px; color: var(--muted-foreground); }
+/* GitHub accounts (PHASE10B §12): labels, removal and gh's own sign-in
+   commands, typed for the person to run. Theme tokens only; no motion. */
+.conn-github { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.conn-account-tools { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-inline-start: auto; }
+.conn-account-label,
+.conn-github-host input,
+.conn-github-default select {
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--settings-hairline);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12.5px;
+}
+.conn-account-label { width: 150px; }
+.conn-account-label::placeholder { color: var(--muted-foreground); }
+.conn-link { padding: 0; border: 0; background: transparent; font-size: 12.5px; color: var(--glyph-accent, var(--foreground)); text-decoration: underline; text-underline-offset: 2px; }
+.conn-github-note { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--settings-hairline); border-radius: 8px; font-size: 12.5px; line-height: 1.5; color: var(--muted-foreground); }
+.conn-github-note p { margin: 0 0 6px; }
+.conn-github-note p:last-child { margin-bottom: 0; }
+.conn-github-note strong { color: var(--foreground); font-weight: 560; }
+.conn-github-note code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--foreground); }
+.conn-github-note[role="alert"] { border-color: var(--glyph-warn, var(--settings-hairline)); }
+.conn-github-note:focus { outline: none; }
+.conn-github-note:focus-visible { outline: 2px solid var(--glyph-accent, var(--foreground)); outline-offset: 2px; }
+.conn-github-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.conn-github-actions button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--settings-hairline);
+  font-size: 12.5px;
+  color: var(--foreground);
+  background: transparent;
+}
+.conn-github-actions button:hover:not(:disabled) { background: var(--settings-quiet); }
+.conn-github-actions button:disabled { color: var(--muted-foreground); }
+.conn-github-host,
+.conn-github-default { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-width: 420px; font-size: 12.5px; color: var(--muted-foreground); }
+.conn-github-host input[aria-invalid="true"] { border-color: var(--glyph-warn, var(--settings-hairline)); }
+.conn-link:focus-visible,
+.conn-account-label:focus-visible,
+.conn-github-host input:focus-visible,
+.conn-github-default select:focus-visible,
+.conn-github-actions button:focus-visible { outline: 2px solid var(--glyph-accent, var(--foreground)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .conn-switch, .conn-switch span { transition: none; }
 }
