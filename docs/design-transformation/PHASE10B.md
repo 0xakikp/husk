@@ -864,3 +864,326 @@ When: when the list first shows for a workspace folder, and when the person pres
 **For the Phase 12 audit (seen, not changed here).** Source Control reads `git status` every 10 seconds in the workspace's repository, through the general Git transport. That transport does not turn off `core.fsmonitor` or hooks, which the Rust patch and checkpoint commands do. So a repository's own `fsmonitor` hook runs when the person opens it, or moves the terminal into it while Source Control is showing, as a Git-aware shell prompt would. The test above shows it. Turning it off would also turn off fsmonitor for people who use it in large repositories, so it is recorded rather than changed.
 
 **Next in 10B.** Nothing else is open in 10B except the GitHub accounts, which wait for the operator's decision (§10). Next: the rest of tab management, then True terminal Focus Mode, then 10C.
+
+## 12. GitHub accounts: several at once, one per repository, switched only when asked
+
+The operator approved the Git Identity Manager on 2026-12-24, the decision §10 waited for. Glyph uses several GitHub accounts at once. A repository can have its own account and a workspace folder a default, and Glyph switches only when the person chooses. Four identities stay apart. Changing one never changes another, or another repository:
+- the account Glyph's own GitHub requests use (the review's status and checks, Issues);
+- the commit author (§10);
+- how Git signs in to push: SSH or HTTPS, and the credential helper;
+- signing (§10).
+
+Code:
+- `src-tauri/src/connections.rs`: `connection_gh_run` and `connection_github_active_account`.
+- `src/git/githubCli.ts`: the one way Glyph runs gh.
+- `src/connections/accountAssignments.ts`: accounts, assignments and defaults.
+- `src/git/repositoryIdentities.ts`: remotes, credential helpers, and who a push signs in as.
+- `src/git/RepositoryAccountLine.tsx`: the choice in Source Control.
+- `src/connections/GitHubAccounts.tsx` and `stageGitHubCommand.ts`: Settings → Connections.
+- `src/git/identityRequests.ts`: requests from the Command Center and the Context Bar.
+
+**Audit.**
+- Glyph's own gh commands (the review's status and checks, Issues, the CLI check) ran through the general `shell_run_command`. They ran as gh's active account, or as a token in the environment Glyph started in, and nothing said which.
+- Those calls passed `timeout_secs`. Tauri reads `timeoutSecs`, so the limit was ignored and the default applied. Git's own calls still pass it this way (see *Outside this work*).
+- Connections listed accounts with `gh auth status`, but read only the format of gh 2.40 and later. Earlier versions write "Logged in to github.com as <login> (<source>)", and those lines were skipped. A storage that is a file was shown as its path, which can include the home folder.
+- Nothing said which account a push signs in as. gh's Git credential helper signs in as gh's active account, in every repository.
+- *Open GitHub* types `gh issue list` and other commands into the active terminal and runs them there, as gh's active account. It is not part of this work (see *Outside this work*).
+- gh 2.92 is installed here. Only `gh --version` and `gh … --help` were run. The options used below (`gh auth token --user`, `gh config get --host`) are taken from its help.
+
+**The choices** (the lead's, in the brief):
+- *gh keeps the credentials.* gh 2.40 and later keep several accounts per host in their own secure storage, with one active account for the whole computer. Glyph holds no token. To run a command as an account, the native side reads that account's token from gh (`gh auth token --hostname <host> --user <login>`). It gives the token to that one gh process, as `GH_TOKEN`, or as `GH_ENTERPRISE_TOKEN` for an Enterprise Server host. The token never reaches the interface, logs, errors or the screen, and never AI providers or agents.
+- *Glyph never runs gh's sign-in, switch or sign-out.* It types them into a local terminal for the person to run, never presses Return, and first says that they change gh for every program on the computer.
+- *Assignments are Glyph's own.* They are kept in local storage (`glyph.github.identity.v1`), never in `config.toml` or Git config. Git config, gh's active account and SSH config are never changed.
+
+**Which account a repository uses** (its effective account):
+1. Its own assignment.
+2. Otherwise, the default of the closest workspace folder above its top folder, on the same host.
+3. Otherwise, gh's active account, shown as "gh’s active account, not assigned". When gh would use a token from the environment Glyph started in, it says that instead ("the token in GH_TOKEN").
+
+Every surface below names the account and where it comes from.
+
+**Keying.** An assignment belongs to the repository's shared Git folder (`git rev-parse --git-common-dir`) and its GitHub remote (`host/owner/name`, lowercased).
+- A repository's linked worktrees share its assignment, as they share its history, its config and the publish records of §8. Keying by the top folder, as the brief first suggested, would give each worktree its own.
+- If the folder's GitHub remote changes, the record is stale. That happens when the folder is cloned again from another repository, or `origin` is pointed elsewhere. A stale record is shown and not used: "An assignment kept from when this folder’s GitHub remote was … is not used". Choosing an account replaces it.
+- A moved or re-cloned repository is a new folder, so it starts unassigned.
+- The GitHub remote is `origin` when that is a GitHub repository, else the first remote that is.
+  - A GitHub host is github.com, a `*.ghe.com` host, or a host Glyph knows an account on.
+  - `ssh.github.com` counts as github.com. An SSH port is dropped; a web port is kept.
+- Workspace defaults are keyed by the workspace folder's path. A default covers the repositories whose top folder is inside that folder, at a folder boundary: `/work/app` does not cover `/work/application`.
+- What is kept for each account: its host, its login, an optional label, and what the last check said (whether it was active, its state, its storage kind). Never a token or a storage path.
+  - Accounts removed in Glyph are remembered, so that a check does not add them back.
+  - Labels lose control and bidirectional characters and are at most 40 characters.
+  - The lists are capped (32 accounts, 256 assignments, 64 defaults), and anything malformed in storage is dropped.
+
+**The native runner** (`connection_gh_run`):
+- *Allowed commands.* It runs only read-only commands: `pr view|list|checks|diff`, `issue view|list`, `repo view`, and `--version` on its own. Everything else is refused, including:
+  - `auth` and `config`, which can print a token;
+  - `api`, `extension` and `alias`;
+  - anything that checks out, pushes, clones or merges, because Git hooks (repository code) would inherit the token;
+  - `--web`, `--show-token`, `-w`, and combined short options such as `-wL`, up to `--`.
+- Arguments are a list, never a shell line.
+- *Accounts.* An account whose host or login fails gh's rules is refused before any token is read.
+  - A token that cannot be read is an error in Glyph's own words, never a quiet fall back to another account. For example: "The GitHub CLI has no sign-in for fixture-gone on github.com. Add it again in Settings → Connections, or choose another account. Nothing was sent to GitHub."
+  - A gh too old for `--user` gets "Glyph needs gh 2.40 or later".
+  - With no account, gh makes its own choice, as in a terminal.
+- *Environment.* The child gets the account's host as `GH_HOST`. Removed from it: the other token variables, `GH_REPO`, `GH_DEBUG` and the like, the Git repository variables (as in `shell.rs`), and `GIT_CONFIG_KEY_*`/`GIT_CONFIG_VALUE_*`. The person's own Git authentication (`GIT_SSH_COMMAND`, `PATH`) stays.
+- *Bounds.* 30 s by default and at most 120 s. Reading the token is bounded to 10 s, and reading gh's active account to 5 s. Output is bounded as in `shell.rs`.
+- *The token never comes back.* The token, and anything shaped like a GitHub token, becomes "[token hidden]" in output and errors. The process's debug description lists variable names, never values.
+- *gh's active account* (`connection_github_active_account`) is read with `gh config get --host <host> user`. That reads gh's configuration and contacts no one. A token variable in the environment is named, never its value.
+- `src/git/githubCli.ts` is the one way Glyph's code runs gh for itself. The review's status and checks, Issues and the CLI check use it; none of Glyph's own GitHub requests go through `shell_run_command` now. *Open GitHub* still runs gh in the terminal (see *Outside this work*).
+
+**Source Control.** A line under the upstream reads "GitHub as fixture-work · assigned", "· default for clients" or "· gh’s active account, not assigned". When a push would sign in as someone else, "pushes as fixture-personal" follows in the warning colour. The line opens the choice:
+- *The accounts.* One button per account Glyph knows on the repository's host, tagged "gh’s active account" or with the last check's problem. *No assignment* says what it falls back to.
+- *The workspace default*, for a repository inside the workspace folder.
+- How a push signs in, any mismatch, and what to do about it. Glyph itself does not change how Git signs in.
+- "This changes only Glyph’s own GitHub requests for this repository. The commit author, how Git pushes, gh’s active account and other repositories stay as they are."
+- *Manage GitHub accounts in Settings…*.
+- *When gh cannot do it.* With gh missing, or older than 2.40, the choice says why and the account buttons are unavailable. Nothing is assigned that gh cannot honour.
+- Escape closes the choice and returns to the line.
+- *Commit identity details* (§10) gain two rows, *GitHub* and *Pushes*, and the button *Change the author for this repository…*.
+- *When it reads.* Identities are read with the repository, on opening, after a commit attempt and before a push or publish. Never on the 10-second refresh.
+
+**Who a push signs in as.** This is worked out from the push remote's address and the credential helpers Git would ask for it, following Git's rules:
+- every `credential.helper` and matching `credential.<url>.helper`, in config order;
+- an empty value clears the helpers before it;
+- URLs match by scheme, by host with `*` labels, by port with the default dropped, by user, and by path prefix at a `/`.
+
+The answer is one of:
+- gh's helper, which signs in as gh's active account, or with a token from the environment;
+- another helper, named for the usual ones ("the macOS keychain (osxkeychain)", "Git Credential Manager"), with the user name Git would send when it knows one;
+- a password or token in the address, reported as present and never shown;
+- no helper, so Git would ask;
+- SSH, with "Glyph cannot tell which GitHub account a key belongs to".
+
+A helper that is a command is shown as "a credential helper command in Git config", never its text.
+
+**Pushing and publishing.**
+- *The push question* (§8) also asks when a push would sign in as someone other than the assigned account: "Push 2 commits to origin/feature as fixture-personal? This push signs in as fixture-personal, gh’s active account, not as fixture-work (assigned to this repository)."
+  - It offers *Push as fixture-personal*, *Choose the account…* and *Cancel*.
+  - With an important branch as well, one question covers both.
+- *When confirmed*, the account is checked again. If it changed, Glyph asks again instead of pushing.
+- *If the account cannot be checked*, nothing is pushed: "Glyph could not check origin/feature before pushing: …".
+- *The publish review* (§8) shows how the publish signs in and any mismatch. Its checkbox then reads "I reviewed the remote, destination and the account it signs in as." Just before publishing it checks again, and stops if what it showed has changed.
+- *When Glyph asks.* A mismatch is asked about only when an account is assigned, or a default applies, and only when Glyph can tell:
+  - with gh's helper: gh's active account differs, is unknown, or gh would use a token from the environment;
+  - with another helper: Git would send a known user name that differs.
+  - SSH, and helpers whose user Glyph cannot know, are described without asking.
+- Making a push sign in as another account is left to the person: `gh auth switch`, or the repository's remote or credential settings in a terminal.
+
+**Settings → Connections → GitHub.** The row's detail now reads "Glyph uses the GitHub CLI’s own accounts and keeps no tokens. Each repository can use its own account, chosen in Source Control; Glyph never switches gh’s active account."
+- *Show accounts* (then *Check again*) runs `gh auth status`, which checks the accounts with GitHub, on request only.
+  - Each account shows its label field, "Active in gh", a failed sign-in, "Not listed by gh at the last check" and "Used by 2 repositories and 1 workspace".
+  - New accounts are added; none is ever assigned by a check.
+- *Add an account…* explains first: "When it finishes, gh makes the new account its active account for every program on this computer."
+  - It has a Host field (github.com by default), *Type gh auth login in the terminal…*, *Copy the command* and *Cancel*.
+  - The command goes into the active local terminal at an idle prompt, never into SSH, and is never run (`stageLocalToolCommand`).
+  - If it cannot be typed, the error offers *Copy the command*.
+  - The previous active account is noted only once the command was typed or copied.
+- *Switching back.* After the next check, if gh's active account changed, Glyph offers *Make fixture-personal active again…* (typing `gh auth switch --hostname github.com --user fixture-personal`) or *Keep fixture-new active*.
+- *Remove from Glyph…* asks in a focused group. Glyph forgets the account and its label, and its assignments and defaults go back to their fallback. "The GitHub CLI keeps its sign-in, and nothing outside Glyph changes."
+  - Glyph then offers *Type gh auth logout in the terminal…* or *Keep it in gh*. The note says that signs it out of gh for every program, and does not revoke the token on GitHub.
+  - Removed accounts that gh still lists have *Use in Glyph again*.
+- *Workspace default.* A default for the open workspace is chosen per host.
+- *Old gh.* With gh older than 2.40, the row says it keeps one account per host, and nothing can be assigned.
+- The commands Glyph types are exactly `gh auth login --hostname H`, and `gh auth switch|logout --hostname H --user L`. H and L are checked by the runner's rules, so neither can carry a shell character or an option.
+
+**The Command Center.** Three rows, all under Git. "This repository" means the one Source Control shows.
+- *Show repository identity* opens Source Control with the details open. It was *Show Git commit identity* (§10). The id is the same, and "commit identity" still finds it.
+- *Switch GitHub account for this repository…* opens Source Control with the account choice open.
+- *Change Git commit identity…* opens the details with the author form (§10).
+
+**The Context Bar.** The ··· menu's Git section gains a row for the terminal's repository: "GitHub as fixture-work" over "assigned · pushes as fixture-personal".
+- It is read when the menu opens, never on the bar's refresh, and only for a local terminal in a repository with a GitHub remote.
+- A failed read shows nothing.
+- Choosing the row opens Source Control's choice for that repository only. The request names the repository's top folder:
+  - While Source Control shows the workspace's list (§11), the request waits; opening that repository answers it.
+  - If Source Control shows another repository, nothing opens and nothing changes, and it says so: "The terminal is in api, but Source Control shows web, so nothing was opened or changed. Go back to the repositories in w and open api to choose its account." Outside the workspace, the hint says to open the repository as the workspace. Two repositories with the same name are told apart by their paths.
+
+**Reviews and Issues.** The review (§7) says "Reads as fixture-work, assigned to this repository." before "Only review metadata and checks are read…". Issues says "Read as …". When GitHub refuses an assigned account, the error names it and says where to check it.
+
+**Tests** (mocked gh and Git unless noted; fixture accounts only):
+- `connections.rs` (11 new; 15 in the module). A fake runner is injected, so no test starts gh. It covers:
+  - `gh auth status` from gh 2.40 and from earlier versions, never keeping a file path;
+  - running as the chosen account, with its token in that process only;
+  - no fall back when a token cannot be read: no sign-in, an old gh, broken output, a timeout, a failure to start;
+  - Enterprise Server's variable;
+  - gh's own choice when there is no account;
+  - the refusals, and accounts it cannot name;
+  - the time bounds;
+  - token shapes and the exact token hidden, in output and in errors;
+  - gh's active account read locally, and an environment token named.
+- `accountAssignments.test.ts` (15):
+  - what a check adds and keeps, assigning nothing;
+  - logins without case;
+  - labels;
+  - removal, with its assignments and defaults, and no return on the next check;
+  - assigning only a known account on the repository's host, one repository at a time;
+  - keying by shared Git folder and remote;
+  - the closest workspace default, then gh's active account, and an environment token;
+  - storage: read back defensively, capped, and followed from another window.
+- `repositoryIdentities.test.ts` (36):
+  - GitHub remotes. Schemes, `host:path` addresses, ports, `ssh.github.com`, and an Enterprise host by a known account. No GitHub repository is invented for an SSH alias, another host, a look-alike host, `..` or a query.
+  - The key remote.
+  - Git's credential-helper rules: order, the empty reset, URL matching and the user name. Helpers are described without their text.
+  - Who a push signs in as, and the mismatches, in words that never include a token.
+  - Reading: all of it local; unknown when it cannot be read; an error when Git fails.
+  - The check before a push or publish: everything read again, a workspace default on the push's own host only, and a question that still holds told apart from one that changed.
+- `githubCli.test.ts` (5):
+  - the runner's arguments, with nothing but the account's host and login;
+  - its refusals passed on;
+  - the assignment, the default, or gh's own choice;
+  - no fall back when Git fails.
+- `identityRequests.test.ts` (2): a Command Center request is handed over once; a Context Bar request waits for a repository.
+- `stageGitHubCommand.test.ts` (2): only gh's own three commands, for a host and login it can name, typed through the shared writer.
+- `connectionModel.test.ts` (+4): host and login rules, logins without case and labels, gh 2.40, and the active account (mocked).
+- `client.test.ts` (+2): issues listed as the assigned account, and the CLI check through the runner.
+- `review.test.ts` (+3): every request as the assigned account, looked up once; no request when the lookup fails; the assigned account named when GitHub refuses it.
+- `SourceControlPanel.test.tsx` (+9):
+  - the line, and nothing without a GitHub remote;
+  - assigning and unassigning, changing nothing else;
+  - the push question about the account, and asking again;
+  - one question for an important branch and an account;
+  - no push when the account cannot be checked;
+  - an old or a missing gh;
+  - the Command Center's requests;
+  - the Context Bar's request when another repository is shown, and while the workspace's list shows.
+- `CommitIdentityLine.test.tsx` (+1): the details' rows.
+- `RepositoryActions.test.tsx` (+2): the publish review's sign-in, and the check just before publishing.
+- `GitReviewPanel.test.tsx` (+1): "Reads as".
+- `ConnectionsFile.test.tsx` (+6):
+  - accounts and labels remembered, with no check on its own;
+  - adding with gh's own sign-in and the offer to switch back, every native call a read;
+  - removal in Glyph only, with gh's sign-out typed;
+  - the copy fallback, and a host that is not one;
+  - an old gh;
+  - the workspace default.
+- `TerminalBottomBar.test.tsx` (+2):
+  - the row read on opening only, with its request naming the repository;
+  - nothing without a GitHub remote, after a failed read, or in a remote terminal.
+
+All 309 tests in these 14 files pass, as do the module's 15 Rust tests. `tsc --noEmit -p .` and `cargo check` are clean.
+
+**Mutation checks: 37, each caught by a failing test.** Each broke one safety rule. The file was backed up first, then restored and compared byte for byte (`cmp`).
+- TypeScript (25):
+  - the account's host, or an account Glyph does not know, accepted for an assignment;
+  - removing an account kept its assignments, or its defaults;
+  - a check adding back an account removed in Glyph;
+  - a stale assignment used;
+  - a workspace default covering a folder whose name only begins the same;
+  - an environment token hidden behind a login;
+  - a label keeping bidirectional characters;
+  - a helper command shown;
+  - gh's helper, or an environment token, not reported as a mismatch;
+  - the request account falling back when Git fails;
+  - a push not failing closed, not asking about the account, or not asking again;
+  - a publish not checked again;
+  - the Context Bar's request opening another repository's choice, not waiting for one, read on every refresh, or naming no repository;
+  - an old gh still assigning;
+  - host or login unchecked in the typed commands;
+  - the previous active account noted before the command was typed.
+- Rust (12):
+  - falling back when no token can be read;
+  - running an unlisted command;
+  - allowing `--web`, or combined short options;
+  - token shapes, or the exact token, kept in output, or in an error;
+  - the other token variables, or the Git repository variables, inherited;
+  - no upper time limit;
+  - reading a token for an account it cannot name;
+  - the debug description printing values.
+- One survived at first: a Rust error from the command that was given the token was not scrubbed. No test gave the runner such an error, so one was added.
+- Two had no test when the run was planned, so tests were added before it ran: an old gh still assigning in Source Control, and the previous account noted before a failed typing.
+
+**Verified only by tests.** Everything in this section. There was no app build or launch and no sandbox. No real gh ran beyond `--version` and `--help`, no credential store was read, nothing contacted GitHub, and no real account was used.
+
+**Native steps for the lead** (sandbox build). Put this fake `gh` first on the PATH of both the app and the sandbox's shell, and check with `command -v gh` in the sandbox terminal before pressing Return on anything Glyph types. Its accounts are on `github.example.invalid`, a host that can never be reached. It contacts no one, keeps its state in `~/.fake-gh`, and logs each call to `~/fake-gh.log` with whether a token variable was set, never its value:
+
+```sh
+#!/bin/sh
+# A fake gh for Glyph's sandbox (PHASE10B §12). Synthetic accounts on a host
+# that can never be reached; no network, no real token. Each call is logged
+# with whether a token variable was set, never its value.
+log="${FAKE_GH_LOG:-$HOME/fake-gh.log}"
+state="$HOME/.fake-gh"
+host=github.example.invalid
+printf '%s\tGH_TOKEN=%s\tGH_ENTERPRISE_TOKEN=%s\tGH_HOST=%s\tcwd=%s\n' "$*" \
+  "${GH_TOKEN:+set}" "${GH_ENTERPRISE_TOKEN:+set}" "${GH_HOST:-}" "$PWD" >> "$log"
+[ -f "$state" ] || printf 'active fixture-personal\naccounts fixture-work fixture-personal\n' > "$state"
+active=$(sed -n 's/^active //p' "$state"); accounts=$(sed -n 's/^accounts //p' "$state")
+save() { printf 'active %s\naccounts %s\n' "$1" "$2" > "$state"; }
+user() { while [ $# -gt 0 ]; do [ "$1" = "--user" ] && { echo "$2"; return; }; shift; done; }
+case "$1 $2" in
+  "--version "*) echo "gh version 2.92.0 (2026-01-01)" ;;
+  "auth status")
+    echo "$host"
+    for login in $accounts; do
+      [ "$login" = "$active" ] && on=true || on=false
+      printf '  ✓ Logged in to %s account %s (keyring)\n  - Active account: %s\n  - Git operations protocol: https\n  - Token: gho_************************************\n\n' "$host" "$login" "$on"
+    done ;;
+  "auth token") echo "fixture-not-a-real-token" ;;
+  "config get") echo "$active" ;;
+  "auth login") save fixture-new "$accounts fixture-new"; echo "fake gh: signed in fixture-new, now active" ;;
+  "auth switch") save "$(user "$@")" "$accounts"; echo "fake gh: switched" ;;
+  "auth logout") gone=$(user "$@"); save "$active" "$(echo "$accounts" | tr ' ' '\n' | grep -vx "$gone" | tr '\n' ' ')"; echo "fake gh: signed out $gone" ;;
+  "issue list"|"pr list"|"pr checks") echo '[]' ;;
+  *) echo "fake gh: not handled: $*" >&2; exit 1 ;;
+esac
+```
+
+1. *Connections.* Open Settings → Connections → GitHub and press *Show accounts*.
+   - It should list fixture-work and fixture-personal, with fixture-personal "Active in gh".
+   - Label fixture-work "Work".
+   - The log should show `auth status` only.
+2. *Source Control.* Make a fixture repository whose `origin` is `https://github.example.invalid/team/app.git`, with `credential.helper` set to `!gh auth git-credential` in its own config. Glyph knows accounts on that host after step 1, so it counts as a GitHub host.
+   - The line should read "GitHub as fixture-personal · gh’s active account, not assigned".
+   - Choose *Work (fixture-work)*. The line should read "· assigned", with "pushes as fixture-personal".
+   - The fixture's `.git/config`, the sandbox's global Git config and `~/.fake-gh` should be unchanged (`cmp`).
+3. *Requests.* Open Issues. It should say "Read as Work (fixture-work), assigned to this repository."
+   - The log should show `auth token --hostname github.example.invalid --user fixture-work` with no token variable set.
+   - Then `issue list …`, with `GH_ENTERPRISE_TOKEN=set` and `GH_HOST=github.example.invalid`.
+4. *Push review.* Give a branch an upstream `origin/feature` one commit behind it: `git update-ref`, then `git branch --set-upstream-to`. Press *Push*.
+   - The question should name fixture-personal, with *Push as fixture-personal* and *Choose the account…*.
+   - Press *Cancel*. The host cannot be reached in any case.
+   - In *Publish / tracking…*, the review should show the same sign-in and the longer checkbox label.
+5. *Command Center.* Run the three rows. Each should open what it names in Source Control.
+6. *Context Bar.* In the fixture terminal, open ··· .
+   - The GitHub row should match the line.
+   - Choose it: Source Control should open the choice for that repository.
+   - The note for another repository needs a pinned project root, which has no control now (§11). Tests cover it.
+7. *Adding an account.* *Add an account…*: set the Host to `github.example.invalid`, then *Type gh auth login in the terminal…*.
+   - The command should wait at the prompt, not run.
+   - Press Return. The fake signs in fixture-new and makes it active.
+   - *Check again* should offer *Make fixture-personal active again…*, which types `gh auth switch …`.
+   - The log should show `auth login` and `auth switch` only after Return in the terminal. Glyph itself runs neither.
+8. *Removing an account.* *Remove from Glyph…* on fixture-work.
+   - Its assignment should go, and the line should fall back.
+   - *Type gh auth logout in the terminal…* should type the command, not run it.
+9. *Appearances.* Steps 1, 2, 4 and 6 in Carbon, Graphite, AMOLED Black and Light, with the choice open and the mismatch shown.
+10. *Cleanup.* Restore the sandbox config, Git config and PATH, delete the fixtures, `~/.fake-gh` and the log, and confirm byte for byte.
+
+Verification against a real remote and real accounts stays blocked: it needs a real sign-in, which is not authorized.
+
+**Not built, and why:**
+- *Making Glyph's Push sign in as the assigned account.* Push stays Git's own transport, as the brief allows. Glyph says when the two differ and how to change it. A follow-up could run Glyph's Push with gh's helper as the assigned account (`credential.helper` and `GH_TOKEN` for that one process), behind the same question.
+- *One Command Center row per account* ("Use fixture-work for this repository"). The palette does not know which repository is "this" without reading Git. One row opens the choice instead.
+- *Guessing an account from the commit address or the remote's owner.* Roadmap §5b: never infer authentication.
+
+**Known limits:**
+- SSH host aliases are not resolved: Glyph reads no SSH config. A remote such as `work-gh:team/app` is not recognised as GitHub, so its requests are gh's own choice, and the choice says why.
+- A workspace path through a link (for example `/tmp` on macOS) may not match the top folder Git reports, so a workspace default may not apply there.
+- While a gh command runs, its `GH_TOKEN` is visible to other processes of the same user, as with any environment variable.
+- Issues reads the host from the key remote; gh picks its own remote for `gh issue list`. They differ only when the repository has remotes on two GitHub hosts.
+- gh's active account comes from gh's `user` setting for the host. A gh that stops writing it reads as "unknown", and the push question then says so.
+- gh's Git helper declines to answer when Git sends a user name other than gh's active account, so a push can fail rather than sign in as someone else. Glyph's description does not predict that case.
+- *Type … in the terminal* needs a terminal in the same window. From the separate Settings window (`?view=settings`) the typing fails, and the copy fallback is offered.
+
+**Outside this work** (files this worker does not own; changes for the lead):
+- `src-tauri/src/shell.rs`: make the Git repository variable list (`GIT_REPOSITORY_ENV`/`isolate_git_environment`) `pub(crate)`. `connections.rs` then need not keep a copy.
+- `shell_run_command` callers pass `timeout_secs`, which Tauri ignores; it should be `timeoutSecs`. They are `gitOutput` in `src/git/client.ts` (only that file's gh functions were this work's), `src/docker/client.ts`, `src/plugins/loader.ts`, `src/workspace/store.ts`, `src/kubernetes/client.ts` and `src/kubernetes/namespaceAccess.ts`.
+- `src/github-issues/GithubIssuesDialog.tsx` (*Open GitHub*) runs gh in the terminal as gh's active account. It could say so, or name the assigned account.
+- A Settings search entry for GitHub accounts in `src/settings/settingsSearch.ts`: "GitHub accounts", keywords "github account gh login assign repository default workspace", opening `connection.github`.
+- ACCEPTANCE.md, ENGINEERING_ROADMAP.md and §10 above name *Show Git commit identity*; it is now *Show repository identity*.
+- The Settings window's grants (`src-tauri/capabilities/settings-commands.json`) need two more: `allow-connection-github-active-account` and `allow-connection-gh-run`. `src/windowCommands.test.ts` keeps them equal to what that window's code can reach, and fails on this branch until they are added.
+  - The first is Settings → Connections reading gh's active account before typing `gh auth login`.
+  - The second is reached through `src/git/client.ts`, which imports `githubCli.ts` for the CLI check and Issues. Settings reaches `client.ts` through `commitIdentity.ts`. It already holds `shell_run_command`, which allows more.
+
+**Next.** Native verification by the lead, as above. Then the follow-ups.
