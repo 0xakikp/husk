@@ -60,6 +60,16 @@ const ASKED = Symbol("asked");
 /** A push that asks first: to an important branch, as another account, or both. */
 type PushAsk = { target: PublishTarget; reason: PublishReason | null; mismatch: PushMismatch | null };
 const visiblePath = (path: string) => path.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const lastName = (path: string) => displayEntryName(path.replace(/\/+$/, "").split("/").pop() || path);
+const within = (path: string, folder: string) => Boolean(folder) && path.startsWith(`${folder.replace(/\/+$/, "")}/`);
+/** Why the Context Bar's request for the terminal's repository opened
+ *  nothing here. Two repositories with one name are told apart by path. */
+function elsewhereText(root: string, shown: string, workspace: string, fromList: boolean): string {
+  const [terminal, here] = lastName(root) === lastName(shown) ? [visiblePath(root), visiblePath(shown)] : [lastName(root), lastName(shown)];
+  const how = fromList ? `Go back to the repositories in ${lastName(workspace)} and open ${terminal} to choose its account.`
+    : `Open ${terminal} as the workspace to choose its account.`;
+  return `The terminal is in ${terminal}, but Source Control shows ${here}, so nothing was opened or changed. ${how}`;
+}
 
 export function SourceControlPanel(props: Props) {
   const workspace = useWorkspaceRoot();
@@ -233,17 +243,25 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   const [identityVersion, setIdentityVersion] = useState(0);
   const [identityRequest, setIdentityRequest] = useState<IdentityRequest | null>(null);
   const [accountRequest, setAccountRequest] = useState(false);
-  // The Command Center's repository identity, commit identity and GitHub
-  // account commands.
+  /* The Command Center's repository identity, commit identity and GitHub
+     account commands, and the Context Bar's GitHub row. A request that names
+     the terminal's repository waits until this panel shows a repository and
+     opens nothing if it shows another one: it says which, so a choice never
+     lands on a repository other than the one asked about. */
+  const [elsewhere, setElsewhere] = useState<{ root: string; shown: string } | null>(null);
+  const shownRoot = snapshot?.repoRoot ?? null;
   useEffect(() => {
     const take = () => {
-      const kind = takeCommitIdentityRequest();
-      if (kind === "account") setAccountRequest(true);
-      else if (kind) setIdentityRequest(kind);
+      const request = takeCommitIdentityRequest(shownRoot);
+      if (!request) return;
+      if (request.root && request.root !== shownRoot) { setElsewhere({ root: request.root, shown: shownRoot ?? "" }); return; }
+      setElsewhere(null);
+      if (request.kind === "account") setAccountRequest(true);
+      else setIdentityRequest(request.kind);
     };
     take();
     return onCommitIdentityRequest(take);
-  }, []);
+  }, [shownRoot]);
   const commitAskId = useId();
   const commitAskRef = useRef<HTMLDivElement>(null);
   const commitButtonRef = useRef<HTMLButtonElement>(null);
@@ -493,6 +511,10 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
           {snapshot.upstream && !snapshot.upstreamGone && <div className="git-review-links">
             {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
             {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
+          </div>}
+          {elsewhere && elsewhere.shown === snapshot.repoRoot && <div className="git-account-elsewhere">
+            <p className="git-operation-note" role="status">{elsewhereText(elsewhere.root, snapshot.repoRoot, workspace, Boolean(opened) && within(elsewhere.root, workspace))}</p>
+            <button type="button" className="git-text-button" aria-label="Dismiss the note about the terminal’s repository" onClick={() => setElsewhere(null)}>Dismiss</button>
           </div>}
           <RepositoryAccountLine repoRoot={snapshot.repoRoot} read={identities.read} workspace={workspace} request={accountRequest} onRequestHandled={() => setAccountRequest(false)} onReload={identities.reload} />
           <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} identities={identities.read} onReloadIdentities={identities.reload} />

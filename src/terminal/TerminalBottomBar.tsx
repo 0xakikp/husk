@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Folder01Icon, Globe02Icon, CommandIcon, Copy01Icon, GitBranchIcon, CloudIcon, ContainerIcon, ComputerTerminal02Icon } from "@hugeicons/core-free-icons";
+import { Folder01Icon, Globe02Icon, CommandIcon, Copy01Icon, GitBranchIcon, GithubIcon, CloudIcon, ContainerIcon, ComputerTerminal02Icon } from "@hugeicons/core-free-icons";
 import { SiKubernetes, SiDocker, SiGooglecloud, SiTerraform, SiPython, SiAnaconda, SiPodman } from "@icons-pack/react-simple-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
@@ -26,6 +26,12 @@ import { fitStatusTools } from "./fitStatusTools";
 import { useFailure } from "./failureStore";
 import { openSettingsTo } from "../settings/settingsNavigation";
 import { PROVENANCE_DESCRIPTION, PROVENANCE_LABEL, type ContextProvenance } from "./contextProvenance";
+import { displayEntryName } from "../explorer/entryNames";
+import { accountName } from "../connections/connectionModel";
+import { effectiveAccount, useAccountStore } from "../connections/accountAssignments";
+import { activeLogin, identitiesMismatch, readRepositoryIdentities, readRepositoryKey, type RepositoryIdentities } from "../git/repositoryIdentities";
+import { effectiveName, shortSource } from "../git/RepositoryAccountLine";
+import { requestCommitIdentity } from "../git/identityRequests";
 import "./TerminalBottomBar.css";
 
 /** Subsecond results show milliseconds; under 10 s keeps one decimal, except
@@ -195,6 +201,23 @@ function useLocalGit(snapshot: TerminalStatusSnapshot | null, connected: boolean
   return key && result?.key === key ? result : null;
 }
 
+/** The terminal's repository with its GitHub remote, how a push from it
+ *  signs in and gh's active account (PHASE10B §12). Read each time the menu
+ *  opens, never on the bar's refresh, from Git's configuration and gh's own
+ *  settings on this computer. Nothing contacts GitHub. */
+function useTerminalIdentities(cwd: string | null): RepositoryIdentities | null {
+  const [read, setRead] = useState<{ cwd: string; value: RepositoryIdentities | null } | null>(null);
+  useEffect(() => {
+    if (!cwd) return;
+    let cancelled = false;
+    readRepositoryKey(cwd)
+      .then((key) => key ? readRepositoryIdentities(key.root) : null)
+      .then((value) => { if (!cancelled) setRead({ cwd, value }); }, () => { if (!cancelled) setRead({ cwd, value: null }); });
+    return () => { cancelled = true; };
+  }, [cwd]);
+  return cwd && read?.cwd === cwd ? read.value : null;
+}
+
 export function TerminalBottomBar({ leafId, onSendToTerminal, onOpenSourceControl }: {
   leafId: number | null;
   onSendToTerminal: (text: string) => void;
@@ -240,6 +263,23 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   const target = scope === "local" ? "Local" : scope === "remote" ? `Remote${snapshot?.host ? `: ${snapshot.host}` : ": target unknown"}` : "Scope unverified";
   const directory = snapshot?.cwd;
   const git = useLocalGit(snapshot, connected);
+  /* The GitHub account Glyph's own requests use for the terminal's
+     repository, and where that comes from. Choosing opens Source Control's
+     selector for that repository only. */
+  const identities = useTerminalIdentities(detailsOpen && git && directory ? directory : null);
+  const accountStore = useAccountStore();
+  const githubKey = identities?.key ?? null;
+  const githubAs = identities && githubKey ? effectiveAccount(githubKey, githubKey.remote.host, activeLogin(identities.active, githubKey.remote.host), accountStore) : null;
+  const githubPush = identities ? identitiesMismatch(identities, accountStore) : null;
+  const githubName = githubAs ? effectiveName(githubAs, accountStore.accounts) : "";
+  const githubSource = githubAs ? shortSource(githubAs) : "";
+  const githubPushName = githubPush?.uses ? accountName({ host: githubPush.assigned.host, login: githubPush.uses }, accountStore.accounts) : "another sign-in";
+  const githubRepository = githubKey ? `${displayEntryName(githubKey.remote.owner)}/${displayEntryName(githubKey.remote.name)}` : "";
+  const chooseGitHubAccount = () => {
+    if (!githubKey) return;
+    onOpenSourceControl();
+    requestCommitIdentity("account", githubKey.root);
+  };
   // Only derive display metadata from commands covered in full by the existing
   // redaction check. Never expose an override from beyond its 480-char limit.
   const toolCommand = safe?.sensitive || command.length > 480 ? "" : command;
@@ -523,6 +563,16 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
             title={gitSummaryText(git)} onSelect={onOpenSourceControl}>
             <HugeiconsIcon icon={GitBranchIcon} size={12} /><span className="terminal-status-menu__git-branch">{headLabel(git.state)}</span>
             <span className="terminal-status-menu__git-changes" data-changed={git.changed > 0}>{changesLabel(git.changed)}</span><span className="terminal-status-menu__git-sync">{syncLabel(git.state)}</span>
+          </DropdownMenuItem>}
+          {git && githubAs && <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__github"
+            aria-label={`GitHub account for ${githubRepository}: ${githubName}, ${githubSource}${githubPush ? `; pushes sign in as ${githubPushName}` : ""}. Choose it in Source Control`}
+            title={`Glyph’s GitHub requests for ${githubRepository} use ${githubName} (${githubSource}).${githubPush ? ` Pushes sign in as ${githubPushName}.` : ""} Choose the account in Source Control.`}
+            onSelect={chooseGitHubAccount}>
+            <HugeiconsIcon icon={GithubIcon} size={12} />
+            <span className="terminal-status-menu__github-text">
+              <span className="terminal-status-menu__github-name">GitHub as {githubName}</span>
+              <span className="terminal-status-menu__github-source">{githubSource}{githubPush && <> · <span className="terminal-status-menu__github-push">pushes as {githubPushName}</span></>}</span>
+            </span>
           </DropdownMenuItem>}
         </div>
         <div className="terminal-status-menu__integrations">

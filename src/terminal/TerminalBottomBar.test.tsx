@@ -5,9 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fixtures = vi.hoisted(() => ({
   status: { state: "ready" } as { state: string }, logs: vi.fn(() => true), copy: vi.fn(), vitals: vi.fn(),
   isRepo: vi.fn(), statusFiles: vi.fn(), branch: vi.fn(), worktree: vi.fn(), send: vi.fn(), sourceControl: vi.fn(), contexts: vi.fn(),
+  repositoryKey: vi.fn(), identities: vi.fn(),
 }));
 vi.mock("./registry", () => ({ getSessionStatus: () => fixtures.status, subscribeSessionStatus: () => () => {}, openTerminalLogs: fixtures.logs }));
 vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, status: fixtures.statusFiles, branchState: fixtures.branch, worktreeLink: fixtures.worktree }));
+// Mocked Git reads: the real wording and mismatch rules, no Git or gh runs.
+vi.mock("../git/repositoryIdentities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../git/repositoryIdentities")>(), readRepositoryKey: fixtures.repositoryKey, readRepositoryIdentities: fixtures.identities,
+}));
 const onMain = { branch: "main", detached: false, unborn: false, upstream: "origin/main", upstreamGone: false, ahead: 2, behind: 0 };
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: fixtures.copy }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
@@ -34,6 +39,9 @@ vi.mock("../components/ui/dropdown-menu", async () => {
 import { TerminalBottomBar } from "./TerminalBottomBar";
 import { initializeTerminalStatus, observeTerminalStatusScope, observeTerminalStatusPrompt, startTerminalStatusCommand, completeTerminalStatusCommand, disposeTerminalStatus } from "./statusBarState";
 import { updateStatusBarPreferences } from "./statusBarPreferences";
+import { assignAccount, recordAccountCheck, resetAccountStore } from "../connections/accountAssignments";
+import { takeCommitIdentityRequest } from "../git/identityRequests";
+import { summarizeRemote } from "../git/commitIdentity";
 let root: Root, host: HTMLDivElement;
 function local(leaf: number, cwd = "/work/husk") {
   initializeTerminalStatus(leaf, `session-${leaf}`);
@@ -50,6 +58,7 @@ beforeEach(() => {
   fixtures.status = { state: "ready" }; fixtures.isRepo.mockResolvedValue(true); fixtures.statusFiles.mockResolvedValue([{}]);
   fixtures.branch.mockResolvedValue(onMain); fixtures.worktree.mockResolvedValue({ linked: false, commonDir: "/work/husk/.git" }); fixtures.copy.mockResolvedValue(undefined);
   updateStatusBarPreferences({ pinned: [], machineMetrics: false }); local(1); local(2, "/other");
+  fixtures.repositoryKey.mockResolvedValue(null); resetAccountStore(); takeCommitIdentityRequest("/any");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); disposeTerminalStatus(1); disposeTerminalStatus(2); });
@@ -144,6 +153,56 @@ it("keeps the flat terminal footer identifiable and both Source Control actions 
   await click('[aria-label="Open Source Control"]');
   expect(fixtures.sourceControl).toHaveBeenCalledTimes(2);
   expect(fixtures.send).not.toHaveBeenCalled();
+});
+
+/* The GitHub account for the terminal's repository (PHASE10B §12). Fixture
+   accounts and mocked Git reads only: nothing runs gh or contacts GitHub. */
+const KEY = { repository: "/work/husk/.git", root: "/work/husk", remote: { host: "github.com", owner: "team", name: "app" } };
+const WORK = { host: "github.com", login: "fixture-work" };
+const identitiesFor = (login: string | null = "fixture-personal") => ({
+  repoRoot: "/work/husk", key: KEY, keyRemoteName: "origin", otherRemotes: false,
+  transport: { remote: "origin", address: summarizeRemote("https://github.com/team/app.git"), github: KEY.remote, more: 0, helpers: [{ kind: "gh" as const }], username: null, sshCommand: false },
+  active: [{ host: "github.com", login, envToken: null }],
+});
+const knowAccounts = () => recordAccountCheck([{ ...WORK, active: false, state: "ok", storage: "keyring" }, { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" }], 1);
+const githubRow = () => host.querySelector<HTMLButtonElement>(".terminal-status-menu__github");
+it("names the GitHub account for the terminal’s repository when the menu opens, and asks Source Control to choose it for that repository", async () => {
+  knowAccounts(); fixtures.repositoryKey.mockResolvedValue(KEY); fixtures.identities.mockResolvedValue(identitiesFor());
+  await render();
+  // The bar's own refresh never reads it.
+  expect(fixtures.repositoryKey).not.toHaveBeenCalled(); expect(fixtures.identities).not.toHaveBeenCalled();
+  await click(".terminal-status__more");
+  expect(fixtures.repositoryKey).toHaveBeenCalledExactlyOnceWith("/work/husk"); expect(fixtures.identities).toHaveBeenCalledExactlyOnceWith("/work/husk");
+  expect(githubRow()?.textContent).toBe("GitHub as fixture-personalgh’s active account, not assigned");
+  // Assigned elsewhere in Glyph: the row follows, and says the push signs in as gh's active account.
+  await act(async () => { assignAccount(KEY, WORK); });
+  expect(githubRow()?.textContent).toBe("GitHub as fixture-workassigned · pushes as fixture-personal");
+  expect(githubRow()?.getAttribute("aria-label")).toBe("GitHub account for team/app: fixture-work, assigned; pushes sign in as fixture-personal. Choose it in Source Control");
+  expect(githubRow()?.getAttribute("title")).toBe("Glyph’s GitHub requests for team/app use fixture-work (assigned). Pushes sign in as fixture-personal. Choose the account in Source Control.");
+  await act(async () => githubRow()!.click());
+  expect(fixtures.sourceControl).toHaveBeenCalledOnce();
+  // The request names this repository, so Source Control opens nothing for another.
+  expect(takeCommitIdentityRequest("/work/husk")).toEqual({ kind: "account", root: "/work/husk" });
+  expect(fixtures.send).not.toHaveBeenCalled();
+  // Read again each time the menu opens.
+  await click(".terminal-status__more"); await click(".terminal-status__more");
+  expect(fixtures.repositoryKey).toHaveBeenCalledTimes(2);
+});
+it("shows no GitHub row without a GitHub remote or when the read fails, and never reads for a remote terminal", async () => {
+  await render(); await click(".terminal-status__more");
+  expect(fixtures.repositoryKey).toHaveBeenCalledWith("/work/husk"); expect(fixtures.identities).not.toHaveBeenCalled();
+  expect(host.querySelector('[aria-label="Open Source Control"]')).not.toBeNull(); expect(githubRow()).toBeNull();
+  fixtures.repositoryKey.mockResolvedValue(KEY); fixtures.identities.mockRejectedValue(new Error("fatal: bad config line 3"));
+  await click(".terminal-status__more"); await click(".terminal-status__more");
+  expect(githubRow()).toBeNull(); expect(host.textContent).not.toContain("bad config");
+  // gh's active account unknown: said so, never guessed.
+  fixtures.identities.mockResolvedValue(identitiesFor(null));
+  await click(".terminal-status__more"); await click(".terminal-status__more");
+  expect(githubRow()?.textContent).toBe("GitHub as gh’s active accountnot assigned");
+  await click(".terminal-status__more");
+  const reads = fixtures.repositoryKey.mock.calls.length;
+  remote(1, "/work/husk"); await render(); await click(".terminal-status__more");
+  expect(githubRow()).toBeNull(); expect(fixtures.repositoryKey).toHaveBeenCalledTimes(reads);
 });
 it("does not treat remote paths as local Git paths, even when they match a local folder", async () => {
   remote(1, "/work/husk"); await render(); expect(host.textContent).toContain("Remote: server");

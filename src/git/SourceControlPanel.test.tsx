@@ -584,6 +584,23 @@ it("opens the account choice or the author form when the Command Center asks", a
   expect(details.textContent).toContain("GitHubfixture-personalGh’s active account, not assigned. Used for Glyph’s GitHub requests only.");
   expect(details.textContent).toContain("Pushes to origin (github.com) over HTTPS sign in as fixture-personal, gh’s active account, through gh’s Git credential helper.");
 });
+it("opens the Context Bar’s account choice only for the repository it names, and says so when Source Control shows another", async () => {
+  const { requestCommitIdentity, takeCommitIdentityRequest } = await import("./identityRequests");
+  knowAccounts(); mock.repoIdentities.mockResolvedValue(githubRepo());
+  const note = () => host.querySelector(".git-account-elsewhere");
+  // The terminal is in another repository: nothing opens, nothing is assigned.
+  requestCommitIdentity("account", "/elsewhere/tools"); await render();
+  expect(accountRegion()).toBeNull(); expect(getAccountStore().assignments).toEqual([]);
+  expect(note()?.querySelector('[role="status"]')?.textContent).toBe("The terminal is in tools, but Source Control shows repo, so nothing was opened or changed. Open tools as the workspace to choose its account.");
+  expect(takeCommitIdentityRequest("/repo")).toBeNull();
+  await click("Dismiss the note about the terminal’s repository"); expect(note()).toBeNull();
+  // Two repositories with one name are told apart by their paths.
+  await act(async () => requestCommitIdentity("account", "/elsewhere/repo"));
+  expect(note()?.textContent).toContain("The terminal is in /elsewhere/repo, but Source Control shows /repo,");
+  // The repository Source Control shows: the choice opens and the note goes.
+  await act(async () => requestCommitIdentity("account", "/repo"));
+  expect(accountRegion()).not.toBeNull(); expect(note()).toBeNull();
+});
 
 /* A workspace folder that holds several repositories (PHASE10B §11). */
 type Tree = { [name: string]: Tree | "file" };
@@ -667,6 +684,27 @@ it("checks unsaved editor files under both the folder it found and the top folde
   // Editors hear of it by both names, and nothing outside the repository.
   unwatch();
   expect(new Set(changed)).toEqual(new Set(["/real/w/api", "/w/api"]));
+});
+it("keeps the Context Bar’s account request for a repository in the workspace until one is shown, and opens the choice only in that one", async () => {
+  const { requestCommitIdentity } = await import("./identityRequests");
+  several(); knowAccounts();
+  mock.repoIdentities.mockImplementation(async (root: string) => githubRepo({ repoRoot: root, key: { ...KEY, repository: `${root}/.git`, root } }));
+  const note = () => host.querySelector(".git-account-elsewhere [role='status']");
+  // Asked while the list shows: it waits, and another repository opens nothing.
+  requestCommitIdentity("account", "/w/api"); await render();
+  expect(host.textContent).toContain("Repositories in w 2");
+  await click("Open web");
+  expect(accountRegion()).toBeNull(); expect(getAccountStore().assignments).toEqual([]);
+  expect(note()?.textContent).toBe("The terminal is in api, but Source Control shows web, so nothing was opened or changed. Go back to the repositories in w and open api to choose its account.");
+  // Answered once: opening api afterwards opens nothing by itself.
+  await click("Back to the repositories in w"); await click("Open api");
+  expect(accountRegion()).toBeNull();
+  // Asked again while the list shows: opening api answers it.
+  await click("Back to the repositories in w");
+  await act(async () => requestCommitIdentity("account", "/w/api"));
+  expect(accountRegion()).toBeNull();
+  await click("Open api");
+  expect(accountRegion()).not.toBeNull(); expect(note()).toBeNull();
 });
 it("does not go back to the list while a Git action runs", async () => {
   several(); await render(); await click("Open api");

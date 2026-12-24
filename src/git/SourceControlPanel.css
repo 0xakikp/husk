@@ -75,6 +75,9 @@
 .git-account-default { display:flex; flex-direction:column; gap:3px; color:var(--muted-foreground); }
 .git-account-default select { width:100%; min-width:0; border:1px solid var(--border); border-radius:5px; padding:4px 6px; background:transparent; color:var(--foreground); font-size:11px; }
 .git-account-default select:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+.git-account-elsewhere { display:flex; align-items:baseline; gap:8px; margin-top:4px; }
+.git-account-elsewhere > p { flex:1; min-width:0; margin:0; overflow-wrap:anywhere; }
+.git-account-elsewhere > button { flex:none; }
 .git-summary textarea { width:100%; min-height:54px; max-height:130px; resize:vertical; border:1px solid var(--border); border-radius:6px; background:color-mix(in srgb,var(--background) 60%,transparent); color:var(--foreground); padding:8px; font-size:11px; line-height:1.5; outline:none; }
 .git-summary textarea:focus { border-color:color-mix(in srgb,var(--primary) 50%,var(--border)); }
 .git-summary textarea::placeholder, .git-file-search input::placeholder { color:var(--muted-foreground); opacity:.75; }
