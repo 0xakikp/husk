@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   addConnection,
   updateConnection,
@@ -63,12 +63,11 @@ export function ConnectionDialog({
 
   const pickKeyFile = async () => {
     try {
-      const path = await invoke<string>("pick_file", {
-        filters: [{ name: "SSH Key", extensions: ["", "pem", "key"] }],
-      });
-      if (path) setPrivateKeyPath(path);
+      // SSH keys usually have no extension, so any file can be chosen.
+      const path = await open({ title: "Choose a private key", multiple: false, directory: false });
+      if (typeof path === "string" && path) setPrivateKeyPath(path);
     } catch {
-      // user cancelled
+      // The picker could not open. The path can still be typed.
     }
   };
 

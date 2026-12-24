@@ -28,6 +28,8 @@ mod timeline;
 mod lsp;
 mod quit_hook;
 mod vitals;
+#[cfg(test)]
+mod window_access;
 
 use jobs::JobsState;
 use mcp::McpState;

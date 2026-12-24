@@ -29,7 +29,10 @@ import "./shell/GlyphCarbonShell.css";
 
 // Opted-out launches never load the SDK. The live controller also handles
 // consent changes made in this or another window, including startup races.
-const stopCrashReporting = initialiseCrashReporting();
+// The detached chat window is not granted the native consent command (it
+// renders model output); the main and Settings windows keep it in sync.
+const chatWindow = new URLSearchParams(location.search).get("view") === "ask-husk";
+const stopCrashReporting = initialiseCrashReporting(chatWindow ? { syncNative: () => Promise.resolve() } : {});
 if (import.meta.hot) import.meta.hot.dispose(stopCrashReporting);
 
 const App = React.lazy(() => import("./App"));
@@ -63,7 +66,7 @@ async function startApplication() {
   // Glyph Dev sandbox only: swap in the profile-local clipboard before any
   // window can read or poll the system pasteboard. No-op in production builds.
   await initDevProfile();
-  if (new URLSearchParams(location.search).get("view") === "ask-husk") {
+  if (chatWindow) {
     const { ChatWindow } = await import("./ai/ChatWindow");
     ReactDOM.createRoot(document.getElementById("root")!).render(<ChatWindow />);
     return;

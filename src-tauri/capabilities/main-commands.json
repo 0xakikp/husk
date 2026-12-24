@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-commands",
+  "description": "Every app command, for the main window's own webview only (not the browser's child webviews). build.rs generates the main-window set from src/lib.rs.",
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "main-window"
+  ]
+}

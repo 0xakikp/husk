@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
   previewError: "",
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("./useSftpTargetPreview", () => ({
   useSftpTargetPreview: (target: unknown) => ({ preview: target ? fixture.preview : null, loading: false, error: target ? fixture.previewError : "", refresh: vi.fn() }),
 }));
@@ -21,6 +22,7 @@ vi.mock("../remote/connectionManager", async (importOriginal) => ({
   deleteConnection: vi.fn(),
 }));
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { addConnection, updateConnection, deleteConnection } from "../remote/connectionManager";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { SidebarSheetContext, SHEET_HOST_ID } from "../components/sheetHost";
@@ -32,7 +34,7 @@ const existing = (extra: Partial<SshConnection> = {}): SshConnection => ({ id: "
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); fixture.existing = undefined;
   fixture.preview = null; fixture.previewError = "";
-  onClose.mockReset(); onSave.mockReset(); vi.mocked(invoke).mockReset();
+  onClose.mockReset(); onSave.mockReset(); vi.mocked(invoke).mockReset(); vi.mocked(open).mockReset();
   confirmDelete.mockReset(); vi.stubGlobal("confirm", confirmDelete);
   vi.mocked(addConnection).mockClear(); vi.mocked(updateConnection).mockClear(); vi.mocked(deleteConnection).mockClear();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -102,9 +104,11 @@ it("switches auth fields and opens the native key picker only on explicit click"
   fixture.existing = existing(); await render();
   expect(document.getElementById("conn-password")).toBeNull(); expect(document.getElementById("conn-key")).toBeNull();
   await authentication("Private Key"); await click("Save");
-  expect(input("conn-key").getAttribute("aria-invalid")).toBe("true"); expect(invoke).not.toHaveBeenCalled();
-  vi.mocked(invoke).mockResolvedValueOnce("/keys/id_ed25519"); await click("Choose private key file");
-  expect(invoke).toHaveBeenCalledExactlyOnceWith("pick_file", { filters: [{ name: "SSH Key", extensions: ["", "pem", "key"] }] });
+  expect(input("conn-key").getAttribute("aria-invalid")).toBe("true"); expect(open).not.toHaveBeenCalled();
+  vi.mocked(open).mockResolvedValueOnce("/keys/id_ed25519"); await click("Choose private key file");
+  // The dialog plugin's picker: the registered command, never a renderer-built path.
+  expect(open).toHaveBeenCalledExactlyOnceWith({ title: "Choose a private key", multiple: false, directory: false });
+  expect(invoke).not.toHaveBeenCalled();
   expect(input("conn-key").value).toBe("/keys/id_ed25519"); expect(input("conn-passphrase").type).toBe("password");
   await authentication("Password"); expect(document.getElementById("conn-key")).toBeNull(); expect(input("conn-password").type).toBe("password");
 });
@@ -122,7 +126,9 @@ it("keeps edit and confirmed deletion behavior", async () => {
 
 it("preserves the chosen private key when file selection is cancelled", async () => {
   fixture.existing = existing({ authType: "key", privateKeyPath: "/keys/existing", passphrase: "key-passphrase" }); await render();
-  expect(invoke).not.toHaveBeenCalled(); vi.mocked(invoke).mockRejectedValueOnce(new Error("cancelled"));
+  expect(open).not.toHaveBeenCalled(); vi.mocked(open).mockResolvedValueOnce(null);
+  await click("Choose private key file"); expect(input("conn-key").value).toBe("/keys/existing");
+  vi.mocked(open).mockRejectedValueOnce(new Error("picker unavailable"));
   await click("Choose private key file"); expect(input("conn-key").value).toBe("/keys/existing");
   await click("Save"); expect(updateConnection).toHaveBeenCalledWith("existing", expect.objectContaining({ privateKeyPath: "/keys/existing", passphrase: "key-passphrase", authType: "key" }));
 });

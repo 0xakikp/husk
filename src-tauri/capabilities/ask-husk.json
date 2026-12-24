@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ask-husk",
-  "description": "Detached chat view: exchange UI events and manage its own window",
-  "windows": ["ask-husk"],
+  "description": "Detached chat view: exchange UI events and manage its own window. It renders model output, so its only app commands are the Glyph Dev profile check and the sandbox clipboard's write (which refuses outside a debug sandbox): no secret, file, process, terminal, MCP or crash-reporting command.",
+  "windows": [
+    "ask-husk"
+  ],
   "permissions": [
     "clipboard-manager:allow-write-text",
     "core:event:allow-listen",
@@ -10,6 +12,8 @@
     "core:event:allow-emit-to",
     "core:window:allow-close",
     "core:window:allow-set-always-on-top",
-    "core:window:allow-is-always-on-top"
+    "core:window:allow-is-always-on-top",
+    "allow-dev-profile-info",
+    "allow-dev-sandbox-clipboard-write"
   ]
 }

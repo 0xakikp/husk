@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.fn();
@@ -120,5 +121,84 @@ describe("Glyph Dev sandbox native clipboard events", () => {
     expect(paste.defaultPrevented).toBe(true);
     await vi.waitFor(() => expect(received).toEqual(["synthetic"]));
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Glyph Dev sandbox security policy status", () => {
+  const statusLabel = () =>
+    [...document.querySelectorAll('[role="status"]')]
+      .map((element) => element.getAttribute("aria-label") ?? "")
+      .filter((label) => label.startsWith("Glyph Dev security policy"));
+  const report = (directive: string, blocked: string, legacy = false) =>
+    document.body.dispatchEvent(Object.assign(
+      new Event("securitypolicyviolation", { bubbles: true }),
+      legacy ? { violatedDirective: directive, blockedURI: blocked } : { effectiveDirective: directive, blockedURI: blocked },
+    ));
+  afterEach(() => document.body.replaceChildren());
+
+  it("counts the window's policy reports from before startup ends, behind an eval control", async () => {
+    vi.stubEnv("VITE_GLYPH_DEV_PROFILE", "1");
+    const { profile } = await load();
+    const refused = () => { throw new EvalError("Refused to evaluate a string as JavaScript"); };
+    const policy = profile.watchContentSecurityPolicy(document, refused);
+    report("worker-src", "https://example.test/early.js");
+    expect(statusLabel()).toEqual([]);
+    policy.show();
+    expect(statusLabel()).toEqual(["Glyph Dev security policy: eval refused; 1 report: worker-src https://example.test/early.js"]);
+    report("script-src", "eval");
+    report("img-src", "https://example.test/a.png");
+    report("img-src", "https://example.test/a.png");
+    report("frame-src", "x".repeat(300), true);
+    const [label] = statusLabel();
+    expect(label).toContain("eval refused; 5 reports: ");
+    expect(label).toContain("script-src eval; img-src https://example.test/a.png (2); frame-src ");
+    expect(label).toContain(`frame-src ${"x".repeat(100)}`);
+    expect(label).not.toContain("x".repeat(101));
+    for (let i = 0; i < 4; i++) report("connect-src", `https://example.test/${i}`);
+    expect(statusLabel()[0]).toMatch(/9 reports: .*; 2 more$/);
+    policy.stop();
+    report("connect-src", "https://example.test/after-stop");
+    expect(statusLabel()[0]).toMatch(/9 reports/);
+  });
+
+  it("says when the policy is not in force, or the control failed for another reason", async () => {
+    const { profile } = await load();
+    profile.watchContentSecurityPolicy(document, () => 0).show();
+    expect(statusLabel()).toEqual(["Glyph Dev security policy: eval allowed; 0 reports"]);
+    document.body.replaceChildren();
+    profile.watchContentSecurityPolicy(document, () => { throw new TypeError("other"); }).show();
+    expect(statusLabel()).toEqual(["Glyph Dev security policy: eval probe failed; 0 reports"]);
+  });
+
+  it("counts a report that arrives while startup still waits for the native profile", async () => {
+    vi.stubEnv("VITE_GLYPH_DEV_PROFILE", "1");
+    const { profile } = await load();
+    let answer: (info: unknown) => void = () => {};
+    const internals = {
+      invoke: vi.fn((cmd: string) => (cmd === "dev_profile_info" ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(undefined))),
+    };
+    const started = profile.initDevProfile({ __TAURI_INTERNALS__: internals, navigator: {}, document });
+    report("img-src", "https://example.test/startup.png");
+    answer({ active: true, sandbox: true });
+    await started;
+    expect(statusLabel()[0]).toMatch(/1 report: img-src https:\/\/example\.test\/startup\.png$/);
+  });
+
+  it("shows the status in the sandbox only, never in the personal dev profile or a production build", async () => {
+    for (const [env, isSandbox, shown] of [["1", true, 1], ["1", false, 0], ["", true, 0]] as const) {
+      vi.stubEnv("VITE_GLYPH_DEV_PROFILE", env);
+      const { profile } = await load();
+      const { t } = target(isSandbox);
+      const listen = vi.spyOn(document, "addEventListener");
+      const unlisten = vi.spyOn(document, "removeEventListener");
+      await profile.initDevProfile(Object.assign(t, { document }));
+      expect(statusLabel()).toHaveLength(shown);
+      const listened = listen.mock.calls.filter(([type]) => type === "securitypolicyviolation").length;
+      const removed = unlisten.mock.calls.filter(([type]) => type === "securitypolicyviolation").length;
+      expect([listened, removed]).toEqual(env === "" ? [0, 0] : isSandbox ? [1, 0] : [1, 1]);
+      listen.mockRestore();
+      unlisten.mockRestore();
+      document.body.replaceChildren();
+    }
   });
 });

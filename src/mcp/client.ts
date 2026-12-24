@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { TauriMcpTransport, type TauriMcpTransportOptions } from "./transport";
+import { GlyphJsonSchemaValidator } from "./jsonSchemaValidator";
 
 export type McpDiscoveredTool = Tool & { serverId: string; serverName: string };
 
@@ -24,7 +25,9 @@ export async function connectMcpServer(
       requestedExitHandler?.(error);
     },
   });
-  const client = new Client({ name: "huskv2", version: "1.0.0" });
+  // The SDK's default validator compiles schemas with new Function, which the
+  // Content Security Policy refuses; this one interprets them.
+  const client = new Client({ name: "huskv2", version: "1.0.0" }, { jsonSchemaValidator: new GlyphJsonSchemaValidator() });
   await client.connect(transport);
   clients.set(serverId, client);
 

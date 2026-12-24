@@ -22,6 +22,7 @@ type SandboxTarget = {
   navigator: { clipboard?: unknown };
   addEventListener?: (type: string, listener: (event: Event) => void, capture: boolean) => void;
   getSelection?: () => { toString(): string } | null;
+  document?: Document;
 };
 
 let sandbox = false;
@@ -90,14 +91,81 @@ function guardNativeClipboardEvents(
   }, true);
 }
 
+type PolicyReport = Event & { effectiveDirective?: string; violatedDirective?: string; blockedURI?: string };
+
+const SHOWN_REPORTS = 6;
+
+/**
+ * Sandbox evidence profile only. The content security policy fails silently:
+ * a blocked worker, image, frame or connection just does not load. So the
+ * sandbox counts the policy reports this window receives and names them in a
+ * visually hidden status the evidence driver can read.
+ *
+ * The status also says whether compiling an empty function body was refused.
+ * That is the positive control: Tauri applies the policy only to the assets
+ * it serves, never to a dev server, and a policy that is not in force would
+ * otherwise read as "no reports". The probe never runs anything; without the
+ * policy it would only make a no-op function. Its own report (script-src,
+ * eval) is expected.
+ */
+export function watchContentSecurityPolicy(doc: Document, probe: () => unknown = () => Function("")) {
+  const reports = new Map<string, number>();
+  let total = 0;
+  let status: HTMLElement | null = null;
+  let control = "not checked";
+  const render = () => {
+    if (!status) return;
+    const shown = [...reports].slice(0, SHOWN_REPORTS).map(([key, count]) => (count > 1 ? `${key} (${count})` : key));
+    if (reports.size > SHOWN_REPORTS) shown.push(`${reports.size - SHOWN_REPORTS} more`);
+    const summary = `${total} ${total === 1 ? "report" : "reports"}${shown.length ? `: ${shown.join("; ")}` : ""}`;
+    status.setAttribute("aria-label", `Glyph Dev security policy: eval ${control}; ${summary}`);
+  };
+  const record = (event: Event) => {
+    const report = event as PolicyReport;
+    const directive = report.effectiveDirective || report.violatedDirective || "unknown directive";
+    const key = `${directive} ${(report.blockedURI || "unknown").slice(0, 100)}`;
+    reports.set(key, (reports.get(key) ?? 0) + 1);
+    total += 1;
+    render();
+  };
+  doc.addEventListener("securitypolicyviolation", record, true);
+  return {
+    show() {
+      if (status) return;
+      status = doc.createElement("div");
+      status.setAttribute("role", "status");
+      Object.assign(status.style, {
+        position: "fixed", left: "0", top: "0", width: "1px", height: "1px",
+        overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", pointerEvents: "none",
+      });
+      (doc.body ?? doc.documentElement).append(status);
+      try {
+        probe();
+        control = "allowed";
+      } catch (error) {
+        control = error instanceof EvalError ? "refused" : "probe failed";
+      }
+      render();
+    },
+    stop() {
+      doc.removeEventListener("securitypolicyviolation", record, true);
+    },
+  };
+}
+
 /** Ask the native side which dev profile is running, once, at startup. */
 export async function initDevProfile(target: SandboxTarget = window as unknown as SandboxTarget): Promise<DevProfileInfo> {
   const none = { active: false, sandbox: false };
   if (!isGlyphDevProfile() || !target.__TAURI_INTERNALS__) return none;
+  // Listen before the first await, so reports from startup count too.
+  const policy = target.document ? watchContentSecurityPolicy(target.document) : null;
   const info = (await target.__TAURI_INTERNALS__.invoke("dev_profile_info").catch(() => none)) as DevProfileInfo;
   if (info.sandbox) {
     installSandboxClipboard(target);
     sandbox = true;
+    policy?.show();
+  } else {
+    policy?.stop();
   }
   return info;
 }
