@@ -55,11 +55,18 @@
   - Verified natively in four appearances, at 3 to 50 tabs and at 1000 and 760 px. The exceptions, verified by tests, are listed in §11.
   - Grouping is deferred.
 - True terminal Focus Mode (operator brief, 2026-12-24): next, as its own roadmap item, starting from a read-only audit of today's Focus. Today's Focus closes the sidebar and solos the focused pane; the brief replaces that with keeping splits.
+- Production Guard (mandatory, 2026-12-24): the read-only audit is done ([PRODUCTION_GUARD.md](PRODUCTION_GUARD.md)). Its interim fixes (§5) come straight after Focus Mode:
+  - Pilot steps over SSH need approval;
+  - follow-up keeps the conversation's provider;
+  - Explain and Suggest respect sensitive output;
+  - auto-apply leaves hook, build, CI, infrastructure and credential paths to review.
+
+  The rest lands in 10C, 10D and 11.
 - Then, in order:
   - the Git Identity Manager (approved 2026-12-24);
   - the native pull request experience;
-  - 10C;
-  - 10D;
+  - 10C, with Production Guard enforcement;
+  - 10D, with its verified target information;
   - Phase 11;
   - stop at the Phase 12 gate.
 
@@ -101,6 +108,18 @@
   - Nothing is approved, commented or merged automatically.
   - Real-remote verification needs an authorized test account, which this run does not have, so it is recorded as blocked. Mocked-provider tests are labelled as such.
 - **Focus Mode** follows tab management. Then the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
+- **Production Guard and AI execution safety** (mandatory security requirement; roadmap item of the same name):
+  - an environment policy for every AI-originated or automated action: production protected, reviewed execution or trusted development;
+  - conservative behaviour for unclassified infrastructure;
+  - protection assigned explicitly by workspace, SSH host, Kubernetes context or cloud profile, never inferred from a name alone;
+  - an execution review that labels what is unverified, with approvals bound to the command, target and environment;
+  - command classification as a supplementary safeguard only;
+  - no claim to constrain an external agent without enforceable isolation;
+  - no automatic transmission of production data to AI providers;
+  - manual terminal use left alone;
+  - synthetic fixtures only.
+
+  The read-only audit is done: [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md). Enforcement belongs to 10C, verified target information to 10D and validation to 11, and Phase 12 makes it a mandatory security gate. No release until the boundaries and limitations are documented.
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).

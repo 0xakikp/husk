@@ -48,10 +48,10 @@ Each phase has its own implementation scope and approval checkpoint.
 | **09** | Engineering capability audit and hardening: audit existing development functionality, fill the capability matrix below, validate the architecture and harden what is partial | Matrix and audit report reviewed. Complete 2026-12-23: [PHASE09.md](PHASE09.md), [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) |
 | **10A** | AI development workspace: codebase understanding, planning, multi-file editing, execution and verification | Operator review |
 | **10B** | Code review and change management: structured reviews, diffs, checkpoints, approvals and recovery | Operator review |
-| **10C** | Agent orchestration: multiple coding agents, isolated tasks and worktrees, session continuity | Operator review |
-| **10D** | Build, verify, deploy and operate: preview, debugging and operational workflows connected end to end | Operator review |
-| **11** | Real-world development validation: actual applications built with Glyph (see Acceptance) | Evidence reviewed |
-| **12** | Independent Astra quality audit of all work, including Claude's (see below). Fix verified deficiencies without rewriting working code | Astra report |
+| **10C** | Agent orchestration: multiple coding agents, isolated tasks and worktrees, session continuity. Production Guard enforcement on every AI and automated execution path, external agents included | Operator review |
+| **10D** | Build, verify, deploy and operate: preview, debugging and operational workflows connected end to end. Production Guard's verified target information for Kubernetes, cloud and Terraform | Operator review |
+| **11** | Real-world development validation: actual applications built with Glyph (see Acceptance), Production Guard included, on synthetic infrastructure fixtures | Evidence reviewed |
+| **12** | Independent Astra quality audit of all work, including Claude's (see below). Fix verified deficiencies without rewriting working code. Production Guard is a mandatory security gate | Astra report |
 | **13** | Repository migration and release: naming clearance, approved migration, signed-upgrade validation, release preparation | Release approval |
 
 ## Requirement areas
@@ -523,6 +523,8 @@ Initial rows to audit:
 
 The question is whether essential work gets done without returning to another IDE. Limitations are documented honestly.
 
+The infrastructure-automation project runs against synthetic fixtures only and exercises Production Guard (below); nothing destructive touches a real resource.
+
 ## About page and brand identity (recorded 2026-12-23, Phase 08C)
 
 The About Glyph page still shows legacy HUSK branding, old positioning and a rigid dashboard layout. Phase 08C redesigns it completely.
@@ -652,6 +654,63 @@ Operator brief: extend `GitReviewPanel`, Source Control, the Git provider integr
 
 **Constraint on real-remote verification:** no authorized GitHub test account is available to this run. Contacting GitHub with the operator's own account would also cross the standing boundary on production infrastructure. Real-remote verification is therefore recorded as blocked until an authorized test account is provided. Mocked-provider tests and local fixture repositories stand in, and are labelled as such.
 
+## Production Guard and AI execution safety (recorded 2026-12-24; mandatory)
+
+Operator brief: Glyph is used for real production operations: Kubernetes, OpenStack, SSH, Linux, cloud platforms and databases. Ask Glyph, Task Mode, external coding agents, workflows and automated integrations must never silently run dangerous commands or change production infrastructure. This is a mandatory security requirement and a release condition.
+
+**Audit first.** Find every path through which AI can run commands, change files or make remote changes. Do not assume they share one approval mechanism. The paths to cover:
+- the action broker, terminal execution and staging, and terminal target validation;
+- Task Mode, Terminal Pilot and auto follow-up;
+- MCP integrations and external CLI coding agents;
+- workspace edit permissions and Context Bar adapters;
+- the SSH and remote workspace architecture.
+
+**Policy:** an extensible, per-environment execution policy with three levels:
+- **Production protected:** analysis and reviewed suggestions only. AI cannot run anything directly.
+- **Reviewed execution:** each command is approved on its own, explicitly.
+- **Trusted development:** narrowly scoped automation with the permissions it needs.
+
+Unknown or unclassified infrastructure gets the conservative behaviour. Protection is assigned explicitly by workspace, SSH host, Kubernetes context, cloud profile and other reliably identified targets. Production status is never inferred from a name alone.
+
+**Execution review.** Before an infrastructure command is approved, the review shows the verified information available:
+- the exact command;
+- the target terminal and session, and whether the host is local or remote;
+- the working directory;
+- the Kubernetes context and namespace;
+- the cloud account, profile, project and region;
+- the Terraform workspace;
+- the target resources;
+- the expected operation and its potential impact.
+
+Anything unknown or unverified is labelled as such. An approval is invalidated when the target, command, environment or relevant configuration changes. High-risk infrastructure operations never inherit broad development auto-apply permissions.
+
+**Command safety:**
+- Coverage: Kubernetes, Helm, OpenStack, AWS, Azure, Google Cloud, OCI, Terraform, Docker, Linux, SSH, databases, Git, Ansible and custom CLIs.
+- Shell forms: shell wrappers, aliases, scripts, pipes, substitutions, chained commands and nested execution.
+- Classification is a supplementary safeguard, not the security boundary. Unknown or ambiguous operations fail conservatively.
+
+**External agents.** Audit whether signed-in CLI agents can run commands or reach infrastructure credentials outside Glyph's action broker. Production Guard is said to constrain an external process only where an enforceable isolation mechanism exists: process isolation, restricted credentials, workspace boundaries. Where isolation cannot be guaranteed, unrestricted agent execution is disabled in protected environments.
+
+**Privacy.** Production logs, Kubernetes secrets, configuration files, credentials and customer information are never sent to an AI provider automatically. Explicit context review and secret filtering stay.
+
+**Manual terminal use.** Commands the user types and runs are never interfered with. Production Guard governs AI-originated and automated actions.
+
+**Verification.** Synthetic infrastructure fixtures only; destructive behaviour is never tested against real resources. The tests cover:
+- attempted approval bypasses and stale approvals;
+- context switches and SSH reconnects;
+- command chaining and destructive commands;
+- external agent execution and indirect mutations.
+
+**Scheduling:**
+- The read-only audit of today's execution paths: done 2026-12-24, [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md). Its interim fixes follow Focus Mode.
+- **10C:** the policy, environment assignments, enforcement on every path the audit found, the execution review, approval invalidation and the external-agent restrictions. Task Mode and agent orchestration live in 10C.
+- **10D:** verified target information from the Kubernetes, cloud and Terraform adapters, and the operate workflows.
+- **11:** the infrastructure-automation acceptance project, on synthetic fixtures.
+- **12:** a mandatory security gate in the Astra audit.
+- **Release:** not before the enforceable protection boundaries and the unavoidable limitations are documented.
+
+An existing path that the audit finds running or changing anything without explicit approval is treated as a defect, not deferred to 10C.
+
 ## Astra audit scope (Phase 12)
 
 - **Foundations:** architecture, functional continuity, security, performance, accessibility.
@@ -683,6 +742,7 @@ Operator brief: extend `GitReviewPanel`, Source Control, the Git provider integr
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
 - **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
 - **Pull requests and code review:** navigation, the PR workspace, review actions shown with the effective account, AI findings bound to revisions, isolated worktree checkout, and mocked-provider evidence kept apart from real-remote verification.
+- **Production Guard (mandatory security gate):** every AI and automated execution path is under the environment policy, external agents included. Tests on synthetic fixtures cover bypass attempts, stale approvals, context switches, SSH reconnects, chained and nested commands, destructive commands and indirect mutations. The enforceable boundaries and the unavoidable limitations are documented. Release waits on this gate.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
 
 ## Remember this fix removed (recorded 2026-12-23, Phase 08C)

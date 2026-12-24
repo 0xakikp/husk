@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §11 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the tab-management checkpoint (`3e4cff3`). The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -29,13 +29,14 @@ Evidence paths are relative to `design/review/`.
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
 | 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24 and are next after Focus Mode | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
-| Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, the tab-management checkpoint commit (see `git log`) |
-| 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
+| Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, `3e4cff3` |
+| Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path is done. Its interim fixes follow Focus Mode; enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) | the audit commit (see `git log`) |
+| 10C, 10D | Not started. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
-| 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
+| 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 179 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 180 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
 **Last full regression** (2026-12-24, tab-management checkpoint): tsc clean; Vitest 398 files, 4,890 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
 
@@ -221,6 +222,15 @@ The full lists are in each phase document. The ones most likely to matter on ret
   - Tabs in one folder share a title, so with many of them the navigator's rows look alike. Their footer, hints and recent order still tell them apart.
   - Reduced motion and agents or remote sessions in a bulk close are verified by tests only.
   - Fixed during the work, among others: tabs never shrank; close buttons were all named "Close tab"; ⌘1–9 ignored the visual order; Ctrl+Tab did nothing from fields; docked chats could follow the wrong terminal after a restart; titles and hand-given names were lost across restarts and reopening; focus was lost after a tab-menu question.
+- **AI execution safety** (PRODUCTION_GUARD §4, audit 2026-12-24):
+  - Terminal Pilot runs allowlisted steps without per-step approval, over SSH too.
+  - Suggest command's Run has no checks.
+  - Auto follow-up uses the default provider, not the conversation's.
+  - Explain and Suggest skip the sensitivity check.
+  - Auto-apply can write hooks, build and CI files.
+  - Approvals carry no Kubernetes, cloud or Terraform facts, and CLI agents inherit credentials.
+
+  The first five are the interim fixes after Focus Mode; the rest is 10C.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
 - **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base; asking before a push covers Glyph's own Push and Publish, not pushes typed in the terminal, and knows a remote's default only from the clone's `refs/remotes/<remote>/HEAD`.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.
@@ -248,6 +258,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - AI review sends nothing before the press, withholds files that may hold secrets, and shows only findings that quote what was sent.
 - Push and Publish ask before sending commits to a remote's recorded default branch or a named branch. The check is read again when the button is pressed, and a check that fails stops the push. Names with bidirectional controls are spelled out, and Git name fields no longer autocorrect (`release` had become `Release`).
 - Repositories found inside a workspace folder are listed from folder reads alone; Git runs only in the one opened, since a repository's own config can name programs that even a status read runs (PHASE10B §11). The home folder, the folders above it and folders of drives are not searched.
+- For the Phase 12 audit: Production Guard is a mandatory security gate. The paths, gaps and enforceable boundaries are in [PRODUCTION_GUARD](PRODUCTION_GUARD.md).
 - For the Phase 12 audit: Source Control's 10-second status read leaves a repository's own `core.fsmonitor` and hooks on, as a Git-aware shell prompt does; the Rust patch and checkpoint commands turn them off (PHASE10B §11).
 
 **Incidents** (all contained and documented):
