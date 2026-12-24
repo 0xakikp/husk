@@ -34,6 +34,9 @@
 .git-branch { display:flex; align-items:center; gap:6px; color:var(--primary); }
 .git-branch strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; }
 .git-branch > span { margin-left:auto; color:var(--muted-foreground); font-size:11px; white-space:nowrap; }
+/* One group at the end of the line: two marks with their own auto margins
+   would split the free space and leave the first one mid-line. */
+.git-branch-marks { display:inline-flex; gap:5px; }
 .git-repo-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size:11px; }
 .git-upstream { color:var(--muted-foreground); font-size:11px; overflow-wrap:anywhere; }
 .git-summary textarea { width:100%; min-height:54px; max-height:130px; resize:vertical; border:1px solid var(--border); border-radius:6px; background:color-mix(in srgb,var(--background) 60%,transparent); color:var(--foreground); padding:8px; font-size:11px; line-height:1.5; outline:none; }

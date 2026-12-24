@@ -1,5 +1,5 @@
 import { readDirScoped, readFileScoped, type DirEntry } from "../fs";
-import { currentBranch, isRepo, status } from "../git/client";
+import { headState, isRepo, status } from "../git/client";
 import { normalizeWorkspacePath, resolveWorkspacePath, workspaceDisplayName } from "./workspaceScope";
 import { getCodebaseIndex, getIndexedRoot, isCodebaseIndexFresh } from "./codebaseSearch";
 import { projectOutline, workspaceSymbols } from "../code/symbols";
@@ -40,7 +40,8 @@ export type ProjectLensSnapshot = {
   scripts: Array<{ name: string; command: string }>;
   packageManager?: "pnpm" | "yarn" | "bun" | "npm";
   topLevel: Array<{ name: string; isDirectory: boolean }>;
-  git: { isRepository: boolean; branch: string; changedFiles: number; changedPaths?: string[] };
+  /** `branch` is the commit's 8-character hash when `detached`. */
+  git: { isRepository: boolean; branch: string; detached?: boolean; unborn?: boolean; changedFiles: number; changedPaths?: string[] };
   sources: string[];
   /** Exported declarations, only when a code index for this root already exists. */
   declarations?: string;
@@ -166,7 +167,7 @@ export function createProjectLensSnapshot(inputs: ProjectLensInputs): ProjectLen
     `Detected stack: ${stack.join(", ") || "Not identified from root metadata"}`,
     packageManager ? `Package manager: ${packageManager}` : "",
     inputs.git.isRepository
-      ? `Git: branch ${inputs.git.branch || "detached/unknown"}; ${inputs.git.changedFiles} changed file${inputs.git.changedFiles === 1 ? "" : "s"}`
+      ? `Git: ${inputs.git.detached ? `detached HEAD at ${inputs.git.branch}` : `branch ${inputs.git.branch || "unknown"}${inputs.git.unborn ? " (no commits yet)" : ""}`}; ${inputs.git.changedFiles} changed file${inputs.git.changedFiles === 1 ? "" : "s"}`
       : "Git: not a repository",
     inputs.git.changedPaths?.length
       ? `Changed paths (bounded):\n${inputs.git.changedPaths.map((path) => `- ${path}`).join("\n")}`
@@ -237,14 +238,16 @@ export async function loadProjectLensSnapshot(rootValue: string, refresh = false
   const request = (async () => {
     const entries = await readDirScoped(root, root);
     const [files, repository] = await Promise.all([readProjectFiles(root, entries), isRepo(root)]);
-    const [branch, changed] = repository ? await Promise.all([currentBranch(root), status(root)]) : ["", []];
+    const [head, changed] = repository ? await Promise.all([headState(root), status(root)]) : [null, []];
     const snapshot = createProjectLensSnapshot({
       root,
       entries,
       files,
       git: {
         isRepository: repository,
-        branch,
+        branch: head?.branch ?? "",
+        detached: head?.detached ?? false,
+        unborn: head?.unborn ?? false,
         changedFiles: changed.length,
         changedPaths: changed.slice(0, 20).map((file) => file.path),
       },

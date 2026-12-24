@@ -20,12 +20,13 @@ import { abortOperation, conflictOperation, takeConflictSide, OPERATION_NAME, ty
 import { GitActionsMenu } from "./GitActionsMenu";
 import {
   repositorySnapshot, stageFiles, unstageFiles, filePaths, stagePaths, commit, push, pull, fetch as gitFetch,
-  diffFile, diffUntrackedFile, type GitFile, type RepositorySnapshot,
+  diffFile, diffUntrackedFile, worktreeLink, type GitFile, type RepositorySnapshot,
 } from "./client";
 import "./SourceControlPanel.css";
 import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "./aiReviewRequests";
 import { checkPublish, describePublishReason, useNamedBranchesVersion, visibleRefName, type PublishReason, type PublishTarget } from "./publishGuard";
 import { EXACT_INPUT } from "./exactInput";
+import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstreamLabel as describeUpstream } from "./repositoryWording";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -253,6 +254,18 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     return pull(repo.repoRoot);
   });
 
+  /* A linked worktree is marked beside the branch. Whether it is one changes
+     only with the repository, so it is read then and not on each refresh. */
+  const [worktree, setWorktree] = useState<{ root: string; linked: boolean; commonDir: string } | null>(null);
+  const repoRoot = snapshot?.repoRoot;
+  useEffect(() => {
+    if (!repoRoot) return;
+    let cancelled = false;
+    worktreeLink(repoRoot).then((link) => { if (!cancelled) setWorktree({ root: repoRoot, ...link }); }, () => { if (!cancelled) setWorktree(null); });
+    return () => { cancelled = true; };
+  }, [repoRoot]);
+  const linkedWorktree = worktree?.linked && worktree.root === repoRoot ? worktree : null;
+
   /* Pushing to an important branch (the remote's recorded default, or one
      named for this repository) asks first. The reason is read when the
      upstream changes, for the marker and the button's ellipsis, and read
@@ -304,10 +317,9 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     else runPush(pushTarget);
   };
 
-  const branchLabel = snapshot?.detached ? `Detached HEAD · ${snapshot.branch}` : snapshot?.branch || "—";
-  const upstreamLabel = snapshot?.upstreamGone ? `${snapshot.upstream} · unavailable`
-    : snapshot?.upstream ? `${snapshot.upstream} · ↑${snapshot.ahead} ↓${snapshot.behind}`
-    : snapshot?.hasRemote ? "No upstream configured" : "Local only · no remote";
+  // The picker names the branch; a branch without commits says so beside it.
+  const branchLabel = snapshot ? headLabel({ ...snapshot, unborn: false }) : "—";
+  const upstreamLabel = snapshot ? describeUpstream(snapshot) : "";
   const pushHint = !snapshot?.upstream ? "Configure an upstream before pushing" : snapshot.upstreamGone ? "The upstream ref is unavailable; fetch or repair tracking first"
     : snapshot.detached ? "Check out a branch before pushing" : snapshot.behind > 0 ? "Remote-tracking branch is ahead; reconcile before pushing" : snapshot.ahead === 0 ? "No outgoing commits at the last fetch" : `Push ${snapshot.ahead} commit(s) to ${snapshot.upstream}`;
   const actions = <div className="git-panel-tools">
@@ -379,7 +391,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       : !snapshot ? <div className="git-panel-empty"><strong>Not a Git working tree</strong><p>Open a folder inside a local repository to review changes.</p></div>
       : <>
         <div className="git-summary">
-          <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{snapshot.unborn && <span>first commit</span>}</div>
+          <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{(snapshot.unborn || linkedWorktree) && <span className="git-branch-marks">{snapshot.unborn && <span>{NO_COMMITS_YET}</span>}{snapshot.unborn && linkedWorktree && <span aria-hidden="true">·</span>}{linkedWorktree && <span title={`Shares its history with ${sharedHistoryPath(linkedWorktree.commonDir)}`}>{LINKED_WORKTREE}</span>}</span>}</div>
           <div className="git-repo-path" title={snapshot.repoRoot}>Local · {visiblePath(snapshot.repoRoot)}</div>
           <div className={snapshot?.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}{pushGuard && <span className="git-upstream-guard" title={`${describePublishReason(pushGuard)} Glyph asks before pushing to it.`}> · asks before push</span>}</div>
           {snapshot.upstream && !snapshot.upstreamGone && <div className="git-review-links">

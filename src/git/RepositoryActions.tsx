@@ -9,6 +9,7 @@ import {
 import { describePublishReason, namedBranches, publishReason, setNamedBranch, useNamedBranches, validBranchName } from "./publishGuard";
 import "./RepositoryActions.css";
 import { EXACT_INPUT } from "./exactInput";
+import { headLabel } from "./repositoryWording";
 
 export type RepositoryActionRunner = (label: string, action: (fresh: RepositorySnapshot) => Promise<unknown>, after?: () => void) => Promise<void>;
 export type RepositoryActionsProps = {
@@ -134,7 +135,7 @@ export function RepositoryActions({ snapshot, kind, onClose, onChanged, runActio
   return <section className="git-repository-actions" aria-label={title}>
     <header><strong>{title}</strong><button type="button" aria-label="Close repository actions" disabled={busy} onClick={onClose}>×</button></header>
     <div className="git-repository-action-body">
-    <p className="git-action-hint">Local · {display(snapshot.branch)}{snapshot.detached ? " · detached HEAD" : ""}</p>
+    <p className="git-action-hint">Local · {display(headLabel(snapshot))}</p>
     {error && <p role="alert" className="git-action-error">{error}</p>}
     {loading && <p role="status" className="git-action-hint">Loading local Git data…</p>}
     {kind === "branches" && <>

@@ -9,7 +9,8 @@ import {
 } from "../components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
-import { isRepo, status as gitStatus, currentBranch, branchAheadBehind } from "../git/client";
+import { isRepo, status as gitStatus, branchState, worktreeLink, type BranchState } from "../git/client";
+import { LINKED_WORKTREE, changesLabel, headLabel, sharedHistoryPath, syncLabel, upstreamDetail } from "../git/repositoryWording";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { toast } from "../toast";
 import { shq } from "../lib/shellQuote";
@@ -42,7 +43,9 @@ function ProvenanceChip({ provenance }: { provenance: ContextProvenance }) {
   return <span className="terminal-status-provenance" data-provenance={provenance} title={PROVENANCE_DESCRIPTION[provenance]}>{PROVENANCE_LABEL[provenance]}</span>;
 }
 
-type GitSummary = { key: string; branch: string; changed: number; ahead: number; behind: number };
+type GitSummary = { key: string; state: BranchState; changed: number; worktree: { linked: boolean; commonDir: string } | null };
+/** One line for the status bar's tooltip and menu: branch, changes, upstream, worktree. */
+const gitSummaryText = (git: GitSummary) => [headLabel(git.state), changesLabel(git.changed), upstreamDetail(git.state), git.worktree?.linked ? LINKED_WORKTREE : ""].filter(Boolean).join(" · ");
 type BarTool = {
   tool: PinnedStatusTool; label: string; value: string; detail: string;
   /** "pinned" entries appear only in the always-show-pinned mode, with no target. */
@@ -161,6 +164,9 @@ function ToolInformation({ entries, actions }: { entries: BarTool[]; actions: En
 /** Local reads are bound to the pane, provenance and cwd that requested them. */
 function useLocalGit(snapshot: TerminalStatusSnapshot | null, connected: boolean) {
   const [result, setResult] = useState<GitSummary | null>(null);
+  // Whether the folder is a linked worktree changes only with the folder, so
+  // it is read when the folder changes, not on every refresh.
+  const worktree = useRef<{ cwd: string; value: GitSummary["worktree"] } | null>(null);
   const cwd = snapshot?.scope === "local" && connected ? snapshot.cwd : null;
   const key = cwd && snapshot ? `${snapshot.leafId}:${snapshot.scopeKey}:${cwd}` : null;
   const busy = Boolean(snapshot?.command) || snapshot?.startedAt != null;
@@ -175,8 +181,10 @@ function useLocalGit(snapshot: TerminalStatusSnapshot | null, connected: boolean
       try {
         if (!await isRepo(cwd)) { if (!cancelled) setResult(null); return; }
         if (cancelled) return;
-        const [files, branch, counts] = await Promise.all([gitStatus(cwd), currentBranch(cwd), branchAheadBehind(cwd)]);
-        if (!cancelled) setResult({ key, branch, changed: files.length, ...counts });
+        const known = worktree.current?.cwd === cwd ? worktree.current.value : undefined;
+        const [files, state, link] = await Promise.all([gitStatus(cwd), branchState(cwd), known !== undefined ? known : worktreeLink(cwd).catch(() => null)]);
+        worktree.current = { cwd, value: link };
+        if (!cancelled) setResult({ key, state, changed: files.length, worktree: link });
       } catch { if (!cancelled) setResult(null); }
       finally { pending = false; }
     };
@@ -426,11 +434,11 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
         <HugeiconsIcon icon={Folder01Icon} size={11} strokeWidth={1.75} />
         <span>{directory.split(/[\\/]/).filter(Boolean).pop() || directory}</span>
       </button>}
-      {git?.branch && <button type="button" className="terminal-status__git" onClick={onOpenSourceControl}
-        title={`${git.branch} · ${git.changed} changed files · ${git.ahead} ahead, ${git.behind} behind · Open Source Control`}>
-        <span className="terminal-status__branch">⑂ {git.branch}</span>
-        {git.changed > 0 && <span className="terminal-status__warning">{git.changed} {git.changed === 1 ? "change" : "changes"}</span>}
-        {git.ahead > 0 && <span>↑{git.ahead}</span>}{git.behind > 0 && <span>↓{git.behind}</span>}
+      {git && <button type="button" className="terminal-status__git" onClick={onOpenSourceControl}
+        title={`${gitSummaryText(git)} · Open Source Control`}>
+        <span className="terminal-status__branch">⑂ {headLabel(git.state)}</span>
+        {git.changed > 0 && <span className="terminal-status__warning">{changesLabel(git.changed)}</span>}
+        {git.state.ahead > 0 && <span>↑{git.state.ahead}</span>}{git.state.behind > 0 && <span>↓{git.state.behind}</span>}
       </button>}
       {barEntries.length > 0 && <ToolInformation entries={barEntries} actions={{ mode, onOpenDetails: () => setDetailsOpen(true), onTogglePin: setPinned, onMovePin: movePin,
         pinIndex: (tool) => pinned.includes(tool) ? { index: pinned.indexOf(tool), count: pinned.length } : null }} />}
@@ -510,10 +518,11 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
             <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__quick-action" aria-label="View terminal logs" onSelect={openLogs}><HugeiconsIcon icon={CommandIcon} size={12} />Logs</DropdownMenuItem>
             {directory && <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__quick-action" aria-label="Copy folder path" title={directory} onSelect={copyDirectory}><HugeiconsIcon icon={Copy01Icon} size={12} />Copy path</DropdownMenuItem>}
           </div>
-          {git?.branch && <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__git" aria-label="Open Source Control"
-            title={`${git.branch} · ${git.changed} changes · ↑${git.ahead} ↓${git.behind}`} onSelect={onOpenSourceControl}>
-            <HugeiconsIcon icon={GitBranchIcon} size={12} /><span className="terminal-status-menu__git-branch">{git.branch}</span>
-            <span className="terminal-status-menu__git-changes" data-changed={git.changed > 0}>{git.changed} {git.changed === 1 ? "change" : "changes"}</span><span className="terminal-status-menu__git-sync">↑{git.ahead} ↓{git.behind}</span>
+          {git?.worktree?.linked && <p className="terminal-status-menu__detail" title={git.worktree.commonDir}>{LINKED_WORKTREE} of {sharedHistoryPath(git.worktree.commonDir)}</p>}
+          {git && <DropdownMenuItem className="husk-context-menu-item terminal-status-menu__git" aria-label="Open Source Control"
+            title={gitSummaryText(git)} onSelect={onOpenSourceControl}>
+            <HugeiconsIcon icon={GitBranchIcon} size={12} /><span className="terminal-status-menu__git-branch">{headLabel(git.state)}</span>
+            <span className="terminal-status-menu__git-changes" data-changed={git.changed > 0}>{changesLabel(git.changed)}</span><span className="terminal-status-menu__git-sync">{syncLabel(git.state)}</span>
           </DropdownMenuItem>}
         </div>
         <div className="terminal-status-menu__integrations">

@@ -1,4 +1,6 @@
 import type { ProjectLensSnapshot } from "./projectLens";
+import { whereOnGit } from "./projectLensSummary";
+import { changesLabel } from "../git/repositoryWording";
 
 /* Contextual conversation starters (Phase 08B). Built only from state Glyph
  * already observed locally: the focused pane's last exit code and the
@@ -39,8 +41,8 @@ export function conversationStarters(input: {
     const count = snapshot.git.changedFiles;
     starters.push({
       id: "review-changes",
-      label: `Review my ${count} changed file${count === 1 ? "" : "s"}`,
-      detail: `On ${snapshot.git.branch || "a detached HEAD"} · attaches the project summary`,
+      label: `Review my ${changesLabel(count)}`,
+      detail: `${whereOnGit(snapshot.git)} · attaches the project summary`,
       prompt: "Using the attached Project Lens snapshot, help me review my uncommitted changes and point out anything risky.",
       attach: "project",
     });

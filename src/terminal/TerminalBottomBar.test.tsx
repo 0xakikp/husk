@@ -4,10 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fixtures = vi.hoisted(() => ({
   status: { state: "ready" } as { state: string }, logs: vi.fn(() => true), copy: vi.fn(), vitals: vi.fn(),
-  isRepo: vi.fn(), statusFiles: vi.fn(), branch: vi.fn(), counts: vi.fn(), send: vi.fn(), sourceControl: vi.fn(), contexts: vi.fn(),
+  isRepo: vi.fn(), statusFiles: vi.fn(), branch: vi.fn(), worktree: vi.fn(), send: vi.fn(), sourceControl: vi.fn(), contexts: vi.fn(),
 }));
 vi.mock("./registry", () => ({ getSessionStatus: () => fixtures.status, subscribeSessionStatus: () => () => {}, openTerminalLogs: fixtures.logs }));
-vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, status: fixtures.statusFiles, currentBranch: fixtures.branch, branchAheadBehind: fixtures.counts }));
+vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, status: fixtures.statusFiles, branchState: fixtures.branch, worktreeLink: fixtures.worktree }));
+const onMain = { branch: "main", detached: false, unborn: false, upstream: "origin/main", upstreamGone: false, ahead: 2, behind: 0 };
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: fixtures.copy }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
@@ -47,7 +48,7 @@ beforeEach(() => {
   fixtures.vitals.mockReturnValue(null);
   fixtures.contexts.mockReturnValue({ kubernetes: null, docker: null, kubernetesReason: null, dockerReason: null });
   fixtures.status = { state: "ready" }; fixtures.isRepo.mockResolvedValue(true); fixtures.statusFiles.mockResolvedValue([{}]);
-  fixtures.branch.mockResolvedValue("main"); fixtures.counts.mockResolvedValue({ ahead: 2, behind: 0 }); fixtures.copy.mockResolvedValue(undefined);
+  fixtures.branch.mockResolvedValue(onMain); fixtures.worktree.mockResolvedValue({ linked: false, commonDir: "/work/husk/.git" }); fixtures.copy.mockResolvedValue(undefined);
   updateStatusBarPreferences({ pinned: [], machineMetrics: false }); local(1); local(2, "/other");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -101,6 +102,37 @@ it("shows local prompt, folder and Git without unrelated installed tools", async
   expect(host.querySelectorAll(".terminal-status__tool")).toHaveLength(0);
   expect(fixtures.isRepo).toHaveBeenCalledWith("/work/husk"); expect(fixtures.vitals).toHaveBeenLastCalledWith(false);
 });
+it("words the branch, changes and upstream as Source Control does, from the last fetch", async () => {
+  await render();
+  const git = host.querySelector(".terminal-status__git")!;
+  expect(git.textContent).toBe("⑂ main1 change↑2");
+  expect(git.getAttribute("title")).toBe("main · 1 change · origin/main · ↑2 ↓0 as of the last fetch · Open Source Control");
+  await click(".terminal-status__more");
+  const item = host.querySelector('[aria-label="Open Source Control"]')!;
+  expect([...item.querySelectorAll("span")].map((node) => node.textContent)).toEqual(["main", "1 change", "↑2 ↓0"]);
+  expect(host.textContent).not.toContain("Linked worktree");
+});
+it("names a detached HEAD by its hash and a missing upstream instead of showing 0 ahead, 0 behind", async () => {
+  fixtures.branch.mockResolvedValue({ ...onMain, branch: "1a2b3c4d", detached: true, upstream: null, ahead: 0, behind: 0 }); fixtures.statusFiles.mockResolvedValue([]);
+  await render();
+  const git = host.querySelector(".terminal-status__git")!;
+  expect(git.textContent).toBe("⑂ Detached at 1a2b3c4d");
+  expect(git.getAttribute("title")).toBe("Detached at 1a2b3c4d · No changes · No upstream · Open Source Control");
+  await click(".terminal-status__more");
+  expect([...host.querySelector('[aria-label="Open Source Control"]')!.querySelectorAll("span")].map((node) => node.textContent)).toEqual(["Detached at 1a2b3c4d", "No changes", "No upstream"]);
+});
+it("says when the folder is a linked worktree, read once per folder rather than on every refresh", async () => {
+  fixtures.worktree.mockResolvedValue({ linked: true, commonDir: "/work/app/.git" });
+  await render();
+  expect(host.querySelector(".terminal-status__git")?.getAttribute("title")).toContain(" · Linked worktree · Open Source Control");
+  await click(".terminal-status__more"); expect(host.textContent).toContain("Linked worktree of /work/app");
+  await act(async () => { startTerminalStatusCommand(1, "git status", 1000); completeTerminalStatusCommand(1, 0, 2000); });
+  await act(async () => {});
+  expect(fixtures.branch.mock.calls.length).toBeGreaterThan(1); expect(fixtures.worktree).toHaveBeenCalledTimes(1);
+  // A failed read is no claim either way.
+  fixtures.worktree.mockRejectedValue(new Error("not a worktree")); await act(async () => local(1, "/work/elsewhere")); await act(async () => {});
+  expect(host.querySelector(".terminal-status__git")?.getAttribute("title")).not.toContain("Linked worktree");
+});
 it("keeps the flat terminal footer identifiable and both Source Control actions wired", async () => {
   await render();
   const bar = host.querySelector('[aria-label="Focused terminal status"]');
@@ -146,9 +178,9 @@ it("stays neutral while the pane's failure notification shows the failure", asyn
   expect(host.textContent).toContain("Failed (1)");
 });
 it("ignores late Git responses from the previous terminal scope", async () => {
-  let resolveBranch!: (branch: string) => void;
+  let resolveBranch!: (state: typeof onMain) => void;
   fixtures.branch.mockReturnValue(new Promise((resolve) => { resolveBranch = resolve; }));
-  await render(); await act(async () => remote(1)); await act(async () => resolveBranch("stale-local-branch"));
+  await render(); await act(async () => remote(1)); await act(async () => resolveBranch({ ...onMain, branch: "stale-local-branch" }));
   expect(host.textContent).not.toContain("stale-local-branch"); expect(host.querySelector(".terminal-status__git")).toBeNull();
 });
 it("shows a meaningful target only while its command is running, with last details in the menu", async () => {

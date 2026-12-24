@@ -529,3 +529,106 @@ Captures 34–39 were taken on the build before the defect below was fixed. The 
 **Seen during verification, not part of this work:** editor tabs are remembered per workspace and reopened only for the folder Glyph starts in. One relaunch started in the linked worktree, and the terminal then changed back to relay with no relay file open. That recorded relay as having no open files, so relay's `src/cache/index.ts` tab was not reopened on the next launch. It was reopened by hand. This is recorded for the tab-management work, which keeps workspace isolation.
 
 **Test driver notes:** `focus "AXTextField::<name>"`, then `text`, types into a field that is not autofocused. Backspace is key 51.
+
+## 9. One wording for repository state, and the linked-worktree mark
+
+Roadmap §5b asks for "the same names, states and wording" wherever Glyph shows the repository. Before this change, each surface wrote its own text. The commonest case was a detached HEAD: `head()` reports the commit's 8-character hash in place of a branch name, so most surfaces showed a bare hash as if it were a branch. Ask Glyph's project summary said "On 1a2b3c4d", and the prompt sent to the model said "branch 1a2b3c4d". The status bar menu also showed "↑0 ↓0" for a branch with no upstream, which reads as in sync. Code: `src/git/repositoryWording.ts`, used by every surface below.
+
+| State | Before | Now |
+|---|---|---|
+| Detached HEAD | The hash alone in the status bar, its menu, the editor footer, the Git activity strip, Context and the review header. "On 1a2b3c4d" in the project summary and starters. "Detached HEAD · 1a2b3c4d" in Source Control; "1a2b3c4d · detached HEAD" in Publish; "Detached at 1a2b3c4" (7 characters) in Worktrees | "Detached at 1a2b3c4d" everywhere |
+| A branch without commits | "main", with "first commit" beside it in Source Control | "main · no commits yet". Source Control keeps the branch picker as "main", with "no commits yet" beside it |
+| Changes | "5 changes", "0 changes", "5 changed", "5 changed files" | "5 changes", "1 change", "No changes" |
+| Upstream | In the menu, "↑0 ↓0" even without an upstream. In Source Control, "No upstream configured" | "↑1 ↓0", "No upstream", "Upstream unavailable" (deleted on the remote), or in full "origin/main · ↑1 ↓0" |
+
+Phase 08C's capture of the menu (`phase08c/04-status-menu.png`) shows the old "↑0 ↓0" for relay, which has no remote.
+
+The surfaces:
+- the terminal status bar, its menu and its tooltip;
+- the editor footer (its tooltip is now "Workspace Git: …");
+- the Git activity strip;
+- Source Control, *Publish & tracking*, Worktrees and the review header;
+- in Ask Glyph: the project summary, the conversation starters, Context, and the prompt. The prompt keeps its own sentence but now says "detached HEAD at 1a2b3c4d" or "branch main (no commits yet)".
+
+**One deliberate difference.** For a repository with no remote, the status bar menu says "No upstream" and Source Control says "Local only · no remote". Source Control's snapshot already lists the remotes. The status bar would need one more Git read on every refresh to know, and "No upstream" is true either way.
+
+**Ahead and behind say where they come from.** The status bar item's tooltip and the menu row's tooltip end with "origin/main · ↑1 ↓0 as of the last fetch". No remote is asked, as before.
+
+**Linked worktree.** A folder made by `git worktree add` shares its history with another folder. Before, nothing said so outside the Worktrees view.
+- Source Control shows "Linked worktree" beside the branch, with "Shares its history with <main worktree>" on hover.
+- The status bar menu adds "Linked worktree of <main worktree>" under the folder. The bar's tooltip ends with "Linked worktree".
+- `worktreeLink` compares `git rev-parse --git-dir` with `--git-common-dir`. When the shared directory is a bare repository, the bare repository is named.
+
+**No new polling.**
+- The status bar used to read HEAD twice per refresh, once for the branch and once for ahead and behind. `branchState` reads it once, which saves two Git processes per refresh.
+- The linked-worktree read happens once per folder in the status bar, and in Source Control when the repository root changes. It is never repeated on the 10-second refresh.
+- `branchAheadBehind`, now unused, is removed.
+
+**Tests:**
+- `repositoryWording.test.ts` (5): every state of each label, the 8-character hash, and the shared folder for a main worktree, a Windows path and a bare repository.
+- `client.integration.test.ts` (+1, real Git):
+  - `headState` and `branchState` for a branch without commits, a branch one commit ahead of its upstream, and a detached HEAD;
+  - `worktreeLink` in a main worktree and in a linked one.
+- `TerminalBottomBar.test.tsx` (+3):
+  - the bar, menu and tooltip wording;
+  - a detached HEAD without an upstream;
+  - the linked worktree, read once per folder and not on each refresh.
+- `StatusBar.test.tsx` (+1): the editor footer for a detached HEAD and a branch without commits.
+- `SourceControlPanel.test.tsx` (+3):
+  - the branch, detached, no-commits and unavailable wording;
+  - the linked-worktree mark: read when the repository changes, and no stale mark while a new read is pending;
+  - both marks at once, kept together (see below).
+- `projectLens.load.test.ts` (2, new): the loader records detached and no commits, and reads no HEAD outside a repository.
+- The existing tests now check the new wording and detached cases:
+  - `projectLens.test.ts`, `projectLensSummary.test.ts`, `conversationStarters.test.ts`, `ProjectLensSurface.test.tsx` and `ContextPanel.test.tsx`;
+  - `WorktreesPanel.test.tsx` (exactly 8 characters);
+  - `GitReviewPanel.test.tsx` (+1, the header).
+- Mutation checks: 24, each caught by a failing test. Among them:
+  - a detached HEAD shown as a bare hash;
+  - 7 characters for the hash;
+  - changes called "changed files";
+  - "↑0 ↓0" shown without an upstream;
+  - a gone upstream shown with counts;
+  - the project summary's loader not recording a detached HEAD;
+  - the worktree read on every refresh;
+  - a stale mark kept from another repository;
+  - the marks split apart;
+  - the separator read aloud.
+
+**Native verification** (sandbox build; evidence `design/review/phase10b/`, full-window 1× captures). The fixture was made with the fixture's identity, without the personal Git configuration, and with a local remote:
+- a bare repository `aware-remote.git`;
+- a clone `aware`, one commit ahead, with one modified file;
+- a linked worktree `aware-linked`, detached at the commit before;
+- later, a repository without commits `aware-empty`, and an orphan linked worktree `aware-orphan` (`git worktree add --orphan`).
+
+| Step | Result | Evidence |
+|---|---|---|
+| relay (no remote, 5 changes) | Bar "⑂ main 5 changes". Menu row "main · 5 changes · No upstream". Source Control "Local only · no remote" | `45-wording-relay-local-only.png` |
+| `cd ~/projects/aware` | Bar "⑂ main 1 change ↑1". Menu row "main · 1 change · ↑1 ↓0". Source Control "origin/main · ↑1 ↓0 · asks before push" | `46-wording-ahead-of-upstream.png` |
+| `cd ~/projects/aware-linked` | Source Control "Detached at 31096f50", with "Linked worktree". Bar "⑂ Detached at 31096f50". The menu said "Linked worktree of …/projects/aware", and its row read "Detached at 31096f50 · No changes · No upstream" | `47-wording-linked-worktree-detached.png` |
+| The Ask Glyph tab, then *More Git actions* → *Worktrees…* | Editor footer "Detached at 31096f50". Worktrees listed "aware-linked Detached at 31096f50" | `48-wording-worktrees-and-footer.png` |
+| A branch `topic` pushed with `-u`, deleted on the remote, then `git fetch --prune` | Source Control "origin/topic · unavailable", with *Repair tracking*. Bar "⑂ topic 1 change". Menu row "topic · 1 change · Upstream unavailable" | `49-wording-upstream-unavailable.png` |
+| `cd ~/projects/aware-empty` (after `git init`) | Bar and menu "main · no commits yet", and the row "No changes · No upstream". Source Control "main" with "no commits yet", and "Local only · no remote" | `50-wording-no-commits-yet.png` |
+| The relay task in Ask Glyph | Its context line read "relay · main · 5 changes" | `55-wording-task-context-line.png` |
+| A new conversation for relay | "On main, 5 changes". The starter read "Review my 5 changes", "On main · attaches the project summary" | `51-wording-project-lens-and-starter.png` |
+| `cd ~/projects/aware-orphan` | Before the fix below: "no commits yet" mid-line, "Linked worktree" at the end. After it: "no commits yet · Linked worktree" together at the end | `52-marks-split-before-fix.png`, `53-marks-grouped-after-fix.png` |
+| `aware`'s `main` one ahead and one behind (a commit pushed from another clone, then fetched) | Source Control "origin/main · ↑1 ↓1 · asks before push", with *Review 1 outgoing* and *Review 1 incoming*. Bar and menu row "main · 1 change · ↑1 ↓1" | `54-wording-diverged-upstream.png` |
+| Cleanup | The fixture folders were deleted. The terminal went back to relay, and relay's `src/cache/index.ts` tab was reopened. relay's HEAD and `git status --porcelain` matched the state before the run, and the sandbox config matched the original | — |
+
+**Defect found and fixed during verification.** An orphan linked worktree shows both marks, "no commits yet" and "Linked worktree". Each had its own `margin-left: auto`, so they split the free space between them and "no commits yet" sat mid-line (`52`). They are now one group at the end of the line, separated by a "·" that screen readers skip (`.git-branch-marks`). The test in `SourceControlPanel.test.tsx` failed against the old markup.
+
+**Not verified natively:**
+- Tooltips. The driver cannot hover, and its Accessibility helper reads names, not help text.
+- The project summary for a detached HEAD or a branch without commits. A conversation's folder is chosen in a native folder dialog that the driver does not operate.
+- All of these are covered by tests.
+
+The appearances were not recaptured: only layout changed (`.git-branch-marks`), and the marks keep the existing muted colour.
+
+**Seen during verification, not part of this work:**
+- The sandbox's shell prompt, a Powerlevel10k fixture theme, names a detached HEAD by a matching ref ("remotes/origin/HEAD"). That is the shell, not Glyph.
+- Relaunching in another folder again dropped relay's editor tab (the issue recorded in §8). It was reopened by hand.
+- The two empty conversations opened to read the project summary stay under *Not started*, where Glyph keeps unstarted chats.
+
+**Test driver notes:** `press` does not open a Radix menu trigger, such as the status bar's ··· (`AXPopUpButton::Terminal status details and preferences`), because Radix opens on pointer-down. `focus` it, then Return (key 36), opens it. *More Git actions* is an `AXDisclosureTriangle`.
+
+**Next in §5b.** The repository identity check moves to 10C. It compares a repository with the one a task or approval recorded, and that record is 10C's task provenance. Commit author and authentication identity are the multi-account item, next in 10B.

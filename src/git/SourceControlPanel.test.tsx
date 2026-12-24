@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -22,7 +22,7 @@ vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
 vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
-vi.mock("./client", () => ({ repositoryCommonDir: mock.common, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
+vi.mock("./client", () => ({ repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
@@ -44,6 +44,7 @@ beforeEach(() => {
   mock.operation.mockReset().mockResolvedValue(null); mock.abort.mockReset().mockResolvedValue(undefined); mock.take.mockReset().mockResolvedValue(undefined);
   mock.draft.mockReset(); mock.aiEnabled = true;
   mock.defaults.mockReset().mockResolvedValue(new Map()); mock.common.mockReset().mockResolvedValue(`/repo/.git#${++clone}`);
+  mock.worktree.mockReset().mockResolvedValue({ linked: false, commonDir: "/repo/.git" });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -197,7 +198,7 @@ it("provides explicit untracked previews and ignores stale diff results", async 
 it("gates push/pull on actual upstream and a clean working tree, not a fabricated origin", async () => {
   await render(); expect(button("Push ↑2").disabled).toBe(false); expect(button("Pull").disabled).toBe(true);
   mock.snapshot.mockResolvedValue(repo([], { upstream: null, ahead: 0 })); await click("Refresh Git");
-  expect(host.textContent).toContain("No upstream configured"); expect(button("Push")).toBeUndefined(); expect(button("Publish branch").disabled).toBe(false); expect(button("Pull").disabled).toBe(true);
+  expect(host.querySelector(".git-upstream")?.textContent).toBe("No upstream"); expect(button("Push")).toBeUndefined(); expect(button("Publish branch").disabled).toBe(false); expect(button("Pull").disabled).toBe(true);
 });
 it("stops polling hidden panels and refreshes when made active", async () => {
   vi.useFakeTimers(); await render({ active: false }); expect(mock.snapshot).not.toHaveBeenCalled();
@@ -373,4 +374,39 @@ it("spells out characters in the branch name that could disguise where the push 
   await click("Push ↑2…");
   expect(ask()?.textContent).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/); expect(ask()?.textContent).toContain("origin/ma\\u202eniarts?");
   expect(button("Push to origin/ma\\u202eniarts")).toBeDefined();
+});
+it("names the branch, a detached HEAD and a branch without commits as the status bar does", async () => {
+  mock.snapshot.mockResolvedValue(repo([], { branch: "1a2b3c4d", detached: true, upstream: null, ahead: 0 })); await render();
+  expect(button("Branches: Detached at 1a2b3c4d")).toBeDefined(); expect(host.querySelector(".git-upstream")?.textContent).toBe("No upstream");
+  mock.snapshot.mockResolvedValue(repo([], { branch: "main", unborn: true, upstream: null, ahead: 0, hasRemote: false })); await click("Refresh Git");
+  expect(button("Branches: main")).toBeDefined(); expect(host.querySelector(".git-branch")?.textContent).toContain("no commits yet");
+  expect(host.querySelector(".git-upstream")?.textContent).toBe("Local only · no remote");
+  mock.snapshot.mockResolvedValue(repo([], { upstreamGone: true, ahead: 0 })); await click("Refresh Git");
+  expect(host.querySelector(".git-upstream")?.textContent).toBe("team/review · unavailable");
+});
+it("marks a linked worktree beside the branch, read when the repository changes and not on each refresh", async () => {
+  // Each refresh brings a new snapshot, as Git does.
+  mock.worktree.mockResolvedValue({ linked: true, commonDir: "/main-checkout/.git" }); mock.snapshot.mockImplementation(async () => repo()); await render();
+  const marker = [...host.querySelectorAll(".git-branch-marks > span")].find((node) => node.textContent === "Linked worktree");
+  expect(marker?.getAttribute("title")).toBe("Shares its history with /main-checkout");
+  await click("Refresh Git"); await click("Refresh Git"); expect(mock.snapshot.mock.calls.length).toBeGreaterThanOrEqual(3);
+  expect(mock.worktree).toHaveBeenCalledTimes(1); expect(mock.worktree).toHaveBeenCalledWith("/repo");
+  // The folder's repository changes (a `git init` in it): no mark carried over while its own read is pending.
+  mock.worktree.mockReturnValue(new Promise(() => {}));
+  mock.snapshot.mockImplementation(async () => repo([], { repoRoot: "/repo/nested" })); await click("Refresh Git");
+  expect(mock.worktree).toHaveBeenLastCalledWith("/repo/nested"); expect(host.textContent).toContain("Local · /repo/nested"); expect(host.textContent).not.toContain("Linked worktree");
+});
+it("keeps a linked worktree without commits as one group of marks at the end of the branch line", async () => {
+  // `git worktree add --orphan`: both marks at once. Each mark with its own
+  // auto margin would split the free space and leave the first mid-line.
+  mock.worktree.mockResolvedValue({ linked: true, commonDir: "/main-checkout/.git" });
+  mock.snapshot.mockImplementation(async () => repo([], { branch: "fresh", unborn: true, upstream: null, ahead: 0 })); await render();
+  const line = host.querySelector(".git-branch")!;
+  expect([...line.children].filter((node) => node.tagName === "SPAN").map((node) => node.className)).toEqual(["git-branch-marks"]);
+  const marks = [...line.querySelectorAll(".git-branch-marks > span")];
+  expect(marks.map((node) => node.textContent)).toEqual(["no commits yet", "·", "Linked worktree"]);
+  expect(marks[1].getAttribute("aria-hidden")).toBe("true"); expect(marks[0].getAttribute("aria-hidden")).toBeNull();
+  // One mark alone has no separator.
+  mock.snapshot.mockImplementation(async () => repo([], { branch: "fresh", unborn: false, upstream: null, ahead: 0 })); await click("Refresh Git");
+  expect([...host.querySelectorAll(".git-branch-marks > span")].map((node) => node.textContent)).toEqual(["Linked worktree"]);
 });

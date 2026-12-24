@@ -8,6 +8,7 @@ import {
 } from "./worktrees";
 import "./RepositoryActions.css";
 import { EXACT_INPUT } from "./exactInput";
+import { headLabel } from "./repositoryWording";
 
 const readable = (error: unknown) => (error instanceof Error ? error.message : typeof error === "string" ? error : "Git could not complete this request.").slice(0, 2000);
 const display = (text: string) => text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
@@ -112,7 +113,7 @@ export function WorktreesPanel({ snapshot, onClose, onChanged, runAction }: {
         return <li key={entry.path} className="git-worktree">
           <div className="git-worktree-head">
             <strong>{display(folderOf(entry.path))}</strong>
-            <span className="git-worktree-branch">{entry.branch ? display(entry.branch) : entry.head ? `Detached at ${entry.head.slice(0, 7)}` : "No commits yet"}</span>
+            <span className="git-worktree-branch">{entry.branch ? display(entry.branch) : entry.head ? headLabel({ branch: entry.head, detached: true }) : "No commits yet"}</span>
           </div>
           <span className="git-worktree-path" title={display(entry.path)}>{wrappable(entry.path)}</span>
           {badges.length > 0 && <span className="git-worktree-badges">{badges.map((badge) => <span key={badge}>{display(badge)}</span>)}</span>}

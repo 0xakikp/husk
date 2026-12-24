@@ -132,3 +132,7 @@ it("offers an AI review of the pull request's branch against its base, only whil
   expect(onAiReview).toHaveBeenCalledWith({ kind: "branch", base: "refs/remotes/origin/main" });
   expect(mock.hosted).toHaveBeenCalledTimes(2);
 });
+it("names a detached HEAD in its header as the other Git views do", async () => {
+  await render(<GitReviewPanel snapshot={{ ...snapshot, branch: "1a2b3c4d", detached: true, upstream: null }} mode="provider" onClose={() => {}} />);
+  expect(container.querySelector("h2 + p")?.textContent).toBe("Detached at 1a2b3c4d");
+});

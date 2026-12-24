@@ -3,7 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { GitBranchIcon, AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspaceRoot } from "../workspace/store";
-import { currentBranch, isRepo } from "../git/client";
+import { headState, isRepo } from "../git/client";
+import { headLabel } from "../git/repositoryWording";
 import { useActiveTerminalExit } from "../ai/terminalContext";
 import { lspStatusVisible, subscribeLspStatusVisible } from "../lsp/editorHooks";
 import { LspStatusSlot } from "../lsp/LspStatusSlot";
@@ -29,7 +30,7 @@ export function StatusBar({
     let alive = true;
     void (async () => {
       try {
-        const branch = root && await isRepo(root) ? await currentBranch(root) : "";
+        const branch = root && await isRepo(root) ? headLabel(await headState(root)) : "";
         if (alive) setGit({ root, branch });
       } catch {
         // A failed read must not retain a branch from another folder or reject
@@ -51,7 +52,7 @@ export function StatusBar({
     <TooltipProvider delayDuration={300}>
       <div className="workspace-status" role="group" aria-label="Workspace status">
         {branch ? (
-          <span className="workspace-status__branch" title={`Workspace Git branch: ${branch}`}>
+          <span className="workspace-status__branch" title={`Workspace Git: ${branch}`}>
             <HugeiconsIcon icon={GitBranchIcon} size={12} strokeWidth={1.75} aria-hidden="true" />
             <span>{branch}</span>
           </span>

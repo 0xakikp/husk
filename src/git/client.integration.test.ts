@@ -7,7 +7,7 @@ const mock = vi.hoisted(() => ({ invoke: vi.fn(), cwd: "" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mock.cwd }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => true) }));
-import { repositorySnapshot, status, stageFiles, unstageFiles, commit, structuredLog, diffFile, diffUntrackedFile, filePaths, stagePaths, push, pull } from "./client";
+import { repositorySnapshot, status, stageFiles, unstageFiles, commit, structuredLog, diffFile, diffUntrackedFile, filePaths, stagePaths, push, pull, branchState, headState, worktreeLink } from "./client";
 
 // Real Git, only in disposable repositories: no user's worktree, hooks,
 // credentials, global configuration or network remotes are involved.
@@ -51,6 +51,22 @@ it("works before the first commit and preserves working files when unstaging", a
   await stageFiles(["new file"], cwd); expect((await status(cwd))[0]).toMatchObject({ index: "A", staged: true });
   writeFileSync(join(cwd, "new file"), "edited after staging\n"); await unstageFiles(["new file"], cwd);
   expect(readFileSync(join(cwd, "new file"), "utf8")).toBe("edited after staging\n"); expect((await status(cwd))[0]).toMatchObject({ index: "?", staged: false });
+});
+it("reads HEAD and its upstream together, and tells a linked worktree from the main one", async () => {
+  expect(await headState(cwd)).toEqual({ branch: "main", detached: false, unborn: true });
+  expect(await branchState(cwd)).toEqual({ branch: "main", detached: false, unborn: true, upstream: null, upstreamGone: false, ahead: 0, behind: 0 });
+  writeFileSync(join(cwd, "a.txt"), "a\n"); setup(["add", "--", "a.txt"]); setup(["commit", "-q", "-m", "First"]);
+  const remote = join(fixture, "remote.git"); setup(["init", "-q", "--bare", "--template=", "--initial-branch=main", remote], fixture);
+  setup(["remote", "add", "origin", remote]); setup(["push", "-q", "-u", "origin", "main"]);
+  writeFileSync(join(cwd, "a.txt"), "b\n"); setup(["commit", "-q", "-am", "Second"]);
+  expect(await branchState(cwd)).toMatchObject({ branch: "main", detached: false, unborn: false, upstream: "origin/main", upstreamGone: false, ahead: 1, behind: 0, upstreamRemote: "origin", upstreamRef: "refs/heads/main" });
+  const commitId = setup(["rev-parse", "HEAD"]).trim(); setup(["switch", "-q", "--detach", "HEAD"]);
+  expect(await branchState(cwd)).toEqual({ branch: commitId.slice(0, 8), detached: true, unborn: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0 });
+  setup(["switch", "-q", "main"]);
+  expect(await worktreeLink(cwd)).toEqual({ linked: false, commonDir: join(cwd, ".git") });
+  const linked = join(fixture, "linked"); setup(["worktree", "add", "-q", "-b", "side", "--", linked]);
+  expect(await worktreeLink(linked)).toEqual({ linked: true, commonDir: join(cwd, ".git") });
+  expect(await branchState(linked)).toMatchObject({ branch: "side", upstream: null });
 });
 it("does not mistake a missing untracked file for a successful empty diff", async () => {
   await expect(diffUntrackedFile("no-longer-here.txt", cwd)).rejects.toThrow();

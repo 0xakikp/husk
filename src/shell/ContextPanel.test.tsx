@@ -49,7 +49,7 @@ it("never inspects the project by itself; inspecting is an explicit action", asy
   expect(host.textContent).toContain("has not been inspected");
   await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Inspect project")!.click());
   expect(lens.load).toHaveBeenCalledWith("/w/relay", true);
-  expect(host.textContent).toContain("main · 2 changed");
+  expect(host.textContent).toContain("main · 2 changes");
   expect(host.textContent).toContain("Nothing was sent anywhere.");
 });
 
@@ -58,7 +58,7 @@ it("shows a snapshot another surface reads later, with its own time, without ins
   expect(host.textContent).toContain("has not been inspected");
   lens.peek.mockReturnValue({ root: "/w/relay", name: "relay", generatedAt: Date.now(), stack: [], scripts: [], topLevel: [], git: { isRepository: true, branch: "dev", changedFiles: 0 }, sources: [], context: "" });
   await act(async () => lens.listeners.forEach((fn) => fn()));
-  expect(host.textContent).toContain("dev · 0 changed");
+  expect(host.textContent).toContain("dev · No changes");
   expect(lens.load).not.toHaveBeenCalled();
 });
 

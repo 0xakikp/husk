@@ -164,7 +164,7 @@ The existing Git tool is a production capability and is evolved, not replaced: `
   - A branch or worktree change during an active task is detected. Approvals granted against the old state are invalidated and asked for again.
 - **Safeguards:**
   - Contextual confirmation before publishing to important branches (the default branch, or one the user designates).
-  - A warning when an operation targets a repository whose identity differs from the one the task or approval recorded.
+  - A warning when an operation targets a repository whose identity differs from the one the task or approval recorded. Built in 10C with task provenance, since it needs that record (PHASE10B §9).
 - **Evidence only:** never infer branch protection, authentication or synchronisation status. Show "unknown" or nothing rather than a guess; a status needs a reliable local or provider source.
 - **Validation:** isolated temporary repositories (detached HEAD, several worktrees, no upstream, diverged upstream, identity mismatch, a branch switch mid-task).
 - **Astra (12):** repository awareness consistency across all surfaces, and stale-approval invalidation.

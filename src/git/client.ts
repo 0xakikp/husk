@@ -76,8 +76,12 @@ async function head(cwd: string): Promise<Head> {
 }
 
 export async function currentBranch(cwd?: string | null): Promise<string> { return (await head(workspace(cwd))).branch; }
+/** HEAD's branch, or its commit (8 characters) when detached, and whether
+ *  the branch has commits yet. */
+export async function headState(cwd?: string | null): Promise<Head> { return head(workspace(cwd)); }
 
 type Tracking = { upstream: string | null; upstreamGone: boolean; ahead: number; behind: number; upstreamRemote?: string; upstreamRef?: string };
+export type BranchState = Head & Tracking;
 
 async function tracking(cwd: string, current: Head): Promise<Tracking> {
   const empty = { upstream: null, upstreamGone: false, ahead: 0, behind: 0 };
@@ -93,10 +97,12 @@ async function tracking(cwd: string, current: Head): Promise<Tracking> {
   return { upstream: name, upstreamGone: false, ahead: Number(match[1]), behind: Number(match[2]), upstreamRemote, upstreamRef };
 }
 
-export async function branchAheadBehind(cwd?: string | null): Promise<{ ahead: number; behind: number }> {
+/** HEAD and its upstream in one read, for summaries that refresh: HEAD is
+ *  read once, not once for the branch and again for the counts. */
+export async function branchState(cwd?: string | null): Promise<BranchState> {
   const root = workspace(cwd);
-  const { ahead, behind } = await tracking(root, await head(root));
-  return { ahead, behind };
+  const current = await head(root);
+  return { ...current, ...await tracking(root, current) };
 }
 
 export type GitFile = { path: string; originalPath?: string; index: string; work: string; staged: boolean; unstaged: boolean; conflicted: boolean };
@@ -132,11 +138,23 @@ export async function status(cwd?: string | null): Promise<GitFile[]> {
  *  worktrees. Git before 2.31 echoes the unknown --path-format option and
  *  prints a path relative to `cwd`, which is resolved here. */
 export async function repositoryCommonDir(cwd: string): Promise<string> {
-  const lines = (await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)).split(/\r?\n/).filter(Boolean);
-  const dir = lines[lines.length - 1] ?? "";
-  if (!dir || dir.startsWith("--")) throw new Error("Git did not return the repository's Git directory.");
-  const absolute = /^(?:\/|[A-Za-z]:[\\/])/.test(dir) ? dir : `${cwd.replace(/[\\/]+$/, "")}/${dir.replace(/^\.\//, "")}`;
-  return absolute.replace(/[\\/]+$/, "");
+  const [dir] = await gitDirectories(["--git-common-dir"], cwd);
+  return dir;
+}
+
+/** Whether `cwd` is in a linked worktree (one `git worktree add` made): its
+ *  own Git directory differs from the repository's shared one. The shared
+ *  one belongs to the main worktree, or is a bare repository. */
+export async function worktreeLink(cwd: string): Promise<{ linked: boolean; commonDir: string }> {
+  const [gitDir, commonDir] = await gitDirectories(["--git-dir", "--git-common-dir"], cwd);
+  return { linked: gitDir !== commonDir, commonDir };
+}
+
+async function gitDirectories(options: string[], cwd: string): Promise<string[]> {
+  const lines = (await git(["rev-parse", "--path-format=absolute", ...options], cwd)).split(/\r?\n/).filter(Boolean);
+  const dirs = lines.slice(-options.length);
+  if (dirs.length !== options.length || dirs.some((dir) => dir.startsWith("--"))) throw new Error("Git did not return the repository's Git directory.");
+  return dirs.map((dir) => (/^(?:\/|[A-Za-z]:[\\/])/.test(dir) ? dir : `${cwd.replace(/[\\/]+$/, "")}/${dir.replace(/^\.\//, "")}`).replace(/[\\/]+$/, ""));
 }
 
 export type RepositorySnapshot = Head & Tracking & { repoRoot: string; hasRemote: boolean; files: GitFile[] };

@@ -52,6 +52,12 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Under *Ask before publishing to*, name a branch of your own. It is listed in every worktree of the repository, and *Remove* forgets it.
   - Evidence: `phase10b/37–40`.
 - [ ] **Branch names stay as typed.** Type `release` as the destination, then click elsewhere. It stays lowercase, and macOS offers no correction. Evidence: `phase10b/41` (the defect, before the fix).
+- [ ] **One wording for repository state.** In a scratch clone, compare the status bar, its ··· menu, Source Control and the editor footer.
+  - On a branch with an upstream: "main", "1 change", "↑1 ↓0" in the bar and menu; "origin/main · ↑1 ↓0" in Source Control.
+  - After `git switch --detach`: "Detached at" and 8 characters, on every surface and in Worktrees.
+  - In a new repository: "main · no commits yet". With no upstream, the menu says "No upstream" (Source Control says "Local only · no remote" when there is no remote at all).
+  - In a folder made by `git worktree add`, Source Control shows "Linked worktree" and the menu names the folder it shares its history with.
+  - Evidence: `phase10b/45–55`. Source: PHASE10B §9.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

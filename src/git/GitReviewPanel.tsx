@@ -11,6 +11,7 @@ import {
 } from "./review";
 import type { AiReviewRequest } from "./aiReviewRequests";
 import "./GitReviewPanel.css";
+import { headLabel } from "./repositoryWording";
 
 export type GitReviewPanelProps = {
   snapshot: RepositorySnapshot;
@@ -92,7 +93,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, workspace }: GitRevi
 
   return <section className="git-review-panel" aria-label={title}>
     <header className="git-review-header">
-      <div><h2>{title}</h2><p title={initial.repoRoot}>{initial.branch}{mode !== "provider" && initial.upstream ? ` ↔ ${initial.upstream}` : ""}</p></div>
+      <div><h2>{title}</h2><p title={initial.repoRoot}>{headLabel(initial)}{mode !== "provider" && initial.upstream ? ` ↔ ${initial.upstream}` : ""}</p></div>
       <button type="button" onClick={onClose} aria-label="Back to Git" title="Back to Git">×</button>
     </header>
     <div className="git-review-content" aria-busy={local.loading}>

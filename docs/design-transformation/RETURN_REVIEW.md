@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §8 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Phase 10B §9 checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -28,16 +28,16 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | In progress: §1–§8 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, §8's commit (see `git log`) |
+| 10B | In progress: §1–§9 done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, §9's commit (see `git log`) |
 | Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92` |
 | 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 175 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 176 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, PHASE10B §8): tsc clean; Vitest 383 files, 4,765 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-24, PHASE10B §9): tsc clean; Vitest 385 files, 4,781 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 256; coverage 68 rows, 149 references, 158 commands; round02, updater, updates.test and the diff check pass.
 
 ## 2. Launch the builds
 
@@ -152,7 +152,8 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | AI review of the staged, uncommitted or outgoing change; commit drafts | Partial (outgoing, secret refusal, size limits, non-JSON reply and Stop by tests) | `phase10b/14–24` | PHASE10B §6 |
 | AI review of one commit, a branch against another, editor code; a pull request's branch | Partial (the pull request needs gh and GitHub; the pickers' pop-ups by tests) | `phase10b/25–33` | PHASE10B §7 |
 | Asking before Push or Publish sends commits to a remote's recorded default branch or a branch named for the repository | Partial (names with bidirectional controls and an unreadable record by tests) | `phase10b/34–44` | PHASE10B §8 |
-| Repository awareness: the same wording on every surface, the worktree indicator, the identity check | Not started (next in 10B) | — | HANDOFF Next |
+| Repository awareness: one wording for branch, detached HEAD, changes and upstream on every surface; the linked-worktree mark | Partial (tooltips, and the project summary for a detached HEAD, by tests) | `phase10b/45–55` | PHASE10B §9 |
+| Repository identity check before an operation | Moved to 10C: it compares with what a task or approval recorded (task provenance) | — | PHASE10B §9; roadmap §5b |
 | Multi-account identity, several repositories per workspace | Not started | — | HANDOFF Next |
 
 ### Context Bar, Logs, Settings

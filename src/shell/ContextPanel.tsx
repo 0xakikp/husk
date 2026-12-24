@@ -18,6 +18,8 @@ import { workspaceDisplayName } from "../ai/workspaceScope";
 import { useWorkspaceRoot } from "../workspace/store";
 import { usePrefs } from "../settings/preferences";
 import "./ContextPanel.css";
+import { changesLabel } from "../git/repositoryWording";
+import { lensHead } from "../ai/projectLensSummary";
 
 /**
  * The adaptive contextual inspector (Phase 08B): what Glyph knows about what
@@ -131,7 +133,7 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
             <>
               <p className="context-panel-lead">{snapshot.name}</p>
               <p className="context-panel-muted">
-                {snapshot.git.isRepository ? `${snapshot.git.branch || "detached"} · ${snapshot.git.changedFiles} changed` : "Not a Git repository"}
+                {snapshot.git.isRepository ? `${lensHead(snapshot.git)} · ${changesLabel(snapshot.git.changedFiles)}` : "Not a Git repository"}
                 {snapshot.stack.length ? ` · ${snapshot.stack.slice(0, 4).join(", ")}` : ""}
               </p>
               {snapshot.scripts.length ? (

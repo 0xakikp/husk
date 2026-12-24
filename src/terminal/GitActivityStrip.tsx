@@ -4,12 +4,13 @@ import "./terminalControls.css";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
-import { branchAheadBehind, currentBranch, isRepo, status } from "../git/client";
+import { branchState, isRepo, status, type BranchState } from "../git/client";
+import { changesLabel, headLabel } from "../git/repositoryWording";
 import { shq } from "../lib/shellQuote";
 import { toast } from "../toast";
 import { clearGitActivity, useGitActivity } from "./gitActivityStore";
 
-type GitSummary = { branch: string; changedFiles: number; ahead: number; behind: number };
+type GitSummary = { state: BranchState; changedFiles: number };
 
 /** Re-reads Git from the completed command's cwd, never from whichever tab is
  * active by the time the request resolves. */
@@ -38,12 +39,8 @@ export function GitActivityStrip({
           if (!cancelled) setResult({ activity, summary: null, error: "repository unavailable" });
           return;
         }
-        const [branch, files, divergence] = await Promise.all([
-          currentBranch(activity.cwd),
-          status(activity.cwd),
-          branchAheadBehind(activity.cwd),
-        ]);
-        if (!cancelled) setResult({ activity, summary: { branch, changedFiles: files.length, ...divergence }, error: null });
+        const [state, files] = await Promise.all([branchState(activity.cwd), status(activity.cwd)]);
+        if (!cancelled) setResult({ activity, summary: { state, changedFiles: files.length }, error: null });
       } catch {
         if (!cancelled) setResult({ activity, summary: null, error: "status unavailable · use review to retry" });
       }
@@ -53,7 +50,7 @@ export function GitActivityStrip({
 
   if (!activity || leafId == null) return null;
   const details = summary
-    ? `${summary.branch || "detached HEAD"}${summary.changedFiles ? ` · ${summary.changedFiles} changed` : ""}${summary.ahead ? ` · ↑${summary.ahead}` : ""}${summary.behind ? ` · ↓${summary.behind}` : ""}`
+    ? `${headLabel(summary.state)}${summary.changedFiles ? ` · ${changesLabel(summary.changedFiles)}` : ""}${summary.state.ahead ? ` · ↑${summary.state.ahead}` : ""}${summary.state.behind ? ` · ↓${summary.state.behind}` : ""}`
     : current?.error ?? "refreshing status…";
 
   const copyStatus = async () => {

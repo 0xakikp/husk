@@ -55,7 +55,7 @@ it("lists every worktree with what Git reports, and opens one in a new terminal"
   expect(item("app").textContent).toContain("MainShown here");
   expect(buttonIn(item("app"), "Remove…")).toBeUndefined();
   expect(buttonIn(item("app"), "Open in new terminal")).toBeUndefined();
-  expect(item("usb").textContent).toContain(`Detached at ${"a".repeat(7)}`);
+  expect(item("usb").textContent).toContain(`Detached at ${"a".repeat(8)}`); expect(item("usb").textContent).not.toContain("a".repeat(9));
   expect(item("usb").textContent).toContain("Locked: on a USB disk");
   expect(buttonIn(item("usb"), "Remove…")).toBeUndefined();
   expect(item("gone").textContent).toContain("Folder missing");

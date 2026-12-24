@@ -7,11 +7,12 @@ const fixtures = vi.hoisted(() => ({
   workspace: "/work/project",
   exit: 0 as number | null,
   isRepo: vi.fn(),
-  currentBranch: vi.fn(),
+  headState: vi.fn(),
 }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => fixtures.workspace }));
 vi.mock("../ai/terminalContext", () => ({ useActiveTerminalExit: () => fixtures.exit }));
-vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, currentBranch: fixtures.currentBranch }));
+vi.mock("../git/client", () => ({ isRepo: fixtures.isRepo, headState: fixtures.headState }));
+const on = (branch: string) => ({ branch, detached: false, unborn: false });
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 import { StatusBar } from "./StatusBar";
 
@@ -22,7 +23,7 @@ beforeEach(() => {
   fixtures.workspace = "/work/project";
   fixtures.exit = 0;
   fixtures.isRepo.mockResolvedValue(true);
-  fixtures.currentBranch.mockResolvedValue("main");
+  fixtures.headState.mockResolvedValue(on("main"));
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -61,7 +62,7 @@ it("does not reserve an empty footer when there is no useful status", async () =
   fixtures.isRepo.mockResolvedValue(false);
   await act(async () => root.render(<StatusBar />));
   expect(host.childElementCount).toBe(0);
-  expect(fixtures.currentBranch).not.toHaveBeenCalled();
+  expect(fixtures.headState).not.toHaveBeenCalled();
 });
 
 it("can still explain an error when the workspace has no Git repository", async () => {
@@ -74,19 +75,29 @@ it("can still explain an error when the workspace has no Git repository", async 
 it("never retains a branch from the previous workspace during a slow lookup", async () => {
   await act(async () => root.render(<StatusBar />));
   expect(host.textContent).toBe("main");
-  let resolveBranch!: (value: string) => void;
-  fixtures.currentBranch.mockReturnValue(new Promise<string>((resolve) => { resolveBranch = resolve; }));
+  let resolveBranch!: (value: ReturnType<typeof on>) => void;
+  fixtures.headState.mockReturnValue(new Promise<ReturnType<typeof on>>((resolve) => { resolveBranch = resolve; }));
   fixtures.workspace = "/work/another-project";
   await act(async () => root.render(<StatusBar />));
   expect(host.textContent).toBe("");
-  await act(async () => resolveBranch("feature/new"));
+  await act(async () => resolveBranch(on("feature/new")));
   expect(host.textContent).toBe("feature/new");
 });
 
 it("handles failed branch reads without retaining stale context", async () => {
   await act(async () => root.render(<StatusBar />));
-  fixtures.currentBranch.mockRejectedValue(new Error("unavailable"));
+  fixtures.headState.mockRejectedValue(new Error("unavailable"));
   fixtures.workspace = "/work/other-project";
   await act(async () => root.render(<StatusBar />));
   expect(host.childElementCount).toBe(0);
+});
+
+it("names a detached HEAD and a branch without commits as every other Git view does", async () => {
+  fixtures.headState.mockResolvedValue({ branch: "1a2b3c4d", detached: true, unborn: false });
+  await act(async () => root.render(<StatusBar />));
+  expect(host.textContent).toBe("Detached at 1a2b3c4d");
+  expect(host.querySelector("[title]")?.getAttribute("title")).toBe("Workspace Git: Detached at 1a2b3c4d");
+  fixtures.headState.mockResolvedValue({ branch: "main", detached: false, unborn: true }); fixtures.workspace = "/work/new";
+  await act(async () => root.render(<StatusBar />));
+  expect(host.textContent).toBe("main · no commits yet");
 });

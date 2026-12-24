@@ -19,7 +19,7 @@ it("discovery names the project, says what is local and where Understand sends, 
   const onUnderstand = vi.fn(); const onAsk = vi.fn(); const onRefresh = vi.fn();
   await act(async () => root.render(<ProjectLensCard snapshot={snapshot} loading={false} error={null} providerLabel="OpenAI (GPT)" onUnderstand={onUnderstand} onAsk={onAsk} onRefresh={onRefresh} />));
   expect(host.querySelector("h2")?.textContent).toBe("relay");
-  expect(host.textContent).toContain("TypeScript · on main, 2 changed files · 1 script");
+  expect(host.textContent).toContain("TypeScript · on main, 2 changes · 1 script");
   expect(host.textContent).toContain("Understand project sends this summary to OpenAI (GPT).");
   expect(onUnderstand).not.toHaveBeenCalled();
   await act(async () => button("Understand project").click());
@@ -39,7 +39,7 @@ it("discovery disables actions while reading and reports errors", async () => {
 it("the compact line expands in place and opens the Context inspector", async () => {
   await act(async () => root.render(<ProjectLensStrip snapshot={snapshot} loading={false} onRefresh={vi.fn()} />));
   const line = host.querySelector<HTMLButtonElement>(".project-lens-strip-line")!;
-  expect(line.textContent).toBe("relay · main · 2 changed");
+  expect(line.textContent).toBe("relay · main · 2 changes");
   expect(line.getAttribute("aria-expanded")).toBe("false");
   await act(async () => line.click());
   expect(line.getAttribute("aria-expanded")).toBe("true");
