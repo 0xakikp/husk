@@ -205,6 +205,8 @@ pub fn run() {
             clipboard_vault::clipboard_vault_clear,
             connections::connection_cli_info,
             connections::connection_github_accounts,
+            connections::connection_github_active_account,
+            connections::connection_gh_run,
             diagnostics::diagnostics_set_reporting_enabled,
             diagnostics::diagnostics_snapshot,
             ai_cli::ai_cli_available,
