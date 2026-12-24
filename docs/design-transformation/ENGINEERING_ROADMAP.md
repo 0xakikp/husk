@@ -442,7 +442,7 @@ Operator brief: finish the remaining queue faster with coordinated agents, witho
 - Keep a live record of status, agents, streams, tests, native verification, limits and integration (the handoff's **Parallel development**), and keep the return-review package current.
 - Continue through Phase 11 and stop at the Phase 12 gate. No release, repository migration, merge to main or publishing without approval.
 
-**Status:** under way. Resources allowed two workers at the start; see the handoff.
+**Status:** under way. Resources allowed two workers. Wave 1, running from 2026-12-24: the Git Identity Manager and the Production Guard enforcement core. Waves 2 and 3 and Phase 11 follow, as the handoff's **Parallel development** records.
 
 ### Context Bar (recorded 2026-12-23)
 

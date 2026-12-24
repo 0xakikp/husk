@@ -190,7 +190,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** the Production Guard interim fixes checkpoint is committed and pushed. Next, the Git Identity Manager, the native pull request experience, 10C (task provenance, the repository identity check and Production Guard enforcement), 10D and Phase 11, stopping at the Phase 12 gate. Per the operator's brief of 2026-12-24 (roadmap §Parallel development), this queue runs in up to two parallel worktrees with the lead integrating; **Parallel development** below is the live record.
+**Next action:** the Production Guard interim fixes (`c8b9ad0`) and the shell spawn-size fix (`5620eb9`) are pushed. Wave 1 of the parallel run is under way: the Git Identity Manager and the Production Guard enforcement core, in two worktrees. The lead reviews, merges and verifies each one. Then come wave 2 (the native pull request experience, 10C task provenance and the Guard's boundary work), wave 3 (10D and agent orchestration), and Phase 11, stopping at the Phase 12 gate. **Parallel development** below is the live record.
 
 Last full regression (the shell spawn-size fix, after the Production Guard interim fixes, 2026-12-24):
 - Vitest: 402 files (401 passed, 1 skipped) / 4,971 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
@@ -201,7 +201,25 @@ Last full regression (the shell spawn-size fix, after the Production Guard inter
 **Parallel development** (operator brief 2026-12-24; this is the live record):
 - **Resources at the start:** 32 GB of RAM, but swap nearly full and 14 GB compressed; the disk 95% full (22 GB free); other applications running. Hence at most two implementation workers, in source-only worktrees that share the parent checkout's `node_modules`, running targeted tests only. Rust and app builds, the full regression and native verification stay with the lead, one at a time.
 - **Method:** each worker gets a sibling worktree, `design-lab.<stream>.local` (ignored by the parent checkout's `*.local` rule), on its own branch `ws/<stream>` from the latest design/transformation, with an explicit list of files it owns. Workers commit on their branch and never push. The lead reviews each branch, merges it into design/transformation, runs the combined regression, verifies natively and pushes. Read-only agents map and review.
-- **Active workstreams:** none yet. A read-only map of the remaining queue to files is being drawn up first.
-- **Completed workstreams:** none yet.
+- **Plan** (from a read-only map of the remaining queue, 2026-12-24):
+  - **Wave 1 (running):** WS-A and WS-B below.
+  - **Wave 2:** the native pull request experience, after WS-A, since it shows WS-A's effective account. In parallel, 10C task provenance and the repository check, plus the Guard's boundary work, after WS-B: MCP on demand with bound approvals, the external CLI agents' environment and their refusal in protected environments, and remote file operations.
+  - **Wave 3:** 10D's verified Kubernetes, cloud and Terraform facts, in parallel with agent orchestration and the AI pull request review.
+  - **Then:** Phase 11 (CSP and per-window command scoping, the acceptance projects), the Phase 12 evidence, and stop.
+- **Lead-owned, never given to a worker:**
+  - `src/terminal/registry.ts`, `src/Terminal.tsx`, `src/styles/*`, `src/settings/SettingsPage*`, `src/shell/*`;
+  - the Cargo files, `tauri.conf.json`, `capabilities/*`, `build.rs`;
+  - the shared docs (HANDOFF, RETURN_REVIEW, ACCEPTANCE, ROADMAP, PRODUCTION_GUARD);
+  - every merge, full regression, native check and push.
+  - `src/git/client.ts`'s status read is lead work after WS-A merges: Glyph's own `git status` with `core.fsmonitor` and hooks off, as PRODUCTION_GUARD §5 decided.
+- **Active workstreams (wave 1, from `5620eb9`):**
+  - **WS-A, the Git Identity Manager:** worktree `design-lab.identity.local`, branch `ws/identity`.
+    - Owns: `src/connections/*`, Connections in Settings, Source Control's identity, review, publish and Issues files, the GitHub calls in `src/git/client.ts`, a new `src/git/githubCli.ts`, the Context Bar (`TerminalBottomBar`), the Command Center entries in `App.tsx` and `command-palette/{useLauncherItems,sources}`, `src-tauri/src/connections.rs` with its handler lines in `lib.rs`, and PHASE10B §12.
+    - Lead's decision: gh's own multi-account store, chosen per process. Glyph reads the assigned account's token natively and gives it only to that gh process as `GH_TOKEN`; the token is never shown. Glyph never changes gh's active account: sign-in, switch and sign-out are staged for the user to run.
+  - **WS-B, the Production Guard enforcement core (renderer):** worktree `design-lab.guard.local`, branch `ws/guard`.
+    - Owns: a new `src/guard/`, the terminal execution paths A1–A4 (the composer, Suggest, the Pilot, workflows), the target binding (`ai/terminalTarget`, `terminalContext`), auto-apply, Settings › Permissions, preferences and settings search, `App.css`, and a new PHASE10C.
+    - Lead's decisions: local workspaces stay trusted development. An unassigned SSH host, Kubernetes context, cloud profile or Terraform workspace gets reviewed execution at minimum. Names never set protection. Kubernetes, cloud and Terraform facts are labelled unverified until 10D.
+  - **Rules for both:** targeted Vitest and tsc only; Rust only `cargo check` and filtered tests through the lead's target directory, so cargo's lock serializes them; no app builds, sandbox, real `gh` or infrastructure CLIs; commits on their branch only.
+- **Completed:** the shell spawn-size follow-up, by the lead (`5620eb9`).
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).
