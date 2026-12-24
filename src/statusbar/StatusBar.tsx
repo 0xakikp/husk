@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useWorkspaceRoot } from "../workspace/store";
 import { headState, isRepo } from "../git/client";
 import { headLabel } from "../git/repositoryWording";
+import { noteObservedHead } from "../git/observedHeads";
 import { useActiveTerminalExit } from "../ai/terminalContext";
 import { lspStatusVisible, subscribeLspStatusVisible } from "../lsp/editorHooks";
 import { LspStatusSlot } from "../lsp/LspStatusSlot";
@@ -31,6 +32,8 @@ export function StatusBar({
     void (async () => {
       try {
         const branch = root && await isRepo(root) ? headLabel(await headState(root)) : "";
+        // What was read, for the Tab Navigator (it never runs Git itself).
+        if (root) noteObservedHead(root, branch || null);
         if (alive) setGit({ root, branch });
       } catch {
         // A failed read must not retain a branch from another folder or reject

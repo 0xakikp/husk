@@ -5,9 +5,7 @@ import { SuggestDialog, ExplainDialog } from "../ai/AssistDialogs";
 import { WelcomeDialog } from "../welcome/WelcomeDialog";
 import { lazyPanel } from "./lazy";
 import { CommandPalette, type Command } from "../command-palette/CommandPalette";
-import type { OpenFile } from "../editor/EditorArea";
 import type { TerminalTabsApi } from "../useTerminalTabs";
-import type { ActiveTab } from "./types";
 import { useExitPresence } from "../styles/useExitPresence";
 
 const TotpDialog = lazy(() => import("../totp/TotpDialog").then((m) => ({ default: m.TotpDialog })));
@@ -21,7 +19,6 @@ const CloudSyncDialog = lazy(() => import("../cloud-sync/CloudSyncDialog").then(
 const GitHistoryDialog = lazy(() => import("../git/GitHistoryDialog").then((m) => ({ default: m.GitHistoryDialog })));
 const ShortcutsDialog = lazy(() => import("../shortcuts/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 const ClipboardPanel = lazy(() => import("../clipboard/ClipboardPanel").then((m) => ({ default: m.ClipboardPanel })));
-const QuickSwitcher = lazy(() => import("../switcher/QuickSwitcher").then((m) => ({ default: m.QuickSwitcher })));
 
 type ExplainCtx = {
   command: string;
@@ -71,18 +68,11 @@ export function DialogHost({
   setPaletteOpen,
   paletteInput,
   setPaletteInput,
+  paletteSeed,
   commands,
   clipboardOpen,
   setClipboardOpen,
-  switcherOpen,
-  setSwitcherOpen,
   term,
-  openFiles,
-  active,
-  settingsOpen,
-  selectTerm,
-  selectFile,
-  openSettings,
 }: {
   aiEnabled: boolean;
   welcomeOpen: boolean;
@@ -124,18 +114,12 @@ export function DialogHost({
   setPaletteOpen: Setter<boolean>;
   paletteInput: string;
   setPaletteInput: Setter<string>;
+  /** What the field holds when the palette opens: `tabs: ` for the Tab Navigator. */
+  paletteSeed: string;
   commands: Command[];
   clipboardOpen: boolean;
   setClipboardOpen: Setter<boolean>;
-  switcherOpen: boolean;
-  setSwitcherOpen: Setter<boolean>;
   term: TerminalTabsApi;
-  openFiles: OpenFile[];
-  active: ActiveTab;
-  settingsOpen: boolean;
-  selectTerm: (id: number) => void;
-  selectFile: (path: string) => void;
-  openSettings: () => void;
 }) {
   const palettePresent = useExitPresence(paletteOpen);
   return (
@@ -218,6 +202,7 @@ export function DialogHost({
           inputValue={paletteInput}
           onInputChange={setPaletteInput}
           onClose={() => setPaletteOpen(false)}
+          initialInput={paletteSeed}
         />
       )}
       {clipboardOpen && lazyPanel(
@@ -227,24 +212,6 @@ export function DialogHost({
         <ClipboardPanel onClose={() => setClipboardOpen(false)} />,
         "Clipboard",
       )}
-      <DialogLayer open={switcherOpen}>
-        {switcherOpen && lazyPanel(
-          <QuickSwitcher
-            open={switcherOpen}
-            term={term}
-            openFiles={openFiles}
-            active={active}
-            settingsOpen={settingsOpen}
-            onSelect={(item) => {
-              if (item.kind === "term") selectTerm(item.id);
-              else if (item.kind === "file") selectFile(item.path);
-              else openSettings();
-            }}
-            onClose={() => setSwitcherOpen(false)}
-          />,
-          "Quick Switcher",
-        )}
-      </DialogLayer>
     </>
   );
 }

@@ -27,17 +27,20 @@ import { detachedChat } from "./ai/popout";
 import type { OpenFile } from "./editor/EditorArea";
 import { registerLocalFileOpener } from "./editor/navigation";
 import { usePrefs, setPrefs, getPrefs } from "./settings/preferences";
-import { applyClosedTerminalRetention, endRetainedTerminals, useClosedTerminals } from "./terminal/closedTerminals";
+import { applyClosedTerminalRetention, endRetainedTerminals, getClosedTerminals, MAX_LIVE, useClosedTerminals } from "./terminal/closedTerminals";
 import { QuitConfirmDialog } from "./shell/QuitConfirmDialog";
 import { UnsavedCloseDialog } from "./editor/UnsavedCloseDialog";
-import { readyToClose } from "./editor/closeGuard";
+import { confirmUnsavedClose, readyToClose } from "./editor/closeGuard";
+import { getFileState } from "./editor/dirtyStore";
+import { bulkCloseTargets, closeFilesInBulk, closeTerminalsInBulk, requestCloseConfirmation, type BulkCloseMode } from "./shell/bulkClose";
+import { CloseTabsDialog } from "./shell/CloseTabsDialog";
 import { installQuitRequestHandler } from "./shell/quitGuard";
 import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
 import { flushNativeConfig } from "./settings/nativeConfig";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { readDir, readFileBase64 } from "./fs";
-import { continuedEditorTabs, rememberEditorTabs, restorableEditorTabs } from "./workspace/editorContinuation";
+import { continuedEditorTabs, createEditorTabsRecorder, restorableEditorTabs } from "./workspace/editorContinuation";
 import { getBuiltInWallpaper, stepWallpaper, randomWallpaper } from "./settings/wallpapers";
 import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
@@ -52,7 +55,7 @@ import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScop
 import { useActiveSshHost, setActiveSshHost } from "./remote/store";
 import type { OpenPanelKind } from "./git/types";
 import { readActiveTerminal, getActiveTerminalExit, subscribeTerminalState, focusActiveTerminal, getActiveTerminalPtyId } from "./ai/terminalContext";
-import { openActiveTerminalLogs } from "./terminal/registry";
+import { listTerminalWork, openActiveTerminalLogs } from "./terminal/registry";
 import { loadAccounts as loadTotpAccounts } from "./totp/store";
 import { useLauncherItems, type LauncherCtx } from "./command-palette/useLauncherItems";
 import { legacySavedFixCommands } from "./workflows/legacySavedFixes";
@@ -72,6 +75,13 @@ import type { SidebarViewId } from "./sidebar/SidebarRail";
 import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
+import { activeTabRef, stepTab, stripFiles, tabRefKey, visualTabOrder, type TabRef } from "./shell/tabOrder";
+import { useTabIndicators } from "./shell/tabIndicators";
+import { noteTabVisit, tabVisitRank } from "./shell/tabHistory";
+import { tabNavigatorItems } from "./command-palette/tabNavigator";
+import { parseQuery, scopeQuery } from "./command-palette/query";
+import { observedHeadFor } from "./git/observedHeads";
+import { getTerminalStatus } from "./terminal/statusBarState";
 import { onAiReviewRequest, takeAiReviewRequest } from "./git/aiReviewRequests";
 import { requestCommitIdentity } from "./git/identityRequests";
 import type { K8sResourceSelection } from "./kubernetes/KubernetesView";
@@ -92,6 +102,11 @@ const SIDEBAR_MIN_WIDTH = 220;
 const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_WIDTH_STORAGE_KEY = "husk.sidebar.width";
 const SIDEBAR_VIEW_STORAGE_KEY = "husk.sidebar.view";
+/** The Command Center query that opens the Tab Navigator. */
+const TABS_QUERY = scopeQuery("tab", "");
+/** No subscriptions while the Tab Navigator is closed. */
+const NO_TERMINAL_TABS: never[] = [];
+const NO_PATHS: never[] = [];
 
 function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)));
@@ -249,7 +264,26 @@ function App() {
   const welcomeWorkspacePath = useWorkspaceRoot();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteInput, setPaletteInput] = useState("");
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  /* What the field holds when the palette next opens: `tabs: ` for the Tab
+     Navigator, otherwise nothing. Cleared on close, so Cmd+K opens empty. */
+  const [paletteSeed, setPaletteSeed] = useState("");
+  useEffect(() => { if (!paletteOpen) setPaletteSeed(""); }, [paletteOpen]);
+  const paletteRef = useRef({ open: paletteOpen, input: paletteInput });
+  paletteRef.current = { open: paletteOpen, input: paletteInput };
+  /* The Tab Navigator is the Command Center scoped to open tabs. Opened again
+     by its shortcut while showing, it closes (toggle); from elsewhere in the
+     palette it only changes the scope. */
+  const showAllTabs = useCallback((toggle = false) => {
+    const { open, input } = paletteRef.current;
+    if (open && parseQuery(input).kind === "tab") {
+      if (toggle) setPaletteOpen(false);
+    } else if (open) {
+      setPaletteInput(TABS_QUERY);
+    } else {
+      setPaletteSeed(TABS_QUERY);
+      setPaletteOpen(true);
+    }
+  }, []);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [clipboardOpen, setClipboardOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -536,7 +570,7 @@ function App() {
         toggleComposer();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "a", "KeyA")) {
         e.preventDefault();
-        setSwitcherOpen((v) => !v);
+        showAllTabs(true);
       } else if (isReopenClosedShortcut(e)) {
         // Reopen the most recently closed terminal. With nothing to reopen it
         // keeps its earlier meaning: bring keyboard focus to the terminal.
@@ -573,6 +607,14 @@ function App() {
   useEffect(() => { applyClosedTerminalRetention(prefs.closedTerminalRetention); }, [prefs.closedTerminalRetention]);
   const terminalTabsApiRef = useRef(term);
   terminalTabsApiRef.current = term;
+  /* The strip's tabs in visual order, the active one, and how to select one;
+     set each render, so shortcuts and palette commands act on what is shown. */
+  const tabNavRef = useRef<{ order: TabRef[]; current: TabRef | null; activate: (ref: TabRef) => void }>({ order: [], current: null, activate: () => {} });
+  const stepTabs = (delta: 1 | -1) => {
+    const { order, current, activate } = tabNavRef.current;
+    const next = stepTab(order, current, delta);
+    if (next) activate(next);
+  };
   const [activeKind, setActiveKind] = useState<ActiveKind>("term");
 
   /* Workspace continuation: reopen the starting workspace's editor tabs once
@@ -602,10 +644,12 @@ function App() {
       if (restored.active) setActiveFile((current) => current ?? restored.active);
     }).finally(() => { editorRestore.current = "done"; });
   }, [welcomeWorkspacePath]);
+  // A folder's tabs are recorded when they change, never on arriving there.
+  const [recordEditorTabs] = useState(createEditorTabsRecorder);
   useEffect(() => {
     if (editorRestore.current !== "done") return;
-    rememberEditorTabs(welcomeWorkspacePath, openFiles, activeFile);
-  }, [welcomeWorkspacePath, openFiles, activeFile]);
+    recordEditorTabs(welcomeWorkspacePath, openFiles, activeFile);
+  }, [recordEditorTabs, welcomeWorkspacePath, openFiles, activeFile]);
   const [aiOpen, setAiOpen] = useState(true);
 
   const openAi = useCallback(() => {
@@ -847,8 +891,11 @@ function App() {
         confirmation: { title: "End closed terminals?", description: "Shells from recently closed terminals are still running. Ending them stops their jobs now. They can still be reopened later as new shells in the same folders.", confirmLabel: "End now" },
         run: () => { endRetainedTerminals(); },
       }] : []),
-      { id: "next-tab", label: "Next terminal tab", hint: "Ctrl/Cmd+Tab", run: () => { const api = terminalTabsApiRef.current; const i = api.tabs.findIndex((t) => t.id === api.activeId); const n = api.tabs[(i + 1) % api.tabs.length]; if (n) { api.setActiveId(n.id); setActiveKind(n.sftpOpen ? "sftp" : "term"); } } },
-      { id: "prev-tab", label: "Previous terminal tab", hint: "Ctrl/Cmd+Shift+Tab", run: () => { const api = terminalTabsApiRef.current; const i = api.tabs.findIndex((t) => t.id === api.activeId); const p = api.tabs[(i - 1 + api.tabs.length) % api.tabs.length]; if (p) { api.setActiveId(p.id); setActiveKind(p.sftpOpen ? "sftp" : "term"); } } },
+      { id: "next-tab", label: "Next tab", hint: "Ctrl+Tab", keywords: "next terminal file tab", run: () => stepTabs(1) },
+      { id: "prev-tab", label: "Previous tab", hint: "Ctrl+Shift+Tab", keywords: "previous terminal file tab", run: () => stepTabs(-1) },
+      { id: "show-all-tabs", label: "Show all tabs", hint: "Ctrl/Cmd+Shift+A", keepOpen: true,
+        keywords: "tab navigator switcher switch open tabs list terminals files overflow hidden",
+        run: () => showAllTabs() },
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
@@ -878,43 +925,19 @@ function App() {
           e.preventDefault();
           term.closeTab(term.activeId);
         }
-      } else if (key === "tab" && !e.shiftKey) {
+      } else if (key === "tab") {
+        // Every tab in the strip, in the order it shows them.
         e.preventDefault();
-        const current = term.tabs.findIndex((t) => t.id === term.activeId);
-        const next = term.tabs[(current + 1) % term.tabs.length];
-        if (next) {
-          term.setActiveId(next.id);
-          setActiveKind(next.sftpOpen ? "sftp" : "term");
-        }
-      } else if (key === "tab" && e.shiftKey) {
-        e.preventDefault();
-        const current = term.tabs.findIndex((t) => t.id === term.activeId);
-        const prev = term.tabs[(current - 1 + term.tabs.length) % term.tabs.length];
-        if (prev) {
-          term.setActiveId(prev.id);
-          setActiveKind(prev.sftpOpen ? "sftp" : "term");
-        }
+        stepTabs(e.shiftKey ? -1 : 1);
       } else if (key === "v" && e.shiftKey) {
         e.preventDefault();
         setClipboardOpen(true);
       } else if (/^Digit[1-9]$/.test(e.code)) {
+        // The Nth tab the strip shows, pinned and Settings tabs included.
         e.preventDefault();
-        const idx = parseInt(e.code.replace("Digit", ""), 10) - 1;
-        const allTabs = [
-          ...term.tabs.map((t) => ({ kind: "term" as const, id: t.id })),
-          ...openFiles.map((f) => ({ kind: "file" as const, path: f.path })),
-        ];
-        const target = allTabs[idx];
-        if (target) {
-          if (target.kind === "term") {
-            term.setActiveId(target.id);
-            const tab = term.tabs.find((t) => t.id === target.id);
-            setActiveKind(tab?.sftpOpen ? "sftp" : "term");
-          } else {
-            setActiveFile(target.path);
-            setActiveKind("file");
-          }
-        }
+        const { order, activate } = tabNavRef.current;
+        const target = order[parseInt(e.code.replace("Digit", ""), 10) - 1];
+        if (target) activate(target);
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -1331,6 +1354,51 @@ function App() {
     if (await readyToClose(file)) removeFileTab(path);
   };
 
+  /* Close other files / files to the right (the tab's menu): one question
+     about unsaved text among them, and nothing closes on Cancel. */
+  const closeFileTabs = async (path: string, mode: BulkCloseMode) => {
+    const files = stripFiles(openFilesRef.current);
+    const targets = bulkCloseTargets(files, files.findIndex((file) => file.path === path), mode);
+    if (!targets.length) return;
+    const viewing = activeKind === "file";
+    const activeBefore = activeFileRef.current;
+    // Monaco loads only when a target is marked unsaved, as for one tab.
+    const unsavedFiles = targets.some((file) => getFileState(file.path) !== "clean") ? await import("./editor/unsavedFiles") : null;
+    const closed = await closeFilesInBulk(targets, {
+      unsaved: (target) => unsavedFiles && getFileState(target) !== "clean" ? unsavedFiles.unsavedStateOf(target) : null,
+      confirm: confirmUnsavedClose,
+      save: (file) => unsavedFiles!.saveEditorFile(file.path, file.remoteHost),
+      remove: removeFileTab,
+      failed: (file, error) => toast({ title: `Could not save ${file.name}`, message: String(error), variant: "error" }),
+    });
+    // The current file closed: the tab acted on takes over, shown only if files were.
+    if (closed && activeBefore && !openFilesRef.current.some((file) => file.path === activeBefore)) {
+      if (viewing) selectFile(path);
+      else { activeFileRef.current = path; setActiveFile(path); }
+    }
+  };
+  /* Close other terminals / terminals to the right: asks first when any of
+     them runs observed work, saying what the retention window keeps. */
+  const closeTerminalTabs = async (id: number, mode: BulkCloseMode) => {
+    const tabs = terminalTabsApiRef.current.tabs;
+    const targets = bulkCloseTargets(tabs, tabs.findIndex((tab) => tab.id === id), mode);
+    const viewing = activeKind === "term" || activeKind === "sftp";
+    const activeBefore = terminalTabsApiRef.current.activeId;
+    const closed = await closeTerminalsInBulk(targets.map((tab) => ({ id: tab.id, title: tab.title, leaves: leafIds(tab.root) })), {
+      work: listTerminalWork,
+      retained: () => getClosedTerminals().filter((entry) => entry.live).map((entry) => ({ id: entry.id, title: entry.title, leaves: leafIds(entry.root) })),
+      retention: getPrefs().closedTerminalRetention,
+      maxLive: MAX_LIVE,
+      confirm: requestCloseConfirmation,
+      close: (order) => terminalTabsApiRef.current.closeTabs(order),
+    });
+    // The current terminal closed: the tab acted on takes over, shown only if terminals were.
+    if (closed && targets.some((tab) => tab.id === activeBefore)) {
+      if (viewing) selectTerm(id);
+      else terminalTabsApiRef.current.setActiveId(id);
+    }
+  };
+
   const pinFile = (path: string) => {
     setOpenFiles((prev) => {
       const file = prev.find((f) => f.path === path);
@@ -1376,6 +1444,65 @@ function App() {
         : activeKind === "ai"
           ? { kind: "ai" }
           : { kind: "term", id: term.activeId };
+  const activateTab = (ref: TabRef) => {
+    if (ref.kind === "term") selectTerm(ref.id);
+    else if (ref.kind === "file") selectFile(ref.path);
+    else if (ref.kind === "settings") setActiveKind("settings");
+    else openAi();
+  };
+  const currentTab = activeTabRef(active);
+  const currentTabKey = currentTab ? tabRefKey(currentTab) : null;
+  tabNavRef.current = {
+    order: visualTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned }),
+    current: currentTab,
+    activate: activateTab,
+  };
+  // The Tab Navigator's recent-tab order. In memory, for this run only.
+  useEffect(() => { if (currentTabKey) noteTabVisit(currentTabKey); }, [currentTabKey]);
+
+  /* A terminal takes focus the moment it becomes active, which the open
+     Command Center's focus trap refuses; on closing, the palette would return
+     focus to the terminal that was active before, now hidden. So after a tab
+     switch made from the palette, focus the terminal that is showing. */
+  const tabAtPaletteOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (paletteOpen) {
+      tabAtPaletteOpen.current = currentTabKey;
+      return;
+    }
+    const before = tabAtPaletteOpen.current;
+    tabAtPaletteOpen.current = null;
+    if (before !== null && before !== currentTabKey && activeKind === "term") requestAnimationFrame(() => focusActiveTerminal());
+    // Only the palette closing matters here; the values are this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteOpen]);
+
+  // Running and unsaved states keep the navigator's rows current while it is
+  // open; with the palette closed this subscribes to nothing.
+  const navigatorIndicators = useTabIndicators(
+    paletteOpen ? term.tabs : NO_TERMINAL_TABS,
+    paletteOpen ? openFiles.map((file) => file.path) : NO_PATHS,
+  );
+  const tabNavigatorRows = useMemo(() => paletteOpen ? tabNavigatorItems({
+    order: visualTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned }),
+    current: currentTab,
+    terminals: new Map(term.tabs.map((tab) => [tab.id, tab])),
+    files: new Map(openFiles.map((file) => [file.path, file])),
+    home: term.home,
+    workspace: welcomeWorkspacePath || null,
+    status: getTerminalStatus,
+    unsaved: (path) => navigatorIndicators.unsaved.get(path) ?? null,
+    head: observedHeadFor,
+    visit: tabVisitRank,
+    activate: (ref) => tabNavRef.current.activate(ref),
+  }) : [],
+  // currentTab is derived from currentTabKey, which is listed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [paletteOpen, term.tabs, term.home, openFiles, settingsOpen, aiOpen, prefs.aiTabPinned, currentTabKey, welcomeWorkspacePath, navigatorIndicators]);
+  const paletteRows = useMemo(
+    () => tabNavigatorRows.length ? [...launcherItems, ...tabNavigatorRows] : launcherItems,
+    [launcherItems, tabNavigatorRows],
+  );
 
   return (
     <TooltipProvider>
@@ -1478,6 +1605,9 @@ function App() {
               aiPinned={prefs.aiTabPinned}
               aiColor={prefs.aiTabColor}
               animationsEnabled={prefs.animationsEnabled}
+              onShowAllTabs={() => showAllTabs()}
+              onCloseTerms={closeTerminalTabs}
+              onCloseFiles={closeFileTabs}
               paneControls={paneControls}
             />
             {activeKind === "file" && activeFile && (
@@ -1515,7 +1645,7 @@ function App() {
             onOpenAi={openAi}
             onReturnFromAi={returnFromAi}
             onCloseAi={closeAi}
-            chromeOccluded={welcomeOpen || paletteOpen || switcherOpen || !!workflowCapture || (compactWorkspace && explorerOpen)}
+            chromeOccluded={welcomeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen)}
           />
           </div></WorkflowWorkspace>
         </main>
@@ -1529,6 +1659,7 @@ function App() {
         {workflowCapture && <Suspense fallback={null}><WorkflowCapture /></Suspense>}
 
         <QuitConfirmDialog />
+        <CloseTabsDialog />
         <UnsavedCloseDialog />
         <DialogHost
           aiEnabled={prefs.aiEnabled}
@@ -1570,18 +1701,11 @@ function App() {
           setPaletteOpen={setPaletteOpen}
           paletteInput={paletteInput}
           setPaletteInput={setPaletteInput}
-          commands={launcherItems}
+          paletteSeed={paletteSeed}
+          commands={paletteRows}
           clipboardOpen={clipboardOpen}
           setClipboardOpen={setClipboardOpen}
-          switcherOpen={switcherOpen}
-          setSwitcherOpen={setSwitcherOpen}
           term={term}
-          openFiles={openFiles}
-          active={active}
-          settingsOpen={settingsOpen}
-          selectTerm={selectTerm}
-          selectFile={selectFile}
-          openSettings={openSettings}
         />
         <ToastContainer />
       </div>

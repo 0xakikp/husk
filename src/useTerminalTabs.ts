@@ -3,7 +3,7 @@ import { getActiveTerminalCwd, useActiveTerminalCwd } from "./ai/terminalContext
 import { getWorkspaceRoot } from "./workspace/store";
 import { getPrefs } from "./settings/preferences";
 import { homeDir } from "./fs";
-import { renameSession, tabSessionId } from "./ai/sessionStore";
+import { hasSession, renameSession, tabSessionId } from "./ai/sessionStore";
 import {
   newLeaf,
   splitPane,
@@ -16,7 +16,7 @@ import {
   type Pane,
 } from "./terminalPanes";
 import { disposeSession } from "./terminal/registry";
-import { retainClosedTerminal, setClosedTerminalDisposer, takeClosedTerminal, type ClosedTerminal } from "./terminal/closedTerminals";
+import { getClosedTerminals, retainClosedTerminal, setClosedTerminalDisposer, takeClosedTerminal, type ClosedTerminal } from "./terminal/closedTerminals";
 import { toast } from "./toast/store";
 
 setClosedTerminalDisposer(disposeSession);
@@ -25,10 +25,10 @@ const RETENTION_LABEL = { "30s": "30 seconds", "2m": "2 minutes", "10m": "10 min
 
 /** Close no longer disposes directly: the closed-terminal store either defers
  *  the registry's disposeSession for the retention window or calls it now. */
-function closeIntoRecents(closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin }, reopen: (id: number) => void): ClosedTerminal {
+function closeIntoRecents(closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin; tabId?: number; renamed?: boolean }, reopen: (id: number) => void, announce = true): ClosedTerminal {
   const prefs = getPrefs();
   const entry = retainClosedTerminal(closed, prefs.closedTerminalRetention);
-  if (prefs.closedTerminalUndo) {
+  if (announce && prefs.closedTerminalUndo) {
     toast({
       title: entry.panes > 1 ? `Closed ${closed.title} (${entry.panes} panes)` : `Closed ${closed.title}`,
       message: entry.live
@@ -78,6 +78,9 @@ function basename(p: string): string {
 const SESSION_KEY = "huskv2.session.v1";
 
 type SavedTab = {
+  /** The tab's id, kept across restarts because a terminal's docked chat is
+   *  saved under it (`tab-N`). Absent in sessions saved before ids were kept. */
+  id?: number;
   /** v1 fallback: first pane's initial directory. */
   cwd?: string;
   /** v2: full pane arrangement, current pane directories, and checkpoints. */
@@ -90,15 +93,20 @@ type SavedTab = {
   sftpOpen?: boolean;
   pinned?: boolean;
 };
-type SavedSession = { tabs: SavedTab[]; activeIndex: number };
+/** nextId: the next id never used, so a new tab never takes the id, and the
+ *  saved chat, of a tab closed in an earlier run. */
+type SavedSession = { tabs: SavedTab[]; activeIndex: number; nextId?: number };
 
-function saveSession(tabs: TermTab[], activeId: number) {
+function saveSession(tabs: TermTab[], activeId: number, nextId: number) {
   const saved: SavedTab[] = [];
   for (const t of tabs) {
     saved.push({
+      id: t.id,
       root: t.root,
       focused: t.focused,
-      title: t.renamed ? t.title : undefined,
+      // The title it shows, renamed or taken from its folder, so a restart
+      // brings back the names the strip and the Tab Navigator showed.
+      title: t.title,
       renamed: t.renamed,
       color: t.color,
       sftpHost: t.sftpHost,
@@ -108,7 +116,7 @@ function saveSession(tabs: TermTab[], activeId: number) {
   }
   const activeIndex = tabs.findIndex((t) => t.id === activeId);
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ tabs: saved, activeIndex }));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ tabs: saved, activeIndex, nextId }));
   } catch { /* storage full or unavailable */ }
 }
 
@@ -118,17 +126,22 @@ function loadSession(): SavedSession | null {
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return null;
-      const session = parsed as { tabs?: unknown; activeIndex?: unknown };
+      const session = parsed as { tabs?: unknown; activeIndex?: unknown; nextId?: unknown };
       if (!Array.isArray(session.tabs)) return null;
       return {
         tabs: session.tabs.filter((tab): tab is SavedTab => Boolean(tab) && typeof tab === "object"),
         activeIndex: typeof session.activeIndex === "number" && Number.isFinite(session.activeIndex)
           ? Math.trunc(session.activeIndex)
           : 0,
+        nextId: validTabId(session.nextId) ? session.nextId : undefined,
       };
     }
   } catch { /* corrupt or unavailable */ }
   return null;
+}
+
+function validTabId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function isSafeCheckpointCommand(command: string): boolean {
@@ -154,6 +167,14 @@ export function useTerminalTabs() {
   // Refs so callback helpers always see fresh state.
   const tabsRef = useRef(tabs);
   const activeIdRef = useRef(activeId);
+  /** An id for a new tab: never one used before, and never one a saved
+   *  terminal chat already has, so a new terminal opens with an empty chat. */
+  const allocateId = () => {
+    let id = nextId.current;
+    while (hasSession(tabSessionId(id))) id++;
+    nextId.current = id + 1;
+    return id;
+  };
   useEffect(() => { tabsRef.current = tabs; }, [tabs]);
   useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
 
@@ -174,8 +195,15 @@ export function useTerminalTabs() {
            unique across every restored tab, not merely inside one split tree. */
         const restoredPaneIds = new Set<number>();
         const restoredHistoryKeys = new Set<string>();
-        let id = 1;
-        for (const t of saved.tabs) {
+        /* Each tab keeps its saved id, so its docked chat (`tab-N`) follows it.
+           Sessions saved before ids were kept number their tabs 1…n, as then.
+           A missing or repeated id gets one past every id used before. */
+        const keepIds = saved.tabs.some((tab) => validTabId(tab.id));
+        let unused = Math.max(saved.nextId ?? 1, ...saved.tabs.map((tab) => (validTabId(tab.id) ? tab.id + 1 : 1)));
+        const taken = new Set<number>();
+        for (const [index, t] of saved.tabs.entries()) {
+          const id = !keepIds ? index + 1 : validTabId(t.id) && !taken.has(t.id) ? t.id : unused++;
+          taken.add(id);
           const restoredRoot = hydratePane(t.root, restoredPaneIds, 0, restoredHistoryKeys);
           const fallback = makeTab(id, resolveTerminalLaunchCwd(t.cwd, home));
           const root = restoredRoot ?? fallback.root;
@@ -185,9 +213,9 @@ export function useTerminalTabs() {
             root,
             focused: typeof t.focused === "number" && leaves.includes(t.focused) ? t.focused : firstLeaf(root),
           });
-          if (t.renamed && t.title) {
+          if (typeof t.title === "string" && t.title.trim()) {
             out[out.length - 1].title = t.title;
-            out[out.length - 1].renamed = true;
+            if (t.renamed) out[out.length - 1].renamed = true;
           }
           if (t.color) {
             out[out.length - 1].color = t.color;
@@ -199,9 +227,8 @@ export function useTerminalTabs() {
           if (t.pinned) {
             out[out.length - 1].pinned = true;
           }
-          id++;
         }
-        nextId.current = id;
+        nextId.current = keepIds ? unused : out.length + 1;
         setTabs(out);
         setActiveId(out[Math.max(0, Math.min(saved.activeIndex, out.length - 1))].id);
         restoredRef.current = true;
@@ -219,14 +246,14 @@ export function useTerminalTabs() {
   // Auto-save whenever tabs or active tab change.
   useEffect(() => {
     if (!restoredRef.current) return;
-    saveSession(tabs, activeId);
+    saveSession(tabs, activeId, nextId.current);
   }, [tabs, activeId]);
 
   const updateTab = (tabId: number, fn: (t: TermTab) => TermTab) =>
     setTabs((prev) => prev.map((t) => (t.id === tabId ? fn(t) : t)));
 
   const addTab = (initialCwd?: string) => {
-    const id = nextId.current++;
+    const id = allocateId();
     const cwd = resolveTerminalLaunchCwd(initialCwd, getActiveTerminalCwd(), home);
     setTabs((prev) => [...prev, makeTab(id, cwd)]);
     setActiveId(id);
@@ -239,10 +266,10 @@ export function useTerminalTabs() {
     const idx = currentTabs.findIndex((t) => t.id === id);
     const tab = currentTabs[idx];
     // Its terminals are retained for reopening, or disposed now when retention is off.
-    if (tab) closeIntoRecents({ title: tab.title, color: tab.color, root: tab.root, focused: tab.focused }, (entryId) => reopenRef.current(entryId));
+    if (tab) closeIntoRecents({ title: tab.title, color: tab.color, root: tab.root, focused: tab.focused, tabId: tab.id, renamed: tab.renamed }, (entryId) => reopenRef.current(entryId));
     const remaining = currentTabs.filter((t) => t.id !== id);
     if (remaining.length === 0) {
-      const fresh = nextId.current++;
+      const fresh = allocateId();
       setTabs([makeTab(fresh, home || undefined)]);
       setActiveId(fresh);
     } else {
@@ -251,6 +278,60 @@ export function useTerminalTabs() {
         setActiveId(remaining[Math.max(0, idx - 1)].id);
       }
     }
+  }, [home]);
+
+  /** Closes several tabs at once (Close other terminals, Close terminals to
+   *  the right), in the order given: each goes to Recently closed under the
+   *  retention policy, exactly as ×, with one notice for them all. */
+  const closeTabs = useCallback((ids: readonly number[]) => {
+    const currentTabs = tabsRef.current;
+    const closing = currentTabs.filter((tab) => ids.includes(tab.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    if (!closing.length) return;
+    // One tab gets the notice × gives it.
+    const single = closing.length === 1;
+    const entries = closing.map((tab) =>
+      closeIntoRecents({ title: tab.title, color: tab.color, root: tab.root, focused: tab.focused, tabId: tab.id, renamed: tab.renamed }, (entryId) => reopenRef.current(entryId), single));
+    const gone = new Set(closing.map((tab) => tab.id));
+    const remaining = currentTabs.filter((tab) => !gone.has(tab.id));
+    if (!remaining.length) {
+      const fresh = allocateId();
+      const tab = makeTab(fresh, home || undefined);
+      tabsRef.current = [tab];
+      setTabs([tab]);
+      setActiveId(fresh);
+    } else {
+      // Later calls in this tick, before the effect catches up, see the result.
+      tabsRef.current = remaining;
+      setTabs(remaining);
+      const active = activeIdRef.current;
+      if (gone.has(active)) {
+        const index = currentTabs.findIndex((tab) => tab.id === active);
+        const before = currentTabs.slice(0, index).reverse().find((tab) => !gone.has(tab.id));
+        setActiveId((before ?? remaining[0]).id);
+      }
+    }
+    const prefs = getPrefs();
+    if (single || !prefs.closedTerminalUndo) return;
+    const live = entries.filter((entry) => getClosedTerminals().some((closed) => closed.id === entry.id && closed.live)).length;
+    // Reopen puts them back in strip order and leaves the current tab current.
+    const position = (tabId?: number) => currentTabs.findIndex((tab) => tab.id === tabId);
+    const remembered = entries.filter((entry) => getClosedTerminals().some((closed) => closed.id === entry.id))
+      .sort((a, b) => position(a.tabId) - position(b.tabId));
+    const window = RETENTION_LABEL[prefs.closedTerminalRetention as keyof typeof RETENTION_LABEL];
+    toast({
+      title: `Closed ${entries.length} terminals`,
+      message: live === entries.length ? `Their shells keep running for ${window}. Reopen with Cmd/Ctrl+Shift+T.`
+        : live ? `${live} of their shells keep running for ${window}; the rest were ended. Reopen starts new shells for those.`
+          : "Their shells were ended. Reopen starts new shells in the same folders.",
+      variant: "info",
+      duration: 6000,
+      ...(remembered.length ? { action: { label: "Reopen", onClick: () => {
+        const current = activeIdRef.current;
+        let reopened = false;
+        for (const entry of remembered) reopened = reopenRef.current(entry.id) || reopened;
+        if (reopened) setActiveId(current);
+      } } } : {}),
+    });
   }, [home]);
 
   const splitLeaf = (tabId: number, leafId: number, dir: "row" | "col") =>
@@ -269,7 +350,7 @@ export function useTerminalTabs() {
   const moveLeafToTab = (tabId: number, leafId: number) => {
     const source = tabsRef.current.find(t => t.id === tabId);
     if (!source || source.root.kind !== "split" || !findLeaf(source.root, leafId)) return;
-    const id = nextId.current++;
+    const id = allocateId();
     setTabs(prev => {
       const tab = prev.find(t => t.id === tabId);
       if (!tab || tab.root.kind !== "split") return prev;
@@ -292,13 +373,15 @@ export function useTerminalTabs() {
     closeIntoRecents({
       title: root === null ? tab.title : `${tab.title} pane`, color: tab.color, root: leaf, focused: leafId,
       origin: root === null ? undefined : paneOrigin(tab.root, leafId, tabId) ?? undefined,
+      // Closing the last pane closes the tab: reopening it keeps its id.
+      ...(root === null ? { tabId, renamed: tab.renamed } : {}),
     }, (entryId) => reopenRef.current(entryId));
     if (root === null) {
       // last pane in the tab — close the tab
       const idx = tabsRef.current.findIndex((t) => t.id === tabId);
       const remaining = tabsRef.current.filter((t) => t.id !== tabId);
       if (remaining.length === 0) {
-        const fresh = nextId.current++;
+        const fresh = allocateId();
         setTabs([makeTab(fresh, home || undefined)]);
         setActiveId(fresh);
       } else {
@@ -331,8 +414,11 @@ export function useTerminalTabs() {
       setActiveId(home.id);
       return true;
     }
-    const id = nextId.current++;
-    setTabs((prev) => [...prev, { id, title: reopened.title, color: reopened.color, root: reopened.root, focused: reopened.focused }]);
+    // A reopened tab takes back its id, and with it its docked chat, unless
+    // another open tab has it.
+    const id = reopened.tabId !== undefined && !tabsRef.current.some((tab) => tab.id === reopened.tabId)
+      ? reopened.tabId : allocateId();
+    setTabs((prev) => [...prev, { id, title: reopened.title, color: reopened.color, root: reopened.root, focused: reopened.focused, ...(reopened.renamed ? { renamed: true } : {}) }]);
     setActiveId(id);
     return true;
   }, []);
@@ -474,9 +560,12 @@ export function useTerminalTabs() {
   return {
     tabs,
     activeId,
+    /** The home folder, once the native side reports it; empty until then. */
+    home,
     setActiveId,
     addTab,
     closeTab,
+    closeTabs,
     splitLeaf,
     toggleMaximizeLeaf,
     moveLeafToTab,

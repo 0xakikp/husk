@@ -28,6 +28,7 @@ import { onCommitIdentityRequest, takeCommitIdentityRequest } from "./identityRe
 import { checkPublish, describePublishReason, useNamedBranchesVersion, visibleRefName, type PublishReason, type PublishTarget } from "./publishGuard";
 import { EXACT_INPUT } from "./exactInput";
 import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstreamLabel as describeUpstream } from "./repositoryWording";
+import { noteObservedHead } from "./observedHeads";
 import { readCommitAuthor } from "./commitIdentity";
 import { CommitIdentityLine, type IdentityRequest } from "./CommitIdentityLine";
 import { closeRepository, useOpenedRepository, type OpenedRepository } from "./openedRepository";
@@ -111,6 +112,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
     const request = (async () => {
       try {
         const value = await repositorySnapshot(cwd);
+        // What was read, for the Tab Navigator (it never runs Git itself).
+        noteObservedHead(value?.repoRoot ?? cwd, value ? headLabel(value) : null);
         if (alive.current) { setSnapshot(value); setError(null); }
       } catch (cause) {
         if (alive.current) { setError(errorText(cause)); setSnapshot(null); }

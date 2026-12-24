@@ -5,6 +5,9 @@ import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TabBar } from "./TabBar";
+import { visualTabOrder } from "./tabOrder";
+import { completeTerminalStatusCommand, disposeTerminalStatus, initializeTerminalStatus, startTerminalStatusCommand } from "../terminal/statusBarState";
+import { clearState, markDeleted, markModified, markNew, markSaved } from "../editor/dirtyStore";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -135,7 +138,8 @@ it("reveals a clipped last tab using the viewport bounds rather than space for a
   await act(async () => root.render(createElement(TabBar, crowdedTabBarProps({ active: { kind: "ai" } }))));
 
   const strip = container.querySelector<HTMLElement>(".husk-tab-strip")!;
-  expect(strip.scrollLeft).toBe(50);
+  // 42px cut off, plus the 20px edge fade it stops clear of.
+  expect(strip.scrollLeft).toBe(62);
 });
 
 it("reveals an earlier selected tab without scrolling any ancestor", async () => {
@@ -151,7 +155,7 @@ it("reveals an earlier selected tab without scrolling any ancestor", async () =>
   bounds.tabRight = 192;
   await act(async () => root.render(createElement(TabBar, { ...props, active: { kind: "term", id: 1 } })));
 
-  expect(strip.scrollLeft).toBe(172);
+  expect(strip.scrollLeft).toBe(160);
   expect(container.scrollTop).toBe(48);
 });
 
@@ -165,25 +169,27 @@ it("does not scroll an already visible tab to reserve a second new-tab button wi
 it("keeps the active tab visible when the strip narrows and disconnects its resize observer", async () => {
   const bounds = { stripLeft: 100, stripRight: 400, tabLeft: 278, tabRight: 390 };
   mockTabGeometry(bounds);
-  let resize: ResizeObserverCallback | undefined;
+  const callbacks: ResizeObserverCallback[] = [];
   const observe = vi.fn();
   const disconnect = vi.fn();
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: ResizeObserverCallback) { resize = callback; }
+    constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
     observe = observe;
     disconnect = disconnect;
   });
+  const resize = (entries: ResizeObserverEntry[], observer: ResizeObserver) => { for (const callback of callbacks) callback(entries, observer); };
   await act(async () => root.render(createElement(TabBar, crowdedTabBarProps({ active: { kind: "settings" } }))));
 
   const strip = container.querySelector<HTMLElement>(".husk-tab-strip")!;
   expect(observe).toHaveBeenCalledWith(strip);
   expect(strip.scrollLeft).toBe(0);
   bounds.stripRight = 340;
-  await act(async () => resize!([], {} as ResizeObserver));
-  expect(strip.scrollLeft).toBe(58);
+  await act(async () => resize([], {} as ResizeObserver));
+  expect(strip.scrollLeft).toBe(70);
 
+  // Every observer (the reveal's, and the overflow measurement's) is let go.
   await act(async () => root.render(null));
-  expect(disconnect).toHaveBeenCalledOnce();
+  expect(disconnect).toHaveBeenCalledTimes(callbacks.length);
 });
 
 it("keeps vertical-wheel navigation on the overflowing tab viewport", async () => {
@@ -449,4 +455,317 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   // Chips fill the bar less its top padding in either density, never more.
   expect(shell.match(/height: calc\(var\(--glyph-tab\) - 5px\);/g)).toHaveLength(2);
   expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
+});
+
+it("shows tabs in the shared visual order that ⌘1–9, Ctrl+Tab and the navigator use", async () => {
+  const leaf = (id: number) => ({ kind: "leaf" as const, id });
+  const state = {
+    termTabs: [{ id: 3, title: "Production", pinned: true, root: leaf(3), focused: 3 }, { id: 1, title: "relay", root: leaf(1), focused: 1 }],
+    openFiles: [{ path: "/w/a.ts", name: "a.ts" }, { path: "/w/pinned.ts", name: "pinned.ts", pinned: true }, { path: "/w/b.ts", name: "b.ts" }],
+    settingsOpen: true,
+    aiOpen: true,
+  };
+  for (const aiPinned of [false, true]) {
+    await act(async () => root.render(createElement(TabBar, tabBarProps({ ...state, aiPinned }))));
+    const shown = [...container.querySelectorAll('[role="tab"]')].map((tab) => tab.getAttribute("aria-label"));
+    const expected = visualTabOrder({ ...state, aiPinned }).map((ref) => ref.kind === "term" ? state.termTabs.find((tab) => tab.id === ref.id)!.title
+      : ref.kind === "file" ? state.openFiles.find((file) => file.path === ref.path)!.name
+        : ref.kind === "settings" ? "Settings" : "Ask Glyph");
+    expect(shown).toEqual(expected);
+  }
+});
+
+it("leaves a scrolled strip where it is when background tabs change, and reveals the active tab when it changes or moves", async () => {
+  const bounds = { stripLeft: 100, stripRight: 400, tabLeft: 200, tabRight: 312 };
+  mockTabGeometry(bounds);
+  const props = crowdedTabBarProps({ active: { kind: "term", id: 1 } });
+  await act(async () => root.render(createElement(TabBar, props)));
+  const strip = container.querySelector<HTMLElement>(".husk-tab-strip")!;
+  expect(strip.scrollLeft).toBe(0);
+  // Someone scrolls the strip to look at other tabs; the active tab is now out of view.
+  strip.scrollLeft = 500;
+  bounds.tabLeft = -300; bounds.tabRight = -188;
+  // A background terminal retitles itself, and another finishes a command.
+  const retitled = props.termTabs.map((tab) => tab.id === 7 ? { ...tab, title: "api" } : tab.id === 9 ? { ...tab, root: { ...tab.root } } : tab);
+  await act(async () => root.render(createElement(TabBar, { ...props, termTabs: retitled })));
+  expect(strip.scrollLeft).toBe(500);
+  // Pinning another terminal moves the active tab: it is revealed.
+  const pinned = [{ ...retitled[6], pinned: true }, ...retitled.filter((tab) => tab.id !== 7)];
+  await act(async () => root.render(createElement(TabBar, { ...props, termTabs: pinned })));
+  expect(strip.scrollLeft).toBe(80);
+  // So is a newly selected tab.
+  strip.scrollLeft = 500;
+  await act(async () => root.render(createElement(TabBar, { ...props, termTabs: pinned, active: { kind: "term", id: 2 } })));
+  expect(strip.scrollLeft).toBe(80);
+});
+
+it("marks a terminal running while a pane runs a command it saw start, and a file whose text closing would lose", async () => {
+  const split = { kind: "split" as const, id: 9, dir: "row" as const, ratio: 0.5, a: { kind: "leaf" as const, id: 21 }, b: { kind: "leaf" as const, id: 22 } };
+  const props = tabBarProps({
+    termTabs: [
+      { id: 1, title: "relay", root: split, focused: 21 },
+      { id: 2, title: "Production", pinned: true, root: { kind: "leaf", id: 23 }, focused: 23 },
+    ],
+    openFiles: [{ path: "/w/index.ts", name: "index.ts" }, { path: "/w/pinned.md", name: "pinned.md", pinned: true }, { path: "/w/new.ts", name: "new.ts" }],
+  });
+  for (const leaf of [21, 22, 23]) initializeTerminalStatus(leaf, `tab-indicator-${leaf}`);
+  try {
+    await act(async () => root.render(createElement(TabBar, props)));
+    const tab = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) => element.getAttribute("aria-label")!.startsWith(name))!;
+    const dot = (name: string) => tab(name).querySelector<HTMLElement>(".husk-tab-state");
+    expect(dot("relay")).toBeNull();
+    // A pinned tab keeps the dot's room, so it never changes width.
+    expect(dot("Production")!.dataset.state).toBeUndefined();
+    expect(tab("Production").closest<HTMLElement>(".husk-tab-chip")!.dataset.reserveIndicator).toBe("true");
+    expect(dot("pinned.md")!.dataset.state).toBeUndefined();
+
+    // The unfocused pane of a split tab runs a command.
+    await act(async () => startTerminalStatusCommand(22, "npm test", 1));
+    expect(dot("relay")!.dataset.state).toBe("running");
+    expect(tab("relay").getAttribute("aria-label")).toBe("relay, 2 panes, running");
+    expect(tab("relay").closest<HTMLElement>(".husk-tab-chip")!.dataset.indicator).toBe("running");
+    await act(async () => startTerminalStatusCommand(23, "pnpm dev", 2));
+    expect(dot("Production")!.dataset.state).toBe("running");
+    await act(async () => completeTerminalStatusCommand(22, 0, 3));
+    expect(dot("relay")).toBeNull();
+    expect(tab("relay").getAttribute("aria-label")).toBe("relay, 2 panes");
+
+    await act(async () => { markSaved("/w/index.ts", 1); markModified("/w/index.ts", 2); });
+    expect(dot("index.ts")!.dataset.state).toBe("modified");
+    expect(tab("index.ts").getAttribute("aria-label")).toBe("index.ts, unsaved changes");
+    // The close button keeps the plain name.
+    expect(container.querySelector('[aria-label="Close index.ts"]')).not.toBeNull();
+    await act(async () => markDeleted("/w/index.ts"));
+    expect(tab("index.ts").getAttribute("aria-label")).toBe("index.ts, deleted on disk");
+    await act(async () => { markSaved("/w/pinned.md", 1); markModified("/w/pinned.md", 4); });
+    expect(dot("pinned.md")!.dataset.state).toBe("modified");
+    // A new file's placeholder loses nothing until typed into.
+    await act(async () => markNew("/w/new.ts"));
+    expect(dot("new.ts")).toBeNull();
+    await act(async () => markModified("/w/new.ts", 2));
+    expect(tab("new.ts").getAttribute("aria-label")).toBe("new.ts, unsaved new file");
+    await act(async () => markSaved("/w/new.ts", 2));
+    expect(dot("new.ts")).toBeNull();
+  } finally {
+    for (const leaf of [21, 22, 23]) disposeTerminalStatus(leaf);
+    for (const path of ["/w/index.ts", "/w/pinned.md", "/w/new.ts"]) clearState(path);
+  }
+});
+
+function mockStripLayout(layout: { clientWidth: number; scrollWidth: number }) {
+  const left = 100;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const box = (x: number, width: number) => ({ x, y: 0, left: x, right: x + width, top: 0, bottom: 29, width, height: 29, toJSON: () => ({}) });
+    const strip = this.closest(".husk-tab-bar")?.querySelector<HTMLElement>(".husk-tab-strip");
+    if (this.classList.contains("husk-tab-strip")) return box(left, layout.clientWidth);
+    if (this.classList.contains("husk-tab-overflow")) return box(left + layout.clientWidth, 46);
+    if (this.classList.contains("husk-tab-chip")) {
+      // Tabs share the strip's content width, with a 2px gap between them.
+      const chips = [...this.parentElement!.children];
+      const pitch = layout.scrollWidth / chips.length;
+      return box(left + chips.indexOf(this) * pitch - (strip?.scrollLeft ?? 0), pitch - 2);
+    }
+    return box(0, 0);
+  });
+  return (strip: HTMLElement) => Object.defineProperties(strip, {
+    clientWidth: { get: () => layout.clientWidth, configurable: true },
+    scrollWidth: { get: () => layout.scrollWidth, configurable: true },
+  });
+}
+
+it("signposts tabs out of view: fades on the hidden sides, and a count that opens the Tab Navigator", async () => {
+  const layout = { clientWidth: 300, scrollWidth: 22 * 130 };
+  const define = mockStripLayout(layout);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+  const onShowAllTabs = vi.fn();
+  const props = crowdedTabBarProps({ onShowAllTabs, termTabs: crowdedTabBarProps().termTabs.map((tab) => ({ ...tab, root: { kind: "leaf" as const, id: 300 + tab.id }, focused: 300 + tab.id })) });
+  initializeTerminalStatus(320, "overflow-indicator");
+  try {
+    await act(async () => root.render(createElement(TabBar, props)));
+    const strip = container.querySelector<HTMLElement>(".husk-tab-strip")!;
+    define(strip);
+    await act(async () => root.render(createElement(TabBar, { ...props })));
+    const control = () => container.querySelector<HTMLButtonElement>(".husk-tab-overflow");
+    // Two tabs fit, a third is mostly cut off: 20 of 22 are out of view, all to the right.
+    expect(control()!.textContent).toBe("20");
+    expect(control()!.getAttribute("aria-label")).toBe("Show all 22 tabs. 20 are out of view.");
+    expect(strip.dataset.overflowRight).toBe("true");
+    expect(strip.dataset.overflowLeft).toBeUndefined();
+    expect(control()!.dataset.indicator).toBeUndefined();
+
+    // Scrolled to the middle: both sides fade.
+    strip.scrollLeft = 650;
+    await act(async () => strip.dispatchEvent(new Event("scroll")));
+    expect(strip.dataset.overflowLeft).toBe("true");
+    expect(strip.dataset.overflowRight).toBe("true");
+    expect(control()!.textContent).toBe("20");
+
+    // A tab out of view starts running: the count says so.
+    await act(async () => startTerminalStatusCommand(320, "pnpm dev", 1));
+    expect(control()!.dataset.indicator).toBe("running");
+    expect(control()!.getAttribute("aria-label")).toBe("Show all 22 tabs. 20 are out of view, 1 running.");
+    await act(async () => control()!.click());
+    expect(onShowAllTabs).toHaveBeenCalledOnce();
+
+    // Tabs that would fit only without the control keep it: it never flips.
+    layout.scrollWidth = layout.clientWidth + 30;
+    strip.scrollLeft = 0;
+    await act(async () => root.render(createElement(TabBar, { ...props })));
+    expect(control()).not.toBeNull();
+    // Once they fit beside it, it goes, and so do the fades.
+    layout.scrollWidth = layout.clientWidth;
+    await act(async () => root.render(createElement(TabBar, { ...props })));
+    expect(control()).toBeNull();
+    expect(strip.dataset.overflowRight).toBeUndefined();
+    // Overflow by less than half a tab: the control returns without a count.
+    layout.scrollWidth = layout.clientWidth + 2;
+    await act(async () => root.render(createElement(TabBar, { ...props })));
+    expect(control()!.textContent).toBe("");
+    // The running tab is in view now, so the control no longer flags it.
+    expect(control()!.getAttribute("aria-label")).toBe("Show all 22 tabs.");
+    expect(control()!.dataset.indicator).toBeUndefined();
+  } finally {
+    disposeTerminalStatus(320);
+  }
+});
+
+it("closes other tabs, or those to the right, of the clicked tab's own kind in strip order, never pinned ones", async () => {
+  const term = (id: number, title: string, pinned?: boolean) => ({ id, title, root: { kind: "leaf" as const, id }, focused: id, ...(pinned ? { pinned } : {}) });
+  const onCloseTerms = vi.fn();
+  const onCloseFiles = vi.fn();
+  const props = tabBarProps({
+    termTabs: [term(1, "pinned shell", true), term(2, "relay"), term(3, "api")],
+    // b.ts is pinned, so the strip shows it first, before the terminals, and both other files sit to its right.
+    openFiles: [{ path: "/w/a.ts", name: "a.ts" }, { path: "/w/c.ts", name: "c.ts" }, { path: "/w/b.ts", name: "b.ts", pinned: true }],
+    active: { kind: "term", id: 2 },
+    onCloseTerms, onCloseFiles,
+  });
+  await act(async () => root.render(createElement(TabBar, props)));
+  const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find((button) => button.textContent?.trim() === label);
+  const menuFor = (name: string) => act(async () => { chipFor(name).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })); });
+  const dismiss = () => act(async () => { document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+
+  await menuFor("relay");
+  expect(item("Close other terminals")!.disabled).toBe(false);
+  expect(item("Close other files")).toBeUndefined();
+  await act(async () => item("Close terminals to the right")!.click());
+  expect(onCloseTerms).toHaveBeenCalledExactlyOnceWith(2, "right");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+
+  await menuFor("api");
+  expect(item("Close terminals to the right")!.disabled).toBe(true);
+  await act(async () => item("Close other terminals")!.click());
+  expect(onCloseTerms).toHaveBeenLastCalledWith(3, "others");
+
+  // Only a pinned tab beside it: nothing to close either way.
+  await act(async () => root.render(createElement(TabBar, { ...props, termTabs: [term(1, "pinned shell", true), term(2, "relay")] })));
+  await menuFor("relay");
+  expect(item("Close other terminals")!.disabled).toBe(true);
+  expect(item("Close terminals to the right")!.disabled).toBe(true);
+  await dismiss();
+
+  await act(async () => root.render(createElement(TabBar, props)));
+  await menuFor("b.ts");
+  expect(item("Close other terminals")).toBeUndefined();
+  await act(async () => item("Close files to the right")!.click());
+  expect(onCloseFiles).toHaveBeenCalledExactlyOnceWith("/w/b.ts", "right");
+  await menuFor("c.ts");
+  expect(item("Close files to the right")!.disabled).toBe(true);
+  await act(async () => item("Close other files")!.click());
+  expect(onCloseFiles).toHaveBeenLastCalledWith("/w/c.ts", "others");
+
+  // Without the handlers (no bulk close wired) the menu offers neither.
+  await act(async () => root.render(createElement(TabBar, { ...props, onCloseTerms: undefined, onCloseFiles: undefined })));
+  await menuFor("relay");
+  expect(item("Close other terminals")).toBeUndefined();
+  expect(item("Close terminals to the right")).toBeUndefined();
+  await dismiss();
+});
+
+it("opens a tab's menu from the keyboard with its first item focused, moves by arrow, Home, End and letter past disabled items, and gives focus back on Escape", async () => {
+  const term = (id: number, title: string) => ({ id, title, root: { kind: "leaf" as const, id }, focused: id });
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ termTabs: [term(1, "relay"), term(2, "api")], onCloseTerms: vi.fn() }))));
+  // The last tab: nothing to its right, so that item is disabled and skipped.
+  const tab = container.querySelector<HTMLElement>('[role="tab"][aria-label="api"]')!;
+  tab.focus();
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+    act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); });
+  await press(tab, "F10", { shiftKey: true });
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.getAttribute("aria-label")).toBe("api");
+  const right = [...menu.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "Close terminals to the right")!;
+  expect(right.disabled).toBe(true);
+  const enabled = [...menu.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+  expect(enabled.length).toBeGreaterThan(3);
+  expect(document.activeElement).toBe(enabled[0]);
+  const visited = new Set<Element | null>();
+  for (let step = 0; step < enabled.length; step += 1) {
+    await press(document.activeElement!, "ArrowDown");
+    visited.add(document.activeElement);
+  }
+  expect(visited.has(right)).toBe(false);
+  expect(visited.size).toBe(enabled.length);
+  // A full lap ends where it began; Up wraps to the last item.
+  expect(document.activeElement).toBe(enabled[0]);
+  await press(document.activeElement!, "ArrowUp");
+  expect(document.activeElement).toBe(enabled[enabled.length - 1]);
+  await press(document.activeElement!, "Home");
+  expect(document.activeElement).toBe(enabled[0]);
+  await press(document.activeElement!, "End");
+  expect(document.activeElement).toBe(enabled[enabled.length - 1]);
+  await press(document.activeElement!, "c");
+  expect(document.activeElement!.textContent?.trim().toLowerCase().startsWith("c")).toBe(true);
+  await press(document.activeElement!, "Escape");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(tab);
+  // The ContextMenu key opens it too, and Tab leaves it.
+  await press(tab, "ContextMenu");
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  await press(document.activeElement!, "Tab");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
+it("gives focus back to the tab once a menu action's question is answered, unless focus moved on", async () => {
+  const term = (id: number, title: string) => ({ id, title, root: { kind: "leaf" as const, id }, focused: id });
+  let answer: () => void = () => {};
+  // Like a confirmation dialog: takes focus, then goes away when answered.
+  const ask = () => new Promise<void>((resolve) => {
+    const dialog = document.createElement("button");
+    document.body.append(dialog);
+    dialog.focus();
+    answer = () => { dialog.remove(); resolve(); };
+  });
+  const onCloseTerms = vi.fn(ask);
+  const onCloseFile = vi.fn(ask);
+  await act(async () => root.render(createElement(TabBar, tabBarProps({
+    termTabs: [term(1, "relay"), term(2, "api")], openFiles: [{ path: "/w/a.ts", name: "a.ts" }], onCloseTerms, onCloseFile,
+  }))));
+  const tab = container.querySelector<HTMLElement>('[role="tab"][aria-label="relay"]')!;
+  const frame = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+  const choose = async (from: HTMLElement, label: string) => {
+    from.focus();
+    await act(async () => { from.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find((button) => button.textContent?.trim() === label)!;
+    await act(async () => item.click());
+  };
+  await choose(tab, "Close terminals to the right");
+  expect(onCloseTerms).toHaveBeenCalledExactlyOnceWith(1, "right");
+  await act(async () => answer());
+  await frame();
+  expect(document.activeElement).toBe(tab);
+  // The single Close of a file asks about unsaved text the same way.
+  const file = container.querySelector<HTMLElement>('[role="tab"][aria-label="a.ts"]')!;
+  await choose(file, "Close");
+  expect(onCloseFile).toHaveBeenCalledExactlyOnceWith("/w/a.ts");
+  await act(async () => answer());
+  await frame();
+  expect(document.activeElement).toBe(file);
+  // Focus that moved on, for example into a terminal, stays where it went.
+  await choose(tab, "Close terminals to the right");
+  const elsewhere = document.createElement("textarea");
+  document.body.append(elsewhere);
+  await act(async () => { answer(); elsewhere.focus(); });
+  await frame();
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
 });

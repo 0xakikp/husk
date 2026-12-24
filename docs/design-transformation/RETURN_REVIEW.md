@@ -28,16 +28,16 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | §1–§11 done; only the GitHub accounts decision is open | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
-| Tab management | In progress: audit, the unsaved-text fix and relaxed sizing done; overflow, the navigator and indicators follow 10B's repository awareness | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92` |
+| 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24 and are next after Focus Mode | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
+| Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, the tab-management checkpoint commit (see `git log`) |
 | 10C, 10D | Not started | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 178 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 179 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, PHASE10B §11): tsc clean; Vitest 392 files, 4,835 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-24, tab-management checkpoint): tsc clean; Vitest 398 files, 4,890 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
 
 ## 2. Launch the builds
 
@@ -86,8 +86,11 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Unsaved editor text on tab close and on quit | Native | `tabs/01–03` | TAB_MANAGEMENT §2 |
 | Windows and Linux end of session | Blocked (Tauri exposes neither) | — | PHASE10A §8 |
 | Relaxed adaptive sizing: shared 184 px width compressing to 128 px, compact pinned tabs, stable Split and Focus, named close buttons | Native, except the pointer-only width hold and hover tooltip (tests) | `tabs/04–10` | TAB_MANAGEMENT §3 |
-| Overflow signposting, Tab Navigator, MRU, ⌘1–9 order, indicators, Close Others | Not started (after 10B's repository awareness) | — | TAB_MANAGEMENT §1, §3; roadmap |
-| True terminal Focus Mode (operator brief, 2026-12-24) | Not started (after tab management, before 10C) | — | roadmap |
+| Continuity: tab ids and docked chats, titles and names across restarts and reopening, editor tabs after visiting a folder | Native (restart, rename and reopen); the rest by tests | — | TAB_MANAGEMENT §4 |
+| One visual order (⌘1–9, Ctrl+Tab from fields), running and unsaved indicators, overflow fades and count | Native, in four appearances and compact density, at 3 to 50 tabs and at 1000 and 760 px | `tabs/11–12`, `20–23` | TAB_MANAGEMENT §5 |
+| Tab Navigator (⌘⇧A, the overflow control, `tabs:`): recent first, observed state only, default results unchanged | Native | `tabs/13–14` | TAB_MANAGEMENT §6 |
+| Close Others and Close to the Right: kind and strip order, pinned tabs kept, the running-work question under retention, one unsaved-text question, one notice with Reopen, keyboard menu and focus return | Native, except agents and remote sessions (tests) | `tabs/15–19` | TAB_MANAGEMENT §7 |
+| True terminal Focus Mode (operator brief, 2026-12-24) | Next | — | roadmap |
 
 ### Workspace sidebar and Working Set
 
@@ -106,7 +109,8 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | One suggestion engine, Command Composer | Native | `phase10a/01–03` | PHASE10A §1 |
 | Glyph Recall (most run here, outcome filters) | Native (saved commands and per-command folder not done) | `phase10a/04-recall-outcomes.png` | PHASE10A §3 |
 | Go to symbol (`code:`, `sym:`) | Native | `phase10a/29-go-to-symbol.png` | PHASE10A §15 |
-| Tab search in ⌘K, Ctrl+R choice, generated shortcut list | Not started | — | TAB_MANAGEMENT; COMMAND_CENTER |
+| Tab search in ⌘K (`tabs:`, the Tab Navigator) | Native | `tabs/13–14` | TAB_MANAGEMENT §6 |
+| Ctrl+R choice, generated shortcut list | Not started | — | COMMAND_CENTER |
 
 ### Ask Glyph
 
@@ -191,6 +195,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | AI review (§6, §7) | `phase10b/14–15` and `25–29` Carbon; `21–23` and `30–32` Graphite, AMOLED, Light |
 | Settings in Light and AMOLED | `phase10a/23` |
 | Tab sizing, with compact density | `tabs/06-sizing-appearances.png` |
+| Tab indicators and overflow, with compact density | `tabs/11-indicators-overflow-appearances.png` |
 | Commit identity (§10) | `phase10b/66–69` |
 | Several repositories in one folder (§11) | `phase10b/78–82` |
 
@@ -212,7 +217,10 @@ None yet for 10B or the tab work: their checks are captured as stills.
 
 The full lists are in each phase document. The ones most likely to matter on return:
 
-- **Tabs** (TAB_MANAGEMENT §1, §3): only the right-click menu lists every tab; nothing signposts hidden tabs once the strip scrolls; no Close Others; Ctrl+Tab cycles terminals only; ⌘K does not find tabs. Fixed in §3: tabs never shrank, close buttons were all named "Close tab", selecting a tab shifted its neighbours, and compact density kept 37 px tabs in a 36 px bar.
+- **Tabs** (TAB_MANAGEMENT §11):
+  - Tabs in one folder share a title, so with many of them the navigator's rows look alike. Their footer, hints and recent order still tell them apart.
+  - Reduced motion and agents or remote sessions in a bulk close are verified by tests only.
+  - Fixed during the work, among others: tabs never shrank; close buttons were all named "Close tab"; ⌘1–9 ignored the visual order; Ctrl+Tab did nothing from fields; docked chats could follow the wrong terminal after a restart; titles and hand-given names were lost across restarts and reopening; focus was lost after a tab-menu question.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.
 - **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base; asking before a push covers Glyph's own Push and Publish, not pushes typed in the terminal, and knows a remote's default only from the clone's `refs/remotes/<remote>/HEAD`.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.

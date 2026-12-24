@@ -545,3 +545,59 @@ it("moves the highlight to a better result that arrives later, until the person 
   await render([readme, command("file:a.md", { label: "a.md", group: "Files", kind: "file", searchScore: 2000 }), wallpaper, extra]);
   expect(items().find((row) => row.getAttribute("aria-selected") === "true")!.textContent).toBe(chosen);
 });
+
+function SeededHarness({ commands, initialInput }: { commands: Command[]; initialInput: string }) {
+  const [query, setQuery] = useState("");
+  return createElement(CommandPalette, { open: true, commands, inputValue: query, onInputChange: setQuery, onClose: close, initialInput });
+}
+const tabRow = (id: string, overrides: Partial<Command> = {}) =>
+  command(id, { kind: "tab", group: "Tabs", transient: true, scopeOnly: true, ...overrides });
+
+it("opens on its initial input, so the Tab Navigator opens scoped to open tabs", async () => {
+  const commands = [command("Reload window"), tabRow("tab:term:1", { label: "relay" }), tabRow("tab:term:2", { label: "prod" })];
+  await act(async () => { root.render(createElement(SeededHarness, { commands, initialInput: "tabs: " })); });
+  await settle();
+  expect(input().value).toBe("tabs: ");
+  expect(document.querySelector('[aria-label="Clear Tabs filter"]')).not.toBeNull();
+  expect(items().map((row) => row.textContent)).toEqual(["relay", "prod"]);
+});
+
+it("keeps scope-only rows out of all results, even when their words match", async () => {
+  await render([command("Relay settings"), tabRow("tab:term:1", { label: "relay" })]);
+  expect(items().map((row) => row.textContent)).toEqual(["Relay settings"]);
+  await type("relay");
+  expect(items().map((row) => row.getAttribute("data-value"))).toEqual(["Relay settings"]);
+  await type("t: relay");
+  expect(items().map((row) => row.getAttribute("data-value"))).toEqual(["tab:term:1"]);
+});
+
+it("sorts by the provider's order when nothing is typed, ahead of how often a row was used", async () => {
+  // The history mock gives "old" a high frecency score.
+  await render([tabRow("old", { order: 2 }), tabRow("b", { order: 1 }), tabRow("a", { order: 0 })]);
+  await type("tabs: ");
+  expect(items().map((row) => row.getAttribute("data-value"))).toEqual(["a", "b", "old"]);
+  expect(items()[0].getAttribute("aria-selected")).toBe("true");
+  // A better match still comes first while typing.
+  await type("tabs: old");
+  expect(items()[0].getAttribute("data-value")).toBe("old");
+});
+
+it("leaves navigation rows out of the palette's history", async () => {
+  const row = tabRow("tab:term:2", { label: "prod" });
+  await render([row]);
+  await type("tabs: ");
+  await key("Enter");
+  expect(row.run).toHaveBeenCalledOnce();
+  expect(history.record).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("keeps a file row's visible hint in its accessible name", async () => {
+  const path = "/repo/src/index.ts";
+  await render([tabRow("tab:file:" + path, { label: "index.ts", file: { path }, hint: "unsaved · current" })]);
+  await type("tabs: ");
+  const row = items()[0];
+  expect(row.querySelector(".launcher-file-name")?.textContent).toBe("index.ts");
+  expect(row.getAttribute("aria-label")).toBe(`${path}, unsaved · current`);
+  expect(row.getAttribute("title")).toBe(path);
+});

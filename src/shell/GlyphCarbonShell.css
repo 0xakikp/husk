@@ -173,6 +173,16 @@
 :root[data-glyph] .husk-tab-bar .husk-tab-new {
   margin-bottom: 5px;
 }
+/* The overflow control sits beside "+" and matches it. */
+:root[data-glyph] .husk-tab-bar .husk-tab-overflow {
+  height: 29px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  font-size: 12px;
+  transition:
+    background-color var(--glyph-change) var(--glyph-ease),
+    color var(--glyph-change) var(--glyph-ease);
+}
 :root[data-glyph] .husk-tab-actions,
 :root[data-glyph] .husk-tab-actions-reserve {
   gap: 4px;

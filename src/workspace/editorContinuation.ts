@@ -65,6 +65,31 @@ export function rememberEditorTabs(root: string | null, tabs: readonly { path: s
   write(store);
 }
 
+type EditorTab = { path: string; remoteHost?: string | null; pinned?: boolean };
+
+/** What `root` would remember: its own local tabs, in order, and which is active. */
+function ownTabsKey(root: string | null, tabs: readonly EditorTab[], active: string | null): string {
+  if (!root) return "";
+  const own = tabs.filter((tab) => !tab.remoteHost && inside(root, tab.path)).slice(0, MAX_FILES);
+  return JSON.stringify([own.map((tab) => [tab.path, !!tab.pinned]), own.some((tab) => tab.path === active) ? active : null]);
+}
+
+/** Records the workspace's tabs when they change while it stays current, and
+ *  never just because it became current. The workspace follows the terminal,
+ *  and arriving at a folder whose files are not open would otherwise record
+ *  an empty list for it, which forgets the tabs remembered there. Once a file
+ *  under it opens or closes, it remembers what is open, as before. */
+export function createEditorTabsRecorder(remember: typeof rememberEditorTabs = rememberEditorTabs) {
+  let last: { root: string | null; key: string } | null = null;
+  return (root: string | null, tabs: readonly EditorTab[], active: string | null): void => {
+    const key = ownTabsKey(root, tabs, active);
+    const previous = last;
+    last = { root, key };
+    if (!previous || previous.root !== root || previous.key === key) return;
+    remember(root, tabs, active);
+  };
+}
+
 export function continuedEditorTabs(root: string | null): ContinuedEditor | null {
   if (!root) return null;
   const entry = read()[root];

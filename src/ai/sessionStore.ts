@@ -629,6 +629,11 @@ export function isTabSessionId(sessionId: string): boolean {
   return sessionId.startsWith("tab-");
 }
 
+/** Whether a conversation with this id is saved (false until saved chats load). */
+export function hasSession(id: string): boolean {
+  return sessions.has(id);
+}
+
 /** Choose the provider and model for one conversation. Never changes the
  *  global default or any other conversation. */
 export function setConversationModel(id: string, model: { providerId: string; model: string } | null): void {

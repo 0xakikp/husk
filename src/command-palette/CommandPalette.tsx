@@ -56,6 +56,7 @@ export { matchScopeTokens, parseQuery } from "./query";
 
 export type LauncherKind =
   | "command"
+  | "tab"
   | "note"
   | "file"
   | "container"
@@ -114,12 +115,20 @@ export type Command = {
   /** Non-interactive status row: implies alwaysShow, and is skipped by keyboard
    *  navigation since cmdk's getValidItems excludes aria-disabled items. */
   status?: boolean;
+  /** The provider's own order (smaller first): how rows sort with nothing
+   *  typed, and how equal matches sort. The Tab Navigator's recent-tab order. */
+  order?: number;
+  /** Not recorded in the palette's history (navigation, such as open tabs). */
+  transient?: boolean;
+  /** Listed only within its scope, not among all results. */
+  scopeOnly?: boolean;
   run: () => void | Promise<void>;
 };
 
 const GROUP_ORDER = [
   "Notes",
   "Files",
+  "Tabs",
   "Code",
   "Clipboard",
   "Bookmarks",
@@ -166,7 +175,7 @@ export function orderPaletteGroups(names: readonly string[], bestRank: (name: st
 const GROUP_CAP = 8;
 
 const FILTER_KINDS: LauncherKind[] = [
-  "command", "note", "file", "grep", "code", "clipboard", "bookmark", "workflow",
+  "command", "note", "file", "tab", "grep", "code", "clipboard", "bookmark", "workflow",
   "job", "container", "k8s", "remote", "session", "wallpaper", "totp",
 ];
 
@@ -212,6 +221,7 @@ const ICON_MAP: Record<string, typeof Search01Icon> = {
 
 const KIND_META: Record<LauncherKind, { icon: typeof Search01Icon }> = {
   command: { icon: CommandIcon },
+  tab: { icon: ComputerTerminal02Icon },
   note: { icon: NotebookIcon },
   file: { icon: File01Icon },
   container: { icon: DatabaseIcon },
@@ -231,6 +241,7 @@ const KIND_META: Record<LauncherKind, { icon: typeof Search01Icon }> = {
 
 const SCOPE_LABELS: Record<LauncherKind, { label: string }> = {
   command: { label: "Command" },
+  tab: { label: "Tabs" },
   note: { label: "Notes" },
   file: { label: "Files" },
   container: { label: "Docker" },
@@ -267,6 +278,12 @@ function ScopePill({ kind, onClear }: { kind: LauncherKind; onClear: () => void 
 }
 
 function getIcon(id: string, kind: LauncherKind): typeof Search01Icon {
+  if (kind === "tab") {
+    if (id.startsWith("tab:file:")) return File01Icon;
+    if (id === "tab:settings") return Settings01Icon;
+    if (id === "tab:ai") return SparklesIcon;
+    return ComputerTerminal02Icon;
+  }
   if (kind === "command") {
     if (ICON_MAP[id]) return ICON_MAP[id];
     for (const [key, icon] of Object.entries(ICON_MAP)) {
@@ -407,7 +424,8 @@ function HighlightLabel({ text, indices, className }: { text: string; indices: n
 }
 
 function filePresentation(command: Command) {
-  if (command.kind !== "file" || command.status || command.keepOpen) return null;
+  // File results, and file tabs in the Tab Navigator.
+  if (!(command.kind === "file" || (command.kind === "tab" && command.file)) || command.status || command.keepOpen) return null;
   const path = command.file?.path ?? command.label;
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   // A path ending in a separator is not a filename result.
@@ -434,12 +452,15 @@ export function CommandPalette({
   inputValue,
   onInputChange,
   onClose,
+  initialInput = "",
 }: {
   open: boolean;
   commands: Command[];
   inputValue?: string;
   onInputChange?: (value: string) => void;
   onClose: () => void;
+  /** What the field holds when the palette opens, such as `tabs: ` for the Tab Navigator. */
+  initialInput?: string;
 }) {
   /* Local state is authoritative for what the field displays.
      It used to be `inputValue ?? internalInput`, i.e. the parent's state drove the
@@ -498,7 +519,7 @@ export function CommandPalette({
   // Reset input each time the palette opens
   useEffect(() => {
     if (open) {
-      setRawInput("");
+      setRawInput(initialInput);
       historyIndexRef.current = -1;
       setActionTarget(null);
       setConfirmation(null);
@@ -570,7 +591,7 @@ export function CommandPalette({
   const enriched = useMemo(() => {
     const q = query.trim();
     return commands
-      .filter((c) => !scopedKind || (c.kind ?? "command") === scopedKind)
+      .filter((c) => scopedKind ? (c.kind ?? "command") === scopedKind : !c.scopeOnly)
       .map((c) => ({
         ...c,
         group: c.group || getGroup(c.id, c.label),
@@ -579,7 +600,8 @@ export function CommandPalette({
           : rankMatch(c.label + "\t" + c.id + "\t" + (c.keywords ?? ""), rawInput)) : 0,
       }))
       .filter((c) => !q || c.rank > 0 || c.alwaysShow || c.status)
-      .sort((a, b) => b.rank - a.rank || b.frecency - a.frecency);
+      // NaN (neither has an order) falls through to frecency.
+      .sort((a, b) => b.rank - a.rank || (a.order ?? Infinity) - (b.order ?? Infinity) || b.frecency - a.frecency);
   }, [commands, query, scopedKind, rawInput, open]);
 
   const sortedGroups = useMemo(() => {
@@ -690,7 +712,7 @@ export function CommandPalette({
     if (command.keepOpen && actionTarget) closeActions();
     try {
       await action.run();
-      if (!command.keepOpen) recordCommandUse(command.id);
+      if (!command.keepOpen && !command.transient) recordCommandUse(command.id);
       if (!current()) return;
       setConfirmation(null);
       if (!command.keepOpen) onClose();
@@ -925,7 +947,8 @@ export function CommandPalette({
                   <CommandItem
                     key={command.id}
                     value={command.id}
-                    aria-label={filePresentation(command)?.path}
+                    // A file row is named by its full path; keep its visible hint (unsaved, current) in that name.
+                    aria-label={filePresentation(command) ? [filePresentation(command)!.path, command.hint].filter(Boolean).join(", ") : undefined}
                     title={filePresentation(command)?.path}
                     disabled={command.status || running || undefined}
                     onSelect={() => requestAction(command, primaryAction(command))}

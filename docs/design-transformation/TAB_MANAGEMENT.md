@@ -1,6 +1,8 @@
-# Tab management and overflow · in progress
+# Tab management and overflow · intermediate checkpoint accepted
 
 Recorded in the [roadmap](ENGINEERING_ROADMAP.md) ("Tab management and overflow") from the operator's brief of 2026-12-23, with a second brief the same day on relaxed adaptive sizing. It is built after the remaining 10B items and before 10C, sizing first. Evidence: `design/review/tabs/`. Phase 12's Astra audit covers it.
+
+**Status (2026-12-24):** the operator accepted the work as an intermediate checkpoint and added Close Others and Close to the Right (§7). Built: §2–§7. Grouping is deferred (§8). Tests, mutations and native verification: §9–§11.
 
 ## 1. Audit
 
@@ -108,11 +110,159 @@ The capture of the quit dialog predates one refinement: each row now shows folde
 - the width hold while closing with the pointer;
 - the tooltip for a cut-off title.
 
-**Observed for the next step:** at 10 or more tabs nothing says how many tabs are hidden, or on which side. The strip's edge can show a blank sliver of a tab that has scrolled off.
+**Observed for the next step:** at 10 or more tabs nothing said how many tabs were hidden, or on which side, and the strip's edge could show a blank sliver of a tab that had scrolled off. Both are addressed in §5.
 
-**Still open in this item:**
-- Overflow signposting and an entry point in the bar.
-- The Tab Navigator in the Command Center, with recent-tab order.
-- ⌘1–9 in visual order.
-- Running and unsaved indicators. CORE marks a running terminal with a small ● and an unsaved file with •.
-- Editor tabs forgotten after visiting a folder. This was seen during PHASE10B §8's verification, and again in §9's. Editor tabs are remembered per workspace (Phase 08B continuation) and reopened only for the folder Glyph starts in. If Glyph starts in another folder and a terminal then changes to the first one, that folder is recorded with no open files, and its tabs are lost. Workspace isolation, which this item must keep, should not forget them.
+## 4. Continuity across restarts, folders and reopening
+
+Defects found while building, each fixed:
+- **A docked chat could open in the wrong terminal.** A terminal's chat is saved under its tab's id (`tab-N`), but a restart numbered the tabs 1…n again. After closing tab 2 and restarting, the old tab 3 became tab 2 and opened tab 2's chat.
+  - Each tab now keeps its id across restarts. Sessions saved before that are numbered as they were, and repeated or invalid ids are repaired.
+  - A new tab never takes an id used earlier (the next id is saved), nor one whose saved chat still exists.
+- **A reopened tab got a new id**, so Reopen Closed Terminal lost its chat. It now takes its id back, unless an open tab has it, so two tabs never share an id.
+- **Editor tabs were forgotten after visiting a folder** (seen in PHASE10B §8 and §9). The workspace follows the terminal, and arriving in a folder recorded an empty list for it. A workspace's tabs are now recorded only when they change while it stays current (`createEditorTabsRecorder` in `src/workspace/editorContinuation.ts`).
+- **An untouched placeholder counted as unsaved.** `unsavedKind` (`src/editor/dirtyStore.ts`) reads what closing would lose without loading the editor: unsaved edits, text in a file deleted on disk, or a new file once typed into. Undoing back to the start clears it.
+- **Titles fell back to "Terminal N" on restart** (found natively). Only titles typed by hand were saved, so after a restart every tab but the active one showed *Terminal N*. Once ids were kept, that became *Terminal 31*. A tab's title is now saved whether it was renamed or taken from its folder. An automatic title still follows the folder once its tab is active.
+- **A renamed tab lost its name when reopened** (found natively). Reopen Closed Terminal did not keep the renamed flag, so the reopened tab took its folder's name the next time it was active. The flag now survives every way a tab closes (×, the tab's menu, its last pane) and both kinds of reopening (live, or as a new shell).
+
+## 5. One tab order, indicators and overflow
+
+- **One order.** `visualTabOrder` (`src/shell/tabOrder.ts`) is the order the strip shows: pinned Ask Glyph, pinned files, terminals (pinned first), other files, Settings, then Ask Glyph. These use it, so "the third tab" is the third one the person sees:
+  - ⌘1–9;
+  - Ctrl+Tab and Ctrl+Shift+Tab, also *Next tab* and *Previous tab* in the Command Center;
+  - the Tab Navigator.
+
+  Before, ⌘1–9 counted terminals and then files, ignoring where pinned files, Settings and Ask Glyph sit.
+- **Ctrl+Tab from any field** (defect found natively). Ctrl+Tab did nothing while the editor or the Ask Glyph composer had focus, because the shortcut scope kept every key inside fields. Tab chords now step through tabs from any field outside a dialog. Monaco binds only Tab and ⇧Tab, so nothing is taken from it.
+- **Indicators**, following CORE (● running, • unsaved):
+  - A terminal shows a running dot while any of its panes runs a command that shell integration reported starting. Nothing is inferred from process names or CPU use.
+  - A file shows an unsaved dot when closing it would lose text (§4).
+  - Both are in the tab's accessible name, for example *relay, 3 panes, running* and *index.ts, unsaved changes*.
+  - Pinned terminals keep room for the dot, so a command starting never changes their width.
+- **Overflow.**
+  - The strip fades out on each side that has tabs out of view. A revealed tab stops just clear of the fade.
+  - A control beside + shows how many tabs are out of view, for example *4 ⌄*. Its name says the same: *Show all 10 tabs. 4 are out of view.* When a hidden tab runs a command, the name adds *1 running* and the control shows a dot. A tab counts as in view once half of it shows.
+  - The control opens the Tab Navigator.
+  - Once shown, the control stays until the tabs fit beside it, so it never flickers at the threshold. When the tabs overflow by less than half a tab, it shows without a count.
+  - The strip keeps its scroll position when background tabs change. It reveals the active tab when the active tab changes or moves.
+- **Reduced motion.**
+  - Revealing a tab sets the scroll position at once, with no smooth scrolling, and the fades are static masks.
+  - The control's colour change uses `--glyph-change`, which is 0.01 ms under reduced motion. Tab chips and actions already drop their transitions there.
+  - Trackpad and wheel scrolling are the system's own.
+
+## 6. Tab Navigator
+
+**Opening it:** ⌘⇧A (Ctrl+Shift+A), the overflow control, the *Show all tabs* command, or typing `tabs:` (also `tab:` or `t:`) in the Command Center. ⌘⇧A again closes it; from another scope it switches to tabs.
+
+It replaces the Quick Switcher (`src/switcher/QuickSwitcher.tsx`, removed), which ⌘⇧A used to open and which listed titles only.
+
+**Rows** (`src/command-palette/tabNavigator.ts`):
+- **Order.** The most recent tab comes first and the current tab last. ⌘⇧A then Return goes back to the previous tab; doing it again flips between the last two.
+- **Each row says what Glyph has observed.**
+  - Terminals:
+    - the SSH host, or *Remote shell*;
+    - the focused pane's folder, shortened to `~` only when local;
+    - its branch, only for a verified local shell, from Source Control's observed heads (no new Git reads);
+    - the running command as the status bar shows it, with sensitive commands hidden, and whether it is a coding agent;
+    - the pane count, and whether the tab is pinned or current.
+  - Files: the path (host:path when remote), the branch for local files, the unsaved state, and whether the tab is pinned or current.
+  - Settings and Ask Glyph.
+
+**Searching.** Rows match on:
+- the title, the file name or path, the folder;
+- the workspace, repository, branch or host;
+- *local*, *remote* or *ssh*. *local* matches only shells verified as local; a shell whose location is unknown matches neither.
+- the running command, *agent*, *pinned* or *split*.
+
+**Behaviour:**
+- **Default results unchanged.** Tab rows appear only in the `tabs:` scope, and choosing one is not recorded in the Command Center's history.
+- **Focus.** Choosing a terminal returns keyboard focus to its focused pane.
+- **No close action** in the navigator (operator decision, 2026-12-24).
+- The recent order is kept in memory for the current run, for at most 256 tabs.
+
+## 7. Close other tabs and tabs to the right
+
+A tab's menu offers *Close other terminals* and *Close terminals to the right* on a terminal, and *Close other files* and *Close files to the right* on a file (`src/shell/bulkClose.ts`). The menu opens with a right-click, or with Shift+F10 or the Menu key on a focused tab.
+- **Keyboard.** The menu opens with its first item focused. Arrows, Home, End and typed letters move through it, skipping disabled items. Esc gives focus back to the tab, and Tab leaves the menu.
+- **Focus after a question** (found natively). When a menu action asks first (running work, unsaved text), focus goes back to where it was before the menu opened once the question is answered, unless it has moved on, for example into the terminal now shown. Before, the dialog returned focus to the menu item it had replaced, which no longer existed, so focus was lost. This applies to the single *Close* of a file too.
+- **Within the tab's own kind.** Terminals and files are separate runs in the strip, and Glyph always keeps one terminal tab. A close across kinds from a file would end every shell and start a new one. Settings and Ask Glyph are never closed this way.
+- **Pinned tabs stay**, as they have no close button.
+- **"To the right" means what the strip shows to the right.** Pinned files sit before the terminals, so every other file is to their right.
+- An item with nothing to close is disabled.
+- **Terminals:**
+  - Idle tabs close without a question, as × does.
+  - When observed work runs in any of them, one question comes first. Work is a command, a coding agent, an SSH connection or a remote command.
+  - The question names what runs, by kind (*1 coding agent and 2 commands are still running in them*), and lists each item with what closing does to it under the closed-terminal retention setting: *Keeps running unseen for 2 minutes after closing*, or *Closing ends it*. A remote connection says whether it stays open, and that remote work stops unless it runs in tmux, screen or nohup. *Keep tabs open* is the default: it is focused, and Esc or a click outside chooses it.
+  - Glyph keeps at most 3 closed terminals running. Busy tabs close last, so they are the ones kept. The question names any busy tab past the limit, and any shell closed earlier that this close would end.
+  - One notice covers them all, for example *Closed 41 terminals: 3 of their shells keep running for 2 minutes; the rest were ended*, with *Reopen*. Reopen brings back every tab still remembered (Glyph remembers the last 10 closed), in strip order, and leaves the current tab current. Closing a single tab this way gives the notice × gives.
+- **Files:** one *Save*, *Don't save*, *Cancel* question covers every unsaved file among them. Cancel closes none. A file that fails to save stays open, and a notice says why.
+- If the current tab closes, the tab whose menu was used takes its place.
+
+## 8. Grouping: deferred
+
+Optional tab grouping is deferred unless real-world validation shows a need (operator decision, 2026-12-24). Tab colours, pinning and the navigator's search cover the cases seen so far.
+
+## 9. Tests and mutations
+
+**New test files:**
+- `tabOrder.test.ts` (4): the visual order, stepping with wrap, the active tab's ref, and files in strip order.
+- `tabHistory.test.ts` (3): recent order, revisits moving to the end, and the 256-tab bound.
+- `tabNavigator.test.ts` (9): what rows show and match for local, remote and unknown shells, files and the other tabs; sensitive commands hidden; agents named; recent-first order.
+- `observedHeads.test.ts` (2): the deepest repository containing a folder, and a lost repository dropped.
+- `bulkClose.test.tsx` (13): targets, the plan under each retention setting and the live limit, the confirmation store, the terminal and file routines, and the dialog's wording, default and Escape.
+
+**Extended:**
+- `TabBar.test.ts`: indicators; overflow fades and count; the reveal rules; the menu's bulk items in strip order; the keyboard menu; focus after a question.
+- `useTerminalTabs.test.ts`: kept ids, reopening with an id, titles across restarts, `closeTabs` (one update, Recently closed order, the notice, Reopen order, the live limit, a fresh tab when every tab closes, calls in one tick), and names kept through reopening.
+- `editorContinuation.test.ts`, `dirtyStore.test.ts`, `CommandPalette.test.ts` and `shortcutScope.test.ts`.
+
+**Mutations:** 101, each caught when added and again in one full re-run before the checkpoint commit, by the tab test files (`TabBar`, `tabOrder`, `tabHistory`, `useTerminalTabs`, `closedTerminals`, `editorContinuation`, `dirtyStore`, `CommandPalette`, `query`, `tabNavigator`, `observedHeads`, `shortcutScope`, `bulkClose`). They cover:
+- the tab bar's reveal, fades, count and reserve;
+- the visual order and stepping;
+- indicators;
+- id continuity, titles and names through restart and reopening;
+- the editor-tab recorder;
+- the Command Center's scope-only, transient and order rules;
+- the navigator's provenance rules (remote folders, unverified shells, branches, agents, hidden commands);
+- the recent order;
+- the Ctrl+Tab scope;
+- bulk close: targets, pinned tabs, strip order, the plan, the question, the file routine, the notice, Reopen order, keyboard menu and focus return.
+
+## 10. Native verification
+
+Sandbox with the `relay` fixture, Carbon, 1440 × 900 unless stated. Keyboard focus was read with the driver's new `focused` verb (`design/phase08b/tools/ax.swift`), so no item had to be pressed to find out where focus was.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Indicators and overflow in Carbon, Graphite, AMOLED, Light and compact density | Each shows the fades, a running dot (accent), an unsaved dot (neutral) and the count, with the active tab in view | `11-indicators-overflow-appearances.png` |
+| 10, 25 and 50 tabs | The active tab stays in view; counts 4, 19 and 44, with a dot while a hidden tab runs a command (*Show all 25 tabs. 19 are out of view, 1 running.*) | `12-overflow-10-25-50-tabs.png` |
+| ⌘⇧A | *tabs:* with the *Clear Tabs filter* pill. Recent first, the current tab last; hints *running · 3 panes* and *current*; the footer shows the selected row's path and branch | `13-navigator-rows.png` |
+| Navigator at 50 tabs | Fully drawn in the first capture after the key press (0.24 s, capture time included). *index* puts index.ts first | `14-navigator-50-tabs-search.png` |
+| Overflow control pressed through accessibility | Opens the navigator | — |
+| Enter on a terminal row, then typing | The command ran in that tab's focused pane | — |
+| ⌘⇧A, Return, twice | Flips between the last two tabs | — |
+| Ctrl+Tab from the editor and Ask Glyph | index.ts → Ask Glyph → the first tab (wraps); Ctrl+Shift+Tab steps back | `23-ctrl-tab-steps.png` |
+| Shift+F10 on a tab | The menu opens below the tab with the first item focused. Down, End, Up, Home and typed letters move as described. Esc closes it and focus returns to the tab | `15-tab-menu-bulk-close.png` |
+| *Close terminals to the right* with `sleep 300` in one of six | *Close 6 terminals while work is running?* lists `sleep 300`: *Keeps running unseen for 2 minutes…*; *Glyph keeps 3 closed terminals running for 2 minutes; the shells of the other 3 end now.* Keep tabs open is focused | `16-close-question-running-work.png` (rebuilt wording) |
+| Esc in that question | Nothing closes; focus returns to the tab (after the fix in §7) | — |
+| Close 6 terminals | One notice: *3 of their shells keep running…*. ⌘⇧T brings back the busy tab live: the status bar shows *Running sleep 300 · 4m 16s* | — |
+| *Reopen* in the notice after closing six renamed tabs | All six return in their strip order (busy, t2, t5, t3, t6, t4); the current tab stays current | `18-reopen-strip-order.png` |
+| 41 idle terminals closed from one tab's menu | No question; one notice: *Closed 41 terminals. 3 of their shells keep running for 2 minutes; the rest were ended.* | `17-closed-41-terminals-notice.png` |
+| *Close other files* with README.md unsaved and main.c clean | One question, *Save changes to README.md?*. Esc closes nothing and returns focus to index.ts. *Don't save* closes both; README.md on disk is unchanged | `19-close-other-files-unsaved.png` |
+| The last terminal's menu | *Close terminals to the right* is disabled and End skips to *Close other terminals* | — |
+| Windows of 1000 and 760 px | At 1000 px the active tab stays in view with the fades and the count. At 760 px the sidebar overlays part of the strip, as before this work, and the count stays | `20-narrow-1000.png`, `21-narrow-760.png` |
+| Three tabs | 184 px each (186 px pitch); + follows the last tab; no fade or count | `22-three-tabs-184.png` |
+| Restart | Titles return, renamed or automatic | — |
+| Rename *api*, close with ×, ⌘⇧T, select it | Still *api* | — |
+
+## 11. Not verified natively, and observations
+
+**Not verified natively:**
+- **Reduced motion:** the system setting is the operator's and was not changed. The rules are in §5: no smooth scrolling, static fades, and transitions that collapse under reduced motion.
+- **Focus rings in captures:** WebKit does not match `:focus` in a window that is not key, and the driver never activates the sandbox. Keyboard focus was therefore read through accessibility, not seen in captures.
+- **Pointer-only behaviour:** right-click, drag reordering and hover tooltips. The driver's posted clicks do not land and it cannot hover. The menu was opened from the keyboard instead.
+- **Coding agents in a bulk close:** none was run in the sandbox, as that would mean an unauthorized billable request. The agent wording is covered by tests.
+- **Remote sessions in a bulk close:** no SSH host is available to the sandbox. Covered by tests.
+
+**Observations for real-world validation:**
+- Tabs in the same folder share a title, so with many of them the navigator's rows look alike. The row's footer, its hints and the recent order still tell them apart; real use will show whether a position or pane hint is needed.
+- Fuzzy matching in the Command Center also matches terminal rows on scattered letters (for example *index*), ranked below the real match, as it does for every kind of row.

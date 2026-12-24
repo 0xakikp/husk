@@ -28,6 +28,24 @@ describe("global tab shortcut scope", () => {
     expect(globalTabShortcutAllowed(editor, { ...digit, altKey: true })).toBe(false);
   });
 
+  it("lets Ctrl+Tab step through tabs from any field outside a dialog", () => {
+    const tab = { code: "Tab", shiftKey: false, altKey: false };
+    expect(globalTabShortcutAllowed(inside("monaco-editor"), tab)).toBe(true);
+    expect(globalTabShortcutAllowed(inside("monaco-editor"), { ...tab, shiftKey: true })).toBe(true);
+    expect(globalTabShortcutAllowed(inside("composer"), tab)).toBe(true);
+    expect(globalTabShortcutAllowed(inside("settings-form", "input"), tab)).toBe(true);
+    expect(globalTabShortcutAllowed(inside("monaco-editor"), { ...tab, altKey: true })).toBe(false);
+    for (const role of ["dialog", "alertdialog"]) {
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", role);
+      const field = document.createElement("input");
+      dialog.append(field);
+      document.body.append(dialog);
+      expect(globalTabShortcutAllowed(field, tab)).toBe(false);
+      dialog.remove();
+    }
+  });
+
   it("keeps form fields' keys", () => {
     expect(globalTabShortcutAllowed(inside("settings-form", "input"), digit)).toBe(false);
     expect(globalTabShortcutAllowed(inside("notes", "select"), digit)).toBe(false);

@@ -9,6 +9,8 @@ type DirtyEntry = {
   state: FileState;
   /** For "modified": the versionId at last save. */
   savedVersionId?: number;
+  /** For "new": text typed into it and not undone, which closing would lose. */
+  edited?: boolean;
 };
 
 let dirtyMap: Map<string, DirtyEntry> = new Map();
@@ -56,7 +58,17 @@ export function markModified(path: string, currentVersionId: number): void {
     emit();
     return;
   }
-  if (entry.state === "new" || entry.state === "deleted") return;
+  if (entry.state === "new") {
+    // A new file starts as version 1; typing raises it and undoing lowers it,
+    // as unsavedStateOf reads it from the editor's model.
+    const edited = currentVersionId > 1;
+    if (!!entry.edited !== edited) {
+      dirtyMap.set(path, { ...entry, edited });
+      emit();
+    }
+    return;
+  }
+  if (entry.state === "deleted") return;
   const saved = entry.savedVersionId;
   const state = saved != null && currentVersionId === saved ? "clean" : "modified";
   if (entry.state !== state) {
@@ -81,6 +93,18 @@ export function markDeleted(path: string): void {
 export function clearState(path: string): void {
   dirtyMap.delete(path);
   emit();
+}
+
+export type UnsavedKind = "modified" | "new" | "deleted";
+
+/** What closing the file now would lose, read without the editor: unsaved
+ *  edits, text in a file deleted on disk, or a new file once typed into. A new
+ *  file that could not be opened shows a placeholder and loses nothing. */
+export function unsavedKind(path: string): UnsavedKind | null {
+  const entry = dirtyMap.get(path);
+  if (!entry || entry.state === "clean") return null;
+  if (entry.state === "new" && !entry.edited) return null;
+  return entry.state;
 }
 
 export function subscribeDirty(fn: () => void): () => void {

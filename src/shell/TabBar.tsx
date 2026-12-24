@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  ArrowDown01Icon,
   Cancel01Icon,
   ComputerTerminal02Icon,
   PencilEdit02Icon,
@@ -19,6 +20,9 @@ import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TermTab } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
+import { activeTabRef, stripFiles, tabRefKey, visualTabOrder } from "./tabOrder";
+import { TAB_INDICATOR_WORDS, useTabIndicators, type TabIndicator } from "./tabIndicators";
+import { bulkCloseTargets, type BulkCloseMode } from "./bulkClose";
 import {
   huskContextMenuContentClass,
   huskContextMenuDangerClass,
@@ -26,6 +30,7 @@ import {
 } from "../components/HuskContextMenu";
 import "./TabBar.css";
 import { BRAND } from "../brand/brand";
+import { IS_MAC } from "@/lib/platform";
 import { GlyphMark } from "../brand/GlyphLogo";
 import { copyMenuText } from "../components/copyMenuText";
 import { useMenuPosition } from "../components/useMenuPosition";
@@ -43,12 +48,32 @@ const TAB_COLORS = [
   { name: "slate", class: "border-l-slate-500", hex: "#64748b" },
 ];
 
+/* An overflowing strip fades out over this width on each side with hidden
+   tabs (TabBar.css --husk-tab-fade). A revealed tab stops just clear of it. */
+const TAB_FADE = 20;
+
 function revealTabInStrip(tab: HTMLElement, strip: HTMLElement): void {
   const tabRect = tab.getBoundingClientRect();
   const stripRect = strip.getBoundingClientRect();
   // Scroll this viewport only, never the window or workspace.
-  if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left + 8;
-  else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right + 8;
+  if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left + TAB_FADE;
+  else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right + TAB_FADE;
+}
+
+type Overflow = { left: boolean; right: boolean; hidden: number; running: number; unsaved: number };
+const sameOverflow = (a: Overflow, b: Overflow) =>
+  a.left === b.left && a.right === b.right && a.hidden === b.hidden && a.running === b.running && a.unsaved === b.unsaved;
+
+/** The overflow control's accessible name: how many tabs, how many are out of
+ *  view, and whether any of those is running or unsaved. */
+function overflowLabel(total: number, overflow: Overflow): string {
+  const notes = [
+    overflow.running ? `${overflow.running} running` : "",
+    overflow.unsaved ? `${overflow.unsaved} unsaved` : "",
+  ].filter(Boolean).join(", ");
+  const hidden = overflow.hidden === 1 ? "1 is out of view" : overflow.hidden ? `${overflow.hidden} are out of view` : "";
+  const state = [hidden, notes].filter(Boolean).join(", ");
+  return `Show all ${total} tabs.${state ? ` ${state.charAt(0).toUpperCase()}${state.slice(1)}.` : ""}`;
 }
 
 /* A tab's title. The hidden copy in the active weight (TabBar.css) keeps a
@@ -89,10 +114,16 @@ type TabChipProps = {
   onMouseDragEnter?: () => void;
   onMouseDragEnd?: () => void;
   isMouseDragging?: boolean;
+  /** Observed state shown as a dot after the title: a running command, or
+   *  text that closing would lose. */
+  indicator?: TabIndicator;
+  /** Keep the dot's room even without one, so a content-sized (pinned) tab
+   *  never changes width when a command starts or a file is edited. */
+  reserveIndicator?: boolean;
   children: React.ReactNode;
 };
 
-function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, children }: TabChipProps) {
+function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, indicator, reserveIndicator, children }: TabChipProps) {
   const chipRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const mouseDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -157,6 +188,8 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       data-tab-color={tabColor ? "true" : undefined}
       data-pinned={pinned ? "true" : undefined}
       data-closable={onClose ? "true" : undefined}
+      data-indicator={indicator}
+      data-reserve-indicator={reserveIndicator ? "true" : undefined}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
       // The chip's padding still selects, as before; only the tab is focusable.
       onClick={(e) => { if (e.target === e.currentTarget) onClick(); }}
@@ -184,7 +217,7 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       <div
         ref={mainRef}
         role="tab"
-        aria-label={label}
+        aria-label={indicator ? `${label}, ${TAB_INDICATOR_WORDS[indicator]}` : label}
         aria-selected={active}
         tabIndex={active ? 0 : -1}
         title={title}
@@ -200,11 +233,18 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
           e.preventDefault();
           e.stopPropagation();
           onClose();
+        } else if ((e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && onContextMenu) {
+          // The tab's menu from the keyboard, opened below the tab, as in Files.
+          e.preventDefault();
+          e.stopPropagation();
+          const bounds = e.currentTarget.getBoundingClientRect();
+          chipRef.current?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: bounds.left + 20, clientY: bounds.bottom }));
         }
       }}
       >
         {pinned && <HugeiconsIcon icon={PinIcon} size={9} className="shrink-0 opacity-60" />}
         {children}
+        {(indicator || reserveIndicator) && <span className="husk-tab-state" data-state={indicator} aria-hidden="true" />}
       </div>
       {onClose ? (
         <button
@@ -314,6 +354,9 @@ export function TabBar({
   aiColor,
   animationsEnabled,
   paneControls = null,
+  onShowAllTabs,
+  onCloseTerms,
+  onCloseFiles,
 }: {
   termTabs: TermTab[];
   openFiles: OpenFile[];
@@ -321,7 +364,8 @@ export function TabBar({
   onSelectTerm: (id: number) => void;
   onSelectFile: (path: string) => void;
   onCloseTerm: (id: number) => void;
-  onCloseFile: (path: string) => void;
+  /** May return a promise that settles once an unsaved-text question is answered. */
+  onCloseFile: (path: string) => unknown;
   onNewTerm: () => void;
   onRenameTerm: (id: number, title: string) => void;
   onSetTabColor: (id: number, color: string | undefined) => void;
@@ -345,6 +389,13 @@ export function TabBar({
   paneControls?: PaneControls | null;
   aiColor?: string;
   animationsEnabled?: boolean;
+  /** Opens the Tab Navigator; offered while the strip has tabs out of view. */
+  onShowAllTabs?: () => void;
+  /** Close other terminals, or those to the right of `id` (the tab's menu). */
+  /** May return a promise that settles once any question is answered. */
+  onCloseTerms?: (id: number, mode: BulkCloseMode) => unknown;
+  /** Close other editor tabs, or those to the right of `path`. */
+  onCloseFiles?: (path: string, mode: BulkCloseMode) => unknown;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai" | "settings" | "strip"; id: number; path?: string } | null>(null);
@@ -360,6 +411,51 @@ export function TabBar({
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [menu]);
+  /* Where focus was before the menu opened. A menu action that asks a
+     question (unsaved text, running work) closes the menu first, and the
+     dialog's own focus return then aims at the removed menu item. */
+  const menuReturn = useRef<HTMLElement | null>(null);
+  const afterMenuAction = (result: unknown) => {
+    const returnTo = menuReturn.current;
+    void Promise.resolve(result).finally(() => requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if ((!active || active === document.body) && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    }));
+  };
+  useEffect(() => {
+    if (!menu) return;
+    const element = menuRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    menuReturn.current = previous;
+    element?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus({ preventScroll: true });
+    return () => {
+      if (element?.contains(document.activeElement) || document.activeElement === document.body) previous?.focus({ preventScroll: true });
+    };
+  }, [menu, menuRef]);
+  const typeahead = useRef({ text: "", timer: 0 });
+  const menuKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
+      setMenu(null);
+      return;
+    }
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    let next: HTMLButtonElement | undefined;
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      next = buttons[event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+        : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length];
+    } else if (event.key.length === 1 && event.key !== " ") {
+      window.clearTimeout(typeahead.current.timer);
+      typeahead.current.text += event.key.toLocaleLowerCase();
+      next = [...buttons.slice(index + 1), ...buttons.slice(0, index + 1)]
+        .find((button) => button.textContent?.trim().toLocaleLowerCase().startsWith(typeahead.current.text));
+      typeahead.current.timer = window.setTimeout(() => { typeahead.current.text = ""; }, 500);
+    }
+    next?.focus({ preventScroll: true });
+  };
   const [editValue, setEditValue] = useState("");
   const canClose = termTabs.length + openFiles.length > 1;
   const tabBarRef = useRef<HTMLDivElement>(null);
@@ -383,6 +479,65 @@ export function TabBar({
     if (width > 0) setHeldWidth(width);
   };
 
+  const indicators = useTabIndicators(termTabs, openFiles.map((file) => file.path));
+
+  /* Overflow signposting: the strip fades out on each side that has tabs out
+     of view, and a control after it says how many there are and opens the
+     Tab Navigator. It shows only while tabs do not fit. */
+  const [overflow, setOverflow] = useState<Overflow | null>(null);
+  const overflowRef = useRef<HTMLButtonElement>(null);
+  const measureOverflow = useCallback(() => {
+    const strip = scrollRef.current;
+    const list = tabBarRef.current;
+    if (!strip || !list) return;
+    /* Shown while the strip overflows, and gone once the tabs fit beside it.
+       Showing it can only add overflow and hiding it can only remove some, so
+       this never flips back and forth. Tabs that would fit only without it
+       keep it, with what it hides still counted. */
+    if (strip.scrollWidth <= strip.clientWidth + 1) {
+      setOverflow((previous) => (previous === null ? previous : null));
+      return;
+    }
+    const view = strip.getBoundingClientRect();
+    let hidden = 0;
+    let running = 0;
+    let unsaved = 0;
+    for (const chip of list.querySelectorAll<HTMLElement>(".husk-tab-chip, .husk-tab-rename")) {
+      const box = chip.getBoundingClientRect();
+      // Less than half in view counts as out of view.
+      if (Math.min(box.right, view.right) - Math.max(box.left, view.left) >= box.width / 2) continue;
+      hidden += 1;
+      if (chip.dataset.indicator === "running") running += 1;
+      else if (chip.dataset.indicator) unsaved += 1;
+    }
+    const next = {
+      left: strip.scrollLeft > 1,
+      right: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
+      hidden, running, unsaved,
+    };
+    setOverflow((previous) => (previous && sameOverflow(previous, next) ? previous : next));
+  }, []);
+  // After every render: tabs, their widths and their dots may have changed.
+  useLayoutEffect(measureOverflow);
+  useEffect(() => {
+    const strip = scrollRef.current;
+    const list = tabBarRef.current;
+    if (!strip || !list) return;
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; measureOverflow(); });
+    };
+    strip.addEventListener("scroll", schedule, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    observer?.observe(strip);
+    observer?.observe(list);
+    return () => {
+      strip.removeEventListener("scroll", schedule);
+      observer?.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [measureOverflow]);
+
   // Mouse-based drag state (more reliable than HTML5 DnD in Tauri/WebKit)
   const [mouseDrag, setMouseDrag] = useState<{ kind: "term" | "file"; fromIndex: number } | null>(null);
   const [mouseDragOverIndex, setMouseDragOverIndex] = useState<number | null>(null);
@@ -393,16 +548,26 @@ export function TabBar({
     e.preventDefault();
   };
 
-  // Reveal the active tab when selection or the available strip width changes.
+  // Auxiliary views may not own a tab. Keep the strip keyboard-reachable even
+  // then, without changing the selected workspace or mounting any sessions.
+  useEffect(() => {
+    const tabs = Array.from(tabBarRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
+    const focusedTab = tabs.find((tab) => tab.dataset.activeTab === "true") ?? tabs[0];
+    for (const tab of tabs) tab.tabIndex = tab === focusedTab ? 0 : -1;
+  }, [active, termTabs, openFiles, settingsOpen, aiOpen, aiPinned]);
+
+  /* Reveal the active tab when it changes, moves, or the strip's width
+     changes. Not when a background terminal retitles itself or a command
+     finishes: those update the tabs too, and revealing then would snap the
+     strip back while someone scrolls it to look at other tabs. */
+  const order = visualTabOrder({ termTabs, openFiles, settingsOpen, aiOpen, aiPinned });
+  const activeRef = activeTabRef(active);
+  const activeKey = activeRef ? tabRefKey(activeRef) : "";
+  const activePosition = activeRef ? order.findIndex((ref) => tabRefKey(ref) === activeKey) : -1;
   useEffect(() => {
     const bar = tabBarRef.current;
     const strip = scrollRef.current;
     if (!bar || !strip) return;
-    const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[role="tab"]'));
-    const focusedTab = tabs.find((tab) => tab.dataset.activeTab === "true") ?? tabs[0];
-    // Auxiliary views may not own a tab. Keep the strip keyboard-reachable even
-    // then, without changing the selected workspace or mounting any sessions.
-    for (const tab of tabs) tab.tabIndex = tab === focusedTab ? 0 : -1;
     const revealActiveTab = () => {
       const activeTab = bar.querySelector<HTMLElement>('[data-active-tab="true"]');
       if (!activeTab) return;
@@ -412,7 +577,7 @@ export function TabBar({
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealActiveTab);
     observer?.observe(strip);
     return () => observer?.disconnect();
-  }, [active, termTabs, openFiles, settingsOpen, aiOpen, aiPinned]);
+  }, [activeKey, activePosition]);
 
   // Horizontal wheel scroll
   useEffect(() => {
@@ -447,6 +612,8 @@ export function TabBar({
     <div
       ref={scrollRef}
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      data-overflow-left={overflow?.left ? "true" : undefined}
+      data-overflow-right={overflow?.right ? "true" : undefined}
     >
       {/* As wide as the strip, so tabs compress into it before it scrolls. */}
       <div
@@ -513,6 +680,8 @@ export function TabBar({
               }}
               animate={animationsEnabled}
               pinned={true}
+              indicator={indicators.unsaved.get(f.path)}
+              reserveIndicator
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/plain", `file:${f.path}`);
@@ -602,6 +771,8 @@ export function TabBar({
               animate={animationsEnabled}
               color={t.color}
               pinned={t.pinned}
+              indicator={indicators.running.has(t.id) ? "running" : undefined}
+              reserveIndicator={t.pinned}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/plain", `term:${index}`);
@@ -668,6 +839,7 @@ export function TabBar({
               }}
               animate={animationsEnabled}
               pinned={false}
+              indicator={indicators.unsaved.get(f.path)}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/plain", `file:${f.path}`);
@@ -749,6 +921,21 @@ export function TabBar({
         )}
       </div>
     </div>
+        {overflow ? (
+          <button
+            ref={overflowRef}
+            type="button"
+            className="husk-tab-overflow"
+            aria-label={overflowLabel(tabCount, overflow)}
+            aria-keyshortcuts={IS_MAC ? "Meta+Shift+A" : "Control+Shift+A"}
+            title={`${overflow.hidden ? `${overflow.hidden === 1 ? "1 tab" : `${overflow.hidden} tabs`} out of view · ` : ""}Show all tabs (${IS_MAC ? "⌘⇧A" : "Ctrl+Shift+A"})`}
+            data-indicator={overflow.running ? "running" : overflow.unsaved ? "unsaved" : undefined}
+            onClick={() => onShowAllTabs?.()}
+          >
+            {overflow.hidden ? <span className="husk-tab-overflow-count">{overflow.hidden > 99 ? "99+" : overflow.hidden}</span> : null}
+            <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -780,6 +967,8 @@ export function TabBar({
                   className={cn(huskContextMenuContentClass, "fixed z-50 min-w-[160px]", menuFile && "file-entry-menu")}
                   ref={menuRef}
                   role="menu"
+                  aria-label={menuFile?.name ?? menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}
+                  onKeyDown={menuKeys}
                 >
                   {menuFile ? <FileMenuInfo key={menuFile.path} entry={menuFile} /> :
                     <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}</div>}
@@ -918,7 +1107,7 @@ export function TabBar({
                           if (!tab?.pinned) onCloseTerm(menu.id);
                         } else if (menu.kind === "file") {
                           const file = openFiles.find((f) => f.path === menu.path);
-                          if (!file?.pinned) onCloseFile(menu.path!);
+                          if (!file?.pinned) afterMenuAction(onCloseFile(menu.path!));
                         }
                         setMenu(null);
                       }}
@@ -931,6 +1120,27 @@ export function TabBar({
                       <span className="flex-1 text-left">Close</span>
                     </button>
                   ) : null}
+                  {(menu.kind === "term" && onCloseTerms) || (menu.kind === "file" && onCloseFiles) ? (() => {
+                    // Within the tab's own kind; pinned tabs stay (bulkClose.ts).
+                    const terminal = menu.kind === "term";
+                    // Strip order: "to the right" is what the person sees to the right.
+                    const files = stripFiles(openFiles);
+                    const index = terminal ? termTabs.findIndex((t) => t.id === menu.id) : files.findIndex((f) => f.path === menu.path);
+                    const tabs: readonly { pinned?: boolean }[] = terminal ? termTabs : files;
+                    const noun = terminal ? "terminals" : "files";
+                    const run = (mode: BulkCloseMode) => {
+                      setMenu(null);
+                      afterMenuAction(terminal ? onCloseTerms!(menu.id, mode) : onCloseFiles!(menu.path!, mode));
+                    };
+                    return (["others", "right"] as const).map((mode) => {
+                      const none = bulkCloseTargets(tabs, index, mode).length === 0;
+                      return <button key={mode} type="button" role="menuitem" disabled={none}
+                        className={cn(huskContextMenuItemClass, none && "text-muted-foreground cursor-not-allowed")}
+                        onClick={() => run(mode)}>
+                        <span className="flex-1 text-left">{mode === "others" ? `Close other ${noun}` : `Close ${noun} to the right`}</span>
+                      </button>;
+                    });
+                  })() : null}
                 </div>
               </>,
               document.body,

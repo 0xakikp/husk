@@ -26,7 +26,7 @@ Evidence: design/core/{controls,workspace,surfaces}.js, design/native/{main,term
 |---|---|---|---|---|---|
 | 1 | P | First run, profile, Welcome replay, setup | `welcome`, `App.tsx` | Keep first run separate from Home; resume only on request | Repeat launch, skip, new profile; no extra shell |
 | 2 | N | Native chrome, menu, window movement, sidebar, status and keyboard routing | `shell`, `header`, `shortcuts`, `App.tsx` | Stable rail and workspace name; preserve OS accelerators | Mac undo, Windows/Linux controls, keyboard-only, zoom, narrow |
-| 3 | N | Command palette, recent/pinned sources, paths, shortcuts, quick switch | `command-palette`, `switcher` | One search entry; surface destination before action | Escape restores prior element; no command from navigation; IME |
+| 3 | N | Command palette, recent/pinned sources, paths, shortcuts, quick switch | `command-palette`, `command-palette/tabNavigator.ts` | One search entry; surface destination before action | Escape restores prior element; no command from navigation; IME |
 | 4 | B | Workspace roots, folder selection, project switching | `workspace`, `explorer` | Scope switcher with draft and stale-context warning | Switch A/B with dirty editors, SSH, pending chat |
 | 5 | N | Tab create, select, pin, rename, reorder, close, overflow | `useTerminalTabs.ts`, `TerminalStack.tsx` | Preserve keyed host and visible active tab | Many tabs, running jobs, close guard, stable PTY IDs |
 | 6 | N | Nested splits, resize, pane focus, zoom, move pane to tab | `terminalPanes.tsx`, `terminal/TerminalPaneHeader.tsx` | Focus hides chrome; zoom and detach remain distinct | Four panes, restore layout, same processes and text |

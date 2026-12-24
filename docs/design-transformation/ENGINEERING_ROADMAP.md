@@ -319,7 +319,18 @@ Operator brief: Glyph stays fluid and organised with 10, 20 or 50 open tabs, in 
 
 **Scheduling:** after the remaining 10B items and before 10C, so the agent indicators can use 10C's task state. Sizing is built first, since the overflow affordances and the navigator depend on the widths it sets. Evidence goes to the Phase 12 Astra audit.
 
-**Built so far:** relaxed adaptive sizing (2026-12-24, [TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §3). Tabs share 184 px and compress evenly to 128 px before the strip scrolls. Pinned tabs are compact. The bar keeps room for the layout actions, and widths hold while tabs are closed with the pointer. Overflow signposting, the navigator, ⌘1–9 order and indicators follow.
+**Built** (2026-12-24, [TAB_MANAGEMENT.md](TAB_MANAGEMENT.md)):
+- **Relaxed adaptive sizing (§3).** Tabs share 184 px and compress evenly to 128 px before the strip scrolls. Pinned tabs are compact. The bar keeps room for the layout actions, and widths hold while tabs are closed with the pointer.
+- **Continuity (§4).** Tab ids, and with them docked chats, survive restarts and reopening. Editor tabs are no longer forgotten after visiting a folder.
+- **Order, indicators and overflow (§5).** One visual order for ⌘1–9, Ctrl+Tab and the navigator, with Ctrl+Tab working from fields. Running and unsaved indicators come from observed state. Edge fades and an overflow control count the hidden tabs.
+- **Tab Navigator (§6).** In the Command Center: ⌘⇧A, the overflow control or `tabs:`. Recent tabs come first, rows show observed state only, and the default results are unchanged.
+- **Close other tabs and tabs to the right (§7).** Bulk closing respects unsaved files, running work and the retention policy.
+- **Grouping** is deferred (operator decision, 2026-12-24).
+
+**Operator decisions (2026-12-24):**
+- The navigator and its recent-first order are kept, and the default Command Center results stay as they were.
+- No close action in the navigator for now. Close Others and Close to the Right go in the tab's menu.
+- Relaxed sizing, horizontal scrolling and overflow are confirmed. Grouping waits for real-world need.
 
 ### True terminal Focus Mode (recorded 2026-12-24)
 
@@ -552,7 +563,28 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - Discovery never sends terminal history, workspace files or credentials.
 - Services that don't exist yet are recorded as future requirements, not built in 08B.
 
-## Multi-account developer identity (recorded 2026-12-23)
+## Multi-account developer identity (recorded 2026-12-23; approved 2026-12-24)
+
+**Approved (operator, 2026-12-24):** multi-account GitHub support, as the Git Identity Manager inside the existing Connections and Source Control architecture. It supports:
+- several GitHub accounts configured at once, personal and organisation identities;
+- account assignments per repository, with optional workspace defaults, remembered;
+- explicit switching;
+- awareness of the commit author and email, SSH and HTTPS authentication, and the signing identity where supported;
+- a clear repository identity before committing or publishing.
+
+Three identities stay distinct: GitHub API authentication, the Git author identity and the Git transport credentials.
+
+Constraints:
+- Glyph never silently switches the global GitHub CLI account. It never overwrites global Git configuration or modifies personal SSH configuration, and never exposes credentials.
+- It uses secure credential storage and explicit authorization, and keeps repository isolation and the network-operation safeguards.
+
+**Everyday switching without Settings (operator, 2026-12-24).** Everyday account and repository-identity switching never requires opening Settings. It is reached directly from:
+- a refined account selector in Source Control's repository header;
+- Command Center actions to switch GitHub accounts, change the commit identity and inspect the repository identity;
+- the Context Bar's Git details, where appropriate;
+- the commit and push review surfaces.
+
+Settings → Connections stays responsible for adding, authenticating, removing and managing accounts. Each surface keeps the GitHub API identity, the commit author identity, the signing identity and the SSH or HTTPS transport visibly separate. Switching one never silently changes the others, and never affects an unrelated repository. CORE fidelity applies in all four appearances.
 
 **Architecture in 08B:**
 - The Connections data model must allow **several accounts per service**, each with a label, status, default flag and workspace or repository assignments. No single global account is assumed.
@@ -566,13 +598,59 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
   - repository-specific config.
   It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval. Built in 10B for the commit author, signing, remotes and their transport (PHASE10B §10).
 - Workspace-scoped switching and identity inspection in the Command Center, without interrupting terminal sessions or running Git operations. Inspection: *Show Git commit identity* (PHASE10B §10); switching waits for the decision above.
-- GitLab and GitHub Enterprise are evaluated later, not built early.
+- GitLab and GitHub Enterprise are evaluated later, not built early. The pull request work (below) designs its provider adapter so GitLab merge requests can follow without a second review architecture.
 
 **Security:**
 - Platform secure storage; per-account isolation.
 - Tokens, private keys and credential contents are never shown.
 - Account credentials are never shared with AI providers or coding agents automatically.
 - Never change global `gh` authentication silently. Disconnecting inside Glyph never revokes unrelated external sessions.
+
+## Native pull request and code review experience (recorded 2026-12-24, 10B and 10C)
+
+Operator brief: extend `GitReviewPanel`, Source Control, the Git provider integration and the approved multi-account architecture into a professional native pull request experience. Audit what exists first; do not build a competing Git client.
+
+**Requirement:**
+- **Navigation:** browse and filter pull requests:
+  - open, draft, closed and merged;
+  - authored by the current account;
+  - awaiting the user's review, and assigned or requested reviews.
+
+  Reached from Source Control and the Command Center.
+- **Native PR workspace (CORE):**
+  - the description and metadata;
+  - source and destination branches;
+  - changed files, with unified and side-by-side diffs;
+  - commit history;
+  - CI checks and any available failure details;
+  - reviewers and review status;
+  - discussion, inline review comments and review conversations;
+  - mergeability and branch protection, where available.
+
+  Provider data is real, and stale, unavailable and verified information are told apart.
+- **Review actions:**
+  - general and inline comments, and replies to review comments;
+  - approve and request changes;
+  - resolve conversations where authorized;
+  - create regular and draft pull requests, and request reviewers;
+  - explicit merge actions using the strategies the repository supports.
+
+  The effective GitHub account is shown before any review is published or any remote mutation is made. Repository permissions, required checks and branch protection are respected. Nothing is approved, commented or merged automatically.
+- **AI-assisted review:** with Ask Glyph and the existing structured code review (§4):
+  - PR summaries, evidence-based findings, security review, regression analysis, test coverage review and draft inline comments;
+  - findings are bound to real files, lines and the reviewed commit, and invalidated or revalidated when the PR changes;
+  - AI-written comments go to GitHub only after explicit review by the user.
+- **Local verification:** check out and test a PR in an isolated worktree (PHASE10B §4), without disturbing the current branch or uncommitted changes. Untrusted PR code is never run automatically.
+- **Architecture and security:**
+  - reuse Connections and the Git Identity Manager, with securely stored credentials and per-repository account assignments;
+  - prefer the minimum permissions;
+  - keep the GitHub API identity separate from the commit author and transport identities;
+  - a provider adapter that GitLab merge requests can extend without duplicating the review architecture.
+- **Verification:** CORE fidelity in all four appearances, using isolated repositories and authorized test accounts. Tests against mocked providers are reported separately from verification against a real remote.
+
+**Scheduling:** after the Git Identity Manager, whose effective account every remote action shows. It starts with an audit of `GitReviewPanel` (it already loads a pull request's branch for AI review: PHASE10B §7), `IssuesPanel` and the provider code. Navigation, the workspace and the review actions belong to 10B. The AI-assisted review, bound to Task Mode's provenance, belongs to 10C.
+
+**Constraint on real-remote verification:** no authorized GitHub test account is available to this run. Contacting GitHub with the operator's own account would also cross the standing boundary on production infrastructure. Real-remote verification is therefore recorded as blocked until an authorized test account is provided. Mocked-provider tests and local fixture repositories stand in, and are labelled as such.
 
 ## Astra audit scope (Phase 12)
 
@@ -604,6 +682,7 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - **Native interaction checks (real pointer, not unit tests):** the outstanding list in HANDOFF.md: hover row actions in Ask Glyph and the Working Set, detached Details expansion, detached Save note.
 - **Ask Glyph fidelity:** the major visual fidelity requirement above, including response provenance parity across docked, full and detached views.
 - **Theme identity:** Graphite, Carbon, AMOLED and Light each reviewed for visual fidelity, accessibility and contrast, with native evidence.
+- **Pull requests and code review:** navigation, the PR workspace, review actions shown with the effective account, AI findings bound to revisions, isolated worktree checkout, and mocked-provider evidence kept apart from real-remote verification.
 - **Connections and identity:** connection management; CLI authentication safety (no token extraction, no automatic installs or sign-ins, no billable status checks); provider isolation; multi-account isolation; identity correctness (API, author and transport kept separate); credential safety; migration compatibility.
 
 ## Remember this fix removed (recorded 2026-12-23, Phase 08C)

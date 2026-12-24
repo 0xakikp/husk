@@ -6,6 +6,11 @@
  * switching: Monaco binds no plain modifier+digit chord, and every other
  * modifier key (⌘T, ⌘⇧W, ⌘⇧A, ⌘⇧V…) stays with the editor as before.
  *
+ * Ctrl+Tab and Ctrl+⇧Tab step through every tab from any field outside a
+ * dialog. They reach file tabs, Settings and Ask Glyph, each of which focuses
+ * a field, so a field that kept them would end the cycle there. No field binds
+ * the chord: Monaco binds only Tab and ⇧Tab. Inside a dialog they stay with it.
+ *
  * Phase 09: ⌘/Ctrl+⇧V (clipboard history) also works from plain text fields
  * such as the Ask Glyph input. The picker only copies the chosen entry and
  * returns focus to the field, so ⌘V then pastes it there. Plain fields have
@@ -20,6 +25,7 @@ export function globalTabShortcutAllowed(
   const editing = tag === "input" || tag === "textarea" || tag === "select" || !!element?.isContentEditable;
   if (!editing) return true;
   if (element?.closest(".xterm")) return true;
+  if (event.code === "Tab" && !event.altKey) return !element?.closest('[role="dialog"], [role="alertdialog"]');
   if (event.code === "KeyV" && event.shiftKey && !event.altKey && !element?.closest(".monaco-editor")
     && (tag === "input" || tag === "textarea" || !!element?.isContentEditable)) return true;
   return !!element?.closest(".monaco-editor") && /^Digit[1-9]$/.test(event.code) && !event.shiftKey && !event.altKey;

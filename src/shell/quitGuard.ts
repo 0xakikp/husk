@@ -25,7 +25,20 @@ export type ObservedTerminalWork = Readonly<{ leafId: number; label: string; exe
 export type ObservedJob = Readonly<{ handle: number; command: string; exited: boolean; started_at_ms: number }>;
 
 const AGENTS = new Set(["claude", "codex", "aider", "gemini", "opencode", "goose", "amp", "cursor-agent", "copilot", "crush", "qwen"]);
+
+/** A coding agent's command name, as quit protection and the Tab Navigator name it. */
+export function isCodingAgent(executable: string): boolean {
+  return AGENTS.has(executable);
+}
 const CONNECTIONS = new Set(["ssh", "mosh", "autossh", "et"]);
+
+export type TerminalWorkKind = "remote-connection" | "remote-command" | "agent" | "command";
+/** What observed terminal work is, as quit protection and closing tabs describe it. */
+export function terminalWorkKind(work: Pick<ObservedTerminalWork, "executable" | "remote">): TerminalWorkKind {
+  return CONNECTIONS.has(work.executable) ? "remote-connection"
+    : work.remote ? "remote-command"
+      : AGENTS.has(work.executable) ? "agent" : "command";
+}
 
 export function classifyQuitWork(
   terminals: readonly ObservedTerminalWork[],
@@ -38,13 +51,14 @@ export function classifyQuitWork(
     const retained = retainedLeaves.has(work.leafId);
     const host = work.host ?? "the remote host";
     const base = { id: `term-${work.leafId}`, title: work.label, retained, startedAt: work.startedAt };
-    if (CONNECTIONS.has(work.executable)) {
+    const kind = terminalWorkKind(work);
+    if (kind === "remote-connection") {
       items.push({ ...base, kind: "remote-connection",
         effect: `Quitting closes this connection${work.host ? ` to ${work.host}` : ""}. Work on that host stops unless it runs in tmux, screen or nohup.` });
-    } else if (work.remote) {
+    } else if (kind === "remote-command") {
       items.push({ ...base, kind: "remote-command",
         effect: `Runs on ${host}. Quitting closes the connection, so it may stop unless it is detached.` });
-    } else if (AGENTS.has(work.executable)) {
+    } else if (kind === "agent") {
       items.push({ ...base, kind: "agent", effect: "A coding agent on this computer. Quitting ends it." });
     } else {
       items.push({ ...base, kind: "command", effect: "Runs on this computer. Quitting ends it." });

@@ -1,4 +1,4 @@
-# Live handoff · 2026-12-24 · Phase 10B in progress (autonomous run)
+# Live handoff · 2026-12-24 · tab management checkpoint; Focus Mode next (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
@@ -46,11 +46,22 @@
 - Phase 10A is complete with §20 (checkpoint commit after 107aaad, a4d6f73 and the plan and block-action commit). Operator review of 10A is still open under the autonomous run.
 - 10B, remaining:
   - Repository awareness (roadmap §5b): the confirmation before publishing (PHASE10B §8), one wording on every surface, the upstream state in the status bar's tooltip and menu, and the linked-worktree mark (PHASE10B §9) are done. The repository identity check moves to 10C with task provenance, because it compares a repository with the one a task or approval recorded.
-  - Multi-account identity: the commit identity is done (PHASE10B §10). GitHub accounts per workspace or repository wait for the operator's decision (Pending decisions below).
+  - Multi-account identity: the commit identity is done (PHASE10B §10). GitHub multi-account support is approved (2026-12-24) as the Git Identity Manager, with everyday switching outside Settings (Approved decisions below). It follows Focus Mode.
+  - Native pull request and code review experience (approved brief, 2026-12-24): after the Git Identity Manager; navigation, the workspace and review actions in 10B, AI-assisted review in 10C.
   - Multiple repositories per workspace: done (PHASE10B §11). Seen there: nothing can pin a project root now, since `src/header/WorkspacePath.tsx` is no longer mounted; roots pinned before still apply.
 - Return-review package and hands-on acceptance checklist (extended authorization): [RETURN_REVIEW.md](RETURN_REVIEW.md) and [ACCEPTANCE.md](ACCEPTANCE.md), first written after the §7 checkpoint from an inventory checked against the phase documents. Update both at each checkpoint.
-- Tab management and overflow (operator briefs, 2026-12-23): queued after 10B as its own roadmap item, audited first so nothing is duplicated. The second brief, relaxed adaptive tab sizing, was built first within it ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §3, verified natively except the pointer-only width hold and hover tooltip). The rest follows 10B's repository awareness. One defect the audit found was fixed at once instead of waiting: closing a file tab discarded unsaved edits without asking, and quitting did not count them ([TAB_MANAGEMENT.md](TAB_MANAGEMENT.md) §2, verified natively).
-- True terminal Focus Mode (operator brief, 2026-12-24): queued after tab management and before 10C, as its own roadmap item with a read-only audit of today's Focus (it closes the sidebar and solos the focused pane, which the brief replaces with keeping splits).
+- Tab management and overflow (operator briefs, 2026-12-23; accepted as an intermediate checkpoint 2026-12-24): [TAB_MANAGEMENT.md](TAB_MANAGEMENT.md).
+  - Built: the unsaved-text fix (§2), relaxed sizing (§3), continuity (§4), one visual order with indicators and overflow (§5), the Tab Navigator (§6), and Close Others and Close to the Right (§7).
+  - Verified natively in four appearances, at 3 to 50 tabs and at 1000 and 760 px. The exceptions, verified by tests, are listed in §11.
+  - Grouping is deferred.
+- True terminal Focus Mode (operator brief, 2026-12-24): next, as its own roadmap item, starting from a read-only audit of today's Focus. Today's Focus closes the sidebar and solos the focused pane; the brief replaces that with keeping splits.
+- Then, in order:
+  - the Git Identity Manager (approved 2026-12-24);
+  - the native pull request experience;
+  - 10C;
+  - 10D;
+  - Phase 11;
+  - stop at the Phase 12 gate.
 
 **Approved decisions (operator, 2026-12-23, after the 10A checkpoint):**
 - **Reopen Closed Terminal:**
@@ -73,6 +84,23 @@
   - Approved: a custom bridge rather than Monaco's bundled client, covering TypeScript, JavaScript, Rust, Kotlin, Python, Go, Java, C, C++, C#, Swift, PHP, Ruby, Lua, Bash, HTML, CSS, JSON, YAML, Terraform, Dockerfile, SQL, Vue, Svelte, Dart and Zig, with custom servers.
   - Rules: never install servers or run them in untrusted folders; keep Monaco's workers and the declaration index as fallbacks; keep verified and experimental adapters apart.
   - Built in PHASE10A §17. It supersedes the §15 pending decision.
+
+**Approved decisions (operator, 2026-12-24):**
+- **Tab management** is accepted as an intermediate checkpoint. Keep the Tab Navigator and its recent-first order, and keep the default Command Center results as they were. No close action in the navigator for now. Close Others and Close to the Right go in the tab's menu and respect unsaved files, running commands, agents and terminal retention. Relaxed sizing, horizontal scrolling and overflow are confirmed. Grouping is deferred unless real use shows a need.
+- **Multi-account GitHub is approved:** the Git Identity Manager, inside the existing Connections and Source Control architecture (roadmap, Multi-account developer identity). It supersedes the pending decision from PHASE10B §10.
+  - It supports several accounts at once, personal and organisation identities, and per-repository assignments with optional workspace defaults.
+  - Switching is explicit, and the author, email, SSH and HTTPS transport and signing identity are each shown.
+  - API authentication, author identity and transport credentials stay distinct.
+  - It never silently switches the global `gh` account, never overwrites global Git config or personal SSH config, and never exposes credentials.
+  - **Everyday switching without Settings:**
+    - the place to switch: an account selector in Source Control's repository header, Command Center actions, the Context Bar's Git details, and the commit and push review surfaces;
+    - Settings → Connections only adds, authenticates, removes and manages accounts;
+    - switching one identity never changes the others or an unrelated repository.
+- **Native pull request and code review experience** (roadmap item of the same name): PR navigation, a CORE review workspace, review actions shown with the effective account, AI-assisted review bound to revisions, and isolated worktree checkout.
+  - It extends `GitReviewPanel` and Source Control after an audit. There is no second Git client, and a provider adapter leaves room for GitLab.
+  - Nothing is approved, commented or merged automatically.
+  - Real-remote verification needs an authorized test account, which this run does not have, so it is recorded as blocked. Mocked-provider tests are labelled as such.
+- **Focus Mode** follows tab management. Then the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
@@ -107,7 +135,6 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Windows/Linux Ctrl chords in the terminal; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
-- GitHub accounts per workspace or repository (PHASE10B §10). The GitHub CLI has one active account per host for the whole computer, and switching it from Glyph would switch it for every terminal. The choices are Glyph-held tokens (a credential store, a sign-in flow and a token per account) or a GitHub CLI configuration per workspace (a sign-in for each). Until then Glyph lists accounts and switches none.
 
 **Checkpoints:** Phase 06 af29835…2069533 · 06B to 3987cb9 · 07 25d86da…b87dc39 · 08A to b305846 · 08B a0a1c21…53db057 · 08C 77df4f5 → latest `git log`.
 
@@ -124,11 +151,12 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Local AI fixture for sandbox evidence: `GLYPH_FIXTURE_CHUNK_MS=40 node design/phase07/tools/fixture-ai.mjs 1234` (127.0.0.1 only; no tool calls). A detached window is captured by its own id after checking that its owner pid is the sandbox process.
 - Sandbox only, through `design/phase06b/tools/sb.sh`: pid-targeted keys, window-id shots, `record`, and AX verbs (`press|focus|menu|find|names`, label `"AXRole::Name"`). Never use region capture. `focus "AXTextField::<name>"`, then `text`, types into any field; Backspace is key 51. A Radix menu trigger (for example `AXPopUpButton::Terminal status details and preferences`) ignores `press`, because Radix opens on pointer-down; `focus` it, then Return (key 36).
 - ⌘⇧T reopens the last closed terminal (focuses the terminal when none); ⌘⇧L toggles the chat; Settings via `press "AXCheckBox::Settings"`, then `focus "Search settings"`.
+- `sb.sh glyph focused` prints the element with keyboard focus, read only: check where a key moved focus before pressing Return. Focus rings never show in captures, because the sandbox window is never key. A tab's menu opens from the keyboard: `focus "AXRadioButton::<tab>"`, then Shift+F10 (key 109 with shift).
 
 **Processes:** this session starts and quits the sandbox Glyph Dev. Language servers it starts end with it; the operator's own editors and their servers are left alone. The parent checkout's `pnpm tauri dev` and `/Applications/husk.app` belong to the operator and are left alone.
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** 10B is done except the GitHub accounts, which wait for a decision. Next, the rest of tab management, then True terminal Focus Mode, then 10C (task provenance and the repository identity check). Last full regression (PHASE10B §11, 2026-12-24): Vitest 392 files / 4,835 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 157 commands; round02, updater, updates.test and diff check pass.
+**Next action:** the tab-management checkpoint is committed and pushed. Next, True terminal Focus Mode; then the Git Identity Manager, the native pull request experience, 10C (task provenance and the repository identity check), 10D and Phase 11, stopping at the Phase 12 gate. Last full regression (tab-management checkpoint, 2026-12-24): Vitest 398 files / 4,890 passed / 10 skipped, 8 of them the real-server harness, which runs only with `GLYPH_LSP_SERVERS`; tsc clean; Rust 255; coverage 68 rows / 149 refs / 157 commands; round02, updater, updates.test and diff check pass. The continuity matrix's quick-switch row now points at the Tab Navigator, which replaced `src/switcher`.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

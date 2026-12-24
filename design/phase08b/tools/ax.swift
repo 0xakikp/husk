@@ -15,6 +15,9 @@
 //   ax PID value  "Label" [nth]   print its whole text value (not secure fields)
 //   ax PID find   "Label"         list matches: role, name, frame
 //   ax PID names  [ROLE]          list named elements (discovery)
+//   ax PID focused                print the element with keyboard focus
+//                                 (role, names, frame), to check focus moves
+//                                 without pressing anything
 // A label may carry a role: "AXRadioButton::relay".
 //
 // Names are AXTitle, AXDescription (aria-label) or a string AXValue, matched
@@ -75,6 +78,21 @@ let nth = args.count > 4 ? Int(args[4]) ?? 1 : 1
 let roots = (attr(app, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
 
 switch command {
+case "focused":
+  // The application's focused element is only reported while it is active,
+  // which the driver never makes it, so look for the element that says so.
+  var focused: AXUIElement?
+  if let element = attr(app, kAXFocusedUIElementAttribute as String) { focused = (element as! AXUIElement) }
+  for root in roots where focused == nil {
+    _ = walk(root) { element in
+      guard (attr(element, kAXFocusedAttribute as String) as? Bool) == true,
+            string(element, kAXRoleAttribute as String) != "AXWindow" else { return false }
+      focused = element
+      return true
+    }
+  }
+  guard let focused else { print("none"); exit(0) }
+  print("\(string(focused, kAXRoleAttribute as String) ?? "?")\t\(names(focused).joined(separator: " | "))\t\(frame(focused))")
 case "names":
   for root in roots {
     _ = walk(root) { element in

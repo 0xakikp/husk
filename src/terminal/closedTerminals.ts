@@ -40,6 +40,12 @@ export type ClosedTerminal = {
   panes: number;
   /** Where a single closed split pane sat, so reopen can put it back. */
   origin?: PaneOrigin;
+  /** The closed tab's id, so a reopened tab keeps it, and with it its docked
+   *  chat. Absent for a single pane closed out of a split. */
+  tabId?: number;
+  /** The title was given by hand: a reopened tab keeps it rather than taking
+   *  its folder's name again. */
+  renamed?: boolean;
 };
 
 type Entry = ClosedTerminal & { timer: ReturnType<typeof setTimeout> | null };
@@ -75,7 +81,7 @@ function end(entry: Entry) {
 /** Records a closed tab or pane. With retention off, or when the window is
  *  zero, its sessions are disposed now, exactly as before this feature. */
 export function retainClosedTerminal(
-  closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin },
+  closed: { title: string; color?: string; root: Pane; focused: number; origin?: PaneOrigin; tabId?: number; renamed?: boolean },
   retention: ClosedTerminalRetention,
   now = Date.now(),
 ): ClosedTerminal {
@@ -84,6 +90,8 @@ export function retainClosedTerminal(
     id: ++seq, title: closed.title, color: closed.color, root: closed.root, focused: closed.focused,
     closedAt: now, live: ms > 0, expiresAt: ms > 0 ? now + ms : null, timer: null,
     cwd: findCwd(closed.root, closed.focused), panes: leafIds(closed.root).length, origin: closed.origin,
+    ...(closed.tabId === undefined ? {} : { tabId: closed.tabId }),
+    ...(closed.renamed ? { renamed: true } : {}),
   };
   entries = [entry, ...entries];
   if (entry.live) {
@@ -114,7 +122,7 @@ function liveRoot(node: Pane): Pane {
   return { ...node, a: liveRoot(node.a), b: liveRoot(node.b) };
 }
 
-export type Reopened = { title: string; color?: string; root: Pane; focused: number; live: boolean; origin?: PaneOrigin };
+export type Reopened = { title: string; color?: string; root: Pane; focused: number; live: boolean; origin?: PaneOrigin; tabId?: number; renamed?: boolean };
 
 /** Removes an entry (the newest by default) and returns what to reopen. Live
  *  entries return their original root so the same sessions reattach. */
@@ -126,11 +134,11 @@ export function takeClosedTerminal(id?: number): Reopened | null {
   entry.timer = null;
   let result: Reopened;
   if (entry.live) {
-    result = { title: entry.title, color: entry.color, root: liveRoot(entry.root), focused: entry.focused, live: true, origin: entry.origin };
+    result = { title: entry.title, color: entry.color, root: liveRoot(entry.root), focused: entry.focused, live: true, origin: entry.origin, tabId: entry.tabId, renamed: entry.renamed };
   } else {
     const root = reconstructPane(entry.root);
     const ids = leafIds(root);
-    result = { title: entry.title, color: entry.color, root, focused: ids[0], live: false, origin: entry.origin };
+    result = { title: entry.title, color: entry.color, root, focused: ids[0], live: false, origin: entry.origin, tabId: entry.tabId, renamed: entry.renamed };
   }
   publish();
   return result;

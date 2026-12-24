@@ -159,12 +159,14 @@ Other sandbox-only behavior:
 
 - `post.swift` is compiled to `.glyph-dev/post`. It posts keyboard events to one pid with `CGEvent.postToPid` from a private event source. It never uses the HID stream, so the operator's keyboard and other apps are unaffected whatever is frontmost.
 - `sb.sh glyph|core key|text|shot|frame` resolves the sandbox pid and refuses it unless `ps -E` shows `GLYPH_DEV_SANDBOX=1`. It captures by window id only, and an exit trap returns focus to the operator's app if the target activated itself.
+- `sb.sh glyph focused` (`design/phase08b/tools/ax.swift`, compiled to `.glyph-dev/ax`) prints the element that has keyboard focus: role, names and frame. It reads only. Use it to check where a key moved focus without pressing anything, for example before Return on a menu whose items include *Copy*.
 
 Limits:
 
 - Pid-posted mouse clicks do not land.
 - Menu key equivalents such as ⌘, do not reach the menu (use the palette).
 - Hover cannot be driven.
+- WebKit does not match `:focus` in a window that is not key, and the driver never activates the sandbox, so focus rings do not show in captures. Read focus with `focused` instead.
 - Never use `screencapture -R`, which records whatever is on screen.
 
 ### Sandbox reset

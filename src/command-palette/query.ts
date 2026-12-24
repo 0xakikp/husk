@@ -4,6 +4,7 @@ import type { LauncherKind } from "./CommandPalette";
    feature discoverable without requiring users to memorise one-letter forms. */
 const SCOPE_TOKENS: Record<string, LauncherKind> = {
   cmd: "command", command: "command", commands: "command",
+  t: "tab", tab: "tab", tabs: "tab",
   n: "note", note: "note", notes: "note",
   f: "file", file: "file", files: "file",
   g: "grep", grep: "grep", content: "grep", contents: "grep",
@@ -22,6 +23,7 @@ const SCOPE_TOKENS: Record<string, LauncherKind> = {
 
 const SCOPE_CANONICAL: Partial<Record<LauncherKind, string>> = {
   command: "cmd",
+  tab: "tabs",
   note: "notes",
   file: "files",
   grep: "grep",
@@ -40,6 +42,7 @@ const SCOPE_CANONICAL: Partial<Record<LauncherKind, string>> = {
 
 const SCOPE_LABELS: Partial<Record<LauncherKind, string>> = {
   command: "command",
+  tab: "tabs",
   note: "notes",
   file: "files",
   grep: "grep",
