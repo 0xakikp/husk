@@ -537,6 +537,29 @@ export function CommandPalette({
     setExpandedGroups(new Set());
   }, [rawInput]);
 
+  /* Keyboard focus goes back where it was when the palette opened, but only
+     when the command left it nowhere: on the page, or in the closing palette.
+     Claiming the field below runs before Radix records its own return target,
+     so Radix would only refocus the removed field. A command that moved focus
+     (a tab, the editor, a dialog) keeps it, and an opener the command hid or
+     removed (no client rects either way) is left alone. Runs after Radix's
+     own 0 ms unmount focus. */
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open) return;
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (!opener) return;
+    const timer = window.setTimeout(() => {
+      const active = document.activeElement;
+      const lost = !active || active === document.body || !!active.closest(".launcher-palette, [inert]");
+      if (lost && opener.getClientRects().length) {
+        opener.focus({ preventScroll: true });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
   /* Claim focus in a LAYOUT effect, which runs before passive effects — and
      Radix's focus scope autofocuses from a passive effect (useEffect). Winning
      that race matters for more than ordering: Radix's focus helper only calls
@@ -546,6 +569,9 @@ export function CommandPalette({
      and any selection we did not ask for is collapsed by handleSelectionChange. */
   useLayoutEffect(() => {
     if (!open) return;
+    // Before the field takes focus: where to return it if a command leaves it nowhere.
+    const opener = document.activeElement;
+    openerRef.current = opener instanceof HTMLElement && opener !== document.body && !opener.closest(".launcher-palette") ? opener : null;
     const el = inputRef.current;
     if (el) {
       el.focus({ preventScroll: true });

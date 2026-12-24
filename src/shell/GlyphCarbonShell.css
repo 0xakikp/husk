@@ -124,6 +124,15 @@
   background: color-mix(in srgb, var(--bg-elev) 45%, var(--chrome-surface));
   font-size: 13px;
 }
+/* Focus Mode (FOCUS_MODE.md): the tab bar is the only chrome, so on macOS it
+   gives the traffic lights the title bar's inset, and elsewhere the window
+   controls reach the window's top and right edges. */
+:root[data-glyph] .husk-tab-bar.husk-tab-bar-focus-mac {
+  padding-left: 82px;
+}
+:root[data-glyph] .husk-tab-focus-actions .husk-window-controls {
+  margin: -5px -9px 0 6px;
+}
 :root[data-glyph] .husk-tab-chip {
   position: relative;
   /* The bar less its top padding, in either density. */

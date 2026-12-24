@@ -7,7 +7,7 @@ import type { ActiveKind } from "./types";
 import { useNotesDock, type NotesDockApi, type NotesOpeningMode } from "../notes/useNotesDock";
 import { clearState, markModified, markSaved } from "../editor/dirtyStore";
 
-const life = vi.hoisted(() => ({ editorMount: vi.fn(), editorUnmount: vi.fn(), terminalMount: vi.fn(), terminalUnmount: vi.fn(), toast: vi.fn() }));
+const life = vi.hoisted(() => ({ editorMount: vi.fn(), editorUnmount: vi.fn(), terminalMount: vi.fn(), terminalUnmount: vi.fn(), toast: vi.fn(), exitFocus: vi.fn() }));
 vi.mock("../TerminalStack", () => ({ TerminalStack: ({ onOpenLogs }: { onOpenLogs: (id: number) => void }) => {
   useEffect(() => { life.terminalMount(); return () => { life.terminalUnmount(); }; }, []);
   return <div data-terminal><button onClick={() => onOpenLogs(1)}>Open logs</button></div>;
@@ -25,12 +25,12 @@ vi.mock("../terminal/TerminalLogs", () => ({ TerminalLogs: ({ onClose }: { onClo
 vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: () => <section data-kubernetes>Pod details</section> }));
 vi.mock("../docker/DockerDetailPanel", () => ({ DockerDetailPanel: () => <section data-docker>Container details</section> }));
 vi.mock("../terminal/TerminalBottomBar", () => ({ TerminalBottomBar: () => <div data-inline-terminal-footer /> }));
-vi.mock("../terminal/FailureStrip", () => ({ FailureStrip: () => null }));
-vi.mock("../terminal/PortDetectedStrip", () => ({ PortDetectedStrip: () => null }));
-vi.mock("../terminal/GitActivityStrip", () => ({ GitActivityStrip: () => null }));
-vi.mock("../terminal/SensitiveOutputStrip", () => ({ SensitiveOutputStrip: () => null }));
-vi.mock("../terminal/EnvironmentWarningStrip", () => ({ EnvironmentWarningStrip: () => null }));
-vi.mock("../workflows/WorkflowSuggestionStrip", () => ({ WorkflowSuggestionStrip: () => null }));
+vi.mock("../terminal/FailureStrip", () => ({ FailureStrip: () => <div data-strip="failure" /> }));
+vi.mock("../terminal/PortDetectedStrip", () => ({ PortDetectedStrip: () => <div data-strip="port" /> }));
+vi.mock("../terminal/GitActivityStrip", () => ({ GitActivityStrip: () => <div data-strip="git" /> }));
+vi.mock("../terminal/SensitiveOutputStrip", () => ({ SensitiveOutputStrip: () => <div data-strip="sensitive" /> }));
+vi.mock("../terminal/EnvironmentWarningStrip", () => ({ EnvironmentWarningStrip: () => <div data-strip="environment" /> }));
+vi.mock("../workflows/WorkflowSuggestionStrip", () => ({ WorkflowSuggestionStrip: () => <div data-strip="workflow" /> }));
 vi.mock("../ai/sessionStore", () => ({ tabSessionId: (id: number) => String(id) }));
 vi.mock("../ai/terminalContext", () => ({ focusActiveTerminal: vi.fn(), getActiveTerminalPtyId: vi.fn(), runInActiveTerminal: vi.fn() }));
 vi.mock("../terminal/registry", () => ({ getSessionHandle: vi.fn() }));
@@ -44,7 +44,7 @@ let height: number;
 const observers = new Set<ResizeObserverCallback>();
 let api: { open: (path: string, name: string, line?: number, mode?: NotesOpeningMode) => void; openFile: (path: string, name: string) => void; notes: NotesDockApi; fullFiles: OpenFile[]; selectDetails: () => void; returnToTerm: () => void };
 
-function Harness({ split = false, dock = "left" }: { split?: boolean; dock?: "left" | "right" }) {
+function Harness({ split = false, dock = "left", focus = false }: { split?: boolean; dock?: "left" | "right"; focus?: boolean }) {
   const notes = useNotesDock();
   const [kind, setKind] = useState<ActiveKind>("term");
   const [files, setFiles] = useState<OpenFile[]>([]);
@@ -68,7 +68,8 @@ function Harness({ split = false, dock = "left" }: { split?: boolean; dock?: "le
     activeKind={kind} selectedK8sResource={selection} setSelectedK8sResource={setSelection} selectedDockerResource={null} setSelectedDockerResource={() => {}}
     prefs={{ aiPanelDock: dock, panelGaps: 8 } as Props["prefs"]} bgDataUrl={null} openFiles={files} activeFile={activeFile} notesDock={notes} onOpenNote={open}
     settingsOpen={false} openPanel={null} closeSettings={() => {}} closeGitGraph={() => {}} closeIssues={() => {}} closeSftp={() => {}} closeBrowser={() => {}}
-    onOpenBrowser={() => {}} onOpenSourceControl={() => {}} onOpenAi={() => {}} onReturnFromAi={() => {}} onCloseAi={() => {}} chromeOccluded={false} />;
+    onOpenBrowser={() => {}} onOpenSourceControl={() => {}} onOpenAi={() => {}} onReturnFromAi={() => {}} onCloseAi={() => {}} chromeOccluded={false}
+    focusMode={focus} onExitFocus={life.exitFocus} />;
 }
 
 beforeEach(() => {
@@ -256,4 +257,58 @@ it("keeps one Ask Glyph instance when the dock changes side, so its state surviv
   await act(async () => root.render(<Harness dock="left" />));
   expect(composers()).toHaveLength(1);
   expect(composers()[0]).toBe(before);
+});
+
+it("parks the dock in Focus Mode without remounting it, and asking for it ends Focus", async () => {
+  await start(); await open();
+  const terminal = host.querySelector("[data-terminal]")!;
+  const terminalColumn = terminal.parentElement!.parentElement!;
+  const originalDock = dock();
+  const originalEditor = editor();
+  await clickText("Edit draft");
+  expect(editor().dataset.visible).toBe("true");
+  await act(async () => root.render(<Harness focus />));
+  // Entering Focus asks for nothing, and moves nothing but the dock.
+  expect(life.exitFocus).not.toHaveBeenCalled();
+  expect(terminalColumn.contains(dock())).toBe(false);
+  expect(dock()).toBe(originalDock);
+  expect(dock().closest("[hidden][inert]")).not.toBeNull();
+  expect(editor()).toBe(originalEditor);
+  expect(editor().dataset.visible).toBe("false");
+  expect(host.querySelector("[data-terminal]")).toBe(terminal);
+  await clickText("Open logs");
+  expect(life.exitFocus).toHaveBeenCalledOnce();
+  // Leaving Focus brings back the same dock, with the draft it had.
+  await act(async () => root.render(<Harness />));
+  expect(terminalColumn.contains(dock())).toBe(true);
+  expect(dock()).toBe(originalDock);
+  await clickText("Notes");
+  expect(editor().dataset.visible).toBe("true");
+  expect(editor().textContent).toContain("edited /notes/A.md");
+  expect(life.editorMount).toHaveBeenCalledOnce(); expect(life.editorUnmount).not.toHaveBeenCalled();
+  expect(life.terminalMount).toHaveBeenCalledOnce(); expect(life.terminalUnmount).not.toHaveBeenCalled();
+});
+
+it("ends Focus when a note or details are asked for, and only in Focus", async () => {
+  await act(async () => root.render(<Harness focus />));
+  expect(life.exitFocus).not.toHaveBeenCalled();
+  await open();
+  expect(life.exitFocus).toHaveBeenCalledTimes(1);
+  await act(async () => api.selectDetails());
+  expect(life.exitFocus).toHaveBeenCalledTimes(2);
+  await act(async () => root.render(<Harness />));
+  await open("/notes/B.md", "B.md");
+  await clickText("Open logs");
+  expect(life.exitFocus).toHaveBeenCalledTimes(2);
+});
+
+it("lets only the suggestion strips step aside in Focus; failure and safety warnings stay", async () => {
+  await start();
+  const optional = host.querySelector(".precision-focus-optional")!;
+  expect([...optional.querySelectorAll("[data-strip]")].map((strip) => strip.getAttribute("data-strip"))).toEqual(["port", "git"]);
+  for (const kept of ["failure", "environment", "sensitive"]) {
+    const strip = host.querySelector(`[data-strip="${kept}"]`)!;
+    expect(strip).not.toBeNull();
+    expect(optional.contains(strip)).toBe(false);
+  }
 });

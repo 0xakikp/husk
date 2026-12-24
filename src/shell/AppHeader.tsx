@@ -13,7 +13,7 @@ import { useWorkspaceRoot } from "../workspace/store";
 import type { ActiveKind } from "./types";
 import "./AppHeader.css";
 
-function WindowControls() {
+export function WindowControls() {
   const minimize = () => {
     import("@tauri-apps/api/window")
       .then((m) => m.getCurrentWindow().minimize())

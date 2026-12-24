@@ -30,7 +30,9 @@ import {
 } from "../components/HuskContextMenu";
 import "./TabBar.css";
 import { BRAND } from "../brand/brand";
-import { IS_MAC } from "@/lib/platform";
+import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/lib/platform";
+import { WindowControls } from "./AppHeader";
+import { focusShortcutAria, focusShortcutLabel } from "./focusMode";
 import { GlyphMark } from "../brand/GlyphLogo";
 import { copyMenuText } from "../components/copyMenuText";
 import { useMenuPosition } from "../components/useMenuPosition";
@@ -89,7 +91,7 @@ function TabLabel({ text }: { text: string }) {
 
 /* Labels of the terminal layout actions; PaneActions shows one of each pair,
    and the bar reserves room for the wider one (see TrailingActions). */
-const PANE_ACTION_LABELS = { split: "Split", switchPane: "Switch pane", focus: "Focus", restore: "Restore" } as const;
+const PANE_ACTION_LABELS = { split: "Split", switchPane: "Switch pane", focus: "Focus" } as const;
 
 type TabChipProps = {
   label: string;
@@ -357,6 +359,10 @@ export function TabBar({
   onShowAllTabs,
   onCloseTerms,
   onCloseFiles,
+  focusMode = false,
+  onExitFocus,
+  focusReviewCount = 0,
+  onFocusReview,
 }: {
   termTabs: TermTab[];
   openFiles: OpenFile[];
@@ -396,6 +402,13 @@ export function TabBar({
   onCloseTerms?: (id: number, mode: BulkCloseMode) => unknown;
   /** Close other editor tabs, or those to the right of `path`. */
   onCloseFiles?: (path: string, mode: BulkCloseMode) => unknown;
+  /** True terminal Focus Mode: the strip is the only chrome, so it also
+   *  carries the window's drag region and controls, and Exit Focus. */
+  focusMode?: boolean;
+  onExitFocus?: () => void;
+  /** Ask Glyph reviews waiting while Focus hides the docked composer. */
+  focusReviewCount?: number;
+  onFocusReview?: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai" | "settings" | "strip"; id: number; path?: string } | null>(null);
@@ -604,7 +617,9 @@ export function TabBar({
   };
 
   return (
-    <div className="husk-tab-bar flex min-w-0 items-center" onPointerLeave={() => setHeldWidth(null)} onContextMenu={(event) => {
+    <div className={cn("husk-tab-bar flex min-w-0 items-center", focusMode && "husk-tab-bar-focus", focusMode && IS_MAC && "husk-tab-bar-focus-mac")}
+      data-focus-mode={focusMode ? "" : undefined} data-tauri-drag-region={focusMode ? "" : undefined}
+      onPointerLeave={() => setHeldWidth(null)} onContextMenu={(event) => {
       if (event.defaultPrevented || (event.target as HTMLElement).closest('input, [role="menu"]')) return;
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY, kind: "strip", id: -1 });
@@ -614,6 +629,7 @@ export function TabBar({
       className="husk-tab-strip relative min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       data-overflow-left={overflow?.left ? "true" : undefined}
       data-overflow-right={overflow?.right ? "true" : undefined}
+      data-tauri-drag-region={focusMode ? "" : undefined}
     >
       {/* As wide as the strip, so tabs compress into it before it scrolls. */}
       <div
@@ -621,6 +637,7 @@ export function TabBar({
         ref={tabBarRef}
         role="tablist"
         aria-label="Workspace tabs"
+        data-tauri-drag-region={focusMode ? "" : undefined}
         style={heldWidth === null ? undefined : ({
           "--husk-tab-width": `${heldWidth}px`,
           "--husk-tab-min-width": `${heldWidth}px`,
@@ -936,7 +953,7 @@ export function TabBar({
             <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
           </button>
         ) : null}
-        <Button
+        {!focusMode && <Button
           type="button"
           variant="ghost"
           size="icon"
@@ -948,8 +965,10 @@ export function TabBar({
           onClick={() => onNewTerm()}
         >
           <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} />
-        </Button>
-        {termTabs.length > 0 || paneControls ? <TrailingActions controls={paneControls} /> : null}
+        </Button>}
+        {focusMode
+          ? <FocusActions onExit={onExitFocus} reviewCount={focusReviewCount} onReview={onFocusReview} />
+          : termTabs.length > 0 || paneControls ? <TrailingActions controls={paneControls} /> : null}
 
         {/* Context menu for rename/color/close */}
         {menu
@@ -1152,7 +1171,6 @@ export function TabBar({
 
 export type PaneControls = {
   panes: number;
-  focusMode: boolean;
   outlineOpen: boolean;
   onSplit: () => void;
   onSwitchPane: () => void;
@@ -1160,10 +1178,10 @@ export type PaneControls = {
   onToggleOutline: () => void;
 };
 
-/* The layout actions follow the active terminal, and their labels change when
-   it splits or focuses. While any terminal is open the bar keeps room for the
-   wider label of each pair, so selecting a file, Settings or Ask Glyph, or
-   splitting a terminal, never changes the width the tabs share. */
+/* The layout actions follow the active terminal, and Split's label changes
+   when it splits. While any terminal is open the bar keeps room for the wider
+   label of the pair, so selecting a file, Settings or Ask Glyph, or splitting
+   a terminal, never changes the width the tabs share. */
 function TrailingActions({ controls }: { controls: PaneControls | null }) {
   const pair = (a: string, b: string) => (
     <span className="husk-tab-action husk-tab-action-pair"><span>{a}</span><span>{b}</span></span>
@@ -1172,7 +1190,7 @@ function TrailingActions({ controls }: { controls: PaneControls | null }) {
     <div className="husk-tab-trailing">
       <div className="husk-tab-actions-reserve" aria-hidden="true">
         {pair(PANE_ACTION_LABELS.split, PANE_ACTION_LABELS.switchPane)}
-        {pair(PANE_ACTION_LABELS.focus, PANE_ACTION_LABELS.restore)}
+        <span className="husk-tab-action">{PANE_ACTION_LABELS.focus}</span>
         <span className="husk-tab-action husk-tab-action-icon" />
       </div>
       {controls && <PaneActions controls={controls} />}
@@ -1180,9 +1198,41 @@ function TrailingActions({ controls }: { controls: PaneControls | null }) {
   );
 }
 
+/* Focus Mode's only controls. A review waiting in Ask Glyph stays in sight
+   while the docked composer is hidden; choosing it ends Focus and shows the
+   composer, where the review is. On Windows and Linux the window controls
+   move here with the title bar's other duty, the drag region. */
+function FocusActions({ onExit, reviewCount, onReview }: { onExit?: () => void; reviewCount: number; onReview?: () => void }) {
+  return (
+    <div className="husk-tab-focus-actions" role="group" aria-label="Focus Mode">
+      {reviewCount > 0 && onReview && (
+        <button
+          type="button"
+          className="husk-tab-action husk-tab-focus-review"
+          aria-label={`Needs you: ${reviewCount} pending review${reviewCount === 1 ? "" : "s"}. Exit Focus and open ${BRAND.ask}`}
+          title={`Exit Focus and review in ${BRAND.ask}`}
+          onClick={onReview}
+        >
+          Review · {reviewCount}
+        </button>
+      )}
+      <button
+        type="button"
+        className="husk-tab-action husk-tab-focus-exit"
+        aria-keyshortcuts={focusShortcutAria()}
+        title={`Exit Focus Mode (${focusShortcutLabel()})`}
+        onClick={onExit}
+      >
+        Exit Focus
+      </button>
+      {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls />}
+    </div>
+  );
+}
+
 /* CORE tab-row actions for the active terminal: Split becomes Switch pane once
-   the tab is split, Focus solos the work (Restore undoes it), and the outline
-   opens the session Timeline. Each drives the real pane and sidebar state. */
+   the tab is split, Focus enters Focus Mode (the bar then shows Exit Focus),
+   and the outline opens the session Timeline. */
 function PaneActions({ controls }: { controls: PaneControls }) {
   const split = controls.panes > 1;
   return (
@@ -1198,11 +1248,11 @@ function PaneActions({ controls }: { controls: PaneControls }) {
       <button
         type="button"
         className="husk-tab-action"
-        aria-pressed={controls.focusMode}
         onClick={controls.onToggleFocus}
-        title={controls.focusMode ? "Restore the sidebar and panes" : "Focus the current pane"}
+        title={`Focus Mode: hide everything but the terminals (${focusShortcutLabel()})`}
+        aria-keyshortcuts={focusShortcutAria()}
       >
-        {controls.focusMode ? PANE_ACTION_LABELS.restore : PANE_ACTION_LABELS.focus}
+        {PANE_ACTION_LABELS.focus}
       </button>
       <button
         type="button"

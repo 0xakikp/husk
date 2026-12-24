@@ -5,6 +5,7 @@ const SHORTCUTS = [
   { keys: "⌘/Ctrl K → tabs:", desc: "Search open tabs by name, folder, branch or host" },
   { keys: "⌘/Ctrl Shift A", desc: "Show all tabs: search and switch open tabs (Tab Navigator)" },
   { keys: "⌘/Ctrl Shift L", desc: "Toggle AI composer" },
+  { keys: "⌘/Ctrl Shift Enter", desc: "Focus Mode: only the terminals, splits kept; again to exit (Escape stays with the terminal)" },
   { keys: "↑ ↓ ← → / Home / End", desc: "Navigate Files (tree focused)" },
   { keys: "F2 / Shift F10", desc: "Rename / context menu (Files focused)" },
   { keys: "⌘/Ctrl F", desc: "Find in terminal" },

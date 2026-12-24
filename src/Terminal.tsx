@@ -73,6 +73,7 @@ function synchronizeTerminalTheme(term: ReturnType<TerminalHandle["getTerm"]>, t
 export function TerminalView({
   leafId,
   active = true,
+  visible = active,
   initialCwd,
   checkpoint,
   restored = false,
@@ -90,7 +91,11 @@ export function TerminalView({
   onFocusDirection: _onFocusDirection,
 }: {
   leafId: number;
+  /** The focused terminal: keyboard focus, the active-terminal readers. */
   active?: boolean;
+  /** On screen, which every pane of the shown tab is, focused or not. It
+   *  gates fitting, so an unfocused split pane still follows its size. */
+  visible?: boolean;
   initialCwd?: string;
   checkpoint?: TerminalCheckpoint;
   restored?: boolean;
@@ -271,8 +276,8 @@ export function TerminalView({
   // ── Track visibility / focus / active state ───────────────────────────────
   useEffect(() => {
     if (!sessionReady) return;
-    setSessionVisible(leafId, active);
-  }, [leafId, active, sessionReady]);
+    setSessionVisible(leafId, visible);
+  }, [leafId, visible, sessionReady]);
 
   // Layout updates replace the parent callbacks without changing the active
   // terminal. Only an actual activation should move DOM focus; otherwise a

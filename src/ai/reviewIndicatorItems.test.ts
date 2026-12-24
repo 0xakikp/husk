@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { collectReviewItems, type TerminalReviewItem } from "./reviewIndicatorItems";
+import { collectReviewItems, pendingReviewCount, type TerminalReviewItem } from "./reviewIndicatorItems";
 import type { PendingEdit } from "./pendingEdits";
 import type { PendingMcpAction } from "./pendingActions";
 
@@ -36,4 +36,16 @@ it("does not infer an unknown SSH host or folder", () => {
 it("shows both folders for a mismatch and the exact command without running it", () => {
   const item = collectReviewItems("a", [], [], [{ ...terminal, id: "workspace-run", workspacePath: "/other", productionTarget: "production" }])[0];
   expect(item).toMatchObject({ label: "Choose run folder", detail: "rm build.log", target: "Local terminal · /project → chat folder /other · protected target production" });
+});
+
+it("counts every conversation's live reviews for Focus Mode, the way each indicator lists them", () => {
+  expect(pendingReviewCount([], [], [])).toBe(0);
+  expect(pendingReviewCount(
+    [edit, { ...edit, id: "other-chat", sessionId: "b" }, { ...edit, id: "legacy", sessionId: undefined }],
+    [integration, { ...integration, id: "running", status: "running" }, { ...integration, id: "b-pending", sessionId: "b" }],
+    [terminal, { ...terminal, sessionId: "c" }],
+  )).toBe(6);
+  // Settled or running integrations and unscoped entries are not approvals.
+  expect(pendingReviewCount([{ ...edit, sessionId: undefined }], [{ ...integration, status: "settled" }], [])).toBe(0);
+  expect(pendingReviewCount([], [], [terminal])).toBe(1);
 });

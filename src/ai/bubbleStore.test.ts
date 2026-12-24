@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { askAboutFocusedTerminal, openComposer, registerComposerOpen } from "./bubbleStore";
+import { askAboutFocusedTerminal, focusComposer, openComposer, registerComposerFocus, registerComposerOpen } from "./bubbleStore";
 
 it("passes attach requests to registered composers and never sends", () => {
   const open = vi.fn();
@@ -10,4 +10,14 @@ it("passes attach requests to registered composers and never sends", () => {
   stop();
   askAboutFocusedTerminal();
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+it("passes focus requests to registered composers until they unregister", () => {
+  const focus = vi.fn();
+  const stop = registerComposerFocus(focus);
+  focusComposer();
+  expect(focus).toHaveBeenCalledOnce();
+  stop();
+  focusComposer();
+  expect(focus).toHaveBeenCalledOnce();
 });

@@ -88,12 +88,13 @@ Commands the user types are never intercepted.
 
 ## 5. Decisions
 
-**Interim fixes, straight after Focus Mode** (each with tests and mutation checks):
+**Interim fixes, straight after Focus Mode and its visual refinement** (each with tests and mutation checks):
 - **Pilot (gap 2):** on an SSH target no step runs without the user's approval. The step card names the host and folder and says that the output goes to the provider.
 - **Auto follow-up (gap 7):** uses the conversation's pinned provider and model.
 - **Explain last error (gap 7):** sensitive output waits for review before it is sent.
 - **Suggest command (gap 7):** a sensitive terminal tail is left out of the request, and the user is told so.
 - **Auto-apply (gap 3):** hook, build, CI, infrastructure-as-code and credential paths always go to review.
+- **Target identity (found during Focus Mode, 2026-12-24):** the app's active terminal follows the pointer and the pane commands only. Keyboard focus moved into another pane by Tab or by assistive technology leaves the active terminal on the old pane, so Ask Glyph would read and run in a pane the user is not in. The pane takes the active role when its terminal receives focus by any route.
 
 **10C (Production Guard enforcement):**
 - the policy levels, explicit protection assignments and the conservative default (gaps 4 and 5);

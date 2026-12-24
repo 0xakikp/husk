@@ -8,6 +8,8 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 - [ ] **A failed command.** Run `false`, then `ls /nonexistent`. Each block shows a failure edge; the failure notification offers Investigate, Retry, Copy and Dismiss. Investigate sends nothing until you send it. Evidence: `phase10a/05`, `phase08c/20–23`.
 - [ ] **Reopen Closed Terminal.** Start `sleep 600` in a new tab, close the tab, then press ⌘⇧T within two minutes. The same session comes back, with `sleep` still running, not a fresh shell. After a split pane is closed and reopened, it returns to its place. Evidence: `phase10a/06–08`, `24`.
 - [ ] **Quit protection.** With `sleep 600` running, press ⌘Q. A dialog names the running command; Escape keeps Glyph open. Evidence: `phase10a/09`. Not yet tried: a real Dock Quit, logout or restart.
+- [ ] **Focus Mode.** Split a terminal into three panes and run `top` in one. Press ⌘⇧Enter (Ctrl+Shift+Enter on Windows and Linux): only the panes and a minimal Focus bar remain, and every split stays. Press Escape: `top` gets it, and Focus stays on. Press ⌘⇧Enter again: the sidebar, Ask Glyph and the status bar return as they were, with any unsent Ask Glyph draft intact. Inside Focus, ⌘B ends it and shows the sidebar, and ⌘⇧L ends it and puts you in Ask Glyph. Evidence: `focus/02–05`. Source: FOCUS_MODE §2, §4.
+- [ ] **Split panes fit.** Split a terminal into three panes, quit and relaunch. In each pane `tput cols` prints that pane's own width, not 80, and long lines wrap inside the pane. Evidence: `focus/01`. Source: FOCUS_MODE §5.
 - [ ] **Appearance Studio.** Settings › Appearance: preview Graphite, AMOLED Black and Light, then Cancel. The whole window previews each, and Cancel restores the original. Apply a letter spacing of 2 and confirm the terminal changes. Evidence: `phase08a/studio/`.
 
 ## Tabs and editor
@@ -28,6 +30,7 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 ## Command Center and Recall
 
 - [ ] **Command Composer.** Type `git ` in the terminal. Subcommands are suggested, and Tab inserts without running. Evidence: `phase10a/01–03`.
+- [ ] **Back to the terminal.** In a terminal, press ⌘K and run *Toggle file explorer*. Typing goes straight back to that terminal. Source: FOCUS_MODE §5.
 - [ ] **Glyph Recall.** Open Recall after a few commands. *Most run here* orders by runs in this workspace, and *Last run succeeded* and *Last run failed* narrow the list. Evidence: `phase10a/04`.
 
 ## Ask Glyph (*AI*)

@@ -168,6 +168,7 @@ export function PaneView({ node, paneNumber = 1, ...ops }: { node: Pane; paneNum
         <TerminalView
           leafId={node.id}
           active={focused}
+          visible={ops.tabActive}
           initialCwd={node.initialCwd}
           checkpoint={node.checkpoint}
           restored={node.restored}

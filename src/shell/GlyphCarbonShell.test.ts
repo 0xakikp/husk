@@ -40,3 +40,9 @@ it("uses the Glyph motion and size tokens instead of new timings", () => {
     expect(match[1]).toMatch(/^inset (?:0 -2px 0|2px 0 0) var\(--chrome-accent\)$/);
   }
 });
+
+it("gives the Focus Mode tab bar on macOS the title bar's traffic-light inset", () => {
+  const inset = (selector: string) => rules.find(rule => rule.selectors.includes(selector))?.body.match(/padding-left:\s*(\d+)px/)?.[1];
+  expect(Number(inset(`${SCOPE}.husk-app-header-mac`))).toBeGreaterThanOrEqual(78);
+  expect(inset(`${SCOPE}.husk-tab-bar.husk-tab-bar-focus-mac`)).toBe(inset(`${SCOPE}.husk-app-header-mac`));
+});

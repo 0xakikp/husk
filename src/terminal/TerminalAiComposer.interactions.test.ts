@@ -72,6 +72,14 @@ it("attaches a pane for Ask about this pane through the reviewed attach path, af
   expect(effect).toContain("[terminalAttachRequest, attachCurrentTerminal]");
 });
 
+it("takes the keyboard on a focus request only through the ownership rules, or brings its detached chat forward", () => {
+  const handler = source.slice(source.indexOf("return registerComposerFocus(() => {"), source.indexOf("}, []);", source.indexOf("return registerComposerFocus(() => {")));
+  expect(source).toContain("if (!registerToggle) return;\n    return registerComposerFocus(() => {");
+  expect(handler).toContain("if (chat) { if (chat.owner === owner) chat.focus(); return; }");
+  expect(handler).toContain("if (!modalOwnsInput(panelRef.current)) textareaRef.current?.focus({ preventScroll: true });");
+  expect(handler).not.toMatch(/setTimeout|setOpen/);
+});
+
 it("takes and returns the keyboard through the shared ownership rules, never on a timer", () => {
   const block = source.slice(source.indexOf("const returnFocusRef = useRef<HTMLElement | null>(null);"), source.indexOf("}, [open, registerSend]);"));
   expect(block).toContain("useLayoutEffect(() => {");

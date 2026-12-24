@@ -69,6 +69,8 @@ export function WorkspacePanels({
   onReturnFromAi,
   onCloseAi,
   chromeOccluded,
+  focusMode = false,
+  onExitFocus,
 }: {
   term: TerminalTabsApi;
   activeKind: ActiveKind;
@@ -98,8 +100,17 @@ export function WorkspacePanels({
   /** True when a React surface (palette, switcher, settings, detail panels)
       can cover the browser — the native webview must be parked. */
   chromeOccluded: boolean;
+  /** True terminal Focus Mode: the dock is parked (kept mounted) and the
+   *  suggestion strips are hidden. Asking for the dock ends Focus. */
+  focusMode?: boolean;
+  onExitFocus?: () => void;
 }) {
   const aiLeft = prefs.aiPanelDock === "left";
+  /* A request for the dock (Open logs, a note, details) while Focus hides it
+     ends Focus, so what was asked for is shown rather than parked unseen. */
+  const focusRef = useRef({ on: focusMode, exit: onExitFocus });
+  focusRef.current = { on: focusMode, exit: onExitFocus };
+  const endFocus = () => { if (focusRef.current.on) focusRef.current.exit?.(); };
   const [logsLeafId, setLogsLeafId] = useState<number | null>(null);
   const [dockTab, setDockTab] = useState<"notes" | "logs" | "details">("notes");
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -166,10 +177,10 @@ export function WorkspacePanels({
     : dockTab === "logs" && logsLeafId !== null ? "logs"
       : dockTab === "details" && hasDetails ? "details"
         : notesDock.activePath ? "notes" : logsLeafId !== null ? "logs" : "details";
-  const showDock = hasDock && (activeKind === "term" || activeDockTab !== "notes");
+  const showDock = hasDock && !focusMode && (activeKind === "term" || activeDockTab !== "notes");
   const dockContainerRef = activeKind === "term" ? terminalColumnRef : activeKind === "file" && openFiles.length ? fileColumnRef : workspaceRef;
   const dockTargetRef = !showDock ? parkingRef : activeKind === "term" ? terminalDockRef : activeKind === "file" && openFiles.length ? fileDockRef : otherDockRef;
-  const editorVisible = activeKind === "file" || (hasDock && activeKind === "term" && activeDockTab === "notes" && dockExpanded && !dockCollapsed);
+  const editorVisible = activeKind === "file" || (!focusMode && hasDock && activeKind === "term" && activeDockTab === "notes" && dockExpanded && !dockCollapsed);
   const editorPath = activeKind === "file" ? activeFile : notesDock.activePath;
   const fullTabNote = activeKind === "file" ? notesDock.files.find((file) => file.path === activeFile) : undefined;
 
@@ -178,6 +189,7 @@ export function WorkspacePanels({
     if (selectedK8sResource || selectedDockerResource || contextOpen) {
       setDockTab("details");
       setDockCollapsed(false);
+      endFocus();
     }
   }, [selectedK8sResource, selectedDockerResource, contextOpen]);
 
@@ -185,12 +197,14 @@ export function WorkspacePanels({
     setLogsLeafId(leafId);
     setDockTab("logs");
     setDockCollapsed(false);
+    endFocus();
   }, []);
 
   useEffect(() => {
     if (notesDock.panelRequestId === 0) return;
     setDockTab("notes");
     setDockCollapsed(false);
+    endFocus();
   }, [notesDock.panelRequestId]);
 
   useEffect(() => {
@@ -303,9 +317,13 @@ export function WorkspacePanels({
           />
           <EnvironmentWarningStrip leafId={activeLeafId} />
           <SensitiveOutputStrip leafId={activeLeafId} />
-          <PortDetectedStrip leafId={activeLeafId} onOpenBrowser={onOpenBrowser} />
-          <GitActivityStrip leafId={activeLeafId} onOpenSourceControl={onOpenSourceControl} />
-          {prefs.workflowSuggestionsEnabled ? <WorkflowSuggestionStrip leafId={activeLeafId} /> : null}
+          {/* Suggestions step aside in Focus Mode (FocusMode.css); the failure,
+              environment and sensitive-output strips above always stay. */}
+          <div className="precision-focus-optional">
+            <PortDetectedStrip leafId={activeLeafId} onOpenBrowser={onOpenBrowser} />
+            <GitActivityStrip leafId={activeLeafId} onOpenSourceControl={onOpenSourceControl} />
+            {prefs.workflowSuggestionsEnabled ? <WorkflowSuggestionStrip leafId={activeLeafId} /> : null}
+          </div>
         </div>
 
         {/* Editor + AI pane row — AI panel overlays editor so nothing resizes when the panel toggles. */}

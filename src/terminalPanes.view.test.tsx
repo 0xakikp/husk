@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 vi.mock("./Terminal", async () => {
   const { createElement: element, useEffect } = await import("react");
   return {
-    TerminalView: ({ leafId, active }: { leafId: number; active: boolean }) => {
+    TerminalView: ({ leafId, active, visible }: { leafId: number; active: boolean; visible?: boolean }) => {
       useEffect(() => {
         state.mounts.set(leafId, (state.mounts.get(leafId) ?? 0) + 1);
         return () => { state.unmounts.set(leafId, (state.unmounts.get(leafId) ?? 0) + 1); };
@@ -20,6 +20,7 @@ vi.mock("./Terminal", async () => {
         className: "terminal-host-wrap",
         "data-terminal-leaf": leafId,
         "data-terminal-active": String(active),
+        "data-terminal-visible": String(visible),
       });
     },
   };
@@ -88,6 +89,15 @@ it("removes active chrome when the terminal tab is not visible without unmountin
   expect(host.querySelectorAll('[aria-pressed="true"], .pane-leaf.focused, [data-terminal-active="true"]')).toHaveLength(0);
   expect([...state.mounts.values()]).toEqual([1, 1, 1]);
   expect(state.unmounts.size).toBe(0);
+});
+
+it("keeps every pane of the shown tab visible, focused or not, so each one follows its own size", async () => {
+  const visibility = () => [...host.querySelectorAll("[data-terminal-leaf]")].map((pane) => pane.getAttribute("data-terminal-visible"));
+  await render();
+  expect(host.querySelectorAll('[data-terminal-active="true"]')).toHaveLength(1);
+  expect(visibility()).toEqual(["true", "true", "true"]);
+  await render(layout, { tabActive: false });
+  expect(visibility()).toEqual(["false", "false", "false"]);
 });
 
 it("keeps a single terminal free of pane labels, close controls, and split frames", async () => {

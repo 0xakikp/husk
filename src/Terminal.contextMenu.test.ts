@@ -45,7 +45,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { getShellHistory, type HistoryRow } from "./shellHistory";
 import { stageScreenCommand } from "./terminal/stageScreenCommand";
 import { clearWorkflowCaptureRequest, getWorkflowCaptureRequest } from "./workflows/captureRequest";
-import { checkSessionHealth, createSession, restartSession, setSessionActive, setSessionCallbacks, setSessionFocused } from "./terminal/registry";
+import { checkSessionHealth, createSession, restartSession, setSessionActive, setSessionCallbacks, setSessionFocused, setSessionVisible } from "./terminal/registry";
 import { disposeTerminalWelcome, getTerminalWelcome, initializeTerminalWelcome, observeTerminalWelcomePrompt } from "./terminal/terminalWelcomeState";
 
 let root: Root;
@@ -300,6 +300,30 @@ it("still updates registry focus and active state when a terminal is genuinely a
   expect(setSessionFocused).toHaveBeenCalledExactlyOnceWith(73, true);
   expect(setSessionActive).toHaveBeenCalledExactlyOnceWith(73, true);
   expect(createSession).toHaveBeenCalledOnce();
+});
+
+it("reports an unfocused pane of the shown tab as visible, so the registry keeps fitting it", async () => {
+  handle(73);
+  vi.mocked(setSessionVisible).mockClear();
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: false, visible: true })));
+  expect(setSessionActive).toHaveBeenLastCalledWith(73, false);
+  expect(setSessionVisible).toHaveBeenCalledExactlyOnceWith(73, true);
+  vi.mocked(setSessionVisible).mockClear();
+  // Focus arriving changes nothing on screen; the tab hiding does.
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: true, visible: true })));
+  expect(setSessionVisible).not.toHaveBeenCalled();
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: true, visible: false })));
+  expect(setSessionVisible).toHaveBeenCalledExactlyOnceWith(73, false);
+});
+
+it("treats a terminal given no visibility as visible exactly when it is active", async () => {
+  handle(73);
+  vi.mocked(setSessionVisible).mockClear();
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: false })));
+  expect(setSessionVisible).toHaveBeenCalledExactlyOnceWith(73, false);
+  vi.mocked(setSessionVisible).mockClear();
+  await act(async () => root.render(createElement(TerminalView, { leafId: 73, active: true })));
+  expect(setSessionVisible).toHaveBeenCalledExactlyOnceWith(73, true);
 });
 
 it("opens terminal find from the session callback and resumes typing when the terminal is clicked", async () => {

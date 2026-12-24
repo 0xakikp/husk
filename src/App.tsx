@@ -1,11 +1,14 @@
 import { toggleContextInspector } from "./workspace/contextInspector";
 import { BRAND } from "./brand/brand";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppHeader, headerContext } from "./shell/AppHeader";
 import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
-import { enterFocus, leaveFocus, type FocusRestore } from "./shell/focusMode";
+import { focusShortcutAllowed, isFocusModeShortcut, settleFocusAfterFocusMode } from "./shell/focusMode";
+import "./shell/FocusMode.css";
+import { usePendingReviewCount } from "./ai/pendingReviewCount";
 import { appModifier, globalTabShortcutAllowed, isReopenClosedShortcut } from "./shell/shortcutScope";
 import { SPLIT_YIELD_QUERY, showSidebarState, sidebarVisible, sidebarYields, toggleSidebarState } from "./shell/sidebarYield";
 import { TabBar } from "./shell/TabBar";
@@ -17,7 +20,7 @@ import { WorkspaceFooter } from "./shell/WorkspaceFooter";
 import { typeInActiveTerminal } from "./ai/terminalContext";
 import { setWindowFocused } from "./windowFocus";
 import { useTerminalTabs } from "./useTerminalTabs";
-import { openBubble, openComposer, toggleComposer, askAboutFocusedTerminal } from "./ai/bubbleStore";
+import { openBubble, openComposer, toggleComposer, askAboutFocusedTerminal, isComposerOpen, registerComposerOpen, focusComposer } from "./ai/bubbleStore";
 import { setActiveSessionId, tabSessionId, type AiSession } from "./ai/sessionStore";
 import { resolveTerminalReturn } from "./ai/terminalReturn";
 import { closeEditorFindWidget } from "./ai/editorStore";
@@ -166,6 +169,15 @@ function App() {
   const [explorerWidth, setExplorerWidth] = useState(readSidebarWidth);
   const sidebarWidthWriteTimerRef = useRef(0);
   const [sidebarView, setSidebarView] = useState<SidebarViewId>(readSidebarView);
+  /* True terminal Focus Mode (shell/focusMode.ts) is presentation only: it
+     never changes the sidebar, dock, composer or pane state it hides, so
+     leaving it restores the layout exactly. Callbacks read the ref. */
+  const [focusMode, setFocusModeState] = useState(false);
+  const focusModeRef = useRef(false);
+  const setFocusMode = useCallback((on: boolean) => {
+    focusModeRef.current = on;
+    setFocusModeState(on);
+  }, []);
 
 
   // Track window focus for long-running command notifications
@@ -193,30 +205,56 @@ function App() {
   }, []);
 
   const toggleSidebar = useCallback(() => {
+    // In Focus the sidebar is out of sight, so the toggle ends Focus and shows it.
+    if (focusModeRef.current) {
+      setFocusMode(false);
+      applySidebarState(showSidebarState(sidebarYieldRef.current));
+      return;
+    }
     applySidebarState(toggleSidebarState(sidebarStateRef.current, sidebarYieldRef.current));
-  }, [applySidebarState]);
+  }, [applySidebarState, setFocusMode]);
 
   const cycleSidebarView = useCallback(
     (view: SidebarViewId) => {
       const yielding = sidebarYieldRef.current;
-      if (view === sidebarView && sidebarVisible(sidebarStateRef.current, yielding)) {
+      const focused = focusModeRef.current;
+      if (focused) setFocusMode(false);
+      if (!focused && view === sidebarView && sidebarVisible(sidebarStateRef.current, yielding)) {
         applySidebarState({ open: false, override: false });
       } else {
         applySidebarState(showSidebarState(yielding));
         if (view !== sidebarView) persistSidebarView(view);
       }
     },
-    [applySidebarState, persistSidebarView, sidebarView],
+    [applySidebarState, persistSidebarView, setFocusMode, sidebarView],
   );
 
   /** Show a sidebar view unconditionally (never toggles it closed). */
   const showSidebarView = useCallback(
     (view: SidebarViewId) => {
+      if (focusModeRef.current) setFocusMode(false);
       applySidebarState(showSidebarState(sidebarYieldRef.current));
       persistSidebarView(view);
     },
-    [applySidebarState, persistSidebarView],
+    [applySidebarState, persistSidebarView, setFocusMode],
   );
+
+  /* In Focus the docked composer may be open but out of sight, so ⌘⇧L and the
+     Command Center end Focus and show it rather than close it unseen. Any
+     other request to open it (Investigate, Ask about this pane, Ask more)
+     also ends Focus, so the composer it opens is seen. */
+  /* Ending Focus to show Ask Glyph: commit the layout first, so an already
+     open composer is on screen when it takes the keyboard. */
+  const revealComposer = useCallback(() => {
+    flushSync(() => setFocusMode(false));
+    if (isComposerOpen()) focusComposer();
+    else toggleComposer();
+  }, [setFocusMode]);
+  const toggleOrRevealComposer = useCallback(() => {
+    if (!focusModeRef.current) { toggleComposer(); return; }
+    revealComposer();
+  }, [revealComposer]);
+  useEffect(() => registerComposerOpen(() => { if (focusModeRef.current) setFocusMode(false); }), [setFocusMode]);
 
   /* An AI review asked for elsewhere (an editor selection) opens in Source
      Control, which takes the request when it mounts or is already showing.
@@ -567,10 +605,15 @@ function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "l", "KeyL")) {
         if (!prefs.aiEnabled) return;
         e.preventDefault();
-        toggleComposer();
+        toggleOrRevealComposer();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "a", "KeyA")) {
         e.preventDefault();
         showAllTabs(true);
+      } else if (isFocusModeShortcut(e) && focusShortcutAllowed(e.target)) {
+        // ⌘⇧Enter / Ctrl+Shift+Enter. Escape is never taken from the terminal.
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFocusModeRef.current();
       } else if (isReopenClosedShortcut(e)) {
         // Reopen the most recently closed terminal. With nothing to reopen it
         // keeps its earlier meaning: bring keyboard focus to the terminal.
@@ -712,27 +755,17 @@ function App() {
     }
   }, [activeKind]);
 
-  /* CORE Focus mode: hide the sidebar and solo the focused pane. Restore puts
-     back exactly what Focus changed — the sidebar if it was open, and the
-     maximize only if Focus applied it — on the tab where it was applied. */
-  const [focusMode, setFocusMode] = useState(false);
-  const focusRestore = useRef<FocusRestore | null>(null);
+  /* True terminal Focus Mode: the terminals keep their splits and get the
+     whole window. The keyboard stays with the terminal either way; on another
+     tab, a key focus left inside hidden chrome moves to the selected tab. */
   const toggleFocusMode = () => {
-    if (!focusMode) {
-      const { restore, maximize } = enterFocus(term.tabs.find((t) => t.id === term.activeId), explorerOpen);
-      if (maximize) term.toggleMaximizeLeaf(maximize.id, maximize.focused);
-      focusRestore.current = restore;
-      setExplorerOpen(false);
-      setFocusMode(true);
-    } else {
-      const { unmaximize, reopenSidebar } = leaveFocus(focusRestore.current, term.tabs);
-      focusRestore.current = null;
-      if (unmaximize) term.toggleMaximizeLeaf(unmaximize.id, unmaximize.focused);
-      if (reopenSidebar) setExplorerOpen(true);
-      setFocusMode(false);
-    }
-    if (activeKind === "term") requestAnimationFrame(() => focusActiveTerminal());
+    setFocusMode(!focusModeRef.current);
+    const terminal = activeKind === "term" ? focusActiveTerminal : null;
+    requestAnimationFrame(() => settleFocusAfterFocusMode(document, terminal));
   };
+  const leaveFocusMode = useCallback(() => { if (focusModeRef.current) setFocusMode(false); }, [setFocusMode]);
+  const pendingReviews = usePendingReviewCount();
+  const reviewFromFocus = revealComposer;
   const toggleFocusModeRef = useRef(toggleFocusMode);
   toggleFocusModeRef.current = toggleFocusMode;
 
@@ -748,7 +781,6 @@ function App() {
   const sidebarShown = sidebarVisible({ open: explorerOpen, override: sidebarOverride }, yieldingSidebar);
   const paneControls: PaneControls | null = activeKind === "term" && activeTermTab ? {
     panes: leafIds(activeTermTab.root).length,
-    focusMode,
     outlineOpen: sidebarShown && sidebarView === "timeline",
     onSplit: () => term.splitLeaf(activeTermTab.id, activeTermTab.focused, "row"),
     onSwitchPane: () => {
@@ -763,7 +795,7 @@ function App() {
   const commands: Command[] = useMemo(
     () => [
       { id: "explorer", label: "Toggle file explorer", keywords: "sidebar panel files", run: () => toggleSidebar() },
-      { id: "focus-mode", label: "Toggle focus mode", keywords: "focus solo maximize restore distraction sidebar pane", run: () => toggleFocusModeRef.current() },
+      { id: "focus-mode", label: focusMode ? "Exit Focus Mode" : "Enter Focus Mode", hint: "Cmd/Ctrl+Shift+Enter", keywords: "focus mode toggle distraction free zen terminal hide sidebar chrome status bar", run: () => toggleFocusModeRef.current() },
       {
         id: "wall-next",
         label: "Next wallpaper",
@@ -832,7 +864,7 @@ function App() {
         ? [
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
             { id: "explain", label: "Explain last error (AI)", run: explainLastError },
-            { id: "ai-bubble", label: "Toggle AI composer", hint: "Ctrl/Cmd+Shift+L", run: () => toggleComposer() },
+            { id: "ai-bubble", label: "Toggle AI composer", hint: "Ctrl/Cmd+Shift+L", run: () => toggleOrRevealComposer() },
             { id: "ai-ask-pane", label: "Ask about this pane", run: () => askAboutFocusedTerminal() },
             { id: "ai-rebuild-index", label: "AI: Rebuild codebase index", run: async () => {
               const root = getWorkspaceRoot();
@@ -899,7 +931,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals],
+    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer],
   );
 
   // ── Terminal tab universal shortcuts ──
@@ -1506,7 +1538,7 @@ function App() {
 
   return (
     <TooltipProvider>
-      <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground">
+      <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground" data-focus-mode={focusMode ? "" : undefined}>
         {/* The isolated root keeps this negative layer behind Husk's surfaces
             without letting it fall behind the opaque document canvas. */}
         {bgDataUrl && (
@@ -1573,7 +1605,7 @@ function App() {
             typeInActiveTerminal={typeInActiveTerminal}
           />
           {/* Moving chrome never replaces the persistent terminal/editor layers. */}
-          <WorkflowWorkspace editorVisible={sidebarShown && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
+          <WorkflowWorkspace editorVisible={sidebarShown && !focusMode && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
             className="precision-content flex min-h-0 min-w-0 flex-1 flex-col"
           >
             <TabBar
@@ -1609,6 +1641,10 @@ function App() {
               onCloseTerms={closeTerminalTabs}
               onCloseFiles={closeFileTabs}
               paneControls={paneControls}
+              focusMode={focusMode}
+              onExitFocus={toggleFocusMode}
+              focusReviewCount={pendingReviews}
+              onFocusReview={reviewFromFocus}
             />
             {activeKind === "file" && activeFile && (
               <div className="precision-file-path">
@@ -1645,7 +1681,9 @@ function App() {
             onOpenAi={openAi}
             onReturnFromAi={returnFromAi}
             onCloseAi={closeAi}
-            chromeOccluded={welcomeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen)}
+            chromeOccluded={welcomeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen && !focusMode)}
+            focusMode={focusMode}
+            onExitFocus={leaveFocusMode}
           />
           </div></WorkflowWorkspace>
         </main>

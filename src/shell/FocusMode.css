@@ -1,0 +1,18 @@
+/* True terminal Focus Mode (FOCUS_MODE.md, src/shell/focusMode.ts).
+   Presentation only: every hidden region stays mounted with its state and
+   comes back exactly as it was. There is no transition, so the layout changes
+   in one frame and each terminal is fitted, and its PTY resized, once.
+   The tab bar carries the window chrome meanwhile (TabBar.css). */
+.precision-focus-optional { display: contents; }
+
+.precision-app[data-focus-mode] :is(
+  .husk-app-header,
+  .precision-sidebar-region,
+  .precision-file-path,
+  .precision-footer,
+  .precision-surface-row > .composer-panel,
+  .precision-focus-optional,
+  .workflow-draft-bar
+) {
+  display: none !important;
+}

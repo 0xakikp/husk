@@ -323,7 +323,7 @@ it("offers CORE pane actions only when given, wired to the supplied handlers", a
   await act(async () => root.render(createElement(TabBar, tabBarProps())));
   expect(container.querySelector(".husk-tab-actions")).toBeNull();
   const controls = {
-    panes: 1, focusMode: false, outlineOpen: false,
+    panes: 1, outlineOpen: false,
     onSplit: vi.fn(), onSwitchPane: vi.fn(), onToggleFocus: vi.fn(), onToggleOutline: vi.fn(),
   };
   await act(async () => root.render(createElement(TabBar, tabBarProps({ paneControls: controls }))));
@@ -338,9 +338,11 @@ it("offers CORE pane actions only when given, wired to the supplied handlers", a
   expect(controls.onSwitchPane).not.toHaveBeenCalled();
   expect(controls.onToggleFocus).toHaveBeenCalledOnce();
   expect(controls.onToggleOutline).toHaveBeenCalledOnce();
-  await act(async () => root.render(createElement(TabBar, tabBarProps({ paneControls: { ...controls, panes: 2, focusMode: true, outlineOpen: true } }))));
-  expect(buttons().map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Switch pane", "Restore", "Session outline"]);
-  expect(buttons()[1].getAttribute("aria-pressed")).toBe("true");
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ paneControls: { ...controls, panes: 2, outlineOpen: true } }))));
+  // Focus enters Focus Mode, which keeps splits; the Focus bar then offers Exit Focus.
+  expect(buttons().map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Switch pane", "Focus", "Session outline"]);
+  expect(buttons()[1].hasAttribute("aria-pressed")).toBe(false);
+  expect(buttons()[1].getAttribute("aria-keyshortcuts")).toMatch(/^(Meta|Control)\+Shift\+Enter$/);
   expect(buttons()[2].getAttribute("aria-pressed")).toBe("true");
   await act(async () => buttons()[0].click());
   expect(controls.onSwitchPane).toHaveBeenCalledOnce();
@@ -423,7 +425,8 @@ it("keeps room for the widest layout actions whenever a terminal is open, so tab
   expect(reserve.querySelector("button")).toBeNull();
   // Each slot holds both of its labels, so it is as wide as the wider one.
   expect([...reserve.querySelectorAll(".husk-tab-action-pair")].map((slot) => [...slot.children].map((label) => label.textContent)))
-    .toEqual([["Split", "Switch pane"], ["Focus", "Restore"]]);
+    .toEqual([["Split", "Switch pane"]]);
+  expect([...reserve.children].map((slot) => slot.textContent)).toEqual(["SplitSwitch pane", "Focus", ""]);
   expect(container.querySelector(".husk-tab-actions")).toBeNull();
 
   await act(async () => root.render(createElement(TabBar, tabBarProps({

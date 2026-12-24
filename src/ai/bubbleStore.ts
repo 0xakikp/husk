@@ -34,6 +34,24 @@ export function toggleComposer(): void {
   composerToggleFns.forEach((fn) => fn());
 }
 
+/* ── Composer focus requests ── */
+
+const composerFocusFns: Array<() => void> = [];
+
+export function registerComposerFocus(fn: () => void): () => void {
+  composerFocusFns.push(fn);
+  return () => {
+    const idx = composerFocusFns.indexOf(fn);
+    if (idx >= 0) composerFocusFns.splice(idx, 1);
+  };
+}
+
+/** The keyboard to an open composer's message field, unless a dialog owns it.
+ *  Focus Mode's ⌘⇧L and review cue reveal a composer that is already open. */
+export function focusComposer(): void {
+  composerFocusFns.forEach((fn) => fn());
+}
+
 /* ── Composer send requests ── */
 
 const composerSendFns: Array<(text: string) => void> = [];

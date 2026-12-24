@@ -51,3 +51,19 @@ export function collectReviewItems(
     })),
   ];
 }
+
+/** Live reviews in every conversation, counted the way each conversation's
+ * indicator lists them. Focus Mode shows this while Ask Glyph is hidden, so a
+ * request waiting for approval is never silently out of sight. Entries with
+ * no owning conversation are not approval requests here either. */
+export function pendingReviewCount(
+  edits: readonly PendingEdit[],
+  integrations: readonly PendingMcpAction[],
+  terminals: readonly TerminalReviewItem[] = [],
+): number {
+  const sessions = new Set<string>();
+  for (const item of [...edits, ...integrations, ...terminals]) if (item.sessionId) sessions.add(item.sessionId);
+  let count = 0;
+  for (const id of sessions) count += collectReviewItems(id, edits, integrations, terminals).length;
+  return count;
+}

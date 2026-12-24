@@ -354,6 +354,43 @@ Operator brief: the Focus button behaves mainly as a sidebar collapse. Make it a
 
 **Scheduling:** after tab management, which already reworks the tab bar and its layout actions, and before 10C. Evidence goes to the Phase 12 Astra audit.
 
+**Status (2026-12-24): the behaviour is done** ([FOCUS_MODE.md](FOCUS_MODE.md)):
+- presentation only, so leaving restores the layout by construction;
+- the splits are kept;
+- ⌘⇧Enter / Ctrl+Shift+Enter, and Escape is never taken;
+- one PTY resize per pane per transition;
+- AI replies, drafts and sessions carry on.
+
+Verifying it found and fixed two older defects. Unfocused split panes were never fitted, and the Command Center left the keyboard nowhere after commands that do not move focus.
+
+### Focus Mode visual refinement (recorded 2026-12-24)
+
+Operator brief: Focus Mode works, but its tab bar still reads as a conventional application toolbar. Give it a distinct, premium, distraction-free identity consistent with CORE. Explore three native directions:
+- **A, Stealth:**
+  - a compact, understated strip with recessed inactive tabs and a soft active tab;
+  - a minimal Exit Focus icon;
+  - refined pane headers and dividers.
+- **B, Floating Navigator (the preferred start):**
+  - a compact selector for the active workspace replaces the full strip, showing the active terminal's title and pane count;
+  - the selector opens the existing Tab Navigator;
+  - all keyboard tab switching is kept, and the native window controls stay reachable;
+  - a minimal Exit Focus control.
+- **C, Pure Terminal (a possible optional immersion setting):**
+  - no persistent tab navigation, so the terminal canvas is as large as it can be;
+  - an accessible, discreet Exit Focus control;
+  - optional navigation revealed on intentional interaction;
+  - keyboard navigation kept.
+
+Also:
+- Normal mode's approved relaxed tab sizing is unchanged.
+- Refine the split-pane headers, focused-pane indicators, spacing, typography and dividers.
+- No excessive borders, decorative gradients, unnecessary animation or oversized floating controls.
+- Preserve processes, split layouts, AI requests, editor buffers and workspace state, with no unnecessary PTY resizes on entering or leaving.
+- Respect reduced motion and keyboard accessibility.
+- Capture native comparisons in all four appearances before choosing the final treatment.
+
+**Scheduling:** straight after the Focus Mode behaviour checkpoint, while that work is fresh. The Production Guard interim fixes follow.
+
 ### Context Bar (recorded 2026-12-23)
 
 The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.

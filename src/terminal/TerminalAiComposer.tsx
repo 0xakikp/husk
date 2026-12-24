@@ -110,7 +110,7 @@ import {
   totalBytes,
   type AiContextItem,
 } from "../ai/contextItems";
-import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen, reportShownConversation, registerConversationOpener } from "../ai/bubbleStore";
+import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen, reportShownConversation, registerConversationOpener, registerComposerFocus } from "../ai/bubbleStore";
 import { getEditorFile, getEditorSelection } from "../ai/editorStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, readFileBase64, readFileScoped } from "../fs";
@@ -1853,6 +1853,15 @@ export function TerminalAiComposer({
       const chat = detachedChat();
       if (chat) { if (chat.owner === owner) chat.focus(); return; }
       setOpen(v => !v);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!registerToggle) return;
+    return registerComposerFocus(() => {
+      const chat = detachedChat();
+      if (chat) { if (chat.owner === owner) chat.focus(); return; }
+      if (!modalOwnsInput(panelRef.current)) textareaRef.current?.focus({ preventScroll: true });
     });
   }, []);
 

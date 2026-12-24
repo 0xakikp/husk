@@ -601,3 +601,64 @@ it("keeps a file row's visible hint in its accessible name", async () => {
   expect(row.getAttribute("aria-label")).toBe(`${path}, unsaved · current`);
   expect(row.getAttribute("title")).toBe(path);
 });
+
+const opened = { open: () => {} };
+function OpenClose({ commands }: { commands: Command[] }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  opened.open = () => setOpen(true);
+  return createElement(CommandPalette, { open, commands, inputValue: query, onInputChange: setQuery, onClose: () => { close(); setOpen(false); } });
+}
+async function runFrom(opener: HTMLElement, run: () => void) {
+  opener.focus();
+  await act(async () => { root.render(createElement(OpenClose, { commands: [command("Act", { run })] })); });
+  await act(async () => opened.open());
+  await settle();
+  expect(document.activeElement).toBe(input());
+  await key("Enter");
+}
+function onScreen(element: HTMLElement, shown = true) {
+  vi.spyOn(element, "getClientRects").mockReturnValue((shown ? [{}] : []) as unknown as DOMRectList);
+  return element;
+}
+
+it("returns keyboard focus to where it was opened from when a command leaves it nowhere", async () => {
+  const terminal = onScreen(document.body.appendChild(document.createElement("textarea")));
+  const run = vi.fn();
+  await runFrom(terminal, run);
+  expect(run).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(terminal);
+  terminal.remove();
+});
+
+it("keeps focus where a command moved it, and never returns it to an opener the command hid or removed", async () => {
+  const terminal = onScreen(document.body.appendChild(document.createElement("textarea")));
+  const editor = document.body.appendChild(document.createElement("textarea"));
+  await runFrom(terminal, () => editor.focus());
+  expect(document.activeElement).toBe(editor);
+
+  await runFrom(terminal, () => { onScreen(terminal, false); });
+  expect(document.activeElement).not.toBe(terminal);
+
+  onScreen(terminal);
+  await runFrom(terminal, () => terminal.remove());
+  expect(document.activeElement).not.toBe(terminal);
+  expect(terminal.isConnected).toBe(false);
+  editor.remove();
+});
+
+it("treats focus left in the closing palette or another inert surface as lost", async () => {
+  const terminal = onScreen(document.body.appendChild(document.createElement("textarea")));
+  for (const leftover of ["launcher-palette", "inert"]) {
+    const surface = document.body.appendChild(document.createElement("div"));
+    const field = surface.appendChild(document.createElement("input"));
+    await runFrom(terminal, () => {
+      // WebKit keeps the palette mounted and inert while it animates out.
+      field.focus();
+      if (leftover === "inert") surface.setAttribute("inert", ""); else surface.className = leftover;
+    });
+    expect(document.activeElement).toBe(terminal);
+    surface.remove();
+  }
+  terminal.remove();
+});
