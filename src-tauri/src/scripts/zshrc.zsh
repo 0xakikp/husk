@@ -310,13 +310,18 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
   }
 
   # Private context selectors only. No CLI execution, config reads or env dump.
+  # Version 2 adds the exported HOME and the names and paths that select a
+  # cloud, Terraform or Python context, in the wire order parseContextOsc
+  # reads. For AWS it reports only whether access keys are exported.
   __husk_report_context() {
     local __husk_previous=$?
     emulate -L zsh
     setopt localoptions no_multibyte
     local LC_ALL=C __husk_kube='' __husk_default='' __husk_docker='' __husk_context='' __husk_host=0 __husk_home=''
+    local __husk_aws_keys=0 __husk_name __husk_field __husk_value __husk_out='' __husk_total=0
+    local -A __husk_selected
     if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]]; then
-      printf '\e]781;husk;context;1;unavailable\e\\'
+      printf '\e]781;husk;context;2;unavailable\e\\'
       return "$__husk_previous"
     fi
     # Re-capture cwd after user hooks; never use app-process cwd for relatives.
@@ -328,10 +333,44 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
     [[ -z "$__husk_docker" && -n "$__husk_home" ]] && __husk_docker="${__husk_home%/}/.docker"
     [[ ${(t)DOCKER_CONTEXT-} == *export* && ${(t)DOCKER_CONTEXT-} != *array* && ${(t)DOCKER_CONTEXT-} != *association* ]] && __husk_context="${DOCKER_CONTEXT-}"
     [[ ${(t)DOCKER_HOST-} == *scalar*export* && -n "${DOCKER_HOST-}" ]] && __husk_host=1
-    if (( ${#__husk_kube} > 8192 || ${#__husk_default} > 8192 || ${#__husk_docker} > 8192 || ${#__husk_context} > 1024 || ${#__husk_kube} + ${#__husk_default} + ${#__husk_docker} + ${#__husk_context} + 5 > 24576 )); then
-      printf '\e]781;husk;context;1;unavailable\e\\'
+    [[ ${(t)AWS_ACCESS_KEY_ID-} == *scalar*export* && -n "${AWS_ACCESS_KEY_ID-}" ]] && __husk_aws_keys=1
+    for __husk_name in AWS_PROFILE AWS_DEFAULT_PROFILE AWS_CONFIG_FILE AWS_REGION AWS_DEFAULT_REGION \
+        CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME CLOUDSDK_CORE_PROJECT TF_WORKSPACE TF_DATA_DIR \
+        CONDA_DEFAULT_ENV VIRTUAL_ENV AZURE_CONFIG_DIR OCI_CLI_PROFILE OCI_CLI_CONFIG_FILE; do
+      [[ ${(tP)__husk_name-} == *scalar*export* ]] && __husk_selected[$__husk_name]="${(P)__husk_name}"
+    done
+    if (( ${#__husk_kube} > 8192 || ${#__husk_default} > 8192 || ${#__husk_docker} > 8192 || ${#__husk_context} > 1024 )); then
+      printf '\e]781;husk;context;2;unavailable\e\\'
+      return "$__husk_previous"
+    fi
+    # As the parser counts: one per field, plus the Docker host flag here and
+    # the AWS flag in the loop below.
+    __husk_total=$(( ${#__husk_kube} + ${#__husk_default} + ${#__husk_docker} + ${#__husk_context} + 21 ))
+    # Each field is kind:value. n is a name (1 KiB), p a path (8 KiB), f a flag.
+    for __husk_field in "p:$__husk_home" \
+        "n:${__husk_selected[AWS_PROFILE]:-${__husk_selected[AWS_DEFAULT_PROFILE]-}}" "p:${__husk_selected[AWS_CONFIG_FILE]-}" \
+        "n:${__husk_selected[AWS_REGION]:-${__husk_selected[AWS_DEFAULT_REGION]-}}" "f:$__husk_aws_keys" \
+        "p:${__husk_selected[CLOUDSDK_CONFIG]-}" "n:${__husk_selected[CLOUDSDK_ACTIVE_CONFIG_NAME]-}" "n:${__husk_selected[CLOUDSDK_CORE_PROJECT]-}" \
+        "n:${__husk_selected[TF_WORKSPACE]-}" "p:${__husk_selected[TF_DATA_DIR]-}" \
+        "n:${__husk_selected[CONDA_DEFAULT_ENV]-}" "p:${__husk_selected[VIRTUAL_ENV]-}" \
+        "p:${__husk_selected[AZURE_CONFIG_DIR]-}" "n:${__husk_selected[OCI_CLI_PROFILE]-}" "p:${__husk_selected[OCI_CLI_CONFIG_FILE]-}"; do
+      __husk_value="${__husk_field:2}"
+      if [[ ${__husk_field[1]} == n ]] && (( ${#__husk_value} > 1024 )) || (( ${#__husk_value} > 8192 )); then
+        printf '\e]781;husk;context;2;unavailable\e\\'
+        return "$__husk_previous"
+      fi
+      (( __husk_total += ${#__husk_value} ))
+      # Encode only what is set: most selectors are unset, and each encoding forks.
+      if [[ ${__husk_field[1]} == f || -z "$__husk_value" ]]; then
+        __husk_out+=";$__husk_value"
+      else
+        __husk_out+=";$(_husk_urlencode "$__husk_value")"
+      fi
+    done
+    if (( __husk_total > 24576 )); then
+      printf '\e]781;husk;context;2;unavailable\e\\'
     else
-      printf '\e]781;husk;context;1;%s;%s;%s;%s;%s\e\\' "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host"
+      printf '\e]781;husk;context;2;%s;%s;%s;%s;%s%s\e\\' "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host" "$__husk_out"
     fi
     return "$__husk_previous"
   }

@@ -4,8 +4,10 @@ export const CONTEXT_OSC = 781;
 export const MAX_TERMINAL_CONTEXT_BYTES = 24_576;
 const MAX_PATH_BYTES = 8_192;
 const MAX_CONTEXT_BYTES = 1_024;
-const PREFIX = "husk;context;1;";
+const PREFIX_V1 = "husk;context;1;";
+const PREFIX_V2 = "husk;context;2;";
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/;
 
 /** Only selected exported paths/names. Never credentials or Docker host URLs. */
 export type TerminalContextMetadata = {
@@ -14,29 +16,93 @@ export type TerminalContextMetadata = {
   dockerConfig: string | null;
   dockerContext: string | null;
   dockerHost: boolean;
+  /* Version 2 adds the shell's exported HOME and the names and paths that
+     select a cloud, Terraform or Python context. A version 1 shell reports
+     none of them. Values are what the shell exported, never a credential:
+     for AWS only whether access keys are set in the environment. */
+  home: string | null;
+  awsProfile: string | null;
+  awsConfigFile: string | null;
+  awsRegion: string | null;
+  awsEnvironmentCredentials: boolean;
+  gcloudConfig: string | null;
+  gcloudConfiguration: string | null;
+  gcloudProject: string | null;
+  terraformWorkspace: string | null;
+  terraformDataDir: string | null;
+  condaEnvironment: string | null;
+  virtualEnvironment: string | null;
+  azureConfigDir: string | null;
+  ociProfile: string | null;
+  ociConfigFile: string | null;
 };
 
 export type TerminalContextSnapshot =
   | ({ available: true; leafId: number; ptyId: number; cwd: string; capturedAt: number } & TerminalContextMetadata)
   | { available: false; reason: string };
 
+/* Field kinds in wire order. "path" fields may be up to 8 KiB, "name" fields
+   up to 1 KiB, and "flag" fields are 0 or 1. */
+type FieldKind = "path" | "name" | "flag";
+const V1_FIELDS: FieldKind[] = ["path", "path", "path", "name", "flag"];
+const V2_FIELDS: FieldKind[] = [
+  ...V1_FIELDS,
+  "path", // home
+  "name", "path", "name", "flag", // AWS profile, config file, region, environment credentials
+  "path", "name", "name", // gcloud config folder, configuration, project
+  "name", "path", // Terraform workspace, data folder
+  "name", "path", // Conda environment, virtualenv folder
+  "path", // Azure config folder
+  "name", "path", // OCI profile, config file
+];
+
+const NO_V2: Omit<TerminalContextMetadata, "kubeconfig" | "defaultKubeconfigPath" | "dockerConfig" | "dockerContext" | "dockerHost"> = {
+  home: null, awsProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
+  gcloudConfig: null, gcloudConfiguration: null, gcloudProject: null,
+  terraformWorkspace: null, terraformDataDir: null, condaEnvironment: null, virtualEnvironment: null,
+  azureConfigDir: null, ociProfile: null, ociConfigFile: null,
+};
+
 export function parseContextOsc(data: string): TerminalContextMetadata | null {
-  if (!data.startsWith(PREFIX) || data.length > PREFIX.length + MAX_TERMINAL_CONTEXT_BYTES * 3 + 5) return null;
-  const fields = data.slice(PREFIX.length).split(";");
-  if (fields.length !== 5 || !/^[01]$/.test(fields[4])) return null;
+  const version = data.startsWith(PREFIX_V2) ? 2 : data.startsWith(PREFIX_V1) ? 1 : 0;
+  if (!version || data.length > PREFIX_V1.length + MAX_TERMINAL_CONTEXT_BYTES * 3 + 5) return null;
+  const kinds = version === 2 ? V2_FIELDS : V1_FIELDS;
+  const fields = data.slice(PREFIX_V1.length).split(";");
+  if (fields.length !== kinds.length) return null;
   try {
-    const values = fields.slice(0, 4).map(decodeURIComponent);
     const encoder = new TextEncoder();
-    const lengths = values.map((value) => encoder.encode(value).byteLength);
-    if (values.some((value) => CONTROL.test(value))
-      || lengths.some((size, index) => size > (index === 3 ? MAX_CONTEXT_BYTES : MAX_PATH_BYTES))
-      || lengths.reduce((sum, size) => sum + size, 0) + 5 > MAX_TERMINAL_CONTEXT_BYTES) return null;
-    const [kubeconfig, defaultKubeconfigPath, dockerConfig, dockerContext] = values.map((value) => value || null);
+    const values: (string | null)[] = [];
+    let total = 0;
+    for (const [index, kind] of kinds.entries()) {
+      if (kind === "flag") {
+        if (!/^[01]$/.test(fields[index])) return null;
+        values.push(fields[index]);
+        total += 1;
+        continue;
+      }
+      const value = decodeURIComponent(fields[index]);
+      const size = encoder.encode(value).byteLength;
+      if (CONTROL.test(value) || size > (kind === "name" ? MAX_CONTEXT_BYTES : MAX_PATH_BYTES)) return null;
+      total += size;
+      values.push(value || null);
+    }
+    if (total + kinds.length > MAX_TERMINAL_CONTEXT_BYTES) return null;
+    const [kubeconfig, defaultKubeconfigPath, dockerConfig, dockerContext, dockerHost] = values;
     if (kubeconfig && defaultKubeconfigPath) return null;
     // Defaults must be absolute and sourced from the terminal's exported HOME.
     // Explicit path selections may be relative to the captured terminal cwd.
-    if (defaultKubeconfigPath && !/^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(defaultKubeconfigPath)) return null;
-    return { kubeconfig, defaultKubeconfigPath, dockerConfig, dockerContext, dockerHost: fields[4] === "1" };
+    if (defaultKubeconfigPath && !ABSOLUTE.test(defaultKubeconfigPath)) return null;
+    const base = { kubeconfig, defaultKubeconfigPath, dockerConfig, dockerContext, dockerHost: dockerHost === "1" };
+    if (version === 1) return { ...base, ...NO_V2 };
+    const [home, awsProfile, awsConfigFile, awsRegion, awsCredentials, gcloudConfig, gcloudConfiguration, gcloudProject,
+      terraformWorkspace, terraformDataDir, condaEnvironment, virtualEnvironment, azureConfigDir, ociProfile, ociConfigFile] = values.slice(5);
+    // Glyph derives cloud defaults from HOME, so it must be the exported, absolute one.
+    if (home && !ABSOLUTE.test(home)) return null;
+    return {
+      ...base, home, awsProfile, awsConfigFile, awsRegion, awsEnvironmentCredentials: awsCredentials === "1",
+      gcloudConfig, gcloudConfiguration, gcloudProject, terraformWorkspace, terraformDataDir,
+      condaEnvironment, virtualEnvironment, azureConfigDir, ociProfile, ociConfigFile,
+    };
   } catch { return null; }
 }
 

@@ -32,10 +32,13 @@ function global:__husk_urlencode {
     $sb.ToString()
 }
 
+# Version 2 adds the exported HOME and the names and paths that select a
+# cloud, Terraform or Python context, in the wire order parseContextOsc reads.
+# For AWS it reports only whether access keys are exported.
 function global:__husk_report_context {
     $esc = [char]27
     if ($env:SSH_CONNECTION -or $env:SSH_CLIENT -or $env:SSH_TTY -or (Get-Location).Provider.Name -ne 'FileSystem') {
-        return "$esc]781;husk;context;1;unavailable$esc\"
+        return "$esc]781;husk;context;2;unavailable$esc\"
     }
     # Read the process environment, never PowerShell's non-exported $HOME.
     $kube = [string]$env:KUBECONFIG
@@ -44,21 +47,38 @@ function global:__husk_report_context {
     $context = [string]$env:DOCKER_CONTEXT
     $dockerHostSet = if ($env:DOCKER_HOST) { '1' } else { '0' }
     $exportedHome = [string]$env:HOME
+    $absoluteHome = ''
     if ($exportedHome -match '^(?:/|[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)') {
+        $absoluteHome = $exportedHome
         if (-not $kube) { $defaultKube = $exportedHome.TrimEnd('/','\') + '/.kube/config' }
         if (-not $docker) { $docker = $exportedHome.TrimEnd('/','\') + '/.docker' }
     }
-    $values = @($kube, $defaultKube, $docker, $context)
-    $total = 5
+    $awsProfile = if ($env:AWS_PROFILE) { [string]$env:AWS_PROFILE } else { [string]$env:AWS_DEFAULT_PROFILE }
+    $awsRegion = if ($env:AWS_REGION) { [string]$env:AWS_REGION } else { [string]$env:AWS_DEFAULT_REGION }
+    $awsKeys = if ($env:AWS_ACCESS_KEY_ID) { '1' } else { '0' }
+    # gcloud's own default on Windows is %APPDATA%\gcloud, not a folder in HOME.
+    $gcloud = [string]$env:CLOUDSDK_CONFIG
+    if (-not $gcloud -and ([string]$env:APPDATA) -match '^[A-Za-z]:[\\/]') { $gcloud = ([string]$env:APPDATA).TrimEnd('/','\') + '\gcloud' }
+    $values = @($kube, $defaultKube, $docker, $context,
+        $absoluteHome, $awsProfile, [string]$env:AWS_CONFIG_FILE, $awsRegion,
+        $gcloud, [string]$env:CLOUDSDK_ACTIVE_CONFIG_NAME, [string]$env:CLOUDSDK_CORE_PROJECT,
+        [string]$env:TF_WORKSPACE, [string]$env:TF_DATA_DIR, [string]$env:CONDA_DEFAULT_ENV, [string]$env:VIRTUAL_ENV,
+        [string]$env:AZURE_CONFIG_DIR, [string]$env:OCI_CLI_PROFILE, [string]$env:OCI_CLI_CONFIG_FILE)
+    # Names may be 1 KiB and paths 8 KiB, in the same order as $values.
+    $maximums = @(8192, 8192, 8192, 1024, 8192, 1024, 8192, 1024, 8192, 1024, 1024, 1024, 8192, 1024, 8192, 8192, 1024, 8192)
+    # As the parser counts: one per field, plus one for each of the two flags.
+    $total = 22
     for ($index = 0; $index -lt $values.Length; $index++) {
         $length = [System.Text.Encoding]::UTF8.GetByteCount($values[$index])
-        $maximum = if ($index -eq 3) { 1024 } else { 8192 }
-        if ($length -gt $maximum) { return "$esc]781;husk;context;1;unavailable$esc\" }
+        if ($length -gt $maximums[$index]) { return "$esc]781;husk;context;2;unavailable$esc\" }
         $total += $length
     }
-    if ($total -gt 24576) { return "$esc]781;husk;context;1;unavailable$esc\" }
+    if ($total -gt 24576) { return "$esc]781;husk;context;2;unavailable$esc\" }
     $encoded = @($values | ForEach-Object { __husk_urlencode $_ })
-    return "$esc]781;husk;context;1;$($encoded -join ';');$dockerHostSet$esc\"
+    # The two flags sit at their wire positions: Docker host after the first
+    # four fields, AWS keys after the AWS region.
+    $wire = @($encoded[0..3]) + @($dockerHostSet) + @($encoded[4..7]) + @($awsKeys) + @($encoded[8..17])
+    return "$esc]781;husk;context;2;$($wire -join ';')$esc\"
 }
 
 function global:prompt {

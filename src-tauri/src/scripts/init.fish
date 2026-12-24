@@ -57,10 +57,13 @@ function __husk_report_kubeconfig
 end
 
 # Only selected exported paths/names; Docker host is a boolean, never its URL.
+# Version 2 adds the exported HOME and the names and paths that select a cloud,
+# Terraform or Python context, in the wire order parseContextOsc reads. For AWS
+# it reports only whether access keys are exported.
 function __husk_report_context
     set -l __husk_previous $status
     if test -n "$SSH_CONNECTION$SSH_CLIENT$SSH_TTY"
-        printf '\e]781;husk;context;1;unavailable\e\\'
+        printf '\e]781;husk;context;2;unavailable\e\\'
         return $__husk_previous
     end
     # The user prompt may have changed cwd since the first OSC7.
@@ -94,13 +97,42 @@ function __husk_report_context
     if set -q -x DOCKER_HOST; and test -n "$DOCKER_HOST"
         set __husk_host 1
     end
+    set -l __husk_aws_keys 0
+    if set -q -x AWS_ACCESS_KEY_ID; and test -n "$AWS_ACCESS_KEY_ID"
+        set __husk_aws_keys 1
+    end
+    # Version 2 fields, in wire order: kinds (n: name, p: path, f: flag) and
+    # values in parallel lists, so a value is never split or rejoined. A spec
+    # lists the variables to try in order: AWS_PROFILE, then AWS_DEFAULT_PROFILE.
+    set -l __husk_kinds p
+    set -l __husk_values "$__husk_home"
+    for __husk_spec in n:AWS_PROFILE:AWS_DEFAULT_PROFILE p:AWS_CONFIG_FILE n:AWS_REGION:AWS_DEFAULT_REGION f:keys \
+            p:CLOUDSDK_CONFIG n:CLOUDSDK_ACTIVE_CONFIG_NAME n:CLOUDSDK_CORE_PROJECT n:TF_WORKSPACE p:TF_DATA_DIR \
+            n:CONDA_DEFAULT_ENV p:VIRTUAL_ENV p:AZURE_CONFIG_DIR n:OCI_CLI_PROFILE p:OCI_CLI_CONFIG_FILE
+        set -l __husk_parts (string split ':' -- $__husk_spec)
+        set -a __husk_kinds $__husk_parts[1]
+        if test "$__husk_parts[1]" = f
+            set -a __husk_values $__husk_aws_keys
+            continue
+        end
+        set -l __husk_found ''
+        for __husk_var in $__husk_parts[2..-1]
+            if set -q -x $__husk_var; and test -n "$$__husk_var"
+                set __husk_found "$$__husk_var"
+                break
+            end
+        end
+        set -a __husk_values "$__husk_found"
+    end
     # Bound work before encoding, then enforce UTF-8 byte limits without a CLI.
     if test (string length -- "$__husk_kube") -gt 8192; or test (string length -- "$__husk_default") -gt 8192; or test (string length -- "$__husk_docker") -gt 8192; or test (string length -- "$__husk_context") -gt 1024
-        printf '\e]781;husk;context;1;unavailable\e\\'
+        printf '\e]781;husk;context;2;unavailable\e\\'
     else
         set -l __husk_encoded
         set -l __husk_index 0
-        set -l __husk_total 5
+        # As the parser counts: one per field, plus the Docker host flag here
+        # and the AWS flag in the loop below.
+        set -l __husk_total 21
         for __husk_value in "$__husk_kube" "$__husk_default" "$__husk_docker" "$__husk_context"
             set __husk_index (math $__husk_index + 1)
             set -l __husk_part (string escape --style=url -- "$__husk_value")
@@ -113,12 +145,36 @@ function __husk_report_context
             end
             set __husk_total (math $__husk_total + $__husk_bytes)
             if test $__husk_bytes -gt $__husk_max; or test $__husk_total -gt 24576
-                printf '\e]781;husk;context;1;unavailable\e\\'
+                printf '\e]781;husk;context;2;unavailable\e\\'
                 return $__husk_previous
             end
             set -a __husk_encoded "$__husk_part"
         end
-        printf '\e]781;husk;context;1;%s;%s;%s;%s;%s\e\\' "$__husk_encoded[1]" "$__husk_encoded[2]" "$__husk_encoded[3]" "$__husk_encoded[4]" "$__husk_host"
+        set -l __husk_tail ''
+        set -l __husk_field 0
+        for __husk_kind in $__husk_kinds
+            set __husk_field (math $__husk_field + 1)
+            set -l __husk_value $__husk_values[$__husk_field]
+            if test "$__husk_kind" = f
+                set __husk_tail "$__husk_tail;$__husk_value"
+                set __husk_total (math $__husk_total + 1)
+                continue
+            end
+            set -l __husk_part (string escape --style=url -- "$__husk_value")
+            set -l __husk_byte_markers (string replace -ar '%[0-9A-Fa-f]{2}' 'x' -- "$__husk_part")
+            set -l __husk_bytes (string length -- "$__husk_byte_markers")
+            set -l __husk_max 8192
+            if test "$__husk_kind" = n
+                set __husk_max 1024
+            end
+            set __husk_total (math $__husk_total + $__husk_bytes)
+            if test $__husk_bytes -gt $__husk_max; or test $__husk_total -gt 24576
+                printf '\e]781;husk;context;2;unavailable\e\\'
+                return $__husk_previous
+            end
+            set __husk_tail "$__husk_tail;$__husk_part"
+        end
+        printf '\e]781;husk;context;2;%s;%s;%s;%s;%s%s\e\\' "$__husk_encoded[1]" "$__husk_encoded[2]" "$__husk_encoded[3]" "$__husk_encoded[4]" "$__husk_host" "$__husk_tail"
     end
     return $__husk_previous
 end

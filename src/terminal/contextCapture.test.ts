@@ -4,10 +4,20 @@ import { existsSync, readFileSync } from "node:fs";
 import { CONTEXT_OSC, MAX_TERMINAL_CONTEXT_BYTES, parseContextOsc, TerminalContextCapture, type ContextCaptureScope } from "./contextCapture";
 import { KubeconfigOutputFilter } from "./kubeconfigCapture";
 
-const prefix = "husk;context;1;";
-const defaults = { kubeconfig: null, defaultKubeconfigPath: "/fixture/home/.kube/config", dockerConfig: "/fixture/home/.docker", dockerContext: null, dockerHost: false };
+const prefix = "husk;context;2;";
+const noSelectors = {
+  awsProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
+  gcloudConfig: null, gcloudConfiguration: null, gcloudProject: null, terraformWorkspace: null, terraformDataDir: null,
+  condaEnvironment: null, virtualEnvironment: null, azureConfigDir: null, ociProfile: null, ociConfigFile: null,
+};
+const defaults = { kubeconfig: null, defaultKubeconfigPath: "/fixture/home/.kube/config", dockerConfig: "/fixture/home/.docker", dockerContext: null, dockerHost: false, home: "/fixture/home", ...noSelectors };
 const scope: ContextCaptureScope = { leafId: 2, ptyId: 44, cwd: "/fixture/workspace", generation: 7, remoteHost: null, active: true, ready: { ready: true } };
-const record = (values = ["", defaults.defaultKubeconfigPath, defaults.dockerConfig, "", "0"]) => prefix + values.map(encodeURIComponent).join(";");
+/* Wire order of version 2's fields after the first five (index 5 onwards). */
+const V2 = ["home", "awsProfile", "awsConfigFile", "awsRegion", "awsEnvironmentCredentials", "gcloudConfig", "gcloudConfiguration", "gcloudProject",
+  "terraformWorkspace", "terraformDataDir", "condaEnvironment", "virtualEnvironment", "azureConfigDir", "ociProfile", "ociConfigFile"] as const;
+const NAME_FIELDS = [3, 6, 8, 11, 12, 13, 15, 18];
+const blank = (first = ["", "", "", "", "0"], home = "") => [...first, home, "", "", "", "0", "", "", "", "", "", "", "", "", "", ""];
+const record = (values = blank(["", defaults.defaultKubeconfigPath, defaults.dockerConfig, "", "0"], "/fixture/home")) => prefix + values.map(encodeURIComponent).join(";");
 function readyCapture() {
   const capture = new TerminalContextCapture();
   capture.observe(record(), scope.generation, scope.cwd, 123);
@@ -19,27 +29,64 @@ describe("bounded terminal context metadata", () => {
   it("uses a distinct private OSC and captures only selected metadata", () => {
     expect(CONTEXT_OSC).toBe(781);
     expect(parseContextOsc(record())).toEqual(defaults);
-    expect(parseContextOsc(record(["./日本.yaml:/tmp/kube;2", "", "./docker cfg", "staging", "1"]))).toEqual({ kubeconfig: "./日本.yaml:/tmp/kube;2", defaultKubeconfigPath: null, dockerConfig: "./docker cfg", dockerContext: "staging", dockerHost: true });
+    expect(parseContextOsc(record(blank(["./日本.yaml:/tmp/kube;2", "", "./docker cfg", "staging", "1"])))).toEqual({ kubeconfig: "./日本.yaml:/tmp/kube;2", defaultKubeconfigPath: null, dockerConfig: "./docker cfg", dockerContext: "staging", dockerHost: true, home: null, ...noSelectors });
+  });
+  it("captures version 2's cloud, Terraform and Python selectors as names and paths", () => {
+    const values = ["", "", "", "", "0", "/fixture/home", "fixture-dev", "./aws config", "eu-west-1", "1", "/fixture/gcloud", "fixture-config", "fixture-project",
+      "staging", "./.tf-data", "fixture-env", "/fixture/app/.venv", "/fixture/azure", "FIXTURE", "/fixture/oci/config"];
+    const parsed = parseContextOsc(record(values))!;
+    expect(Object.fromEntries(V2.map((key) => [key, parsed[key]]))).toEqual({
+      home: "/fixture/home", awsProfile: "fixture-dev", awsConfigFile: "./aws config", awsRegion: "eu-west-1", awsEnvironmentCredentials: true,
+      gcloudConfig: "/fixture/gcloud", gcloudConfiguration: "fixture-config", gcloudProject: "fixture-project", terraformWorkspace: "staging",
+      terraformDataDir: "./.tf-data", condaEnvironment: "fixture-env", virtualEnvironment: "/fixture/app/.venv", azureConfigDir: "/fixture/azure",
+      ociProfile: "FIXTURE", ociConfigFile: "/fixture/oci/config",
+    });
+  });
+  it("still reads a version 1 shell, which reports none of version 2's selectors", () => {
+    const v1 = "husk;context;1;" + ["", "/fixture/home/.kube/config", "/fixture/home/.docker", "staging", "1"].map(encodeURIComponent).join(";");
+    expect(parseContextOsc(v1)).toEqual({ kubeconfig: null, defaultKubeconfigPath: "/fixture/home/.kube/config", dockerConfig: "/fixture/home/.docker", dockerContext: "staging", dockerHost: true, home: null, ...noSelectors });
   });
   it("does not infer missing exported home, defaults or context names", () => {
-    expect(parseContextOsc(record(["", "", "", "", "0"]))).toEqual({ kubeconfig: null, defaultKubeconfigPath: null, dockerConfig: null, dockerContext: null, dockerHost: false });
+    expect(parseContextOsc(record(blank()))).toEqual({ kubeconfig: null, defaultKubeconfigPath: null, dockerConfig: null, dockerContext: null, dockerHost: false, home: null, ...noSelectors });
   });
   it.each(["/fixture/home/.kube/config", "C:\\fixture\\.kube\\config", "\\\\server\\share\\config"])("accepts absolute exported default %s", (path) => {
-    expect(parseContextOsc(record(["", path, "", "", "0"]))?.defaultKubeconfigPath).toBe(path);
+    expect(parseContextOsc(record(blank(["", path, "", "", "0"])))?.defaultKubeconfigPath).toBe(path);
+    expect(parseContextOsc(record(blank(undefined, path)))?.home).toBe(path);
   });
-  it("rejects unsupported versions, malformed encoding, extra fields and contradictory paths", () => {
-    for (const value of ["", prefix + "unavailable", record().replace(";1;", ";2;"), prefix + "%ZZ;;;;0", prefix + "%FF;;;;0", record() + ";extra", record(["file", "/default", "", "", "0"]), record(["", "relative", "", "", "0"]), record(["", "C:relative", "", "", "0"]), record(["", "", "", "", "yes"])]) expect(parseContextOsc(value)).toBeNull();
+  it("rejects unsupported versions, malformed encoding, wrong field counts and contradictory paths", () => {
+    const v1 = (values: string[]) => "husk;context;1;" + values.map(encodeURIComponent).join(";");
+    for (const value of ["", prefix + "unavailable", record().replace(";2;", ";3;"), record().replace(";2;", ";1;"), v1(blank()), prefix + "%ZZ" + ";".repeat(19), prefix + "%FF;;;;0" + ";".repeat(15),
+      record() + ";extra", record(blank(["file", "/default", "", "", "0"])), record(blank(["", "relative", "", "", "0"])), record(blank(["", "C:relative", "", "", "0"])),
+      record(blank(["", "", "", "", "yes"])), record(blank(undefined, "relative/home")), record(blank(undefined, "C:relative"))]) expect(parseContextOsc(value)).toBeNull();
+    const flag = blank(); flag[9] = "true";
+    expect(parseContextOsc(record(flag))).toBeNull();
   });
   it("rejects controls in every field and overlong UTF-8 metadata", () => {
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 20; index++) {
+      if (index === 4 || index === 9) continue;
       for (const control of ["\0", "\n", "\r", "\x1b", "\x7f", "\x85"]) {
-        const values = ["", "", "", "", "0"];
+        const values = blank();
         values[index] = "/path" + control;
         expect(parseContextOsc(record(values))).toBeNull();
       }
     }
-    expect(parseContextOsc(record(["é".repeat(4097), "", "", "", "0"]))).toBeNull();
-    expect(parseContextOsc(record(["", "", "", "x".repeat(1025), "0"]))).toBeNull();
+    expect(parseContextOsc(record(blank(["é".repeat(4097), "", "", "", "0"])))).toBeNull();
+    for (const index of NAME_FIELDS) {
+      const values = blank();
+      values[index] = "x".repeat(1025);
+      expect(parseContextOsc(record(values))).toBeNull();
+      values[index] = "x".repeat(1024);
+      expect(parseContextOsc(record(values))).not.toBeNull();
+    }
+    for (const index of [5, 7, 10, 14, 16, 17, 19]) {
+      const values = blank();
+      values[index] = "/" + "x".repeat(8192);
+      expect(parseContextOsc(record(values))).toBeNull();
+    }
+    // Every field within its own limit, but together over the total.
+    const crowded = blank();
+    for (const index of [5, 7, 10, 14]) crowded[index] = "/" + "x".repeat(6_500);
+    expect(parseContextOsc(record(crowded))).toBeNull();
     expect(parseContextOsc(prefix + "x".repeat(MAX_TERMINAL_CONTEXT_BYTES * 3 + 6))).toBeNull();
   });
   it("requires complete prompt and pins terminal, cwd, generation and capture time", () => {
@@ -97,7 +144,49 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
     expect(report("export KUBECONFIG='' DOCKER_CONFIG='' DOCKER_CONTEXT='' DOCKER_HOST='' ")).toEqual(defaults);
   });
   it.skipIf(!existsSync(shell))("captures exported selectors literally without executing strings", () => {
-    expect(report("export KUBECONFIG='./日本.yaml:/config;2'; export DOCKER_CONFIG='./docker config'; export DOCKER_CONTEXT='$(not-a-command)'")).toEqual({ kubeconfig: "./日本.yaml:/config;2", defaultKubeconfigPath: null, dockerConfig: "./docker config", dockerContext: "$(not-a-command)", dockerHost: false });
+    expect(report("export KUBECONFIG='./日本.yaml:/config;2'; export DOCKER_CONFIG='./docker config'; export DOCKER_CONTEXT='$(not-a-command)'")).toEqual({ kubeconfig: "./日本.yaml:/config;2", defaultKubeconfigPath: null, dockerConfig: "./docker config", dockerContext: "$(not-a-command)", dockerHost: false, home: "/fixture/home", ...noSelectors });
+  });
+  it.skipIf(!existsSync(shell))("reports exported cloud, Terraform and Python selectors in wire order", () => {
+    expect(report([
+      "export AWS_PROFILE=fixture-dev AWS_CONFIG_FILE='./aws config' AWS_REGION=eu-west-1",
+      "export CLOUDSDK_CONFIG=/fixture/gcloud CLOUDSDK_ACTIVE_CONFIG_NAME=fixture-config CLOUDSDK_CORE_PROJECT=fixture-project",
+      "export TF_WORKSPACE='stag ing' TF_DATA_DIR=./.tf-data CONDA_DEFAULT_ENV=fixture-env VIRTUAL_ENV=/fixture/app/.venv",
+      "export AZURE_CONFIG_DIR=/fixture/azure OCI_CLI_PROFILE=FIXTURE OCI_CLI_CONFIG_FILE='/fixture/oci/日本'",
+    ].join("\n"))).toEqual({ ...defaults, awsProfile: "fixture-dev", awsConfigFile: "./aws config", awsRegion: "eu-west-1",
+      gcloudConfig: "/fixture/gcloud", gcloudConfiguration: "fixture-config", gcloudProject: "fixture-project", terraformWorkspace: "stag ing",
+      terraformDataDir: "./.tf-data", condaEnvironment: "fixture-env", virtualEnvironment: "/fixture/app/.venv", azureConfigDir: "/fixture/azure",
+      ociProfile: "FIXTURE", ociConfigFile: "/fixture/oci/日本" });
+  });
+  it.skipIf(!existsSync(shell))("falls back to AWS_DEFAULT_PROFILE and AWS_DEFAULT_REGION only when the newer names are unset or empty", () => {
+    expect(report("export AWS_DEFAULT_PROFILE=legacy AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: "legacy", awsRegion: "us-east-2" });
+    expect(report("export AWS_PROFILE='' AWS_DEFAULT_PROFILE=legacy")).toMatchObject({ awsProfile: "legacy" });
+    expect(report("export AWS_PROFILE=current AWS_DEFAULT_PROFILE=legacy AWS_REGION=eu-north-1 AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: "current", awsRegion: "eu-north-1" });
+  });
+  it.skipIf(!existsSync(shell))("ignores cloud selectors that are set but not exported", () => {
+    expect(report("AWS_PROFILE=local-only; TF_WORKSPACE=local-only; VIRTUAL_ENV=/local/only; AWS_ACCESS_KEY_ID=local-only")).toEqual(defaults);
+  });
+  it.skipIf(!existsSync(shell))("reports only that AWS keys are exported, never a key or any other cloud credential", () => {
+    const text = output([
+      "export AWS_ACCESS_KEY_ID=AKIAFIXTUREPRIVATE AWS_SECRET_ACCESS_KEY=private-secret AWS_SESSION_TOKEN=private-session",
+      "export GOOGLE_APPLICATION_CREDENTIALS=/private/key.json AZURE_CLIENT_SECRET=private-azure OCI_CLI_KEY_FILE=/private/oci.pem ARM_CLIENT_SECRET=private-arm",
+    ].join("\n"));
+    expect(text).not.toMatch(/AKIA|private|session|AZURE|ARM_|key\.json|oci\.pem/i);
+    expect(metadata(text)).toEqual({ ...defaults, awsEnvironmentCredentials: true });
+    expect(report("export AWS_ACCESS_KEY_ID=''")).toEqual(defaults);
+  });
+  it.skipIf(!existsSync(shell))("rejects version 2 selectors that are oversized or hold controls", () => {
+    expect(report("export TF_WORKSPACE='" + "x".repeat(1025) + "'")).toBeNull();
+    expect(report("export TF_WORKSPACE='" + "x".repeat(1024) + "'")?.terraformWorkspace).toHaveLength(1024);
+    expect(report("export VIRTUAL_ENV='/" + "x".repeat(8192) + "'")).toBeNull();
+    expect(report("export AWS_PROFILE=$'fixture\\n'")).toBeNull();
+    expect(report("export CONDA_DEFAULT_ENV=$'env\\x1b'")).toBeNull();
+  });
+  it.skipIf(!existsSync(shell))("agrees with the parser at the total size limit", () => {
+    const fill = (byte: string, size: number) => "/" + byte.repeat(size - 1);
+    // HOME (13 bytes), three paths, two flags and one per field: 24,576 at most.
+    const setup = (aws: number) => `export KUBECONFIG='${fill("k", 8192)}' DOCKER_CONFIG='${fill("d", 8192)}' AWS_CONFIG_FILE='${fill("a", aws)}'`;
+    expect(report(setup(8157))?.awsConfigFile).toHaveLength(8157);
+    expect(output(setup(8158))).toContain("\x1b]781;husk;context;2;unavailable\x1b\\");
   });
   it.skipIf(!existsSync(shell))("never emits Docker host URLs or unrelated credentials", () => {
     const text = output("export DOCKER_HOST='tcp://user:private-password@private-host:2376'; export AWS_SECRET_ACCESS_KEY=private-token");
@@ -105,11 +194,11 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
     expect(metadata(text)).toEqual({ ...defaults, dockerHost: true });
   });
   it.skipIf(!existsSync(shell))("never falls back to app HOME or unexported HOME", () => {
-    const absent = { ...defaults, defaultKubeconfigPath: null, dockerConfig: null };
+    const absent = { ...defaults, defaultKubeconfigPath: null, dockerConfig: null, home: null };
     expect(report("unset HOME; set -u")).toEqual(absent);
     expect(report("HOME=/unexported; typeset +x HOME")).toEqual(absent);
     expect(report("export HOME=relative")).toEqual(absent);
-    expect(report("export HOME=/")).toEqual({ ...defaults, defaultKubeconfigPath: "/.kube/config", dockerConfig: "/.docker" });
+    expect(report("export HOME=/")).toEqual({ ...defaults, defaultKubeconfigPath: "/.kube/config", dockerConfig: "/.docker", home: "/" });
   });
   it.skipIf(!existsSync(shell))("rejects SSH contexts, controls and oversized values", () => {
     expect(report("export SSH_CONNECTION=fixture; export DOCKER_CONTEXT=remote")).toBeNull();
@@ -143,4 +232,23 @@ it("captures fish and PowerShell exports after user prompts and before prompt-re
   const prompt = powershell.slice(powershell.indexOf("function global:prompt"));
   expect(prompt.indexOf("$contextMetadata = __husk_report_context")).toBeGreaterThan(prompt.indexOf("& __husk_user_prompt"));
   expect(prompt).toContain("${original}${contextMetadata}${oscB}");
+});
+
+it("emits version 2 from fish and PowerShell with every selector, and no credential variable", () => {
+  const selectors = ["AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID",
+    "CLOUDSDK_CONFIG", "CLOUDSDK_ACTIVE_CONFIG_NAME", "CLOUDSDK_CORE_PROJECT", "TF_WORKSPACE", "TF_DATA_DIR", "CONDA_DEFAULT_ENV",
+    "VIRTUAL_ENV", "AZURE_CONFIG_DIR", "OCI_CLI_PROFILE", "OCI_CLI_CONFIG_FILE"];
+  for (const file of ["init.fish", "profile.ps1", "zshrc.zsh", "bashrc.bash"]) {
+    const script = readFileSync(new URL(`../../src-tauri/src/scripts/${file}`, import.meta.url), "utf8");
+    const report = file === "profile.ps1"
+      ? script.slice(script.indexOf("function global:__husk_report_context"), script.indexOf("\n}\n", script.indexOf("function global:__husk_report_context")))
+      : script.slice(script.indexOf("__husk_report_context"), script.indexOf(file === "init.fish" ? "\nend\n" : "\n  }\n", script.indexOf("__husk_report_context")));
+    expect(report, file).not.toContain("husk;context;1;");
+    expect(report, file).toContain("husk;context;2;");
+    for (const name of selectors) expect(report, `${file} ${name}`).toContain(name);
+    expect(report, file).not.toMatch(/SECRET|SESSION_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|KEY_FILE|PASSWORD/);
+  }
+  // PowerShell's two flags sit at their wire positions among the 18 encoded values.
+  const powershell = readFileSync(new URL("../../src-tauri/src/scripts/profile.ps1", import.meta.url), "utf8");
+  expect(powershell).toContain("@($encoded[0..3]) + @($dockerHostSet) + @($encoded[4..7]) + @($awsKeys) + @($encoded[8..17])");
 });

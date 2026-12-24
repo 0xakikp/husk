@@ -125,7 +125,7 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
     const assignment = source.match(/\*\) (PROMPT_COMMAND="_husk_precmd[^"\n]+") ;;/)?.[1];
     expect(assignment).toBeTruthy();
     const output = runIsolated(`_husk_precmd() { :; }\nPROMPT_COMMAND='export KUBECONFIG=/fixture/late.yaml; false'\n${assignment}\neval "$PROMPT_COMMAND"\nprintf '\\nstatus=%s' "$?"`);
-    expect(output.replace(/\x1b\]7;[^\x1b]*\x1b\\/g, "")).toBe("\x1b]779;" + prefix + "value;/fixture/late.yaml\x1b\\\x1b]781;husk;context;1;/fixture/late.yaml;;/fixture/home/.docker;;0\x1b\\\nstatus=1");
+    expect(output.replace(/\x1b\]7;[^\x1b]*\x1b\\/g, "")).toBe("\x1b]779;" + prefix + "value;/fixture/late.yaml\x1b\\\x1b]781;husk;context;2;/fixture/late.yaml;;/fixture/home/.docker;;0;/fixture/home;;;;0;;;;;;;;;;\x1b\\\nstatus=1");
   });
 });
 
