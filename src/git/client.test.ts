@@ -3,7 +3,8 @@ const mock = vi.hoisted(() => ({ invoke: vi.fn(), root: "/selected", record: vi.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mock.root }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: mock.record }));
-import { parseStatus, parseStructuredLog, repositorySnapshot, status, stageFiles, unstageFiles, stagePaths, filePaths, commit, push, pull, diffFile, diffUntrackedFile, listIssues, isRepo } from "./client";
+import { parseStatus, parseStructuredLog, repositorySnapshot, status, stageFiles, unstageFiles, stagePaths, filePaths, commit, push, pull, diffFile, diffUntrackedFile, listIssues, isRepo, hasGhCli } from "./client";
+import { assignAccount, recordAccountCheck, resetAccountStore } from "../connections/accountAssignments";
 
 const output = (stdout = "", patch = {}) => ({ stdout, stderr: "", exit_code: 0, timed_out: false, truncated: false, ...patch });
 const headOid = "a".repeat(40);
@@ -102,12 +103,50 @@ describe("History and issues", () => {
     const text = ["", "HUSK_COMMIT", headOid, "aaaaaaa", "fix | pipes", "Dev | Name", "dev@example.com", "2026-11-06", "\n2\t1\tfile", "-\t-\timage.png", "0\t0\t", "old", "new", ""].join("\0");
     expect(parseStructuredLog(text)).toEqual([{ hash: headOid, shortHash: "aaaaaaa", subject: "fix | pipes", authorName: "Dev | Name", authorEmail: "dev@example.com", date: "2026-11-06", filesChanged: 3, insertions: 2, deletions: 1 }]);
   });
+  /* A repository on github.com: Git answers for the key, the runner (mocked)
+     for gh. The account store is the real one. */
+  const issue = { number: 1, title: "Issue", url: "https://git.example/team/repo/issues/1", author: null, state: "OPEN", createdAt: "2026-11-06", labels: [] };
+  function repository(gh: () => unknown) {
+    mock.invoke.mockImplementation(async (name: string, request: { args: string[] }) => {
+      if (name === "connection_gh_run") return gh();
+      const args = request.args.slice(2);
+      if (args[0] === "rev-parse") return output(args.includes("--show-toplevel") ? "/repo\n" : "/repo/.git\n");
+      if (args[0] === "remote") return output(args[1] === "get-url" ? "git@github.com:team/repo.git\n" : "origin\n");
+      return output();
+    });
+  }
+  const gh = () => mock.invoke.mock.calls.filter(([name]) => name === "connection_gh_run").map(([, request]) => request);
   it("validates issue payloads and requests actual URLs", async () => {
-    const issue = { number: 1, title: "Issue", url: "https://git.example/team/repo/issues/1", author: null, state: "OPEN", createdAt: "2026-11-06", labels: [] };
-    mock.invoke.mockResolvedValue(output(JSON.stringify([issue]))); expect(await listIssues("/repo")).toEqual({ kind: "ok", issues: [issue] });
-    expect(mock.invoke).toHaveBeenLastCalledWith("shell_run_command", expect.objectContaining({ cwd: "/repo", args: expect.arrayContaining(["number,title,url,author,state,createdAt,labels"]) }));
+    resetAccountStore();
+    repository(() => output(JSON.stringify([issue])));
+    expect(await listIssues("/repo")).toEqual({ kind: "ok", issues: [issue], as: { host: "github.com", account: null, source: "gh-active" } });
+    expect(gh().slice(-1)[0]).toEqual(expect.objectContaining({ cwd: "/repo", account: null, args: expect.arrayContaining(["number,title,url,author,state,createdAt,labels"]) }));
+    // Glyph's gh requests never go through the general command runner.
+    expect(mock.invoke.mock.calls.some(([name, request]) => name === "shell_run_command" && request.program === "gh")).toBe(false);
     for (const bad of [{}, null, [{ ...issue, author: 2 }], [{ ...issue, url: "file:///etc/passwd" }], [{ ...issue, labels: [{ name: "bad", color: "nothex" }] }]]) {
-      mock.invoke.mockResolvedValue(output(JSON.stringify(bad))); expect((await listIssues("/repo")).kind).toBe("error");
+      repository(() => output(JSON.stringify(bad))); expect((await listIssues("/repo")).kind).toBe("error");
     }
+  });
+  it("lists issues as the repository's assigned account and says so", async () => {
+    const work = { host: "github.com", login: "fixture-work" };
+    resetAccountStore();
+    recordAccountCheck([{ ...work, active: false, state: "ok", storage: "keyring" }, { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" }], 1);
+    assignAccount({ repository: "/repo/.git", root: "/repo", remote: { host: "github.com", owner: "team", name: "repo" } }, work, 2);
+    repository(() => output(JSON.stringify([issue])));
+    const result = await listIssues("/repo");
+    expect(gh().slice(-1)[0]).toEqual(expect.objectContaining({ account: work }));
+    expect(result).toMatchObject({ kind: "ok", as: { account: work, source: "repository" } });
+    // A repository Git cannot read is an error: no request goes out as gh's choice.
+    mock.invoke.mockReset().mockImplementation(async (name: string) => { if (name === "connection_gh_run") return output("[]"); return { stdout: "", stderr: "fatal: not a git repository", exit_code: 128 }; });
+    expect((await listIssues("/repo")).kind).toBe("error");
+    expect(gh()).toEqual([]);
+    resetAccountStore();
+  });
+  it("checks for gh through Glyph's runner, without an account", async () => {
+    mock.invoke.mockResolvedValue(output("gh version 2.40.0"));
+    expect(await hasGhCli("/repo")).toBe(true);
+    expect(mock.invoke).toHaveBeenLastCalledWith("connection_gh_run", { args: ["--version"], cwd: "/repo", account: null, timeoutSecs: 5 });
+    mock.invoke.mockRejectedValue("The GitHub CLI is not installed. Nothing was run.");
+    expect(await hasGhCli("/repo")).toBe(false);
   });
 });

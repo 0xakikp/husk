@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getWorkspaceRoot } from "../workspace/store";
 import { recordTimelineEvent } from "../timeline/store";
+import type { EffectiveAccount } from "../connections/accountAssignments";
 
 type ShellOutput = { stdout: string; stderr: string; exit_code: number | null; timed_out?: boolean; truncated?: boolean };
 
@@ -343,9 +344,15 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   } finally { if (timer !== undefined) clearTimeout(timer); }
 }
 
+/* gh runs through Glyph's GitHub runner (githubCli.ts, PHASE10B §12), with
+   the account the repository uses. Imported when needed: githubCli reads
+   the repository through this module. */
+const githubCli = () => import("./githubCli");
+
 export async function hasGhCli(cwd?: string | null): Promise<boolean> {
   try {
-    const out = await withTimeout(invoke<ShellOutput>("shell_run_command", { program: "gh", args: ["--version"], cwd: workspace(cwd), timeout_secs: 5 }), 6000, "GitHub CLI check");
+    const { runGitHubCli } = await githubCli();
+    const out = await withTimeout(runGitHubCli(["--version"], { cwd: workspace(cwd), account: null, timeoutSecs: 5 }), 6000, "GitHub CLI check");
     return out.exit_code === 0 && !out.timed_out;
   } catch { return false; }
 }
@@ -360,17 +367,23 @@ function validIssue(value: unknown): value is GhIssue {
   catch { return false; }
 }
 
-export async function listIssues(cwd?: string | null, n = 30): Promise<{ kind: "ok"; issues: GhIssue[] } | { kind: "error"; message: string }> {
+/** Open issues, read as the account this repository uses (`as`): its
+ *  assignment, its workspace's default, or gh's own choice. */
+export async function listIssues(cwd?: string | null, n = 30): Promise<{ kind: "ok"; issues: GhIssue[]; as?: EffectiveAccount } | { kind: "error"; message: string }> {
   try {
-    const out = await withTimeout(invoke<ShellOutput>("shell_run_command", {
-      program: "gh", args: ["issue", "list", "--json", "number,title,url,author,state,createdAt,labels", "--limit", String(boundedCount(n, 30))], cwd: workspace(cwd), timeout_secs: 30,
-    }), 31000, "GitHub issue list");
+    const root = workspace(cwd);
+    const { repositoryRequestAccount, runGitHubCli } = await githubCli();
+    const as = await repositoryRequestAccount(root);
+    const out = await withTimeout(runGitHubCli(
+      ["issue", "list", "--json", "number,title,url,author,state,createdAt,labels", "--limit", String(boundedCount(n, 30))],
+      { cwd: root, account: as.account && as.source !== "gh-active" ? as.account : null, timeoutSecs: 30 },
+    ), 31000, "GitHub issue list");
     if (out.timed_out || out.exit_code == null) return { kind: "error", message: "GitHub issue list timed out or was interrupted. Try refreshing." };
     if (out.exit_code !== 0) return { kind: "error", message: out.stderr.trim() || out.stdout.trim() || "Failed to list issues." };
     if (out.truncated) return { kind: "error", message: "GitHub returned an incomplete issue list. Request fewer issues." };
     try {
       const issues: unknown = JSON.parse(out.stdout);
-      return Array.isArray(issues) && issues.every(validIssue) ? { kind: "ok", issues } : { kind: "error", message: "Invalid response from GitHub CLI." };
+      return Array.isArray(issues) && issues.every(validIssue) ? { kind: "ok", issues, as } : { kind: "error", message: "Invalid response from GitHub CLI." };
     } catch { return { kind: "error", message: "Invalid response from GitHub CLI." }; }
   } catch (error) { return { kind: "error", message: error instanceof Error ? error.message : String(error) }; }
 }

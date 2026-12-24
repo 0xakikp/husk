@@ -39,6 +39,62 @@ export type ConnectionAccount = {
 
 export type GitHubCliAccount = { host: string; login: string; active: boolean; state: "ok" | "invalid"; storage: string | null };
 
+/* The Git Identity Manager (PHASE10B §12). Accounts live in the GitHub CLI's
+   own store; Glyph remembers which ones it has seen there, a label for each,
+   and which repositories and workspaces use them. It never holds a token. */
+
+/** One account in gh's store, as Glyph names it. */
+export type AccountRef = { host: string; login: string };
+
+/** A GitHub account Glyph knows: seen in gh's store at a check the person
+ *  asked for, with an optional label ("Work", "Personal"). */
+export type GitHubAccount = AccountRef & {
+  label?: string;
+  /** What gh reported at the last check that listed it. */
+  seen: { active: boolean; state: "ok" | "invalid"; storage: string | null; at: number };
+  /** False when the most recent check no longer listed it. */
+  inGh: boolean;
+};
+
+/** gh's active account for a host, read from gh's own configuration (no
+ *  network). `envToken` names a token variable in the environment Glyph
+ *  started with, which gh uses instead; its value is never read here. */
+export type ActiveGitHubAccount = { host: string; login: string | null; envToken: string | null };
+
+/** The same rules as the native runner (connections.rs). */
+export const validGitHubHost = (host: string) => /^(?=.{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::\d{1,5})?$/.test(host);
+export const validGitHubLogin = (login: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(login);
+
+/** GitHub logins are case-insensitive. */
+export const sameAccount = (left: AccountRef | null | undefined, right: AccountRef | null | undefined): boolean =>
+  Boolean(left && right && left.host === right.host && left.login.toLowerCase() === right.login.toLowerCase());
+
+export const accountKey = (account: AccountRef) => `${account.host}/${account.login.toLowerCase()}`;
+
+/** "Work (fixture-work)", or the login alone without a label. */
+export function accountName(account: AccountRef, known: readonly GitHubAccount[] = []): string {
+  const label = known.find((candidate) => sameAccount(candidate, account))?.label;
+  return label ? `${label} (${account.login})` : account.login;
+}
+
+/** `gh version 2.40.0 (2023-12-07)` → [2, 40, 0]. */
+export function ghVersion(text: string | null | undefined): [number, number, number] | null {
+  const match = /(\d+)\.(\d+)\.(\d+)/.exec(text ?? "");
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+/** gh 2.40 added several accounts per host and `gh auth token --user`,
+ *  which choosing an account needs. Unknown is not supported. */
+export function supportsChosenAccounts(version: string | null | undefined): boolean {
+  const parsed = ghVersion(version);
+  return Boolean(parsed && (parsed[0] > 2 || (parsed[0] === 2 && parsed[1] >= 40)));
+}
+
+/** Reads gh's active account for `host` locally; never contacts GitHub. */
+export function readActiveGitHubAccount(host: string): Promise<ActiveGitHubAccount> {
+  return invoke<ActiveGitHubAccount>("connection_github_active_account", { host });
+}
+
 export function cliState(info: CliInfo | null): ConnectionState {
   if (!info) return "unknown";
   if (!info.installed) return "unavailable";

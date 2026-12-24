@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { RepositorySnapshot } from "./client";
-const mock = vi.hoisted(() => ({ runGit: vi.fn(), currentBranch: vi.fn(), invoke: vi.fn() }));
+const mock = vi.hoisted(() => ({ runGit: vi.fn(), currentBranch: vi.fn(), invoke: vi.fn(), account: vi.fn() }));
 vi.mock("./client", () => ({ runGit: mock.runGit, currentBranch: mock.currentBranch }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
+// The account lookup reads the repository; the runner itself is real.
+vi.mock("./githubCli", async (importOriginal) => ({ ...await importOriginal<typeof import("./githubCli")>(), repositoryRequestAccount: mock.account }));
 import { createReviewUrl, detectReviewProvider, loadDirectionalReview, loadHostedReview, parseReviewCommits, providerFromRemote, reviewBranch, reviewCommitPatch, reviewListUrl, safePullRequestUrl } from "./review";
 
 const HEAD = "a".repeat(40), UPSTREAM = "b".repeat(40);
@@ -11,6 +13,8 @@ const provider = providerFromRemote("git@github.com:team/project.git", "origin")
 const output = (stdout = "", exit_code = 0, stderr = "") => ({ stdout, stderr, exit_code });
 const rawPr = () => ({ number: 42, title: "Safe improvement", url: "https://github.com/team/project/pull/42", state: "OPEN", isDraft: false, headRefName: "feature/review", baseRefName: "main", reviewDecision: "REVIEW_REQUIRED", body: "<script>plain text</script>" });
 const record = (hash = HEAD, subject = "A | useful change") => [hash, "Developer", "2026-11-07T12:00:00+05:30", subject, "\n"].join("\0");
+const GH_CHOICE = { host: "github.com", account: null, source: "gh-active" as const };
+const ASSIGNED = { host: "github.com", account: { host: "github.com", login: "fixture-work" }, source: "repository" as const };
 
 beforeEach(() => {
   mock.currentBranch.mockReset().mockResolvedValue(snapshot.branch);
@@ -22,6 +26,7 @@ beforeEach(() => {
     if (args[0] === "show") return "+changed\n";
     throw new Error(`Unexpected Git command: ${args[0]}`);
   });
+  mock.account.mockReset().mockResolvedValue(GH_CHOICE);
   mock.invoke.mockReset().mockImplementation(async (_name: string, request: { args: string[] }) => {
     if (request.args[0] === "--version") return output("gh version 2\n");
     if (request.args[1] === "view") return output(JSON.stringify(rawPr()));
@@ -105,8 +110,36 @@ it("disables external diff helpers and bounds hash-only commit previews", async 
 it("loads explicit read-only PR metadata and check results with native argv", async () => {
   const result = await loadHostedReview(snapshot, provider);
   expect(result).toMatchObject({ kind: "pull-request", pullRequest: { number: 42, body: "<script>plain text</script>", checks: [{ name: "Build", bucket: "pass" }], checksError: null } });
-  expect(mock.invoke).toHaveBeenCalledWith("shell_run_command", expect.objectContaining({ program: "gh", cwd: "/project", args: ["pr", "view", "--repo", "github.com/team/project", "--json", "number,title,url,state,isDraft,headRefName,baseRefName,reviewDecision,body", "--", "feature/review"] }));
+  expect(mock.invoke).toHaveBeenCalledWith("connection_gh_run", expect.objectContaining({ cwd: "/project", account: null, args: ["pr", "view", "--repo", "github.com/team/project", "--json", "number,title,url,state,isDraft,headRefName,baseRefName,reviewDecision,body", "--", "feature/review"] }));
+  expect(mock.invoke.mock.calls.every(([name]) => name === "connection_gh_run")).toBe(true);
   expect(mock.invoke.mock.calls.some(([, call]) => /create|merge|checkout|push/.test(call.args.join(" ")))).toBe(false);
+  // Nothing assigned: gh makes its own choice, and the result says so.
+  expect(result.account).toEqual(GH_CHOICE);
+  expect(mock.account).toHaveBeenCalledWith("/project", "github.com");
+});
+
+it("makes every request as the repository's assigned account, looked up once", async () => {
+  mock.account.mockResolvedValue(ASSIGNED);
+  const result = await loadHostedReview(snapshot, provider);
+  expect(mock.account).toHaveBeenCalledTimes(1);
+  expect(mock.invoke.mock.calls.map(([, call]) => call.account)).toEqual([ASSIGNED.account, ASSIGNED.account, ASSIGNED.account]);
+  expect(result.account).toEqual(ASSIGNED);
+});
+
+it("stops before GitHub when the account cannot be looked up, and says what the runner said", async () => {
+  mock.account.mockRejectedValue(new Error("Git could not read this repository."));
+  await expect(loadHostedReview(snapshot, provider)).rejects.toThrow(/could not read this repository/);
+  expect(mock.invoke).not.toHaveBeenCalled();
+  // A token gh cannot read for the assigned account is an error, not "install gh".
+  mock.account.mockResolvedValue(ASSIGNED);
+  mock.invoke.mockRejectedValue("The GitHub CLI has no sign-in for fixture-work on github.com. Add it again in Settings → Connections, or choose another account. Nothing was sent to GitHub.");
+  await expect(loadHostedReview(snapshot, provider)).rejects.toThrow(/no sign-in for fixture-work/);
+});
+
+it("names the assigned account when GitHub refuses it", async () => {
+  mock.account.mockResolvedValue(ASSIGNED);
+  mock.invoke.mockResolvedValueOnce(output("gh version")).mockResolvedValueOnce(output("", 4, "HTTP 401"));
+  await expect(loadHostedReview(snapshot, provider)).rejects.toThrow(/required for fixture-work.*Settings → Connections/);
 });
 
 it("does not contact a changed remote or cancelled workspace", async () => {
@@ -117,7 +150,7 @@ it("does not contact a changed remote or cancelled workspace", async () => {
 
 it("distinguishes verified no-review from auth, timeout, truncation, and invalid payload failures", async () => {
   mock.invoke.mockResolvedValueOnce(output("gh version")).mockResolvedValueOnce(output("", 1, "no pull requests found for branch \"feature/review\""));
-  expect(await loadHostedReview(snapshot, provider)).toEqual({ kind: "none" });
+  expect(await loadHostedReview(snapshot, provider)).toEqual({ kind: "none", account: GH_CHOICE });
   mock.invoke.mockResolvedValueOnce(output("gh version")).mockResolvedValueOnce(output("", 4, "authentication required"));
   await expect(loadHostedReview(snapshot, provider)).rejects.toThrow(/authentication/);
   mock.invoke.mockResolvedValueOnce({ ...output(), timed_out: true }); await expect(loadHostedReview(snapshot, provider)).rejects.toThrow(/respond in time/);

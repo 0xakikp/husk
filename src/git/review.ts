@@ -1,5 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
 import { currentBranch, runGit, type RepositorySnapshot } from "./client";
+import { repositoryRequestAccount, runGitHubCli } from "./githubCli";
+import type { EffectiveAccount } from "../connections/accountAssignments";
 
 export type ReviewProvider = {
   kind: "github" | "gitlab" | "unsupported" | "none";
@@ -148,19 +149,27 @@ export type PullRequestReview = {
   head: string; base: string; decision: string; body: string;
   checks: ReviewCheck[] | null; checksError: string | null;
 };
-export type HostedReview = { kind: "none" } | { kind: "pull-request"; pullRequest: PullRequestReview };
+/** `account`: who the requests were made as (PHASE10B §12). */
+export type HostedReview = ({ kind: "none" } | { kind: "pull-request"; pullRequest: PullRequestReview }) & { account?: EffectiveAccount };
 
-async function gh(args: string[], cwd: string): Promise<CliOutput> {
+/** As `account` when the repository has one assigned (or a workspace
+ *  default); else gh chooses. A runner error is Glyph's own text: it can say
+ *  that the assigned account has no sign-in, which is not "install gh". */
+async function gh(args: string[], cwd: string, account: EffectiveAccount): Promise<CliOutput> {
   let output: CliOutput;
-  try { output = await invoke<CliOutput>("shell_run_command", { program: "gh", args, cwd, timeout_secs: 30 }); }
-  catch { throw new Error("Could not run GitHub CLI. Install gh and sign in with gh auth login, then try again."); }
+  try { output = await runGitHubCli(args, { cwd, account: account.source === "gh-active" ? null : account.account, timeoutSecs: 30 }); }
+  catch (error) { throw new Error(error instanceof Error && error.message ? error.message : "Could not run GitHub CLI. Install gh and sign in with gh auth login, then try again."); }
   if (output.timed_out || output.exit_code == null) throw new Error("GitHub did not respond in time. No review status was assumed; try again.");
   if (output.truncated) throw new Error("GitHub returned an incomplete response. Open the review in your browser instead.");
   return output;
 }
 
-function cliFailure(output: CliOutput): Error {
-  if (output.exit_code === 4 || /auth login|authentication|not logged|HTTP 401|HTTP 403/i.test(output.stderr)) return new Error("GitHub authentication or access is required. Sign in with gh auth login and check repository access.");
+function cliFailure(output: CliOutput, account: EffectiveAccount): Error {
+  if (output.exit_code === 4 || /auth login|authentication|not logged|HTTP 401|HTTP 403/i.test(output.stderr)) {
+    return new Error(account.source === "gh-active"
+      ? "GitHub authentication or access is required. Sign in with gh auth login and check repository access."
+      : `GitHub authentication or access is required for ${account.account?.login ?? "the assigned account"}. Check that account in Settings → Connections, its access to this repository, or choose another account in Source Control.`);
+  }
   return new Error("GitHub review status could not be loaded. Check gh installation, network access, and repository permissions, then retry.");
 }
 
@@ -175,17 +184,20 @@ export async function loadHostedReview(snapshot: RepositorySnapshot, provider: R
   const current = await detectReviewProvider(snapshot);
   notAborted(signal);
   if (current.webUrl !== provider.webUrl || current.remote !== provider.remote) throw new Error("The review remote changed. Return to Git and reopen review status.");
-  const version = await gh(["--version"], snapshot.repoRoot);
-  if (version.exit_code !== 0) throw cliFailure(version);
+  // The account is looked up once, so every request below uses the same one.
+  const account = await repositoryRequestAccount(snapshot.repoRoot, provider.host);
+  notAborted(signal);
+  const version = await gh(["--version"], snapshot.repoRoot, account);
+  if (version.exit_code !== 0) throw cliFailure(version, account);
   notAborted(signal);
   const branch = reviewBranch(snapshot, provider);
   const repository = `${provider.host}/${provider.repository}`;
   // Official schema: https://cli.github.com/manual/gh_pr_view
-  const output = await gh(["pr", "view", "--repo", repository, "--json", "number,title,url,state,isDraft,headRefName,baseRefName,reviewDecision,body", "--", branch], snapshot.repoRoot);
+  const output = await gh(["pr", "view", "--repo", repository, "--json", "number,title,url,state,isDraft,headRefName,baseRefName,reviewDecision,body", "--", branch], snapshot.repoRoot, account);
   notAborted(signal);
   if (output.exit_code !== 0) {
-    if (output.exit_code === 1 && /^no pull requests found for branch\b/i.test(output.stderr.trim()) && !output.stdout.trim()) return { kind: "none" };
-    throw cliFailure(output);
+    if (output.exit_code === 1 && /^no pull requests found for branch\b/i.test(output.stderr.trim()) && !output.stdout.trim()) return { kind: "none", account };
+    throw cliFailure(output, account);
   }
   let raw: unknown;
   try { raw = JSON.parse(output.stdout); } catch { throw new Error("GitHub returned an invalid review response."); }
@@ -196,9 +208,9 @@ export async function loadHostedReview(snapshot: RepositorySnapshot, provider: R
   try {
     notAborted(signal);
     // Official fields/exit 8: https://cli.github.com/manual/gh_pr_checks
-    const checks = await gh(["pr", "checks", String(pullRequest.number), "--repo", repository, "--json", "name,state,bucket"], snapshot.repoRoot);
+    const checks = await gh(["pr", "checks", String(pullRequest.number), "--repo", repository, "--json", "name,state,bucket"], snapshot.repoRoot, account);
     notAborted(signal);
-    if (![0, 1, 8].includes(checks.exit_code!)) throw cliFailure(checks);
+    if (![0, 1, 8].includes(checks.exit_code!)) throw cliFailure(checks, account);
     const rows: unknown = JSON.parse(checks.stdout);
     if (!Array.isArray(rows) || rows.length > 500) throw new Error("GitHub returned an invalid or oversized checks response.");
     pullRequest.checks = rows.map((row: unknown) => {
@@ -206,5 +218,5 @@ export async function loadHostedReview(snapshot: RepositorySnapshot, provider: R
       return { name: field(row.name, 500), state: field(row.state, 100), bucket: row.bucket as ReviewCheck["bucket"] };
     });
   } catch { notAborted(signal); pullRequest.checksError = "Checks could not be loaded. This does not mean checks passed; refresh or view them on GitHub."; }
-  return { kind: "pull-request", pullRequest };
+  return { kind: "pull-request", pullRequest, account };
 }
