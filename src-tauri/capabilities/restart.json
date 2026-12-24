@@ -1,6 +1,6 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-update-restart",
-  "windows": ["main"],
+  "webviews": ["main"],
   "permissions": ["process:allow-restart"]
 }

@@ -75,6 +75,15 @@ describe("window commands", () => {
     expect(dynamic).toEqual(["command"]);
   });
 
+  it("matches every grant by webview, so the browser's child webviews in the main window inherit none", () => {
+    for (const name of capabilityFiles) {
+      const granted = capability(name);
+      expect(granted.windows, name).toBeUndefined();
+      expect(granted.webviews?.length, name).toBeGreaterThan(0);
+      for (const label of granted.webviews ?? []) expect(label, name).toMatch(/^(main|settings|ask-husk)$/);
+    }
+  });
+
   it("grants the main window every command through the set build.rs generates", () => {
     const main = capability("main-commands");
     expect(main.webviews).toEqual(["main"]);
@@ -99,7 +108,7 @@ describe("window commands", () => {
 
   it("lets the detached chat window, which renders model output, reach no secret, file, process, terminal or MCP command", () => {
     const chat = capability("ask-husk");
-    expect(chat.windows).toEqual(["ask-husk"]);
+    expect(chat.webviews).toEqual(["ask-husk"]);
     expect(appGrants(chat)).toEqual(["dev_profile_info", "dev_sandbox_clipboard_write"]);
     // Its own code exchanges events with the main window instead.
     for (const file of ["src/ai/ChatWindow.tsx", "src/ai/popout.ts"]) expect(read(file)).not.toMatch(/\binvoke\s*[<(]/);

@@ -129,10 +129,11 @@ describe("Glyph Dev sandbox security policy status", () => {
     [...document.querySelectorAll('[role="status"]')]
       .map((element) => element.getAttribute("aria-label") ?? "")
       .filter((label) => label.startsWith("Glyph Dev security policy"));
-  const report = (directive: string, blocked: string, legacy = false) =>
+  const report = (directive: string, blocked: string, legacy = false, source?: [string, number, number]) =>
     document.body.dispatchEvent(Object.assign(
       new Event("securitypolicyviolation", { bubbles: true }),
       legacy ? { violatedDirective: directive, blockedURI: blocked } : { effectiveDirective: directive, blockedURI: blocked },
+      source ? { sourceFile: source[0], lineNumber: source[1], columnNumber: source[2] } : {},
     ));
   afterEach(() => document.body.replaceChildren());
 
@@ -159,6 +160,21 @@ describe("Glyph Dev sandbox security policy status", () => {
     policy.stop();
     report("connect-src", "https://example.test/after-stop");
     expect(statusLabel()[0]).toMatch(/9 reports/);
+  });
+
+  it("names where each report came from, without the app's origin, so two causes of one directive stay apart", async () => {
+    const { profile } = await load();
+    const policy = profile.watchContentSecurityPolicy(document, () => { throw new EvalError("refused"); });
+    policy.show();
+    report("script-src", "eval", false, ["tauri://localhost/assets/index-a1.js", 1, 2045]);
+    report("script-src", "eval", false, ["tauri://localhost/assets/schemas-b2.js", 1, 377]);
+    report("script-src", "eval", false, ["tauri://localhost/assets/schemas-b2.js", 1, 377]);
+    report("img-src", "https://example.test/x.png", false, ["http://localhost:1420/" + "d/".repeat(60) + "deep.js", 3, 4]);
+    const [label] = statusLabel();
+    expect(label).toContain("4 reports: script-src eval at assets/index-a1.js:1:2045; script-src eval at assets/schemas-b2.js:1:377 (2); ");
+    expect(label).not.toContain("tauri://");
+    expect(label).not.toContain("localhost:1420");
+    expect(label).toContain(`img-src https://example.test/x.png at ${("d/".repeat(60) + "deep.js").slice(0, 80)}:3:4`);
   });
 
   it("says when the policy is not in force, or the control failed for another reason", async () => {

@@ -94,10 +94,38 @@ fn web_content_and_unknown_windows_reach_no_app_command() {
     let remote = Origin::Remote { url: "https://example.invalid/page".parse().unwrap() };
     for command in commands() {
         // The built-in browser's pages, inside the main window.
-        assert!(!allowed(&authority, command, "main", "browser-1", &remote), "{command}");
+        assert!(!allowed(&authority, command, "main", "husk-browser-1-1", &remote), "{command}");
         // Even if one navigated to an app URL, the main grant names only the main webview.
-        assert!(!allowed(&authority, command, "main", "browser-1", &Origin::Local), "{command}");
+        assert!(!allowed(&authority, command, "main", "husk-browser-1-1", &Origin::Local), "{command}");
         assert!(!allowed(&authority, command, "main", "main", &remote), "{command}");
+        assert!(!allowed(&authority, command, "unknown", "unknown", &Origin::Local), "{command}");
+    }
+}
+
+/// Plugin commands the main webview is granted (default.json, restart.json).
+const PLUGIN_COMMANDS: [&str; 10] = [
+    "plugin:event|listen",
+    "plugin:window|close",
+    "plugin:webview|create_webview_window",
+    "plugin:clipboard-manager|read_text",
+    "plugin:clipboard-manager|write_text",
+    "plugin:opener|open_url",
+    "plugin:dialog|open",
+    "plugin:http|fetch",
+    "plugin:updater|check",
+    "plugin:process|restart",
+];
+
+#[test]
+fn the_browsers_child_webviews_inherit_no_plugin_from_the_main_window() {
+    let authority = authority();
+    let remote = Origin::Remote { url: "https://example.invalid/page".parse().unwrap() };
+    for command in PLUGIN_COMMANDS {
+        assert!(allowed(&authority, command, "main", "main", &Origin::Local), "{command}");
+        // A page in the built-in browser that reached the app's own origin
+        // would still be a child webview: grants name webviews, not windows.
+        assert!(!allowed(&authority, command, "main", "husk-browser-1-1", &Origin::Local), "{command}");
+        assert!(!allowed(&authority, command, "main", "husk-browser-1-1", &remote), "{command}");
         assert!(!allowed(&authority, command, "unknown", "unknown", &Origin::Local), "{command}");
     }
 }

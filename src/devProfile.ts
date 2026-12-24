@@ -91,7 +91,10 @@ function guardNativeClipboardEvents(
   }, true);
 }
 
-type PolicyReport = Event & { effectiveDirective?: string; violatedDirective?: string; blockedURI?: string };
+type PolicyReport = Event & {
+  effectiveDirective?: string; violatedDirective?: string; blockedURI?: string;
+  sourceFile?: string; lineNumber?: number; columnNumber?: number;
+};
 
 const SHOWN_REPORTS = 6;
 
@@ -99,7 +102,8 @@ const SHOWN_REPORTS = 6;
  * Sandbox evidence profile only. The content security policy fails silently:
  * a blocked worker, image, frame or connection just does not load. So the
  * sandbox counts the policy reports this window receives and names them in a
- * visually hidden status the evidence driver can read.
+ * visually hidden status the evidence driver can read, each with the bundle
+ * file and position that caused it.
  *
  * The status also says whether compiling an empty function body was refused.
  * That is the positive control: Tauri applies the policy only to the assets
@@ -123,7 +127,9 @@ export function watchContentSecurityPolicy(doc: Document, probe: () => unknown =
   const record = (event: Event) => {
     const report = event as PolicyReport;
     const directive = report.effectiveDirective || report.violatedDirective || "unknown directive";
-    const key = `${directive} ${(report.blockedURI || "unknown").slice(0, 100)}`;
+    const file = (report.sourceFile || "").replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*\//i, "").slice(0, 80);
+    const at = file ? ` at ${file}:${report.lineNumber ?? 0}:${report.columnNumber ?? 0}` : "";
+    const key = `${directive} ${(report.blockedURI || "unknown").slice(0, 100)}${at}`;
     reports.set(key, (reports.get(key) ?? 0) + 1);
     total += 1;
     render();
