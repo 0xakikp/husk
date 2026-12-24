@@ -12,8 +12,18 @@ const fixtures = vi.hoisted(() => ({
 
 vi.mock("./client", () => ({ streamChat: vi.fn() }));
 vi.mock("./agents", () => ({ getActiveAgent: () => ({ model: "test-model" }) }));
-vi.mock("./store", () => ({ loadConfig: () => ({ providerId: "test", model: "fallback", baseURL: "https://provider.invalid" }), getKey: () => "test-key" }));
-vi.mock("./providers", () => ({ getProvider: () => ({ id: "test", kind: "openai", label: "Test Provider", defaultModel: "default" }) }));
+vi.mock("./store", () => ({
+  loadConfig: () => ({ providerId: "test", model: "fallback", baseURL: "https://provider.invalid" }),
+  getKey: () => "test-key",
+  providerBaseURL: (config: { baseURL: string }, id: string) => id === "pinned" ? "https://pinned.invalid" : config.baseURL,
+}));
+vi.mock("./providers", () => {
+  const PROVIDERS = [
+    { id: "test", kind: "openai", label: "Test Provider", defaultModel: "default" },
+    { id: "pinned", kind: "openai", label: "Pinned Provider", defaultModel: "pinned-default" },
+  ];
+  return { PROVIDERS, getProvider: (id: string) => PROVIDERS.find((provider) => provider.id === id) ?? PROVIDERS[0] };
+});
 vi.mock("../settings/preferences", () => ({ getPrefs: () => fixtures.prefs }));
 vi.mock("./sessionStore", () => ({
   conversationIdentity: (session: AiSession) => session.conversationId || `${session.id}:${session.createdAt}`,
@@ -358,6 +368,30 @@ describe("observer-only analysis", () => {
     expect(followup.getCommandFollowup("chat")?.phase).toBe("done");
     await followup.analyzeCommandFollowup("chat", "run-1");
     expect(client.streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("analyzes with the conversation's pinned provider and model, never the default in Settings", async () => {
+    changeSession({ model: { providerId: "pinned", model: "pinned-model", source: "inherited" } });
+    track(); complete();
+    await followup.analyzeCommandFollowup("chat", "run-1");
+    const [config] = vi.mocked(client.streamChat).mock.calls[0];
+    expect(config).toMatchObject({ provider: { id: "pinned" }, model: "pinned-model", baseURL: "https://pinned.invalid" });
+    expect(messages()[messages().length - 1].trace).toMatchObject({ providerLabel: "Pinned Provider", modelLabel: "pinned-model" });
+  });
+
+  it("follows the default in Settings until the conversation is pinned", async () => {
+    track(); complete();
+    await followup.analyzeCommandFollowup("chat", "run-1");
+    expect(vi.mocked(client.streamChat).mock.calls[0][0]).toMatchObject({ provider: { id: "test" }, model: "test-model", baseURL: "https://provider.invalid" });
+  });
+
+  it("reports a pinned provider that is gone instead of sending to another one", async () => {
+    changeSession({ model: { providerId: "retired", model: "old-model", source: "chosen" } });
+    track(); complete();
+    await followup.analyzeCommandFollowup("chat", "run-1");
+    expect(client.streamChat).not.toHaveBeenCalled();
+    expect(followup.getCommandFollowup("chat")).toMatchObject({ phase: "paused" });
+    expect(followup.getCommandFollowup("chat")!.note).toContain("not available in this build (retired)");
   });
 
   it.each(["pty", "cwd", "host", "workspace", "remote", "task", "task-status", "ai-disabled", "draft"])("blocks before sending when %s changed", async (change) => {

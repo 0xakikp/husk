@@ -2130,6 +2130,14 @@ button {
   white-space: pre-wrap;
 }
 
+/* Said when Glyph left something out of a request, such as output that may hold a secret. */
+.assist-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .assist-explain {
   margin-top: 4px;
   font-size: 13px;

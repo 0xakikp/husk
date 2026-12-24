@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { streamChat } from "./client";
 import { getActiveAgent } from "./agents";
 import { loadConfig, getKey } from "./store";
-import { getProvider } from "./providers";
+import { resolveConversationModel } from "./conversationModel";
 import { getPrefs } from "../settings/preferences";
 import { beginAiRequest, cancelAiRequest, finishAiRequest, isCurrentAiRequest, type AiRequest } from "./requestLifecycle";
 import { conversationIdentity, getAllSessions, updateExistingSession, type AiSession } from "./sessionStore";
@@ -202,9 +202,12 @@ export async function analyzeCommandFollowup(sessionId: string, id: string, owne
       budgetKb: getPrefs().aiContextBudgetKb || 32,
     });
     if (!prepared.ok) { update(id, { phase: "paused", note: prepared.reason }); return; }
-    const cfg = loadConfig();
-    const provider = getProvider(cfg.providerId);
-    const model = getActiveAgent()?.model || cfg.model || provider.defaultModel;
+    /* The conversation's own provider and model, as a normal send uses
+       (conversationModel.ts): a pinned conversation never moves silently. A
+       pinned provider that is gone is reported, never swapped. */
+    const resolved = resolveConversationModel(session, loadConfig(), getActiveAgent()?.model);
+    if (resolved.missingProvider) throw new Error(`This conversation uses a provider that is not available in this build (${resolved.missingProvider}). Choose another model for this conversation from the footer.`);
+    const { provider, model, baseURL } = resolved;
     const apiKey = getKey(provider.id);
     if (!provider.keyless && !apiKey) throw new Error(`Set a ${provider.label} API key in Settings → Models first.`);
     updateExistingSession(sessionId, (current) => ({ ...current, messages: [...current.messages, {
@@ -213,7 +216,7 @@ export async function analyzeCommandFollowup(sessionId: string, id: string, owne
         workspacePath: entry.workspacePath, workspaceEditAccess: false, workspaceAutoApply: false,
         context: prepared.context, tools: [], historyMessagesOmitted: prepared.historyMessagesOmitted },
     }] }));
-    await streamChat({ provider, model, apiKey, baseURL: cfg.baseURL, workspacePath: entry.workspacePath },
+    await streamChat({ provider, model, apiKey, baseURL, workspacePath: entry.workspacePath },
       prepared.system, prepared.messages, (delta) => {
         if (!isCurrentAiRequest(request)) return;
         const blocked = commandFollowupBlockReason(analysisEntry);

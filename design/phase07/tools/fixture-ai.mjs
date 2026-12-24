@@ -35,6 +35,12 @@ const REPLIES = [
   ].join(""),
 ];
 
+// Terminal Pilot (Production Guard, 2026-12-24): the planner gets one read-only
+// step to propose, then "done" once a result comes back, so the step's
+// approval card can be checked without the fixture running anything itself.
+const PILOT_STEP = "```husk-pilot\n" + JSON.stringify({ action: "run", command: "pwd", reason: "Fixture: confirm the folder before anything else." }) + "\n```";
+const PILOT_DONE = "```husk-pilot\n" + JSON.stringify({ action: "done", summary: "Fixture: the folder is confirmed. Nothing else to run." }) + "\n```";
+
 // Task Mode (10A §19): the system context asks for a plan as a checklist, so
 // a Task Mode request gets a reply that keeps one.
 const TASK_REPLY = [
@@ -113,14 +119,16 @@ createServer((req, res) => {
     const taskMode = all.includes("Glyph Task Mode");
     const review = all.includes("Glyph code review");
     const draft = all.includes("You write one git commit subject line");
+    const pilot = all.includes("You are Terminal Pilot inside Glyph");
     const laterTurn = (request.messages ?? []).some((message) => message?.role === "assistant");
-    const text = review ? (served++, reviewReply(request.messages ?? []))
+    const text = pilot ? (served++, all.includes("No Pilot commands have run yet") ? PILOT_STEP : PILOT_DONE)
+      : review ? (served++, reviewReply(request.messages ?? []))
       : draft ? (served++, "Fixture draft from the Glyph sandbox")
       : taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY) : REPLIES[served++ % REPLIES.length];
     const id = `fixture-${served}`;
     const model = request.model ?? "glyph-fixture";
     if (process.env.GLYPH_FIXTURE_DUMP) appendFileSync(process.env.GLYPH_FIXTURE_DUMP, `${JSON.stringify({ request: served, messages: request.messages ?? [] })}\n`);
-    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}${taskMode ? " task" : ""}${review ? " review" : ""}${draft ? " draft" : ""}`);
+    console.log(`[fixture] #${served} stream=${request.stream === true} messages=${request.messages?.length ?? 0} tools=${request.tools?.length ?? 0}${taskMode ? " task" : ""}${review ? " review" : ""}${draft ? " draft" : ""}${pilot ? " pilot" : ""}`);
     if (request.stream !== true) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id, object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }] }));

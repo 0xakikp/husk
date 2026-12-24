@@ -28,9 +28,9 @@ Evidence paths are relative to `design/review/`.
 | 08C | Complete; operator refinements landed during 10A | [PHASE08C](PHASE08C.md) | `77df4f5` → `18a7d62` (26), then `4389009`, `d318429`, `5b59dbb` |
 | 09 | Complete | [PHASE09](PHASE09.md) | `e7339d0` → `ff34713` (19) |
 | 10A | Complete (§1–20); operator review still open | [PHASE10A](PHASE10A.md) | `df3fc59` → `79d3779` (25, plus `5b59dbb`) |
-| 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24 and follow the Production Guard interim fixes | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
+| 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24. They are next, now that the Production Guard interim fixes are done | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
 | Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, `3e4cff3` |
-| Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path is done. Its interim fixes are next; enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) | the audit commit (see `git log`) |
+| Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path and its six interim fixes are done (2026-12-24). Enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) §7 | `5a58159`, then the interim fixes (see `git log`) |
 | 10C, 10D | Not started. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
 | 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
@@ -96,6 +96,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | With motion off, closing the Command Center or the Tab Navigator returns the keyboard (a defect in the behaviour checkpoint's fix) | Native | — | FOCUS_MODE §6 |
 | Unfocused split panes fit their own size (an older defect found during Focus Mode) | Native | `focus/01` | FOCUS_MODE §5 |
 | The Command Center returns the keyboard to where it was opened from after a command that leaves it nowhere (an older defect) | Native | — | FOCUS_MODE §5 |
+| A pane takes the active role whenever its terminal gets the keyboard, by Tab or assistive technology as well as a click, so Ask Glyph reads the pane the user is in | Native | `production-guard/01` | PRODUCTION_GUARD §7 |
 
 ### Workspace sidebar and Working Set
 
@@ -130,6 +131,9 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Per-conversation provider and model | Partial (switch review by tests) | `phase08b/completion/07` | PHASE08B |
 | Approvals waiting in other conversations | Tests (the fixture makes no tool calls) | — | PHASE08B |
 | Adaptive reply budgets; Reply length preference | Partial (preference natively) | `phase10a/27` | PHASE10A §13–14 |
+| Explain holds output that may hold a secret until "Analyze anyway", for that output only; Suggest leaves such a tail out of its request and says so | Native (fixture request log) | `production-guard/02–03` | PRODUCTION_GUARD §7 |
+| An automatic follow-up uses the conversation's pinned provider and model, and reports one that is gone | Tests (the sandbox has one provider) | — | PRODUCTION_GUARD §7 |
+| Terminal Pilot: every step over SSH waits for approval, and each card names where it runs, the folder and the model its output goes to | Tests and mutations (natively, remote Diagnose cannot start in an SSH session: see Known defects) | `production-guard/04` | PRODUCTION_GUARD §7 |
 | Any real provider | Unverified (open gate: live AI provider) | — | HANDOFF |
 
 ### Task Mode and AI edits
@@ -139,6 +143,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Task card; plan "N of M done" through a restart; checklist marks | Native (fixture) | `phase08b/completion/13`; `phase10a/40`, `44`, `45` | PHASE08B; PHASE10A §19 |
 | Task card and strip in each appearance | Unverified (needs a live supervised task) | — | PHASE10A §14 |
 | *Apply all* as one change with one Undo; automatic checkpoint before an AI edit set | Tests (the fixture proposes no edits) | — | PHASE10A §18; PHASE10B §3 |
+| Auto-apply sends hooks, credentials, CI, infrastructure, build configuration and manifests to review, naming the file and why | Tests and mutations (needs a model that proposes edits) | — | PRODUCTION_GUARD §7 |
 | Unified persistent approvals, per-task provenance | Not started (10C) | — | CAPABILITY_MATRIX |
 
 ### Editor and language intelligence
@@ -164,7 +169,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Repository awareness: one wording for branch, detached HEAD, changes and upstream on every surface; the linked-worktree mark | Partial (tooltips, and the project summary for a detached HEAD, by tests) | `phase10b/45–55` | PHASE10B §9 |
 | Repository identity check before an operation | Moved to 10C: it compares with what a task or approval recorded (task provenance) | — | PHASE10B §9; roadmap §5b |
 | Commit identity: the author Git would record and where it comes from, signing and remotes, the problems Git would hit, and corrections asked for, in Source Control, Connections and the Command Center | Partial (the fallback address read through the Accessibility tree, since Git's guess names this computer; focus by tests) | `phase10b/56–71` | PHASE10B §10 |
-| GitHub accounts: connect, label, switch and assign to workspaces or repositories | Needs a decision: the GitHub CLI has one active account per host for the whole computer | — | PHASE10B §10; §10 below |
+| GitHub accounts: connect, label, switch and assign to workspaces or repositories | Approved 2026-12-24 as the Git Identity Manager; not built yet. Today Glyph lists accounts and switches none | — | PHASE10B §10; roadmap, Multi-account developer identity |
 | Several repositories per workspace: the repositories in a workspace folder listed by reading folders only, one opened at a time, and History, Issues and the reviews reading the one opened | Partial (the Terminal mark needs a pinned folder, which nothing can pin now; limits and drive folders by tests) | `phase10b/72–82` | PHASE10B §11 |
 
 ### Context Bar, Logs, Settings
@@ -226,15 +231,12 @@ The full lists are in each phase document. The ones most likely to matter on ret
   - Tabs in one folder share a title, so with many of them the navigator's rows look alike. Their footer, hints and recent order still tell them apart.
   - Reduced motion and agents or remote sessions in a bulk close are verified by tests only.
   - Fixed during the work, among others: tabs never shrank; close buttons were all named "Close tab"; ⌘1–9 ignored the visual order; Ctrl+Tab did nothing from fields; docked chats could follow the wrong terminal after a restart; titles and hand-given names were lost across restarts and reopening; focus was lost after a tab-menu question.
-- **AI execution safety** (PRODUCTION_GUARD §4, audit 2026-12-24):
-  - Terminal Pilot runs allowlisted steps without per-step approval, over SSH too.
-  - Suggest command's Run has no checks.
-  - Auto follow-up uses the default provider, not the conversation's.
-  - Explain and Suggest skip the sensitivity check.
-  - Auto-apply can write hooks, build and CI files.
-  - Approvals carry no Kubernetes, cloud or Terraform facts, and CLI agents inherit credentials.
-
-  The first five are the interim fixes, which are next, together with a sixth found during Focus Mode: the active terminal does not follow keyboard focus moved into a pane by Tab or assistive technology. The rest is 10C.
+- **AI execution safety** (PRODUCTION_GUARD §4 and §7):
+  - The six interim fixes are in (2026-12-24): the Pilot asks for every step over SSH and names where it runs; the follow-up keeps the conversation's model; Explain and Suggest keep output that may hold a secret local; auto-apply sends hooks, credentials, CI, infrastructure and build files to review; and the active pane follows the keyboard.
+  - Still open, for 10C: Ask Glyph's Run command and Suggest command's Run show the command but not where it runs, and Suggest's Run has no checks at all; approvals carry no Kubernetes, cloud or Terraform facts and survive a context switch; protection is inferred from names; CLI agents inherit credentials; MCP servers spawn on every send.
+  - Remote Diagnose cannot start in an interactive SSH session: Glyph sees `ssh` as still running and reports a busy terminal. It fails closed; a usable remote Diagnose needs verified remote targets (10D).
+  - Over SSH the Pilot's prompt gives the model the last local folder when the remote shell reports none (10D).
+  - Closing Suggest command leaves the keyboard nowhere (older).
 - **Focus Mode** (FOCUS_MODE §5):
   - Panes under 20 columns keep their last grid (the scrollback guard).
   - A restored pane's shell starts at 80×24 before it is measured, so zsh's `%` mark can show at launch.
@@ -295,6 +297,6 @@ From the handoff:
 4. From PHASE09 §8: Windows and Linux Ctrl chords; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a custom `HISTFILE`.
 5. Pane conversations grouped under "Elsewhere" after a layout reset.
 6. Claude Code shown as "Installed (sign-in not checked)".
-7. GitHub accounts per workspace or repository: Glyph-held tokens (a credential store, a sign-in flow and a token per account), or a GitHub CLI configuration per workspace (a sign-in for each). Until then Glyph lists accounts and switches none (PHASE10B §10).
+7. Resolved 2026-12-24: GitHub accounts per workspace or repository were approved as the Git Identity Manager (HANDOFF, Approved decisions). It never switches the global `gh` account.
 
 Recorded elsewhere: Carbon as the default for new installs (Graphite remains the default, PHASE06 §8); naming clearance and the repository migration (GLYPH_REPOSITORY_MIGRATION).

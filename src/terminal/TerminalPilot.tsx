@@ -12,7 +12,8 @@ import {
   terminalPilotSystemPrompt,
 } from "../ai/terminalPilot";
 import { protectedTargets } from "./envSignals";
-import { getActiveRemoteTerminal, getActiveTerminalCwd } from "../ai/terminalContext";
+import { getActiveRemoteTerminal, getActiveTerminalCwd, getActiveTerminalPane } from "../ai/terminalContext";
+import { getTerminalStatus } from "./statusBarState";
 import { scanForSecrets } from "../ai/contextItems";
 
 type PilotStepState = "running" | "complete" | "failed" | "approval";
@@ -30,6 +31,11 @@ type PilotStep = {
 type PilotStatus = "idle" | "planning" | "waiting" | "approval" | "paused" | "complete" | "error";
 
 type PilotRequest = { id: number; task: string } | null;
+
+/** Where the Pilot's steps run, fixed when it starts. Over SSH the folder is
+ *  the one the remote shell reported, as the status bar shows it, or null: a
+ *  shell without integration reports none, and the local folder would be wrong. */
+type PilotTarget = { remote: boolean; host: string | null; folder: string | null };
 
 type TerminalPilotProps = {
   request: PilotRequest;
@@ -78,6 +84,7 @@ export function TerminalPilot({
   const [task, setTask] = useState("");
   const [steps, setSteps] = useState<PilotStep[]>([]);
   const [note, setNote] = useState("");
+  const [target, setTarget] = useState<PilotTarget | null>(null);
   const requestRef = useRef(0);
   const targetPtyRef = useRef<number | null>(null);
   const waitingCommandRef = useRef<string | null>(null);
@@ -199,18 +206,24 @@ export function TerminalPilot({
       }
 
       const safety = assessTerminalPilotCommand(decision.command, protectedTargets(decision.command, targetHostRef.current));
+      /* Over SSH no step runs without the user's approval, however harmless it
+         looks: its card names the host, the folder and the provider its output
+         goes to (PRODUCTION_GUARD.md §5). */
+      const review = safety.kind === "review" ? safety.reason
+        : targetRemoteRef.current ? `every step on ${targetHostRef.current} over SSH waits for your approval`
+        : null;
       const nextStep: PilotStep = {
         id: stepId(),
         command: decision.command,
         reason: decision.reason,
-        state: safety.kind === "safe" ? "running" : "approval",
-        ...(safety.kind === "review" ? { reviewReason: safety.reason } : {}),
+        state: review ? "approval" : "running",
+        ...(review ? { reviewReason: review } : {}),
       };
       const nextHistory = [...history, nextStep];
       stepsRef.current = nextHistory;
       setSteps(nextHistory);
-      if (safety.kind === "review") {
-        setPilotState("approval", `Review required: ${safety.reason}.`);
+      if (review) {
+        setPilotState("approval", `Review required: ${review}.`);
       } else {
         /* Let React commit the new step before it changes state again. */
         window.setTimeout(() => {
@@ -274,6 +287,13 @@ export function TerminalPilot({
     targetHostRef.current = remote.isRemote ? remote.host ?? null : null;
     targetRemoteRef.current = remote.isRemote;
     targetCwdRef.current = getActiveTerminalCwd();
+    const pane = getActiveTerminalPane();
+    const status = pane ? getTerminalStatus(pane.leafId) : undefined;
+    setTarget({
+      remote: remote.isRemote,
+      host: targetHostRef.current,
+      folder: remote.isRemote ? (status?.scope === "remote" ? status.cwd : null) : targetCwdRef.current || null,
+    });
     if (remote.isRemote && !remote.host) {
       setPilotState("paused", "The SSH host is unknown. Reconnect before starting supervised terminal steps.");
       return;
@@ -347,6 +367,13 @@ export function TerminalPilot({
         ))}
       </div>
       {note && <p className="terminal-pilot-note">{note}</p>}
+      {awaitingApproval && proposed && target && (
+        <dl className="terminal-pilot-target" aria-label="Where this step runs">
+          <div><dt>Runs on</dt><dd>{target.remote ? `${target.host} (SSH)` : "this computer"}</dd></div>
+          <div><dt>Folder</dt><dd>{target.folder ?? (target.remote ? "not reported by the remote shell" : "unknown")}</dd></div>
+          <div><dt>Output goes to</dt><dd>{provider.label} · {model}</dd></div>
+        </dl>
+      )}
       {awaitingApproval && proposed && (
         <div className="terminal-pilot-actions">
           <button type="button" className="terminal-pilot-btn" onClick={() => {

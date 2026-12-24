@@ -2,9 +2,16 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const fixtures = vi.hoisted(() => ({ pty: 1, busy: false, cwd: "/project", remote: { isRemote: false, host: undefined as string | undefined } }));
+const fixtures = vi.hoisted(() => ({
+  pty: 1, busy: false, cwd: "/project", remote: { isRemote: false, host: undefined as string | undefined },
+  status: undefined as { scope: "local" | "remote" | "unknown"; cwd: string | null } | undefined,
+}));
 vi.mock("../ai/client", () => ({ generateOnce: vi.fn() }));
-vi.mock("../ai/terminalContext", () => ({ getActiveRemoteTerminal: () => fixtures.remote, getActiveTerminalCwd: () => fixtures.cwd, subscribeTerminalCommandRuns: () => () => {} }));
+vi.mock("../ai/terminalContext", () => ({
+  getActiveRemoteTerminal: () => fixtures.remote, getActiveTerminalCwd: () => fixtures.cwd, subscribeTerminalCommandRuns: () => () => {},
+  getActiveTerminalPane: () => ({ key: "pane-5", leafId: 5 }),
+}));
+vi.mock("./statusBarState", () => ({ getTerminalStatus: (leafId: number) => leafId === 5 ? fixtures.status : undefined }));
 vi.mock("./envSignals", () => ({ protectedTargets: () => [] }));
 import { generateOnce } from "../ai/client";
 import { TerminalPilot } from "./TerminalPilot";
@@ -34,7 +41,7 @@ async function click(label: string) {
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
-  fixtures.pty = 1; fixtures.busy = false; fixtures.cwd = "/project"; fixtures.remote = { isRemote: false, host: undefined };
+  fixtures.pty = 1; fixtures.busy = false; fixtures.cwd = "/project"; fixtures.remote = { isRemote: false, host: undefined }; fixtures.status = undefined;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
@@ -76,6 +83,48 @@ it("requires explicit approval for destructive arguments", async () => {
   expect(run).not.toHaveBeenCalled();
   await click("approve & run");
   expect(run).toHaveBeenCalledWith("git branch -D release");
+});
+
+it("runs a read-only step on this computer without a card", async () => {
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).toHaveBeenCalledWith("pwd");
+  expect(container.querySelector(".terminal-pilot-target")).toBeNull();
+});
+
+it("never runs a step over SSH without approval, even a read-only one, and names the host, folder and provider", async () => {
+  fixtures.remote = { isRemote: true, host: "relay-west" };
+  fixtures.cwd = "/srv/relay";
+  fixtures.status = { scope: "remote", cwd: "/srv/relay" };
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Approval needed: every step on relay-west over SSH waits for your approval");
+  const facts = [...container.querySelectorAll(".terminal-pilot-target > div")].map((row) => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
+  expect(facts).toEqual([["Runs on", "relay-west (SSH)"], ["Folder", "/srv/relay"], ["Output goes to", "Local · model"]]);
+  await click("approve & run");
+  expect(run).toHaveBeenCalledWith("pwd");
+});
+
+it("never shows the local folder for an SSH host whose shell reported none", async () => {
+  // Without shell integration on the server the last folder Glyph saw is the local one.
+  fixtures.remote = { isRemote: true, host: "relay-west" };
+  fixtures.status = { scope: "remote", cwd: null };
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  const facts = [...container.querySelectorAll(".terminal-pilot-target dd")].map((value) => value.textContent);
+  expect(facts).toEqual(["relay-west (SSH)", "not reported by the remote shell", "Local · model"]);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("names this computer on a local step's card", async () => {
+  vi.mocked(generateOnce).mockResolvedValue(decision("git branch -D release"));
+  await render();
+  const facts = [...container.querySelectorAll(".terminal-pilot-target dd")].map((value) => value.textContent);
+  expect(facts).toEqual(["this computer", "/project", "Local · model"]);
 });
 
 it("does not start a planner while the task is paused", async () => {

@@ -131,7 +131,7 @@ The harness for the mutations is a scratch script run from the worktree. Each mu
 **Limits:**
 - **Narrow panes.** A pane narrower than 20 columns keeps its last grid. This is the registry's existing scrollback guard against reflowing history into a tiny grid. With Ask Glyph docked at 1440 px, the outer two panes of a three-pane split are under 20 columns. They keep the grid they last had, clipped, until they are wide enough again, so after a Focus round trip that grid can be the Focus width.
 - **`%` at the top of restored panes.** At launch, a restored pane's shell starts at 80×24, before the pane is measured. zsh's end-of-line mark (an inverse `%`) and a blank line can then sit above the first prompt. This predates Focus Mode and also shows on the focused pane. Follow-up: spawn the PTY at the measured size.
-- **Pane focus follows the pointer and the pane commands,** not keyboard focus moved by Tab or by assistive technology. Moving into another pane that way leaves the app's active terminal unchanged, so Ask Glyph would still target the old pane. This predates Focus Mode and is scheduled with the Production Guard interim fixes, as target identity ([PRODUCTION_GUARD](PRODUCTION_GUARD.md)).
+- **Pane focus followed only the pointer and the pane commands,** not keyboard focus moved by Tab or by assistive technology, so Ask Glyph could target the old pane. This predated Focus Mode. It is fixed with the Production Guard interim fixes, as target identity ([PRODUCTION_GUARD](PRODUCTION_GUARD.md) §7).
 - **Covered by tests only:**
   - the Windows and Linux window controls in the Focus bar;
   - the review cue;

@@ -758,6 +758,14 @@ export function TerminalView({
         else handleRef.current?.focus();
         dismissAuto();
       }}
+      onFocus={(event) => {
+        /* The pane takes the active role whenever its terminal gets the
+           keyboard, by any route: a click, Tab, a pane command or assistive
+           technology. Ask Glyph reads and runs in the active pane, so that
+           must be the pane the user is in (PRODUCTION_GUARD.md §5). The
+           pane's overlays sit outside the terminal and do not count. */
+        if (!active && containerRef.current?.contains(event.target as Node)) onFocus?.();
+      }}
       onClick={handleTerminalClick}
       onMouseMove={handleTerminalMouseMove}
       onMouseLeave={() => {

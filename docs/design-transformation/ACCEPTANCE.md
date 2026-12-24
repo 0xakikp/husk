@@ -1,6 +1,6 @@
 # Hands-on acceptance checklist
 
-For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2026-12-24 (tab-management checkpoint).
+For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2026-12-24 (Production Guard interim fixes).
 
 ## Terminal
 
@@ -11,6 +11,7 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 - [ ] **Focus Mode.** Split a terminal into three panes and run `top` in one. Press ⌘⇧Enter (Ctrl+Shift+Enter on Windows and Linux): only the panes and the Focus Capsule remain, and every split stays. Press Escape: `top` gets it, and Focus stays on. Press ⌘⇧Enter again: the sidebar, Ask Glyph and the status bar return as they were, with any unsent Ask Glyph draft intact. Inside Focus, ⌘B ends it and shows the sidebar, and ⌘⇧L ends it and puts you in Ask Glyph. Evidence: `focus/02–05`. Source: FOCUS_MODE §2, §4.
 - [ ] **Focus Capsule.** In Focus, the capsule at the top centre shows the tab's icon, its title and "3 panes". While `top` runs it also shows a dot. Click it, or press ⌘⇧A: the Tab Navigator drops from under it, and no pane's `tput cols` changes. Press Escape: typing goes straight back to the terminal. Rename the tab to a long title and narrow the window: the title is shortened with an ellipsis, and the capsule stays centred and clear of the traffic lights. Repeat in Carbon, Graphite, AMOLED Black and Light, and with Settings › Appearance › animations off. Evidence: `focus/20–33`, `focus/capsule-navigator.mp4`. Source: FOCUS_MODE §6.
 - [ ] **Split panes fit.** Split a terminal into three panes, quit and relaunch. In each pane `tput cols` prints that pane's own width, not 80, and long lines wrap inside the pane. Evidence: `focus/01`. Source: FOCUS_MODE §5.
+- [ ] **The keyboard picks the pane.** Split a terminal into three panes and click pane 3. Move the keyboard into pane 1 without clicking, with Tab or VoiceOver: pane 1's header now reads "Terminal 1 · focused", and Ask Glyph, Explain and the Pilot read and run there. Evidence: `production-guard/01`. Source: PRODUCTION_GUARD §7.
 - [ ] **Appearance Studio.** Settings › Appearance: preview Graphite, AMOLED Black and Light, then Cancel. The whole window previews each, and Cancel restores the original. Apply a letter spacing of 2 and confirm the terminal changes. Evidence: `phase08a/studio/`.
 
 ## Tabs and editor
@@ -40,6 +41,7 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 - [ ] **Dock, detach and full workspace.** Open Ask Glyph docked, then detach it, then open the full-workspace tab. Each shows the same conversation, scope, model and Details. Evidence: `phase08b/completion/14–15`; `phase10a/10–12`.
 - [ ] **Details and provenance.** Expand Details under a reply. It names the provider, model, sources and reply limit, in every appearance. Evidence: `phase10a/12-*`.
 - [ ] **Conversation library.** Pin a conversation and turn on Group by workspace. Pinned conversations come first, and titles wrap to two lines. Evidence: `phase10a/13`.
+- [ ] **Possible secrets stay local.** Make a command fail with a line like `Authorization: Bearer fixture-not-a-real-credential`. Open Explain last error: it holds the output, names a bearer token, and the fixture's log shows no request until you press Analyze anyway. Open Suggest command: it says the terminal's output was left out, and the request it sends has no token. Evidence: `production-guard/02–03`. Source: PRODUCTION_GUARD §7.
 - [ ] **Task Mode plan.** Start a task with the fixture. The card shows "N of M done" and keeps the plan through a restart. Evidence: `phase10a/40`, `44`.
 
 ## Source Control

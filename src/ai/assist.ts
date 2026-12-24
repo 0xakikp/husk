@@ -9,15 +9,24 @@ function currentConfig(): ChatConfig {
   return { provider, model: c.model, apiKey: getKey(provider.id), baseURL: c.baseURL };
 }
 
-/** Natural-language intent → a single shell command (no prose/markdown). */
+/** Why terminal output may hold a secret, from the scan every send uses;
+ *  empty when it looks clean. */
+export function secretsInOutput(output: string): string[] {
+  return scanForSecrets("terminal output", output);
+}
+
+/** Natural-language intent → a single shell command (no prose/markdown).
+ *  Recent output that may hold a secret is never sent: it is left out, and
+ *  the caller says so (PRODUCTION_GUARD.md §5). */
 export async function suggestCommand(
   intent: string,
   cwd: string,
   recentOutput: string,
 ): Promise<string> {
+  const tail = secretsInOutput(recentOutput).length ? "(left out: it may contain a secret)" : recentOutput || "(none)";
   const prompt =
     `Working directory: ${cwd || "(unknown)"}\n` +
-    `Recent terminal output:\n${recentOutput || "(none)"}\n\n` +
+    `Recent terminal output:\n${tail}\n\n` +
     `Task: ${intent}`;
   const text = await generateOnce(
     currentConfig(),

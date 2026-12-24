@@ -1,4 +1,4 @@
-# Live handoff · 2026-12-24 · Focus Capsule checkpoint; the Production Guard interim fixes next (autonomous run)
+# Live handoff · 2026-12-24 · Production Guard interim fixes checkpoint; the remaining queue next, in parallel workstreams (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
@@ -67,14 +67,15 @@
     - Animations off.
   - **Found and fixed:** with motion off, closing the Command Center or the Tab Navigator left the keyboard nowhere. Its return, from the behaviour checkpoint, never ran because the host removes the palette as it closes.
   - **Sandbox state:** the stress pass renamed the split tab and opened 24 tabs, which were then closed. The split tab's title is back to "relay" but now pinned as a rename, because the app cannot undo a rename.
-- Production Guard (mandatory, 2026-12-24): the read-only audit is done ([PRODUCTION_GUARD.md](PRODUCTION_GUARD.md)). Its interim fixes (§5) are next:
-  - Pilot steps over SSH need approval;
-  - follow-up keeps the conversation's provider;
-  - Explain and Suggest respect sensitive output;
-  - auto-apply leaves hook, build, CI, infrastructure and credential paths to review;
-  - the active terminal follows keyboard focus moved into a pane by Tab or assistive technology, so Ask Glyph targets the pane the user is in (found during Focus Mode).
+- Production Guard (mandatory, 2026-12-24): the read-only audit and its six interim fixes are **done** ([PRODUCTION_GUARD.md](PRODUCTION_GUARD.md) §7):
+  - every Pilot step over SSH waits for approval, on a card that names the host, the folder the remote shell reported and the provider;
+  - follow-up keeps the conversation's pinned provider;
+  - Explain holds sensitive output for review, and Suggest leaves a sensitive terminal tail out and says so;
+  - auto-apply sends hook, build, CI, infrastructure, credential and dependency files to review;
+  - the active terminal follows keyboard focus by any route.
 
-  The rest lands in 10C, 10D and 11.
+  42 mutations caught. Verified natively: Explain, Suggest and the active pane, against the fixture's request log (evidence `production-guard/01–04`).
+  - **Limits:** remote Diagnose cannot start in an interactive SSH session ("Terminal is busy"), so no Pilot step reaches an SSH host today and the SSH card is verified by tests only. Closing Suggest leaves the keyboard nowhere. The follow-up provider and auto-apply are verified by tests only. The rest lands in 10C, 10D and 11.
 - Then, in order:
   - the Git Identity Manager (approved 2026-12-24);
   - the native pull request experience;
@@ -120,7 +121,7 @@
   - It extends `GitReviewPanel` and Source Control after an audit. There is no second Git client, and a provider adapter leaves room for GitLab.
   - Nothing is approved, commented or merged automatically.
   - Real-remote verification needs an authorized test account, which this run does not have, so it is recorded as blocked. Mocked-provider tests are labelled as such.
-- **Focus Mode** is done (2026-12-24): the behaviour, and its look, the Focus Capsule. Next are the Production Guard interim fixes, then the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
+- **Focus Mode** is done (2026-12-24): the behaviour, and its look, the Focus Capsule. The Production Guard interim fixes are done too. Next are the rest of 10B, 10C, 10D and Phase 11, stopping at the Phase 12 gate.
 - **Production Guard and AI execution safety** (mandatory security requirement; roadmap item of the same name):
   - an environment policy for every AI-originated or automated action: production protected, reviewed execution or trusted development;
   - conservative behaviour for unclassified infrastructure;
@@ -132,7 +133,7 @@
   - manual terminal use left alone;
   - synthetic fixtures only.
 
-  The read-only audit is done: [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md). Enforcement belongs to 10C, verified target information to 10D and validation to 11, and Phase 12 makes it a mandatory security gate. No release until the boundaries and limitations are documented.
+  The read-only audit and the interim fixes are done: [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md). Enforcement belongs to 10C, verified target information to 10D and validation to 11, and Phase 12 makes it a mandatory security gate. No release until the boundaries and limitations are documented.
 
 **Recorded requirements (2026-12-23, see roadmap):**
 - Ask Glyph major visual fidelity pass, with response provenance redesigned through progressive disclosure and parity in the detached window (in progress, 10A).
@@ -189,12 +190,18 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** the Focus Capsule checkpoint is committed and pushed. Next, the Production Guard interim fixes; then the Git Identity Manager, the native pull request experience, 10C (task provenance and the repository identity check), 10D and Phase 11, stopping at the Phase 12 gate.
+**Next action:** the Production Guard interim fixes checkpoint is committed and pushed. Next, the Git Identity Manager, the native pull request experience, 10C (task provenance, the repository identity check and Production Guard enforcement), 10D and Phase 11, stopping at the Phase 12 gate. Per the operator's brief of 2026-12-24 (roadmap §Parallel development), this queue runs in up to two parallel worktrees with the lead integrating; **Parallel development** below is the live record.
 
-Last full regression (Focus Capsule checkpoint, 2026-12-24):
-- Vitest: 400 files (399 passed, 1 skipped) / 4,944 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (Production Guard interim fixes checkpoint, 2026-12-24):
+- Vitest: 401 files (400 passed, 1 skipped) / 4,965 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 255.
 - Coverage: 68 rows / 149 refs / 157 commands.
 - round02, updater, updates.test and the diff check pass.
+
+**Parallel development** (operator brief 2026-12-24; this is the live record):
+- **Resources at the start:** 32 GB of RAM, but swap nearly full and 14 GB compressed; the disk 95% full (22 GB free); other applications running. Hence at most two implementation workers, in source-only worktrees that share the parent checkout's `node_modules`, running targeted tests only. Rust and app builds, the full regression and native verification stay with the lead, one at a time.
+- **Method:** each worker gets a sibling worktree, `design-lab.<stream>.local` (ignored by the parent checkout's `*.local` rule), on its own branch `ws/<stream>` from the latest design/transformation, with an explicit list of files it owns. Workers commit on their branch and never push. The lead reviews each branch, merges it into design/transformation, runs the combined regression, verifies natively and pushes. Read-only agents map and review.
+- **Active workstreams:** none yet. A read-only map of the remaining queue to files is being drawn up first.
+- **Completed workstreams:** none yet.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

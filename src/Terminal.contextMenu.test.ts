@@ -501,3 +501,29 @@ it("removes recovery chrome when health returns and unsubscribes on unmount", as
   expect(state.statusListeners.size).toBe(0);
   expect(checkSessionHealth).not.toHaveBeenCalled(); expect(restartSession).not.toHaveBeenCalled();
 });
+
+it("gives a pane the active role when its terminal gets the keyboard by any route, and only its terminal", async () => {
+  const onFocus = [vi.fn(), vi.fn()];
+  for (const leafId of [1, 2]) handle(leafId);
+  await act(async () => root.render(createElement("div", {}, ...[1, 2].map((leafId, index) => createElement(TerminalView, {
+    key: leafId, leafId, active: index === 1, canClose: true, onClose: vi.fn(), onSplit: vi.fn(), onFocus: onFocus[index],
+  })))));
+  const hosts = [...container.querySelectorAll<HTMLElement>(".terminal-host")];
+  // xterm's own input, reached by Tab or assistive technology rather than a click.
+  const input = (host: HTMLElement) => {
+    const textarea = document.createElement("textarea");
+    textarea.className = "xterm-helper-textarea";
+    host.append(textarea);
+    return textarea;
+  };
+  await act(async () => input(hosts[0]).focus());
+  expect(onFocus[0]).toHaveBeenCalledOnce();
+  // The active pane already has the role.
+  await act(async () => input(hosts[1]).focus());
+  expect(onFocus[1]).not.toHaveBeenCalled();
+  // A control of the pane outside its terminal, such as an overlay, is not the terminal.
+  const overlay = document.createElement("button");
+  hosts[0].parentElement!.append(overlay);
+  await act(async () => overlay.focus());
+  expect(onFocus[0]).toHaveBeenCalledOnce();
+});

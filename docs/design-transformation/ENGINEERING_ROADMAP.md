@@ -431,6 +431,19 @@ Explore A, a soft elevated solid; B, refined translucent glass; and C, a minimal
 
 **Status (2026-12-24): done** ([FOCUS_MODE.md](FOCUS_MODE.md) §6). A, the soft elevated solid, was chosen, at 37 px on the header's centre line. Found while verifying, and fixed: with motion off, closing the Command Center or the Tab Navigator left the keyboard nowhere.
 
+
+### Parallel development (recorded 2026-12-24)
+
+Operator brief: finish the remaining queue faster with coordinated agents, without lowering quality, security or stability.
+- Reconcile the actual state first, keep all valid work, and restart nothing that is done.
+- Parallelize only independent work. Each implementation stream gets its own worktree and branch with clear file ownership, and no two streams edit the same files or shared contracts. Read-only agents investigate and review. The lead integrates each stream deliberately and runs the combined regression.
+- Start with two or three workers, sized to the machine's memory, disk and CPU. No duplicate clones or dependencies, no simultaneous heavy builds, no disruption to other applications, no unauthorized billable requests, and no new agent tooling or orchestration framework.
+- Every approved requirement stands, including Production Guard, workspace isolation, privacy, credential protection and functional continuity.
+- Keep a live record of status, agents, streams, tests, native verification, limits and integration (the handoff's **Parallel development**), and keep the return-review package current.
+- Continue through Phase 11 and stop at the Phase 12 gate. No release, repository migration, merge to main or publishing without approval.
+
+**Status:** under way. Resources allowed two workers at the start; see the handoff.
+
 ### Context Bar (recorded 2026-12-23)
 
 The terminal status bar is an existing, mature context and integration status system. Refine it; do not rebuild or simplify it.
@@ -779,7 +792,8 @@ Anything unknown or unverified is labelled as such. An approval is invalidated w
 - external agent execution and indirect mutations.
 
 **Scheduling:**
-- The read-only audit of today's execution paths: done 2026-12-24, [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md). Its interim fixes follow Focus Mode.
+- The read-only audit of today's execution paths: done 2026-12-24, [PRODUCTION_GUARD.md](PRODUCTION_GUARD.md).
+- The six interim fixes the audit called for before 10C: done 2026-12-24, PRODUCTION_GUARD §7. The Pilot always asks over SSH and names where a step runs; a follow-up uses the conversation's model; Explain holds output that may hold a secret and Suggest leaves it out; auto-apply sends more protected paths to review; and the active pane follows the keyboard.
 - **10C:** the policy, environment assignments, enforcement on every path the audit found, the execution review, approval invalidation and the external-agent restrictions. Task Mode and agent orchestration live in 10C.
 - **10D:** verified target information from the Kubernetes, cloud and Terraform adapters, and the operate workflows.
 - **11:** the infrastructure-automation acceptance project, on synthetic fixtures.

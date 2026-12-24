@@ -4020,6 +4020,8 @@ export function TerminalAiComposer({
             cwd={activeTerminalCwd}
             getTargetPtyId={getActiveTerminalPtyId}
             isTerminalRunning={isCommandRunning}
+            /* Over SSH the Pilot's own card is the approval: every step waits for
+               it, with the host and folder named, so the SSH card is not shown twice. */
             runInTargetTerminal={(command) => sendCommandToTerminal(command, { supervisedRemote: true }) === "sent"}
             providerWorkspacePath={activeRemoteTerminal.isRemote ? undefined : workspacePath || undefined}
             supervisionPaused={!pilotRequest || busy || automaticBusy || Boolean(activeTask && activeTask.status !== "running")}
