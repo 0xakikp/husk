@@ -56,7 +56,7 @@
   - Grouping is deferred.
 - True terminal Focus Mode (operator brief, 2026-12-24): **the behaviour is done** ([FOCUS_MODE.md](FOCUS_MODE.md)). It is presentation only, keeps the splits, uses ⌘⇧Enter and never takes Escape. Each pane gets one PTY resize per transition, and AI replies and drafts carry on. It was verified natively; §4 lists what remains for tests only.
   - Verifying it found and fixed two older defects: unfocused split panes were never fitted (since `4722970`), and the Command Center left the keyboard nowhere after commands that do not move focus.
-  - Recorded as follow-ups: a restored pane's shell starts at 80×24 before the pane is measured, so zsh's `%` mark can show at launch; panes under 20 columns keep their last grid (the scrollback guard).
+  - Follow-ups: a new shell now starts at its pane's measured size, so zsh's `%` mark no longer shows above a restored pane's first prompt (FOCUS_MODE §5; a split pane in a background tab still starts at 80×24). Panes under 20 columns keep their last grid (the scrollback guard).
 - Focus Mode's look (three operator briefs, 2026-12-24: the visual refinement, the Focus Capsule and the capsule's surface): **done** ([FOCUS_MODE.md](FOCUS_MODE.md) §6).
   - **Direction study:** B, the Floating Navigator, was chosen over A Stealth and C Pure Terminal. C's hidden navigation was dropped when the capsule became always visible.
   - **Material study:** A, a soft elevated solid, was chosen over B, translucent glass, and C, a minimal layered material. It is 37 px, on the header's centre line, and its materials are CORE tokens.
@@ -192,9 +192,9 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Next action:** the Production Guard interim fixes checkpoint is committed and pushed. Next, the Git Identity Manager, the native pull request experience, 10C (task provenance, the repository identity check and Production Guard enforcement), 10D and Phase 11, stopping at the Phase 12 gate. Per the operator's brief of 2026-12-24 (roadmap §Parallel development), this queue runs in up to two parallel worktrees with the lead integrating; **Parallel development** below is the live record.
 
-Last full regression (Production Guard interim fixes checkpoint, 2026-12-24):
-- Vitest: 401 files (400 passed, 1 skipped) / 4,965 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 255.
+Last full regression (the shell spawn-size fix, after the Production Guard interim fixes, 2026-12-24):
+- Vitest: 402 files (401 passed, 1 skipped) / 4,971 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 255 (no Rust change since the interim fixes, where it ran).
 - Coverage: 68 rows / 149 refs / 157 commands.
 - round02, updater, updates.test and the diff check pass.
 

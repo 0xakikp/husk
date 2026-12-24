@@ -95,6 +95,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Focus Mode's look, the Focus Capsule: chosen from native studies of three directions and three materials in four appearances. Always visible, centred on the window and on the header's centre line, opaque and lifted; it opens the Tab Navigator anchored under it with no terminal resize; long titles, many tabs and narrow windows hold | Native, except hover, the focus ring, compact density and the Windows and Linux controls (tests) | `focus/06–33`, `focus/capsule-navigator.mp4` | FOCUS_MODE §6 |
 | With motion off, closing the Command Center or the Tab Navigator returns the keyboard (a defect in the behaviour checkpoint's fix) | Native | — | FOCUS_MODE §6 |
 | Unfocused split panes fit their own size (an older defect found during Focus Mode) | Native | `focus/01` | FOCUS_MODE §5 |
+| A new shell starts at its pane's measured size, so no `%` mark sits above a restored pane's first prompt | Native | `focus/34` | FOCUS_MODE §5 |
 | The Command Center returns the keyboard to where it was opened from after a command that leaves it nowhere (an older defect) | Native | — | FOCUS_MODE §5 |
 | A pane takes the active role whenever its terminal gets the keyboard, by Tab or assistive technology as well as a click, so Ask Glyph reads the pane the user is in | Native | `production-guard/01` | PRODUCTION_GUARD §7 |
 
@@ -239,7 +240,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
   - Closing Suggest command leaves the keyboard nowhere (older).
 - **Focus Mode** (FOCUS_MODE §5):
   - Panes under 20 columns keep their last grid (the scrollback guard).
-  - A restored pane's shell starts at 80×24 before it is measured, so zsh's `%` mark can show at launch.
+  - A shell now starts at its pane's measured size (fixed 2026-12-24). A split pane in a background tab is measured only when shown, so its shell still starts at 80×24 and can show zsh's `%` mark.
   - The Windows and Linux controls, the review cue and window dragging are verified by tests only.
   - The Focus Capsule (FOCUS_MODE §6): the traffic lights stay where macOS puts them, about 8 px above the capsule's centre line. Hover, the focus ring and compact density are verified by tests only.
 - **Editor command palette** (seen in PHASE10B §7): F1 highlights its row in Monaco's default blue, not a CORE colour.

@@ -164,6 +164,9 @@ type Session = {
   lastRows: number;
   lastWidth: number;
   lastHeight: number;
+  /** Set by the first fit that measured a usable grid. A new shell waits for it. */
+  gridMeasured: boolean;
+  gridWaiters: Set<() => void>;
   pendingPtyCols: number;
   pendingPtyRows: number;
   ptyResizeInFlight: boolean;
@@ -249,6 +252,33 @@ function writeSessionInput(session: Session, data: string, preserveRunReceipt = 
   return session.connection?.write(data) ?? false;
 }
 
+/** How long a new shell waits for its pane to be measured. A shown pane is
+ * measured within a frame or two. A pane in a background tab is measured only
+ * once it is shown, so its shell starts at the default grid after this wait,
+ * as every shell did before. */
+const SHELL_MEASURE_WAIT_MS = 1_500;
+
+function markGridMeasured(session: Session): void {
+  if (session.gridMeasured) return;
+  session.gridMeasured = true;
+  for (const resolve of [...session.gridWaiters]) resolve();
+}
+
+/** Resolves once the pane has a measured grid, after the wait above, or when
+ * the terminal is closed. */
+function waitForMeasuredGrid(session: Session): Promise<void> {
+  if (session.gridMeasured || session.disposed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      session.gridWaiters.delete(done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, SHELL_MEASURE_WAIT_MS);
+    session.gridWaiters.add(done);
+  });
+}
+
 /** Fit one attached xterm and preserve whether the user was following the
  * bottom. All fit entry points go through here so the visual grid and PTY do
  * not spend hundreds of milliseconds at different sizes. */
@@ -271,6 +301,7 @@ function fitAttachedSession(session: Session): void {
     session.lastHeight = container.clientHeight;
 
     if (dimensions.cols === session.term.cols && dimensions.rows === session.term.rows) {
+      markGridMeasured(session);
       return;
     }
 
@@ -285,6 +316,7 @@ function fitAttachedSession(session: Session): void {
     if (wasFollowingBottom && (buffer.type !== "normal" || session.navigation.getSnapshot().atBottom)) {
       session.term.scrollToBottom();
     }
+    markGridMeasured(session);
   } catch {}
 }
 
@@ -664,6 +696,8 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     lastRows: -1,
     lastWidth: -1,
     lastHeight: -1,
+    gridMeasured: false,
+    gridWaiters: new Set(),
     pendingPtyCols: -1,
     pendingPtyRows: -1,
     ptyResizeInFlight: false,
@@ -1082,10 +1116,17 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   // acknowledged. This closes the lost-first-prompt/startup-exit race.
   const HUSK_CMD_RE = /husk\s+(cp|open|preview|notify|diff)\s+(.+?)(?:\r?\n|$)/;
   session.connection = new TerminalSessionConnection({
-    spawn: () => invoke<number>("pty_spawn", buildPtySpawnArgs({
-      cols: term.cols, rows: term.rows,
-      cwd: session.cwd, initialCwd: session.initialCwd, isRemoteShell: session.isRemoteShell,
-    })),
+    // Start the shell at its pane's measured size. Started at xterm's default
+    // 80×24 and resized a moment later, zsh has already drawn its first prompt
+    // for 80 columns, and its end-of-line mark (%) shows above it.
+    spawn: async () => {
+      await waitForMeasuredGrid(session);
+      if (session.disposed) throw new Error("The terminal was closed before its shell started.");
+      return invoke<number>("pty_spawn", buildPtySpawnArgs({
+        cols: term.cols, rows: term.rows,
+        cwd: session.cwd, initialCwd: session.initialCwd, isRemoteShell: session.isRemoteShell,
+      }));
+    },
     listenData: (id, callback) => listen<NativeTerminalOutput>(`pty://data/${id}`, (event) => callback(event.payload)),
     listenExit: (id, callback) => listen<NativeTerminalStatus | null>(`pty://exit/${id}`, (event) => callback(event.payload)),
     attach: (id) => invoke<NativeTerminalStatus>("pty_attach", { id }),
@@ -1504,6 +1545,7 @@ export function disposeSession(leafId: number): void {
   if (!session) return;
 
   session.disposed = true;
+  for (const resolve of [...session.gridWaiters]) resolve();
   session.recentHistory.clear();
   session.navigation.dispose();
   creatingSessions.delete(leafId);

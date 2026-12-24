@@ -41,6 +41,7 @@ A was chosen, at 37 px.
 | 30-navigator-many-tabs-carbon.png, 31-navigator-many-tabs-light.png | 21 and 33 open tabs: the navigator's list scrolls, and the capsule holds its place |
 | 32-navigator-no-resize.png | SIGWINCH counters after entering Focus and two navigator round trips (the capsule, then ⌘⇧A): one resize per pane, none from the navigator |
 | 33-exit-one-resize-per-pane.png | After leaving Focus: a second resize per pane, back to the original sizes |
+| 34-restored-panes-start-at-their-size.png | After the spawn-size fix: a restored three-pane split at launch, each prompt on the first line with no `%` above it (top), and `stty size` in each pane (bottom): 27 68, 27 30, 27 30 |
 | capsule-navigator.mp4 | The navigator dropping from the capsule and rising back on Escape (5 s, cropped to the capsule and navigator) |
 
 The stills of the navigator taken while a recording ran are not used, because macOS draws its capture indicator over the traffic lights in them. The recording is cropped for the same reason.
