@@ -156,7 +156,7 @@ The existing Git tool is a production capability and is evolved, not replaced: `
   - working tree changes;
   - upstream and ahead/behind;
   - active worktree;
-  - commit author and authentication identity;
+  - commit author and authentication identity (the commit author, signing and remotes: PHASE10B §10);
   - local or remote execution scope.
 - **Consistency:** the same names, states and wording in the status bar, Source Control, editor, workspace navigation, Ask Glyph, Task Mode and multi-agent views.
 - **Task provenance (10C):**
@@ -558,14 +558,14 @@ Settings gains a **Connections** section, built on the 08A Settings architecture
 - The Connections data model must allow **several accounts per service**, each with a label, status, default flag and workspace or repository assignments. No single global account is assumed.
 
 **Planned for the professional development and Git work (audit-first, Phase 09 onwards):**
-- Multiple GitHub accounts: connect, label, default, switch, disconnect individually, review granted permissions, assign to workspaces and repositories. Evaluate GitHub CLI multi-account support and per-account API tokens first.
+- Multiple GitHub accounts: connect, label, default, switch, disconnect individually, review granted permissions, assign to workspaces and repositories. Evaluate GitHub CLI multi-account support and per-account API tokens first. Evaluated in PHASE10B §10: the GitHub CLI has one active account per host for the whole computer, so per-workspace accounts need Glyph-held tokens or a GitHub CLI configuration per workspace. That choice is the operator's.
 - A **Git Identity Manager** that inspects:
   - API identity (account), commit author (name and email) and transport (SSH or HTTPS credentials) as separate things;
   - remotes;
   - signing;
   - repository-specific config.
-  It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval.
-- Workspace-scoped switching and identity inspection in the Command Center, without interrupting terminal sessions or running Git operations.
+  It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval. Built in 10B for the commit author, signing, remotes and their transport (PHASE10B §10).
+- Workspace-scoped switching and identity inspection in the Command Center, without interrupting terminal sessions or running Git operations. Inspection: *Show Git commit identity* (PHASE10B §10); switching waits for the decision above.
 - GitLab and GitHub Enterprise are evaluated later, not built early.
 
 **Security:**

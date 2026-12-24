@@ -58,6 +58,12 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - In a new repository: "main · no commits yet". With no upstream, the menu says "No upstream" (Source Control says "Local only · no remote" when there is no remote at all).
   - In a folder made by `git worktree add`, Source Control shows "Linked worktree" and the menu names the folder it shares its history with.
   - Evidence: `phase10b/45–55`. Source: PHASE10B §9.
+- [ ] **Commit identity.** In a scratch repository, look under the upstream line in Source Control.
+  - It reads "Commits as" your author. Open it: the details say where the name and address come from, and show signing and remotes.
+  - Give a remote an address with `user:token@` in it. The line counts a problem, the token is shown nowhere, and *Remove it from the address…* shows the address it will save before asking.
+  - In the sandbox, take `email` out of its `.gitconfig`. *Commit staged* now asks before committing with the address Git would guess, and *Set an author…* saves one for this repository only. Put the line back afterwards.
+  - Settings → Connections → Git identity says the same. In the Command Center, *Show Git commit identity* opens the details.
+  - Evidence: `phase10b/56–71`. Source: PHASE10B §10.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

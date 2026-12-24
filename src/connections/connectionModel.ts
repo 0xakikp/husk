@@ -39,15 +39,6 @@ export type ConnectionAccount = {
 
 export type GitHubCliAccount = { host: string; login: string; active: boolean; state: "ok" | "invalid"; storage: string | null };
 
-export type GitIdentity = {
-  name: string | null;
-  nameScope: string | null;
-  email: string | null;
-  emailScope: string | null;
-  remoteHost: string | null;
-  transport: "https" | "ssh" | null;
-};
-
 export function cliState(info: CliInfo | null): ConnectionState {
   if (!info) return "unknown";
   if (!info.installed) return "unavailable";
@@ -94,8 +85,4 @@ export function cliInfo(tool: CliTool): Promise<CliInfo> {
 /** Runs `gh auth status`; call only on an explicit user action. */
 export function readGitHubAccounts(): Promise<GitHubCliAccount[]> {
   return invoke<GitHubCliAccount[]>("connection_github_accounts");
-}
-
-export function readGitIdentity(path: string): Promise<GitIdentity> {
-  return invoke<GitIdentity>("connection_git_identity", { path });
 }

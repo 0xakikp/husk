@@ -73,6 +73,7 @@ import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
 import { onAiReviewRequest, takeAiReviewRequest } from "./git/aiReviewRequests";
+import { requestCommitIdentity } from "./git/identityRequests";
 import type { K8sResourceSelection } from "./kubernetes/KubernetesView";
 import type { DockerResourceSelection } from "./docker/DockerDetailPanel";
 import "./App.css";
@@ -805,6 +806,7 @@ function App() {
       { id: "diff", label: "Open diff viewer", run: () => { setDiffPaths(null); setDiffOpen(true); } },
       { id: "cloud-sync", label: "Cloud sync (export/import)", run: () => setCloudSyncOpen(true) },
       { id: "source-control", label: "Open source control", run: () => { showSidebarView("source-control"); } },
+      { id: "git-commit-identity", label: "Show Git commit identity", keywords: "author name email signing remote credentials token", run: () => { showSidebarView("source-control"); requestCommitIdentity(); } },
       { id: "git-history", label: "Open git history", run: () => setGitHistoryOpen(true) },
       { id: "shortcuts", label: "Keyboard shortcuts", run: () => setShortcutsOpen(true) },
       { id: "check-updates", label: "Check for updates", run: async () => { await checkForUpdates(true); } },

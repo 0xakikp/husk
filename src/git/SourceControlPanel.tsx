@@ -24,9 +24,12 @@ import {
 } from "./client";
 import "./SourceControlPanel.css";
 import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "./aiReviewRequests";
+import { onCommitIdentityRequest, takeCommitIdentityRequest } from "./identityRequests";
 import { checkPublish, describePublishReason, useNamedBranchesVersion, visibleRefName, type PublishReason, type PublishTarget } from "./publishGuard";
 import { EXACT_INPUT } from "./exactInput";
 import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstreamLabel as describeUpstream } from "./repositoryWording";
+import { readCommitAuthor } from "./commitIdentity";
+import { CommitIdentityLine, type IdentityRequest } from "./CommitIdentityLine";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -44,6 +47,8 @@ const errorText = (error: unknown) => {
   const text = error instanceof Error ? error.message : "Git could not complete the request.";
   return text.length > 2_000 ? `${text.slice(0, 2_000)}\n… Error details shortened.` : text;
 };
+/** Returned by an action that asked a question instead of finishing. */
+const ASKED = Symbol("asked");
 const visiblePath = (path: string) => path.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 export function SourceControlPanel(props: Props) {
@@ -145,7 +150,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
   const canPush = !disabled && !snapshot?.detached && !snapshot?.upstreamGone && Boolean(snapshot?.upstream) && (snapshot?.ahead ?? 0) > 0 && snapshot?.behind === 0;
   const canPull = !disabled && !snapshot?.detached && !snapshot?.upstreamGone && Boolean(snapshot?.upstream) && files.length === 0;
 
-  const runAction = async (label: string, action: (repo: RepositorySnapshot) => Promise<unknown>, after?: () => void) => {
+  const runAction = async (label: string, action: (repo: RepositorySnapshot) => Promise<unknown>, after?: () => void): Promise<void> => {
     if (locked.current || disabled || !snapshot) return;
     const reviewed = snapshot;
     locked.current = true;
@@ -160,7 +165,8 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       }
       if ((["Pulling", "Switching branch", "Creating branch", "Saving stash", "Applying stash"].includes(label) || label.startsWith("Aborting "))
         && (getUnsavedPathWithin(fresh.repoRoot) || getUnsavedPathWithin(workspace))) throw new Error("Save or close unsaved editor files before changing the working tree.");
-      await action(fresh);
+      // An action that asked a question instead has done nothing yet.
+      if (await action(fresh) === ASKED) return;
       toast({ title: label === "Committing" ? "Committed" : `${label} completed`, message: visiblePath(reviewed.repoRoot), variant: "success" });
       if (alive.current) {
         // `after` runs last, so an action may keep the conflict review open.
@@ -200,8 +206,31 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
     }
   };
 
-  const doCommit = () => {
+  /* The author is read again just before committing. An email Git would take
+     from outside its config (the EMAIL variable, or a guess from this
+     computer's user and host names) is asked about first: it stays in the
+     commit once pushed. `accepted` is the address the person agreed to. */
+  const [commitAsk, setCommitAsk] = useState<{ name: string; email: string } | null>(null);
+  const [identityVersion, setIdentityVersion] = useState(0);
+  const [identityRequest, setIdentityRequest] = useState<IdentityRequest | null>(null);
+  // "Show Git commit identity" in the Command Center.
+  useEffect(() => {
+    const take = () => { if (takeCommitIdentityRequest()) setIdentityRequest("details"); };
+    take();
+    return onCommitIdentityRequest(take);
+  }, []);
+  const commitAskId = useId();
+  const commitAskRef = useRef<HTMLDivElement>(null);
+  const commitButtonRef = useRef<HTMLButtonElement>(null);
+  const returnToCommit = useRef(false);
+  useEffect(() => {
+    if (commitAsk) commitAskRef.current?.focus();
+    else if (returnToCommit.current) { returnToCommit.current = false; commitButtonRef.current?.focus(); }
+  }, [commitAsk]);
+  const cancelCommitAsk = () => { returnToCommit.current = true; setCommitAsk(null); };
+  const doCommit = (accepted?: string) => {
     if (!canCommit) return;
+    setCommitAsk(null);
     const submitted = message.trim();
     const original = message;
     void runAction("Committing", async (repo) => {
@@ -209,8 +238,14 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
       const before = staged.map((file) => file.path).sort().join("\0");
       const now = repo.files.filter((file) => file.staged).map((file) => file.path).sort().join("\0");
       if (!now || now !== before) throw new Error("The staged file list changed. Review it before committing.");
+      const { author } = await readCommitAuthor(repo.repoRoot);
+      if (author.status === "missing") throw new Error("No commit author is set for this repository. Set one under “No commit author set” above, or with git config.");
+      if (author.status === "fallback" && author.email !== accepted) {
+        if (alive.current) setCommitAsk({ name: author.name, email: author.email });
+        return ASKED;
+      }
       await commit(submitted, repo.repoRoot);
-    }, () => { if (messageRef.current === original) updateMessage(""); });
+    }, () => { if (messageRef.current === original) updateMessage(""); }).finally(() => { if (alive.current) setIdentityVersion((value) => value + 1); });
   };
 
   const stageReviewed = (rows: GitFile[], repo: RepositorySnapshot) => {
@@ -398,6 +433,7 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
             {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
             {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
           </div>}
+          <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} />
           <textarea aria-label="Commit message" value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
             onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
           <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
@@ -406,9 +442,18 @@ function RepositoryPanel({ workspace, initialMessage, onMessage, onClose, inline
           {draft.suggestion && <div className="git-draft-suggestion" role="group" aria-label="AI draft"><p><span>AI draft:</span> {draft.suggestion}</p><div><button type="button" className="git-text-button" onClick={() => { updateMessage(draft.suggestion!); setDraft({ ...NO_DRAFT, note: "Drafted by AI from the staged changes. Read and edit it before committing." }); }}>Replace message</button><button type="button" className="git-text-button" onClick={() => setDraft(NO_DRAFT)}>Dismiss</button></div></div>}
           {draft.note && message.trim() && <p className="git-draft-note" role="status">{draft.note}</p>}
           {draft.error && <p className="git-warning" role="alert">{draft.error}</p>}
-          <div className="git-commit-actions"><button type="button" className="git-button git-button-primary" disabled={!canCommit} onClick={doCommit}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
+          <div className="git-commit-actions"><button type="button" ref={commitButtonRef} className="git-button git-button-primary" disabled={!canCommit || commitAsk !== null} onClick={() => doCommit()}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
             ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
             : <button type="button" ref={pushButtonRef} className="git-button" disabled={!canPush || pushAsk !== null} title={pushGuard ? `${pushHint}. ${describePublishReason(pushGuard)} Glyph asks first.` : pushHint} onClick={() => void requestPush()}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}{pushGuard ? "…" : ""}</button>}</div>
+          {commitAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={commitAskId} tabIndex={-1} ref={commitAskRef}
+            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelCommitAsk(); } }}>
+            <p id={commitAskId}><strong>Commit as {visiblePath(commitAsk.name)} &lt;{visiblePath(commitAsk.email)}&gt;?</strong> No email is set in Git config for this repository, so Git would record this one, taken from the EMAIL variable or guessed from this computer’s user and host names. Pushed commits keep it.</p>
+            <div className="git-operation-confirm">
+              <button type="button" className="git-button" disabled={!canCommit} onClick={() => doCommit(commitAsk.email)}>Commit anyway</button>
+              <button type="button" className="git-button" onClick={() => { setCommitAsk(null); setIdentityRequest("form"); }}>Set an author…</button>
+              <button type="button" className="git-button" onClick={cancelCommitAsk}>Cancel</button>
+            </div>
+          </div>}
           {pushAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={pushAskId} tabIndex={-1} ref={pushAskRef}
             onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPushAsk(); } }}>
             <p id={pushAskId}><strong>Push {snapshot.ahead} commit{snapshot.ahead === 1 ? "" : "s"} to {visibleRefName(pushAsk.remote)}/{visibleRefName(pushAsk.branch)}?</strong> {describePublishReason(pushAsk)}</p>

@@ -2,7 +2,7 @@
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true }));
+const mock = vi.hoisted(() => ({ workspace: "/repo", snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn() }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
 vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
@@ -22,6 +22,7 @@ vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
 vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
+vi.mock("./commitIdentity", async (importOriginal) => ({ ...await importOriginal<typeof import("./commitIdentity")>(), readCommitAuthor: mock.author, readCommitIdentity: mock.identity, setRepositoryAuthor: mock.setAuthor }));
 vi.mock("./client", () => ({ repositoryCommonDir: mock.common, worktreeLink: mock.worktree, repositorySnapshot: mock.snapshot, stageFiles: mock.stage, unstageFiles: mock.unstage, commit: mock.commit, push: mock.push, pull: mock.pull, fetch: mock.fetch, diffFile: mock.diff, diffUntrackedFile: mock.untracked,
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
@@ -32,6 +33,8 @@ import type { GitFile, RepositorySnapshot } from "./client";
 import { setNamedBranch } from "./publishGuard";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
 const repo = (files: GitFile[] = [file("modified.ts")], patch: Partial<RepositorySnapshot> = {}): RepositorySnapshot => ({ repoRoot: "/repo", branch: "feature", detached: false, unborn: false, upstream: "team/review", upstreamGone: false, ahead: 2, behind: 0, hasRemote: true, files, ...patch });
+const AUTHOR = { status: "set", name: "Test Dev", email: "test@example.invalid", nameSource: { kind: "config", key: "user.name", scope: "global", origin: "/home/.gitconfig" }, emailSource: { kind: "config", key: "user.email", scope: "global", origin: "/home/.gitconfig" } } as const;
+const FALLBACK = { status: "fallback", name: "Dev", email: "dev@host.invalid", nameSource: { kind: "fallback" }, emailSource: { kind: "fallback" } } as const;
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (cause: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 let host: HTMLDivElement; let root: Root; let clone = 0;
 beforeEach(() => {
@@ -45,6 +48,9 @@ beforeEach(() => {
   mock.draft.mockReset(); mock.aiEnabled = true;
   mock.defaults.mockReset().mockResolvedValue(new Map()); mock.common.mockReset().mockResolvedValue(`/repo/.git#${++clone}`);
   mock.worktree.mockReset().mockResolvedValue({ linked: false, commonDir: "/repo/.git" });
+  mock.author.mockReset().mockResolvedValue({ author: AUTHOR, signing: { on: false } });
+  mock.identity.mockReset().mockImplementation(async () => ({ author: AUTHOR, signing: { on: false }, remotes: [] }));
+  mock.setAuthor.mockReset().mockResolvedValue(undefined);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -409,4 +415,69 @@ it("keeps a linked worktree without commits as one group of marks at the end of 
   // One mark alone has no separator.
   mock.snapshot.mockImplementation(async () => repo([], { branch: "fresh", unborn: false, upstream: null, ahead: 0 })); await click("Refresh Git");
   expect([...host.querySelectorAll(".git-branch-marks > span")].map((node) => node.textContent)).toEqual(["Linked worktree"]);
+});
+it("says who commits are recorded as, read with the repository, after a commit and on opening, never on each refresh", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await render();
+  const toggle = () => host.querySelector<HTMLButtonElement>(".git-identity-toggle")!;
+  expect(toggle().querySelector(".git-identity-text")?.textContent).toBe("Commits as Test Dev <test@example.invalid>"); expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  expect(mock.identity).toHaveBeenCalledTimes(1); expect(mock.identity).toHaveBeenCalledWith("/repo");
+  await click("Refresh Git"); await click("Refresh Git"); expect(mock.identity).toHaveBeenCalledTimes(1);
+  // The commit itself reads the author first, then the line reads again.
+  await input("A message"); await click("Commit staged");
+  expect(mock.author).toHaveBeenCalledWith("/repo"); expect(mock.author.mock.invocationCallOrder[0]).toBeLessThan(mock.commit.mock.invocationCallOrder[0]);
+  expect(mock.identity).toHaveBeenCalledTimes(2);
+  await act(async () => toggle().click()); expect(mock.identity).toHaveBeenCalledTimes(3);
+  const details = host.querySelector('[role="region"][aria-label="Commit identity"]')!;
+  expect(toggle().getAttribute("aria-controls")).toBe(details.id);
+  expect(details.textContent).toContain("From global config (/home/.gitconfig)"); expect(details.textContent).toContain("Not signed");
+});
+it("asks before committing with an email Git would take from outside its config, and commits only that one", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); mock.author.mockResolvedValue({ author: FALLBACK, signing: { on: false } });
+  await render(); await input("A message"); await click("Commit staged");
+  const ask = () => host.querySelector<HTMLElement>('[role="group"][aria-labelledby]');
+  expect(mock.commit).not.toHaveBeenCalled(); expect(mock.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Committed" }));
+  expect(ask()?.textContent).toContain("Commit as Dev <dev@host.invalid>?"); expect(document.activeElement).toBe(ask());
+  expect(button("Commit staged").disabled).toBe(true);
+  // Escape stays in the question; Cancel returns to Commit.
+  const outside = vi.fn(); document.body.addEventListener("keydown", outside);
+  await act(async () => ask()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  document.body.removeEventListener("keydown", outside); expect(outside).not.toHaveBeenCalled();
+  expect(ask()).toBeNull(); expect(document.activeElement).toBe(button("Commit staged"));
+  await click("Commit staged"); await click("Cancel"); expect(ask()).toBeNull(); expect(mock.commit).not.toHaveBeenCalled();
+  // Agreed to one address; a different one by then is asked about again.
+  await click("Commit staged");
+  mock.author.mockResolvedValue({ author: { ...FALLBACK, email: "other@host.invalid" }, signing: { on: false } });
+  await click("Commit anyway"); expect(mock.commit).not.toHaveBeenCalled(); expect(ask()?.textContent).toContain("other@host.invalid");
+  await click("Commit anyway"); expect(mock.commit).toHaveBeenCalledTimes(1); expect(mock.commit).toHaveBeenCalledWith("A message", "/repo");
+  expect(host.querySelector("textarea")?.value).toBe("");
+});
+it("opens the author form from the question, and refuses to commit without an author", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); mock.author.mockResolvedValue({ author: FALLBACK, signing: { on: false } });
+  await render(); await input("A message"); await click("Commit staged"); await click("Set an author…");
+  const form = host.querySelector('form[aria-label="Author for this repository"]')!;
+  expect(form).not.toBeNull(); expect(document.activeElement).toBe(form.querySelector("input"));
+  // The name may be kept; a fallback address is never offered back.
+  mock.identity.mockImplementation(async () => ({ author: FALLBACK, signing: { on: false }, remotes: [] }));
+  mock.author.mockResolvedValue({ author: { status: "missing" }, signing: { on: false } });
+  await click("Commit staged");
+  expect(mock.commit).not.toHaveBeenCalled();
+  expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Committing failed", message: expect.stringContaining("No commit author is set") }));
+});
+it("opens the identity details when the Command Center asks, before or after Source Control mounts, and never again by itself", async () => {
+  const { requestCommitIdentity } = await import("./identityRequests");
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")]));
+  const details = () => host.querySelector('[role="region"][aria-label="Commit identity"]');
+  const toggle = () => host.querySelector<HTMLButtonElement>(".git-identity-toggle");
+  // Asked for before Source Control is on screen: taken when it mounts.
+  requestCommitIdentity(); await render();
+  expect(details()).not.toBeNull();
+  await act(async () => toggle()!.click()); expect(details()).toBeNull();
+  // Asked for while it is showing.
+  await act(async () => requestCommitIdentity()); expect(details()).not.toBeNull();
+  await act(async () => toggle()!.click());
+  // A folder Git cannot read, then the repository again: the line comes back closed.
+  mock.snapshot.mockRejectedValue(new Error("fatal: not a git repository")); await click("Refresh Git");
+  expect(toggle()).toBeNull();
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await click("Refresh Git");
+  expect(toggle()).not.toBeNull(); expect(details()).toBeNull();
 });

@@ -1,5 +1,7 @@
 //! Connections discovery (Phase 08B): local, read-only facts about the coding
-//! agents, developer services and identities Glyph can use.
+//! agents and developer services Glyph can use. The commit author is read by
+//! the Git client (src/git/commitIdentity.ts), through the same Git that
+//! commits, so Connections and Source Control agree.
 //!
 //! Rules this module keeps:
 //! - Only a fixed allowlist of programs is inspected; the frontend cannot name
@@ -243,91 +245,6 @@ pub async fn connection_github_accounts() -> Result<Vec<GitHubAccount>, String> 
     .map_err(|e| e.to_string())?
 }
 
-#[derive(Serialize, Debug, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GitIdentity {
-    pub name: Option<String>,
-    pub name_scope: Option<String>,
-    pub email: Option<String>,
-    pub email_scope: Option<String>,
-    /// Remote host and transport, with any user info removed.
-    pub remote_host: Option<String>,
-    pub transport: Option<&'static str>,
-}
-
-/// Remove credentials and paths from a remote URL: host and transport only.
-pub fn remote_summary(url: &str) -> (Option<String>, Option<&'static str>) {
-    let url = url.trim();
-    if let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) {
-        let authority = rest.split('/').next().unwrap_or("");
-        let host = authority.rsplit('@').next().unwrap_or("");
-        return ((!host.is_empty()).then(|| host.to_string()), Some("https"));
-    }
-    if let Some(rest) = url.strip_prefix("ssh://") {
-        let authority = rest.split('/').next().unwrap_or("");
-        let host = authority.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("");
-        return ((!host.is_empty()).then(|| host.to_string()), Some("ssh"));
-    }
-    if let Some((left, _)) = url.split_once(':') {
-        if !left.contains('/') && !left.is_empty() {
-            let host = left.rsplit('@').next().unwrap_or("");
-            return ((!host.is_empty()).then(|| host.to_string()), Some("ssh"));
-        }
-    }
-    (None, None)
-}
-
-fn git_value(dir: &Path, key: &str) -> Option<(String, String)> {
-    // Same hardening as git_patch: the validated git, and no inherited GIT_*
-    // (GIT_DIR, GIT_CONFIG_*) that could report another repository's values.
-    let program = validate_program("git").ok()?;
-    let mut command = Command::new(program);
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(name);
-        }
-    }
-    command
-        .arg("-C").arg(dir)
-        .args(["config", "--show-scope", "--get", key])
-        .env("GIT_TERMINAL_PROMPT", "0");
-    let (success, text, _) = bounded_output(command, VERSION_TIMEOUT)?;
-    if !success {
-        return None;
-    }
-    let (scope, value) = text.trim().split_once('\t')?;
-    Some((scope.to_string(), value.chars().take(200).collect()))
-}
-
-/// The commit author and remote transport Git would use in `path`. Read-only.
-#[tauri::command]
-pub async fn connection_git_identity(path: String) -> Result<GitIdentity, String> {
-    let dir = PathBuf::from(&path);
-    if !dir.is_dir() {
-        return Err("Folder not found.".into());
-    }
-    validate_program("git").map_err(|_| "Git is not installed.".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut identity = GitIdentity::default();
-        if let Some((scope, value)) = git_value(&dir, "user.name") {
-            identity.name = Some(value);
-            identity.name_scope = Some(scope);
-        }
-        if let Some((scope, value)) = git_value(&dir, "user.email") {
-            identity.email = Some(value);
-            identity.email_scope = Some(scope);
-        }
-        if let Some((_, url)) = git_value(&dir, "remote.origin.url") {
-            let (host, transport) = remote_summary(&url);
-            identity.remote_host = host;
-            identity.transport = transport;
-        }
-        identity
-    })
-    .await
-    .map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,14 +260,6 @@ mod tests {
         assert_eq!(accounts[2].storage.as_deref(), Some("GH_TOKEN"));
         let json = serde_json::to_string(&accounts).unwrap();
         assert!(!json.contains("gho_"));
-    }
-
-    #[test]
-    fn strips_credentials_from_remotes() {
-        assert_eq!(remote_summary("https://user:ghp_secret@github.com/org/repo.git"), (Some("github.com".into()), Some("https")));
-        assert_eq!(remote_summary("git@github.com:org/repo.git"), (Some("github.com".into()), Some("ssh")));
-        assert_eq!(remote_summary("ssh://git@ghe.example.test:2222/org/repo"), (Some("ghe.example.test".into()), Some("ssh")));
-        assert_eq!(remote_summary("/local/path/repo"), (None, None));
     }
 
     #[test]

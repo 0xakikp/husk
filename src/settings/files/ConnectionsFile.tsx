@@ -9,9 +9,12 @@ import { connectionEnabled, setConnectionEnabled } from "../../ai/connections";
 import { loadMcpServers } from "../../mcp/store";
 import { useWorkspaceRoot } from "../../workspace/store";
 import {
-  cliInfo, cliState, githubAccounts, readGitHubAccounts, readGitIdentity, stateLabel,
-  type CliInfo, type CliTool, type ConnectionAccount, type ConnectionState, type GitIdentity,
+  cliInfo, cliState, githubAccounts, readGitHubAccounts, stateLabel,
+  type CliInfo, type CliTool, type ConnectionAccount, type ConnectionState,
 } from "../../connections/connectionModel";
+import { readCommitIdentity, type CommitIdentity } from "../../git/commitIdentity";
+import { addressText, sourceText } from "../../git/CommitIdentityLine";
+import { displayEntryName } from "../../explorer/entryNames";
 import "./ConnectionsFile.css";
 
 /**
@@ -148,21 +151,40 @@ function AiProviders() {
   </>;
 }
 
+type IdentityRead = { state: "idle" | "reading" | "failed" } | { state: "read"; identity: CommitIdentity };
+
+/** The Git identity row's mark: whether Git has a commit author here, not
+ *  only whether Git is installed. */
+function gitAuthorMark(git: CliInfo | null, root: string, read: IdentityRead): { state: ConnectionState; label: string; detail: string } {
+  if (!git?.installed) return { state: cliState(git), label: stateLabel(cliState(git), git).label, detail: "Open a workspace to see the commit author Git would use." };
+  if (!root) return { state: "installed", label: "No workspace", detail: "Open a workspace to see the commit author Git would use." };
+  if (read.state === "failed") return { state: "unavailable", label: "Could not read", detail: "Git could not report the commit author for this workspace." };
+  if (read.state !== "read") return { state: "unknown", label: "Checking…", detail: "Reading the commit author Git would use." };
+  const status = read.identity.author.status;
+  if (status === "set") return { state: "ready", label: "Configured", detail: "" };
+  if (status === "fallback") return { state: "installed", label: "Not set in Git", detail: "" };
+  return { state: "unavailable", label: "Not set here", detail: "No commit author is set for this workspace. Git will refuse to commit until one is set." };
+}
+
 function DeveloperServices() {
   const { infos } = useCliInfo(SERVICE_TOOLS);
   const root = useWorkspaceRoot();
   const [accounts, setAccounts] = useState<ConnectionAccount[] | null>(null);
   const [accountError, setAccountError] = useState("");
   const [checking, setChecking] = useState(false);
-  const [identity, setIdentity] = useState<GitIdentity | null>(null);
+  // The same read as Source Control's "Commits as …", so both say the same.
+  const [identityRead, setIdentityRead] = useState<IdentityRead>({ state: "idle" });
   const mcpGitHub = loadMcpServers().some((server) => server.integration === "github" && server.enabled);
   const gh = infos.gh ?? null;
   const git = infos.git ?? null;
 
   useEffect(() => {
     let live = true;
-    setIdentity(null);
-    if (root && git?.installed) void readGitIdentity(root).then((value) => { if (live) setIdentity(value); }).catch(() => {});
+    const read = Boolean(root && git?.installed);
+    setIdentityRead({ state: read ? "reading" : "idle" });
+    if (read) void readCommitIdentity(root).then(
+      (identity) => { if (live) setIdentityRead({ state: "read", identity }); },
+      () => { if (live) setIdentityRead({ state: "failed" }); });
     return () => { live = false; };
   }, [root, git?.installed]);
 
@@ -178,11 +200,15 @@ function DeveloperServices() {
     }
   };
 
+  const identity = identityRead.state === "read" ? identityRead.identity : null;
+  const originRemote = identity?.remotes?.find((remote) => remote.name === "origin");
+  const origin = originRemote ? (originRemote.pushConfigured ? originRemote.push[0] : originRemote.fetch[0]) ?? null : null;
+  const author = gitAuthorMark(git, root, identityRead);
   const ghState = cliState(gh);
   const ghLabel = stateLabel(ghState, gh);
   return <>
     <CfgSection name="developerServices" />
-    <CfgComment>GitHub and Git as your tools already have them. Glyph does not change accounts, Git or SSH configuration, or remotes, and does not share these credentials with AI providers.</CfgComment>
+    <CfgComment>GitHub and Git as your tools already have them. Glyph never changes accounts or SSH configuration, changes Git configuration and remotes only when you ask, and does not share these credentials with AI providers.</CfgComment>
     <ul className="conn-list" aria-label="Developer services">
       <li className="conn-row" data-setting-key="connection.github">
         <div className="conn-main">
@@ -223,15 +249,15 @@ function DeveloperServices() {
         <div className="conn-main">
           <div className="conn-title">
             <strong>Git identity</strong>
-            <StateMark state={cliState(git)} label={git?.installed ? (identity?.email ? "Configured" : root ? "Not set here" : "No workspace") : stateLabel(cliState(git), git).label} />
+            <StateMark state={author.state} label={author.label} />
           </div>
-          {identity && (identity.name || identity.email) ? (
+          {identity && identity.author.status !== "missing" ? (
             <p className="conn-detail">
-              Commits in this workspace are authored as <strong>{identity.name ?? "(no name)"}</strong> {identity.email ? <>&lt;{identity.email}&gt;</> : null}
-              {identity.emailScope ? <span className="conn-meta"> · from {identity.emailScope} config</span> : null}
+              Commits in this workspace are authored as <strong>{displayEntryName(identity.author.name)}</strong> &lt;{displayEntryName(identity.author.email)}&gt;
+              <span className="conn-meta"> · email from {sourceText(identity.author.emailSource, "email")}</span>
             </p>
-          ) : <p className="conn-detail">{root ? "No commit author is set for this workspace." : "Open a workspace to see the commit author Git would use."}</p>}
-          {identity?.remoteHost ? <p className="conn-meta">Pushes to {identity.remoteHost} over {identity.transport === "ssh" ? "SSH" : "HTTPS"}. Commit author, API account and transport are separate; Glyph shows them and changes none.</p> : null}
+          ) : <p className="conn-detail">{author.detail}</p>}
+          {origin ? <p className="conn-meta">Pushes to {addressText(origin)}. The commit author, a GitHub account and the way Git reaches a remote are separate. Glyph shows them and changes none without asking.</p> : null}
         </div>
       </li>
     </ul>

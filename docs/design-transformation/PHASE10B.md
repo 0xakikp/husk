@@ -18,7 +18,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | Safe checkpoints and selective recovery | None. Undo exists only for AI edits (PHASE10A §18) | Missing → done (§3) |
 | Structured AI code review with findings | None: no severity, path, lines or evidence model, and no jump to location | Missing → staged, uncommitted and outgoing changes done (§6); one commit, a branch against another, a pull request's branch and editor code done (§7) |
 | Multiple repositories per workspace | Several project roots (`projectRoots.ts`); Source Control follows the active one | Partial |
-| Multi-account GitHub identities | Connections reads the commit identity and transport per folder (`connection_git_identity`), read-only | Partial |
+| Multi-account GitHub identities | Connections lists the GitHub CLI's accounts on request, and read a commit identity through `connection_git_identity`, which missed an author set in the environment and Git's fallback address | Partial → the commit identity done (§10); switching and assigning GitHub accounts wait for a decision (§10) |
 
 ## 2. Git never inherits another repository
 
@@ -632,3 +632,143 @@ The appearances were not recaptured: only layout changed (`.git-branch-marks`), 
 **Test driver notes:** `press` does not open a Radix menu trigger, such as the status bar's ··· (`AXPopUpButton::Terminal status details and preferences`), because Radix opens on pointer-down. `focus` it, then Return (key 36), opens it. *More Git actions* is an `AXDisclosureTriangle`.
 
 **Next in §5b.** The repository identity check moves to 10C. It compares a repository with the one a task or approval recorded, and that record is 10C's task provenance. Commit author and authentication identity are the multi-account item, next in 10B.
+
+## 10. Commit identity: the author Git would record, and the corrections it would need
+
+Roadmap §5b lists "commit author and authentication identity" among what Glyph should show. The roadmap's *Multi-account developer identity* asks for a Git Identity Manager. It inspects these separately:
+- the account;
+- the commit author;
+- the transport, with the remotes;
+- signing;
+- repository-specific config.
+
+It proposes corrections for review and never rewrites Git config or remotes without explicit approval. Code: `src/git/commitIdentity.ts` (reading and the two corrections), `src/git/CommitIdentityLine.tsx` (Source Control), `src/git/identityRequests.ts` (the Command Center).
+
+**Audit.**
+- Connections (08B) listed the GitHub CLI's signed-in accounts on request (`gh auth status`). It read a commit identity through the Rust command `connection_git_identity`, which ran `git config` with every `GIT_*` variable removed. So it missed an author set by `GIT_AUTHOR_EMAIL`, and it reported `user.email` only.
+- It never said when Git would fall back to an address guessed from the computer, or would refuse to commit.
+- Source Control showed no author at all.
+- Connecting, switching, labelling and assigning GitHub accounts cannot be verified without a real GitHub sign-in, which is not authorized. The sandbox's GitHub CLI is found by Connections but signed in to nothing.
+
+**What Git would record.** The author is read through the same Git, with the same environment, that commits:
+- `git var GIT_AUTHOR_IDENT` gives the author Git would record now. When it fails, Git refuses to commit ("No commit author set").
+- The same with `-c user.useConfigOnly=true` tells a configured author from Git's fallback. A configured author is in Git config, or in `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL`. The fallback is the `EMAIL` variable, or a guess from the computer's user and host names ("not set in Git config").
+- `git config --show-scope --show-origin` names where each value comes from: this repository, this worktree, global or system config, or a file global config includes, with its path. `author.*` outranks `user.*`. Git trims certain characters from both ends of a value, and the comparison does the same.
+- Signing: `commit.gpgSign`, `gpg.format`, `user.signingKey` and `gpg.ssh.defaultKeyCommand`. A key written into config is named as such; its text is not shown.
+- Remotes: only the host and transport of each fetch and push address. A password, or a user name that is an access token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `glpat-`), is reported as present and never shown.
+- Reading runs `git var`, `git config` and `git remote` only, which a test checks.
+
+**Where it shows:**
+- **Source Control.** "Commits as Name <email>" under the upstream line, with "· not set in Git config" for a fallback, or "No commit author set", and the number of problems. It is a disclosure, with the branch picker's chevron. Its details list the problems, each with a correction where Glyph can offer one, and then Author (with where it comes from), Signing and Remotes.
+- **Settings → Connections.** The Git identity row uses the same reader and wording. Its labels are "Configured" (green), "Not set in Git" (amber), "Not set here" (hollow), "Checking…" and "Could not read". Before, it said "Not set here" while reading and after a failed read, and its dot was amber in every state. `connection_git_identity`, its Rust helpers and its test are removed. The section note now says Glyph changes Git configuration and remotes only when asked. It used to say "does not change", which Source Control's corrections would make untrue.
+- **The Command Center.** *Show Git commit identity* opens Source Control with the details open. Focus stays where the Command Center returns it, as with *Open source control*. The palette is modal while a command runs and restores focus when it closes.
+
+**Problems and corrections.** Only problems Git itself would hit, or a secret stored in plain text:
+
+| Problem | What Git does | What Glyph offers |
+|---|---|---|
+| No author | Refuses to commit | *Set an author for this repository…*: a name and address, checked before anything is written. Line breaks, control characters and `<` or `>` are refused, as are spaces in the address, a leading hyphen, anything but one `@`, and very long values. Saved with `git config --local`, so the repository's worktrees share it. Global config is never changed |
+| A fallback address | Records the `EMAIL` variable or a guessed address, which pushed commits keep | The same form. The guessed address is never offered back |
+| SSH signing without a key | Refuses to commit | Shown so the failure is expected. Setting a key, or turning signing off, is left to the person |
+| A password or token in a remote's address | Keeps it in plain text in the repository's config | *Remove it from the address…* shows the address that will be saved and asks. Then `git remote set-url [--push]`. This works for a remote with exactly one address of that kind, and for a push address only when the remote has its own. Otherwise Glyph says to use `git remote set-url` in a terminal |
+
+**Committing.** The author is read again just before each commit:
+- With no author, Glyph refuses with its own message: "No commit author is set for this repository. Set one under “No commit author set” above, or with git config."
+- With a fallback address, Glyph asks first: "Commit as Name <email>? No email is set in Git config for this repository, so Git would record this one, … Pushed commits keep it."
+  - *Commit anyway* commits with that address only. If the address has changed by then, Glyph asks again.
+  - *Set an author…* opens the form.
+  - *Cancel* returns to the Commit button.
+- The line reads again after each attempt.
+
+**No polling.** The identity is read when the repository changes, after each commit attempt, and each time the details are opened (config may have changed in a terminal). It is never read on the 10-second refresh.
+
+**Tests:**
+- `commitIdentity.test.ts` (7):
+  - config output, Git's booleans and the author line;
+  - remote addresses: schemes, `host:path` addresses, Windows drive letters and token user names;
+  - removing user information, declined when the address keeps a query;
+  - SSH signing without a key;
+  - the author checks.
+- `commitIdentity.integration.test.ts` (5, real Git, isolated from personal config):
+  - where the author comes from: this repository, global config, and a file global config includes for the folder (`includeIf`), with `author.email` over `user.email`. Only `git var` and `git config` run.
+  - an author from the environment, including one that overrides `author.email` and equals `user.email`; Git's fallback through `EMAIL`; and no author at all.
+  - signing as configured, a boolean set without a value, and SSH signing without a key, which a real commit then refuses.
+  - remotes summarized without their credentials. Removal from a fetch address, and from a push address only when the remote has its own; several addresses are declined.
+  - setting the author from a linked worktree writes the shared repository config, never global config.
+- `CommitIdentityLine.test.tsx` (6):
+  - the problems and corrections;
+  - the form's checks, saving, and Git's error;
+  - the removal question, with Escape and focus;
+  - reading again on opening and for another repository;
+  - escaped control characters;
+  - a request from the Command Center or the commit question, handled once.
+- `SourceControlPanel.test.tsx` (+4):
+  - the author is read with the repository, after a commit and on opening, never on refresh;
+  - the question before committing with a fallback address;
+  - the form opened from the question, and the refusal without an author;
+  - a Command Center request before and after Source Control mounts, and no repeat after a remount.
+- `ConnectionsFile.test.tsx` (+3): the shared reader and wording; the fallback, checking and failed states; no author.
+- Mutation checks: 31, each caught by a failing test. Among them:
+  - `author.*` not outranking `user.*` (missed at first; the environment case above was added for it);
+  - no trimming before the comparison;
+  - a fallback counted as configured;
+  - a key command ignored;
+  - a token user name not flagged;
+  - a query kept;
+  - a push address cleaned without its own `pushurl`, and `--push` dropped;
+  - only the name saved;
+  - a fallback committed without asking, or the agreed address ignored;
+  - a request taken only after Source Control mounts;
+  - a request never acknowledged, which reopened the details after a remount.
+
+**Native verification** (sandbox build; evidence `design/review/phase10b/`, full-window 1× captures). A fixture `~/projects/ident` was made with the fixture's identity and without the personal Git configuration. Its remote is a `.invalid` address, which can never be reached.
+
+| Step | Result | Evidence |
+|---|---|---|
+| relay; *Commits as Fixture <…>* opened | Author "From global config (…/home/.gitconfig)", Signing "Not signed", Remotes "None" | `56-identity-global-author.png` |
+| `cd ~/projects/ident` (SSH signing on with no key; `origin` with `fixture:not-a-real-token@` in its address) | "Commits as Fixture <fixture@example.invalid> › 2 problems". The details named the signing problem, and "origin’s address includes a password or token…", with *Remove it from the address…*. Remotes read "example.invalid over HTTPS, with a password or token in the address". The token appeared nowhere | `57-identity-problems.png` |
+| Settings → Connections | Git identity "Configured" (green); the author, "email from global config (…)"; "Pushes to example.invalid over HTTPS, with a password or token in the address." | `58-connections-git-identity.png` |
+| *Remove it from the address…* | "Remove the password or token from origin’s address? It will be saved as https://example.invalid/org/ident.git…", with *Remove password or token* and *Cancel* | `59-remove-token-confirm.png` |
+| *Remove password or token* | 1 problem left. `remote.origin.url` was `https://example.invalid/org/ident.git`; no push address was added, and the token was no longer in `.git/config` | `60-token-removed.png` |
+| A staged change; *Commit staged* | Git refused with "fatal: either user.signingkey or gpg.ssh.defaultKeyCommand needs to be configured". No commit | `61-signing-refused-by-git.png` |
+| Signing turned off in the fixture; the sandbox's global config without `user.email` and with `user.useConfigOnly`; *Commit staged* | Glyph refused before running Git. The line read again: "No commit author set › 1 problem", and "Git will refuse to commit here until an author name and email are set in Git config." | `62-no-author-refused.png` |
+| Settings → Connections | "Not set here" (hollow): "No commit author is set for this workspace. Git will refuse to commit until one is set." | `63-connections-no-author.png` |
+| *Set an author for this repository…* with "Fixture Local" and "fixture-local" | "Enter an address with one @, such as you@example.com." Nothing was written | `64-author-form-check.png` |
+| The address completed; *Save for this repository*; *Commit staged* | Saved in the fixture's `.git/config`; the sandbox's global config was byte-identical. The line read "Commits as Fixture Local <fixture-local@example.invalid>", from "this repository’s config (.git/config)". The commit's author and committer were Fixture Local, unsigned | `65-author-set-for-repository.png` |
+| The sandbox's global config with a name and no address, and the fixture's author removed; *Commit staged* | Read through the Accessibility tree only, because Git's guess contains this computer's user and host names (shown here as ‹guess›). The line read "Commits as Fixture <‹guess›> · not set in Git config › 1 problem". Author: "Name from global config (…); email from the EMAIL variable, or a guess from this computer’s user and host names". The question was "Commit as Fixture <‹guess›>? …", with *Commit anyway*, *Set an author…* and *Cancel*. *Cancel* closed it without committing. *Set an author…* opened the form with the name "Fixture" and an empty address | — |
+| Two problems again, in Carbon, Graphite, Pitch Black and Light (each set in the sandbox config and relaunched), with the removal question open | Each appearance. In Light, the problems and their count use the light-theme amber | `66-identity-carbon.png`, `67-identity-graphite.png`, `68-identity-pitch-black.png`, `69-identity-light.png` |
+| Files in the sidebar; Command Center, "commit identity" | *Show Git commit identity*, under Git. Return opened Source Control with the details open | `70-command-center-identity.png`, `71-command-center-opens-identity.png` |
+| Cleanup | The terminal went back to relay, and relay's `src/cache/index.ts` tab was reopened. The sandbox's Git config and settings were restored and matched their originals byte for byte. The fixture was deleted. relay's HEAD and `git status --porcelain` matched the state before the run | — |
+
+**Defects found and fixed:**
+- *Found natively.*
+  - The closed line looked like plain text, with nothing to show it opens. It now has the branch picker's chevron: pointing right when closed, down when open, hidden from assistive technology (`aria-expanded` already said it), with no animation.
+  - "No author name or email is set" was wrong when only the address was missing; the fixture had a name. It now reads "until an author name and email are set".
+  - "this repository's config" and three other strings used straight apostrophes; the rest of the interface uses ’.
+- *Found while adding the Command Center entry.* The request that opens the form from the commit question was a counter. Source Control remounts the line after a folder Git cannot read, and the form would have opened again by itself. Requests are now handled once and cleared.
+
+**Not verified natively:**
+- The fallback address on screen: Git's guess contains this computer's user and host names. The sandbox launcher clears `EMAIL`, so a fixture address could not stand in. It was read through the Accessibility tree, as above.
+- Focus. Neither the driver nor System Events reports focus in an app that is not frontmost. Focus is covered by tests: the question, the form, Escape and Cancel.
+- Tooltips, as in §9.
+- GitHub accounts. *Show accounts* was not pressed, so nothing was sent to GitHub.
+
+**Not built, and why:**
+- *GitHub accounts: connecting, labels, a default, switching, disconnecting, reviewing scopes, and assigning an account to a workspace or repository.* This needs the operator's decision.
+  - The GitHub CLI holds the accounts and has one active account per host for every program on the computer. Switching it from Glyph would switch it for terminals and other tools too, which the roadmap forbids ("never change global gh authentication silently").
+  - Accounts scoped to a workspace need one of two things. Glyph could hold its own tokens, which means a credential store, a sign-in flow and a token per account. Or each workspace could keep its own GitHub CLI configuration, which means signing in again for each one.
+  - Until the operator chooses, Connections lists the accounts on request and switches none.
+- *A mismatch between a repository's owner and the commit address or account.* Nothing local reliably links an address to an account, so it would be a guess. Roadmap §5b: never infer authentication.
+- *Signing corrections.* Glyph does not create or choose keys.
+
+**Seen during verification, not part of this work:**
+- Relaunching after the terminal had moved to another folder dropped relay's editor tab again (§8). It was reopened from the Command Center.
+- Connections finds the GitHub CLI by its own search, though `gh` is not on the sandbox shell's PATH. It reports "Not signed in".
+- A commit message typed but not committed did not survive a relaunch.
+
+**Test driver notes:**
+- The Command Center takes typed text, and Return runs the selected row.
+- ⌘A does not reach a field in an app that is not frontmost, as PHASE09 records. Append to a field instead of replacing its text. The first try here appended to the address and saved a valid but unintended one; the step was redone with the author removed in a terminal (`64`, `65`).
+- Toasts close after a few seconds, so capture them within about a second of the action.
+
+**Next in 10B.** Multiple repositories per workspace. The account model waits for the operator's decision above.
