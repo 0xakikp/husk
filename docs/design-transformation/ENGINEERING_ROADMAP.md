@@ -449,7 +449,7 @@ Operator brief: finish the remaining queue faster with coordinated agents, witho
 - Keep a live record of status, agents, streams, tests, native verification, limits and integration (the handoff's **Parallel development**), and keep the return-review package current.
 - Continue through Phase 11 and stop at the Phase 12 gate. No release, repository migration, merge to main or publishing without approval.
 
-**Status:** under way. Resources allowed two workers; since 2026-12-25, when both stopped at the account's usage limit, one worker runs at a time beside the lead. Wave 1, running from 2026-12-24: the Git Identity Manager and the Production Guard enforcement core. Waves 2 and 3 and Phase 11 follow, as the handoff's **Parallel development** records.
+**Status:** under way. Resources allowed two workers; since 2026-12-25, when both stopped at the account's usage limit, one worker runs at a time beside the lead. Wave 1, from 2026-12-24: the Git Identity Manager is integrated and verified natively (PHASE10B §12, 2026-12-25); the Production Guard enforcement core has returned and is under the lead's review; the integrated developer browser (10D) runs as the one worker. Waves 2 and 3 and Phase 11 follow, as the handoff's **Parallel development** records.
 
 ### Context Bar (recorded 2026-12-23)
 
@@ -697,7 +697,7 @@ Settings → Connections stays responsible for adding, authenticating, removing 
   - remotes;
   - signing;
   - repository-specific config.
-  It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval. Built in 10B for the commit author, signing, remotes and their transport (PHASE10B §10).
+  It detects verified mismatches and proposes corrections for review. It never rewrites git config, SSH config or remotes without explicit approval. Built in 10B for the commit author, signing, remotes and their transport (PHASE10B §10). The GitHub accounts part (several gh accounts, labels, one per repository or workspace, the account each push and request uses) is built and verified natively in four appearances (PHASE10B §12, 2026-12-25).
 - Workspace-scoped switching and identity inspection in the Command Center, without interrupting terminal sessions or running Git operations. Inspection: *Show Git commit identity* (PHASE10B §10); switching waits for the decision above.
 - GitLab and GitHub Enterprise are evaluated later, not built early. The pull request work (below) designs its provider adapter so GitLab merge requests can follow without a second review architecture.
 

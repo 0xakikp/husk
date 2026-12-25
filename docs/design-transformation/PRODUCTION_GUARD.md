@@ -44,6 +44,7 @@ Commands the user types are never intercepted.
 | **A5 Staging and retry** | Staging never sends Enter. Retry is an explicit user action | Scope-bound | sweep |
 | **A6 Interrupts** | Ctrl+C from the follow-up bar (with a confirmation) and the task strip | Active terminal | sweep |
 | **A7 User-initiated typing** (tools hub, `cd` from the explorer, remotes) | User clicks, not AI | The raw typer has no checks | sweep |
+| **A8 Terminal output** (bridge requests: OSC 777, and plain `husk …` text in the focused pane) | Neither the person nor AI: anything a terminal displays. `husk cp pull` typed a command line built from the request into the shell, so `$(…)` in it ran; `husk cp push` typed any local file into the PTY. **Removed (PHASE11 §7, `844ec56`), confirmed natively.** `open`, `preview`, `notify` and `diff` remain; none types into a terminal | None: a request is acted on when it is read | native |
 
 ### Files
 

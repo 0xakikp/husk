@@ -81,6 +81,12 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Add a folder with an empty `.git` folder and press *Search again*. Opening it is refused with the reason.
   - `cd ~`: Source Control says it doesn't search the home folder, and what to open instead.
   - Evidence: `phase10b/72–82`. Source: PHASE10B §11.
+- [ ] **GitHub accounts, one per repository.** With two accounts signed in to the GitHub CLI (the fake gh in PHASE10B §12 works without a network), open Settings › Connections › GitHub and press *Show accounts*. Both are listed with gh's active account marked; give one a label.
+  - In Source Control, the line under the upstream opens the choice. Choose the labelled account: the line says "assigned", and, when a push would sign in as gh's active account instead, "pushes as …" with the reason.
+  - Press *Push*: the question names the account the push signs in as. Cancel it.
+  - Open GitHub issues: it says which account read them.
+  - *Add an account…* and *Remove from Glyph…* only type `gh auth …` commands at the terminal prompt; nothing runs until you press Return there.
+  - Evidence: `phase10b/83–90`. Source: PHASE10B §12.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings
@@ -94,6 +100,7 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 ## Security boundaries
 
 - [ ] **Window command access.** In the sandbox, detach Ask Glyph. It shows the conversation; *Copy* on a code block reads "Copied"; *Always on top* and *Dock* work. The separate Settings window opens every page and saves a change. Evidence: `phase11/03`. Source: PHASE11 §1, §4.
+- [ ] **Terminal output cannot run commands.** In the sandbox, print `husk cp pull;$(touch ~/bridge-pull-marker);/tmp/out;x` in a terminal. Nothing is typed into the shell and no marker file appears; running `husk cp` explains it was removed. Evidence: `phase11/04–05`. Source: PHASE11 §7.
 - [ ] **Content Security Policy.** In the sandbox, read the hidden status with `sb.sh glyph names AXGroup`. It says "eval refused" in every window, with only the control's report in Settings and Ask Glyph, and only the control's and zod's in the main window. A TypeScript file shows its type error, and Preview shows a page served on `127.0.0.1`. Evidence: `phase11/01–02`. Source: PHASE11 §2–§4.
 
 ## Not testable in the sandbox

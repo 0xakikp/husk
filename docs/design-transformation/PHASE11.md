@@ -7,6 +7,8 @@ Phase 11 hardens what earlier phases left open and runs the acceptance projects.
 | §1 Per-window command access | Built and verified natively (`31e68a0`, `de80a3d`) |
 | §2 Content Security Policy | Built and verified natively (`31e68a0`) |
 | §3 Sandbox policy status | Built (evidence aid, sandbox builds only) |
+| §7 Terminal output acting through the bridge | `husk cp` removed (`844ec56`), confirmed natively before and after; the other bridge requests still come from output |
+| §8 Command arguments Tauri never received | Fixed (`072c8c6`) and guarded by a test |
 | Acceptance projects | Not started |
 
 Source of the plan: PHASE09 §8 item 2 and PRODUCTION_GUARD gap 10. Native checks ran in the Glyph Dev sandbox build at `de80a3d`, with synthetic fixtures only.
@@ -108,7 +110,39 @@ Removing the app manifest from `build.rs` is equivalent in a tree that has alrea
 
 - `style-src` keeps `'unsafe-inline'`; nonces or hashes would need every inline style moved.
 - `img-src` and `frame-src` allow any `https:` origin for Preview. When remote pages move into the browser's isolated child webviews, `frame-src` can narrow.
-- The browser commands accept any webview label, including `main`, and a browser page may navigate anywhere. Terminal output, including from remote shells, can open Preview without a click. These belong to the developer browser work.
+- The browser commands accept any webview label, including `main`, and a browser page may navigate anywhere. Terminal output, including from remote shells, can open Preview without a click (§7). These belong to the developer browser work (WS-C).
 - Settings' grant follows its imports (§1).
 - Workers get no policy of their own: Tauri serves their scripts without the header. Not verified separately.
 - Worktrees that share one Cargo target folder can run each other's build scripts. Workers rebase onto the integration branch before running cargo, so every worktree has the same `build.rs`.
+
+## 7. Terminal output acting through the bridge
+
+**Finding (critical, found 2026-12-25 while checking §12 of PHASE10B).** Glyph's terminal bridge acts on requests it finds in terminal output: OSC 777 `husk;…` sequences, and, in the focused pane, plain text such as `husk open <path>` (`HUSK_CMD_RE` in `src/terminal/registry.ts`). Anything a terminal displays can carry one: a file shown with `cat`, a log, a page fetched with curl, a remote shell's output. The `cp` request was handled in `src/App.tsx`:
+- *pull* typed `cat "<source>" | base64 | tr -d '\n'` and a newline into the shell through `pty_capture`, so `$(…)` or backquotes in the source ran as commands;
+- *push* read any absolute local file with `read_file_base64` and typed its contents into the PTY, which over SSH sends it to the remote host.
+
+That made terminal output a command execution path that was neither the person nor AI (PRODUCTION_GUARD A8).
+
+**Confirmed natively before the fix** (sandbox, synthetic fixture): printing the line `husk cp pull;$(touch ~/bridge-pull-marker);/tmp/glyph-bridge-out;x` made Glyph type the `cat` line into the shell, which ran it and created `~/bridge-pull-marker` in the sandbox home (`04-bridge-cp-before-fix.png`).
+
+**The fix (`844ec56`).** `cp` is no longer a bridge request. It is gone from the parser (`src/bridge.ts`, whose header says why), from the plain-text pattern and from `App.tsx`. The shell functions in `zshrc.zsh`, `bashrc.bash` and `init.fish` print "husk cp was removed: anything a terminal displayed could trigger it. Use scp, rsync or the SFTP panel." and return 1. Nothing is lost: the legitimate `husk cp` never worked, because the parser wanted four fields and the function sent three. `husk diff` had the same off-by-one and now takes its two paths.
+
+**After the fix**, natively: the same printed line and its OSC form create no marker, and `husk cp` prints the message (`05-bridge-cp-after-fix.png`).
+
+**Tests.** `src/bridge.test.ts` (4): neither form parses `cp`; `diff` takes two paths; `open`, `preview` and `notify` are unchanged. 6 mutations, all caught (the parser, the pattern, the handler and the shell function).
+
+**Still open, for the Phase 12 audit.**
+- `open`, `preview`, `notify` and `diff` still come from output, including the plain-text scan of the focused pane. Output can open a file in the editor, open Preview at a web address, show a notification or open a diff. None types into a terminal or runs a command, but each lets output act without a click. The developer browser work (WS-C) makes a preview request an offer the person opens. The lasting fix is a per-session secret from the shell integration, so that only Glyph's own `husk` function can make a request.
+- `pty_capture` now has no caller. It joins `config_location`, `sftp_forget_host_keys` and `delete_file` as commands nothing calls.
+- Only the zsh function ran natively. The bash and fish functions were checked by reading them and by the shell-integration tests (`cargo test shell_init`).
+
+## 8. Command arguments Tauri never received
+
+**Finding.** Tauri 2 reads a command's arguments by the camelCase form of the Rust parameter names. Any other key is dropped silently, and the parameter takes its default. Seven call sites sent snake_case keys:
+- `timeout_secs` to `shell_run_command`, from `gitOutput` in `src/git/client.ts`, `src/workspace/store.ts`, `src/docker/client.ts`, `src/kubernetes/client.ts`, `src/kubernetes/namespaceAccess.ts` and `src/plugins/loader.ts`. Every one ran with the 20-second default, so a Git operation given 120 seconds was stopped at 20.
+- `since_offset` in `bgLogs` (`src/jobs/client.ts`). Each poll read the job's log from the start, and the jobs view appended it again every second.
+- `home_dir` in `src/shellHistory.ts`, which sent `null` either way.
+
+**The fix (`072c8c6`)** sends `timeoutSecs`, `sinceOffset` and `homeDir`.
+
+**Test.** `src/invokeArguments.test.ts` reads every `#[tauri::command]`'s parameters and every literal `invoke("…", {…})` payload in the renderer, and fails on a key that no parameter reads. It also pins the parameters of `shell_run_command` and `connection_gh_run`. No mismatch remains among the 159 commands, and no command renames its arguments (`rename_all`).

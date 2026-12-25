@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 // The account lookup reads the repository; the runner itself is real.
 vi.mock("./githubCli", async (importOriginal) => ({ ...await importOriginal<typeof import("./githubCli")>(), repositoryRequestAccount: mock.account }));
 import { createReviewUrl, detectReviewProvider, loadDirectionalReview, loadHostedReview, parseReviewCommits, providerFromRemote, reviewBranch, reviewCommitPatch, reviewListUrl, safePullRequestUrl } from "./review";
+import { recordAccountCheck, resetAccountStore } from "../connections/accountAssignments";
 
 const HEAD = "a".repeat(40), UPSTREAM = "b".repeat(40);
 const snapshot: RepositorySnapshot = { repoRoot: "/project", branch: "feature/review", detached: false, unborn: false, upstream: "origin/feature/review", upstreamRemote: "origin", upstreamRef: "refs/heads/feature/review", upstreamGone: false, ahead: 1, behind: 0, hasRemote: true, files: [] };
@@ -42,6 +43,25 @@ it("recognizes only known provider hosts and strips credentials", () => {
   expect(providerFromRemote("ssh://git@gitlab.com/group/sub/project.git", "team").kind).toBe("gitlab");
   expect(providerFromRemote("git@github.company.example:team/project.git", "origin")).toMatchObject({ kind: "unsupported", supportsIssues: false, webUrl: null });
   expect(providerFromRemote("git@github.com.evil.example:team/project.git", "origin").kind).toBe("unsupported");
+});
+
+it("treats a host where gh has an account as GitHub, and no other custom host", () => {
+  const known = (host: string) => host === "github.example.invalid";
+  expect(providerFromRemote("https://github.example.invalid/team/app.git", "origin", known)).toMatchObject({ kind: "github", host: "github.example.invalid", repository: "team/app", webUrl: "https://github.example.invalid/team/app", supportsIssues: true });
+  expect(providerFromRemote("git@github.example.invalid:team/app.git", "origin", known).kind).toBe("github");
+  expect(providerFromRemote("https://other.example.invalid/team/app.git", "origin", known).kind).toBe("unsupported");
+  expect(providerFromRemote("https://github.example.invalid/group/sub/app.git", "origin", known).kind).toBe("unsupported");
+  expect(providerFromRemote("https://octo.ghe.com/team/app.git", "origin").kind).toBe("github");
+});
+
+it("learns Enterprise Server hosts from the accounts gh reported, and forgets them with the accounts", () => {
+  resetAccountStore();
+  expect(providerFromRemote("https://github.example.invalid/team/app.git", "origin").kind).toBe("unsupported");
+  recordAccountCheck([{ host: "github.example.invalid", login: "fixture-work", active: false, state: "ok", storage: "keyring" }]);
+  expect(providerFromRemote("https://github.example.invalid/team/app.git", "origin")).toMatchObject({ kind: "github", supportsIssues: true });
+  expect(providerFromRemote("git@github.example.invalid.evil.example:team/app.git", "origin").kind).toBe("unsupported");
+  resetAccountStore();
+  expect(providerFromRemote("https://github.example.invalid/team/app.git", "origin").kind).toBe("unsupported");
 });
 
 it.each(["/local/path", "file:///tmp/repo", "javascript:alert(1)", "https://github.com/team/project?token=secret", "https://github.com:9000/team/project", "git@github.com:team/../project", "git@github.com:team/%2fproject", "git@github-alias:team/project"])("does not invent a provider or browser action for %s", (url) => {

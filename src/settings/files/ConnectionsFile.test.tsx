@@ -235,6 +235,20 @@ it("removes an account in Glyph only, offers gh's own sign-out, and does not bri
   expect(host.querySelector('[aria-label="GitHub accounts"]')!.textContent).toContain("fixture-work");
 });
 
+it("says the CLI still has accounts when every one was removed from Glyph", async () => {
+  ghVersionModern(); await mount();
+  await act(async () => gh("Show accounts").click());
+  for (const login of ["fixture-personal", "fixture-work"]) {
+    await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${login} on github.com from Glyph"]`)!.click());
+    await act(async () => button("Remove from Glyph").click());
+  }
+  expect(githubRow().textContent).toContain("No accounts are in Glyph. The GitHub CLI still has the ones removed below.");
+  expect(githubRow().textContent).not.toContain("No accounts are signed in to the GitHub CLI.");
+  fake.accounts = [];
+  await act(async () => gh("Check again").click());
+  expect(githubRow().textContent).toContain("No accounts are signed in to the GitHub CLI.");
+});
+
 it("offers to copy a command it could not type, and refuses a host that is not one", async () => {
   ghVersionModern(); fake.stage.mockRejectedValue(new Error("Focus a verified local terminal first. This tool cannot stage commands into SSH."));
   await mount();

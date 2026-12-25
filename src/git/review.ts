@@ -1,5 +1,6 @@
 import { currentBranch, runGit, type RepositorySnapshot } from "./client";
 import { repositoryRequestAccount, runGitHubCli } from "./githubCli";
+import { gitHubHostCheck } from "./repositoryIdentities";
 import type { EffectiveAccount } from "../connections/accountAssignments";
 
 export type ReviewProvider = {
@@ -16,8 +17,10 @@ const HASH = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const emptyProvider = (explanation: string, kind: ReviewProvider["kind"] = "none"): ReviewProvider => ({ kind, remote: null, host: null, repository: null, webUrl: null, supportsIssues: false, explanation });
 
 /** Local configuration only. Credentials are never retained or displayed. A
- * custom hostname is not proof that the host runs GitHub or GitLab. */
-export function providerFromRemote(raw: string, remote: string): ReviewProvider {
+ * custom hostname is not proof that the host runs GitHub or GitLab: a host is
+ * GitHub when it is github.com, a `*.ghe.com` host, or one where gh has a
+ * signed-in account (an Enterprise Server), as `gitHubHostCheck` decides. */
+export function providerFromRemote(raw: string, remote: string, isGitHubHost: (host: string) => boolean = gitHubHostCheck()): ReviewProvider {
   let host: string;
   let path: string;
   try {
@@ -35,7 +38,7 @@ export function providerFromRemote(raw: string, remote: string): ReviewProvider 
     path = path.replace(/\/$/, "").replace(/\.git$/, "");
     const parts = path.split("/");
     if (parts.length < 2 || parts.some((part) => !/^[a-z\d_.-]+$/i.test(part) || part === "." || part === "..")) throw new Error("Unsupported path");
-    const kind = host === "github.com" && parts.length === 2 ? "github" : host === "gitlab.com" ? "gitlab" : "unsupported";
+    const kind = isGitHubHost(host) && parts.length === 2 ? "github" : host === "gitlab.com" ? "gitlab" : "unsupported";
     return {
       kind, remote, host, repository: path,
       webUrl: kind === "unsupported" ? null : `https://${host}/${parts.map(encodeURIComponent).join("/")}`,

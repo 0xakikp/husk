@@ -1162,6 +1162,29 @@ esac
 
 Verification against a real remote and real accounts stays blocked: it needs a real sign-in, which is not authorized.
 
+**Integration by the lead** (fast-forwarded onto design/transformation at `09a65f6`, then these commits):
+- `73bd9ba` *Use a chosen GitHub account only for its own host.* `run_gh_as` now refuses, before reading any token, a command that names another host: `--repo`/`-R`/`--repo=` values, `repo view` names, `http(s)` URLs anywhere, `git@`/`ssh:` forms and four-part names (`check_account_host`). gh would otherwise hand the chosen account's token to that host. It also takes `GIT_REPOSITORY_ENV` from `shell.rs` instead of keeping a copy, and adds the Settings window's two grants. 12 mutations, all caught.
+- `0dbe5f8` *Show GitHub accounts as gh reports them.* The row's status reads gh's own list ("3 accounts signed in at the last check") instead of its sign-in file, which can be empty when accounts live in the keychain. The account rows align their labels and actions. Source Control's line is read again when accounts on a new host arrive, so it appears without reopening the panel. 3 mutations.
+- This commit: Source Control treats a host where gh has an account as GitHub (`providerFromRemote` uses `gitHubHostCheck`), so an Enterprise Server repository gets review status and Issues, as github.com and `*.ghe.com` did; any other custom host still gets neither. The removal question agrees with its count ("the 1 repository that uses it goes back"), and with every account removed from Glyph the list says the GitHub CLI still has them instead of "No accounts are signed in to the GitHub CLI." 5 mutations.
+- `072c8c6` (PHASE11 §8) sends `timeoutSecs`, so Glyph's gh and Git requests get the timeouts they ask for.
+
+**Native results** (lead, 2026-12-25; Glyph Dev sandbox, the fake gh above first on both PATHs, checked with `command -v gh`; build `0dbe5f8` for steps 1, 2 and 4–8, this commit's build for 3 and 9; Carbon unless noted):
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Accounts | Both accounts listed, fixture-personal *Active in gh*; the log shows `--version`, then `auth status` only after *Show accounts*. Labelled Work. Found and fixed in `0dbe5f8`: the row said "Not signed in" and the rows were misaligned | `83-github-accounts-four-appearances.png` |
+| 2 Assignment | "GitHub as fixture-personal · gh’s active account, not assigned"; after choosing Work, "GitHub as Work (fixture-work) · assigned · pushes as fixture-personal", with the mismatch explained. The fixture's `.git/config`, the global Git config and `~/.fake-gh` were unchanged (SHA-256). Found and fixed in `0dbe5f8`: the line appeared only after the panel was reopened | `84-repository-account-choice-four-appearances.png` |
+| 3 Requests | Before this commit neither Issues nor review status was offered for `github.example.invalid`. After it, Issues reads "Read as Work (fixture-work), assigned to this repository." The log shows `auth token --hostname github.example.invalid --user fixture-work` with no token variable set, then `issue list …` with `GH_ENTERPRISE_TOKEN=set` and `GH_HOST=github.example.invalid`. *Load review status* used the same account and ran `pr view --repo github.example.invalid/team/app …` with the same variables; the fake does not implement `pr view`, so the panel showed its load error | `87-enterprise-issues-read-as-work.png` |
+| 4 Push review | "Push 1 commit to origin/feature as fixture-personal? …" with *Push as fixture-personal*, *Choose the account…* and *Cancel*. Cancelled; the branch stayed one ahead. *Publish / tracking…* showed the same sign-in and the longer checkbox label | `85-push-question-four-appearances.png` |
+| 5 Command Center | The three rows opened identity details, the account choice and the Name/Email form | — |
+| 6 Context Bar | The ··· menu's row matched the line; choosing it opened the choice. Only a local `config get` ran | `86-context-bar-account-four-appearances.png` |
+| 7 Adding an account | *Type gh auth login in the terminal…* typed `gh auth login --hostname github.example.invalid`, which waited at the prompt. After Return the fake signed in fixture-new; *Check again* offered *Make fixture-personal active again…* and *Keep fixture-new active*. That typed `gh auth switch --hostname github.example.invalid --user fixture-personal`, not run; after Return fixture-personal was active again. The log shows `auth login` and `auth switch` only after each Return | `88-sign-in-typed-not-run.png`, `89-new-account-switch-back-offer.png` |
+| 8 Removing an account | The question named fixture-work and its repository. After *Remove from Glyph* the line fell back to "gh’s active account, not assigned", gh kept the sign-in, and *Type gh auth logout in the terminal…* typed `gh auth logout --hostname github.example.invalid --user fixture-work` without running it (it was cleared at the prompt). Found and fixed in this commit: the question's agreement, and the empty list's wording | `90-removed-from-glyph-logout-offer.png` |
+| 9 Appearances | Steps 1, 2, 4 and 6 in Carbon, Graphite, AMOLED Black and Light, with the choice open and the mismatch shown | `83`–`86` |
+| 10 Cleanup | The fixture accounts were removed in Glyph (their names stay only in its removed list), the terminal went back to relay, the sandbox's `.zshrc`, Git config and settings were restored and matched their originals byte for byte, and the fake gh, its state, its log and the fixture repository were deleted | — |
+
+One driving slip is recorded: the first *Add an account…* attempt appended the host to the field's prefilled `github.com`, because the driver could not select that text. Glyph typed `gh auth login --hostname github.comgithub.example.invalid` at the prompt, not run; it was cleared with Ctrl+U, and the log shows only Glyph's local `config get` for that host.
+
 **Not built, and why:**
 - *Making Glyph's Push sign in as the assigned account.* Push stays Git's own transport, as the brief allows. Glyph says when the two differ and how to change it. A follow-up could run Glyph's Push with gh's helper as the assigned account (`credential.helper` and `GH_TOKEN` for that one process), behind the same question.
 - *One Command Center row per account* ("Use fixture-work for this repository"). The palette does not know which repository is "this" without reading Git. One row opens the choice instead.
@@ -1175,6 +1198,10 @@ Verification against a real remote and real accounts stays blocked: it needs a r
 - gh's active account comes from gh's `user` setting for the host. A gh that stops writing it reads as "unknown", and the push question then says so.
 - gh's Git helper declines to answer when Git sends a user name other than gh's active account, so a push can fail rather than sign in as someone else. Glyph's description does not predict that case.
 - *Type … in the terminal* needs a terminal in the same window. From the separate Settings window (`?view=settings`) the typing fails, and the copy fallback is offered.
+- Source Control's account line truncates its source ("assigned", "default for clients") at the default sidebar width; the full text is in the choice it opens.
+- Connections has two *Check again* buttons, for coding agents and for GitHub, with the same accessible name.
+- *Add an account…* stays open after a sign-in until *Cancel*.
+- A failed review-status request shows one generic message, whatever gh reported.
 
 **Outside this work** (files this worker does not own; changes for the lead):
 - `src-tauri/src/shell.rs`: make the Git repository variable list (`GIT_REPOSITORY_ENV`/`isolate_git_environment`) `pub(crate)`. `connections.rs` then need not keep a copy.
@@ -1186,4 +1213,4 @@ Verification against a real remote and real accounts stays blocked: it needs a r
   - The first is Settings → Connections reading gh's active account before typing `gh auth login`.
   - The second is reached through `src/git/client.ts`, which imports `githubCli.ts` for the CLI check and Issues. Settings reaches `client.ts` through `commitIdentity.ts`. It already holds `shell_run_command`, which allows more.
 
-**Next.** Native verification by the lead, as above. Then the follow-ups.
+**Next.** Native verification is done (above). The follow-ups stay open: Glyph's Push as the assigned account, *Open GitHub* naming the account, and the Settings search entry.

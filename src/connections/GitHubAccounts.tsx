@@ -23,6 +23,13 @@ const text = (error: unknown) => (error instanceof Error ? error.message : Strin
 const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+/** What removing an account from Glyph changes, for its confirmation. */
+export function removalText(used: { repositories: number; workspaces: number }): string {
+  const count = [used.repositories ? plural(used.repositories, "repository", "repositories") : "", used.workspaces ? plural(used.workspaces, "workspace default", "workspace defaults") : ""].filter(Boolean).join(" and ");
+  const verbs = used.repositories + used.workspaces === 1 ? "uses it goes back" : "use it go back";
+  return `Glyph forgets it and its label${count ? `, and the ${count} that ${verbs} to a workspace default or gh’s active account` : ""}. The GitHub CLI keeps its sign-in, and nothing outside Glyph changes.`;
+}
+
 type Staged = { step: GitHubCliStep; command: string; error: string | null };
 
 /** gh's active login for `host`, read locally; unknown on any failure. */
@@ -123,18 +130,16 @@ export function GitHubAccounts({ gh, workspace, mcpGitHub }: { gh: CliInfo | nul
           </li>;
         })}
       </ul>
-    ) : store.checkedAt !== null ? <p className="conn-meta">No accounts are signed in to the GitHub CLI.</p> : null}
+    ) : store.checkedAt !== null ? <p className="conn-meta">{removedInGh.length
+      ? "No accounts are in Glyph. The GitHub CLI still has the ones removed below."
+      : "No accounts are signed in to the GitHub CLI."}</p> : null}
     <p className="conn-meta">{store.checkedAt !== null
       ? `Last checked ${when(store.checkedAt)}. Glyph keeps the login, host and storage kind only; tokens are never shown or kept.`
       : "Show accounts runs gh auth status, which checks your accounts with GitHub. Tokens are never shown or kept."}</p>
     {checkError ? <p className="conn-meta" role="alert">{checkError}</p> : null}
 
     {removing && <div className="conn-github-note" role="group" aria-labelledby={confirmId} tabIndex={-1} ref={confirmRef} onKeyDown={closeConfirm}>
-      <p id={confirmId}><strong>Remove {removing.login} on {show(removing.host)} from Glyph?</strong> {(() => {
-        const used = assignmentsUsing(removing, store);
-        const count = [used.repositories ? plural(used.repositories, "repository", "repositories") : "", used.workspaces ? plural(used.workspaces, "workspace default", "workspace defaults") : ""].filter(Boolean).join(" and ");
-        return `Glyph forgets it and its label${count ? `, and the ${count} that use it go back to a workspace default or gh’s active account` : ""}. The GitHub CLI keeps its sign-in, and nothing outside Glyph changes.`;
-      })()}</p>
+      <p id={confirmId}><strong>Remove {removing.login} on {show(removing.host)} from Glyph?</strong> {removalText(assignmentsUsing(removing, store))}</p>
       <div className="conn-github-actions">
         <button type="button" onClick={() => { forgetAccount(removing); setRemovedNow({ host: removing.host, login: removing.login }); setRemoving(null); }}>Remove from Glyph</button>
         <button type="button" onClick={() => setRemoving(null)}>Cancel</button>
