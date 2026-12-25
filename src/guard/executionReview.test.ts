@@ -127,6 +127,14 @@ describe("trusted development", () => {
     expect(result.decision.kind === "approve" && result.decision.reasons.join(" ")).toMatch(/Infrastructure-changing/);
   });
 
+  it("calls a production-looking name a hint, never protection, and keeps the level", async () => {
+    const result = await review("kubectl --context prod-1 delete pod web", [{ kind: "kubernetes-context", value: "prod-1", level: "trusted" }]);
+    expect(result.protection.level).toBe("trusted");
+    const reasons = result.decision.kind === "approve" ? result.decision.reasons.join(" ") : "";
+    expect(reasons).toMatch(/naming “kubernetes\/prod-1”, which looks like production\. Names never set protection/);
+    expect(reasons).not.toMatch(/protected target/i);
+  });
+
   it("a caller can ask for approval on its own", async () => {
     expect((await review("ls", [], { requireApproval: "Pilot steps over SSH wait for approval." })).decision.kind).toBe("approve");
   });

@@ -293,7 +293,11 @@ function decide(command: string, classification: CommandClassification, evidence
   if (classification.elevated) reasons.push("It runs with elevated privileges.");
   if (isDangerousCommand(command)) reasons.push("It matches a pattern Glyph always asks about.");
   const environment = environmentRunReview(command, evidence.location.kind === "ssh" ? evidence.location.host : null);
-  if (environment) reasons.push(environment.message);
+  // The older check calls a production-looking name a "protected target"; a
+  // name is only a hint here, so the review says so instead.
+  if (environment) reasons.push(environment.productionTarget
+    ? `Infrastructure-changing command naming “${environment.productionTarget}”, which looks like production. Names never set protection; verify the target before approving.`
+    : environment.message);
   return reasons.length ? { kind: "approve", reasons: [...new Set(reasons)] } : { kind: "run" };
 }
 
