@@ -52,7 +52,7 @@ Commands the user types are never intercepted.
 |---|---|---|
 | **B1 Broker edits** (API tools; CLI `husk-action` and `husk-edit`) | Needs the conversation's workspace edit access, off by default. Edits are queued for review; applying re-checks access and the workspace or SSH host; a change set takes a Git checkpoint first | sweep |
 | **B2 Auto-apply** | Opt-in per conversation and folder, off by default, local only. Excludes overwrites, remote files, more than 4 files or 100,000 characters, and protected paths. **The protected list misses files that run code or configure infrastructure:** Git hook managers (`.husky`), Makefiles, Terraform, CI configuration other than `.github`, `.npmrc`, cloud and Kubernetes credentials folders | re-read |
-| **B3 Project Lens `git status`** (model-requested inspection) | Runs without approval, and without the `core.fsmonitor` and `core.hooksPath` overrides that checkpoints and patches use. Source Control runs the same status on the same repository, so this adds no new surface; the hardening belongs to Git as a whole | re-read |
+| **B3 Project Lens `git status`** (model-requested inspection) | Runs without approval. Since 2026-12-25 every status read Glyph runs for itself (Project Lens, Source Control, the status bar) turns `core.fsmonitor` and hooks off and takes no optional locks, as checkpoints and patches do (PHASE10B §11). Clean filters still run, for Git LFS | re-read |
 
 ### Integrations and agents
 
@@ -104,7 +104,7 @@ Commands the user types are never intercepted.
 - external agents: environment scrubbing that keeps each CLI's own model sign-in, restricted credentials, and disabling unrestricted agent execution in protected environments (gap 6);
 - MCP: spawn on demand, and bind each approval to the server's configuration (gap 8);
 - remote file operations reuse the terminal's connection options (gap 9);
-- Git runs with `core.fsmonitor` and hook overrides wherever Glyph runs status for itself (B3).
+- Git runs with `core.fsmonitor` and hook overrides wherever Glyph runs status for itself (B3). Done 2026-12-25 for every status read (PHASE10B §11).
 
 **10D:** verified Kubernetes, cloud and Terraform target facts for the review.
 

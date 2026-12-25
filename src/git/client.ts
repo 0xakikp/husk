@@ -130,8 +130,17 @@ export function parseStatus(out: string): GitFile[] {
   return files;
 }
 
+/* Glyph's own status read, for Source Control, the status bar, the Git
+   activity strip and Project Lens. A repository's config can name programs
+   Git runs even to report status: an fsmonitor hook, or a hook when the
+   index is written. These reads turn both off and take no optional locks,
+   as the checkpoint and patch commands do (PRODUCTION_GUARD §5, B3). Clean
+   filters still apply, since without them a filtered file (Git LFS) would
+   read as changed. The person's own Git commands are unchanged. */
+export const OWN_STATUS_OPTIONS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] as const;
+
 export async function status(cwd?: string | null): Promise<GitFile[]> {
-  return parseStatus(await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd));
+  return parseStatus(await git([...OWN_STATUS_OPTIONS, "status", "--porcelain=v1", "-z", "--untracked-files=all"], cwd));
 }
 
 /** The repository's shared Git directory. Every worktree of one repository

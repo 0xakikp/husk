@@ -196,11 +196,11 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** The command failure notification and 10D's local context are pushed (PHASE11 §9, PHASE10D §1). WS-B is fixing the findings of its independent review; then it is integrated, with the native steps in PHASE10C §13, and the failure note's Retry goes through the Guard. WS-C, the integrated developer browser (10D), resumes after WS-B. Meanwhile the lead turns `core.fsmonitor` and hooks off for Source Control's own status read (`src/git/client.ts`, PRODUCTION_GUARD §5 and B3), then starts the native pull request experience. Wave 2: the native pull request experience, 10C task provenance and the Guard's boundary work. Wave 3 brings 10D's verified facts, agent orchestration and AI pull request review. The Phase 11 acceptance projects and the Phase 12 evidence come last, stopping at the gate. **Parallel development** below is the live record.
+**Next action:** The command failure notification and 10D's local context are pushed (PHASE11 §9, PHASE10D §1). WS-B is fixing the findings of its independent review; then it is integrated, with the native steps in PHASE10C §13, and the failure note's Retry goes through the Guard. WS-C, the integrated developer browser (10D), resumes after WS-B. Glyph's own status read now turns `core.fsmonitor` and hooks off (PHASE10B §11). Meanwhile the lead starts the native pull request experience. Wave 2: the native pull request experience, 10C task provenance and the Guard's boundary work. Wave 3 brings 10D's verified facts, agent orchestration and AI pull request review. The Phase 11 acceptance projects and the Phase 12 evidence come last, stopping at the gate. **Parallel development** below is the live record.
 
-Last full regression (the command failure notification checkpoint, 2026-12-25):
-- Vitest: 412 files (411 passed, 1 skipped) / 5,111 tests passed / 10 skipped, with four workers because other programs keep the load high. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 273.
+Last full regression (10D's local context and the status read, 2026-12-25):
+- Vitest: 413 files (412 passed, 1 skipped) / 5,143 tests passed / 10 skipped, with four workers because other programs keep the load high. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 285.
 - Coverage: 68 rows / 149 refs / 159 commands.
 - round02, updater, updates.test and the diff check pass.
 
@@ -217,7 +217,7 @@ Last full regression (the command failure notification checkpoint, 2026-12-25):
   - the Cargo files, `tauri.conf.json`, `capabilities/*` (except WS-C's additive browser grants), `build.rs`;
   - the shared docs (HANDOFF, RETURN_REVIEW, ACCEPTANCE, ROADMAP, PRODUCTION_GUARD);
   - every merge, full regression, native check and push.
-  - `src/git/client.ts`'s status read is lead work after WS-A merges: Glyph's own `git status` with `core.fsmonitor` and hooks off, as PRODUCTION_GUARD §5 decided.
+  - `src/git/client.ts`'s status read: done 2026-12-25, Glyph's own `git status` runs with `core.fsmonitor` and hooks off, as PRODUCTION_GUARD §5 decided (PHASE10B §11).
 - **Active workstreams (wave 1, from `5620eb9`):**
   - **WS-A, the Git Identity Manager:** worktree `design-lab.identity.local`, branch `ws/identity`.
     - Owns: `src/connections/*`, Connections in Settings, Source Control's identity, review, publish and Issues files, the GitHub calls in `src/git/client.ts`, a new `src/git/githubCli.ts`, the Context Bar (`TerminalBottomBar`), the Command Center entries in `App.tsx` and `command-palette/{useLauncherItems,sources}`, `src-tauri/src/connections.rs` with its handler lines in `lib.rs`, and PHASE10B §12.

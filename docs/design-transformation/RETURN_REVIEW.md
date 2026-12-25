@@ -37,7 +37,7 @@ Evidence paths are relative to `design/review/`.
 | 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 205 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Workstream branches join it by fast-forward only. Nothing was merged into `main`, tagged, released or force-pushed, and no version changed.
+The history is linear: 206 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Workstream branches join it by fast-forward only. Nothing was merged into `main`, tagged, released or force-pushed, and no version changed.
 
 **Last full regression** (2026-12-25, WS-A's integration checkpoint): tsc clean; Vitest 412 files (411 passed, 1 skipped), 5,094 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`), with four workers because other programs keep the load high; Rust 273; coverage 68 rows, 149 references, 159 commands; round02, updater, updates.test and the diff check pass.
 
@@ -279,7 +279,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - Seven call sites sent arguments Tauri ignored, so Git operations ran with a 20-second timeout and the jobs log was appended again every second. Fixed, and a test fails on any such key (PHASE11 §8).
 - Per-window command access and a strict content security policy (PHASE11): browser pages, remote origins and the detached Ask window reach no secret, file, process, terminal or MCP command; scripts come only from the app, and eval is refused. Settings' grant still follows its imports.
 - For the Phase 12 audit: Production Guard is a mandatory security gate. The paths, gaps and enforceable boundaries are in [PRODUCTION_GUARD](PRODUCTION_GUARD.md).
-- For the Phase 12 audit: Source Control's 10-second status read leaves a repository's own `core.fsmonitor` and hooks on, as a Git-aware shell prompt does; the Rust patch and checkpoint commands turn them off (PHASE10B §11).
+- Glyph's own status read (Source Control's 10-second read, the status bar and Project Lens) now turns a repository's `core.fsmonitor` and hooks off, as the Rust patch and checkpoint commands do. For the Phase 12 audit: clean filters still run, since turning them off would make Git LFS files read as changed (PHASE10B §11).
 
 **Incidents** (all contained and documented):
 - Phase 06 captures that showed clipboard text and other windows were deleted, never committed.

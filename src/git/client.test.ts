@@ -10,6 +10,8 @@ const output = (stdout = "", patch = {}) => ({ stdout, stderr: "", exit_code: 0,
 const headOid = "a".repeat(40);
 function respond(_name: string, request: { args: string[] }) {
   const args = request.args.slice(2);
+  // Glyph's own status read adds global options before the subcommand.
+  while (args[0]?.startsWith("-")) args.splice(0, args[0] === "-c" ? 2 : 1);
   if (args[0] === "symbolic-ref") return output("feature\n");
   if (args[0] === "rev-parse") return output(args.includes("--is-inside-work-tree") ? "true\n" : args.includes("--show-toplevel") ? "/repo\n" : `${headOid}\n`);
   if (args[0] === "status") return output("MM file name\0?? :(glob)*\0");
@@ -37,6 +39,12 @@ describe("Git status", () => {
     mock.invoke.mockResolvedValueOnce(output("", { stderr: "fatal: not a git repository", exit_code: 128 })); expect(await isRepo("/tmp")).toBe(false);
     mock.invoke.mockResolvedValueOnce(output("", { stderr: "Permission denied", exit_code: 128 })); await expect(isRepo("/repo")).rejects.toThrow("Permission denied");
     mock.invoke.mockResolvedValueOnce(output("", { timed_out: true })); await expect(isRepo("/repo")).rejects.toThrow("timed out");
+  });
+  it("reads status with fsmonitor and hooks off and no optional locks, before the subcommand", async () => {
+    await status("/repo");
+    const [, request] = mock.invoke.mock.calls.find(([, call]) => call.args.includes("status"))!;
+    expect(request.program).toBe("git");
+    expect(request.args).toEqual(["--no-pager", "--literal-pathspecs", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   });
   it("returns the canonical root, actual upstream and both file states", async () => {
     expect(await repositorySnapshot("/repo/nested")).toMatchObject({ repoRoot: "/repo", branch: "feature", upstream: "upstream/review", ahead: 2, behind: 0, detached: false, unborn: false, hasRemote: true });

@@ -13,8 +13,8 @@ import { repositorySnapshot } from "./client";
 
 /* Real folders and real Git, only in a disposable fixture: no system or
    global config, and the environment's GIT_* removed. Glyph's own Git
-   commands run as Glyph runs them, without extra options, so a
-   repository's fsmonitor setting is honoured where Git would honour it. */
+   commands run exactly as Glyph sends them, so only the options Glyph adds
+   decide whether a repository's fsmonitor setting runs. */
 let fixture: string; let work: string; let marker: string;
 function run(args: string[], cwd: string, protect: boolean) {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
@@ -114,10 +114,14 @@ it("runs no program a repository's config names until the repository is opened",
   expect(search.repositories.map((found) => found.relative)).toEqual(["downloaded"]);
   expect(await repositoryAt(join(work, "downloaded"))).toBe(join(work, "downloaded"));
   expect(existsSync(marker)).toBe(false);
-  // Opening reads status, as the terminal's prompt or Source Control does in
-  // any repository the person works in, and Git runs the hook. The trap
-  // is real, so the assertions above are not empty.
+  // Opening reads status, as Source Control does in any repository the
+  // person works in. Glyph's own status read turns fsmonitor and hooks off,
+  // so the hook still has not run.
   const snapshot = await repositorySnapshot(join(work, "downloaded"));
   expect(snapshot).toMatchObject({ repoRoot: join(work, "downloaded"), branch: "main", files: [] });
+  expect(existsSync(marker)).toBe(false);
+  // The trap is real: Git without those options runs it, as a Git-aware
+  // shell prompt would. So the assertions above are not empty.
+  run(["status", "--porcelain"], join(work, "downloaded"), false);
   expect(existsSync(marker)).toBe(true);
 });
