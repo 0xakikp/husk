@@ -1,10 +1,14 @@
 import { CompactForm, CompactInput, CompactButton, CompactLabel } from "../components/compact-form";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribeCommandState, subscribeTerminalState, subscribeTerminalTyping } from "../ai/terminalContext";
 import { compileWorkflow, getWorkflowInputs } from "./params";
-import { captureWorkflowTarget, executeWorkflow, workflowTargetError } from "./execution";
+import { captureWorkflowTarget, executeWorkflow, reviewWorkflow, workflowTargetError, WorkflowReviewError } from "./execution";
 import type { Workflow } from "./store";
 import { WorkflowDialog } from "./WorkflowDialog";
+import { isBindingCurrent, type ExecutionReview } from "../guard/executionReview";
+import { ExecutionReviewCard, RunTargetLine } from "../guard/ExecutionReviewCard";
+import { stageScreenCommand } from "../terminal/stageScreenCommand";
+import { toast } from "../toast";
 
 /** Refresh only this open preview. PTY identity and xterm prompt-buffer changes
  * don't all publish terminalContext events; the local fallback observes them
@@ -14,6 +18,23 @@ function subscribeRunTarget(onChange: () => void): () => void {
   const unsubscribers = [subscribeTerminalState(onChange), subscribeCommandState(onChange), subscribeTerminalTyping(onChange)];
   const timer = setInterval(onChange, 500);
   return () => { unsubscribers.forEach((unsubscribe) => unsubscribe()); clearInterval(timer); };
+}
+
+/** The review as shown: secret input values never appear in it, even when the
+ *  command it reviewed contains them. */
+export function maskReviewSecrets(review: ExecutionReview, secrets: readonly string[]): ExecutionReview {
+  const hidden = [...new Set(secrets.filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!hidden.length) return review;
+  const mask = (text: string) => hidden.reduce((value, secret) => value.split(secret).join("[hidden secret]"), text);
+  const { decision } = review;
+  return {
+    ...review,
+    command: mask(review.command),
+    facts: review.facts.map((fact) => ({ ...fact, value: mask(fact.value), ...(fact.note ? { note: mask(fact.note) } : {}) })),
+    notes: review.notes.map(mask),
+    decision: decision.kind === "approve" ? { ...decision, reasons: decision.reasons.map(mask) }
+      : decision.kind === "blocked" ? { ...decision, reason: mask(decision.reason) } : decision,
+  };
 }
 
 export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: { workflow: Workflow; onClose: () => void; scriptPath?: string; onOpenScript?: () => void }) {
@@ -35,17 +56,60 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
   if (hasSecret && !showSecrets && compiled) {
     try { displaySteps = compileWorkflow(workflow, { ...values, ...Object.fromEntries(inputs.filter((input) => input.type === "secret").map((input) => [input.name, isCommand ? "hidden secret" : "[hidden secret]"])) }).steps; } catch { displaySteps = workflow.steps; }
   }
+  /* Production Guard (Phase 10C): the same execution review as every other
+     path, prepared for this exact command in the captured terminal. The Run
+     button approves what the review shows; Run reviews it once more. */
+  const [review, setReview] = useState<ExecutionReview | null>(null);
+  const [changes, setChanges] = useState<readonly string[] | null>(null);
+  const reviewKey = compiled && target && !targetError ? [target.leafId, target.scope.scopeToken, compiled.command].join("\u0000") : null;
+  const reviewInput = useRef({ compiled, target });
+  reviewInput.current = { compiled, target };
+  useEffect(() => {
+    setReview(null); setChanges(null);
+    const { compiled: current, target: where } = reviewInput.current;
+    if (!reviewKey || !current || !where) return;
+    let live = true;
+    reviewWorkflow(current, where).then((next) => { if (live) setReview(next); }, () => { if (live) setReview(null); });
+    return () => { live = false; };
+  }, [reviewKey]);
+  const decision = review?.decision.kind ?? null;
+  const secrets = inputs.filter((input) => input.type === "secret").map((input) => values[input.name] ?? "");
+  const shownReview = review && (hasSecret && !showSecrets ? maskReviewSecrets(review, secrets) : review);
+  const approveLabel = `Approve and ${runLabel.charAt(0).toLowerCase()}${runLabel.slice(1)}`;
+  const checking = Boolean(reviewKey) && !review;
+
+  /* Production protected: at the reviewed prompt without Enter, or copied. */
+  const stageReviewed = async () => {
+    if (!review || !target || review.decision.kind !== "blocked" || !review.decision.canStage) return;
+    if (review.binding.scopeToken !== target.scope.scopeToken || !isBindingCurrent(review.binding).ok) {
+      setError("The terminal changed. Nothing was inserted; refresh the target and review again.");
+      return;
+    }
+    try { await stageScreenCommand(target.leafId, target.scope, review.command); onClose(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+  };
+  const copyReviewed = () => {
+    if (!review) return;
+    void navigator.clipboard.writeText(review.command).then(
+      () => toast({ title: "Copied command", message: "Review it in the terminal before running it.", variant: "info", duration: 2200 }),
+      () => toast({ title: "Could not copy the command", variant: "error" }),
+    );
+  };
+
   const runActions = <div className="compact-actions wf-run-actions">
-    <span className="wf-run-footer-note">Runs in the target shown above</span>
+    {shownReview ? <RunTargetLine review={shownReview} /> : <span className="wf-run-footer-note">Runs in the target shown above</span>}
     <div className="compact-actions-main">
       <CompactButton type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</CompactButton>
-      <CompactButton type="button" variant="primary" disabled={busy || !compiled || !target || !!targetError} onClick={() => {
-        if (submitting.current || !compiled || !target || targetError) return; const command = compiled.command;
+      {decision !== "blocked" && <CompactButton type="button" variant="primary" disabled={busy || !compiled || !target || !!targetError || !review} onClick={() => {
+        if (submitting.current || !compiled || !target || targetError || !review || review.decision.kind === "blocked") return; const command = compiled.command;
         submitting.current = true;
         setBusy(true); setError("");
-        const run = scriptPath ? executeWorkflow(workflow, values, target, command, { localOnly: true }) : executeWorkflow(workflow, values, target, command);
-        void run.then(onClose).catch((reason) => { setError(reason instanceof Error ? reason.message : String(reason)); }).finally(() => { submitting.current = false; setBusy(false); });
-      }}>{busy ? "Submitting…" : runLabel}</CompactButton>
+        const run = executeWorkflow(workflow, values, target, command, scriptPath ? { localOnly: true, review } : { review });
+        void run.then(onClose).catch((reason) => {
+          if (reason instanceof WorkflowReviewError) { setReview(reason.review); setChanges(reason.changes); return; }
+          setError(reason instanceof Error ? reason.message : String(reason));
+        }).finally(() => { submitting.current = false; setBusy(false); });
+      }}>{busy ? "Submitting…" : checking ? "Checking…" : decision === "approve" ? approveLabel : runLabel}</CompactButton>}
     </div>
   </div>;
   return <WorkflowDialog title={runLabel + " · " + workflow.name} onClose={onClose} busy={busy} variant="run" footer={runActions}>
@@ -81,6 +145,16 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
           </li>)}
         </ol>
       </section>
+      {shownReview && (shownReview.decision.kind !== "run" || changes?.length) ? (
+        <ExecutionReviewCard
+          review={shownReview}
+          changes={changes}
+          busy={busy}
+          onStage={shownReview.decision.kind === "blocked" ? () => void stageReviewed() : undefined}
+          onCopy={copyReviewed}
+          className="workflow-review"
+        />
+      ) : null}
       {validation && <p role="alert" className="compact-error wf-error">{validation}</p>}{error && <p role="alert" className="compact-error wf-error">{error}</p>}
       <details className="wf-run-details"><summary>Execution details</summary>
         <p className="compact-help">{isCommand ? "Sends exactly the reviewed command and Enter to the target shown above, without a child-shell wrapper. Glyph does not load or discover aliases or shell configuration. Verify the command is appropriate for this shell and host. Only run commands you trust." : <>Runs in one POSIX sh process on the target. Directory/environment changes carry between steps, not back to your prompt. {workflow.stopOnError === false ? "Continues after a failed step." : "Stops when a step returns a nonzero exit status."} Each step’s final status determines success. Only run workflows you trust.</>}</p>

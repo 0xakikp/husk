@@ -12,7 +12,16 @@ vi.mock("./suggestions", () => ({ useWorkflowSuggestions: () => [], dismissWorkf
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => "/project" }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: false }) }));
 vi.mock("../ai/assist", () => ({ refineWorkflowDraft: vi.fn() }));
-vi.mock("./execution", () => ({ captureWorkflowTarget: vi.fn(() => null), workflowTargetError: vi.fn(() => "No verified terminal"), executeWorkflow: vi.fn() }));
+vi.mock("./execution", () => ({
+  captureWorkflowTarget: vi.fn(() => null), workflowTargetError: vi.fn(() => "No verified terminal"), executeWorkflow: vi.fn(),
+  /* Production Guard review double (WorkflowReview.test.ts covers the runner's guard states). */
+  reviewWorkflow: vi.fn(async (compiled: { command: string }) => ({
+    command: compiled.command, decision: { kind: "run" }, protection: { level: "trusted", reasons: [], warnings: [] },
+    evidence: { location: { kind: "local", folder: "/project" }, folder: "/project" }, facts: [], notes: [],
+    binding: { command: compiled.command, leafId: 1, scopeToken: "session:7" },
+  })),
+  WorkflowReviewError: class WorkflowReviewError extends Error {},
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(), open: vi.fn() }));
 vi.mock("../fs", () => ({ writeFile: vi.fn(), readFileScoped: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
@@ -152,7 +161,7 @@ it("closes the run preview after the explicit action submits to a verified targe
   expect(run.disabled).toBe(false);
   await act(async () => run.click());
   const workflow = { id: "wf_1", name: "Check", steps: ["git status"] };
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, {}, target, compileWorkflow(workflow, {}).command);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, {}, target, compileWorkflow(workflow, {}).command, { review: expect.objectContaining({ command: compileWorkflow(workflow, {}).command }) });
   expect(document.querySelector(".workflow-dialog")).toBeNull();
   expect(container.querySelector('[aria-label="Review & run Check"]')).not.toBeNull();
   expect(saveWorkflows).not.toHaveBeenCalled();
@@ -212,7 +221,7 @@ it("groups and pins saved commands, and reviews the exact direct-shell command",
   const run = [...dialog.querySelectorAll("button")].find(button => button.textContent === "Run command")!;
   expect(run.disabled).toBe(false);
   await act(async () => run.click());
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(command, {}, target, command.steps[0]);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(command, {}, target, command.steps[0], { review: expect.objectContaining({ command: command.steps[0] }) });
   expect(document.querySelector(".workflow-dialog")).toBeNull();
 });
 
@@ -342,7 +351,7 @@ it("requires a local target and an explicit run for a linked script", async () =
   expect(button("Run script").disabled).toBe(false);
   expect(executeWorkflow).not.toHaveBeenCalled();
   await act(async () => button("Run script").click());
-  expect(executeWorkflow).toHaveBeenCalledWith(expect.objectContaining({ id: script.id, steps: ["'/project/check.sh'"] }), {}, local, expect.any(String), { localOnly: true });
+  expect(executeWorkflow).toHaveBeenCalledWith(expect.objectContaining({ id: script.id, steps: ["'/project/check.sh'"] }), {}, local, expect.any(String), { localOnly: true, review: expect.objectContaining({ decision: { kind: "run" } }) });
   expect(document.querySelector(".workflow-dialog")).toBeNull();
 });
 

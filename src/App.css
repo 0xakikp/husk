@@ -4393,6 +4393,9 @@ html[data-terminal-padding="custom"] .terminal-host-wrap {
 .guard-action.is-primary:hover:not(:disabled) { background: var(--glyph-accent-hover, var(--primary)); color: var(--glyph-ink, var(--primary-foreground)); }
 .guard-run-target { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 4px 0 0; color: var(--glyph-secondary, var(--text-muted)); font: 10.5px/1.4 var(--glyph-ui, inherit); }
 .guard-run-target-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Inside a dialog or panel body the card spans the content width. */
+.guard-review.assist-review, .guard-review.workflow-review { margin: 8px 0 0; }
+.wf-run-actions .guard-run-target { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .guard-action { transition: none; }
 }

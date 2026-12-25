@@ -3,6 +3,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../terminal/registry", () => ({ getActiveTerminalLeafId: vi.fn(), getSessionHandle: vi.fn(), submitTrackedTerminalCommand: vi.fn() }));
 vi.mock("../terminal/stageScreenCommand", () => ({ captureScreenCommandTarget: vi.fn() }));
 vi.mock("../ai/terminalTarget", () => ({ isCurrentTerminalTarget: vi.fn() }));
+/* Production Guard's review is a controlled double here; executionReview.test.ts covers the real one. */
+vi.mock("../guard/executionReview", () => ({ prepareExecutionReview: vi.fn(), reconfirmExecutionReview: vi.fn(), isBindingCurrent: vi.fn() }));
 import { invoke } from "@tauri-apps/api/core";
 import { getActiveTerminalLeafId, getSessionHandle, submitTrackedTerminalCommand, type TerminalHandle } from "../terminal/registry";
 import { captureScreenCommandTarget } from "../terminal/stageScreenCommand";
@@ -10,6 +12,13 @@ import { isCurrentTerminalTarget } from "../ai/terminalTarget";
 import { captureWorkflowTarget, executeWorkflow } from "./execution";
 import { compileWorkflow } from "./params";
 import { clearWorkflowRunStatuses, getWorkflowRunStatus } from "./runStatus";
+import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
+import { WorkflowReviewError } from "./execution";
+
+type Decision = ExecutionReview["decision"];
+const guardReview = (command: string, decision: Decision = { kind: "run" }, scopeToken = "session:7") => ({
+  id: "review-1", command, decision, binding: { command, leafId: 1, scopeToken }, protection: { level: decision.kind === "blocked" ? "protected" : decision.kind === "approve" ? "reviewed" : "trusted" },
+}) as unknown as ExecutionReview;
 const wf = { id: "wf_1", name: "Print", steps: ["printf ready"] };
 const scope = { ptyId: 7, cwd: "/project", isRemote: false, host: null, scopeToken: "session:7" };
 beforeEach(() => {
@@ -17,6 +26,9 @@ beforeEach(() => {
   vi.mocked(getActiveTerminalLeafId).mockReturnValue(1); vi.mocked(captureScreenCommandTarget).mockReturnValue(scope); vi.mocked(isCurrentTerminalTarget).mockReturnValue(true);
   vi.mocked(getSessionHandle).mockReturnValue({ getPromptReadiness: () => ({ ready: true }), focus: vi.fn() } as unknown as TerminalHandle);
   vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+  vi.mocked(prepareExecutionReview).mockReset().mockImplementation(async (command) => guardReview(command));
+  vi.mocked(reconfirmExecutionReview).mockReset().mockImplementation(async (review) => ({ ok: true, review }));
+  vi.mocked(isBindingCurrent).mockReset().mockReturnValue({ ok: true });
   vi.mocked(submitTrackedTerminalCommand).mockReset().mockImplementation(async (_leaf, target, command, onQueued) => {
     onQueued("run:1");
     await invoke("pty_write", { id: target.ptyId, data: command + "\r" });
@@ -100,4 +112,62 @@ it("rejects unsafe active-shell inputs before tracking or writing a command", as
   await expect(executeWorkflow(command, { branch: "x'; echo injected" }, captureWorkflowTarget(), "gco anything")).rejects.toThrow("Saved command inputs");
   expect(submitTrackedTerminalCommand).not.toHaveBeenCalled();
   expect(getWorkflowRunStatus(command.id)).toBeUndefined();
+});
+
+it("reviews every workflow step in its captured terminal before writing", async () => {
+  const multi = { ...wf, steps: ["printf one", "printf two"] };
+  const compiled = compileWorkflow(multi, {});
+  await executeWorkflow(multi, {}, captureWorkflowTarget(), compiled.command);
+  expect(prepareExecutionReview).toHaveBeenCalledWith(compiled.command, { path: "workflow", steps: compiled.steps, leafId: 1 });
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["needs approval", { kind: "approve", reasons: ["Reviewed execution"] }, "This workflow needs your approval."],
+  ["is Production protected", { kind: "blocked", reason: "Production protected: Glyph does not run commands here.", canStage: true }, "Production protected"],
+] as const)("never writes a workflow that %s without an approved review", async (_name, decision, message) => {
+  vi.mocked(prepareExecutionReview).mockImplementation(async (command) => guardReview(command, decision as Decision));
+  const command = compileWorkflow(wf, {}).command;
+  const run = executeWorkflow(wf, {}, captureWorkflowTarget(), command);
+  await expect(run).rejects.toBeInstanceOf(WorkflowReviewError);
+  await expect(run).rejects.toThrow(message);
+  expect(submitTrackedTerminalCommand).not.toHaveBeenCalled();
+  expect(getWorkflowRunStatus(wf.id)).toBeUndefined();
+});
+
+it("runs an approved review only after reconfirming it", async () => {
+  const command = compileWorkflow(wf, {}).command;
+  const approved = guardReview(command, { kind: "approve", reasons: ["Reviewed execution"] });
+  await executeWorkflow(wf, {}, captureWorkflowTarget(), command, { review: approved });
+  expect(reconfirmExecutionReview).toHaveBeenCalledWith(approved, expect.objectContaining({ path: "workflow", leafId: 1 }));
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("a stale approval returns the fresh review and writes nothing", async () => {
+  const command = compileWorkflow(wf, {}).command;
+  const approved = guardReview(command, { kind: "approve", reasons: ["Reviewed execution"] });
+  const fresh = guardReview(command, { kind: "approve", reasons: ["Reviewed execution"] });
+  vi.mocked(reconfirmExecutionReview).mockResolvedValue({ ok: false, review: fresh, changes: ["The Kubernetes, Docker or cloud context changed."] });
+  const error = await executeWorkflow(wf, {}, captureWorkflowTarget(), command, { review: approved }).catch((reason) => reason);
+  expect(error).toBeInstanceOf(WorkflowReviewError);
+  expect(error.review).toBe(fresh);
+  expect(error.changes).toEqual(["The Kubernetes, Docker or cloud context changed."]);
+  expect(submitTrackedTerminalCommand).not.toHaveBeenCalled();
+});
+
+it.each(["command", "session"])("an approval for another %s is never reconfirmed into a run", async (kind) => {
+  const command = compileWorkflow(wf, {}).command;
+  const approved = kind === "command" ? guardReview("printf other") : guardReview(command, { kind: "run" }, "old-session:7");
+  await expect(executeWorkflow(wf, {}, captureWorkflowTarget(), command, { review: approved })).rejects.toThrow("changed after the review");
+  expect(reconfirmExecutionReview).not.toHaveBeenCalled();
+  expect(submitTrackedTerminalCommand).not.toHaveBeenCalled();
+});
+
+it("a refused review releases the terminal for the next attempt", async () => {
+  const command = compileWorkflow(wf, {}).command;
+  const target = captureWorkflowTarget();
+  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
+  await expect(executeWorkflow(wf, {}, target, command)).rejects.toThrow("new prompt");
+  await executeWorkflow(wf, {}, target, command);
+  expect(invoke).toHaveBeenCalledTimes(1);
 });

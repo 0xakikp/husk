@@ -8,7 +8,21 @@ const fixture = vi.hoisted(() => ({
   saved: [{ id: "wf_1", name: "Saved", steps: ["printf saved"], stopOnError: true }],
   target: { leafId: 1, scope: { cwd: "/project", isRemote: false, host: null, ptyId: 7, scopeToken: "session:7" } } as WorkflowTarget | null,
   promptError: null as string | null,
+  decision: { kind: "run" } as { kind: "run" } | { kind: "approve"; reasons: string[] } | { kind: "blocked"; reason: string; canStage: boolean },
 }));
+/* Production Guard's review is a controlled double: the runner shows it and
+   passes the reviewed one to executeWorkflow, which re-checks it. */
+const guardReview = (command: string) => ({
+  id: "review-1", path: "workflow", command, decision: fixture.decision,
+  protection: { level: fixture.decision.kind === "blocked" ? "protected" : fixture.decision.kind === "approve" ? "reviewed" : "trusted", reasons: [], warnings: [] },
+  evidence: { location: { kind: "local", folder: "/project" }, folder: "/project" },
+  facts: [
+    { id: "command", label: "Command", value: command, status: "verified" },
+    { id: "host", label: "Runs on", value: "This computer", status: "verified" },
+    { id: "folder", label: "Folder", value: "/project", status: "verified" },
+  ],
+  binding: { command, leafId: 1, scopeToken: "session:7" }, notes: [], sensitive: null,
+});
 vi.mock("./WorkflowDialog", () => ({
   WorkflowDialog: ({ children, footer, variant }: { children: ReactNode; footer?: ReactNode; variant?: string }) => createElement("div", { "data-dialog-variant": variant },
     createElement("div", { className: "workflow-dialog-body" }, children),
@@ -23,13 +37,20 @@ vi.mock("./execution", () => ({
     return fixture.promptError;
   },
   executeWorkflow: vi.fn(),
+  reviewWorkflow: vi.fn(async (compiled: { command: string }) => guardReview(compiled.command)),
+  WorkflowReviewError: class WorkflowReviewError extends Error {
+    constructor(readonly review: unknown, readonly changes: string[]) { super(`Nothing ran. ${changes.join(" ")}`); }
+  },
 }));
+vi.mock("../guard/executionReview", () => ({ isBindingCurrent: vi.fn(() => ({ ok: true })) }));
+vi.mock("../terminal/stageScreenCommand", () => ({ stageScreenCommand: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/path", () => ({ dirname: vi.fn(async () => "/imports") }));
 vi.mock("../fs", () => ({ readFileScoped: vi.fn() }));
 import { WorkflowRunner } from "./WorkflowRunner";
 import { WorkflowImport } from "./WorkflowImport";
-import { captureWorkflowTarget, executeWorkflow } from "./execution";
+import { captureWorkflowTarget, executeWorkflow, WorkflowReviewError } from "./execution";
+import { stageScreenCommand } from "../terminal/stageScreenCommand";
 import { compileWorkflow } from "./params";
 import { clearCurrentCommand, setActiveTerminalCwd, setActiveTerminalExit, setCurrentCommand } from "../ai/terminalContext";
 import { saveWorkflows } from "./store";
@@ -39,7 +60,7 @@ let container: HTMLDivElement; let root: Root;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); fixture.saved = [{ id: "wf_1", name: "Saved", steps: ["printf saved"], stopOnError: true }];
   fixture.target = { leafId: 1, scope: { cwd: "/project", isRemote: false, host: null, ptyId: 7, scopeToken: "session:7" } };
-  fixture.promptError = null;
+  fixture.promptError = null; fixture.decision = { kind: "run" }; vi.mocked(stageScreenCommand).mockClear();
   setActiveTerminalCwd("/project"); setActiveTerminalExit(null); clearCurrentCommand();
   vi.mocked(saveWorkflows).mockReset().mockResolvedValue(undefined); vi.mocked(executeWorkflow).mockReset().mockResolvedValue(undefined);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -118,7 +139,7 @@ it("submits exactly the previewed command once and closes after success", async 
   const onClose = vi.fn();
   await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose })));
   await click("Run workflow");
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(fixture.saved[0], {}, fixture.target, compileWorkflow(fixture.saved[0], {}).command);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(fixture.saved[0], {}, fixture.target, compileWorkflow(fixture.saved[0], {}).command, { review: expect.objectContaining({ command: compileWorkflow(fixture.saved[0], {}).command }) });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 it("blocks duplicate clicks synchronously and keeps submission controls disabled while pending", async () => {
@@ -167,7 +188,7 @@ it("blocks missing or invalid runtime inputs and submits the current expanded co
   const command = compileWorkflow(workflow, { count: "3" }).command;
   expect(container.querySelector("details pre")?.textContent).toBe(command);
   await click("Run workflow");
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, { count: "3" }, fixture.target, command);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, { count: "3" }, fixture.target, command, { review: expect.objectContaining({ command }) });
 });
 it("keeps secret reveal separate from authorization to run", async () => {
   const workflow: Workflow = { id: "secret", name: "Secret", steps: ["printf {{token}}"], inputs: [{ name: "token", label: "Token", type: "secret", required: true }] };
@@ -186,7 +207,7 @@ it("keeps secret reveal separate from authorization to run", async () => {
   expect(container.textContent).not.toContain("runtime-token");
   expect(button("Run workflow").disabled).toBe(false);
   await click("Run workflow");
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, { token: "runtime-token" }, fixture.target, compileWorkflow(workflow, { token: "runtime-token" }).command);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(workflow, { token: "runtime-token" }, fixture.target, compileWorkflow(workflow, { token: "runtime-token" }).command, { review: expect.objectContaining({ command: compileWorkflow(workflow, { token: "runtime-token" }).command }) });
 });
 it("reveals and masks both compact command rows and the exact command without running", async () => {
   const workflow: Workflow = { id: "secret", name: "Secret", steps: ["printf {{token}}"], inputs: [{ name: "token", label: "Token", type: "secret", required: true }] };
@@ -223,7 +244,7 @@ it.each(["directory", "terminal", "connection"])("requires explicit Refresh targ
   expect(button("Run workflow").disabled).toBe(false);
   expect(executeWorkflow).not.toHaveBeenCalled();
   await click("Run workflow");
-  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(fixture.saved[0], {}, fixture.target, compileWorkflow(fixture.saved[0], {}).command);
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(fixture.saved[0], {}, fixture.target, compileWorkflow(fixture.saved[0], {}).command, { review: expect.objectContaining({ command: compileWorkflow(fixture.saved[0], {}).command }) });
 });
 it("updates prompt readiness after command activity without refreshing the captured target", async () => {
   await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
@@ -305,4 +326,58 @@ it("reads a bounded chosen file without importing until review", async () => {
   await act(async () => root.render(createElement(WorkflowImport, { onClose: vi.fn() }))); await click("Choose JSON file…");
   expect(readFileScoped).toHaveBeenCalledWith("/imports/workflows.json", "/imports", 1024 * 1024);
   expect(saveWorkflows).not.toHaveBeenCalled(); expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("names where the workflow runs and its protection level next to Run", async () => {
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  const footer = container.querySelector(".workflow-dialog-footer")!;
+  expect(footer.querySelector(".guard-run-target")?.textContent).toContain("Trusted development");
+  expect(footer.querySelector(".guard-run-target")?.textContent).toContain("This computer · /project");
+  expect(container.querySelector(".guard-review")).toBeNull();
+});
+
+it("asks for approval in Reviewed execution and passes the reviewed command on", async () => {
+  fixture.decision = { kind: "approve", reasons: ["Folder /project is Reviewed execution."] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  expect(container.querySelector(".guard-review")?.textContent).toContain("Approve this command?");
+  expect(container.querySelector(".guard-review")?.textContent).toContain("Folder /project is Reviewed execution.");
+  await click("Approve and run workflow");
+  const command = compileWorkflow(fixture.saved[0], {}).command;
+  expect(executeWorkflow).toHaveBeenCalledExactlyOnceWith(fixture.saved[0], {}, fixture.target, command, { review: expect.objectContaining({ command, decision: fixture.decision }) });
+});
+
+it("never runs a Production protected workflow and offers Insert at prompt or Copy", async () => {
+  fixture.decision = { kind: "blocked", reason: "Folder /project is Production protected: Glyph does not run commands here.", canStage: true };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  expect([...container.querySelectorAll("button")].some((node) => /run workflow/i.test(node.textContent ?? ""))).toBe(false);
+  expect(container.textContent).toContain("Glyph will not run this command");
+  expect(button("Copy")).toBeDefined();
+  await click("Insert at prompt");
+  expect(stageScreenCommand).toHaveBeenCalledWith(1, fixture.target!.scope, compileWorkflow(fixture.saved[0], {}).command);
+  expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("shows the fresh review and what changed when the approval went stale", async () => {
+  fixture.decision = { kind: "approve", reasons: ["Kubernetes context staging has no protection assigned."] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  const fresh = { ...guardReview(compileWorkflow(fixture.saved[0], {}).command), decision: { kind: "approve", reasons: ["Kubernetes context prod-eu has no protection assigned."] } };
+  vi.mocked(executeWorkflow).mockRejectedValueOnce(new WorkflowReviewError(fresh as never, ["The Kubernetes, Docker or cloud context changed."]));
+  await click("Approve and run workflow");
+  const card = container.querySelector(".guard-review")!;
+  expect(card.textContent).toContain("Nothing ran. The Kubernetes, Docker or cloud context changed.");
+  expect(card.textContent).toContain("prod-eu");
+  expect(container.querySelector(".compact-error")).toBeNull();
+  expect(button("Approve and run workflow").disabled).toBe(false);
+});
+
+it("never shows a hidden secret in the review card", async () => {
+  fixture.decision = { kind: "approve", reasons: ["The command carries a credential."] };
+  const workflow: Workflow = { id: "secret", name: "Secret", steps: ["printf {{token}}"], inputs: [{ name: "token", label: "Token", type: "secret", required: true }] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  await fillInput("runtime-token", "password");
+  const card = container.querySelector(".guard-review")!;
+  expect(card.textContent).toContain("[hidden secret]");
+  expect(container.textContent).not.toContain("runtime-token");
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(container.querySelector(".guard-review")!.textContent).toContain("runtime-token");
 });
