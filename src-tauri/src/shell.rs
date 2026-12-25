@@ -641,8 +641,9 @@ pub async fn shell_run_command(
 /// Any of these would point Glyph's own Git at another repository, index or
 /// configuration than the folder it shows, so Git and the GitHub CLI (which
 /// runs Git) never receive them. Authentication (`GIT_SSH_COMMAND`,
-/// `GIT_ASKPASS`) is the person's own choice and is kept.
-const GIT_REPOSITORY_ENV: &[&str] = &[
+/// `GIT_ASKPASS`) is the person's own choice and is kept. The gh runner in
+/// connections.rs removes the same list.
+pub(crate) const GIT_REPOSITORY_ENV: &[&str] = &[
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_CONFIG",
     "GIT_CONFIG_PARAMETERS",

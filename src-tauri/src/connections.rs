@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::shell::{run_blocking_command, run_captured, validate_program, ShellOutput};
+use crate::shell::{run_blocking_command, run_captured, validate_program, ShellOutput, GIT_REPOSITORY_ENV};
 
 const TOOLS: &[&str] = &["claude", "codex", "gemini", "kimi", "gh", "git"];
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -293,15 +293,6 @@ const GH_TOKEN_VARIABLES: &[&str] = &["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE
 /// Inherited variables that would point gh at another repository or host,
 /// make it log its requests, or behave as if it had a terminal.
 const GH_CONTEXT_VARIABLES: &[&str] = &["GH_REPO", "GH_HOST", "GH_DEBUG", "DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE"];
-/// The same list as shell.rs's `isolate_git_environment`: gh reads remotes
-/// with Git, which must not follow an inherited GIT_DIR to another
-/// repository (PHASE10B §2).
-const GIT_REPOSITORY_ENV: &[&str] = &[
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-    "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
-    "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE",
-    "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_INTERNAL_SUPER_PREFIX",
-];
 const TOKEN_HIDDEN: &str = "[token hidden]";
 const TOKEN_PREFIXES: &[&str] = &["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"];
 
@@ -372,6 +363,77 @@ pub(crate) fn check_gh_args(args: &[String]) -> Result<(), String> {
         } else if arg.starts_with('-') && arg.len() > 1 && (arg.chars().count() != 2 || arg == "-w") {
             // One short option per argument: gh would read "-wR" as -w and -R.
             return Err("Glyph does not open gh’s browser view or combine short options. Nothing was run.".into());
+        }
+    }
+    Ok(())
+}
+
+/// Every form gh reads as a repository URL, besides `[HOST/]OWNER/REPO`.
+const GIT_URL_PREFIXES: &[&str] = &["git@", "ssh:", "git+ssh:", "git:", "http:", "https:", "git+https:"];
+/// repo view's options that take a value, so the name it takes is found.
+const REPO_VIEW_VALUE_OPTIONS: &[&str] = &["-b", "--branch", "-q", "--jq", "--json", "-t", "--template"];
+
+/// The host a URL-shaped argument names, lowercased, or None when it is not
+/// shaped like one. A URL whose host cannot be read gives "", which matches
+/// no account. With `git_forms`, every form gh reads as a repository;
+/// otherwise the http(s) URLs gh reads as a pull request or issue.
+fn named_host(value: &str, git_forms: bool) -> Option<String> {
+    let lower = value.to_ascii_lowercase();
+    let web = lower.starts_with("http:") || lower.starts_with("https:");
+    if !web && !(git_forms && (GIT_URL_PREFIXES.iter().any(|prefix| lower.starts_with(prefix)) || lower.contains("://"))) {
+        return None;
+    }
+    let host = match lower.split_once("://") {
+        Some((_, rest)) => {
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+            authority.rsplit_once('@').map_or(authority, |(_, host)| host)
+        }
+        None => lower.strip_prefix("git@").and_then(|rest| rest.split_once(':')).map_or("", |(host, _)| host),
+    };
+    Some(host.to_string())
+}
+
+/// gh hands GH_ENTERPRISE_TOKEN to any Enterprise Server host an argument
+/// names, and GH_TOKEN to github.com and every `*.ghe.com` tenant. With a
+/// chosen account, each repository (`--repo`, or the name `repo view`
+/// takes) and each pull request or issue URL must therefore be on that
+/// account's host. OWNER/REPO is on GH_HOST, which is the account's host.
+pub(crate) fn check_account_host(args: &[String], account: &GhAccountRef) -> Result<(), String> {
+    let host = account.host.as_str();
+    let refused = || format!("Glyph uses {} on {host} only for repositories on {host}, and this command names another host. Nothing was run.", account.login);
+    let repository = |value: &str| match named_host(value, true) {
+        Some(named) => named == host,
+        None => match value.split('/').collect::<Vec<_>>()[..] {
+            [owner, name] => !owner.is_empty() && !name.is_empty(),
+            [named, owner, name] => named.eq_ignore_ascii_case(host) && !owner.is_empty() && !name.is_empty(),
+            _ => false,
+        },
+    };
+    if args.iter().any(|arg| named_host(arg, false).is_some_and(|named| named != host)) {
+        return Err(refused());
+    }
+    let repo_view = args.len() >= 2 && args[0] == "repo" && args[1] == "view";
+    let (mut index, mut options) = (2, true);
+    while index < args.len() {
+        let arg = args[index].as_str();
+        index += 1;
+        if options && arg == "--" {
+            options = false;
+        } else if options && (arg == "--repo" || arg == "-R") {
+            if args.get(index).is_some_and(|value| !repository(value)) {
+                return Err(refused());
+            }
+            index += 1;
+        } else if options && arg.starts_with("--repo=") {
+            if !repository(&arg["--repo=".len()..]) {
+                return Err(refused());
+            }
+        } else if options && arg.starts_with('-') && arg.len() > 1 {
+            if repo_view && REPO_VIEW_VALUE_OPTIONS.contains(&arg) {
+                index += 1;
+            }
+        } else if repo_view && !repository(arg) {
+            return Err(refused());
         }
     }
     Ok(())
@@ -538,6 +600,9 @@ pub(crate) fn run_gh_as(runner: &dyn GhProcess, gh: &Path, env_names: &[String],
     check_gh_args(&request.args)?;
     if request.account.as_ref().is_some_and(|account| !valid_gh_host(&account.host) || !valid_gh_login(&account.login)) {
         return Err("That GitHub account is not one Glyph can name. Nothing was run.".into());
+    }
+    if let Some(account) = &request.account {
+        check_account_host(&request.args, account)?;
     }
     if request.cwd.as_ref().is_some_and(|dir| dir.is_empty() || dir.contains('\0')) {
         return Err("The repository folder is not valid. Nothing was run.".into());
@@ -762,6 +827,57 @@ mod tests {
         assert!(!serde_json::to_string(&output).unwrap().contains(FAKE_TOKEN));
         assert!(!format!("{run:?}").contains(FAKE_TOKEN));
         assert_eq!(output.account, account("github.com", "fixture-work"));
+    }
+
+    #[test]
+    fn a_chosen_account_is_used_only_for_its_own_host() {
+        let ops = GhAccountRef { host: "ghe.example.test".into(), login: "fixture-ops".into() };
+        let work = GhAccountRef { host: "github.com".into(), login: "fixture-work".into() };
+        // gh would hand the Enterprise Server account's token to each of these hosts.
+        for args in [
+            &["pr", "view", "https://other.example.test/team/project/pull/1"][..],
+            &["pr", "view", "HTTPS://Other.Example.Test/team/project/pull/1"],
+            &["pr", "view", "--", "https://other.example.test/team/project/pull/1"],
+            &["issue", "view", "https://github.com/team/project/issues/1"],
+            &["pr", "view", "--repo", "other.example.test/team/project"],
+            &["pr", "checks", "1", "-R", "other.example.test/team/project"],
+            &["pr", "view", "--repo=other.example.test/team/project"],
+            &["pr", "view", "--repo", "https://other.example.test/team/project"],
+            &["pr", "view", "--repo", "git@other.example.test:team/project.git"],
+            &["pr", "view", "--repo", "ssh://git@other.example.test/team/project"],
+            &["pr", "view", "--repo", "https:other.example.test/team/project"],
+            // gh reads these as ssh://git@other.example.test/…; Glyph reads no host, which matches no account.
+            &["pr", "view", "--repo", "git@other.example.test/team/project"],
+            &["pr", "view", "--repo", "ssh:other.example.test/team/project"],
+            &["pr", "view", "--repo", "a/b/c/d"],
+            &["repo", "view", "other.example.test/team/project"],
+            &["repo", "view", "--json", "name", "--", "other.example.test/team/project"],
+        ] {
+            assert!(check_account_host(&strings(args), &ops).is_err(), "{args:?}");
+        }
+        // GH_TOKEN goes to github.com and every *.ghe.com tenant: a tenant is another host.
+        assert!(check_account_host(&strings(&["pr", "view", "--repo", "octo.ghe.com/team/project"]), &work).is_err());
+        for args in [
+            &["pr", "view", "--repo", "ghe.example.test/team/project", "--json", "number", "--", "feature"][..],
+            &["pr", "view", "--repo", "GHE.Example.Test/team/project"],
+            &["pr", "view", "--repo", "team/project"],
+            &["pr", "view", "https://ghe.example.test/team/project/pull/1"],
+            &["issue", "list", "--json", "number,title", "--limit", "30"],
+            &["repo", "view", "--json", "viewerPermission"],
+            &["repo", "view", "--branch", "feature/a/b", "--json", "name"],
+            &["repo", "view", "ghe.example.test/team/project"],
+            &["--version"],
+        ] {
+            assert!(check_account_host(&strings(args), &ops).is_ok(), "{args:?}");
+        }
+        // Refused before any token is read; without an account, gh makes its own choice.
+        let gh = FakeGh::replying(vec![]);
+        let error = run_gh_as(&gh, Path::new("gh"), &[], request(&["pr", "view", "--repo", "other.example.test/team/project"], Some(ops.clone()))).unwrap_err();
+        assert!(error.contains("only for repositories on ghe.example.test"), "{error}");
+        assert_eq!(gh.count(), 0);
+        let own = FakeGh::replying(vec![reply("[]", "", 0)]);
+        run_gh_as(&own, Path::new("gh"), &[], request(&["pr", "view", "--repo", "other.example.test/team/project"], None)).unwrap();
+        assert_eq!(own.count(), 1);
     }
 
     #[test]
