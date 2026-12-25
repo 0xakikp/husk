@@ -2,6 +2,7 @@ import { getActiveTerminalCwd, getActiveTerminalPtyId, runInActiveTerminalResult
 import { isVerificationCommand, taskCommandFingerprint, type AiTaskEvent, type AiTaskState } from "../ai/taskMode";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { toast } from "../toast";
+import { isBindingCurrent, type ExecutionReview } from "../guard/executionReview";
 
 const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; message: string; variant: "info" | "warning" | "error" }> = {
   "no-terminal": {
@@ -91,4 +92,33 @@ export function runComposerTerminalCommand(command: string, options: {
     variant: "info", duration: 2200,
   });
   return true;
+}
+
+/* ── Production Guard (Phase 10C) · Ask Glyph's Run (A1) ─────────────────── */
+
+export type ComposerRunNext =
+  | { kind: "write"; review: ExecutionReview }
+  | { kind: "review"; review: ExecutionReview; changes?: string[] };
+
+/** After the review: a command the guard lets run at once is written only if
+ *  the terminal is still exactly the reviewed one. Anything else shows the
+ *  review card, which approves through reconfirmExecutionReview. */
+export function nextComposerRunStep(review: ExecutionReview): ComposerRunNext {
+  if (review.decision.kind !== "run") return { kind: "review", review };
+  const current = isBindingCurrent(review.binding);
+  return current.ok ? { kind: "write", review } : { kind: "review", review, changes: current.changes };
+}
+
+/** A Terminal Pilot step arrives approved by the Pilot's own review. It is
+ *  written only for that exact command, while the review is still current
+ *  and never when the guard blocked it. */
+export function supervisedWriteAllowed(command: string, review: ExecutionReview | null | undefined): boolean {
+  if (!review || review.decision.kind === "blocked" || review.command !== command) return false;
+  return isBindingCurrent(review.binding).ok;
+}
+
+/** Automatic analysis of a command's output: never when the output may show
+ *  credentials or customer data; the person asks for that explicitly. */
+export function mayAnalyzeAutomatically(enabled: boolean, review: Pick<ExecutionReview, "sensitive"> | null | undefined): boolean {
+  return enabled && !review?.sensitive;
 }

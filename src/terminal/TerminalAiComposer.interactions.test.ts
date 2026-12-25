@@ -121,3 +121,34 @@ it("attaches a parked command and its draft to a detached chat instead of droppi
   expect(open.indexOf("setAttachedRuns(")).toBeLessThan(open.indexOf("chat?.focus();"));
   expect(open.indexOf("setInput(text);")).toBeLessThan(open.indexOf("chat?.focus();"));
 });
+
+it("routes every Run through the Production Guard review before writing", () => {
+  // Only the three guarded call sites write a command.
+  expect(source.match(/writeCommandToActiveTerminal\(/g)).toHaveLength(3);
+  expect(source.match(/runComposerTerminalCommand\(/g)).toHaveLength(1);
+  const review = source.slice(source.indexOf("const reviewAndRun = async"), source.indexOf("const runCommand = (command: string)"));
+  expect(review).toContain('prepareExecutionReview(plan.command, { path: "ask"');
+  expect(review.indexOf("const next = nextComposerRunStep(review);")).toBeLessThan(review.indexOf("writeCommandToActiveTerminal("));
+  expect(review).toContain('if (next.kind === "write") { writeCommandToActiveTerminal(');
+  const confirm = source.slice(source.indexOf("const confirmRun = async"), source.indexOf("const cancelRun = () =>"));
+  expect(confirm).toContain('approval.review.decision.kind !== "approve"');
+  expect(confirm.indexOf("reconfirmExecutionReview(approval.review")).toBeLessThan(confirm.indexOf("writeCommandToActiveTerminal("));
+  expect(confirm).toContain("if (!result.ok || !isCurrentTerminalTarget(approval.target))");
+  const supervised = source.slice(source.indexOf("const sendCommandToTerminal = "), source.indexOf("const reviewRequest = useRef(0);"));
+  expect(supervised.indexOf("if (!supervisedWriteAllowed(planned.plan.command, options.review)) return \"blocked\";")).toBeGreaterThan(-1);
+  expect(supervised.indexOf("supervisedWriteAllowed(")).toBeLessThan(supervised.indexOf("writeCommandToActiveTerminal("));
+  expect(source).toContain("auto: mayAnalyzeAutomatically(getSession(sessionId).autoCommandFollowup !== false, review)");
+});
+
+it("stages a Production protected command only in the reviewed session, without Enter", () => {
+  const stage = source.slice(source.indexOf("const stagePendingRun = async"), source.indexOf("const copyPendingRun = async"));
+  expect(stage).toContain('approval.review.decision.kind !== "blocked" || !approval.review.decision.canStage');
+  expect(stage).toContain("scope.scopeToken !== approval.review.binding.scopeToken || !isBindingCurrent(approval.review.binding).ok");
+  expect(stage).toContain("await stageScreenCommand(leafId, scope, approval.plan.command);");
+  expect(stage).not.toContain("writeCommandToActiveTerminal");
+});
+
+it("keeps AI edit auto-apply off where Production Guard does not trust the workspace", () => {
+  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed;");
+  expect(source).toContain("aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}");
+});

@@ -127,7 +127,7 @@ import { toast as showToast } from "../toast";
 import { detachedChat, useDetachedChat } from "../ai/popout";
 import { useChatWindow } from "../ai/useChatWindow";
 import { getWorkspaceRunDecision } from "./commandRun";
-import { notifyTerminalFolderUnavailable, runComposerTerminalCommand } from "./composerTerminalRun";
+import { mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { ComposerResponse } from "./ComposerResponse";
 import { parseComposerResponseParts } from "./composerResponseParts";
 import { shq } from "../lib/shellQuote";
@@ -2686,7 +2686,7 @@ export function TerminalAiComposer({
         ...receipt, sessionId, ownerId: followupOwnerId,
         /* Output that may hold credentials or customer data is never sent to
            the provider without the person asking (Production Guard). */
-        auto: getSession(sessionId).autoCommandFollowup !== false && !review?.sensitive
+        auto: mayAnalyzeAutomatically(getSession(sessionId).autoCommandFollowup !== false, review)
           && (!getSession(sessionId).task || getSession(sessionId).task?.status === "running"),
         target: { ...target, cwd: !target.isRemote && destinationCwd ? destinationCwd : target.cwd },
       }) : undefined,
@@ -2736,16 +2736,13 @@ export function TerminalAiComposer({
 
   /** Pilot steps arrive already reviewed and approved by the Pilot's own card;
    *  the binding is checked once more right before the write. */
-  const sendCommandToTerminal = (command: string, options?: { supervisedRemote?: boolean; review?: ExecutionReview }): SendCommandResult => {
+  const sendCommandToTerminal = (command: string, options: { supervisedRemote?: boolean; review: ExecutionReview }): SendCommandResult => {
     const cmd = command.trim();
     if (!cmd) return "blocked";
     const planned = planCommandRun(cmd, options);
     if (planned.kind !== "ready") return planned.kind;
-    if (options?.review) {
-      const current = isBindingCurrent(options.review.binding);
-      if (!current.ok || options.review.command !== planned.plan.command) return "blocked";
-    }
-    return writeCommandToActiveTerminal(planned.plan.command, planned.plan.destinationCwd, planned.plan.evidenceCommand, planned.plan.followup, options?.review) ? "sent" : "blocked";
+    if (!supervisedWriteAllowed(planned.plan.command, options.review)) return "blocked";
+    return writeCommandToActiveTerminal(planned.plan.command, planned.plan.destinationCwd, planned.plan.evidenceCommand, planned.plan.followup, options.review) ? "sent" : "blocked";
   };
 
   const reviewRequest = useRef(0);
@@ -2769,13 +2766,9 @@ export function TerminalAiComposer({
       return;
     }
     if (request !== reviewRequest.current || getSession(sessionId).task?.id !== taskId) return;
-    if (review.decision.kind === "run") {
-      const current = isBindingCurrent(review.binding);
-      if (current.ok) { writeCommandToActiveTerminal(plan.command, plan.destinationCwd, plan.evidenceCommand, plan.followup, review); return; }
-      setPendingRun({ sessionId, taskId, review, plan, target, changes: current.changes });
-      return;
-    }
-    setPendingRun({ sessionId, taskId, review, plan, target });
+    const next = nextComposerRunStep(review);
+    if (next.kind === "write") { writeCommandToActiveTerminal(plan.command, plan.destinationCwd, plan.evidenceCommand, plan.followup, next.review); return; }
+    setPendingRun({ sessionId, taskId, review, plan, target, ...(next.changes ? { changes: next.changes } : {}) });
   };
 
   const runCommand = (command: string) => {

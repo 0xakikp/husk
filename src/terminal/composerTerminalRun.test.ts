@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAiTask } from "../ai/taskMode";
 import { setActiveTerminalCwd, setActiveTerminalPtyId, setActiveTerminalRunner, type TerminalRunFailureReason } from "../ai/terminalContext";
-import { notifyTerminalFolderUnavailable, runComposerTerminalCommand } from "./composerTerminalRun";
+import { mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { toast } from "../toast";
+import { isBindingCurrent, type ExecutionReview } from "../guard/executionReview";
 
 vi.mock("../toast", () => ({ toast: vi.fn() }));
+/* The real binding check is covered in executionReview.test.ts. */
+vi.mock("../guard/executionReview", () => ({ isBindingCurrent: vi.fn(() => ({ ok: true })) }));
 beforeEach(() => {
   setActiveTerminalPtyId(11); setActiveTerminalCwd("/project");
   vi.mocked(toast).mockClear();
@@ -78,4 +81,40 @@ it("distinguishes unknown working directory from absence of a terminal", () => {
   setActiveTerminalPtyId(null);
   notifyTerminalFolderUnavailable();
   expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: "No active terminal" }));
+});
+
+/* Production Guard (Phase 10C) · A1 decisions after the review. */
+const review = (decision: ExecutionReview["decision"], extra: Partial<ExecutionReview> = {}) =>
+  ({ id: "review-1", command: "rm -rf build", decision, binding: { command: "rm -rf build" }, sensitive: null, ...extra }) as unknown as ExecutionReview;
+
+it("writes a command the guard lets run only while the terminal is still the reviewed one", () => {
+  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: true });
+  expect(nextComposerRunStep(review({ kind: "run" }))).toMatchObject({ kind: "write" });
+  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
+  expect(nextComposerRunStep(review({ kind: "run" }))).toMatchObject({ kind: "review", changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
+});
+
+it.each<[string, ExecutionReview["decision"]]>([
+  ["needs approval", { kind: "approve", reasons: ["It is destructive."] }],
+  ["is blocked", { kind: "blocked", reason: "Production protected.", canStage: true }],
+])("shows the review card when the command %s", (_name, decision) => {
+  expect(nextComposerRunStep(review(decision))).toEqual({ kind: "review", review: review(decision) });
+  expect(isBindingCurrent).not.toHaveBeenCalled();
+});
+
+it("writes a Pilot step only for its exact, current, unblocked review", () => {
+  expect(supervisedWriteAllowed("rm -rf build", review({ kind: "approve", reasons: ["x"] }))).toBe(true);
+  expect(supervisedWriteAllowed("rm -rf build", undefined)).toBe(false);
+  expect(supervisedWriteAllowed("rm -rf dist", review({ kind: "approve", reasons: ["x"] }))).toBe(false);
+  expect(supervisedWriteAllowed("rm -rf build", review({ kind: "blocked", reason: "Production protected.", canStage: true }))).toBe(false);
+  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The folder changed."] });
+  expect(supervisedWriteAllowed("rm -rf build", review({ kind: "run" }))).toBe(false);
+});
+
+it("never analyses output automatically when it may hold secrets or data", () => {
+  expect(mayAnalyzeAutomatically(true, review({ kind: "run" }))).toBe(true);
+  expect(mayAnalyzeAutomatically(true, null)).toBe(true);
+  expect(mayAnalyzeAutomatically(false, review({ kind: "run" }))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, { sensitive: "secrets" }))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, { sensitive: "data" }))).toBe(false);
 });
