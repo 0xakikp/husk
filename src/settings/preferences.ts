@@ -4,6 +4,7 @@ import type { TerminalThemePreset } from "../styles/terminalTheme";
 import type { FontFamilyId } from "../styles/fonts";
 import { persistNativeConfigSection, subscribeNativeConfigDocument } from "./nativeConfig";
 import { DEFAULT_LANGUAGE_SERVER_SETTINGS, validateLanguageServerSettings, type LanguageServerSettings } from "../lsp/registry";
+import { validateProtectionAssignments, type ProtectionAssignment } from "../guard/policy";
 
 export type WordWrap = "off" | "on" | "bounded";
 export type EditorCursorStyle = "line" | "block" | "underline";
@@ -159,6 +160,11 @@ export type Prefs = {
   /** Connections hidden from model pickers (Settings → Connections). Turning
       one off never signs out of it or changes its own configuration. */
   disabledConnections: string[];
+  /** Production Guard (Phase 10C): explicit protection levels for workspace
+      folders, SSH hosts, Kubernetes contexts, cloud profiles, Terraform
+      workspaces and other targets (Settings → Permissions). Anything
+      unassigned keeps the guard’s defaults. */
+  productionGuardAssignments: ProtectionAssignment[];
 
   // Background
   background: BackgroundSettings;
@@ -351,6 +357,7 @@ const DEFAULT: Prefs = {
   workflowSuggestionsEnabled: true,
   workflowSuggestionDismissals: [],
   disabledConnections: [],
+  productionGuardAssignments: [],
 
   background: {
     dir: "",
@@ -543,6 +550,9 @@ export function validatePreferences(value: unknown): Prefs {
     ? current.workflowSuggestionDismissals.filter((value): value is string => text(value, 256)).slice(-100) : [];
   merged.disabledConnections = Array.isArray(current.disabledConnections)
     ? [...new Set(current.disabledConnections.filter((value): value is string => text(value, 64)))].slice(0, 64) : [];
+  // Invalid entries are dropped one by one; a repeated target keeps its
+  // strictest level, so a hand-edited file cannot lower protection.
+  merged.productionGuardAssignments = validateProtectionAssignments(current.productionGuardAssignments);
   merged.languageServers = validateLanguageServerSettings(current.languageServers);
   merged.aiAgents = validatedAgents(current.aiAgents);
   merged.aiPromptTemplates = validatedTemplates(current.aiPromptTemplates);

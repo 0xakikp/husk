@@ -1,0 +1,1466 @@
+/* Production Guard · shell, system, SSH, Git, network, database and package
+ * tool tables (Phase 10C), and the registry the classifier dispatches on.
+ * Infrastructure CLIs live in classifyInfra.ts. A name missing here is an
+ * unknown program; a script is unknown. */
+
+import type { ShellWord } from "./shellParse";
+import type { CommandRisk, Selector, SensitiveKind, TargetDraft, ToolHandler, ToolInput, ToolVerdict } from "./classify";
+import {
+  flags, hasLetter, hasOption, lit, option, optionValues, parseArgs, sensitiveReadPath, shown, writeRisk,
+} from "./classifyArgs";
+import { INFRA_HANDLERS, classifySql, genericVerbs } from "./classifyInfra";
+
+const RANK: Readonly<Record<CommandRisk, number>> = { "read-only": 0, mutating: 1, unknown: 2, destructive: 3 };
+const worse = (a: CommandRisk, b: CommandRisk): CommandRisk => RANK[a] >= RANK[b] ? a : b;
+
+const read = (operation: string, extra: Partial<ToolVerdict> = {}): ToolVerdict => ({ family: "linux", risk: "read-only", operation, ...extra });
+const change = (operation: string, extra: Partial<ToolVerdict> = {}): ToolVerdict => ({ family: "linux", risk: "mutating", operation, ...extra });
+const unknown = (operation: string, reason: string, extra: Partial<ToolVerdict> = {}): ToolVerdict => ({ family: "linux", risk: "unknown", operation, reasons: [reason], ...extra });
+const destroy = (operation: string, reason: string, extra: Partial<ToolVerdict> = {}): ToolVerdict => ({ family: "linux", risk: "destructive", operation, reasons: [reason], ...extra });
+
+const values = (args: readonly ShellWord[]) => args.map((word) => word.value);
+const nonOptions = (args: readonly ShellWord[]) => args.filter((word) => word.dynamic || !word.value.startsWith("-") || word.value === "-");
+const onlyVersion = (args: readonly ShellWord[]) => args.length === 1 && !args[0].dynamic && ["--version", "-V", "-v", "version", "--help", "-h", "help"].includes(args[0].value);
+
+/** Paths a reader would print; credentials make the output secret. */
+function readerVerdict(name: string, args: readonly ShellWord[], extra: Partial<ToolVerdict> = {}): ToolVerdict {
+  const paths = nonOptions(args);
+  const secret = paths.some((word) => sensitiveReadPath(word.value));
+  return read(name, { resources: shown(paths), sensitive: secret ? "secrets" : null,
+    reasons: secret ? ["It reads a file that can contain credentials."] : [], ...extra });
+}
+
+/** Commands that write their path arguments. Shell, SSH, credential and
+ *  system files make the write destructive. */
+function writerVerdict(name: string, paths: readonly ShellWord[], base: CommandRisk = "mutating", extra: Partial<ToolVerdict> = {}): ToolVerdict {
+  let risk = base;
+  const reasons: string[] = [];
+  for (const path of paths) {
+    if (writeRisk(path.value) === "destructive") {
+      risk = "destructive";
+      reasons.push(`It changes ${path.value}, a shell, SSH, credential or system file.`);
+    }
+  }
+  return { family: "linux", risk, operation: name, resources: shown(paths), writes: true, reasons, ...extra };
+}
+
+/* ── Shell ──────────────────────────────────────────────────────────────── */
+
+const folderMove: ToolHandler = (input) => {
+  const args = input.args.filter((word) => !(!word.dynamic && /^-[LPe@]+$/.test(word.value)));
+  const name = input.program;
+  if (name === "popd") return { family: "shell", risk: "read-only", operation: "popd", folder: { path: null, moves: true } };
+  const target = args[0];
+  // cd alone goes home; pushd alone swaps with the previous folder.
+  if (!target) return { family: "shell", risk: "read-only", operation: name, folder: { path: name === "cd" || name === "chdir" ? "~" : null, moves: true } };
+  const word = target.value === "--" && args[1] ? args[1] : target;
+  const known = word.home === true || !word.dynamic;
+  const path = !known || word.value === "-" || /^[+-]\d+$/.test(word.value) ? null : word.value;
+  return { family: "shell", risk: "read-only", operation: name, folder: { path, moves: true }, resources: path ? [path] : [] };
+};
+
+type EnvTarget = (value: string | null) => { targets: TargetDraft[]; selectors: Selector[]; what: string };
+
+const ENV_TARGETS: Readonly<Record<string, EnvTarget>> = {
+  KUBECONFIG: (value) => ({ targets: [{ kind: "kubernetes-context", value: null, source: "command", ambiguous: true }], selectors: [{ kind: "kubeconfig", value }], what: "kubeconfig" }),
+  HELM_KUBECONTEXT: (value) => ({ targets: [{ kind: "kubernetes-context", value, source: "command" }], selectors: [{ kind: "kubernetes-context", value }], what: "Kubernetes context" }),
+  AWS_PROFILE: (value) => ({ targets: [{ kind: "cloud-profile", scope: "aws", value, source: "command" }], selectors: [{ kind: "cloud-profile", scope: "aws", value }], what: "AWS profile" }),
+  AWS_DEFAULT_PROFILE: (value) => ENV_TARGETS.AWS_PROFILE(value),
+  AWS_REGION: (value) => ({ targets: [], selectors: [{ kind: "cloud-region", scope: "aws", value }], what: "AWS region" }),
+  AWS_DEFAULT_REGION: (value) => ENV_TARGETS.AWS_REGION(value),
+  AWS_ACCESS_KEY_ID: () => ({ targets: [{ kind: "cloud-profile", scope: "aws", value: null, source: "command" }], selectors: [], what: "AWS credentials" }),
+  AWS_SECRET_ACCESS_KEY: () => ENV_TARGETS.AWS_ACCESS_KEY_ID(null),
+  AWS_SESSION_TOKEN: () => ENV_TARGETS.AWS_ACCESS_KEY_ID(null),
+  CLOUDSDK_CORE_PROJECT: (value) => ({ targets: [{ kind: "cloud-profile", scope: "gcloud", value, source: "command" }], selectors: [{ kind: "cloud-profile", scope: "gcloud", value }], what: "Google Cloud project" }),
+  CLOUDSDK_ACTIVE_CONFIG_NAME: (value) => ENV_TARGETS.CLOUDSDK_CORE_PROJECT(value),
+  GOOGLE_APPLICATION_CREDENTIALS: () => ({ targets: [{ kind: "cloud-profile", scope: "gcloud", value: null, source: "command" }], selectors: [], what: "Google Cloud credentials" }),
+  AZURE_SUBSCRIPTION_ID: (value) => ({ targets: [{ kind: "cloud-profile", scope: "azure", value, source: "command" }], selectors: [{ kind: "cloud-profile", scope: "azure", value }], what: "Azure subscription" }),
+  ARM_SUBSCRIPTION_ID: (value) => ENV_TARGETS.AZURE_SUBSCRIPTION_ID(value),
+  OCI_CLI_PROFILE: (value) => ({ targets: [{ kind: "cloud-profile", scope: "oci", value, source: "command" }], selectors: [{ kind: "cloud-profile", scope: "oci", value }], what: "Oracle Cloud profile" }),
+  OS_CLOUD: (value) => ({ targets: [{ kind: "cloud-profile", scope: "openstack", value, source: "command" }], selectors: [{ kind: "cloud-profile", scope: "openstack", value }], what: "OpenStack cloud" }),
+  OS_AUTH_URL: () => ({ targets: [{ kind: "cloud-profile", scope: "openstack", value: null, source: "command" }], selectors: [], what: "OpenStack credentials" }),
+  OS_PROJECT_NAME: () => ENV_TARGETS.OS_AUTH_URL(null),
+  OS_PROJECT_ID: () => ENV_TARGETS.OS_AUTH_URL(null),
+  TF_WORKSPACE: (value) => ({ targets: [{ kind: "terraform-workspace", value, source: "command" }], selectors: [{ kind: "terraform-workspace", value }], what: "Terraform workspace" }),
+  DOCKER_CONTEXT: (value) => ({ targets: value === "default" ? [] : [{ kind: "other", scope: "docker-context", value, source: "command" }], selectors: [{ kind: "docker-context", value }], what: "Docker context" }),
+  DOCKER_HOST: (value) => ({ targets: [{ kind: "other", scope: "docker-context", value: null, source: "command" }], selectors: [{ kind: "docker-host", value }], what: "Docker host" }),
+  CONTAINER_HOST: (value) => ({ targets: [{ kind: "other", scope: "podman-connection", value: null, source: "command" }], selectors: [{ kind: "docker-host", value }], what: "Podman host" }),
+  PGHOST: (value) => ({ targets: [{ kind: "other", scope: "database", value, source: "command" }], selectors: [{ kind: "database-host", value }], what: "database host" }),
+  MYSQL_HOST: (value) => ENV_TARGETS.PGHOST(value),
+  ANSIBLE_INVENTORY: (value) => ({ targets: [{ kind: "other", scope: "ansible-inventory", value, source: "command" }], selectors: [{ kind: "ansible-inventory", value }], what: "Ansible inventory" }),
+  VAULT_ADDR: (value) => ({ targets: [{ kind: "other", scope: "vault", value, source: "command" }], selectors: [{ kind: "other", label: "Vault server", value }], what: "Vault server" }),
+  PULUMI_STACK: (value) => ({ targets: [{ kind: "other", scope: "pulumi-stack", value, source: "command" }], selectors: [], what: "Pulumi stack" }),
+};
+
+const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+
+/** export, declare and bare NAME=value: the shell changes, and with an
+ *  infrastructure variable, so does what later commands act on. */
+const exportVars: ToolHandler = (input) => {
+  const name = input.written ? input.program : "variable assignment";
+  const words = input.args.filter((word) => !(!word.dynamic && /^[-+][a-zA-Z]+$/.test(word.value)));
+  if (!words.length) {
+    return input.args.some((word) => /^-[a-zA-Z]*f/.test(word.value))
+      ? read(name, { family: "shell" })
+      : read(name, { family: "shell", sensitive: "secrets", reasons: ["It prints shell variables, which can contain credentials."] });
+  }
+  const targets: TargetDraft[] = [];
+  const selectors: Selector[] = [];
+  const switched: string[] = [];
+  let secret = false;
+  for (const word of words) {
+    const match = ASSIGNMENT.exec(word.value);
+    const variable = match ? match[1] : word.value;
+    const value = match ? (word.dynamic ? null : word.value.slice(word.value.indexOf("=") + 1)) : null;
+    if (/(?:SECRET|TOKEN|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL)/i.test(variable)) secret = true;
+    const mapping = ENV_TARGETS[variable];
+    if (!mapping) continue;
+    const resolved = mapping(input.program === "unset" ? null : value || null);
+    targets.push(...resolved.targets);
+    selectors.push(...resolved.selectors);
+    switched.push(resolved.what);
+  }
+  const infrastructure = switched.length > 0;
+  return {
+    family: "shell", risk: "mutating", operation: name, infrastructure, targets, selectors,
+    resources: shown(words.map((word) => ({ ...word, value: ASSIGNMENT.exec(word.value)?.[1] ?? word.value }))),
+    impact: infrastructure ? `Changes which ${[...new Set(switched)].join(" and ")} later commands in this shell use.` : "Changes variables in this shell.",
+    sensitive: secret ? "secrets" : null,
+    reasons: secret ? ["It puts a credential into the shell environment."] : [],
+  };
+};
+
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "mksh", "yash", "busybox"]);
+
+const shell: ToolHandler = (input) => {
+  const name = input.program;
+  let args = input.args;
+  if (name === "busybox") {
+    if (lit(args[0]) !== "sh" && lit(args[0]) !== "ash") {
+      const nested = args.slice(0);
+      if (!nested.length) return read("busybox", { family: "shell" });
+      input.nestedWords(nested);
+      return read("busybox", { family: "shell" });
+    }
+    args = args.slice(1);
+  }
+  let script: ShellWord | null = null;
+  let readsCommand = false;
+  let index = 0;
+  let noExec = false;
+  for (; index < args.length; index++) {
+    const word = args[index];
+    const value = word.value;
+    if (word.dynamic) return unknown(name, `${name} is given an argument expanded when it runs.`, { family: "shell" });
+    if (value === "--" || value === "-") { index++; break; }
+    if (/^[-+]o$/.test(value) || /^[-+]O$/.test(value)) { index++; continue; }
+    if (/^--(?:login|norc|noprofile|posix|noediting|restricted|verbose|rcfile|init-file|debugger|dump-strings|dump-po-strings|pretty-print|protected|no-rcs|no-globalrcs)$/.test(value)) {
+      if (value === "--rcfile" || value === "--init-file") index++;
+      continue;
+    }
+    if (/^[-+][a-zA-Z]+$/.test(value)) {
+      if (value.startsWith("-") && value.includes("c")) readsCommand = true;
+      if (value.startsWith("-") && value.includes("n")) noExec = true;
+      // -o and -O take an option name (bash -euo pipefail).
+      if (/[oO]$/.test(value)) index++;
+      continue;
+    }
+    break;
+  }
+  if (readsCommand) {
+    script = args[index] ?? null;
+    if (!script) return unknown(name, `${name} -c without a command.`, { family: "shell" });
+    if (script.dynamic) return unknown(name, `The command ${name} runs is built when it runs.`, { family: "shell" });
+    if (noExec) return read(`${name} -n`, { family: "shell" });
+    input.nestedText(script.value);
+    return read(`${name} -c`, { family: "shell" });
+  }
+  const file = args[index];
+  if (file) return unknown(`${name} ${file.value}`, `It runs the script ${file.value}, which Glyph cannot read.`, { family: "interpreter" });
+  if (input.stdin.script !== null) {
+    input.nestedText(input.stdin.script);
+    return read(name, { family: "shell", reasons: [] });
+  }
+  if (input.stdin.piped) return unknown(name, `${name} runs commands from its input, which Glyph cannot see.`, { family: "shell" });
+  return unknown(name, `It opens a new shell; Glyph cannot see what runs in it.`, { family: "shell" });
+};
+
+const evalCommand: ToolHandler = (input) => {
+  if (!input.args.length) return read("eval", { family: "shell" });
+  if (input.args.some((word) => word.dynamic)) return unknown("eval", "eval runs text built when the command runs.", { family: "shell" });
+  input.nestedText(values(input.args).join(" "));
+  return read("eval", { family: "shell" });
+};
+
+const XARGS = flags({
+  values: ["-n", "-L", "-l", "-P", "-I", "-d", "-E", "-e", "-s", "-a", "--max-args", "--max-lines", "--max-procs", "--replace", "--delimiter", "--eof", "--max-chars", "--arg-file", "--process-slot-var"],
+  booleans: ["-0", "--null", "-r", "--no-run-if-empty", "-t", "--verbose", "-p", "--interactive", "-x", "--exit", "-o", "--open-tty"],
+});
+
+const xargs: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, XARGS, { commandAfter: 0 });
+  if (parsed.unknown.length) return unknown("xargs", `xargs option ${parsed.unknown[0].name} is not one Glyph knows.`, { family: "shell" });
+  if (parsed.dynamic.length) return unknown("xargs", "xargs is given arguments expanded when it runs.", { family: "shell" });
+  if (!parsed.rest.length) return read("xargs", { family: "shell" });
+  input.nestedWords(parsed.rest);
+  return read("xargs", { family: "shell", reasons: [], resources: ["arguments read from its input"] });
+};
+
+const WATCH = flags({ values: ["-n", "--interval", "-q", "--equexit"], booleans: ["-d", "--differences", "-t", "--no-title", "-g", "--chgexit", "-e", "--errexit", "-b", "--beep", "-c", "--color", "-x", "--exec", "-p", "--precise", "-w", "--no-wrap", "-r", "--no-rerun"] });
+
+const watch: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, WATCH, { commandAfter: 0 });
+  if (parsed.unknown.length || !parsed.rest.length) return unknown("watch", "watch has options or a command Glyph cannot read.", { family: "shell" });
+  if (hasOption(parsed, "-x", "--exec")) input.nestedWords(parsed.rest);
+  else if (parsed.rest.some((word) => word.dynamic)) return unknown("watch", "watch runs text built when the command runs.", { family: "shell" });
+  else input.nestedText(values(parsed.rest).join(" "));
+  return read("watch", { family: "shell" });
+};
+
+const FIND_ACTIONS = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+
+const find: ToolHandler = (input) => {
+  const args = input.args;
+  let risk: CommandRisk = "read-only";
+  const reasons: string[] = [];
+  let writes = false;
+  for (let index = 0; index < args.length; index++) {
+    const value = args[index].value;
+    if (value === "-delete") { risk = worse(risk, "destructive"); reasons.push("find -delete removes every file it matches."); continue; }
+    if (FIND_ACTIONS.has(value)) {
+      const end = args.findIndex((word, at) => at > index && (word.value === ";" || word.value === "+"));
+      const nested = args.slice(index + 1, end < 0 ? args.length : end);
+      if (end < 0 || !nested.length) { risk = worse(risk, "unknown"); reasons.push(`find ${value} has a command Glyph cannot read.`); break; }
+      input.nestedWords(nested);
+      index = end;
+      continue;
+    }
+    if (/^-f(?:print0?|printf|ls)$/.test(value)) { writes = true; risk = worse(risk, "mutating"); index++; }
+  }
+  return { family: "linux", risk, operation: "find", reasons, writes, resources: shown(args.filter((word) => !word.value.startsWith("-")).slice(0, 1)) };
+};
+
+const fd: ToolHandler = (input) => {
+  const index = input.args.findIndex((word) => ["-x", "--exec", "-X", "--exec-batch"].includes(word.value));
+  if (index < 0) return read(input.program);
+  const nested = input.args.slice(index + 1);
+  const end = nested.findIndex((word) => word.value === ";");
+  const command = end < 0 ? nested : nested.slice(0, end);
+  if (!command.length) return unknown(input.program, "fd --exec has no command Glyph can read.");
+  input.nestedWords(command);
+  return read(input.program);
+};
+
+/* ── Text tools ─────────────────────────────────────────────────────────── */
+
+const sed: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-e", "--expression", "-f", "--file", "-l", "--line-length"], booleans: ["-n", "--quiet", "--silent", "-E", "-r", "--regexp-extended", "-s", "--separate", "-u", "--unbuffered", "-z", "--null-data", "--posix", "--debug", "--sandbox"] }));
+  const inPlace = [...parsed.options.keys()].some((name) => name === "--in-place" || /^-[a-zA-Z]*i/.test(name)) || optionValues(parsed, "-i").length > 0;
+  // BSD sed: -i '' takes an empty backup suffix as its own word.
+  if (inPlace && parsed.positionals[0]?.value === "" && parsed.positionals[0].quoted) parsed.positionals.shift();
+  const scripts = [...optionValues(parsed, "-e", "--expression"), ...(parsed.options.has("-e") || parsed.options.has("--expression") ? [] : [lit(parsed.positionals[0])])];
+  if (hasOption(parsed, "-f", "--file")) return unknown("sed -f", "It runs a sed script from a file Glyph cannot read.");
+  if (scripts.some((script) => script === null)) return unknown("sed", "The sed script is built when the command runs.");
+  const runsCommands = !hasOption(parsed, "--sandbox") && scripts.some((script) => /(?:^|[;\n{}]\s*)(?:[0-9$,]+\s*)?e(?:\s|$)|\/[gpIiMm0-9]*e[gpIiMm0-9]*(?:;|$|\s|\})/.test(script ?? ""));
+  const writesFile = scripts.some((script) => /(?:^|[;\n}]\s*)w\s|\/[gpIiMm0-9]*w\s/.test(script ?? ""));
+  if (runsCommands) return unknown("sed", "The sed script runs shell commands (the e command or flag).");
+  const files = parsed.positionals.slice(parsed.options.has("-e") || parsed.options.has("--expression") ? 0 : 1);
+  if (inPlace || writesFile) return writerVerdict(inPlace ? "sed -i" : "sed", inPlace ? files : [], "mutating", { impact: "Edits files in place." });
+  return readerVerdict("sed", files);
+};
+
+const awk: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-F", "-v", "-f", "--file", "-i", "--include", "-E", "--exec", "--field-separator", "--assign"], booleans: ["-b", "-c", "-O", "-P", "--posix", "-S", "--sandbox"] }));
+  if (hasOption(parsed, "-f", "--file", "-E", "--exec")) return unknown(input.program, `It runs an ${input.program} program from a file Glyph cannot read.`);
+  const program = parsed.positionals[0];
+  if (!program || program.dynamic) return unknown(input.program, `The ${input.program} program is built when the command runs.`);
+  const text = program.value;
+  const inPlace = optionValues(parsed, "-i", "--include").some((value) => value === "inplace");
+  if (!hasOption(parsed, "--sandbox", "-S") && (/\bsystem\s*\(/.test(text) || /\|\s*getline|"[^"]*"\s*\|/.test(text) || /\|&/.test(text))) {
+    return unknown(input.program, `The ${input.program} program runs shell commands.`);
+  }
+  if (inPlace) return writerVerdict(`${input.program} -i inplace`, parsed.positionals.slice(1));
+  if (/\bprintf?\b[^;{}]*>{1,2}\s*["$a-zA-Z]/.test(text)) return change(input.program, { writes: true, reasons: [`The ${input.program} program writes to a file.`] });
+  return readerVerdict(input.program, parsed.positionals.slice(1));
+};
+
+const jq: ToolHandler = (input) => {
+  const inPlace = input.args.some((word) => word.value === "-i" || word.value === "--inplace" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(word.value) && input.program === "yq");
+  if (inPlace) return writerVerdict(`${input.program} -i`, nonOptions(input.args).slice(1));
+  const program = nonOptions(input.args)[0];
+  if (program && !program.dynamic && /\$ENV|\benv\b/.test(program.value)) {
+    return read(input.program, { sensitive: "secrets", reasons: ["It reads environment variables, which can contain credentials."] });
+  }
+  return readerVerdict(input.program, nonOptions(input.args).slice(1));
+};
+
+const sort: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-o", "--output", "-k", "--key", "-t", "--field-separator", "-S", "--buffer-size", "-T", "--temporary-directory", "--parallel", "--batch-size", "--files0-from"], booleans: [] }));
+  const output = option(parsed, "-o", "--output");
+  if (output !== undefined) return writerVerdict("sort -o", output === null ? [{ value: "(chosen at run time)", dynamic: true, splittable: false, quoted: false }] : [{ value: output, dynamic: false, splittable: false, quoted: false }]);
+  return readerVerdict("sort", parsed.positionals);
+};
+
+const tee: ToolHandler = (input) => writerVerdict("tee", nonOptions(input.args), "mutating", { impact: "Writes its input to files." });
+
+const READ_ONLY = new Set([
+  "ls", "dir", "vdir", "cat", "bat", "batcat", "less", "more", "most", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "ack",
+  "tree", "stat", "file", "wc", "du", "df", "pwd", "echo", "printf", "true", "false", ":", "date", "cal", "whoami",
+  "id", "groups", "uname", "uptime", "which", "whereis", "type", "whence", "where", "ps", "pgrep", "top", "htop", "btop",
+  "free", "vm_stat", "lsof", "netstat", "ss", "ping", "ping6", "traceroute", "traceroute6", "tracepath", "mtr", "dig", "nslookup",
+  "host", "whois", "uniq", "cut", "tr", "column", "paste", "join", "comm", "diff", "cmp", "xxd", "od", "hexdump", "strings",
+  "base64", "base32", "md5", "md5sum", "shasum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "b2sum", "cksum",
+  "basename", "dirname", "realpath", "readlink", "nproc", "lscpu", "lsblk", "lsusb", "lspci", "sw_vers", "system_profiler",
+  "getconf", "locale", "tty", "man", "info", "help", "tldr", "apropos", "whatis", "test", "[", "[[", "sleep", "seq", "yes",
+  "expr", "bc", "dc", "fold", "fmt", "nl", "rev", "tac", "iconv", "zcat", "zgrep", "zless", "zmore", "bzcat", "xzcat", "zstdcat",
+  "lsattr", "getfacl", "ldd", "otool", "nm", "objdump", "readelf", "last", "lastlog", "w", "who", "users", "iostat", "vmstat",
+  "sar", "mpstat", "nvidia-smi", "jobs", "let", "read", "getopts", "shift", "return", "break", "continue", "wait", "times",
+  "dirs", "clear", "tput", "mdfind", "mdls", "say", "afplay", "pstree", "locate", "numfmt", "factor", "shuf", "look",
+  "units", "hostid", "arch", "machine", "logname", "pinky", "fuser", "pidof", "pmap", "tload", "slabtop", "glances", "duf",
+  "dust", "ncdu", "exa", "eza", "lsd", "fzf", "delta", "difft", "colordiff", "highlight", "pygmentize",
+]);
+
+const ls: ToolHandler = (input) => readerVerdict(input.program, input.args);
+
+/* ── System ─────────────────────────────────────────────────────────────── */
+
+const rmLike: ToolHandler = (input) => {
+  const paths = nonOptions(input.args);
+  const recursive = input.args.some((word) => /^-[a-zA-Z]*[rR]/.test(word.value) || word.value === "--recursive");
+  return { family: "linux", risk: "destructive", operation: input.program, resources: shown(paths), writes: true,
+    impact: recursive ? "Deletes files and folders, including everything inside them. Deleted files are not kept anywhere." : "Deletes files. Deleted files are not kept anywhere.",
+    reasons: [`${input.program} deletes files permanently.`] };
+};
+
+const DESTRUCTIVE_PROGRAMS: Readonly<Record<string, string>> = {
+  rmdir: "rmdir removes folders.", unlink: "unlink deletes a file.", shred: "shred overwrites and deletes files.",
+  srm: "srm overwrites and deletes files.", wipe: "wipe overwrites and deletes files.", truncate: "truncate cuts files short.",
+  wipefs: "wipefs erases file system signatures.", fdisk: "fdisk changes disk partitions.", sfdisk: "sfdisk changes disk partitions.",
+  cfdisk: "cfdisk changes disk partitions.", gdisk: "gdisk changes disk partitions.", sgdisk: "sgdisk changes disk partitions.",
+  parted: "parted changes disk partitions.", mkswap: "mkswap formats a device.", userdel: "userdel deletes a user account.",
+  deluser: "deluser deletes a user account.", groupdel: "groupdel deletes a group.", delgroup: "delgroup deletes a group.",
+  reboot: "It restarts the machine.", poweroff: "It powers off the machine.", halt: "It stops the machine.", shutdown: "It shuts down or restarts the machine.",
+};
+
+const destructiveProgram: ToolHandler = (input) => {
+  if (input.program === "shutdown" && input.args.some((word) => word.value === "-c")) return change("shutdown -c");
+  return destroy(input.program, DESTRUCTIVE_PROGRAMS[input.program] ?? `${input.program} is destructive.`, { resources: shown(nonOptions(input.args)) });
+};
+
+const dd: ToolHandler = (input) => {
+  const output = input.args.find((word) => word.value.startsWith("of="));
+  if (!output) return read("dd", { reasons: [] });
+  return destroy("dd", `dd overwrites ${output.dynamic ? "a target chosen when the command runs" : output.value.slice(3)} block by block.`, { writes: true });
+};
+
+const copyMove: ToolHandler = (input) => {
+  const paths = nonOptions(input.args).filter((word) => !/^-/.test(word.value));
+  const targetDirectory = input.args.findIndex((word) => word.value === "-t" || word.value === "--target-directory");
+  const destination = targetDirectory >= 0 ? input.args[targetDirectory + 1] : paths[paths.length - 1];
+  const verdict = writerVerdict(input.program, destination ? [destination] : [], "mutating");
+  return { ...verdict, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." };
+};
+
+const permission: ToolHandler = (input) => {
+  const paths = nonOptions(input.args).slice(input.program === "chmod" || input.program === "chown" || input.program === "chgrp" ? 1 : 0);
+  return writerVerdict(input.program, paths, "mutating", { impact: "Changes who can read, write or run files." });
+};
+
+const maker: ToolHandler = (input) => writerVerdict(input.program, nonOptions(input.args));
+
+const tar: ToolHandler = (input) => {
+  const first = input.args[0]?.value ?? "";
+  const mode = first.startsWith("-") ? first : `-${first}`;
+  const long = values(input.args);
+  if (long.includes("--delete")) return destroy("tar --delete", "It deletes files from an archive.");
+  if (/^-[a-zA-Z]*t/.test(mode) || long.includes("--list")) return read("tar (list)");
+  if (/^-[a-zA-Z]*[xcru]/.test(mode) || long.some((value) => ["--extract", "--get", "--create", "--append", "--update"].includes(value))) {
+    return change("tar", { writes: true, impact: /^-[a-zA-Z]*x/.test(mode) || long.includes("--extract") ? "Extracts files, replacing any with the same names." : "Writes an archive." });
+  }
+  return unknown("tar", "Glyph cannot tell which tar mode this is.");
+};
+
+const archive: ToolHandler = (input) => {
+  const listing = input.args.some((word) => ["-l", "-v", "-t", "-Z", "--list", "--test", "-c", "--stdout", "-k", "--keep"].includes(word.value) && !(input.program === "zip"));
+  if (listing && input.args.some((word) => ["-l", "-t", "-Z", "--list", "--test", "-c", "--stdout"].includes(word.value))) return read(`${input.program}`);
+  return change(input.program, { writes: true, impact: "Writes or replaces files." });
+};
+
+const EDITORS = new Set(["vi", "vim", "nvim", "nano", "emacs", "micro", "ed", "ex", "pico", "joe", "mcedit", "code", "subl", "hx", "helix", "kak", "gedit", "kate", "zed", "cursor", "windsurf"]);
+const editor: ToolHandler = (input) => change(input.program, { writes: true, impact: "Opens files in an editor where they can be changed.", resources: shown(nonOptions(input.args)) });
+
+const processes: ToolHandler = (input) => {
+  if (input.args.some((word) => word.value === "-l" || word.value === "-L" || word.value === "--list")) return read(input.program);
+  return change(input.program, { impact: "Stops or signals running processes.", resources: shown(nonOptions(input.args)) });
+};
+
+const systemctl: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-t", "--type", "-p", "--property", "-H", "--host", "-M", "--machine", "--state", "-n", "--lines", "-o", "--output", "--signal", "-s"], booleans: ["--user", "--system", "--global", "-a", "--all", "-l", "--full", "--no-pager", "-q", "--quiet", "--now", "--no-block", "-f", "--force", "--failed", "-r", "--recursive", "--version", "-h", "--help"] }));
+  const verb = lit(parsed.positionals[0]) ?? "";
+  const remote = hasOption(parsed, "-H", "--host", "-M", "--machine");
+  const base = { infrastructure: remote, targets: remote ? [{ kind: "ssh-host" as const, value: option(parsed, "-H", "--host") || null, source: "command" as const }] : [] };
+  if (!verb || /^(?:status|show|cat|help|is-active|is-enabled|is-failed|is-system-running|list-[a-z-]+|get-default|show-environment)$/.test(verb)) return read(`systemctl${verb ? ` ${verb}` : ""}`, base);
+  if (/^(?:reboot|poweroff|halt|kexec|emergency|rescue|soft-reboot)$/.test(verb)) return destroy(`systemctl ${verb}`, "It stops or restarts the machine.", base);
+  if (/^(?:start|stop|restart|reload|try-restart|reload-or-restart|try-reload-or-restart|enable|disable|reenable|mask|unmask|daemon-reload|daemon-reexec|kill|isolate|edit|set-property|reset-failed|link|revert|preset|preset-all|set-default|set-environment|unset-environment|clean|freeze|thaw)$/.test(verb)) {
+    return change(`systemctl ${verb}`, { ...base, resources: shown(parsed.positionals.slice(1)), impact: "Starts, stops or changes system services." });
+  }
+  return unknown(`systemctl ${verb}`, `systemctl ${verb} is not an action Glyph knows.`, base);
+};
+
+const service: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.includes("--status-all") || args[1] === "status" || args.length === 0) return read("service");
+  return change(`service ${args.slice(0, 2).join(" ")}`, { impact: "Starts, stops or changes a system service." });
+};
+
+const journalctl: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.some((value) => /^--vacuum-/.test(value))) return destroy("journalctl --vacuum", "It deletes stored logs.");
+  if (args.some((value) => ["--rotate", "--flush", "--sync", "--relinquish-var", "--smart-relinquish-var", "--setup-keys", "--update-catalog"].includes(value))) return change("journalctl");
+  return read("journalctl", { sensitive: "data", reasons: ["System logs can contain customer data."] });
+};
+
+const dmesg: ToolHandler = (input) => input.args.some((word) => ["-c", "-C", "--clear", "--read-clear", "-D", "-E", "--console-off", "--console-on", "-n", "--console-level"].includes(word.value))
+  ? change("dmesg") : read("dmesg");
+
+const crontab: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.some((value) => /^-[a-zA-Z]*r/.test(value))) return destroy("crontab -r", "It deletes every scheduled job.");
+  if (args.some((value) => /^-[a-zA-Z]*l/.test(value))) return read("crontab -l");
+  return change("crontab", { impact: "Changes scheduled jobs, which run commands later." });
+};
+
+const mount: ToolHandler = (input) => input.args.length === 0 || (input.program === "mount" && input.args.every((word) => /^-[lv]$/.test(word.value)))
+  ? read(input.program) : change(input.program, { impact: "Attaches or detaches file systems." });
+
+const ip: ToolHandler = (input) => {
+  const words = input.args.filter((word) => !/^-/.test(word.value)).map((word) => word.value);
+  const action = words[1];
+  if (!action || /^(?:show|list|ls|lst|get|help|monitor)$/.test(action)) return read(`ip ${words.slice(0, 2).join(" ")}`.trim());
+  if (/^(?:add|del|delete|change|replace|set|flush|append|prepend|up|down|save|restore|exec|attach|detach)$/.test(action)) {
+    return change(`ip ${words.slice(0, 2).join(" ")}`, { infrastructure: false, impact: "Changes network configuration on this machine." });
+  }
+  return unknown(`ip ${words.slice(0, 2).join(" ")}`, "This ip action is not one Glyph knows.");
+};
+
+const ifconfig: ToolHandler = (input) => input.args.length <= 1 || input.args.every((word) => /^-[a-zA-Z]+$/.test(word.value))
+  ? read(input.program) : change(input.program, { impact: "Changes network configuration on this machine." });
+
+const firewall: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.some((value) => /^(?:-[a-zA-Z]*[LS]|--list[\w-]*|-nL|--check|-C|status|list|show|--state|-s|--query[\w-]*|--get[\w-]*)$/.test(value)) && !args.some((value) => /^(?:-[AIDRFXZNP]|--append|--insert|--delete|--replace|--flush|--zero|--new-chain|--policy|--add[\w-]*|--remove[\w-]*)$/.test(value))) {
+    return read(input.program);
+  }
+  if (args.some((value) => /^(?:-F|--flush|-X|--delete-chain|reset|disable|flush)$/.test(value))) return destroy(input.program, "It removes firewall rules.");
+  return change(input.program, { impact: "Changes firewall rules on this machine." });
+};
+
+const sysctl: ToolHandler = (input) => input.args.some((word) => word.value === "-w" || /=/.test(word.value) || word.value === "-p" || word.value === "--load")
+  ? change("sysctl", { impact: "Changes kernel settings." }) : read("sysctl");
+
+const hostname: ToolHandler = (input) => nonOptions(input.args).length ? change(input.program, { impact: "Changes the machine’s host name." }) : read(input.program);
+
+const dateCommand: ToolHandler = (input) => input.args.some((word) => word.value === "-s" || word.value.startsWith("--set") || /^\d{8,}/.test(word.value))
+  ? change("date", { impact: "Changes the system clock." }) : read("date");
+
+const accounts: ToolHandler = (input) => change(input.program, { impact: "Changes user accounts, groups or passwords." });
+
+const multiplexer: ToolHandler = (input) => {
+  const first = lit(input.args[0]) ?? "";
+  if (/^(?:ls|list-[a-z-]+|has-session|has|display-message|display|show-options|show|info|-ls|-list|server-info|lsk|lscm|lsb)$/.test(first)) return read(`${input.program} ${first}`);
+  return unknown(input.program, `${input.program} can start sessions and type commands into them; Glyph cannot see what runs there.`);
+};
+
+const sshKeygen: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.some((value) => /^-[a-zA-Z]*[lFBy]$/.test(value) || value === "-Q")) {
+    const secret = args.some((value) => /^-[a-zA-Z]*y$/.test(value));
+    return read("ssh-keygen", { sensitive: secret ? "secrets" : null });
+  }
+  return change("ssh-keygen", { writes: true, impact: "Creates or changes SSH keys and known hosts." });
+};
+
+const sshAdd: ToolHandler = (input) => input.args.some((word) => word.value === "-l" || word.value === "-L" || word.value === "-T")
+  ? read("ssh-add") : change("ssh-add", { impact: "Changes the keys the SSH agent offers." });
+
+const gpg: ToolHandler = (input) => {
+  const args = values(input.args);
+  if (args.some((value) => /^--export-secret|^--decrypt$|^-d$|^--export-ownertrust$/.test(value))) return read(input.program, { sensitive: "secrets", reasons: ["It prints secret key material or decrypted data."] });
+  if (args.some((value) => /^--delete-/.test(value))) return destroy(input.program, "It deletes keys from the keyring.");
+  if (args.some((value) => /^(?:--list-[\w-]+|-k|-K|--fingerprint|--verify|--version|--help|--card-status|--list-config)$/.test(value))) return read(input.program);
+  return change(input.program);
+};
+
+const openssl: ToolHandler = (input) => {
+  const args = values(input.args);
+  const sub = args[0] ?? "";
+  if (args.some((value) => value === "-out" || value === "-keyout" || value.startsWith("-out="))) return change(`openssl ${sub}`, { writes: true });
+  if (/^(?:genrsa|genpkey|gendsa|ecparam|ca|srp|passwd)$/.test(sub) || (sub === "req" && args.includes("-new"))) return change(`openssl ${sub}`, { sensitive: "secrets", reasons: ["It creates or prints key material."] });
+  if (/^(?:rsa|pkey|ec|pkcs12|pkcs8|enc)$/.test(sub)) return read(`openssl ${sub}`, { sensitive: "secrets", reasons: ["It can print private keys or decrypted data."] });
+  return read(`openssl${sub ? ` ${sub}` : ""}`);
+};
+
+const security: ToolHandler = (input) => {
+  const sub = lit(input.args[0]) ?? "";
+  if (/^find-[\w-]+-password$/.test(sub) && input.args.some((word) => /^-[a-zA-Z]*[wg]/.test(word.value))) return read(`security ${sub}`, { sensitive: "secrets", reasons: ["It prints a password from the keychain."] });
+  if (sub === "dump-keychain" || sub === "export") return read(`security ${sub}`, { sensitive: "secrets", reasons: ["It prints keychain contents."] });
+  if (/^(?:list-keychains|show-keychain-info|default-keychain|login-keychain|find-certificate|find-identity|find-[\w-]+-password|verify-cert|cms|authorizationdb-read)$/.test(sub)) return read(`security ${sub}`);
+  if (/^delete-/.test(sub)) return destroy(`security ${sub}`, "It deletes keychain items.");
+  return unknown(`security${sub ? ` ${sub}` : ""}`, "This keychain action is not one Glyph knows.");
+};
+
+const macosSettings: ToolHandler = (input) => {
+  const name = input.program;
+  const args = values(input.args);
+  const first = args[0] ?? "";
+  const readOnly = name === "defaults" ? /^(?:read|read-type|domains|find|help|export)$/.test(first)
+    : name === "scutil" ? args.every((value) => /^--(?:get|dns|proxy|nwi|help)$/.test(value) || !value.startsWith("--")) && !args.includes("--set")
+      : name === "networksetup" ? /^-(?:get|list|show|print|version|help)/i.test(first)
+        : name === "pmset" ? first === "-g"
+          : name === "launchctl" ? /^(?:list|print|print-disabled|print-cache|blame|dumpstate|version|help|getenv|managerpid|manageruid|managername|hostinfo|resolveport|examine)$/.test(first)
+            : name === "tmutil" ? /^(?:listbackups|status|latestbackup|machinedirectory|destinationinfo|isexcluded|compare|uniquesize|verifychecksums|version|help)$/.test(first)
+              : name === "softwareupdate" ? args.some((value) => value === "-l" || value === "--list" || value === "--history")
+                : name === "plutil" ? args.some((value) => value === "-p" || value === "-lint" || value === "-help" || value === "-type")
+                  : name === "csrutil" ? first === "status"
+                    : name === "spctl" ? args.some((value) => value === "-a" || value === "--assess" || value === "--status")
+                      : name === "codesign" ? args.some((value) => /^-(?:d|v|-display|-verify|dv|dvvv|vvv)$/.test(value))
+                        : false;
+  if (readOnly) return read(`${name} ${first}`.trim());
+  if (name === "defaults" && first === "delete") return change("defaults delete", { impact: "Deletes app or system preferences." });
+  return change(`${name} ${first}`.trim(), { impact: "Changes system or app settings." });
+};
+
+const diskutil: ToolHandler = (input) => {
+  const first = lit(input.args[0]) ?? "";
+  if (/^(?:list|info|activity|listFilesystems|apfs)$/.test(first) && (first !== "apfs" || /^(?:list|listCryptoUsers|listSnapshots|listVolumeGroups)$/.test(lit(input.args[1]) ?? ""))) return read(`diskutil ${first}`);
+  if (/erase|partition|zero|secure|random|reformat|delete|splitPartition|mergePartitions|resizeVolume/i.test(`${first} ${lit(input.args[1]) ?? ""}`)) return destroy(`diskutil ${first}`, "It erases, repartitions or deletes disks or volumes.");
+  return change(`diskutil ${first}`, { impact: "Mounts, unmounts or changes disks." });
+};
+
+const opener: ToolHandler = (input) => unknown(input.program, `${input.program} hands files or links to another app, which may run them.`);
+
+/* ── SSH and file transfer ──────────────────────────────────────────────── */
+
+const SSH_FLAGS = flags({
+  values: ["-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w", "-B", "-P"],
+  booleans: ["-4", "-6", "-A", "-a", "-C", "-f", "-G", "-g", "-K", "-k", "-M", "-N", "-n", "-q", "-s", "-T", "-t", "-V", "-v", "-X", "-x", "-Y", "-y"],
+});
+
+/** host from `user@host`, `ssh://user@host:port`, as written. */
+function sshHost(value: string): string {
+  const url = /^ssh:\/\/(?:[^@/]+@)?([^/:]+)/.exec(value);
+  return url ? url[1] : value;
+}
+
+function sshCommandOptions(options: readonly (string | null)[]): string | null {
+  for (const value of options) {
+    if (value === null) return "an option chosen when the command runs";
+    if (/^(?:ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|Match)\b/i.test(value.replace(/^-o/, ""))) return value.split(/[=\s]/)[0];
+  }
+  return null;
+}
+
+const ssh: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, SSH_FLAGS, { commandAfter: 1 });
+  const hostWord = parsed.positionals[0];
+  const configFile = option(parsed, "-F");
+  if (hasOption(parsed, "-V")) return read("ssh -V", { family: "ssh" });
+  if (!hostWord) return unknown("ssh", "There is no host Glyph can read.", { family: "ssh" });
+  if (hostWord.dynamic || parsed.unknown.length) {
+    return unknown("ssh", hostWord.dynamic ? "The host is chosen when the command runs." : `ssh option ${parsed.unknown[0].name} is not one Glyph knows.`,
+      { family: "ssh", infrastructure: true, targets: [{ kind: "ssh-host", value: null, source: "command" }] });
+  }
+  const host = sshHost(hostWord.value);
+  const user = option(parsed, "-l");
+  const target: TargetDraft = { kind: "ssh-host", value: host, source: "command", ...(configFile !== undefined ? { ambiguous: true } : {}) };
+  const base = { family: "ssh" as const, infrastructure: true, targets: [target], selectors: [{ kind: "ssh-host" as const, value: user ? `${user}@${host}` : host }], resources: [host] };
+  const local = sshCommandOptions(optionValues(parsed, "-o"));
+  if (local) return unknown(`ssh ${host}`, `ssh option ${local} runs a command on this machine.`, base);
+  if (hasOption(parsed, "-G")) return read(`ssh -G ${host}`, { ...base, infrastructure: false });
+  if (hasOption(parsed, "-O")) return change(`ssh -O ${option(parsed, "-O") ?? ""} ${host}`.trim(), base);
+  const forwards = hasOption(parsed, "-L", "-R", "-D", "-W", "-w");
+  if (!parsed.rest.length) {
+    if (hasOption(parsed, "-N") || forwards) return change(`ssh ${host}`, { ...base, impact: forwards ? "Opens a network tunnel through the host." : "Connects without running anything." });
+    return unknown(`ssh ${host}`, `It opens a shell on ${host}; Glyph cannot see what runs there.`, base);
+  }
+  if (parsed.rest.some((word) => word.dynamic)) {
+    return unknown(`ssh ${host}`, "The remote command is built on this machine when it runs.", base);
+  }
+  input.nestedText(values(parsed.rest).join(" "), { host });
+  return { ...base, risk: forwards ? "mutating" : "read-only", operation: `ssh ${host}`, impact: `Runs the command on ${host}.` };
+};
+
+const mosh: ToolHandler = (input) => {
+  const words = input.args.filter((word) => !word.value.startsWith("-"));
+  const host = words[0];
+  const separator = input.args.findIndex((word) => word.value === "--");
+  const targets: TargetDraft[] = [{ kind: "ssh-host", value: host && !host.dynamic ? sshHost(host.value) : null, source: "command" }];
+  if (separator >= 0 && input.args.length > separator + 1 && host && !host.dynamic) {
+    const rest = input.args.slice(separator + 1);
+    if (rest.some((word) => word.dynamic)) return unknown("mosh", "The remote command is built when it runs.", { family: "ssh", infrastructure: true, targets });
+    input.nestedWords(rest, { host: sshHost(host.value) });
+    return read(`mosh ${host.value}`, { family: "ssh", infrastructure: true, targets });
+  }
+  return unknown(`mosh${host ? ` ${host.value}` : ""}`, "It opens a shell on a remote host; Glyph cannot see what runs there.", { family: "ssh", infrastructure: true, targets });
+};
+
+const sshpass: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-p", "-f", "-d", "-P"], booleans: ["-e", "-v", "-h", "-V"] }), { commandAfter: 0 });
+  if (parsed.rest.length) input.nestedWords(parsed.rest);
+  return read("sshpass", { family: "ssh", sensitive: hasOption(parsed, "-p") ? "secrets" : null, reasons: hasOption(parsed, "-p") ? ["The password is written in the command."] : [] });
+};
+
+const REMOTE_PATH = /^(?:(?:[^@/:\s]+@)?(\[[^\]]+\]|[^/:\s]+):(?!\/\/)|rsync:\/\/(?:[^@/]+@)?([^/:]+))/;
+
+function remoteHosts(paths: readonly ShellWord[]): { hosts: string[]; dynamic: boolean } {
+  const hosts: string[] = [];
+  let dynamic = false;
+  for (const path of paths) {
+    if (path.dynamic) { dynamic = true; continue; }
+    if (/^[A-Za-z]:[\\/]/.test(path.value) || path.value.startsWith("/") || path.value.startsWith("./")) continue;
+    const match = REMOTE_PATH.exec(path.value);
+    if (match) hosts.push(match[1] ?? match[2]);
+  }
+  return { hosts: [...new Set(hosts)], dynamic };
+}
+
+const SCP_FLAGS = flags({ values: ["-c", "-F", "-i", "-J", "-l", "-o", "-P", "-S", "-X", "-D"], booleans: ["-3", "-4", "-6", "-A", "-B", "-C", "-O", "-p", "-q", "-R", "-r", "-s", "-T", "-v"] });
+
+const scp: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, SCP_FLAGS);
+  const { hosts, dynamic } = remoteHosts(parsed.positionals);
+  const local = sshCommandOptions(optionValues(parsed, "-o"));
+  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command" }));
+  if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
+  if (local) return unknown("scp", `scp option ${local} runs a command on this machine.`, { family: "ssh", infrastructure: true, targets });
+  const destination = parsed.positionals[parsed.positionals.length - 1];
+  const toRemote = destination !== undefined && remoteHosts([destination]).hosts.length > 0;
+  return { family: "ssh", risk: toRemote ? writeRisk(destination.value.replace(/^[^:]*:/, "")) === "destructive" ? "destructive" : "mutating" : writerVerdict("scp", destination ? [destination] : []).risk,
+    operation: "scp", infrastructure: hosts.length > 0 || dynamic, targets, writes: !toRemote, resources: shown(parsed.positionals),
+    impact: toRemote ? `Copies files to ${hosts.join(", ")}, replacing files with the same names.` : "Copies files to this machine, replacing files with the same names." };
+};
+
+const RSYNC_FLAGS = flags({
+  values: ["-e", "--rsh", "--rsync-path", "--exclude", "--include", "--exclude-from", "--include-from", "--files-from", "-f", "--filter", "--port", "--password-file", "--log-file", "--backup-dir", "--suffix", "--chmod", "--chown", "-T", "--temp-dir", "--compare-dest", "--copy-dest", "--link-dest", "--max-size", "--min-size", "--bwlimit", "--timeout", "--contimeout", "-M", "--remote-option", "--info", "--debug", "--out-format", "--partial-dir"],
+  booleans: ["-a", "--archive", "-r", "--recursive", "-v", "--verbose", "-z", "--compress", "-n", "--dry-run", "-u", "--update", "-h", "--human-readable", "-P", "--progress", "--partial", "-c", "--checksum", "-l", "-L", "-p", "-t", "-g", "-o", "-D", "-H", "-A", "-X", "-S", "-W", "-x", "-q", "--quiet", "-i", "--itemize-changes", "--stats", "--delete", "--delete-before", "--delete-during", "--delete-delay", "--delete-after", "--delete-excluded", "--remove-source-files", "--existing", "--ignore-existing", "-b", "--backup", "--inplace", "--append", "-R", "--relative", "--no-implied-dirs", "--mkpath", "--numeric-ids", "-0", "--from0", "-s", "--protect-args", "-4", "-6", "--force", "--ignore-errors", "-k", "-K", "--safe-links", "--copy-links", "--times", "--perms", "--owner", "--group", "--devices", "--specials", "--links"],
+});
+
+const rsync: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, RSYNC_FLAGS);
+  const { hosts, dynamic } = remoteHosts(parsed.positionals);
+  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command" }));
+  if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
+  const base = { family: "ssh" as const, infrastructure: hosts.length > 0 || dynamic, targets, resources: shown(parsed.positionals) };
+  if (option(parsed, "--rsync-path") !== undefined || optionValues(parsed, "-M", "--remote-option").length) return unknown("rsync", "--rsync-path runs a command on the remote host.", base);
+  if ((hasLetter(parsed, "n", "--dry-run")) && parsed.dynamic.length === 0) return read("rsync (dry run)", base);
+  if ([...parsed.options.keys()].some((name) => /^--delete|^--remove-source-files$/.test(name))) {
+    return destroy("rsync --delete", "--delete removes files at the destination that the source does not have.", base);
+  }
+  const destination = parsed.positionals[parsed.positionals.length - 1];
+  const destinationPath = destination ? destination.value.replace(/^[^/]*?::?/, "") : "";
+  return { ...base, risk: destination && writeRisk(destinationPath) === "destructive" ? "destructive" : "mutating", operation: "rsync", writes: true,
+    impact: "Copies files, replacing files with the same names at the destination." };
+};
+
+const sftp: ToolHandler = (input) => {
+  const words = input.args.filter((word) => !word.value.startsWith("-"));
+  const host = words[words.length - 1];
+  return unknown("sftp", "sftp is interactive; Glyph cannot see what it transfers.", { family: "ssh", infrastructure: true,
+    targets: [{ kind: "ssh-host", value: host && !host.dynamic ? sshHost(host.value.replace(/:.*$/, "")) : null, source: "command" }] });
+};
+
+const sshCopyId: ToolHandler = (input) => {
+  const words = input.args.filter((word) => !word.value.startsWith("-"));
+  const host = words[words.length - 1];
+  return change("ssh-copy-id", { family: "ssh", infrastructure: true, targets: [{ kind: "ssh-host", value: host && !host.dynamic ? sshHost(host.value) : null, source: "command" }],
+    impact: "Adds your key to the host’s authorized keys." });
+};
+
+const sshfs: ToolHandler = (input) => {
+  const { hosts, dynamic } = remoteHosts(nonOptions(input.args));
+  return change("sshfs", { family: "ssh", infrastructure: true, targets: [...hosts.map((host) => ({ kind: "ssh-host" as const, value: host, source: "command" as const })), ...(dynamic ? [{ kind: "ssh-host" as const, value: null, source: "command" as const }] : [])],
+    impact: "Mounts a remote folder on this machine." });
+};
+
+/* ── Git and GitHub ─────────────────────────────────────────────────────── */
+
+const GIT_GLOBAL = flags({
+  values: ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds"],
+  booleans: ["--no-pager", "-P", "--paginate", "-p", "--bare", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--version", "--help", "-h", "--html-path", "--man-path", "--info-path", "--no-advice", "--no-lazy-fetch"],
+});
+
+const GIT_READ = new Set([
+  "status", "log", "diff", "show", "blame", "annotate", "shortlog", "describe", "rev-parse", "rev-list", "ls-files", "ls-tree",
+  "cat-file", "grep", "whatchanged", "show-ref", "show-branch", "for-each-ref", "name-rev", "merge-base", "cherry",
+  "count-objects", "fsck", "verify-commit", "verify-tag", "verify-pack", "check-ignore", "check-attr", "check-ref-format",
+  "check-mailmap", "var", "help", "version", "range-diff", "request-pull", "diff-tree", "diff-files", "diff-index", "get-tar-commit-id",
+]);
+const GIT_MUTATING = new Set([
+  "add", "commit", "mv", "merge", "rebase", "cherry-pick", "revert", "am", "apply", "pull", "fetch", "init", "clone",
+  "gc", "repack", "notes", "bisect", "update-index", "symbolic-ref", "replace", "maintenance", "format-patch", "bundle",
+  "sparse-checkout", "commit-tree", "mktree", "hash-object", "read-tree", "write-tree", "fast-import", "pack-refs",
+  "rerere", "mergetool-dry", "citool-dry", "restore-staged", "unpack-objects", "prune-packed", "checkout-index", "merge-file",
+]);
+
+const gitHandler: ToolHandler = (input) => {
+  const head = parseArgs(input.args, GIT_GLOBAL, { commandAfter: 0 });
+  const folderOption = option(head, "-C", "--work-tree", "--git-dir");
+  const folder = folderOption !== undefined ? { path: folderOption, moves: false } : undefined;
+  if (hasOption(head, "-c", "--config-env", "--exec-path")) return unknown("git -c", "git -c and --exec-path can make git run other programs.", { family: "git", folder });
+  if (head.unknown.length) return unknown("git", `git option ${head.unknown[0].name} is not one Glyph knows.`, { family: "git", folder });
+  const verbWord = head.rest[0];
+  if (!verbWord) return read("git", { family: "git", folder });
+  if (verbWord.dynamic) return unknown("git", "The git subcommand is chosen when the command runs.", { family: "git", folder });
+  const verb = verbWord.value;
+  const args = head.rest.slice(1);
+  const argv = values(args);
+  const positional = nonOptions(args).filter((word) => word.value !== "-");
+  const sub = positional[0]?.value;
+  const operation = `git ${verb}`;
+  const base = { family: "git" as const, folder, resources: shown(positional) };
+  const has = (...names: string[]) => argv.some((value) => names.includes(value) || names.some((name) => name.startsWith("--") && value.startsWith(`${name}=`)));
+  const letter = (letters: string) => argv.some((value) => /^-[a-zA-Z]+$/.test(value) && [...letters].some((l) => value.includes(l)));
+  const literal = args.every((word) => !word.dynamic);
+  switch (verb) {
+    case "push": {
+      if ((has("--dry-run") || letter("n")) && literal) return read(`${operation} --dry-run`, { ...base, infrastructure: true });
+      const forced = has("--force", "--force-with-lease", "--force-if-includes", "--delete", "--mirror", "--prune") || letter("fd") || positional.slice(1).some((word) => /^[+:]/.test(word.value));
+      return forced
+        ? destroy(operation, "A forced or deleting push can overwrite or remove commits and branches on the remote.", { ...base, family: "git", infrastructure: true, impact: "Rewrites or deletes history on the remote repository." })
+        : change(operation, { ...base, family: "git", infrastructure: true, impact: "Publishes commits to the remote repository, which can start CI or deployments." });
+    }
+    case "reset":
+      return has("--hard", "--merge", "--keep")
+        ? destroy(`${operation} --hard`, "git reset --hard discards uncommitted changes.", base)
+        : change(operation, base);
+    case "clean":
+      if ((has("--dry-run") || letter("n")) && literal) return read(`${operation} --dry-run`, base);
+      return letter("f") || has("--force") ? destroy(operation, "git clean -f deletes untracked files.", base) : change(operation, base);
+    case "checkout": {
+      if (has("--force") || letter("f") || argv.includes("--") || positional.some((word) => word.value === "." || word.value.includes("/") || /\.[a-z0-9]+$/i.test(word.value))) {
+        return destroy(operation, "Checking out paths or forcing a checkout discards uncommitted changes.", base);
+      }
+      return change(operation, base);
+    }
+    case "switch":
+      return has("--discard-changes", "--force") || letter("fC")
+        ? destroy(operation, "It discards uncommitted changes or resets a branch.", base) : change(operation, base);
+    case "restore":
+      return has("--staged") && !has("--worktree") && !letter("W")
+        ? change(`${operation} --staged`, base)
+        : destroy(operation, "git restore discards uncommitted changes in the working tree.", base);
+    case "rm":
+      return has("--force") || letter("f") ? destroy(operation, "git rm -f deletes files with uncommitted changes.", base) : change(operation, { ...base, writes: true });
+    case "branch":
+      if (letter("D") || (has("--delete") && (has("--force") || letter("f")))) return destroy(`${operation} -D`, "It deletes branches that may not be merged.", base);
+      if (letter("dmMcC") || has("--delete", "--move", "--copy", "--set-upstream-to", "--unset-upstream", "--edit-description") || letter("u")) return change(operation, base);
+      return positional.length && !has("--list", "--contains", "--merged", "--no-merged", "--points-at") && !letter("l") ? change(operation, base) : read(operation, base);
+    case "tag":
+      if (letter("d") || has("--delete")) return change(`${operation} -d`, base);
+      return positional.length && !has("--list", "--contains", "--points-at", "--merged", "--no-merged", "--verify") && !letter("lnv") ? change(operation, base) : read(operation, base);
+    case "remote":
+      return !sub || sub === "show" || sub === "get-url" || (argv.length === 1 && letter("v")) ? read(operation, base) : change(`${operation} ${sub}`, base);
+    case "config": {
+      const listing = has("--list", "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--show-origin", "--show-scope") || letter("l") || sub === "list" || sub === "get";
+      const credential = positional.some((word) => /credential|token|password|url/i.test(word.value));
+      if (listing || (positional.length === 1 && !has("--unset", "--unset-all", "--add", "--replace-all", "--remove-section", "--rename-section", "--edit") && !letter("e"))) {
+        return read(operation, { ...base, sensitive: listing && !positional.length || credential ? "secrets" : null,
+          reasons: listing && !positional.length || credential ? ["Git configuration can contain credentials in remote URLs or helpers."] : [] });
+      }
+      return change(operation, { ...base, impact: "Changes Git settings, including programs Git may run later." });
+    }
+    case "stash":
+      if (!sub || sub === "push" || sub === "save" || sub === "pop" || sub === "apply" || sub === "branch" || sub === "create" || sub === "store") return change(`${operation}${sub ? ` ${sub}` : ""}`, base);
+      if (sub === "list" || sub === "show") return read(`${operation} ${sub}`, base);
+      if (sub === "drop" || sub === "clear") return destroy(`${operation} ${sub}`, "It deletes stashed changes.", base);
+      return unknown(`${operation} ${sub}`, `git stash ${sub} is not an action Glyph knows.`, base);
+    case "worktree":
+      if (sub === "list") return read(`${operation} list`, base);
+      if (sub === "remove") return destroy(`${operation} remove`, "It deletes a working tree folder.", base);
+      return change(`${operation}${sub ? ` ${sub}` : ""}`, base);
+    case "submodule":
+      if (!sub || sub === "status" || sub === "summary") return read(operation, base);
+      if (sub === "foreach") return unknown(`${operation} foreach`, "git submodule foreach runs a command in every submodule.", base);
+      return change(`${operation} ${sub}`, base);
+    case "reflog":
+      if (sub === "expire" || sub === "delete") return destroy(`${operation} ${sub}`, "It deletes reflog entries that protect lost commits.", base);
+      return read(operation, base);
+    case "prune":
+      return has("--dry-run") || letter("n") ? read(`${operation} --dry-run`, base) : destroy(operation, "git prune deletes unreachable commits.", base);
+    case "update-ref":
+      return letter("d") ? destroy(`${operation} -d`, "It deletes a reference.", base) : change(operation, base);
+    case "filter-branch": case "filter-repo":
+      return destroy(operation, "It rewrites the repository’s history.", base);
+    case "archive":
+      return has("--output") || letter("o") ? change(operation, { ...base, writes: true }) : read(operation, base);
+    case "ls-remote":
+      return read(operation, { ...base, infrastructure: true });
+    case "lfs":
+      return !sub || /^(?:ls-files|status|env|version|track|locks|logs|fsck)$/.test(sub) && sub !== "track" ? read(`${operation}${sub ? ` ${sub}` : ""}`, base) : change(`${operation} ${sub}`, base);
+    case "send-email":
+      return change(operation, { ...base, infrastructure: true, impact: "Sends email." });
+    case "credential": case "credential-store": case "credential-cache": case "credential-osxkeychain": case "credential-manager":
+      return unknown(operation, "git credential reads or stores credentials.", { ...base, sensitive: "secrets" });
+    case "difftool": case "mergetool": case "daemon": case "instaweb": case "http-backend": case "shell": case "upload-pack": case "receive-pack": case "web--browse":
+      return unknown(operation, `git ${verb} runs other programs or serves the repository.`, base);
+    default:
+      if (GIT_READ.has(verb)) return read(operation, base);
+      if (GIT_MUTATING.has(verb)) return change(operation, { ...base, family: "git" });
+      return unknown(operation, `git ${verb} is an alias, an extension or a subcommand Glyph does not know.`, base);
+  }
+};
+
+const GH_FLAGS = flags({ values: ["-R", "--repo", "--hostname", "-X", "--method", "-f", "--field", "-F", "--raw-field", "--input", "-H", "--header", "-q", "--jq", "-t", "--template", "--cache", "-p", "--preview"], booleans: ["--paginate", "--slurp", "-i", "--include", "--silent", "--verbose", "--show-token", "-t"] });
+
+const gh: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, GH_FLAGS);
+  const positionals = parsed.positionals;
+  const group = lit(positionals[0]);
+  const verb = lit(positionals[1]);
+  const base = { family: "git" as const, infrastructure: true, resources: shown(positionals.slice(2), 3) };
+  if (!group) return positionals.length ? unknown("gh", "The gh command is chosen when it runs.", base) : read("gh", { ...base, infrastructure: false });
+  const operation = `gh ${group}${verb ? ` ${verb}` : ""}`;
+  if (group === "api") {
+    const method = (option(parsed, "-X", "--method") ?? (hasOption(parsed, "-f", "--field", "-F", "--raw-field", "--input") ? "POST" : "GET"))?.toUpperCase() ?? null;
+    if (method === "GET" || method === "HEAD") return read("gh api", base);
+    if (method === "DELETE") return destroy("gh api", "It sends a DELETE request to GitHub.", { ...base, family: "git" });
+    return method ? change("gh api", { ...base, family: "git", impact: `Sends a ${method} request to the GitHub API.` }) : unknown("gh api", "The request method is chosen when it runs.", base);
+  }
+  if (group === "auth") {
+    if (verb === "token" || (verb === "status" && hasOption(parsed, "--show-token", "-t"))) return read(operation, { ...base, infrastructure: false, sensitive: "secrets", reasons: ["It prints a GitHub token."] });
+    if (verb === "status") return read(operation, { ...base, infrastructure: false });
+    return change(operation, { ...base, family: "git", infrastructure: false, impact: "Changes stored GitHub credentials." });
+  }
+  if (group === "status" || group === "search" || group === "browse" || group === "help" || group === "version" || group === "completion") return read(`gh ${group}`, { ...base, infrastructure: group !== "help" && group !== "version" && group !== "completion" });
+  if (group === "extension" || group === "ext") return verb === "list" || verb === "ls" ? read(operation, base) : unknown(operation, "gh extensions are programs Glyph cannot read.", base);
+  if (group === "codespace" || group === "cs") {
+    if (verb && /^(?:ssh|code|cp|jupyter|ports)$/.test(verb)) return unknown(operation, "It connects to a codespace; Glyph cannot see what runs there.", base);
+  }
+  if (group === "repo" && (verb === "clone")) return change(operation, { ...base, family: "git", infrastructure: false, writes: true });
+  if (group === "pr" && verb === "checkout") return change(operation, { ...base, family: "git", infrastructure: false });
+  if (group === "release" && verb === "download" || group === "run" && verb === "download") return change(operation, { ...base, family: "git", infrastructure: false, writes: true });
+  if (!verb) return unknown(operation, `gh ${group} is an alias or a command Glyph does not know.`, base);
+  const known = new Set(["pr", "issue", "repo", "release", "run", "workflow", "cache", "gist", "label", "codespace", "cs", "secret", "variable", "config", "ssh-key", "gpg-key", "project", "ruleset", "org", "attestation", "alias"]);
+  if (!known.has(group)) return unknown(operation, `gh ${group} is an alias or an extension Glyph cannot read.`, base);
+  if (/^(?:list|ls|view|status|diff|checks|watch|get|field-list|item-list|check)$/.test(verb)) return read(operation, { ...base, infrastructure: group !== "config" && group !== "alias" });
+  if (/^(?:delete|rm|delete-asset|remove)$/.test(verb)) return destroy(operation, `${operation} deletes it on GitHub.`, { ...base, family: "git" });
+  return change(operation, { ...base, family: "git", infrastructure: group !== "config" && group !== "alias" });
+};
+
+/* ── Network clients ────────────────────────────────────────────────────── */
+
+const CURL = flags({
+  values: ["-X", "--request", "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "-F", "--form", "--form-string", "-T", "--upload-file", "-o", "--output", "-H", "--header", "-u", "--user", "-A", "--user-agent", "-e", "--referer", "-b", "--cookie", "-c", "--cookie-jar", "-K", "--config", "--url", "-x", "--proxy", "-m", "--max-time", "--connect-timeout", "-w", "--write-out", "-r", "--range", "--retry", "-E", "--cert", "--key", "--cacert", "--resolve", "--connect-to", "-Y", "-y", "-z", "--limit-rate", "--max-redirs", "--oauth2-bearer", "--aws-sigv4", "--interface", "--dns-servers", "--output-dir", "--variable", "--expand-url", "--expand-data", "--expand-header"],
+  booleans: ["-s", "--silent", "-S", "--show-error", "-L", "--location", "-k", "--insecure", "-i", "--include", "-I", "--head", "-v", "--verbose", "-f", "--fail", "--fail-with-body", "-g", "--globoff", "-G", "--get", "-O", "--remote-name", "-J", "--remote-header-name", "-N", "--no-buffer", "--compressed", "--http1.1", "--http2", "--http3", "-#", "--progress-bar", "-4", "-6", "--create-dirs", "--remote-name-all", "-Z", "--parallel", "--no-progress-meter", "-q", "--disable"],
+});
+
+const curl: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, CURL);
+  const urls = [...parsed.positionals, ...optionValues(parsed, "--url").map((value) => ({ value: value ?? "", dynamic: value === null, splittable: false, quoted: false }))];
+  const base = { family: "network" as const, resources: shown(urls, 3) };
+  if (hasOption(parsed, "-K", "--config")) return unknown("curl -K", "curl reads more options from a file Glyph cannot see.", base);
+  const sendsData = hasOption(parsed, "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "-F", "--form", "--form-string");
+  const upload = hasOption(parsed, "-T", "--upload-file");
+  const explicit = option(parsed, "-X", "--request");
+  const method = explicit === null ? null : (explicit ?? (upload ? "PUT" : sendsData && !hasOption(parsed, "-G", "--get") ? "POST" : hasOption(parsed, "-I", "--head") ? "HEAD" : "GET")).toUpperCase();
+  const writesLocal = hasOption(parsed, "-o", "--output", "-O", "--remote-name", "--remote-name-all", "-c", "--cookie-jar", "--output-dir");
+  const credentials = hasOption(parsed, "-u", "--user", "--oauth2-bearer") || optionValues(parsed, "-H", "--header").some((value) => value === null || /^\s*(?:authorization|x-api-key|cookie|x-auth-token)\s*:/i.test(value));
+  const extra = { writes: writesLocal, sensitive: credentials ? "secrets" as SensitiveKind : null, reasons: credentials ? ["The command carries credentials."] : [] };
+  if (method === null) return unknown("curl", "The request method is chosen when the command runs.", { ...base, ...extra, infrastructure: true });
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return writesLocal ? change(`curl ${method}`, { ...base, ...extra, impact: "Downloads to a file on this machine." }) : read(`curl ${method}`, { ...base, ...extra });
+  }
+  if (method === "DELETE") return destroy("curl DELETE", "It sends a DELETE request.", { ...base, ...extra, infrastructure: true });
+  if (/^(?:POST|PUT|PATCH)$/.test(method)) return change(`curl ${method}`, { ...base, ...extra, infrastructure: true, impact: `Sends a ${method} request that can change data on the server.` });
+  return unknown(`curl ${method}`, `curl ${method} is not a request method Glyph can classify.`, { ...base, ...extra, infrastructure: true });
+};
+
+const wget: ToolHandler = (input) => {
+  const argv = values(input.args);
+  const base = { family: "network" as const, resources: shown(nonOptions(input.args), 3) };
+  if (argv.some((value) => /^--(?:post-data|post-file|body-data|body-file)/.test(value))) return change("wget POST", { ...base, infrastructure: true, impact: "Sends data to the server." });
+  const method = argv.find((value) => value.startsWith("--method="))?.slice(9).toUpperCase();
+  if (method === "DELETE") return destroy("wget DELETE", "It sends a DELETE request.", { ...base, infrastructure: true });
+  if (method && method !== "GET" && method !== "HEAD") return change(`wget ${method}`, { ...base, infrastructure: true });
+  const toStdout = argv.some((value, index) => /^-[a-zA-Z]*O-$/.test(value) || (/^-[a-zA-Z]*O$/.test(value) && argv[index + 1] === "-") || value === "--output-document=-");
+  if (argv.includes("--spider") || toStdout) return read("wget", base);
+  return change("wget", { ...base, writes: true, impact: "Downloads files to this machine." });
+};
+
+const httpie: ToolHandler = (input) => {
+  const words = nonOptions(input.args).map((word) => word.value);
+  const method = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i.test(words[0] ?? "") ? words[0].toUpperCase() : words.slice(1).some((item) => /^[^=:]+(?::?=|@|=@|:=@)/.test(item)) ? "POST" : "GET";
+  const base = { family: "network" as const, resources: shown(nonOptions(input.args), 2) };
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return read(`${input.program} ${method}`, base);
+  if (method === "DELETE") return destroy(`${input.program} DELETE`, "It sends a DELETE request.", { ...base, infrastructure: true });
+  return change(`${input.program} ${method}`, { ...base, infrastructure: true });
+};
+
+const rawNetwork: ToolHandler = (input) => unknown(input.program, `${input.program} opens raw network connections; Glyph cannot see what is sent.`, { family: "network", infrastructure: true });
+
+/* ── Databases ──────────────────────────────────────────────────────────── */
+
+function databaseTarget(host: string | null | undefined): TargetDraft {
+  return { kind: "other", scope: "database", value: host || null, source: "command" };
+}
+
+function hostFromUri(value: string): string | null {
+  const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^/:?,]+)/i.exec(value);
+  if (uri) return uri[1];
+  const conninfo = /(?:^|\s)host\s*=\s*'?([^\s']+)/.exec(value);
+  return conninfo ? conninfo[1] : null;
+}
+
+function sqlVerdict(program: string, sql: string[] | null, host: TargetDraft, extra: Partial<ToolVerdict> = {}): ToolVerdict {
+  const base = { family: "database" as const, infrastructure: true, targets: [host], selectors: [{ kind: "database-host" as const, value: host.value }], ...extra };
+  if (!sql) return unknown(program, "The SQL is built when the command runs.", base);
+  let risk: CommandRisk = "read-only";
+  const reasons: string[] = [];
+  for (const statement of sql) {
+    const verdict = classifySql(statement);
+    risk = worse(risk, verdict.risk);
+    reasons.push(verdict.reason);
+  }
+  const secrets = extra.sensitive === "secrets";
+  return { ...base, risk, operation: `${program} query`, sensitive: secrets ? "secrets" : "data",
+    reasons: [...new Set(reasons), ...(secrets ? ["The command carries a password."] : []), "Query results can contain customer data."] };
+}
+
+const PSQL = flags({
+  values: ["-c", "--command", "-d", "--dbname", "-f", "--file", "-h", "--host", "-p", "--port", "-U", "--username", "-v", "--set", "--variable", "-o", "--output", "-L", "--log-file", "-P", "--pset", "-F", "--field-separator", "-R", "--record-separator", "-T", "--table-attr"],
+  booleans: ["-A", "--no-align", "-a", "--echo-all", "-b", "--echo-errors", "-e", "--echo-queries", "-E", "--echo-hidden", "-n", "--no-readline", "-q", "--quiet", "-s", "--single-step", "-S", "--single-line", "-t", "--tuples-only", "-x", "--expanded", "-X", "--no-psqlrc", "-w", "--no-password", "-W", "--password", "-1", "--single-transaction", "--csv", "-H", "--html", "-l", "--list", "-V", "--version", "-?", "--help", "-z", "-0"],
+});
+
+const psql: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, PSQL);
+  const positionalDb = lit(parsed.positionals[0]) ?? "";
+  const host = option(parsed, "-h", "--host") ?? hostFromUri(option(parsed, "-d", "--dbname") ?? "") ?? hostFromUri(positionalDb) ?? (input.env.has("PGHOST") ? lit(input.env.get("PGHOST")) : undefined);
+  const target = databaseTarget(host);
+  if (hasOption(parsed, "-V", "--version", "-?", "--help")) return read("psql --version", { family: "database" });
+  if (hasOption(parsed, "-l", "--list") && !hasOption(parsed, "-c", "--command", "-f", "--file")) return read("psql --list", { family: "database", infrastructure: true, targets: [target] });
+  if (hasOption(parsed, "-f", "--file")) return unknown("psql -f", "It runs SQL from a file Glyph cannot read.", { family: "database", infrastructure: true, targets: [target] });
+  const commands = optionValues(parsed, "-c", "--command");
+  const extra = option(parsed, "-o", "--output") !== undefined ? { writes: true } : {};
+  if (commands.length) return sqlVerdict("psql", commands.some((value) => value === null) ? null : commands as string[], target, extra);
+  if (input.stdin.script !== null) return sqlVerdict("psql", [input.stdin.script], target, extra);
+  return unknown("psql", input.stdin.piped ? "It runs SQL from its input, which Glyph cannot see." : "It opens an interactive database session.", { family: "database", infrastructure: true, targets: [target] });
+};
+
+const MYSQL = flags({
+  values: ["-e", "--execute", "-h", "--host", "-D", "--database", "-u", "--user", "-P", "--port", "-S", "--socket", "--defaults-file", "--defaults-extra-file", "--login-path", "--protocol", "--ssl-ca", "--ssl-cert", "--ssl-key", "--init-command", "--default-character-set"],
+  booleans: ["-B", "--batch", "-N", "--skip-column-names", "-s", "--silent", "-t", "--table", "-v", "--verbose", "-E", "--vertical", "-X", "--xml", "-H", "--html", "-r", "--raw", "-A", "--no-auto-rehash", "-f", "--force", "-q", "--quick", "-n", "--unbuffered", "-V", "--version", "-?", "--help", "-p", "--password", "--ssl", "-C", "--compress"],
+});
+
+const mysql: ToolHandler = (input) => {
+  // -pSECRET attaches the password; read it as -p and remember the secret.
+  const inlinePassword = input.args.some((word) => /^-p./.test(word.value) || /^--password=./.test(word.value));
+  const parsed = parseArgs(input.args.map((word) => /^-p./.test(word.value) ? { ...word, value: "-p" } : word), MYSQL);
+  const host = option(parsed, "-h", "--host") ?? (input.env.has("MYSQL_HOST") ? lit(input.env.get("MYSQL_HOST")) : undefined);
+  const target = databaseTarget(host);
+  if (hasOption(parsed, "-V", "--version", "-?", "--help")) return read(`${input.program} --version`, { family: "database" });
+  if (hasOption(parsed, "--init-command")) return unknown(input.program, "--init-command runs SQL Glyph does not classify.", { family: "database", infrastructure: true, targets: [target] });
+  const commands = optionValues(parsed, "-e", "--execute");
+  const extra = inlinePassword ? { sensitive: "secrets" as SensitiveKind } : {};
+  if (commands.length) return sqlVerdict(input.program, commands.some((value) => value === null) ? null : commands as string[], target, extra);
+  if (input.stdin.script !== null) return sqlVerdict(input.program, [input.stdin.script], target, extra);
+  return unknown(input.program, input.stdin.piped ? "It runs SQL from its input, which Glyph cannot see." : "It opens an interactive database session.", { family: "database", infrastructure: true, targets: [target] });
+};
+
+const sqlite: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-cmd", "-separator", "-nullvalue", "-init", "-newline", "-vfs", "-maxsize", "-mmap", "-pagecache", "-lookaside"], booleans: ["-batch", "-bail", "-csv", "-header", "-noheader", "-json", "-line", "-list", "-readonly", "-version", "-help", "-echo", "-box", "-table", "-markdown", "-column", "-html", "-ascii", "-quote", "-safe", "-stats", "-memtrace", "-nofollow", "-append", "-deserialize", "-zip", "-interactive"] }));
+  if (hasOption(parsed, "-version", "-help")) return read("sqlite3 -version", { family: "database" });
+  if (hasOption(parsed, "-init")) return unknown("sqlite3 -init", "It runs SQL from a file Glyph cannot read.", { family: "database" });
+  const sql = [...optionValues(parsed, "-cmd"), ...parsed.positionals.slice(1).map((word) => word.dynamic ? null : word.value)];
+  const readonly = hasOption(parsed, "-readonly");
+  const file = parsed.positionals[0];
+  const base = { family: "database" as const, resources: file ? [file.value] : [] };
+  const fromInput = input.stdin.script;
+  const statements = sql.length ? sql : fromInput !== null ? [fromInput] : null;
+  if (!statements) return unknown("sqlite3", input.stdin.piped ? "It runs SQL from its input, which Glyph cannot see." : "It opens an interactive database session.", base);
+  if (statements.some((value) => value === null)) return unknown("sqlite3", "The SQL is built when the command runs.", base);
+  let risk: CommandRisk = "read-only";
+  const reasons: string[] = [];
+  for (const statement of statements as string[]) {
+    if (/^\s*\.(?:shell|system|once|output|import|save|backup|restore|load)\b/m.test(statement)) {
+      risk = worse(risk, /^\s*\.(?:shell|system|load)\b/m.test(statement) ? "unknown" : "mutating");
+      reasons.push("A sqlite3 dot command writes files or runs programs.");
+      continue;
+    }
+    const verdict = classifySql(statement.replace(/^\s*\.[a-z]+[^\n]*$/gm, ""));
+    risk = worse(risk, verdict.risk);
+    reasons.push(verdict.reason);
+  }
+  if (readonly && risk !== "unknown") risk = "read-only";
+  return { ...base, risk, operation: "sqlite3 query", sensitive: "data", reasons: [...new Set(reasons)] };
+};
+
+const REDIS_READ = /^(?:GET|MGET|HGET|HGETALL|HMGET|HKEYS|HVALS|HLEN|HEXISTS|LRANGE|LLEN|LINDEX|SMEMBERS|SCARD|SISMEMBER|ZRANGE|ZRANGEBYSCORE|ZREVRANGE|ZCARD|ZSCORE|KEYS|SCAN|SSCAN|HSCAN|ZSCAN|EXISTS|TTL|PTTL|TYPE|INFO|PING|DBSIZE|MONITOR|STRLEN|XRANGE|XREVRANGE|XLEN|XINFO|GETRANGE|ECHO|TIME|LASTSAVE|MEMORY|OBJECT|DUMP|RANDOMKEY|SLOWLOG|LATENCY|CLUSTER|COMMAND|ROLE|PUBSUB|SUBSCRIBE|PSUBSCRIBE|BITCOUNT|GETBIT|PFCOUNT|GEOPOS|GEODIST|GEORADIUS_RO|LPOS|SRANDMEMBER|ZRANK|ZREVRANK|HSTRLEN|SINTER|SUNION|SDIFF|ZCOUNT)$/;
+const REDIS_DESTRUCTIVE = /^(?:DEL|UNLINK|FLUSHALL|FLUSHDB|SHUTDOWN|GETDEL|SWAPDB|RESTORE-ASKING|DEBUG|REPLICAOF|SLAVEOF|FAILOVER)$/;
+const REDIS_UNKNOWN = /^(?:EVAL|EVALSHA|EVAL_RO|EVALSHA_RO|FCALL|FCALL_RO|FUNCTION|SCRIPT|MODULE|MULTI|EXEC)$/;
+
+const redisCli: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-h", "-p", "-a", "-n", "-u", "--user", "--pass", "-s", "-r", "-i", "--pattern", "--count", "--cacert", "--cert", "--key", "--sni", "--rdb", "--functions-rdb", "--eval", "--ldb-sync-mode", "-d", "-D", "--ldb"], booleans: ["--tls", "-c", "-x", "--scan", "--bigkeys", "--memkeys", "--hotkeys", "--latency", "--latency-history", "--latency-dist", "--stat", "--raw", "--no-raw", "--csv", "--json", "-e", "--no-auth-warning", "--version", "-v", "--help", "-3", "--verbose", "--insecure", "--quoted-input", "--quoted-json"] }));
+  const host = option(parsed, "-h") ?? hostFromUri(option(parsed, "-u") ?? "") ?? undefined;
+  const target = databaseTarget(host ?? "localhost");
+  const base = { family: "database" as const, infrastructure: true, targets: [target], selectors: [{ kind: "database-host" as const, value: target.value }],
+    sensitive: (hasOption(parsed, "-a", "--pass") ? "secrets" : "data") as SensitiveKind };
+  if (hasOption(parsed, "--version", "-v", "--help")) return read("redis-cli --version", { family: "database" });
+  if (hasOption(parsed, "--eval")) return unknown("redis-cli --eval", "It runs a Lua script Glyph cannot read.", base);
+  if (hasOption(parsed, "--rdb", "--functions-rdb")) return change("redis-cli --rdb", { ...base, writes: true });
+  if (hasOption(parsed, "--scan", "--bigkeys", "--memkeys", "--hotkeys", "--latency", "--latency-history", "--latency-dist", "--stat")) return read("redis-cli", base);
+  const commandWord = parsed.positionals[0];
+  if (!commandWord) return unknown("redis-cli", input.stdin.piped || input.stdin.script !== null ? "It runs commands from its input, which Glyph cannot see." : "It opens an interactive Redis session.", base);
+  if (commandWord.dynamic) return unknown("redis-cli", "The Redis command is chosen when it runs.", base);
+  const command = commandWord.value.toUpperCase();
+  const sub = (lit(parsed.positionals[1]) ?? "").toUpperCase();
+  if (command === "CONFIG") return sub === "GET" ? read("redis-cli CONFIG GET", { ...base, sensitive: "secrets", reasons: ["Server configuration can include passwords."] }) : change(`redis-cli CONFIG ${sub}`.trim(), base);
+  if (command === "CLIENT") return sub === "LIST" || sub === "INFO" || sub === "GETNAME" || sub === "ID" ? read(`redis-cli CLIENT ${sub}`, base) : change(`redis-cli CLIENT ${sub}`.trim(), base);
+  if (REDIS_READ.test(command)) return read(`redis-cli ${command}`, { ...base, family: "database" });
+  if (REDIS_DESTRUCTIVE.test(command)) return destroy(`redis-cli ${command}`, `${command} removes data or stops the server.`, { ...base, family: "database" });
+  if (REDIS_UNKNOWN.test(command)) return unknown(`redis-cli ${command}`, `${command} runs a script or a batch Glyph cannot read.`, base);
+  return change(`redis-cli ${command}`, { ...base, family: "database" });
+};
+
+const mongo: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["--eval", "--file", "-f", "--host", "--port", "-u", "--username", "-p", "--password", "--authenticationDatabase", "--tlsCAFile", "--apiVersion"], booleans: ["--quiet", "--nodb", "--norc", "--tls", "--json", "--version", "--help", "--shell"] }));
+  const uri = lit(parsed.positionals[0]) ?? "";
+  const target = databaseTarget(option(parsed, "--host") ?? hostFromUri(uri) ?? null);
+  const base = { family: "database" as const, infrastructure: true, targets: [target], selectors: [{ kind: "database-host" as const, value: target.value }] };
+  if (hasOption(parsed, "--version", "--help")) return read(`${input.program} --version`, { family: "database" });
+  if (hasOption(parsed, "--file", "-f") || parsed.positionals.slice(1).some((word) => /\.js$/.test(word.value))) return unknown(input.program, "It runs a script file Glyph cannot read.", base);
+  const code = optionValues(parsed, "--eval");
+  if (!code.length) return unknown(input.program, "It opens an interactive database session.", base);
+  if (code.some((value) => value === null)) return unknown(input.program, "The script is built when the command runs.", base);
+  const text = code.join(";");
+  if (/\.(?:drop|dropDatabase|deleteMany|deleteOne|remove|findOneAndDelete|dropIndex|dropIndexes)\s*\(/.test(text)) return destroy(`${input.program} --eval`, "The script deletes documents, collections or databases.", { ...base, sensitive: "data" });
+  if (/\.(?:insert\w*|update\w*|replace\w*|create\w*|renameCollection|bulkWrite|findOneAnd(?:Update|Replace))\s*\(|\$out|\$merge/.test(text)) return change(`${input.program} --eval`, { ...base, sensitive: "data" });
+  if (/^(?:\s*(?:db(?:\.[\w$]+)*\.(?:find|findOne|count\w*|aggregate|distinct|getCollectionNames|getCollectionInfos|stats|explain|getIndexes|getName|version|serverStatus|hostInfo|listCollections)\s*\([^;]*\)(?:\.\w+\([^;]*\))*|show\s+\w+|printjson\([^;]*\))\s*;?)+$/.test(text)) {
+    return read(`${input.program} --eval`, { ...base, sensitive: "data", reasons: ["Query results can contain customer data."] });
+  }
+  return unknown(`${input.program} --eval`, "The script does something Glyph cannot classify.", base);
+};
+
+const dbDump: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-h", "--host", "-p", "--port", "-U", "--username", "-u", "--user", "-d", "--dbname", "-f", "--file", "-o", "--out", "--uri", "-t", "--table", "-n", "--schema", "-F", "--format", "-j", "--jobs", "-c", "--collection", "--db"], booleans: ["-a", "--data-only", "-s", "--schema-only", "-C", "--create", "--clean", "-v", "--verbose", "-W", "-w", "--all-databases", "--single-transaction", "--no-owner", "--drop", "--if-exists"] }));
+  const host = option(parsed, "-h", "--host") ?? hostFromUri(option(parsed, "--uri", "-d", "--dbname") ?? lit(parsed.positionals[0]) ?? "") ?? null;
+  const target = databaseTarget(host);
+  const base = { family: "database" as const, infrastructure: true, targets: [target], selectors: [{ kind: "database-host" as const, value: target.value }] };
+  const name = input.program;
+  if (/dump|export/.test(name)) {
+    return read(name, { ...base, sensitive: "data", writes: hasOption(parsed, "-f", "--file", "-o", "--out"), reasons: ["A dump contains the database’s data."] });
+  }
+  if (/^(?:dropdb|dropuser)$/.test(name)) return destroy(name, `${name} deletes a database or role.`, base);
+  if (/^(?:createdb|createuser)$/.test(name)) return change(name, base);
+  if (hasOption(parsed, "--clean", "-c", "--drop") && /restore/.test(name)) return destroy(`${name} --clean`, "It drops existing objects before restoring.", base);
+  return change(name, { ...base, impact: "Loads data into the database, replacing what conflicts." });
+};
+
+const sqlClient = (queryFlags: string[], hostFlags: string[], fileFlags: string[]): ToolHandler => (input) => {
+  const parsed = parseArgs(input.args, flags({ values: [...queryFlags, ...hostFlags, ...fileFlags, "-U", "-u", "-P", "-p", "-d", "--database", "--user", "--password", "--port", "-k", "--keyspace"], booleans: ["--version", "--help", "-V"] }));
+  const host = option(parsed, ...hostFlags) ?? lit(parsed.positionals[0]) ?? null;
+  const target = databaseTarget(host);
+  if (hasOption(parsed, "--version", "--help", "-V")) return read(`${input.program} --version`, { family: "database" });
+  if (hasOption(parsed, ...fileFlags)) return unknown(input.program, "It runs queries from a file Glyph cannot read.", { family: "database", infrastructure: true, targets: [target] });
+  const queries = optionValues(parsed, ...queryFlags);
+  if (!queries.length) return unknown(input.program, "It opens an interactive database session.", { family: "database", infrastructure: true, targets: [target] });
+  return sqlVerdict(input.program, queries.some((value) => value === null) ? null : queries as string[], target);
+};
+
+/* ── Ansible and Vault ──────────────────────────────────────────────────── */
+
+const ANSIBLE = flags({
+  values: ["-i", "--inventory", "--inventory-file", "-m", "--module-name", "-a", "--args", "-u", "--user", "--become-user", "--become-method", "-e", "--extra-vars", "-l", "--limit", "-f", "--forks", "-t", "--tags", "--skip-tags", "--vault-password-file", "--vault-id", "-c", "--connection", "-T", "--timeout", "--private-key", "--key-file", "--ssh-common-args", "--ssh-extra-args", "--scp-extra-args", "--sftp-extra-args", "-M", "--module-path", "-P", "--poll", "-B", "--background", "--start-at-task", "-o", "--tree"],
+  booleans: ["-b", "--become", "-k", "--ask-pass", "-K", "--ask-become-pass", "-C", "--check", "-D", "--diff", "--syntax-check", "--list-hosts", "--list-tasks", "--list-tags", "-v", "-vv", "-vvv", "-vvvv", "--verbose", "--ask-vault-pass", "--ask-vault-password", "--step", "--flush-cache", "--force-handlers", "-h", "--help", "--version", "-J", "--one-line"],
+});
+const ANSIBLE_READ_MODULES = new Set(["ping", "setup", "gather_facts", "debug", "stat", "slurp", "find", "command_info", "service_facts", "package_facts", "getent", "wait_for", "uri_info", "assert"]);
+
+function ansibleTarget(input: ToolInput, inventory: string | null | undefined): TargetDraft {
+  if (inventory !== undefined) return { kind: "other", scope: "ansible-inventory", value: inventory || null, source: "command" };
+  const env = input.env.get("ANSIBLE_INVENTORY");
+  return { kind: "other", scope: "ansible-inventory", value: env ? lit(env) : null, source: "command" };
+}
+
+const ansible: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, ANSIBLE);
+  const target = ansibleTarget(input, option(parsed, "-i", "--inventory", "--inventory-file"));
+  const elevated = hasOption(parsed, "-b", "--become");
+  const pattern = lit(parsed.positionals[0]) ?? "hosts chosen at run time";
+  const base = { family: "ansible" as const, infrastructure: true, targets: [target], elevated, resources: [pattern], selectors: [{ kind: "ansible-inventory" as const, value: target.value }] };
+  if (hasOption(parsed, "--version", "-h", "--help")) return read("ansible --version", { family: "ansible" });
+  if (hasOption(parsed, "--list-hosts")) return read("ansible --list-hosts", base);
+  const module = option(parsed, "-m", "--module-name") ?? "command";
+  const moduleArgs = option(parsed, "-a", "--args");
+  const check = hasOption(parsed, "-C", "--check") && parsed.dynamic.length === 0;
+  const operation = `ansible -m ${module ?? "?"}`;
+  if (module === null) return unknown("ansible", "The module is chosen when the command runs.", base);
+  if (/^(?:ansible\.builtin\.)?(?:command|shell|raw|script)$/.test(module)) {
+    if (moduleArgs === null || moduleArgs === undefined) return unknown(operation, "The command it runs on the hosts is built when it runs.", base);
+    if (/script$/.test(module)) return unknown(operation, "It runs a script on the hosts.", base);
+    // Check mode skips command and shell tasks, so nothing runs on the hosts.
+    if (check) return read(`${operation} --check`, base);
+    input.nestedText(moduleArgs, { host: `hosts matching ${pattern}` });
+    return { ...base, risk: "read-only", operation, impact: `Runs a command on every host matching ${pattern}.` };
+  }
+  const short = module.replace(/^ansible\.builtin\./, "");
+  if (ANSIBLE_READ_MODULES.has(short)) return read(operation, { ...base, sensitive: short === "slurp" || short === "setup" ? "data" : null });
+  if (check) return read(`${operation} --check`, base);
+  if (/^(?:file|user|group)$/.test(short) && /state=absent/.test(moduleArgs ?? "")) return destroy(operation, "The module removes files, users or groups.", base);
+  if (/^(?:reboot)$/.test(short)) return destroy(operation, "It reboots every matching host.", base);
+  return change(operation, { ...base, family: "ansible", impact: `Changes every host matching ${pattern}.` });
+};
+
+const ansiblePlaybook: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, ANSIBLE);
+  const target = ansibleTarget(input, option(parsed, "-i", "--inventory", "--inventory-file"));
+  const base = { family: "ansible" as const, infrastructure: true, targets: [target], elevated: hasOption(parsed, "-b", "--become"), resources: shown(parsed.positionals), selectors: [{ kind: "ansible-inventory" as const, value: target.value }] };
+  if (hasOption(parsed, "--version", "-h", "--help")) return read("ansible-playbook --version", { family: "ansible" });
+  if (hasOption(parsed, "--syntax-check", "--list-hosts", "--list-tasks", "--list-tags")) return read("ansible-playbook (listing)", base);
+  if (hasOption(parsed, "-C", "--check") && parsed.dynamic.length === 0) return read("ansible-playbook --check", { ...base, reasons: ["Check mode reports changes without making them, unless a task opts out."] });
+  return unknown("ansible-playbook", "A playbook can change or delete anything on its hosts; Glyph does not read playbooks.", base);
+};
+
+const ansibleTools: ToolHandler = (input) => {
+  const sub = lit(nonOptions(input.args)[0]) ?? "";
+  const name = input.program;
+  if (name === "ansible-vault") {
+    if (sub === "view" || sub === "decrypt") return read(`${name} ${sub}`, { family: "ansible", sensitive: "secrets", reasons: ["It prints decrypted vault contents."], writes: sub === "decrypt" });
+    return change(`${name} ${sub}`.trim(), { family: "ansible", writes: true });
+  }
+  if (name === "ansible-inventory") return read(`${name}`, { family: "ansible", sensitive: "secrets", reasons: ["Inventory variables can contain credentials."] });
+  if (name === "ansible-galaxy") return /^(?:list|info|search)$/.test(sub) || /^(?:list|info|search)$/.test(lit(nonOptions(input.args)[1]) ?? "") ? read(`${name} ${sub}`) : change(`${name} ${sub}`.trim(), { family: "ansible" });
+  if (name === "ansible-config" || name === "ansible-doc") return read(name, { family: "ansible" });
+  return unknown(name, `${name} is not an Ansible tool Glyph knows.`, { family: "ansible" });
+};
+
+const vault: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-address", "--address", "-namespace", "-format", "-field", "-mount", "-method", "-path", "-ca-cert", "-policy", "-ttl", "-role"], booleans: ["-tls-skip-verify", "-no-print", "-force", "-f"] }));
+  const address = option(parsed, "-address", "--address") ?? (input.env.has("VAULT_ADDR") ? lit(input.env.get("VAULT_ADDR")) : undefined);
+  const target: TargetDraft = { kind: "other", scope: "vault", value: address || null, source: "command" };
+  const base = { family: "vault" as const, infrastructure: true, targets: [target] };
+  const [first, second] = parsed.positionals.map((word) => word.dynamic ? null : word.value);
+  const operation = `vault ${[first, second].filter(Boolean).join(" ")}`.trim();
+  if (!first) return read("vault", { ...base, infrastructure: false, targets: [] });
+  if (first === "version" || first === "status" || first === "help") return read(operation, base);
+  if (first === "read" || (first === "kv" && (second === "get" || second === "metadata" && lit(parsed.positionals[2]) === "get"))) return read(operation, { ...base, sensitive: "secrets", reasons: ["It prints secret values."] });
+  if (first === "kv" && second === "list" || first === "list" || (first === "secrets" || first === "auth" || first === "policy" || first === "audit") && (second === "list" || second === "read")) return read(operation, base);
+  if (first === "token") {
+    if (second === "lookup" || second === "capabilities") return read(operation, base);
+    if (second === "create") return change(operation, { ...base, sensitive: "secrets", reasons: ["It prints a new token."] });
+    return change(operation, base);
+  }
+  if (first === "login") return change(operation, { ...base, sensitive: "secrets", reasons: ["It stores and may print a token."] });
+  if (first === "delete" || (first === "kv" && (second === "delete" || second === "destroy" || second === "metadata" && lit(parsed.positionals[2]) === "delete"))) return destroy(operation, "It deletes secrets.", base);
+  if (first === "write" || first === "kv" || first === "secrets" || first === "auth" || first === "policy" || first === "audit" || first === "lease" || first === "unwrap") return change(operation, { ...base, sensitive: first === "unwrap" ? "secrets" : null });
+  return unknown(operation, `vault ${first} is not a command Glyph can classify.`, base);
+};
+
+/* ── Packages, builds and interpreters ──────────────────────────────────── */
+
+const SCRIPT_REACHES_INFRA = /deploy|release|publish|migrat|prod|apply|destroy|push|upload|rollout|provision|terraform|kubectl|helm|infra|seed|drop|reset|purge|delete|nuke|teardown|ship/i;
+
+function projectScript(tool: string, name: string, extra: Partial<ToolVerdict> = {}): ToolVerdict {
+  if (SCRIPT_REACHES_INFRA.test(name)) {
+    return unknown(`${tool} ${name}`, `It runs the project’s “${name}” script, whose name suggests it reaches infrastructure; Glyph does not read scripts.`, { family: "package", ...extra });
+  }
+  return change(`${tool} ${name}`, { family: "package", impact: `Runs the project’s “${name}” script on this machine. Glyph does not read what it does.`, ...extra });
+}
+
+const NODE_INSTALL = new Set(["install", "i", "add", "ci", "update", "up", "upgrade", "remove", "rm", "uninstall", "un", "unlink", "link", "ln", "dedupe", "prune", "rebuild", "init", "import", "patch", "patch-commit", "cache", "store", "fetch", "audit-fix", "set-version"]);
+const NODE_READ = new Set(["view", "info", "show", "ls", "list", "outdated", "audit", "why", "explain", "doctor", "whoami", "search", "help", "root", "bin", "prefix", "-v", "--version", "-h", "--help", "licenses", "fund", "ping", "query", "config-list", "pkg-get"]);
+
+const nodePackage: ToolHandler = (input) => {
+  const tool = input.program;
+  const words = input.args.filter((word) => !/^--?(?:silent|s|loglevel|quiet|q|frozen-lockfile|offline|prefer-offline|filter|recursive|r|workspace-root|w|if-present|reporter|color|no-color)(?:=.*)?$/.test(word.value));
+  const first = words[0];
+  if (!first) return tool === "yarn" ? change("yarn install", { family: "package", impact: "Installs the project’s dependencies, which can run install scripts." }) : read(tool, { family: "package" });
+  if (first.dynamic) return unknown(tool, `The ${tool} command is chosen when it runs.`, { family: "package" });
+  const verb = first.value;
+  const second = lit(words[1]) ?? "";
+  if (onlyVersion(words)) return read(`${tool} --version`, { family: "package" });
+  if (NODE_READ.has(verb) || (verb === "config" && /^(?:get|list|ls)$/.test(second))) return read(`${tool} ${verb}`, { family: "package" });
+  if (verb === "audit" && second === "fix") return change(`${tool} audit fix`, { family: "package" });
+  if (verb === "publish" || verb === "deprecate" || verb === "unpublish" || verb === "dist-tag" || verb === "owner" || verb === "access" || verb === "team") {
+    return verb === "unpublish"
+      ? destroy(`${tool} unpublish`, "It removes a published package version.", { family: "package", infrastructure: true })
+      : change(`${tool} ${verb}`, { family: "package", infrastructure: true, impact: "Publishes or changes a package in the registry." });
+  }
+  if (verb === "login" || verb === "logout" || verb === "adduser" || verb === "token") return change(`${tool} ${verb}`, { family: "package", sensitive: verb === "token" ? "secrets" : null, impact: "Changes registry credentials." });
+  if (verb === "exec" || verb === "x" || verb === "dlx" || verb === "npx" || verb === "create" || (verb === "init" && words.length > 1)) {
+    return unknown(`${tool} ${verb}`, "It downloads or runs a package’s program, which Glyph cannot read.", { family: "package" });
+  }
+  if (NODE_INSTALL.has(verb) || verb === "config") return change(`${tool} ${verb}`, { family: "package", impact: "Changes installed packages or project files; install scripts may run." });
+  if (verb === "run" || verb === "run-script" || verb === "rum" || verb === "urn") {
+    if (!words[1]) return read(`${tool} run`, { family: "package" });
+    if (words[1].dynamic) return unknown(`${tool} run`, "The script is chosen when it runs.", { family: "package" });
+    return projectScript(tool, words[1].value);
+  }
+  if (/^(?:test|t|tst|start|stop|restart|build|dev|lint|format|typecheck|check|serve|preview|watch|compile)$/.test(verb)) return projectScript(tool, verb);
+  if (tool === "npm") return unknown(`npm ${verb}`, `npm ${verb} is not a command Glyph knows.`, { family: "package" });
+  if (/[/\\]|\.[cm]?[jt]sx?$/.test(verb)) return unknown(`${tool} ${verb}`, `It runs the file ${verb}, which Glyph does not read.`, { family: "interpreter" });
+  // yarn, pnpm and bun run any other word as a project script or binary.
+  return projectScript(tool, verb);
+};
+
+const npx: ToolHandler = (input) => unknown(input.program, `${input.program} downloads and runs a package’s program, which Glyph cannot read.`, { family: "package", resources: shown(nonOptions(input.args).slice(0, 1)) });
+
+const PACKAGE_READ = /^(?:list|ls|show|info|search|freeze|outdated|check|doctor|config|env|why|tree|deps|help|--version|-v|-V|version|leaves|desc|home|log|uses|cat|which|where|prefix|--prefix|policy|depends|rdepends|madison|query|provides|whatprovides|repolist|history|status)$/;
+const PACKAGE_DESTRUCTIVE = /^(?:purge|autoremove|autopurge|cleanup|clean|zap)$/;
+
+const systemPackage: ToolHandler = (input) => {
+  const name = input.program;
+  const words = nonOptions(input.args);
+  const verb = lit(words[0]) ?? "";
+  if (!verb) return onlyVersion(input.args) ? read(`${name} --version`, { family: "package" }) : unknown(name, `${name} without a command Glyph can read.`, { family: "package" });
+  if (PACKAGE_READ.test(verb) || (verb === "config" && /^(?:get|list|show)$/.test(lit(words[1]) ?? ""))) return read(`${name} ${verb}`, { family: "package" });
+  if (/^(?:publish|upload|push|release|deploy|yank)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: true, impact: "Publishes or changes a package in a registry." });
+  if (PACKAGE_DESTRUCTIVE.test(verb)) return change(`${name} ${verb}`, { family: "package", impact: "Removes packages, caches or configuration." });
+  if (/^(?:run|exec|x|shell|script)$/.test(verb)) {
+    const rest = words.slice(1);
+    if (!rest.length) return unknown(`${name} ${verb}`, `${name} ${verb} opens a shell or runs a project script.`, { family: "package" });
+    input.nestedWords(input.args.slice(input.args.indexOf(words[1])));
+    return read(`${name} ${verb}`, { family: "package" });
+  }
+  return change(`${name} ${verb}`, { family: "package", impact: "Installs, removes or updates software; install scripts may run." });
+};
+
+const BUILD_STEPS = /^(?:build|test|check|clippy|fmt|doc|bench|run|clean|vet|tidy|generate|lint|compile|verify|package|install|assemble|bundle|tasks|dependencies|validate|sync|get|mod|work|fix|add|remove|update|new|restore|init|tree|metadata|search|vendor|format)$/;
+
+const buildTool: ToolHandler = (input) => {
+  const name = input.program;
+  const words = nonOptions(input.args);
+  const verb = lit(words[0]) ?? "";
+  if (onlyVersion(input.args) || verb === "version" || verb === "help") return read(`${name} ${verb}`.trim(), { family: "package" });
+  if (/^(?:publish|deploy|release|push|upload|yank|login|owner)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: verb !== "login", impact: "Publishes to a registry or deploys." });
+  if (name === "go" && verb === "generate") return unknown("go generate", "go generate runs commands named in the source files.", { family: "package" });
+  if (name === "go" && /^(?:env|list|doc)$/.test(verb)) return read(`go ${verb}`, { family: "package" });
+  if (verb && !BUILD_STEPS.test(verb)) {
+    if (name === "cargo" || name === "go" || name === "dotnet" || name === "swift") {
+      return unknown(`${name} ${verb}`, `${name} ${verb} is a plugin or a command Glyph does not know.`, { family: "package" });
+    }
+    // Gradle, Maven and friends: tasks and goals are project defined.
+    return projectScript(name, verb);
+  }
+  return change(`${name}${verb ? ` ${verb}` : ""}`, { family: "package", impact: "Builds, tests or runs this project’s code on this machine." });
+};
+
+const make: ToolHandler = (input) => {
+  const parsed = parseArgs(input.args, flags({ values: ["-C", "--directory", "-f", "--file", "--makefile", "-j", "--jobs", "-l", "--load-average", "-o", "-W", "-I", "--include-dir"], booleans: ["-n", "--dry-run", "--just-print", "-k", "--keep-going", "-s", "--silent", "-B", "--always-make", "-q", "--question", "-i", "-e", "-r", "-R", "-w", "--no-print-directory", "-d", "--debug", "-p", "--print-data-base", "-t", "--touch", "-v", "--version", "-h", "--help"] }));
+  const directory = option(parsed, "-C", "--directory");
+  const folder = directory !== undefined ? { path: directory, moves: false } : undefined;
+  if (hasOption(parsed, "-n", "--dry-run", "--just-print", "-q", "--question", "-v", "--version", "-h", "--help", "-p", "--print-data-base") && parsed.dynamic.length === 0) return read("make (dry run)", { family: "package", folder });
+  const targets = parsed.positionals.filter((word) => !/=/.test(word.value));
+  if (targets.some((word) => word.dynamic)) return unknown("make", "The target is chosen when the command runs.", { family: "package", folder });
+  if (!targets.length) return projectScript("make", "the default target", { folder });
+  let verdict: ToolVerdict = change("make", { family: "package" });
+  for (const target of targets) {
+    const next = projectScript("make", target.value, { folder });
+    if (RANK[next.risk] >= RANK[verdict.risk]) verdict = next;
+  }
+  return { ...verdict, folder };
+};
+
+const TEST_TOOLS = new Set(["pytest", "jest", "vitest", "mocha", "ava", "tap", "playwright", "cypress", "rspec", "phpunit", "tsc", "eslint", "ruff", "black", "mypy", "flake8", "pylint", "isort", "rubocop", "golangci-lint", "stylelint", "biome", "oxlint", "ctest", "cmake", "ninja", "meson", "bazel", "bazelisk", "buck", "buck2", "gcc", "g++", "clang", "clang++", "cc", "c++", "rustc", "javac", "kotlinc", "swiftc", "tox", "nox", "pre-commit", "vite", "webpack", "rollup", "esbuild", "parcel", "tsup", "jasmine", "karma", "storybook"]);
+const LINT_ONLY = new Set(["shellcheck", "hadolint", "tflint", "actionlint", "markdownlint", "yamllint", "jsonlint", "kubeval", "kubeconform", "checkov", "tfsec", "trivy", "grype", "syft", "semgrep", "gitleaks", "trufflehog", "cloc", "tokei", "scc"]);
+
+const testTool: ToolHandler = (input) => {
+  if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
+  if (input.program === "prettier" || input.program === "biome" || input.program === "eslint" || input.program === "ruff" || input.program === "black") {
+    const writes = input.args.some((word) => /^(?:--write|-w|--fix|--apply|format)$/.test(word.value)) || (input.program === "black" && !input.args.some((word) => word.value === "--check" || word.value === "--diff"));
+    if (!writes && input.program !== "eslint" && input.program !== "black") return read(input.program, { family: "package" });
+  }
+  return change(input.program, { family: "package", impact: "Runs this project’s tests, builds or tools on this machine. Glyph does not read their configuration." });
+};
+
+const lintOnly: ToolHandler = (input) => read(input.program, { family: "package", sensitive: input.program === "gitleaks" || input.program === "trufflehog" ? "secrets" : null });
+
+const INTERPRETER_MODULES_LOCAL = new Set(["pytest", "unittest", "mypy", "black", "ruff", "flake8", "pylint", "isort", "pip", "venv", "build", "twine-check", "coverage", "tox", "nox", "doctest", "compileall", "py_compile", "timeit", "cProfile", "pydoc", "ensurepip", "virtualenv"]);
+
+const deno: ToolHandler = (input) => {
+  const verb = lit(input.args[0]) ?? "";
+  if (onlyVersion(input.args)) return read("deno --version", { family: "interpreter" });
+  if (/^(?:fmt|lint|check|doc|info|types|bench|test|coverage)$/.test(verb)) {
+    return verb === "fmt" && !input.args.some((word) => word.value === "--check") ? change("deno fmt", { family: "package", writes: true }) : verb === "test" || verb === "bench" ? change(`deno ${verb}`, { family: "package" }) : read(`deno ${verb}`, { family: "package" });
+  }
+  if (verb === "task") return input.args[1] ? projectScript("deno task", input.args[1].dynamic ? "(chosen at run time)" : input.args[1].value) : read("deno task", { family: "package" });
+  if (/^(?:install|add|remove|cache|compile|upgrade|outdated)$/.test(verb)) return change(`deno ${verb}`, { family: "package" });
+  return unknown(`deno${verb ? ` ${verb}` : ""}`, "It runs code with Deno; Glyph does not read scripts.", { family: "interpreter" });
+};
+
+const taskRunner: ToolHandler = (input) => {
+  const words = nonOptions(input.args);
+  if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
+  if (words.some((word) => word.dynamic)) return unknown(input.program, "The task is chosen when the command runs.", { family: "package" });
+  const reaching = words.find((word) => SCRIPT_REACHES_INFRA.test(word.value));
+  if (reaching) return projectScript(input.program, reaching.value);
+  return change(input.program, { family: "package", impact: "Runs the project’s tasks on this machine. Glyph does not read what they do." });
+};
+
+const interpreter: ToolHandler = (input) => {
+  const name = input.program;
+  const args = input.args;
+  if (!args.length) return unknown(name, `It opens an interactive ${name} session.`, { family: "interpreter" });
+  if (onlyVersion(args) || (args.length === 1 && ["-version", "--version"].includes(args[0].value))) return read(`${name} --version`, { family: "interpreter" });
+  const first = args[0].value;
+  if (/^-[a-zA-Z]*[ce]$/.test(first) || first === "--eval" || first === "-e" || first === "-c" || first === "--print" || first === "-p" && name.startsWith("node")) {
+    return unknown(`${name} ${first}`, `It runs inline ${name} code, which Glyph does not classify.`, { family: "interpreter" });
+  }
+  const moduleIndex = args.findIndex((word) => word.value === "-m");
+  if (moduleIndex >= 0 && /^python/.test(name)) {
+    const module = lit(args[moduleIndex + 1]) ?? "";
+    if (module === "pip") {
+      const verb = lit(args[moduleIndex + 2]) ?? "";
+      return PACKAGE_READ.test(verb) ? read("python -m pip", { family: "package" }) : change(`python -m pip ${verb}`.trim(), { family: "package", impact: "Installs or removes Python packages." });
+    }
+    if (module === "json.tool") return read("python -m json.tool", { family: "interpreter" });
+    if (INTERPRETER_MODULES_LOCAL.has(module)) return change(`python -m ${module}`, { family: "package", impact: "Runs this project’s tests or tools on this machine." });
+    return unknown(`python -m ${module}`, `It runs the ${module || "chosen"} module, which Glyph cannot read.`, { family: "interpreter" });
+  }
+  const script = args.find((word) => !word.value.startsWith("-"));
+  return unknown(`${name}${script ? ` ${script.value}` : ""}`, `It runs ${script ? script.value : "code"} with ${name}; Glyph does not read scripts.`, { family: "interpreter" });
+};
+
+const pipHandler: ToolHandler = (input) => {
+  const verb = lit(nonOptions(input.args)[0]) ?? "";
+  if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
+  if (PACKAGE_READ.test(verb) || verb === "download" || verb === "hash" || verb === "debug" || verb === "inspect") return read(`${input.program} ${verb}`, { family: "package" });
+  return change(`${input.program} ${verb}`.trim(), { family: "package", impact: "Installs or removes Python packages; install scripts may run." });
+};
+
+const twine: ToolHandler = (input) => {
+  const verb = lit(input.args[0]) ?? "";
+  return verb === "check" ? read("twine check", { family: "package" }) : change(`twine ${verb}`.trim(), { family: "package", infrastructure: true, impact: "Publishes a package to a registry." });
+};
+
+/* ── Remaining shell builtins ───────────────────────────────────────────── */
+
+const historyCommand: ToolHandler = (input) => input.args.some((word) => /^-[a-zA-Z]*[cdw]/.test(word.value) || word.value === "-p")
+  ? change(input.program, { family: "shell" })
+  : read(input.program, { family: "shell", sensitive: "secrets", reasons: ["Shell history can contain credentials typed into earlier commands."] });
+
+const setCommand: ToolHandler = (input) => input.args.length
+  ? change("set", { family: "shell", impact: "Changes options of this shell." })
+  : read("set", { family: "shell", sensitive: "secrets", reasons: ["It prints shell variables, which can contain credentials."] });
+
+const shellState = (impact: string): ToolHandler => (input) => change(input.program, { family: "shell", impact, resources: shown(input.args, 3) });
+
+const sourceCommand: ToolHandler = (input) => unknown(`${input.program} ${input.args[0]?.value ?? ""}`.trim(), "It runs a script in this shell; Glyph does not read scripts.", { family: "shell" });
+
+const repeatCommand: ToolHandler = (input) => unknown(input.program, "It runs an earlier command again from the shell history, which Glyph cannot see.", { family: "shell" });
+
+const trapCommand: ToolHandler = (input) => input.args.length <= 1 && input.args.every((word) => word.value === "-l" || word.value === "-p")
+  ? read("trap", { family: "shell" }) : unknown("trap", "trap sets commands to run later on signals.", { family: "shell" });
+
+const jobsControl: ToolHandler = (input) => unknown(input.program, `${input.program} resumes a job; Glyph cannot see what it is.`, { family: "shell" });
+
+const printers: ToolHandler = (input) => {
+  const printsVariable = input.program === "printf" && input.args.some((word) => word.value === "-v");
+  return printsVariable ? change("printf -v", { family: "shell" }) : read(input.program, { family: "shell" });
+};
+
+const printenv: ToolHandler = () => read("printenv", { family: "shell", sensitive: "secrets", reasons: ["It prints the environment, which can contain credentials."] });
+
+const atCommand: ToolHandler = (input) => input.args.some((word) => word.value === "-l" || word.value === "-c") || input.program === "atq"
+  ? read(input.program) : unknown(input.program, "It schedules commands to run later; Glyph cannot see them.");
+
+const clipboard: ToolHandler = (input) => input.program === "pbpaste"
+  ? read("pbpaste", { sensitive: "secrets", reasons: ["The clipboard can hold passwords and other secrets."] })
+  : change(input.program, { impact: "Replaces the clipboard." });
+
+const tcpdump: ToolHandler = (input) => input.args.some((word) => word.value === "-w") ? change("tcpdump -w", { writes: true, sensitive: "data" }) : read("tcpdump", { sensitive: "data", reasons: ["Captured traffic can contain credentials and customer data."] });
+
+const nmap: ToolHandler = () => unknown("nmap", "Network scans can disrupt or alert other systems.", { family: "network", infrastructure: true });
+
+/* ── Registry ───────────────────────────────────────────────────────────── */
+
+const registry: Record<string, ToolHandler> = {
+  cd: folderMove, pushd: folderMove, popd: folderMove, chdir: folderMove,
+  export: exportVars, declare: exportVars, typeset: exportVars, local: exportVars, readonly: exportVars, unset: exportVars,
+  eval: evalCommand, xargs, watch, find, fd, fdfind: fd,
+  sed, gsed: sed, awk, gawk: awk, mawk: awk, nawk: awk, jq, yq: jq, gojq: jq, sort, tee,
+  rm: rmLike, dd, cp: copyMove, mv: copyMove, install: copyMove, ln: copyMove, rsync,
+  chmod: permission, chown: permission, chgrp: permission, chattr: permission, setfacl: permission, xattr: permission,
+  mkdir: maker, touch: maker, mkfifo: maker, mktemp: maker,
+  tar, gtar: tar, bsdtar: tar, zip: archive, unzip: archive, gzip: archive, gunzip: archive, bzip2: archive, bunzip2: archive,
+  xz: archive, unxz: archive, zstd: archive, unzstd: archive, "7z": archive, "7za": archive, patch: maker,
+  kill: processes, pkill: processes, killall: processes, skill: processes,
+  systemctl, service, journalctl, dmesg, crontab, mount, umount: mount, swapon: mount, swapoff: mount,
+  ip, ifconfig, iptables: firewall, ip6tables: firewall, nft: firewall, ufw: firewall, "firewall-cmd": firewall, pfctl: firewall,
+  sysctl, hostname, hostnamectl: hostname, date: dateCommand, timedatectl: hostname,
+  useradd: accounts, adduser: accounts, usermod: accounts, groupadd: accounts, groupmod: accounts, passwd: accounts, chpasswd: accounts, gpasswd: accounts, visudo: accounts, chsh: accounts, dscl: accounts,
+  screen: multiplexer, tmux: multiplexer, zellij: multiplexer,
+  "ssh-keygen": sshKeygen, "ssh-add": sshAdd, "ssh-keyscan": (input) => read("ssh-keyscan", { family: "ssh", resources: shown(nonOptions(input.args)) }),
+  gpg, gpg2: gpg, openssl, security,
+  defaults: macosSettings, scutil: macosSettings, networksetup: macosSettings, pmset: macosSettings, launchctl: macosSettings,
+  tmutil: macosSettings, softwareupdate: macosSettings, plutil: macosSettings, csrutil: macosSettings, spctl: macosSettings, codesign: macosSettings,
+  diskutil, open: opener, "xdg-open": opener, osascript: opener, start: opener, gio: opener,
+  ssh, autossh: ssh, mosh, sshpass, scp, sftp, "ssh-copy-id": sshCopyId, sshfs,
+  git: gitHandler, gh,
+  curl, wget, http: httpie, https: httpie, xh: httpie, nc: rawNetwork, ncat: rawNetwork, netcat: rawNetwork, socat: rawNetwork, telnet: rawNetwork, nmap, tcpdump,
+  psql, mysql, mariadb: mysql, sqlite3: sqlite, sqlite: sqlite, "redis-cli": redisCli, mongosh: mongo, mongo,
+  pg_dump: dbDump, pg_dumpall: dbDump, mysqldump: dbDump, mariadump: dbDump, mongodump: dbDump, mongoexport: dbDump,
+  pg_restore: dbDump, mongorestore: dbDump, mongoimport: dbDump, mysqlimport: dbDump, createdb: dbDump, createuser: dbDump, dropdb: dbDump, dropuser: dbDump,
+  sqlcmd: sqlClient(["-Q", "-q"], ["-S"], ["-i"]), "clickhouse-client": sqlClient(["--query", "-q"], ["--host", "-h"], ["--queries-file"]), cqlsh: sqlClient(["-e", "--execute"], [], ["-f", "--file"]),
+  ansible, "ansible-playbook": ansiblePlaybook, "ansible-vault": ansibleTools, "ansible-inventory": ansibleTools, "ansible-galaxy": ansibleTools, "ansible-config": ansibleTools, "ansible-doc": ansibleTools,
+  vault,
+  npm: nodePackage, pnpm: nodePackage, yarn: nodePackage, bun: nodePackage, npx, pnpx: npx, bunx: npx,
+  pip: pipHandler, pip3: pipHandler, pipx: systemPackage, uv: systemPackage, poetry: systemPackage, pipenv: systemPackage, conda: systemPackage, mamba: systemPackage, micromamba: systemPackage,
+  gem: systemPackage, bundle: systemPackage, bundler: systemPackage, composer: systemPackage, brew: systemPackage, port: systemPackage,
+  apt: systemPackage, "apt-get": systemPackage, yum: systemPackage, dnf: systemPackage, zypper: systemPackage, apk: systemPackage, pacman: systemPackage,
+  nix: systemPackage, "nix-env": systemPackage, snap: systemPackage, flatpak: systemPackage, mas: systemPackage, asdf: systemPackage, mise: systemPackage, rustup: systemPackage, sdk: systemPackage,
+  twine,
+  cargo: buildTool, go: buildTool, dotnet: buildTool, swift: buildTool, mvn: buildTool, gradle: buildTool, sbt: buildTool, lein: buildTool, mix: buildTool, xcodebuild: buildTool,
+  make, gmake: make,
+  python: interpreter, python2: interpreter, python3: interpreter, pypy: interpreter, pypy3: interpreter, node: interpreter, nodejs: interpreter,
+  ruby: interpreter, perl: interpreter, php: interpreter, lua: interpreter, luajit: interpreter, rscript: interpreter, java: interpreter,
+  kotlin: interpreter, scala: interpreter, groovy: interpreter, julia: interpreter, elixir: interpreter, erl: interpreter, "ts-node": interpreter, tsx: interpreter,
+  deno, turbo: taskRunner, nx: taskRunner, lerna: taskRunner, just: taskRunner, task: taskRunner, rake: taskRunner, invoke: taskRunner, helmfile: (input) => genericVerbs(input, "kubernetes"),
+  fish: (input) => unknown("fish", "Glyph does not read fish syntax.", { family: "shell", resources: shown(input.args, 2) }),
+  pwsh: (input) => unknown(input.program, "Glyph does not read PowerShell.", { family: "shell" }), powershell: (input) => unknown(input.program, "Glyph does not read PowerShell.", { family: "shell" }),
+  nu: (input) => unknown(input.program, "Glyph does not read Nushell.", { family: "shell" }), xonsh: (input) => unknown(input.program, "Glyph does not read xonsh.", { family: "shell" }),
+  expect: (input) => unknown(input.program, "expect runs a script that types into other programs.", { family: "shell" }),
+  history: historyCommand, fc: repeatCommand, r: repeatCommand, set: setCommand, trap: trapCommand,
+  source: sourceCommand, ".": sourceCommand,
+  alias: (input) => input.args.some((word) => word.value.includes("="))
+    ? unknown("alias", "It defines an alias, which changes what later command names mean.", { family: "shell" })
+    : read("alias", { family: "shell" }),
+  unalias: shellState("Removes command aliases in this shell."),
+  shopt: shellState("Changes options of this shell."), setopt: shellState("Changes options of this shell."), unsetopt: shellState("Changes options of this shell."),
+  ulimit: (input) => input.args.length === 0 || input.args.every((word) => /^-[a-zA-Z]*a?$/.test(word.value) && input.args.length === 1) ? read("ulimit", { family: "shell" }) : change("ulimit", { family: "shell" }),
+  umask: (input) => input.args.length === 0 || input.args.every((word) => word.value === "-S" || word.value === "-p") ? read("umask", { family: "shell" }) : change("umask", { family: "shell" }),
+  hash: shellState("Changes the shell’s command lookup table."), rehash: shellState("Changes the shell’s command lookup table."),
+  bind: shellState("Changes key bindings in this shell."), bindkey: shellState("Changes key bindings in this shell."),
+  complete: shellState("Changes completion in this shell."), compdef: shellState("Changes completion in this shell."),
+  exit: shellState("Closes this shell."), logout: shellState("Closes this shell."), disown: shellState("Detaches jobs from this shell."),
+  fg: jobsControl, bg: jobsControl, echo: printers, printf: printers, printenv,
+  at: atCommand, batch: atCommand, atq: atCommand, atrm: (input) => change(input.program),
+  pbcopy: clipboard, pbpaste: clipboard, xclip: clipboard, xsel: clipboard, "wl-copy": clipboard, "wl-paste": clipboard,
+  screencapture: (input) => change(input.program, { writes: true }),
+  stty: (input) => input.args.length === 0 || input.args.every((word) => word.value === "-a" || word.value === "size" || word.value === "-g") ? read("stty", { family: "shell" }) : change("stty", { family: "shell" }),
+  route: (input) => input.args.some((word) => /^(?:add|delete|del|change|flush|replace)$/.test(word.value)) ? change("route", { impact: "Changes network routes on this machine." }) : read("route"),
+  arp: (input) => input.args.some((word) => /^-[a-zA-Z]*[ds]/.test(word.value)) ? change("arp") : read("arp"),
+  uniq: (input) => nonOptions(input.args).length >= 2 ? writerVerdict("uniq", [nonOptions(input.args)[1]]) : readerVerdict("uniq", input.args),
+};
+
+for (const name of READ_ONLY) if (!registry[name]) registry[name] = ls;
+for (const name of Object.keys(DESTRUCTIVE_PROGRAMS)) registry[name] = destructiveProgram;
+for (const name of EDITORS) registry[name] = editor;
+for (const name of SHELLS) registry[name] = shell;
+for (const name of TEST_TOOLS) registry[name] ??= testTool;
+for (const name of ["prettier", "biome", "eslint", "ruff", "black"]) registry[name] = testTool;
+for (const name of LINT_ONLY) registry[name] = lintOnly;
+for (const [name, handler] of Object.entries(INFRA_HANDLERS)) registry[name] = handler;
+
+/** mkfs.ext4, mkfs.apfs and friends. */
+const mkfs: ToolHandler = (input) => destroy(input.program, "It formats a device, erasing what is on it.", { resources: shown(nonOptions(input.args)) });
+
+/** The handler for a program name, if Glyph knows it. */
+export function toolHandler(name: string): ToolHandler | undefined {
+  if (Object.prototype.hasOwnProperty.call(registry, name)) return registry[name];
+  if (/^mkfs(?:\.|$)/.test(name) || /^newfs(?:_|$)/.test(name)) return mkfs;
+  return undefined;
+}
+
+/** Exposed for the assignment-only path in the classifier. */
+export const assignmentHandler: ToolHandler = exportVars;
+
+export { genericVerbs };

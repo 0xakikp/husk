@@ -1,0 +1,408 @@
+/* Production Guard · one execution review for every terminal path (Phase 10C).
+ *
+ * Ask Glyph’s Run command, Suggest command’s Run, Terminal Pilot and workflows
+ * all prepare the same review before anything reaches a shell. A review
+ * answers: what exactly runs, in which terminal and session, on this computer
+ * or which SSH host, in which folder, against which Kubernetes context, cloud
+ * profile, Terraform workspace or other target, what it is expected to do, and
+ * at which protection level. Every fact says whether Glyph verified it.
+ *
+ * The decision follows the policy (policy.ts):
+ *   - Production protected: nothing runs. A verified terminal can receive the
+ *     command at its prompt without Enter, or it can be copied.
+ *   - Reviewed execution: each command waits for its own approval.
+ *   - Trusted development: plain local work runs; anything destructive,
+ *     unknown, infrastructure-changing, elevated, credential-revealing, or
+ *     caught by the older safeguards still waits for approval.
+ *
+ * An approval is bound to the exact command, terminal session and PTY
+ * generation, location, folder, prompt revision, observed contexts and the
+ * protection that applied. Anything that changes before sending makes it
+ * stale, and the caller prepares a new review instead of running. The command
+ * classifier only adds caution: it can ask for approval, never skip one. */
+
+import { scanForSecrets } from "../ai/contextItems";
+import { environmentRunReview } from "../terminal/envSignals";
+import { classifyCommand, classifySteps, RISK_LABEL, type CommandClassification, type InfraTarget, type SensitiveKind } from "./classify";
+import { getProtectionAssignments } from "./assignments";
+import { captureTerminalEvidence, localHome, observeTerminalContexts, resolveLocalPath, type ObservedContexts, type TerminalEvidence } from "./executionTarget";
+import {
+  componentLabel,
+  PROTECTION_LEVEL_LABEL,
+  resolveProtection,
+  type ProtectionAssignment,
+  type ProtectionLevel,
+  type ProtectionResolution,
+  type TargetComponent,
+} from "./policy";
+
+export type ReviewPath = "ask" | "suggest" | "pilot" | "workflow";
+
+export type FactStatus = "verified" | "unverified" | "unknown";
+
+export type ReviewFact = {
+  id: "command" | "terminal" | "host" | "folder" | "kubernetes" | "cloud" | "terraform" | "targets" | "resources" | "operation" | "impact" | "output";
+  label: string;
+  value: string;
+  status: FactStatus;
+  note?: string;
+};
+
+export type ExecutionDecision =
+  | { kind: "run" }
+  | { kind: "approve"; reasons: string[] }
+  | { kind: "blocked"; reason: string; canStage: boolean };
+
+/** What an approval is bound to. Compared field by field before sending. */
+export type ApprovalBinding = {
+  command: string;
+  leafId: number | null;
+  ptyId: number | null;
+  scopeToken: string | null;
+  scopeKey: string | null;
+  promptRevision: number | null;
+  location: string;
+  folder: string | null;
+  environment: string;
+  level: ProtectionLevel;
+  protection: string;
+};
+
+export type ExecutionReview = {
+  id: string;
+  path: ReviewPath;
+  command: string;
+  classification: CommandClassification;
+  evidence: TerminalEvidence;
+  components: TargetComponent[];
+  protection: ProtectionResolution;
+  decision: ExecutionDecision;
+  facts: ReviewFact[];
+  binding: ApprovalBinding;
+  /** Output may hold credentials or customer data: never send it to an AI
+   *  provider without the person seeing this first. */
+  sensitive: SensitiveKind | null;
+  notes: string[];
+};
+
+export type ExecutionReviewOptions = {
+  path: ReviewPath;
+  /** The terminal; the active one when omitted. */
+  leafId?: number | null;
+  /** Workflow steps, classified one by one (the compiled wrapper hides them). */
+  steps?: readonly string[];
+  /** A caller’s own reason to ask even at Trusted development. */
+  requireApproval?: string | null;
+  /** Where the output goes next, such as the Pilot’s provider and model. */
+  outputDestination?: string | null;
+  terminalLabel?: string | null;
+  /** Defaults to the stored assignments. */
+  assignments?: readonly ProtectionAssignment[];
+};
+
+/* The older Ask Glyph safeguard, kept as an extra approval trigger. */
+const DANGEROUS_PATTERNS = [
+  /\brm\s+-rf\s+\//i,
+  /\brm\s+(-[rfia]+\s+)?\//i,
+  /\bdd\s+if=/i,
+  /\bmkfs\./i,
+  /\bsudo\s+/i,
+  /\bsu\s+-/i,
+  /\bchmod\s+-R\s+777\b/i,
+  />\s*\/dev\/null\s+.*\b(sda|disk0|rdisk0)\b/i,
+  /\bcurl\s+.*\|\s*(sh|bash|zsh|csh|tcsh|fish)\b/i,
+  /\bwget\s+.*-O\s*-\s*\|\s*(sh|bash|zsh|csh|tcsh|fish)\b/i,
+];
+
+export function isDangerousCommand(command: string): boolean {
+  return DANGEROUS_PATTERNS.some((pattern) => pattern.test(command.trim()));
+}
+
+const SINGLE_LINE = /^[^\x00-\x1f\x7f\u2028\u2029]+$/;
+
+/* ── Components: what infrastructure is in play ───────────────────────────── */
+
+function componentsFor(classification: CommandClassification, evidence: TerminalEvidence, observed: ObservedContexts | null): TargetComponent[] {
+  const local = evidence.location.kind === "local";
+  const found: TargetComponent[] = [];
+  for (const target of classification.targets) {
+    const elsewhere = !local || target.host !== null || target.container !== null;
+    const component = componentFor(target, elsewhere, observed);
+    if (component) found.push(component);
+  }
+  return found;
+}
+
+function componentFor(target: InfraTarget, elsewhere: boolean, observed: ObservedContexts | null): TargetComponent | null {
+  const base = { kind: target.kind, ...(target.scope ? { scope: target.scope } : {}) };
+  if (target.source === "command") {
+    // A name typed in the command means the same target only on this
+    // computer; on another host its configuration may differ.
+    return { ...base, value: target.value, ...(target.ambiguous || elsewhere ? { ambiguous: true } : {}) };
+  }
+  if (elsewhere || target.ambiguous) return { ...base, value: null };
+  if (target.kind === "kubernetes-context") return { ...base, value: observed?.kubernetes?.context ?? null };
+  if (target.kind === "other" && target.scope === "docker-context") {
+    // The default context is this computer’s own engine.
+    if (observed?.docker?.context === "default") return null;
+    return { ...base, value: observed?.docker?.context ?? null };
+  }
+  return { ...base, value: null };
+}
+
+/* ── Folders and paths ───────────────────────────────────────────────────── */
+
+type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: string[] };
+
+/** Resolve folder changes in order. A relative folder or path is resolved
+ *  against every folder the shell may be in at that point, so a cd inside a
+ *  subshell can only add folders, never hide one. */
+function planFolders(classification: CommandClassification, start: string | null, home: string | null): FolderPlan {
+  let current: (string | null)[] = [start];
+  const moves: (string | null)[] = [];
+  const actsIn: (string | null)[] = [];
+  for (const use of classification.folders) {
+    const resolved = use.path === null ? [null] : [...new Set(current.map((base) => resolveLocalPath(base, use.path!, home)))];
+    if (use.moves) {
+      moves.push(...resolved);
+      current = [...new Set([...current, ...resolved])].slice(0, 32);
+    } else {
+      actsIn.push(...resolved);
+    }
+  }
+  const paths = new Set<string>();
+  for (const path of classification.paths) {
+    for (const base of current) {
+      const resolved = resolveLocalPath(base, path, home);
+      if (resolved) paths.add(resolved);
+    }
+  }
+  return { moves, actsIn, paths: [...paths].slice(0, 128) };
+}
+
+/* ── Facts ───────────────────────────────────────────────────────────────── */
+
+const joinValues = (values: readonly string[], limit = 4) => {
+  const unique = [...new Set(values)];
+  return unique.length > limit ? `${unique.slice(0, limit).join(", ")} and ${unique.length - limit} more` : unique.join(", ");
+};
+
+function componentText(component: TargetComponent): string {
+  return component.value ?? "not identified";
+}
+
+function buildFacts(command: string, review: { classification: CommandClassification; evidence: TerminalEvidence; components: TargetComponent[]; observed: ObservedContexts | null; plan: FolderPlan | null }, options: ExecutionReviewOptions): ReviewFact[] {
+  const { classification, evidence, components, observed, plan } = review;
+  const facts: ReviewFact[] = [];
+  facts.push({ id: "command", label: "Command", value: command, status: "verified", note: "Exactly what will be sent" });
+  facts.push(evidence.leafId === null
+    ? { id: "terminal", label: "Terminal", value: "No terminal selected", status: "unknown" }
+    : { id: "terminal", label: "Terminal", value: options.terminalLabel || `Terminal ${evidence.leafId}`, status: evidence.scopeToken ? "verified" : "unknown",
+      note: evidence.scopeToken ? "This session only; a restart or reconnect needs a new review" : "Glyph could not verify this terminal’s session" });
+  const location = evidence.location;
+  facts.push(location.kind === "local"
+    ? { id: "host", label: "Runs on", value: "This computer", status: "verified" }
+    : location.kind === "ssh"
+      ? { id: "host", label: "Runs on", value: `${location.host} (SSH)`, status: "verified", note: "The SSH host this terminal reported" }
+      : { id: "host", label: "Runs on", value: "Not verified", status: "unknown", note: `Glyph cannot tell where this runs: ${location.reason}` });
+
+  const moves = plan ? plan.moves.map((folder) => folder ?? "a folder chosen at run time") : [];
+  const actsIn = plan ? plan.actsIn.map((folder) => folder ?? "a folder chosen at run time") : [];
+  const after = [moves.length ? `then ${moves.join(" → ")}` : "", actsIn.length ? `also acts in ${joinValues(actsIn, 3)}` : ""].filter(Boolean).join("; ");
+  if (location.kind === "local") {
+    facts.push({ id: "folder", label: "Folder", value: [evidence.folder ?? "Not reported", after].filter(Boolean).join("; "),
+      status: evidence.folder ? (after ? "unverified" : "verified") : "unknown",
+      ...(after ? { note: "The starting folder is verified; later folders are read from the command" } : {}) });
+  } else if (location.kind === "ssh") {
+    facts.push({ id: "folder", label: "Folder", value: evidence.folder ?? "Not reported by the remote shell", status: evidence.folder ? "unverified" : "unknown",
+      note: "Reported by the remote shell" });
+  } else {
+    facts.push({ id: "folder", label: "Folder", value: evidence.folder ?? "Not reported", status: evidence.folder ? "unverified" : "unknown" });
+  }
+
+  const kube = components.filter((component) => component.kind === "kubernetes-context");
+  if (kube.length) {
+    const namespaces = classification.invocations.flatMap((item) => item.selectors).filter((selector) => selector.kind === "kubernetes-namespace").map((selector) => selector.value ?? "chosen at run time");
+    const observedNamespace = kube.some((component) => component.value !== null && component.value === observed?.kubernetes?.context) ? observed?.kubernetes?.namespace ?? null : null;
+    const namespace = namespaces.length ? joinValues(namespaces) : observedNamespace ? `${observedNamespace} (from kubeconfig)` : null;
+    const value = `${joinValues(kube.map(componentText))}${namespace ? ` · namespace ${namespace}` : ""}`;
+    facts.push({ id: "kubernetes", label: "Kubernetes context", value, status: kube.every((component) => component.value !== null) ? "unverified" : "unknown",
+      note: kube.some((component) => component.value === null)
+        ? observed?.kubernetesReason ?? "Glyph could not identify the context this command uses"
+        : "Read from the command or the terminal’s kubeconfig; Glyph does not check which cluster the name points to" });
+  }
+  const cloud = components.filter((component) => component.kind === "cloud-profile");
+  if (cloud.length) {
+    const regions = classification.invocations.flatMap((item) => item.selectors).filter((selector) => selector.kind === "cloud-region").map((selector) => selector.value ?? "chosen at run time");
+    const value = `${joinValues(cloud.map((component) => `${componentLabel(component)} ${componentText(component)}`), 3)}${regions.length ? ` · region ${joinValues(regions)}` : ""}`;
+    facts.push({ id: "cloud", label: "Cloud account", value, status: cloud.every((component) => component.value !== null) ? "unverified" : "unknown",
+      note: cloud.some((component) => component.value === null)
+        ? "The CLI’s current profile, project or subscription applies, and Glyph cannot read it"
+        : "Read from the command; Glyph does not check which account the name points to" });
+  }
+  const terraform = components.filter((component) => component.kind === "terraform-workspace");
+  if (terraform.length) {
+    facts.push({ id: "terraform", label: "Terraform workspace", value: joinValues(terraform.map(componentText)), status: terraform.every((component) => component.value !== null) ? "unverified" : "unknown",
+      note: terraform.some((component) => component.value === null) ? "Glyph does not read the selected workspace" : "Read from the command" });
+  }
+  const others = components.filter((component) => component.kind === "ssh-host" || component.kind === "other");
+  if (others.length) {
+    facts.push({ id: "targets", label: "Other targets", value: joinValues(others.map((component) => `${componentLabel(component)} ${componentText(component)}`), 4),
+      status: others.every((component) => component.value !== null) ? "unverified" : "unknown", note: "Read from the command or the terminal’s configuration" });
+  }
+
+  const resources = classification.invocations.flatMap((item) => item.resources);
+  if (resources.length) facts.push({ id: "resources", label: "Resources", value: joinValues(resources, 6), status: "unverified", note: "Read from the command text" });
+  const ordered = [...classification.invocations].sort((a, b) => RISK_ORDER[b.risk] - RISK_ORDER[a.risk]);
+  facts.push({ id: "operation", label: "Operation", value: ordered.length ? joinValues(ordered.map((item) => item.host ? `${item.operation} on ${item.host}` : item.container ? `${item.operation} in ${item.container}` : item.operation), 4) : "Nothing Glyph can read",
+    status: "unverified", note: "Read from the command text" });
+  const worst = ordered[0];
+  const reasons = classification.reasons.slice(0, 2);
+  facts.push({ id: "impact", label: "Potential impact", value: `${RISK_LABEL[classification.risk]}. ${worst?.impact ?? "Glyph cannot tell what this does."}${reasons.length ? ` ${reasons.join(" ")}` : ""}`,
+    status: "unverified", note: "An estimate from the command text; it only adds caution" });
+  if (options.outputDestination) facts.push({ id: "output", label: "Output goes to", value: options.outputDestination, status: "verified" });
+  return facts;
+}
+
+const RISK_ORDER: Readonly<Record<CommandClassification["risk"], number>> = { "read-only": 0, mutating: 1, unknown: 2, destructive: 3 };
+
+/* ── Decision ────────────────────────────────────────────────────────────── */
+
+function decide(command: string, classification: CommandClassification, evidence: TerminalEvidence, components: TargetComponent[], protection: ProtectionResolution, credentialText: string[], options: ExecutionReviewOptions): ExecutionDecision {
+  if (evidence.leafId === null || evidence.ptyId === null) {
+    return { kind: "blocked", reason: "No running terminal is selected, so nothing can run.", canStage: false };
+  }
+  if (protection.level === "protected") {
+    const why = protection.reasons.find((reason) => reason.level === "protected")?.text ?? "This target is Production protected.";
+    return { kind: "blocked", reason: `${why} AI and automation do not run commands here; put it at the prompt to run it yourself, or copy it.`,
+      canStage: evidence.verified && evidence.scopeToken !== null && SINGLE_LINE.test(command) };
+  }
+  const reasons: string[] = [];
+  if (protection.level === "reviewed") {
+    reasons.push(protection.reasons.find((reason) => reason.level === "reviewed")?.text ?? "Reviewed execution: every command waits for its own approval.");
+  }
+  if (options.requireApproval) reasons.push(options.requireApproval);
+  const first = classification.reasons[0];
+  if (classification.risk === "destructive") reasons.push(`It is destructive${first ? `: ${first}` : "."}`);
+  else if (classification.risk === "unknown") reasons.push(`Glyph cannot tell what it does${first ? `: ${first}` : "."}`);
+  else if (classification.risk === "mutating" && (classification.infrastructure || components.length > 0)) reasons.push("It changes infrastructure or another system.");
+  if (classification.sensitive === "secrets") reasons.push("Its output can show credentials or secret values.");
+  if (credentialText.length) reasons.push(`The command text contains what looks like a credential (${joinValues(credentialText)}).`);
+  if (classification.elevated) reasons.push("It runs with elevated privileges.");
+  if (isDangerousCommand(command)) reasons.push("It matches a pattern Glyph always asks about.");
+  const environment = environmentRunReview(command, evidence.location.kind === "ssh" ? evidence.location.host : null);
+  if (environment) reasons.push(environment.message);
+  return reasons.length ? { kind: "approve", reasons: [...new Set(reasons)] } : { kind: "run" };
+}
+
+/* ── Binding ─────────────────────────────────────────────────────────────── */
+
+function locationKey(evidence: TerminalEvidence): string {
+  return evidence.location.kind === "local" ? "local" : evidence.location.kind === "ssh" ? `ssh:${evidence.location.host}` : "unknown";
+}
+
+function bindingFor(command: string, evidence: TerminalEvidence, components: TargetComponent[], observed: ObservedContexts | null, protection: ProtectionResolution): ApprovalBinding {
+  const environment = JSON.stringify({
+    components: components.map((component) => [component.kind, component.scope ?? "", component.value, component.ambiguous === true])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    namespace: observed?.kubernetes?.namespace ?? null,
+  });
+  return {
+    command, leafId: evidence.leafId, ptyId: evidence.ptyId, scopeToken: evidence.scopeToken, scopeKey: evidence.scopeKey,
+    promptRevision: evidence.promptRevision, location: locationKey(evidence), folder: evidence.folder, environment,
+    level: protection.level,
+    protection: JSON.stringify(protection.reasons.map((reason) => [reason.kind, reason.scope ?? "", reason.value, reason.level, reason.source])),
+  };
+}
+
+const CHANGE_MESSAGES: readonly [keyof ApprovalBinding, string][] = [
+  ["command", "The command changed."],
+  ["leafId", "A different terminal is selected."],
+  ["ptyId", "The terminal restarted or reconnected."],
+  ["scopeToken", "The terminal restarted or reconnected."],
+  ["scopeKey", "The terminal’s connection changed."],
+  ["location", "The terminal’s connection changed."],
+  ["folder", "The folder changed."],
+  ["promptRevision", "The terminal showed a new prompt since the review, so something else may have run."],
+  ["environment", "The Kubernetes, Docker or cloud context changed."],
+  ["level", "The protection level changed."],
+  ["protection", "Protection assignments changed."],
+];
+
+export type ApprovalCheck = { ok: true } | { ok: false; changes: string[] };
+
+/** Compare an approved binding with the current one. */
+export function checkApproval(approved: ApprovalBinding, current: ApprovalBinding): ApprovalCheck {
+  const changes = new Set<string>();
+  for (const [key, message] of CHANGE_MESSAGES) {
+    if (approved[key] !== current[key]) changes.add(message);
+  }
+  return changes.size ? { ok: false, changes: [...changes] } : { ok: true };
+}
+
+/** A synchronous check right before writing: the terminal, its session, its
+ *  location, folder and prompt revision are still the reviewed ones. Contexts
+ *  and assignments were re-read by the full check a moment earlier. */
+export function isBindingCurrent(binding: ApprovalBinding): ApprovalCheck {
+  const evidence = captureTerminalEvidence(binding.leafId);
+  const current: ApprovalBinding = { ...binding, ptyId: evidence.ptyId, scopeToken: evidence.scopeToken, scopeKey: evidence.scopeKey,
+    promptRevision: evidence.promptRevision, location: locationKey(evidence), folder: evidence.folder };
+  return checkApproval(binding, current);
+}
+
+/* ── Preparing a review ─────────────────────────────────────────────────── */
+
+let sequence = 0;
+
+/** Prepare the review for `command` in the selected terminal. Reads only
+ *  local, already observed state; never runs or sends anything. */
+export async function prepareExecutionReview(command: string, options: ExecutionReviewOptions): Promise<ExecutionReview> {
+  const exact = command;
+  const classification = options.steps ? classifySteps(options.steps, exact) : classifyCommand(exact);
+  const evidence = captureTerminalEvidence(options.leafId === undefined ? undefined : options.leafId);
+  const local = evidence.location.kind === "local" && evidence.verified;
+  const wantKubernetes = local && classification.targets.some((target) => target.kind === "kubernetes-context" && target.source === "default" && !target.ambiguous && target.host === null && target.container === null);
+  const wantDocker = local && classification.targets.some((target) => target.kind === "other" && target.scope === "docker-context" && target.source === "default" && target.host === null && target.container === null);
+  const needsHome = local && (classification.folders.some((use) => use.path?.startsWith("~")) || classification.paths.some((path) => path.startsWith("~")));
+  const [observed, home] = await Promise.all([
+    wantKubernetes || wantDocker ? observeTerminalContexts(evidence, { kubernetes: wantKubernetes, docker: wantDocker }) : Promise.resolve(null),
+    needsHome ? localHome() : Promise.resolve(null),
+  ]);
+  // The contexts belong to the evidence captured before the read; anything
+  // that changed meanwhile shows in the binding when the approval is checked.
+  const components = componentsFor(classification, evidence, observed);
+  const plan = evidence.location.kind === "local" ? planFolders(classification, evidence.folder, home) : null;
+  const assignments = options.assignments ?? getProtectionAssignments();
+  const protection = resolveProtection({
+    location: evidence.location,
+    components,
+    ...(plan ? { folders: [...plan.moves, ...plan.actsIn], paths: plan.paths } : {}),
+  }, assignments);
+  const credentialText = scanForSecrets("command", exact);
+  const decision = decide(exact, classification, evidence, components, protection, credentialText, options);
+  const facts = buildFacts(exact, { classification, evidence, components, observed, plan }, options);
+  const sensitive: SensitiveKind | null = classification.sensitive === "secrets" || credentialText.length ? "secrets" : classification.sensitive;
+  return {
+    id: `review-${Date.now().toString(36)}-${++sequence}`,
+    path: options.path,
+    command: exact,
+    classification,
+    evidence,
+    components,
+    protection,
+    decision,
+    facts,
+    binding: bindingFor(exact, evidence, components, observed, protection),
+    sensitive,
+    notes: protection.warnings,
+  };
+}
+
+/** A short line for a Run control: where it runs and at which level. */
+export function reviewRunLabel(review: Pick<ExecutionReview, "evidence" | "protection">): string {
+  const { evidence } = review;
+  const where = evidence.location.kind === "local" ? `This computer${evidence.folder ? ` · ${evidence.folder}` : ""}`
+    : evidence.location.kind === "ssh" ? `${evidence.location.host} (SSH)${evidence.folder ? ` · ${evidence.folder}` : ""}`
+      : "Location not verified";
+  return `${where} · ${PROTECTION_LEVEL_LABEL[review.protection.level]}`;
+}
