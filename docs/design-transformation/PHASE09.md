@@ -48,7 +48,7 @@ Three read-only audits (credentials and clipboard; MCP, CLI agents and Git ident
 | MCP tool calls without a timeout | Checked: SDK 1.29 applies `DEFAULT_REQUEST_TIMEOUT_MSEC = 60000` | None needed |
 | Done well (no change) | Code | CLI agents: fixed tool list, sign-in files only checked for existence, `--version` only with 5 s kill, tools locked down per agent; MCP secrets in keychain; clipboard vault AES-256-GCM, key only in keychain, fails closed; no secrets logged |
 
-Verified but not changed in Phase 09 (see Pending and Blockers): Linux stores secrets in a 0600 JSON file because `keyring` is built without Secret Service; `csp: null` and no per-window command allowlist (`mcp_spawn`, `secrets_*` reachable from every webview); Tailscale API key kept only in memory; password-manager clipboard hints honoured only on macOS; old plaintext clipboard history stays in WebKit storage on Linux; MCP secrets detected by variable name only; keychain errors read as "no key" on macOS/Windows.
+Verified but not changed in Phase 09 (see Pending and Blockers): Linux stores secrets in a 0600 JSON file because `keyring` is built without Secret Service; `csp: null` and no per-window command allowlist (`mcp_spawn`, `secrets_*` reachable from every webview; both since addressed in PHASE11); Tailscale API key kept only in memory; password-manager clipboard hints honoured only on macOS; old plaintext clipboard history stays in WebKit storage on Linux; MCP secrets detected by variable name only; keychain errors read as "no key" on macOS/Windows.
 
 ## 4. Shell integration, phantom paste, autocomplete, prompt, history
 
@@ -82,7 +82,7 @@ No storage contract, bundle id, credential identifier or updater endpoint change
 ## 8. Pending decisions (operator)
 
 1. Windows/Linux Ctrl chords in the terminal (§1).
-2. Content Security Policy and per-window command allowlists (also covers `shell_run_command`, `shell_bg_spawn`, the general fs commands, and CLI-agent start commands, whose arguments, including Claude's tool lockdown, come from the webview): proposed plan is a strict CSP plus Tauri capabilities so the Ask Glyph window cannot reach `secrets_*`, `clipboard_vault_*` or `mcp_spawn`, and `mcp_spawn` resolving commands from stored config by id. Needs native verification of every surface (Monaco workers, xterm, Sentry, IPC) before it ships.
+2. Content Security Policy and per-window command allowlists (also covers `shell_run_command`, `shell_bg_spawn`, the general fs commands, and CLI-agent start commands, whose arguments, including Claude's tool lockdown, come from the webview): proposed plan is a strict CSP plus Tauri capabilities so the Ask Glyph window cannot reach `secrets_*`, `clipboard_vault_*` or `mcp_spawn`, and `mcp_spawn` resolving commands from stored config by id. Needs native verification of every surface (Monaco workers, xterm, Sentry, IPC) before it ships. **Done in [PHASE11](PHASE11.md) §1–§4** (`31e68a0`, `de80a3d`): the strict CSP and per-window grants, verified natively in the main, Settings and Ask windows. `mcp_spawn` still takes its command from the webview, and the Sentry upload was not exercised.
 3. `SSH_AUTH_SOCK` is not passed to MCP servers by default; a server that needs the agent can be given it in its configured env.
 4. A shell's custom `HISTFILE` is now honoured, but Recall reads Glyph's own `HISTFILE` or `~/.zsh_history`; teaching the reader the shell's path is a follow-up.
 

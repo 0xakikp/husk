@@ -24,8 +24,8 @@ Commands the user types are never intercepted.
 
 | Finding | Evidence | Checked |
 |---|---|---|
-| **Every gate is in the TypeScript renderer.** `pty_write`, `ai_cli_start`, `write_file` and `ssh_write_file` make no origin or content check of their own. All native commands are exposed to the main and Settings windows. A compromised renderer would bypass every gate | `src-tauri/src/pty.rs`, `ai_cli.rs`, `lib.rs` handler list, `capabilities/default.json` | sweep |
-| **Content Security Policy is off** (`"csp": null`) | `src-tauri/tauri.conf.json` | re-read |
+| **Every gate is in the TypeScript renderer.** `pty_write`, `ai_cli_start`, `write_file` and `ssh_write_file` make no origin or content check of their own. All native commands are exposed to the main and Settings windows (since PHASE11 §1, the Ask window, browser pages and remote origins reach none, and Settings reaches what its code imports). A compromised renderer would bypass every gate | `src-tauri/src/pty.rs`, `ai_cli.rs`, `lib.rs` handler list, `capabilities/default.json` | sweep |
+| **Content Security Policy is off** (`"csp": null`); strict since PHASE11 §2 | `src-tauri/tauri.conf.json` | re-read |
 | **No environment tiers or protection assignments.** The only "protected" signal is a name match, `/prod\|production\|live/i`: exactly the inference from names alone that the requirement rules out as a basis | `src/terminal/envSignals.ts` | sweep |
 | **A terminal approval is bound to `{ptyId, isRemote, host, cwd}` only.** It does not include the session generation, Kubernetes context or namespace, cloud profile, Terraform workspace or environment | `src/ai/terminalTarget.ts` | sweep |
 | **Remote identity** is the SSH alias parsed from the typed command, or an optional shell-integration marker. `kubectl exec`, `gcloud compute ssh`, `aws ssm`, `tsh` and nested hops are not recognized as remote | `src/terminal/remoteShell.ts`, `src/terminal/registry.ts` | sweep |
@@ -84,7 +84,7 @@ Commands the user types are never intercepted.
 7. **Data reaches a provider without review or against the pin:** follow-up, Explain and Suggest. **Closed (§7).**
 8. **MCP:** servers spawn on every send; approvals are not bound to the server's configuration.
 9. **Remote file operations** can reach a different endpoint than the terminal.
-10. **The renderer is the only enforcement point**, and CSP is off.
+10. **The renderer is the only enforcement point.** Since PHASE11 the CSP is on and other windows' reach is cut, but the main window's commands still take caller-chosen arguments.
 
 ## 5. Decisions
 
@@ -107,7 +107,7 @@ Commands the user types are never intercepted.
 
 **10D:** verified Kubernetes, cloud and Terraform target facts for the review.
 
-**11:** CSP and per-window command scoping (gap 10), and the infrastructure acceptance project on synthetic fixtures.
+**11:** CSP and per-window command scoping (gap 10; done in PHASE11 §1–§2), and the infrastructure acceptance project on synthetic fixtures.
 
 ## 6. Enforceable boundaries and limitations (draft)
 

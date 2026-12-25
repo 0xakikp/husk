@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-24, after the Focus Capsule checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-25, after the Phase 11 hardening checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -31,15 +31,15 @@ Evidence paths are relative to `design/review/`.
 | 10B | §1–§11 done. GitHub multi-account support (the Git Identity Manager) and the native pull request experience were approved on 2026-12-24. The Git Identity Manager is in progress (parallel wave 1); the pull request experience follows it | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit (see `git log`) |
 | Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, `3e4cff3` |
 | Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path and its six interim fixes are done (2026-12-24). Enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) §7 | `5a58159`, then the interim fixes (see `git log`) |
-| 10C, 10D | 10C is in progress: the Production Guard enforcement core (parallel wave 1). 10D has not started. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
-| Parallel development | Operator brief, 2026-12-24. Wave 1 is running in two worktrees: the Git Identity Manager and the Production Guard core. The lead merges, verifies and pushes each one | [HANDOFF](HANDOFF.md) **Parallel development** | `5620eb9` (base) |
-| 11 | Not started: no real-world validation yet | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | — |
+| 10C, 10D | 10C is in progress: the Production Guard enforcement core (parallel wave 1). 10D: local cloud, Terraform and Python context is built on a branch and waits for WS-A; the integrated developer browser (operator brief, 2026-12-25) joins it. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
+| Parallel development | Operator brief, 2026-12-24. Wave 1: the Git Identity Manager has returned and is being integrated; the Production Guard core resumed after the account's usage limit, and since then one worker runs at a time. The lead merges, verifies and pushes each one | [HANDOFF](HANDOFF.md) **Parallel development** | `5620eb9` (base) |
+| 11 | Hardening done: per-window command access and a strict content security policy, verified natively. The acceptance projects (real-world validation) have not started | [PHASE11](PHASE11.md), [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | `31e68a0`, `de80a3d` |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 181 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Nothing was merged, tagged, released or force-pushed, and no version changed.
+The history is linear: 188 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Workstream branches join it by fast-forward only. Nothing was merged into `main`, tagged, released or force-pushed, and no version changed.
 
-**Last full regression** (2026-12-24, tab-management checkpoint): tsc clean; Vitest 398 files, 4,890 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 255; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass.
+**Last full regression** (2026-12-25, Phase 11 hardening checkpoint, `de80a3d`): tsc clean; Vitest 404 files (403 passed, 1 skipped), 4,992 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`); Rust 261; coverage 68 rows, 149 references, 157 commands; round02, updater, updates.test and the diff check pass. Other programs held the load average near 58, and a default run timed out 5 tests in 2 files that pass alone; the suite passed with four workers.
 
 ## 2. Launch the builds
 
@@ -248,7 +248,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - **Git** (PHASE10B): merges and rebases start only in the terminal; checkpoints copy untracked, non-ignored files such as `.env` into the object store; a pull request is reviewed as the local branch against its fetched base; asking before a push covers Glyph's own Push and Publish, not pushes typed in the terminal, and knows a remote's default only from the clone's `refs/remotes/<remote>/HEAD`.
 - **Language servers** (PHASE10A §17): no remote servers; Kotlin is alpha and runs its build plugins; servers write caches to the user profile; clangd's index goes stale after a rename.
 - **Capability limits** (CAPABILITY_MATRIX): `read_file` and `write_file` accept any absolute path; one workspace root; approval queues and the AI edit queue are lost on restart; CLI agents only plan.
-- **Security items left open** (PHASE09 §3, §8): `csp: null`, Linux secrets in a 0600 file, MCP secrets detected by variable name only.
+- **Security items left open** (PHASE09 §3, §8): Linux secrets in a 0600 file, MCP secrets detected by variable name only. The CSP and per-window command access are done (PHASE11).
 - **Wording**: about 200 strings still say Husk (PHASE06 §8).
 
 ## 7. Outstanding manual verification
@@ -271,6 +271,7 @@ The full lists are in each phase document. The ones most likely to matter on ret
 - AI review sends nothing before the press, withholds files that may hold secrets, and shows only findings that quote what was sent.
 - Push and Publish ask before sending commits to a remote's recorded default branch or a named branch. The check is read again when the button is pressed, and a check that fails stops the push. Names with bidirectional controls are spelled out, and Git name fields no longer autocorrect (`release` had become `Release`).
 - Repositories found inside a workspace folder are listed from folder reads alone; Git runs only in the one opened, since a repository's own config can name programs that even a status read runs (PHASE10B §11). The home folder, the folders above it and folders of drives are not searched.
+- Per-window command access and a strict content security policy (PHASE11): browser pages, remote origins and the detached Ask window reach no secret, file, process, terminal or MCP command; scripts come only from the app, and eval is refused. Settings' grant still follows its imports.
 - For the Phase 12 audit: Production Guard is a mandatory security gate. The paths, gaps and enforceable boundaries are in [PRODUCTION_GUARD](PRODUCTION_GUARD.md).
 - For the Phase 12 audit: Source Control's 10-second status read leaves a repository's own `core.fsmonitor` and hooks on, as a Git-aware shell prompt does; the Rust patch and checkpoint commands turn them off (PHASE10B §11).
 
@@ -296,7 +297,7 @@ From the handoff:
 1. The uncommitted Home surface in the parent checkout.
 2. Removing the synthetic saved fix `fixture-fix-1` from the sandbox's storage.
 3. Linux clipboard history and secrets.
-4. From PHASE09 §8: Windows and Linux Ctrl chords; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a custom `HISTFILE`.
+4. From PHASE09 §8: Windows and Linux Ctrl chords; `SSH_AUTH_SOCK` for MCP servers; Recall reading a custom `HISTFILE`.
 5. Pane conversations grouped under "Elsewhere" after a layout reset.
 6. Claude Code shown as "Installed (sign-in not checked)".
 7. Resolved 2026-12-24: GitHub accounts per workspace or repository were approved as the Git Identity Manager (HANDOFF, Approved decisions). It never switches the global `gh` account.

@@ -91,6 +91,11 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 - [ ] **Settings search.** ⌘F in Settings, then type "cursor". Results are ranked, and each change shows a saved tick. Evidence: `phase08a/settings/01–04`.
 - [ ] **Clipboard vault** (launch with `GLYPH_DEV_SANDBOX_KEYSTORE=1`). Copy text in the sandbox and open clipboard history: it is listed. *Clear all* asks first. Evidence: `phase08b/clipboard/`, `phase08b/completion/16`.
 
+## Security boundaries
+
+- [ ] **Window command access.** In the sandbox, detach Ask Glyph. It shows the conversation; *Copy* on a code block reads "Copied"; *Always on top* and *Dock* work. The separate Settings window opens every page and saves a change. Evidence: `phase11/03`. Source: PHASE11 §1, §4.
+- [ ] **Content Security Policy.** In the sandbox, read the hidden status with `sb.sh glyph names AXGroup`. It says "eval refused" in every window, with only the control's report in Settings and Ask Glyph, and only the control's and zod's in the main window. A TypeScript file shows its type error, and Preview shows a page served on `127.0.0.1`. Evidence: `phase11/01–02`. Source: PHASE11 §2–§4.
+
 ## Not testable in the sandbox
 
 - A real AI provider, GitHub pull requests through `gh`, the signed upgrade, Windows and Linux, and VoiceOver: see RETURN_REVIEW §7.

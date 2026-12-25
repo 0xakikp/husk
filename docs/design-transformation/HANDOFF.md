@@ -1,10 +1,11 @@
-# Live handoff · 2026-12-24 · Production Guard interim fixes checkpoint; the remaining queue next, in parallel workstreams (autonomous run)
+# Live handoff · 2026-12-25 · Phase 11 hardening checkpoint; WS-A returned for integration, WS-B resumed (autonomous run)
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Extended authorization (operator, 2026-12-24, while away):** continue autonomously from the actual state through Phase 11: the rest of 10A, 10B (including repository awareness and multi-account identity), 10C, 10D, the outstanding design requirements (CORE fidelity in all four appearances, tab sizing and overflow, Ask Glyph library and parity, Context Bar, Beautiful Logs, Task Mode and approvals, quit protection) and Phase 11 validation on isolated representative projects. Make reasonable, reversible decisions within the roadmap, document blockers and continue. Keep committing and pushing verified checkpoints to `origin/design/transformation`, updating this handoff before each push. Maintain a consolidated return-review package and a hands-on acceptance checklist by feature throughout. The same boundaries apply, plus: no change to repository visibility or licensing. Stop at the Phase 12 gate without declaring the audit complete; no Phase 13, merge, rename or publishing without explicit approval.
 
 **Now:**
+- Phase 11 hardening is done: per-window command access and a strict content security policy, verified natively in the main, Settings and Ask windows ([PHASE11.md](PHASE11.md) §1–§4, `31e68a0`, `de80a3d`). The acceptance projects have not started.
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 - Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), §5 conflict actions (use one side for a file; abort a stopped merge, rebase, cherry-pick or revert; each after a checkpoint), §6 AI review of the staged, uncommitted or outgoing change (only findings that quote the change are shown; fixes go to Ask Glyph unsent) with AI-drafted commit subjects, §7 the same review of one commit, this branch against another, a loaded pull request's branch and code selected in the editor, §8 asking before Push or Publish sends commits to a remote's recorded default branch or a branch named for the repository, §9 one wording for branch, detached HEAD, changes and upstream on every surface, with a linked-worktree mark, §10 the commit author Git would record, with where it comes from, signing, remotes and the problems Git would hit, and corrections asked for (Source Control, Connections and the Command Center), and §11 the repositories in a workspace folder that is not one, listed from folder reads alone, with every Git view reading the one opened. §3–§11 were verified natively; §2 by tests, one of them against a real repository. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
 
@@ -165,7 +166,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
-- Windows/Linux Ctrl chords in the terminal; strict CSP and per-window command allowlists; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
+- Windows/Linux Ctrl chords in the terminal; `SSH_AUTH_SOCK` for MCP servers; Recall reading a shell's custom `HISTFILE` (PHASE09 §8).
 - Pane conversations bind to the pane's persisted history key; if a layout is reset, the conversation remains listed under "Elsewhere".
 - Claude Code sign-in on macOS is reported as "Installed" (sign-in not checked) because it lives in the Keychain, which Glyph does not query.
 
@@ -190,13 +191,13 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** the Production Guard interim fixes (`c8b9ad0`) and the shell spawn-size fix (`5620eb9`) are pushed. Wave 1 of the parallel run is under way: the Git Identity Manager and the Production Guard enforcement core, in two worktrees. The lead reviews, merges and verifies each one. Then come wave 2 (the native pull request experience, 10C task provenance and the Guard's boundary work), wave 3 (10D and agent orchestration), and Phase 11, stopping at the Phase 12 gate. **Parallel development** below is the live record.
+**Next action:** the Phase 11 hardening (`31e68a0`, `de80a3d`) and its record are pushed. WS-A is next to integrate: review, the two Settings grants, the full regression, the native steps in PHASE10B §12 and the shared docs. WS-B, the Production Guard core, is still running. Then come `ws/context` with the TerminalBottomBar wiring and the integrated developer browser (10D). Wave 2 follows: the native pull request experience, 10C task provenance and the Guard's boundary work. Wave 3 brings 10D's verified facts, agent orchestration and AI pull request review. The Phase 11 acceptance projects and the Phase 12 evidence come last, stopping at the gate. **Parallel development** below is the live record.
 
-Last full regression (the shell spawn-size fix, after the Production Guard interim fixes, 2026-12-24):
-- Vitest: 402 files (401 passed, 1 skipped) / 4,971 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 255 (no Rust change since the interim fixes, where it ran).
+Last full regression (the Phase 11 hardening checkpoint, `de80a3d`, 2026-12-25):
+- Vitest: 404 files (403 passed, 1 skipped) / 4,992 tests passed / 10 skipped. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`. Other programs held the load average near 58: a default run timed out 5 tests in 2 files, which pass alone, and the suite passed with four workers.
+- tsc clean; Rust 261.
 - Coverage: 68 rows / 149 refs / 157 commands.
-- round02, updater, updates.test and the diff check pass.
+- round02, updater (which now reads the restart grant's `webviews`), updates.test and the diff check pass.
 
 **Parallel development** (operator brief 2026-12-24; this is the live record):
 - **Resources at the start:** 32 GB of RAM, but swap nearly full and 14 GB compressed; the disk 95% full (22 GB free); other applications running. Hence at most two implementation workers, in source-only worktrees that share the parent checkout's `node_modules`, running targeted tests only. Rust and app builds, the full regression and native verification stay with the lead, one at a time.
@@ -205,7 +206,7 @@ Last full regression (the shell spawn-size fix, after the Production Guard inter
   - **Wave 1 (running):** WS-A and WS-B below.
   - **Wave 2:** the native pull request experience, after WS-A, since it shows WS-A's effective account. In parallel, 10C task provenance and the repository check, plus the Guard's boundary work, after WS-B: MCP on demand with bound approvals, the external CLI agents' environment and their refusal in protected environments, and remote file operations.
   - **Wave 3:** 10D's verified Kubernetes, cloud and Terraform facts, in parallel with agent orchestration and the AI pull request review.
-  - **Then:** Phase 11 (CSP and per-window command scoping, the acceptance projects), the Phase 12 evidence, and stop.
+  - **Then:** Phase 11's acceptance projects (its CSP and per-window command scoping are done, PHASE11), the Phase 12 evidence, and stop.
 - **Lead-owned, never given to a worker:**
   - `src/terminal/registry.ts`, `src/Terminal.tsx`, `src/styles/*`, `src/settings/SettingsPage*`, `src/shell/*`;
   - the Cargo files, `tauri.conf.json`, `capabilities/*`, `build.rs`;
@@ -220,6 +221,10 @@ Last full regression (the shell spawn-size fix, after the Production Guard inter
     - Owns: a new `src/guard/`, the terminal execution paths A1–A4 (the composer, Suggest, the Pilot, workflows), the target binding (`ai/terminalTarget`, `terminalContext`), auto-apply, Settings › Permissions, preferences and settings search, `App.css`, and a new PHASE10C.
     - Lead's decisions: local workspaces stay trusted development. An unassigned SSH host, Kubernetes context, cloud profile or Terraform workspace gets reviewed execution at minimum. Names never set protection. Kubernetes, cloud and Terraform facts are labelled unverified until 10D.
   - **Rules for both:** targeted Vitest and tsc only; Rust only `cargo check` and filtered tests through the lead's target directory, so cargo's lock serializes them; no app builds, sandbox, real `gh` or infrastructure CLIs; commits on their branch only.
-- **Completed:** the shell spawn-size follow-up, by the lead (`5620eb9`).
+- **Completed:** the shell spawn-size follow-up, by the lead (`5620eb9`); the Phase 11 hardening, by the lead (`31e68a0`, `de80a3d`, PHASE11).
+- **Provider limit (2026-12-25):** both workers stopped at the account's 5-hour usage limit, with their work saved. Since then one worker runs at a time beside the lead.
+- **WS-A returned** (2026-12-25): `ws/identity` at `1f19076`, 7 commits rebased onto `de80a3d`, tests and 37 mutation checks. At integration it needs the two Settings grants (`connection_gh_run`, `connection_github_active_account`) and the native steps in PHASE10B §12.
+- **WS-B resumed** (2026-12-25). It rebases onto design/transformation before running cargo: worktrees share one Cargo target folder, and one worktree's `build.rs` ran against another's `lib.rs` (PHASE11 §6).
+- **Queued: the integrated developer browser** (operator brief 2026-12-25, part of 10D; ENGINEERING_ROADMAP §9). A read-only map of today's browser and Preview is done; its security findings are in PHASE11 §6. It starts after WS-A merges, as its own stream. It touches `App.tsx` (WS-A's Command Center rows), `App.css` (WS-B's) and `src/shell` (the lead's), so its integration points wait for those streams.
 
 **Open gates:** naming clearance, repository migration, signed-upgrade lab, release/signing; VoiceOver/IME/zoom/reduced motion, Windows/Linux, soak, live AI provider; Astra audit (Phase 12).

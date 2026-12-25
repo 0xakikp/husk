@@ -199,6 +199,13 @@ The existing Git tool is a production capability and is evolved, not replaced: `
 - **Debugging:** agent-assisted debugging, moving naturally between code, terminal, preview and AI.
 - **Boundary:** controlled environments only; never unrelated windows.
 
+**Integrated developer browser** (operator brief, 2026-12-25; part of 10D). The modal Preview and the single browser layer are replaced by a developer browser built on the existing child-webview browser, not a second architecture:
+- **Presentation:** an integrated workspace tab by default for persistent previews, side by side with a terminal or editor, and a detached window; a lightweight quick preview stays where it fits. It reuses tab management, split layouts, the Tab Navigator and workspace persistence, and opening or closing it never disturbs terminal processes, editor buffers or AI conversations.
+- **Chrome:** a compact CORE navigation surface: back, forward, reload and stop, a refined address field, local dev-server identification, loading and error states, open externally, viewport controls, detach and restore, and keyboard shortcuts. No bright green Go button.
+- **Developer capabilities, where genuinely supported:** dev-server discovery, HTML file previews, live previews, desktop, tablet and mobile presets and custom sizes, screenshots attached to Ask Glyph only explicitly, console output and errors, diagnostics, and the existing build and preview workflows. No claim of full device emulation or developer tools unless built.
+- **Security:** page content is untrusted and isolated from Glyph's APIs, terminal execution, credentials and IPC. Navigation, file access, custom schemes, downloads, external links and remote content are audited. Nothing from a page is sent to an AI provider automatically, and Production Guard still applies.
+- **Verification:** native screenshots and recordings in the four appearances: local HTML, a React dev server, viewports, navigation failures, several previews and a detached window; the page keeps its own look, whatever Glyph's theme.
+
 ### 10. Build, deploy and operate (10D)
 
 - **Loop:** develop → review → test → build → package → deploy → monitor → investigate → fix.
@@ -442,7 +449,7 @@ Operator brief: finish the remaining queue faster with coordinated agents, witho
 - Keep a live record of status, agents, streams, tests, native verification, limits and integration (the handoff's **Parallel development**), and keep the return-review package current.
 - Continue through Phase 11 and stop at the Phase 12 gate. No release, repository migration, merge to main or publishing without approval.
 
-**Status:** under way. Resources allowed two workers. Wave 1, running from 2026-12-24: the Git Identity Manager and the Production Guard enforcement core. Waves 2 and 3 and Phase 11 follow, as the handoff's **Parallel development** records.
+**Status:** under way. Resources allowed two workers; since 2026-12-25, when both stopped at the account's usage limit, one worker runs at a time beside the lead. Wave 1, running from 2026-12-24: the Git Identity Manager and the Production Guard enforcement core. Waves 2 and 3 and Phase 11 follow, as the handoff's **Parallel development** records.
 
 ### Context Bar (recorded 2026-12-23)
 
@@ -588,6 +595,8 @@ Initial rows to audit:
 - Browser and preview; workflows and jobs; SSH and remote workspaces; Docker and Kubernetes.
 
 ## Acceptance (Phase 11)
+
+**Hardening** ([PHASE11](PHASE11.md) §1–§4): per-window command access and a strict content security policy are built and verified natively (`31e68a0`, `de80a3d`). The acceptance projects below have not started.
 
 **Projects:** representative controlled projects:
 
