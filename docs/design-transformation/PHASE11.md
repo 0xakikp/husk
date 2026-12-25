@@ -9,6 +9,7 @@ Phase 11 hardens what earlier phases left open and runs the acceptance projects.
 | §3 Sandbox policy status | Built (evidence aid, sandbox builds only) |
 | §7 Terminal output acting through the bridge | `husk cp` removed (`844ec56`), confirmed natively before and after; the other bridge requests still come from output |
 | §8 Command arguments Tauri never received | Fixed (`072c8c6`) and guarded by a test |
+| §9 Command failure notification (CORE refinement) | Built (`2ec97d3`) and verified natively in four appearances; its Retry goes through Production Guard when WS-B is integrated |
 | Acceptance projects | Not started |
 
 Source of the plan: PHASE09 §8 item 2 and PRODUCTION_GUARD gap 10. Native checks ran in the Glyph Dev sandbox build at `de80a3d`, with synthetic fixtures only.
@@ -146,3 +147,70 @@ That made terminal output a command execution path that was neither the person n
 **The fix (`072c8c6`)** sends `timeoutSecs`, `sinceOffset` and `homeDir`.
 
 **Test.** `src/invokeArguments.test.ts` reads every `#[tauri::command]`'s parameters and every literal `invoke("…", {…})` payload in the renderer, and fails on a key that no parameter reads. It also pins the parameters of `shell_run_command` and `connection_gh_run`. No mismatch remains among the 159 commands, and no command renames its arguments (`rename_all`).
+
+## 9. Command failure notification (CORE refinement)
+
+Operator brief, 2026-12-25. It refines the notification PHASE08C introduced (*Command failure notification (refinement, 2026-12-23)*), in `src/terminal/FailureStrip.tsx`, `FailureStrip.css` and `FailureStrip.test.ts` only (`2ec97d3`). Failure detection, `failureStore`, the command lifecycle, `investigateCommand` and `retryFailure` are unchanged. Evidence is in `design/review/phase11/`, numbered as below.
+
+**Where it sits.** The note floats over the failed pane's bottom-right corner on the Focus Capsule's raised material (`--glyph-capsule`, `--glyph-capsule-edge`, `--glyph-capsule-lift`). It hangs from a zero-height anchor in the workspace's flow and measures the pane's `.xterm-screen` through the terminal handle's existing `getScreenElement()`. So:
+- showing, replacing, unfolding, collapsing or dismissing it never changes the terminal's size or its PTY;
+- it never covers the docked Ask Glyph panel, and in split panes it sits in the active pane's own corner;
+- it follows the corner as panes, the sidebar or the window change size.
+
+**Single line or two lines (the study).** Both presentations were built and compared natively.
+- *Single line:* "Command failed", the exit code and the command, then Investigate, Retry, Copy and Dismiss, in one 38 px row (`07`). It suits short commands such as `ls missing-notes`, `cargo test` or `ssh -t host`.
+- *Two lines:* the label row with the actions, and the command on a row of its own (`08`, `09`). A long command stays readable instead of being cut to a few characters.
+- *Chosen:* both, decided per failure from the text. The note uses one line while the command fits beside the label, the hints and the actions: about 34 characters in a wide pane, fewer with a hint such as "Test failure". Otherwise it uses two. The choice is computed from the text, never from a measurement of the note, so it cannot flicker.
+
+**Hierarchy.** "Command failed" is the one primary label. The exit code is quiet interface text. The command is a faint monospace chip that unfolds the whole command, selectable and with its line breaks. Red is a 2 px rule beside the label row only, never a fill. The failure kind ("Test failure", "Network / DNS") shows in wide panes; "Possible secrets" is an amber tag in every pane. Investigate is the one tinted action; Retry, Copy and Dismiss are equal 28 px icon buttons.
+
+**Narrower panes.** Compact panes (340 to 520 px of terminal) drop the kind, and the summary wraps whole items instead of running under the actions (`18`). Narrow panes (under 340 px) drop Investigate's label and stack three rows: the label, the command on a full row, and the actions (`11`).
+
+**Interaction.**
+- One note per pane, replaced by the next failure and never stacked. Earlier failures stay in the terminal's own command history.
+- A new failure always arrives folded. The note is keyed by its failure record, so the same command failing twice, even within a millisecond, plays the entry again.
+- Typing at the prompt collapses it into a small pill in the same corner, which reopens it (`10`).
+- Pointer presses on the note keep the keyboard in the terminal (`mousedown`'s default is prevented); Tab reaches the buttons. Dismiss returns focus to the terminal.
+- Hidden characters (controls, zero-width and bidirectional formatting) show as markers in the preview, the unfolded command and Retry's tooltip, so what is shown cannot be disguised.
+- Motion: a 160 ms rise in and a 120 ms fade out. With the OS's reduced motion or Glyph's Animations off (the shared `motionEnabled()`), nothing animates and Dismiss is immediate.
+- Copy reports "Command and output copied".
+
+**Safety, unchanged.** Investigate opens Ask Glyph with the run and its output attached and a drafted question. Nothing is sent until the person sends it, and the attachments keep their sensitive-content warnings. Retry is always a click and keeps every `retryFailure` check: the current failure, the selected pane, the same terminal, folder and SSH connection, a verified empty prompt, and one line. Glyph never investigates, sends output or retries by itself.
+
+**Native verification.** Glyph Dev sandbox at `e05571c` with this change; Carbon unless stated. Synthetic shell functions stood in for `vitest`, `docker`, a release check that prints a fake password, and `ssh`. The real `ssh` was never run, because it reads the person's own `~/.ssh`. A `TRAPWINCH` hook in the sandbox shell logged every terminal resize.
+
+| Case | Result | Evidence |
+|---|---|---|
+| Four appearances | Single line, two lines unfolded, possible secrets, the pill and a narrow pane, each in Carbon, Graphite, Pitch Black and Light, switched in the app | `07`–`11` |
+| In the window | The note in the failed pane's corner; the status bar stays neutral | `12` |
+| Long command | An 83-character `docker compose … migrate` takes its own line; unfolded, the whole command wraps | `08` |
+| Split panes (three) | The note follows the active pane, one at a time, and each pane keeps its own failure | `13` |
+| Narrow windows | 960 and 720 px. At 720 the side panel overlays the terminal and covers the note's left part, like the terminal's text (an existing layout, PHASE08C `22`); with the panel closed, the note fits | `17` |
+| Docked Ask Glyph | Beside the chat the summary wraps, and nothing overlaps | `18` |
+| Investigate | Ask Glyph opens with the draft and two attachments, both marked as possibly sensitive. Nothing was sent; focus moved to the message field | `18` |
+| Retry | Re-ran `release-check --env staging` in the same pane, leaving one note. With `echo draft` at the prompt it refused: "The terminal already has input…" | `14` |
+| Remote session | In the `ssh -t` stand-in, a remote failure gives no note (no shell integration there), and Retry of the earlier local failure is refused, because the terminal's scope changed | `15` |
+| Remote exit, unresolved host | Leaving with exit 3 gives a one-line note for `ssh -t …`. An unresolved host gives two lines with "Network / DNS", and Retry re-ran it | `16` |
+| Dismiss | Focus returns to the terminal | — |
+| PTY | No resize from any note action; the log shows only the window, sidebar and chat changes made on purpose | — |
+| Motion | Animations on, at 60 fps: in within about 100 ms (5 frames), a repeated failure in 135 ms, out in 137 ms, the pill in 2 frames. Animations off: every change in one frame | `19` |
+
+**Found natively and fixed** (`06` shows the first four before their fixes):
+1. "exit 1" and the command, both monospace, read as one string. The exit code is now interface text and the command a filled chip.
+2. Beside the docked chat, "Possible secrets" ran under Investigate. The summary now wraps.
+3. In a narrow pane, "Command failed" ran under Investigate's icon. Narrow panes now stack.
+4. Sharing a row with the actions in a narrow pane, the command shrank to "v…". It now has a row of its own.
+5. The red rule grew with the unfolded command. It now sits beside the label row only.
+6. A repeated failure did not play the entry again. The note is now keyed by its record.
+
+**Tests.** `src/terminal/FailureStrip.test.ts` (27, 17 new): the order and type of the summary; the zero-height anchor; the material and tokens, with red only as the rule; the exit code and the chip; wrapping and stacking; the corner and width taken from the failed pane's screen; one line or two from the text; unfolding, and folding for the next failure; a repeated failure within one millisecond; hidden characters; focus; one note per pane; the pill; and Dismiss with motion, with reduced motion and with Animations off.
+
+24 mutations, all caught: the anchor taking space; the note in flow; presses taking focus; bidirectional characters shown raw; the corner's sign; the layout inverted or blind to the hints; the full command staying open; a hard-coded colour; a red fill; reduced motion or Animations off ignored; Retry without a click; the toggle; the pane ignored; the summary not wrapping; a narrow pane keeping two columns, its actions beside the label, or its command beside the label or the actions; the rule on the whole note; the note keyed by time or not keyed; and the unfolded command surviving the next failure.
+
+**Limits.**
+- A refusal toast covers part of the note at the window's bottom-right (`14`). Both can be dismissed; toasts are shared app chrome and unchanged here.
+- That pointer presses keep the keyboard in the terminal is covered by a test only: the sandbox window is never key, so clicks do not reach it, and it is never activated. Accessibility presses kept the terminal focused.
+- The OS's Reduce Motion was not switched, since it is the person's own system setting. Glyph's Animations off takes the same `motionEnabled()` path, and a test covers the media query.
+- A remote shell without Glyph's shell integration reports no failures, so only the `ssh` process's own exit gives a note.
+- Retry still writes the command with Enter once its checks pass, outside Production Guard. WS-B's review moves it there: `retryFailure` will return "ran", "staged" or false. Only trusted development with a run decision presses Enter; anything else is staged at the verified empty prompt, and the note says so.
+- The sandbox came forward by itself a few times during the run, and once macOS moved its window on screen. The cause is not established; nothing in the note calls a window API. The driver returned focus each time, and the motion figures leave those frames out.

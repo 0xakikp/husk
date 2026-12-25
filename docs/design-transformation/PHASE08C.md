@@ -95,6 +95,8 @@ Requested after 08C closed and done under the continuous authorization. The lega
 
 Evidence: `20-failure-note-before.png`, `20-failure-note-after.png`, `21-failure-investigate.png`, `22-failure-note-narrow.png` (the narrow sidebar overlays the pane, an existing layout behaviour), `23-failure-dismissed-status.png`.
 
+**Refined again (2026-12-25):** [PHASE11](PHASE11.md) §9 replaces the surface, motion and responsive rows above. The note now floats over the failed pane on the CORE raised material, in one line or two, and stacks in narrow panes. Investigate, Retry, Copy and Dismiss keep the safeguards above.
+
 **Command blocks (evaluated for 10A):** the failure actions can be attached to their command's output. The command lifecycle already records each command's start and end (OSC 133 C/D) per pane, and xterm markers can anchor a decoration to the end of a block. Constraints: decorations must stay outside the terminal text (xterm decorations or an overlay, never injected output); they must track scrollback trimming and reflow; and they need a keyboard path. Recommendation: build blocks on the existing markers in 10A, and move this notification's actions onto the failed block once blocks exist, keeping the notification for when the block is scrolled out of view.
 
 ## Context Bar (targeted status bar evolution, 2026-12-23)
