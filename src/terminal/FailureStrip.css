@@ -1,98 +1,234 @@
-/* Command failure notification (Phase 08C refinement, CORE).
-   Neutral surface; red only on the failure dot. Interface type for labels and
-   actions, monospace only for the command itself. */
+/* Command failure notification (Glyph CORE, 2026-12-25 refinement).
+   It floats over the failed pane's bottom-right corner on the Focus Capsule's
+   raised material, from a zero-height anchor in the workspace's flow. It takes
+   no layout space, so showing, collapsing, expanding or dismissing it never
+   resizes the terminal or its PTY. Red is only a short accent rule; the label,
+   the command and the actions use the interface's own text colours. Interface
+   type for labels and actions, monospace only for the command and exit code. */
+.failure-anchor {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 20;
+}
+
 .failure-note {
-  container-type: inline-size;
+  position: absolute;
+  right: var(--failure-right, 12px);
+  bottom: var(--failure-bottom, 8px);
   box-sizing: border-box;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "summary actions" "full full";
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  flex-shrink: 0;
-  padding: 0 4px 0 10px;
-  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-  border-radius: 8px;
-  background: var(--popover);
-  color: var(--foreground);
-  font-family: var(--font-sans);
+  column-gap: 14px;
+  width: max-content;
+  max-width: var(--failure-room, 640px);
+  min-height: 38px;
+  margin: 0;
+  padding: 4px 4px 4px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--glyph-capsule, var(--popover));
+  box-shadow: var(--glyph-capsule-edge, 0 0 0 1px var(--border)), var(--glyph-capsule-lift, 0 10px 28px -8px rgb(0 0 0 / 0.5));
+  color: var(--glyph-text, var(--foreground));
+  font-family: var(--glyph-ui, var(--font-sans));
   font-size: 12px;
-  line-height: 1;
-  overflow: hidden;
-  animation: failure-note-in 160ms ease-out;
-  transition: opacity 140ms ease-in, transform 140ms ease-in;
+  line-height: 16px;
+  text-align: left;
+  animation: failure-note-in var(--glyph-change, 160ms) var(--glyph-ease, ease-out);
+  transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+/* The failure accent: a short rule beside the label row, never a red fill.
+   It marks the summary only, however far the note unfolds. */
+.failure-note__summary::before,
+.failure-note--collapsed::before {
+  content: "";
+  position: absolute;
+  width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--destructive) 78%, transparent);
+}
+.failure-note__summary::before { left: -10px; top: 1px; bottom: 1px; }
+.failure-note[data-layout="two-line"] {
+  grid-template-areas: "summary actions" "line line" "full full";
+  padding-bottom: 8px;
 }
 .failure-note[data-leaving="true"] { opacity: 0; transform: translateY(4px); }
-@keyframes failure-note-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes failure-note-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
 
-.failure-note__dot { flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px; background: var(--destructive); }
+/* Items wrap whole rather than run under the actions when a pane is tight. */
+.failure-note__summary {
+  grid-area: summary;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.failure-note__title { flex: none; font-weight: 550; color: var(--glyph-text, var(--foreground)); }
+/* The exit code is quiet interface text, so it never reads as part of the
+   monospace command beside it. */
+.failure-note__exit {
+  flex: none;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.failure-note__kind { flex: none; color: var(--glyph-secondary, var(--muted-foreground)); }
+.failure-note__kind::before { content: "·"; margin-right: 8px; }
+.failure-note__warn {
+  flex: none;
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--glyph-warn, currentColor) 14%, transparent);
+  color: var(--glyph-warn, currentColor);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* The command: a quiet monospace chip that unfolds the whole command. Its
+   faint fill sets it apart from the label and matches the unfolded block. */
 .failure-note__command {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 5px 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 6%, transparent);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--glyph-press, 90ms) ease, color var(--glyph-press, 90ms) ease;
+}
+.failure-note__command code {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--foreground);
-  background: none;
   padding: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--glyph-literal, var(--font-mono));
+  font-size: 12px;
 }
-.failure-note__exit { flex-shrink: 0; color: var(--muted-foreground); }
-.failure-note__chip {
-  flex-shrink: 0;
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--muted-foreground) 14%, transparent);
-  color: var(--muted-foreground);
-  font-size: 11px;
+.failure-note__command:hover {
+  color: var(--glyph-text, var(--foreground));
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 10%, transparent);
 }
-.failure-note__chip--warn { background: color-mix(in oklab, #f59e0b 16%, transparent); color: #f5b84b; }
+.failure-note__chevron { flex: none; opacity: 0.7; transition: transform var(--glyph-change, 160ms) var(--glyph-ease, ease-out); }
+.failure-note[data-expanded="true"] .failure-note__chevron { transform: rotate(180deg); }
+.failure-note__line { grid-area: line; display: flex; min-width: 0; padding-right: 8px; }
 
-.failure-note__actions { display: flex; align-items: center; gap: 2px; margin-left: auto; flex-shrink: 0; }
-.failure-note__action,
-.failure-note__icon {
+.failure-note__full {
+  grid-area: full;
+  max-height: 112px;
+  overflow: auto;
+  margin: 6px 4px 4px 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 6%, transparent);
+  color: var(--glyph-text, var(--foreground));
+  font-family: var(--glyph-literal, var(--font-mono));
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Actions: Investigate leads; Retry, Copy and Dismiss share one icon size. */
+.failure-note__actions { grid-area: actions; display: flex; align-items: center; gap: 2px; }
+.failure-note__investigate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0 4px 0 0;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 13%, transparent);
+  color: var(--glyph-accent, var(--primary));
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color var(--glyph-press, 90ms) ease;
+}
+.failure-note__investigate:hover { background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 21%, transparent); }
+.failure-note__icon,
+.failure-note .terminal-strip-dismiss {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  width: 28px;
   height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
-  color: var(--muted-foreground);
-  font: inherit;
+  color: var(--glyph-secondary, var(--muted-foreground));
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color var(--glyph-press, 90ms) ease, color var(--glyph-press, 90ms) ease;
 }
-.failure-note__action { padding: 0 8px; }
-.failure-note__icon { width: 28px; padding: 0; }
-.failure-note__action:hover,
-.failure-note__icon:hover { background: var(--hover); color: var(--foreground); }
-.failure-note__action--primary { color: var(--primary); font-weight: 500; }
-.failure-note__action--primary:hover { color: var(--primary); }
-.failure-note__action:focus-visible,
-.failure-note__icon:focus-visible { outline: 1px solid var(--primary); outline-offset: -1px; }
-.failure-note__action:disabled { cursor: wait; opacity: 0.55; }
+.failure-note__icon:hover,
+.failure-note .terminal-strip-dismiss:hover {
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 8%, transparent);
+  color: var(--glyph-text, var(--foreground));
+}
+.failure-note__icon:disabled { cursor: wait; opacity: 0.6; }
+.failure-note__spin { animation: failure-note-spin 0.9s linear infinite; }
+@keyframes failure-note-spin { to { transform: rotate(-360deg); } }
 
-/* Narrow panes: the command keeps the space; secondary labels become icons. */
-@container (max-width: 520px) {
-  .failure-note__chip { display: none; }
-  .failure-note__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .failure-note__action:not(.failure-note__action--primary) { width: 28px; padding: 0; }
+/* Narrower panes: the hint goes first, then Investigate's label. A narrow
+   pane stacks the note: the label row, the command across the full width
+   (seen natively: beside the actions it shrank to one letter), then the
+   actions at the right. Nothing overlaps and no warning is hidden. */
+.failure-note[data-room="compact"] .failure-note__kind { display: none; }
+.failure-note[data-room="narrow"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "summary" "line" "full" "actions";
+  row-gap: 4px;
+  padding: 8px 4px 4px 18px;
 }
-@container (max-width: 360px) {
-  .failure-note__exit { display: none; }
-}
+.failure-note[data-room="narrow"] .failure-note__kind,
+.failure-note[data-room="narrow"] .failure-note__investigate-label { display: none; }
+.failure-note[data-room="narrow"] .failure-note__investigate { width: 28px; padding: 0; justify-content: center; }
+.failure-note[data-room="narrow"] .failure-note__line { padding-right: 0; }
+.failure-note[data-room="narrow"] .failure-note__actions { justify-self: end; }
 
+/* After the person starts typing again: a small pill in the same corner. */
 .failure-note--collapsed {
-  align-self: flex-start;
-  min-height: 24px;
-  padding: 0 10px;
-  gap: 6px;
-  color: var(--muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 12px 0 18px;
+  border-radius: 999px;
+  color: var(--glyph-secondary, var(--muted-foreground));
   cursor: pointer;
 }
-.failure-note--collapsed:hover { color: var(--foreground); background: color-mix(in oklab, var(--hover) 60%, var(--popover)); }
+.failure-note--collapsed::before { left: 8px; top: 8px; bottom: 8px; }
+.failure-note--collapsed .failure-note__title { font-weight: 500; }
+.failure-note--collapsed:hover .failure-note__title { color: var(--glyph-accent, var(--primary)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .failure-note { animation: none; transition: none; }
+  .failure-note,
+  .failure-note__chevron,
+  .failure-note__command,
+  .failure-note__icon,
+  .failure-note__investigate { animation: none; transition: none; }
+  .failure-note__spin { animation: none; }
 }
