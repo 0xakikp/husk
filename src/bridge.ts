@@ -8,17 +8,18 @@
 // accessed via SSH, docker exec, kubectl exec, etc. — unless you manually add
 // the function to the remote shell's rc file (e.g. ~/.bashrc).
 //
-// For file transfers to remote hosts you don't own, use scp/rsync or Husk's
-// SFTP panel instead. The `husk cp` bridge is designed for hosts where SSH/SFTP
-// is unavailable (serial consoles, containers without SSH, bastion-jumped
-// hosts, etc.) — any connection with a PTY.
+// Anything a terminal displays can produce these sequences: a file shown with
+// cat, a commit message, a remote host's banner. So no verb may run a
+// command, read a file to send it anywhere, or write one. `husk cp` did all
+// three (any output line could run a command in the shell and send a local
+// file to a remote host) and was removed (PHASE11 §6). Use scp, rsync or
+// the SFTP panel.
 
 export type BridgeCommand =
   | { kind: "open"; path: string }
   | { kind: "preview"; path: string }
   | { kind: "notify"; message: string }
   | { kind: "diff"; left: string; right: string }
-  | { kind: "cp"; direction: "pull" | "push"; source: string; dest: string }
   | { kind: "remote"; isRemote: boolean };
 
 let handler: ((cmd: BridgeCommand) => void) | null = null;
@@ -46,16 +47,10 @@ export function parseBridgeOsc(data: string): BridgeCommand | null {
     case "notify":
       return rest ? { kind: "notify", message: rest } : null;
     case "diff": {
+      // The husk function sends "diff;<left>;<right>".
       const parts = rest.split(";");
-      if (parts.length < 3) return null;
+      if (parts.length < 2 || !parts[0] || !parts[1]) return null;
       return { kind: "diff", left: parts[0], right: parts.slice(1).join(";") };
-    }
-    case "cp": {
-      const parts = rest.split(";");
-      if (parts.length < 4) return null;
-      const direction = parts[0] as "pull" | "push";
-      if (direction !== "pull" && direction !== "push") return null;
-      return { kind: "cp", direction, source: parts[1], dest: parts.slice(2).join(";") };
     }
     case "remote":
       return { kind: "remote", isRemote: rest === "1" };

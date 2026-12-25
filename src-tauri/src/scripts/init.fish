@@ -199,19 +199,8 @@ function husk
             set -l r (string replace -r "^~" "$HOME" "$r")
             _husk_emit "diff;$l;$r"
         case "cp"
-            if test -z "$argv[2]"; or test -z "$argv[3]"
-                echo "Usage: husk cp <source> <dest>"
-                return 1
-            end
-            set -l src (string replace "file://" "" "$argv[2]")
-            set -l dst (string replace "file://" "" "$argv[3]")
-            set -l src (string replace -r "^~" "$HOME" "$src")
-            set -l dst (string replace -r "^~" "$HOME" "$dst")
-            if test -e "$src"
-                _husk_emit "cp;push;$src;$dst"
-            else
-                _husk_emit "cp;pull;$src;$dst"
-            end
+            echo "husk cp was removed: anything a terminal displayed could trigger it. Use scp, rsync or the SFTP panel." >&2
+            return 1
         case "help" "*"
             echo "Husk — terminal ↔ GUI bridge commands (LOCAL ONLY)"
             echo ""
@@ -224,9 +213,6 @@ function husk
             echo "  husk preview <path|url>  Open path or URL in preview pane"
             echo "  husk notify \"message\"    Send a desktop notification via Husk"
             echo "  husk diff <l> <r>        Open both files in the editor"
-            echo "  husk cp <src> <dst>      Copy file via terminal bridge (auto direction)"
-            echo "                           Works: local shells, docker exec, serial consoles"
-            echo "                           Doesn't work: SSH hosts (unless husk is installed)"
             echo "  husk help                Show this help"
     end
 end

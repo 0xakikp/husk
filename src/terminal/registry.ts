@@ -1114,7 +1114,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
 
   // Native output remains buffered until both listeners exist and attach is
   // acknowledged. This closes the lost-first-prompt/startup-exit race.
-  const HUSK_CMD_RE = /husk\s+(cp|open|preview|notify|diff)\s+(.+?)(?:\r?\n|$)/;
+  const HUSK_CMD_RE = /husk\s+(open|preview|notify|diff)\s+(.+?)(?:\r?\n|$)/;
   session.connection = new TerminalSessionConnection({
     // Start the shell at its pane's measured size. Started at xterm's default
     // 80×24 and resized a moment later, zsh has already drawn its first prompt
