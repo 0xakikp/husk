@@ -10,7 +10,7 @@ export const MAX_SESSION_HISTORY_COMMAND_BYTES = 4096;
 
 /** Most-recent-first, de-duplicated commands from the user's shell history. */
 export const getShellHistory = (limit = MAX_SHELL_HISTORY_ENTRIES) =>
-  invoke<HistoryRow[]>("pty_shell_history", { home_dir: null, limit });
+  invoke<HistoryRow[]>("pty_shell_history", { homeDir: null, limit });
 
 /** This is an ephemeral convenience buffer, not a second shell history file.
  * Skip commands deliberately prefixed with whitespace, internal hooks and

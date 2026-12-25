@@ -54,7 +54,7 @@ async function run(args: string[], scope: K8sReadScope): Promise<CommandOutput> 
       timeoutSecs: TIMEOUT_SECONDS,
     })
     : invoke<CommandOutput>("shell_run_command", {
-      program: "kubectl", args: scopedArgs, cwd: null, timeout_secs: TIMEOUT_SECONDS,
+      program: "kubectl", args: scopedArgs, cwd: null, timeoutSecs: TIMEOUT_SECONDS,
     });
 }
 

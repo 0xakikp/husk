@@ -133,7 +133,7 @@ export async function runView(view: PluginView, cwd: string | null, options: { s
   try { argv = pluginCommandArgv(view.command); } catch (cause) { return failure(errorText(cause)); }
   let out: ShellOutput;
   try {
-    out = await invoke<ShellOutput>("shell_run_command", { program: argv[0], args: argv.slice(1), cwd, timeout_secs: 20 });
+    out = await invoke<ShellOutput>("shell_run_command", { program: argv[0], args: argv.slice(1), cwd, timeoutSecs: 20 });
   } catch (cause) { return options.signal?.aborted ? cancelled() : failure(errorText(cause)); }
   if (options.signal?.aborted) return cancelled();
   if (out.timed_out) return failure("Plugin command timed out after 20 seconds. No rows were accepted.", "timed-out");

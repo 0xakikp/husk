@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mockInvoke = vi.mocked(invoke);
 const ok = (stdout: string) => ({ stdout, stderr: "", exit_code: 0, timed_out: false, truncated: false });
 const json = (value: unknown) => ok(JSON.stringify(value));
-type Command = { program: string; args: string[]; timeout_secs: number };
+type Command = { program: string; args: string[]; timeoutSecs: number };
 const argsFor = (call: unknown[]) => (call[1] as Command).args;
 const commands = () => mockInvoke.mock.calls.map((call) => argsFor(call));
 
@@ -60,9 +60,9 @@ describe("context-bound Kubernetes reads", () => {
     for (const [command, payload] of mockInvoke.mock.calls) {
       expect(command).toBe("shell_run_command");
       expect(payload).toMatchObject({ program: "kubectl" });
-      const { args, timeout_secs } = payload as unknown as Command;
+      const { args, timeoutSecs } = payload as unknown as Command;
       expect(args).toContain(`--context=${context}`);
-      expect(args).toContain(`--request-timeout=${timeout_secs}s`);
+      expect(args).toContain(`--request-timeout=${timeoutSecs}s`);
       expect(args).not.toContain("use-context");
     }
   });

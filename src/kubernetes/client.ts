@@ -280,7 +280,7 @@ async function shell(cmd: string, timeoutSecs = 15, config?: K8sConfigSource): P
     program,
     args,
     cwd: null,
-    timeout_secs: timeoutSecs,
+    timeoutSecs,
   })).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     if (missingCredentialHelper(message)) throw new Error(kubernetesCommandError(message));

@@ -109,7 +109,7 @@ function resolveGitRoot(cwd: string): Promise<string> {
     program: "git",
     args: ["-C", cwd, "rev-parse", "--show-toplevel"],
     cwd: null,
-    timeout_secs: 3,
+    timeoutSecs: 3,
   })
     .then((out) => {
       const top = out.exit_code === 0 ? out.stdout.trim() : "";

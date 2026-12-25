@@ -24,7 +24,7 @@ async function gitOutput(
     // Native argv, not a shell. Literal pathspecs also prevent a file named
     // :(glob)* (or containing brackets) from selecting unrelated files.
     args: ["--no-pager", "--literal-pathspecs", ...args],
-    cwd: workspace(cwd), timeout_secs: options.timeout ?? 15,
+    cwd: workspace(cwd), timeoutSecs: options.timeout ?? 15,
   });
   if (out.timed_out || out.exit_code == null) {
     throw new GitCommandError(options.mutation

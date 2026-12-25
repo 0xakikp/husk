@@ -87,7 +87,7 @@ async function shell(program: string, args: string[]): Promise<string> {
     program,
     args,
     cwd: null,
-    timeout_secs: 15,
+    timeoutSecs: 15,
   });
   if (out.exit_code !== 0) throw new Error(out.stderr || `exit ${out.exit_code ?? "?"}`);
   return out.stdout;

@@ -6,7 +6,7 @@ import { getShellHistory, mergeShellHistory, SessionCommandHistory, MAX_SESSION_
 
 it("requests the expanded but bounded saved history", async () => {
   await getShellHistory();
-  expect(invoke).toHaveBeenCalledWith("pty_shell_history", { home_dir: null, limit: 10_000 });
+  expect(invoke).toHaveBeenCalledWith("pty_shell_history", { homeDir: null, limit: 10_000 });
 });
 it("keeps latest unique commands and timestamps in memory without exposing mutable state", () => {
   const history = new SessionCommandHistory();

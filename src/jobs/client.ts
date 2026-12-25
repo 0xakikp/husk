@@ -25,8 +25,8 @@ export const bgSpawn = (command: string, cwd?: string | null) => {
   return invoke<number>("shell_bg_spawn", { program, args, cwd: cwd ?? null });
 };
 
-export const bgLogs = (handle: number, since_offset = 0) =>
-  invoke<BgLog>("shell_bg_logs", { handle, since_offset });
+export const bgLogs = (handle: number, sinceOffset = 0) =>
+  invoke<BgLog>("shell_bg_logs", { handle, sinceOffset });
 
 export const bgKill = (handle: number) => invoke<void>("shell_bg_kill", { handle });
 export const bgRemove = (handle: number) => invoke<void>("shell_bg_remove", { handle });
