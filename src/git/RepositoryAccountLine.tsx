@@ -22,10 +22,13 @@ export type IdentitiesRead = { root: string; value: RepositoryIdentities | null;
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)).slice(0, 500);
 
 /** Read when the repository or its push remote changes, after each commit
- *  attempt (`version`), and on `reload`. Never on the status refresh. */
+ *  attempt (`version`), on `reload`, and when the hosts Glyph has accounts
+ *  on change: an account added in Settings, even in its own window, makes
+ *  its host a GitHub host. Never on the status refresh. */
 export function useRepositoryIdentities(repoRoot: string | null, pushRemote: string | null, version: number): { read: IdentitiesRead | null; reload: () => void } {
   const [read, setRead] = useState<IdentitiesRead | null>(null);
   const [again, setAgain] = useState(0);
+  const hosts = [...new Set(useAccountStore().accounts.map((account) => account.host))].sort().join(" ");
   useEffect(() => {
     if (!repoRoot) { setRead(null); return; }
     let cancelled = false;
@@ -34,7 +37,7 @@ export function useRepositoryIdentities(repoRoot: string | null, pushRemote: str
       (cause) => { if (!cancelled) setRead({ root: repoRoot, value: null, error: message(cause) }); },
     );
     return () => { cancelled = true; };
-  }, [repoRoot, pushRemote, version, again]);
+  }, [repoRoot, pushRemote, version, again, hosts]);
   return { read: read && read.root === repoRoot ? read : null, reload: () => setAgain((value) => value + 1) };
 }
 

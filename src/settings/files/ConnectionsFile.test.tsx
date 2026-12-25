@@ -8,6 +8,7 @@ const calls = vi.hoisted(() => [] as { cmd: string; args?: Record<string, unknow
    gh's configuration names as active. No real gh runs. */
 const fake = vi.hoisted(() => ({
   ghVersion: "gh version 2.0-fixture",
+  ghSignIn: "found" as "found" | "not-found",
   accounts: [
     { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" },
     { host: "github.com", login: "fixture-work", active: false, state: "ok", storage: "keyring" },
@@ -22,7 +23,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "connection_cli_info") {
       const tool = args?.tool as string;
       if (tool === "codex") return { tool, installed: true, path: "/opt/fixture/bin/codex", version: "codex-cli 0.0-fixture", signIn: "found" };
-      if (tool === "gh") return { tool, installed: true, path: "/opt/fixture/bin/gh", version: fake.ghVersion, signIn: "found" };
+      if (tool === "gh") return { tool, installed: true, path: "/opt/fixture/bin/gh", version: fake.ghVersion, signIn: fake.ghSignIn };
       if (tool === "git") return { tool, installed: true, path: "/usr/bin/git", version: "git version 2", signIn: "unknown" };
       return { tool, installed: false, path: null, version: null, signIn: "unknown" };
     }
@@ -44,7 +45,7 @@ const button = (text: string) => [...host.querySelectorAll("button")].find((b) =
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); localStorage.clear(); calls.length = 0; readIdentity.mockReset();
-  fake.ghVersion = "gh version 2.0-fixture";
+  fake.ghVersion = "gh version 2.0-fixture"; fake.ghSignIn = "found";
   fake.accounts = [
     { host: "github.com", login: "fixture-personal", active: true, state: "ok", storage: "keyring" },
     { host: "github.com", login: "fixture-work", active: false, state: "ok", storage: "keyring" },
@@ -80,6 +81,21 @@ it("lists several GitHub accounts only after the user asks", async () => {
   expect(accounts.textContent).toContain("fixture-personal");
   expect(accounts.textContent).toContain("fixture-work");
   expect(accounts.textContent).toContain("Active in gh");
+});
+
+it("believes gh's own list over its sign-in file, which an account from GH_TOKEN does not have", async () => {
+  fake.ghSignIn = "not-found";
+  await mount();
+  const row = () => host.querySelector('[data-setting-key="connection.github"] .conn-title .conn-state')!;
+  expect(row().textContent).toBe("Not signed in");
+  await act(async () => button("Show accounts").click());
+  expect(row().textContent).toBe("2 accounts signed in at the last check");
+  expect(row().getAttribute("data-state")).toBe("authenticated");
+  fake.accounts = [{ host: "github.com", login: "fixture-work", active: true, state: "invalid", storage: "keyring" }];
+  // Settings has another Check again (the coding agents): this one is GitHub's.
+  const again = [...host.querySelectorAll('[data-setting-key="connection.github"] button')].find((b) => b.textContent === "Check again") as HTMLButtonElement;
+  await act(async () => again.click());
+  expect(row().textContent).toBe("Not signed in");
 });
 
 it("turning a connection off hides it without signing out", async () => {

@@ -519,6 +519,19 @@ it("shows which GitHub account a GitHub repository uses, and nothing for one wit
   await act(async () => { root.unmount(); root = createRoot(host); }); await render();
   expect(accountLine()?.textContent).toBe("GitHub as gh’s active account · not assigned⌄");
 });
+it("reads the repository again when accounts on a new host arrive, so the line appears without reopening", async () => {
+  await render();
+  expect(accountLine()).toBeNull();
+  const reads = mock.repoIdentities.mock.calls.length;
+  mock.repoIdentities.mockResolvedValue(githubRepo());
+  await act(async () => { knowAccounts(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(mock.repoIdentities.mock.calls.length).toBe(reads + 1);
+  expect(accountLine()?.textContent).toBe("GitHub as fixture-personal · gh’s active account, not assigned⌄");
+  // Another check on the same hosts reads nothing again.
+  await act(async () => { knowAccounts(); });
+  expect(mock.repoIdentities.mock.calls.length).toBe(reads + 1);
+});
 it("assigns an account to this repository only, from its header, and changes nothing else", async () => {
   knowAccounts(); setAccountLabel(WORK, "Work"); mock.repoIdentities.mockResolvedValue(githubRepo());
   await render();

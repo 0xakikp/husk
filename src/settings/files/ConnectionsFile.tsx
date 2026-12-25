@@ -13,6 +13,7 @@ import {
   type CliInfo, type CliTool, type ConnectionState,
 } from "../../connections/connectionModel";
 import { GitHubAccounts } from "../../connections/GitHubAccounts";
+import { useAccountStore } from "../../connections/accountAssignments";
 import { readCommitIdentity, type CommitIdentity } from "../../git/commitIdentity";
 import { addressText, sourceText } from "../../git/CommitIdentityLine";
 import { displayEntryName } from "../../explorer/entryNames";
@@ -175,6 +176,10 @@ function DeveloperServices() {
   const mcpGitHub = loadMcpServers().some((server) => server.integration === "github" && server.enabled);
   const gh = infos.gh ?? null;
   const git = infos.git ?? null;
+  // gh's own list, from the last check, outranks the sign-in file: an
+  // account from GH_TOKEN, or kept elsewhere, has no hosts.yml.
+  const accountStore = useAccountStore();
+  const reported = accountStore.checkedAt !== null ? accountStore.listed.filter((entry) => entry.state === "ok").length : 0;
 
   useEffect(() => {
     let live = true;
@@ -190,7 +195,7 @@ function DeveloperServices() {
   const originRemote = identity?.remotes?.find((remote) => remote.name === "origin");
   const origin = originRemote ? (originRemote.pushConfigured ? originRemote.push[0] : originRemote.fetch[0]) ?? null : null;
   const author = gitAuthorMark(git, root, identityRead);
-  const ghState = cliState(gh);
+  const ghState: ConnectionState = gh?.installed && reported > 0 ? "authenticated" : cliState(gh);
   const ghLabel = stateLabel(ghState, gh);
   return <>
     <CfgSection name="developerServices" />
@@ -200,7 +205,7 @@ function DeveloperServices() {
         <div className="conn-main">
           <div className="conn-title">
             <strong>GitHub</strong>
-            <StateMark state={ghState} label={gh?.installed ? (gh.signIn === "found" ? "GitHub CLI signed in" : ghLabel.label) : ghLabel.label} />
+            <StateMark state={ghState} label={gh?.installed ? (reported > 0 ? `${reported === 1 ? "1 account" : `${reported} accounts`} signed in at the last check` : gh.signIn === "found" ? "GitHub CLI signed in" : ghLabel.label) : ghLabel.label} />
           </div>
           <p className="conn-detail">
             {gh?.installed

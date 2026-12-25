@@ -107,13 +107,15 @@ export function GitHubAccounts({ gh, workspace, mcpGitHub }: { gh: CliInfo | nul
       <ul className="conn-accounts" aria-label="GitHub accounts">
         {store.accounts.map((account) => {
           const used = assignmentsUsing(account, store);
-          return <li key={`${account.host}/${account.login}`}>
+          return <li key={`${account.host}/${account.login}`} className="conn-account">
+            <span className="conn-account-who">
             <span className="conn-account-login">{account.label ? `${show(account.label)} · ` : ""}{account.login}</span>
             <span className="conn-meta">{show(account.host)} · GitHub CLI{account.seen.storage ? ` (${show(account.seen.storage)})` : ""}</span>
             {account.inGh && account.seen.active ? <span className="conn-tag">Active in gh</span> : null}
             {account.inGh && account.seen.state === "invalid" ? <span className="conn-state" data-state="unavailable"><span className="conn-dot" aria-hidden="true" />Sign-in failed</span> : null}
             {!account.inGh ? <span className="conn-meta">Not listed by gh at the last check</span> : null}
             {used.repositories + used.workspaces > 0 ? <span className="conn-meta">Used by {[used.repositories ? plural(used.repositories, "repository", "repositories") : "", used.workspaces ? plural(used.workspaces, "workspace", "workspaces") : ""].filter(Boolean).join(" and ")}</span> : null}
+            </span>
             <span className="conn-account-tools">
               <LabelField account={account} />
               <button type="button" className="conn-link" aria-label={`Remove ${account.login} on ${account.host} from Glyph`} onClick={() => { setRemoving(account); setRemovedNow(null); setStaged(null); }}>Remove from Glyph…</button>

@@ -111,7 +111,11 @@ p.conn-meta { display: flex; flex-wrap: wrap; gap: 12px; }
 /* GitHub accounts (PHASE10B §12): labels, removal and gh's own sign-in
    commands, typed for the person to run. Theme tokens only; no motion. */
 .conn-github { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.conn-account-tools { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-inline-start: auto; }
+/* Who on the left, its tools on the right, so every row's label field
+   lines up whatever tags the account has. */
+.conn-accounts li.conn-account { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
+.conn-account-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.conn-account-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-self: end; }
 .conn-account-label,
 .conn-github-host input,
 .conn-github-default select {
