@@ -22,6 +22,7 @@ import { useWorkspaceRoot } from "../workspace/store";
 import { useSystemVitals } from "./vitals/useSystemVitals";
 import { STARTING_TERMINAL, type TerminalSessionStatus } from "./sessionLifecycle";
 import { useTerminalContexts } from "./useTerminalContexts";
+import { CONFIGURED_TOOLS, configuredContext, contextReason, contextRequest } from "./contextLabels";
 import { fitStatusTools } from "./fitStatusTools";
 import { useFailure } from "./failureStore";
 import { openSettingsTo } from "../settings/settingsNavigation";
@@ -296,13 +297,11 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
     ...currentTools, ...(snapshot?.recentTools ?? []).map((tool) => canonicalStatusToolId(tool.id)),
   ])];
   const relevantTools = [...pinned, ...observedToolIds];
-  const contexts = useTerminalContexts(snapshot, connected, {
-    kubernetes: relevantTools.includes("kubernetes"),
-    docker: relevantTools.includes("docker") || relevantTools.includes("orbstack"),
-  });
+  // Only pinned or observed tools are read, and only at a local prompt.
+  const contexts = useTerminalContexts(snapshot, connected, contextRequest(relevantTools));
   const configured = connected && !running && snapshot?.atPrompt && scope === "local" ? contexts : null;
   const observedTools = [...new Set<PinnedStatusTool>([
-    ...observedToolIds, ...(configured?.kubernetes ? ["kubernetes" as const] : []), ...(configured?.docker ? ["docker" as const] : []),
+    ...observedToolIds, ...CONFIGURED_TOOLS.filter((tool) => configured && configuredContext(configured, tool)),
   ])].filter((tool) => !pinned.includes(tool));
   const toolEvidence = STATUS_TOOLS.map((tool) => {
     const invocations = signals.filter((signal) => signal.tool === tool);
@@ -346,14 +345,9 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
       .catch(() => toast({ title: "Could not copy folder", variant: "error" }));
   };
   const toolLabel = (tool: PinnedStatusTool) => isCommandToolId(tool) ? commandToolLabel(tool) : STATUS_TOOL_LABELS[tool];
-  const configuredValue = (tool: PinnedStatusTool) => tool === "kubernetes" && configured?.kubernetes
-    ? `${configured.kubernetes.context}${configured.kubernetes.namespace ? ` / ${configured.kubernetes.namespace}` : ""}`
-    : tool === "docker" && configured?.docker ? configured.docker.context : null;
-  const configuredDetail = (tool: PinnedStatusTool) => tool === "kubernetes" && configured?.kubernetes
-    ? `Configured context: ${configured.kubernetes.context}${configured.kubernetes.namespace ? ` · namespace: ${configured.kubernetes.namespace}` : ""}. Read from this terminal's local configuration at the prompt. Configured does not mean connected; command flags can override it.`
-    : tool === "docker" && configured?.docker
-      ? `Selected context: ${configured.docker.context}. Read from this terminal's ${configured.docker.source === "shell" ? "shell selection" : "local configuration"} at the prompt. Configured does not mean connected; command flags can override it.` : null;
-  const unavailableReason = (tool: PinnedStatusTool) => tool === "kubernetes" ? contexts.kubernetesReason : tool === "docker" ? contexts.dockerReason : null;
+  const configuredValue = (tool: PinnedStatusTool) => configured ? configuredContext(configured, tool)?.value ?? null : null;
+  const configuredDetail = (tool: PinnedStatusTool) => configured ? configuredContext(configured, tool)?.detail ?? null : null;
+  const unavailableReason = (tool: PinnedStatusTool) => contextReason(contexts, tool);
   const toolDetail = (tool: PinnedStatusTool) => {
     const configuration = configuredDetail(tool);
     if (configuration) return configuration;
@@ -385,7 +379,7 @@ function StatusBarContents({ leafId, snapshot, connection, onSendToTerminal, onO
   const barEntries: BarTool[] = running ? toolEvidence.filter(({ overrides }) => overrides.length > 0).map(({ tool, overrides }) => ({
     tool, label: toolLabel(tool), value: overrides.map(({ value }) => value).join(" / "), detail: toolDetail(tool), kind: "current" as const,
     provenance: "command-selected" as const, pinned: pinned.includes(tool),
-  })) : (["kubernetes", "docker"] as const).flatMap((tool) => {
+  })) : CONFIGURED_TOOLS.flatMap((tool) => {
     const value = configuredValue(tool);
     return value ? [{ tool, label: toolLabel(tool), value, detail: configuredDetail(tool)!, kind: "configured" as const, provenance: "local-config" as const, pinned: pinned.includes(tool) }] : [];
   });

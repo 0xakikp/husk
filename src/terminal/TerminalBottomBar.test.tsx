@@ -73,6 +73,11 @@ async function search(value: string) {
   });
 }
 
+/** The request the bar sends: every tool off unless named. */
+function request(on: Partial<Record<"kubernetes" | "docker" | "aws" | "gcloud" | "terraform" | "azure" | "oci" | "python", boolean>>) {
+  return { kubernetes: false, docker: false, aws: false, gcloud: false, terraform: false, azure: false, oci: false, python: false, ...on };
+}
+
 it("stages quoted paths from a drop and rejects control characters in the entire batch", async () => {
   await render();
   const drop = async (...names: string[]) => {
@@ -732,22 +737,69 @@ it("shows configured context and namespace directly with accessible tool names, 
   await click(".terminal-status__more");
   expect(host.querySelector('[data-status-tool="kubernetes"]')?.textContent).toContain("Configured · staging / payments");
   expect(host.querySelector('[data-status-tool="docker"]')?.textContent).toContain("Configured · orbstack");
-  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.objectContaining({ leafId: 1 }), true, { kubernetes: true, docker: true });
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.objectContaining({ leafId: 1 }), true, request({ kubernetes: true, docker: true, aws: true }));
   expect(fixtures.send).not.toHaveBeenCalled();
 });
 
-it("enables configuration reads only for pinned or observed Kubernetes/Docker integrations", async () => {
+it("shows local cloud, Terraform and Python configuration it asked for, never as signed in", async () => {
+  updateStatusBarPreferences({ pinned: ["aws", "gcloud", "terraform", "azure", "oci", "python", "conda"], machineMetrics: false });
+  fixtures.contexts.mockReturnValue({ kubernetes: null, docker: null, kubernetesReason: null, dockerReason: null,
+    aws: { profile: "sandbox", profileSource: "shell", profileFound: true, region: "eu-west-1", regionSource: "config", account: "123456789012", environmentCredentials: false },
+    gcloud: { configuration: "fixture", configurationSource: "config", project: "relay-fixture", projectSource: "config", region: "europe-west1" },
+    terraform: { workspace: "staging", source: "config" },
+    azure: { subscription: "Fixture subscription", subscriptionId: null, source: "config" },
+    oci: { profile: "DEFAULT", profileSource: "default", region: "eu-frankfurt-1" },
+    python: { conda: "base", virtualEnvironment: "api/.venv" } });
   await render();
-  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, { kubernetes: false, docker: false });
+  const value = (tool: string) => host.querySelector(`.terminal-status__tool[data-tool="${tool}"] .terminal-status__override`)?.textContent;
+  expect(value("aws")).toBe("sandbox / eu-west-1");
+  expect(value("gcloud")).toBe("relay-fixture");
+  expect(value("terraform")).toBe("staging");
+  expect(value("azure")).toBe("Fixture subscription");
+  expect(value("oci")).toBe("DEFAULT / eu-frankfurt-1");
+  expect(value("python")).toBe("api/.venv");
+  expect(value("conda")).toBe("base");
+  for (const tool of ["aws", "gcloud", "azure", "oci"]) {
+    expect(host.querySelector(`.terminal-status__tool[data-tool="${tool}"]`)?.getAttribute("aria-label")).toContain("Configured does not mean signed in or connected");
+  }
+  expect(host.querySelector('.terminal-status__tool[data-tool="aws"]')?.getAttribute("aria-label")).toContain("the credentials file is never read");
+  await click(".terminal-status__more");
+  expect(host.querySelector('[data-status-tool="aws"]')?.textContent).toContain("Configured · sandbox / eu-west-1");
+  expect(host.querySelector('[data-status-tool="terraform"]')?.textContent).toContain("Configured · staging");
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true,
+    request({ aws: true, gcloud: true, terraform: true, azure: true, oci: true, python: true }));
+  expect(fixtures.send).not.toHaveBeenCalled();
+});
+
+it("gives the native reason when a pinned tool has no local configuration", async () => {
+  updateStatusBarPreferences({ pinned: ["aws"], machineMetrics: false });
+  fixtures.contexts.mockReturnValue({ kubernetes: null, docker: null, kubernetesReason: null, dockerReason: null,
+    aws: null, awsReason: "No AWS profile is selected or configured." });
+  await render();
+  expect(host.querySelector('.terminal-status__tool[data-tool="aws"] .terminal-status__override')).toBeNull();
+  await click(".terminal-status__more");
+  expect(host.querySelector('[data-status-tool="aws"]')?.textContent).toContain("No AWS profile is selected or configured.");
+});
+
+it("enables configuration reads only for pinned or observed integrations", async () => {
+  await render();
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({}));
   await act(async () => startTerminalStatusCommand(1, "kubectl get pods", Date.now()));
-  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, { kubernetes: true, docker: false });
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({ kubernetes: true }));
   await act(async () => {
     completeTerminalStatusCommand(1, 0, Date.now());
     startTerminalStatusCommand(1, "ls", Date.now());
   });
-  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, { kubernetes: true, docker: false });
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({ kubernetes: true }));
   await act(async () => updateStatusBarPreferences({ pinned: ["orbstack"], machineMetrics: false }));
-  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, { kubernetes: true, docker: true });
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({ kubernetes: true, docker: true }));
+  await act(async () => {
+    completeTerminalStatusCommand(1, 0, Date.now());
+    startTerminalStatusCommand(1, "terraform plan", Date.now());
+  });
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({ kubernetes: true, docker: true, terraform: true }));
+  await act(async () => updateStatusBarPreferences({ pinned: ["conda"], machineMetrics: false }));
+  expect(fixtures.contexts).toHaveBeenLastCalledWith(expect.anything(), true, request({ kubernetes: true, terraform: true, python: true }));
 });
 
 it("does not invent OrbStack as Docker's selected context merely because OrbStack is pinned", async () => {
