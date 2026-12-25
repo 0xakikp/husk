@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
-  create: vi.fn(), close: vi.fn(), bounds: vi.fn(), visible: vi.fn(),
+  create: vi.fn(), close: vi.fn(), bounds: vi.fn(), visible: vi.fn(), openUrl: vi.fn(),
 }));
 vi.mock("./client", () => ({
   browserCreate: native.create,
@@ -12,10 +12,10 @@ vi.mock("./client", () => ({
   browserSetBounds: native.bounds,
   browserSetVisible: native.visible,
   browserNavigate: vi.fn(), browserGo: vi.fn(),
-  onBrowserNav: vi.fn(async () => () => {}),
   onBrowserLoad: vi.fn(async () => () => {}),
+  onBrowserBlocked: vi.fn(async () => () => {}),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: native.openUrl }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 
 import { BrowserPanel, isBrowserLocationShortcut } from "./BrowserPanel";
@@ -27,7 +27,8 @@ let rectWidth = 500;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  native.create.mockReset(); native.close.mockReset(); native.bounds.mockReset(); native.visible.mockReset();
+  native.create.mockReset(); native.close.mockReset(); native.bounds.mockReset(); native.visible.mockReset(); native.openUrl.mockReset();
+  localStorage.setItem("husk.browser.url", "http://localhost:5173/");
   native.close.mockResolvedValue(undefined);
   native.bounds.mockResolvedValue(undefined);
   native.visible.mockResolvedValue(undefined);
@@ -50,6 +51,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -83,6 +85,53 @@ it("does not schedule another animation frame every time a zero-sized panel is c
   await flushFrame();
   expect(frames).toHaveLength(0);
   expect(native.create).not.toHaveBeenCalled();
+});
+
+describe("opening with no address", () => {
+  it("shows a local start state and creates no native page, so nothing contacts the network", async () => {
+    localStorage.clear();
+    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
+    await flushFrame();
+    expect(native.create).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Nothing loads until you do");
+  });
+
+  it("never reopens a stored address that is not http or https", async () => {
+    for (const stored of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "not an address"]) {
+      localStorage.setItem("husk.browser.url", stored);
+      await act(async () => root.render(<BrowserPanel key={stored} visible onClose={() => {}} />));
+      await flushFrame();
+      expect(native.create, stored).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reopens a stored web address without credentials or secret-looking query values", async () => {
+    localStorage.setItem("husk.browser.url", "http://user:pw@localhost:8888/lab?token=fixture-not-a-real-token&tab=1");
+    native.create.mockResolvedValue({ url: "http://localhost:8888/lab?tab=1", local: null, removedCredentials: false });
+    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
+    await flushFrame();
+    expect(native.create.mock.calls[0][1]).toBe("http://localhost:8888/lab?tab=1");
+  });
+});
+
+describe("open in system browser", () => {
+  it("hands only http and https addresses to the system", async () => {
+    native.create.mockResolvedValue({ url: "http://localhost:5173/", local: null, removedCredentials: false });
+    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
+    await flushFrame();
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!;
+    await act(async () => { button.click(); await Promise.resolve(); });
+    expect(native.openUrl).toHaveBeenCalledWith("http://localhost:5173/");
+  });
+
+  it("checks the address again at the moment it is handed over", async () => {
+    native.create.mockResolvedValue({ url: "https://user:pw@example.com/x", local: null, removedCredentials: false });
+    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
+    await flushFrame();
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!;
+    await act(async () => { button.click(); await Promise.resolve(); });
+    expect(native.openUrl).toHaveBeenCalledWith("https://example.com/x");
+  });
 });
 
 describe("address-bar shortcut", () => {

@@ -16,17 +16,32 @@ import {
   browserNavigate,
   browserSetBounds,
   browserSetVisible,
+  onBrowserBlocked,
   onBrowserLoad,
-  onBrowserNav,
+  type BlockedNotice,
   type BrowserRect,
+  type OpenedPreview,
 } from "./client";
+import { externalTarget, persistableAddress } from "./address";
+import { blockedNoticeText, isQuietRefusal } from "./notices";
 import "./BrowserPanel.css";
 
 let nextBrowserInstanceId = 0;
 const STORAGE_KEY = "husk.browser.url";
-const DEFAULT_URL = "https://www.google.com";
 
-type BrowserPhase = "connecting" | "loading" | "ready" | "error";
+/** The address to reopen, if any. Nothing loads without one: opening the
+ *  browser never contacts the network by itself. */
+function storedAddress(): string | null {
+  const stored = persistableAddress(localStorage.getItem(STORAGE_KEY));
+  return stored && /^https?:/.test(stored) ? stored : null;
+}
+
+function remember(url: string) {
+  const kept = persistableAddress(url);
+  if (kept && /^https?:/.test(kept)) localStorage.setItem(STORAGE_KEY, kept);
+}
+
+type BrowserPhase = "start" | "connecting" | "loading" | "ready" | "error";
 
 function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
@@ -65,13 +80,15 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
   const viewportRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const createdRef = useRef<string | null>(null);
-  const initialUrlRef = useRef(localStorage.getItem(STORAGE_KEY) || DEFAULT_URL);
+  const initialUrlRef = useRef<string | null>(storedAddress());
   const lastBoundsRef = useRef("");
   const visibleRef = useRef(visible);
-  const [url, setUrl] = useState(initialUrlRef.current);
-  const [input, setInput] = useState(initialUrlRef.current);
-  const [phase, setPhase] = useState<BrowserPhase>("connecting");
+  const [url, setUrl] = useState(initialUrlRef.current ?? "");
+  const [input, setInput] = useState(initialUrlRef.current ?? "");
+  const [phase, setPhase] = useState<BrowserPhase>(initialUrlRef.current ? "connecting" : "start");
   const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<BlockedNotice | null>(null);
+  const [credentialsRemoved, setCredentialsRemoved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [readyLabel, setReadyLabel] = useState<string | null>(null);
   // A retry or rapid close/reopen must never let an old asynchronous create
@@ -103,32 +120,31 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
     });
   }, [label, rect]);
 
+  const accept = useCallback((opened: OpenedPreview) => {
+    initialUrlRef.current = opened.url;
+    setUrl(opened.url);
+    setInput(opened.url);
+    setCredentialsRemoved(opened.removedCredentials);
+    remember(opened.url);
+  }, []);
+
   // Receive browser events before creating the child view, so redirects and
   // fast initial loads cannot leave the address bar or loading indicator stale.
   useEffect(() => {
-    const nav = onBrowserNav((label, next) => {
+    const load = onBrowserLoad((label, next, nextPhase) => {
       if (label !== labelRef.current) return;
       initialUrlRef.current = next;
       setUrl(next);
       setInput(next);
       setFailure(null);
-      setPhase("loading");
-      localStorage.setItem(STORAGE_KEY, next);
+      setPhase(nextPhase === "started" ? "loading" : "ready");
+      remember(next);
     });
-    const load = onBrowserLoad((label, next, nextPhase) => {
-      if (label !== labelRef.current) return;
-      if (nextPhase === "started") {
-        setPhase("loading");
-        return;
-      }
-      initialUrlRef.current = next;
-      setUrl(next);
-      setInput(next);
-      setPhase("ready");
-      localStorage.setItem(STORAGE_KEY, next);
+    const blocked = onBrowserBlocked((next) => {
+      if (next.label === labelRef.current && !isQuietRefusal(next)) setNotice(next);
     });
     return () => {
-      void Promise.all([nav, load]).then((listeners) => listeners.forEach((unlisten) => unlisten()));
+      void Promise.all([load, blocked]).then((listeners) => listeners.forEach((unlisten) => unlisten()));
     };
   }, []);
 
@@ -141,6 +157,8 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
 
     const create = async () => {
       if (cancelled) return;
+      const address = initialUrlRef.current;
+      if (!address) return;
       const bounds = rect();
       if (!bounds) {
         // A hidden or zero-sized workspace must not spin at 60 fps waiting
@@ -151,12 +169,13 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
       setFailure(null);
       setPhase("connecting");
       try {
-        await browserCreate(label, initialUrlRef.current, bounds);
+        const opened = await browserCreate(label, address, bounds);
         if (cancelled) {
           await browserClose(label).catch(() => undefined);
           return;
         }
         createdRef.current = label;
+        if (opened) accept(opened);
         setReadyLabel(label);
         lastBoundsRef.current = "";
         syncBounds();
@@ -172,7 +191,7 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
       }
     };
 
-    frame = requestAnimationFrame(() => void create());
+    if (initialUrlRef.current) frame = requestAnimationFrame(() => void create());
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
@@ -182,7 +201,7 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
       lastBoundsRef.current = "";
       if (wasCreated) void browserClose(label);
     };
-  }, [label, rect, syncBounds]);
+  }, [accept, label, rect, syncBounds]);
 
   // Position can change without a ResizeObserver callback when a neighbouring
   // workspace panel moves. Compare rectangles while the browser is visible,
@@ -233,20 +252,22 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
   const navigate = useCallback(async (target: string) => {
     const next = target.trim();
     if (!next) return;
-    initialUrlRef.current = next;
     setFailure(null);
-    setPhase("loading");
+    setNotice(null);
     if (createdRef.current !== label) {
+      initialUrlRef.current = next;
+      setPhase("connecting");
       setAttempt((value) => value + 1);
       return;
     }
+    setPhase("loading");
     try {
-      await browserNavigate(label, next);
+      accept(await browserNavigate(label, next));
     } catch (error) {
       setPhase("error");
       setFailure(errorText(error));
     }
-  }, [label]);
+  }, [accept, label]);
 
   // Utilities such as Ports can send a local endpoint straight to Husk's
   // browser. The caller also persists the URL, so this event matters only
@@ -283,15 +304,22 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
     setAttempt((value) => value + 1);
   }, [label]);
 
-  const openExternal = useCallback(async () => {
+  /** Only http and https addresses, without credentials, reach the system. */
+  const openExternal = useCallback(async (target: string = url) => {
+    const external = externalTarget(target);
+    if (!external) {
+      setFailure("Only web addresses open in the system browser.");
+      return;
+    }
     try {
-      await openUrl(url);
+      await openUrl(external);
     } catch (error) {
       setFailure(errorText(error));
     }
   }, [url]);
 
-  const statusLabel = phase === "connecting" ? "Opening browser" : phase === "loading" ? "Loading page" : phase === "error" ? "Needs attention" : hostName(url);
+  const statusLabel = phase === "start" ? "No page" : phase === "connecting" ? "Opening browser" : phase === "loading" ? "Loading page" : phase === "error" ? "Needs attention" : hostName(url);
+  const noticeText = notice ? blockedNoticeText(notice) : null;
   const iconButton = "browser-icon-button";
 
   return (
@@ -318,8 +346,8 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onFocus={(event) => event.currentTarget.select()}
-            placeholder="Search the web or enter a URL"
-            aria-label="Search or enter a web address"
+            placeholder="Enter an address, such as localhost:5173"
+            aria-label="Address"
             spellCheck={false}
             autoComplete="off"
             autoCorrect="off"
@@ -339,6 +367,24 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
         <span className={`browser-load-indicator is-${phase}`} aria-hidden="true" />
       </header>
 
+      {noticeText && !failure ? (
+        <div className="browser-alert" role="status">
+          <span>Blocked</span>
+          <p>{noticeText}</p>
+          {notice?.reason === "popup" && /^https?:/.test(notice.url) ? <button type="button" onClick={() => void navigate(notice.url)}>open here</button> : null}
+          {notice && externalTarget(notice.url) && (notice.reason === "popup" || notice.reason === "download") ? <button type="button" onClick={() => void openExternal(notice.url)}>open in system browser ↗</button> : null}
+          <button type="button" onClick={() => setNotice(null)}>dismiss</button>
+        </div>
+      ) : null}
+
+      {credentialsRemoved && !failure && !noticeText ? (
+        <div className="browser-alert" role="status">
+          <span>Address</span>
+          <p>Glyph removed the user name and password from that address. Previews never load, show or keep them.</p>
+          <button type="button" onClick={() => setCredentialsRemoved(false)}>dismiss</button>
+        </div>
+      ) : null}
+
       {failure ? (
         <div className="browser-alert" role="alert">
           <span>Browser notice</span>
@@ -349,6 +395,7 @@ export function BrowserPanel({ visible, onClose }: { visible: boolean; onClose: 
       ) : null}
 
       <div ref={viewportRef} className="browser-viewport">
+        {phase === "start" ? <div className="browser-placeholder" aria-live="polite"><p>Enter an address to preview. Nothing loads until you do.</p></div> : null}
         {phase === "connecting" ? <div className="browser-placeholder" aria-live="polite"><span /><p>Opening browser…</p></div> : null}
         {failure ? (
           <div className="browser-error" role="alert">
