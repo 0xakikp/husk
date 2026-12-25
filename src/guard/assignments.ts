@@ -5,7 +5,7 @@
  * is dropped and a repeated target keeps its strictest level. */
 
 import { getPrefs, setPrefs, subscribePrefs, usePrefs } from "../settings/preferences";
-import { assignmentKey, normalizeAssignmentValue, validateProtectionAssignments, type ProtectionAssignment } from "./policy";
+import { assignmentKey, MAX_PROTECTION_ASSIGNMENTS, normalizeAssignmentValue, validateProtectionAssignments, type ProtectionAssignment } from "./policy";
 
 export function getProtectionAssignments(): ProtectionAssignment[] {
   return listOrEmpty(getPrefs().productionGuardAssignments);
@@ -36,11 +36,19 @@ export function saveProtectionAssignment(candidate: ProtectionAssignment, replac
   }
   const key = assignmentKey(assignment);
   const replacedKey = replacing ? assignmentKey(replacing) : null;
-  const kept = getProtectionAssignments().filter((item) => {
+  // An edited entry keeps its place in the list; a new one goes last.
+  const next: ProtectionAssignment[] = [];
+  let placed = false;
+  for (const item of getProtectionAssignments()) {
     const itemKey = assignmentKey(item);
-    return itemKey !== key && itemKey !== replacedKey;
-  });
-  setPrefs({ productionGuardAssignments: [...kept, assignment] });
+    if (itemKey !== key && itemKey !== replacedKey) next.push(item);
+    else if (!placed) { next.push(assignment); placed = true; }
+  }
+  if (!placed) {
+    if (next.length >= MAX_PROTECTION_ASSIGNMENTS) return { ok: false, error: `You can assign up to ${MAX_PROTECTION_ASSIGNMENTS} targets. Remove one before adding another.` };
+    next.push(assignment);
+  }
+  setPrefs({ productionGuardAssignments: next });
   return { ok: true, assignment };
 }
 

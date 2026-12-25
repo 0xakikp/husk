@@ -1,33 +1,20 @@
 import { useId } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Alert02Icon, CheckmarkCircle02Icon, SecurityCheckIcon, SecurityLockIcon } from "@hugeicons/core-free-icons";
+import { Alert02Icon } from "@hugeicons/core-free-icons";
 import type { ExecutionReview, FactStatus } from "./executionReview";
-import { PROTECTION_LEVEL_LABEL, type ProtectionLevel } from "./policy";
+import { ProtectionLevelBadge } from "./ProtectionLevelBadge";
+
+export { ProtectionLevelBadge };
 
 /* Production Guard · the review card every terminal execution path shows
  * (Phase 10C). It states the decision, the protection level in words, and
  * each fact with whether Glyph verified it. Colour only reinforces the text. */
-
-const LEVEL_ICON: Readonly<Record<ProtectionLevel, typeof SecurityLockIcon>> = {
-  protected: SecurityLockIcon,
-  reviewed: SecurityCheckIcon,
-  trusted: CheckmarkCircle02Icon,
-};
 
 const STATUS_LABEL: Readonly<Record<FactStatus, string>> = {
   verified: "Verified",
   unverified: "Unverified",
   unknown: "Unknown",
 };
-
-export function ProtectionLevelBadge({ level }: { level: ProtectionLevel }) {
-  return (
-    <span className={`guard-level is-${level}`}>
-      <HugeiconsIcon icon={LEVEL_ICON[level]} size={11} strokeWidth={1.9} aria-hidden="true" />
-      {PROTECTION_LEVEL_LABEL[level]}
-    </span>
-  );
-}
 
 export type ExecutionReviewCardProps = {
   review: ExecutionReview;

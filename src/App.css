@@ -4396,6 +4396,26 @@ html[data-terminal-padding="custom"] .terminal-host-wrap {
 /* Inside a dialog or panel body the card spans the content width. */
 .guard-review.assist-review, .guard-review.workflow-review { margin: 8px 0 0; }
 .wf-run-actions .guard-run-target { margin: 0; }
+/* Settings → Permissions · Production Guard. Settings controls (cfg-enum,
+   cfg-text, cfg-act) keep their own look; these only lay them out. */
+.guard-settings-levels { display: block; }
+.guard-level-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.guard-level-list li { display: grid; grid-template-columns: minmax(150px, max-content) minmax(0, 1fr); align-items: baseline; gap: 10px; color: var(--glyph-text, var(--foreground)); font-size: 12.5px; line-height: 1.45; }
+.guard-level-list .guard-level { justify-self: start; }
+.guard-assignments { display: flex; flex-direction: column; gap: 10px; }
+.guard-assignment-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.guard-assignment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 6px 0; border-bottom: 1px solid var(--settings-hairline, var(--border)); }
+.guard-assignment-target { display: flex; flex: 1 1 220px; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.guard-assignment-kind { color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; }
+.guard-assignment-value { min-width: 0; color: var(--glyph-text, var(--foreground)); font: 12.5px/1.4 var(--glyph-literal, monospace); overflow-wrap: anywhere; }
+.guard-assignment-empty { margin: 0; }
+.guard-assignment-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.guard-assignment-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; }
+.guard-assignment-field.is-value { flex: 1 1 200px; }
+.guard-assignment-field.is-value .cfg-text { width: 100%; }
+.guard-assignment-error { flex-basis: 100%; margin: 0; }
+.guard-assignment-status { min-height: 1em; margin: 0; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; }
+.guard-assignment-status:empty { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .guard-action { transition: none; }
 }
