@@ -42,10 +42,13 @@ function CodeSaveMenu({ block, blocks, blockIndex }: { block: Code; blocks: Code
 
 /** Render each explanation beside its command. Interactive controls never
  * receive a partial stream, embedded protocol example, or truncated reply. */
-export function ComposerResponse({ text, messageKey, streaming = false, incomplete = false, copiedKey, onCopy, onRun, renderText }: {
+export function ComposerResponse({ text, messageKey, streaming = false, incomplete = false, copiedKey, onCopy, onRun, renderText, runTarget = null }: {
   text: string; messageKey: string; streaming?: boolean; incomplete?: boolean;
   copiedKey: string | null; onCopy: (code: string, key: string) => void; onRun: (command: string) => void;
   renderText: (text: string) => ReactNode;
+  /** Where Run sends a command and at which protection level (Production
+   *  Guard), shown beside Run even when no approval is needed. */
+  runTarget?: { text: string; title: string } | null;
 }) {
   const parts = parseComposerResponseParts(text);
   const blocks = parts.filter((part) => part.kind === "code" && part.actionable && !streaming && !incomplete);
@@ -75,7 +78,10 @@ export function ComposerResponse({ text, messageKey, streaming = false, incomple
         <div className="composer-code-actions">
           <button type="button" className="composer-code-header-btn" title={copied ? "Copied" : "Copy code"} onClick={() => onCopy(part.code, key)}>{copied ? "Copied" : "Copy"}</button>
           {enabled && shell && <CodeSaveMenu block={part} blocks={blocks as Code[]} blockIndex={blocks.indexOf(part)} />}
-          {enabled && run.runnable ? <button type="button" className="composer-run-btn" title="Run this one command in the active terminal" onClick={() => onRun(run.command)}>Run command</button>
+          {enabled && run.runnable ? <>
+            {runTarget && <span className="composer-run-target" title={runTarget.title}>{runTarget.text}</span>}
+            <button type="button" className="composer-run-btn" title={runTarget ? `Run this one command · ${runTarget.text}` : "Run this one command in the active terminal"} onClick={() => onRun(run.command)}>Run command</button>
+          </>
             : enabled && shell && <span className="composer-code-manual" title={run.runnable ? undefined : run.reason}>review before running</span>}
         </div>
       </div>

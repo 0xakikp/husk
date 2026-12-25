@@ -96,7 +96,12 @@ import {
 } from "../ai/subscriptionAutoApply";
 import { getTerminalContextSize } from "../ai/useTerminalContextSize";
 import { getProjectMemory } from "../ai/projectMemory";
-import { environmentRunReview } from "./envSignals";
+import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, runTargetSummary, type ExecutionReview, type Reconfirmation } from "../guard/executionReview";
+import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
+import { useProtectionAssignments } from "../guard/assignments";
+import { autoApplyPolicy } from "../guard/autoApply";
+import { captureScreenCommandTarget, stageScreenCommand } from "./stageScreenCommand";
+import { getActiveTerminalLeafId } from "./registry";
 import { recordTimelineEvent } from "../timeline/store";
 import { buildHuskAssistantContext } from "../ai/huskContext";
 import { ContextInspector } from "../ai/ContextInspector";
@@ -368,23 +373,20 @@ export function tabSessionName(sessionId: string): string {
   return isNaN(tabId) ? sessionId : `Terminal ${tabId}`;
 }
 
-const DANGEROUS_PATTERNS = [
-  /\brm\s+-rf\s+\//i,
-  /\brm\s+(-[rfia]+\s+)?\//i,
-  /\bdd\s+if=/i,
-  /\bmkfs\./i,
-  /\bsudo\s+/i,
-  /\bsu\s+-/i,
-  /\bchmod\s+-R\s+777\b/i,
-  />\s*\/dev\/null\s+.*\b(sda|disk0|rdisk0)\b/i,
-  /\bcurl\s+.*\|\s*(sh|bash|zsh|csh|tcsh|fish)\b/i,
-  /\bwget\s+.*-O\s*-\s*\|\s*(sh|bash|zsh|csh|tcsh|fish)\b/i,
-];
-
-function isDangerousCommand(cmd: string): boolean {
-  const trimmed = cmd.trim();
-  return DANGEROUS_PATTERNS.some((p) => p.test(trimmed));
-}
+/* Production Guard (Phase 10C): every Run from Ask Glyph goes through one
+   execution review. The older dangerous-command patterns and the environment
+   warning are approval triggers inside it (src/guard/executionReview.ts). */
+type ComposerRunPlan = { command: string; evidenceCommand: string; destinationCwd?: string; followup: boolean };
+type PendingGuardRun = {
+  sessionId: string;
+  taskId?: string;
+  review: ExecutionReview;
+  plan: ComposerRunPlan;
+  target: TerminalTarget;
+  /** The approval went stale: what changed. Nothing ran. */
+  changes?: string[];
+  busy?: boolean;
+};
 
 function ConversationStarterList({ starters, onPick }: { starters: ConversationStarter[]; onPick: (starter: ConversationStarter) => void }) {
   if (!starters.length) return null;
@@ -600,7 +602,7 @@ export function TerminalAiComposer({
   const [tick, setTick] = useState(0);
   const [height, setHeight] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [pendingRun, setPendingRun] = useState<{ sessionId: string; taskId?: string; command: string; productionTarget: string | null; environmentReview?: string; target: TerminalTarget } | null>(null);
+  const [pendingRun, setPendingRun] = useState<PendingGuardRun | null>(null);
   const [pendingWorkspaceRun, setPendingWorkspaceRun] = useState<{
     sessionId: string;
     taskId?: string;
@@ -609,12 +611,10 @@ export function TerminalAiComposer({
     terminalCwd: string;
     target: TerminalTarget;
   } | null>(null);
-  const [pendingRemoteRun, setPendingRemoteRun] = useState<{ sessionId: string; taskId?: string; command: string; host: string; target: TerminalTarget } | null>(null);
   const terminalReviewItems = useMemo(() => [
-    ...(pendingRun ? [{ ...pendingRun, id: "run" as const }] : []),
+    ...(pendingRun ? [{ id: "run" as const, sessionId: pendingRun.sessionId, command: pendingRun.plan.command, target: pendingRun.target, protection: pendingRun.review.protection.level }] : []),
     ...(pendingWorkspaceRun ? [{ ...pendingWorkspaceRun, id: "workspace-run" as const }] : []),
-    ...(pendingRemoteRun ? [{ ...pendingRemoteRun, id: "remote-run" as const }] : []),
-  ], [pendingRun, pendingWorkspaceRun, pendingRemoteRun]);
+  ], [pendingRun, pendingWorkspaceRun]);
   /* Mirror for "Needs you" in other composers; this composer still owns and
      runs them. Cleared when it unmounts. */
   useEffect(() => { publishTerminalRuns(owner, terminalReviewItems); }, [owner, terminalReviewItems]);
@@ -743,8 +743,7 @@ export function TerminalAiComposer({
     streamingText: liveReply?.content ?? null,
     runningTool: liveReply?.trace?.tools.find((tool) => tool.state === "running")?.name ?? null,
     pendingReviews: reviewEdits.length + reviewActions.length
-      + Number(pendingRun?.sessionId === sessionId) + Number(pendingWorkspaceRun?.sessionId === sessionId)
-      + Number(pendingRemoteRun?.sessionId === sessionId),
+      + Number(pendingRun?.sessionId === sessionId) + Number(pendingWorkspaceRun?.sessionId === sessionId),
   });
   /* CORE mode model (design/native/chat.tsx): choose Ask or Task, then Send.
      Task runs the existing supervised Task Mode (or the SSH diagnosis). */
@@ -755,6 +754,12 @@ export function TerminalAiComposer({
   const activeTask = session.task;
   const autoFollowup = session.autoCommandFollowup !== false;
   const subscriptionAutoApply = useSubscriptionAutoApply(sessionId, workspacePath);
+  const protectionAssignments = useProtectionAssignments();
+  const autoApplyGuard = useMemo(() => autoApplyPolicy(workspacePath, [], protectionAssignments), [workspacePath, protectionAssignments]);
+  const activeLeafId = activePane?.leafId ?? null;
+  /* Shown beside Run (gap 1): where a command goes and the level there. */
+  const runTarget = useMemo(() => runTargetSummary(protectionAssignments, activeLeafId),
+    [protectionAssignments, activeLeafId, activeTerminalCwd, activeRemoteTerminal.isRemote, activeRemoteTerminal.host]);
   const currentWorkspacePath = currentTerminalWorkspace(activeTerminalCwd, activeWorkspaceRoot);
   const workspaceChangeKey = workspacePath && currentWorkspacePath
     ? `${workspacePath}\n${currentWorkspacePath}`
@@ -1806,7 +1811,6 @@ export function TerminalAiComposer({
 
   useEffect(() => {
     setPendingWorkspaceRun(null);
-    setPendingRemoteRun(null);
     setPendingRun(null);
     pendingSendRef.current = null;
     setBudgetPrompt(null);
@@ -1984,7 +1988,8 @@ export function TerminalAiComposer({
       if (!provider.keyless && !apiKey) throw new Error(`Set a ${provider.label} API key in Settings → Models first.`);
       const workspaceEditAccess = Boolean(session.workspaceEditAccess && workspaceScopePath);
       const subscriptionEditAccess = provider.kind === "cli" && workspaceEditAccess && !remoteWorkspace;
-      const subscriptionAutoApplyActive = workspaceEditAccess && subscriptionAutoApply && !remoteWorkspace;
+      const subscriptionAutoApplyActive = workspaceEditAccess && subscriptionAutoApply && !remoteWorkspace
+        && autoApplyPolicy(workspacePath).allowed;
       pendingSendRef.current = null;
       setBudgetPrompt(null);
       setSensitivePrompt(null);
@@ -2420,7 +2425,7 @@ export function TerminalAiComposer({
   const pauseTask = useCallback(() => {
     if (!activeTask || activeTask.status !== "running") return;
     stop();
-    setPendingRun(null); setPendingWorkspaceRun(null); setPendingRemoteRun(null);
+    setPendingRun(null); setPendingWorkspaceRun(null);
     setPendingTaskStart(null); setPendingProjectLensPrompt(null);
     updateTask((task) => setAiTaskStatus(task, "paused"));
   }, [activeTask, busy, stop, updateTask]);
@@ -2463,7 +2468,7 @@ export function TerminalAiComposer({
     if (!activeTask) return;
     stop();
     setPilotRequest(null);
-    setPendingRun(null); setPendingWorkspaceRun(null); setPendingRemoteRun(null);
+    setPendingRun(null); setPendingWorkspaceRun(null);
     setPendingTaskStart(null);
     setPendingProjectLensPrompt(null);
     updateTask((task) => setAiTaskStatus(task, "stopped"));
@@ -2667,6 +2672,7 @@ export function TerminalAiComposer({
     destinationCwd?: string,
     evidenceCommand = command,
     followup = true,
+    review?: ExecutionReview,
   ): boolean => {
     if (followup && (busy || getCommandFollowup(sessionId)?.phase === "analyzing")) {
       toast({ title: "AI is still responding", message: "Stop or finish the response before running another command.", variant: "info" });
@@ -2677,19 +2683,22 @@ export function TerminalAiComposer({
       destinationCwd, evidenceCommand, task: getSession(sessionId).task,
       onTaskEvent: recordTaskEventFor,
       onAccepted: followup ? (receipt) => trackCommandFollowup({
-        ...receipt, sessionId, ownerId: followupOwnerId, auto: getSession(sessionId).autoCommandFollowup !== false
+        ...receipt, sessionId, ownerId: followupOwnerId,
+        /* Output that may hold credentials or customer data is never sent to
+           the provider without the person asking (Production Guard). */
+        auto: getSession(sessionId).autoCommandFollowup !== false && !review?.sensitive
           && (!getSession(sessionId).task || getSession(sessionId).task?.status === "running"),
         target: { ...target, cwd: !target.isRemote && destinationCwd ? destinationCwd : target.cwd },
       }) : undefined,
     });
   };
 
-  type SendCommandResult = "sent" | "blocked" | "workspace-mismatch";
+  type SendCommandResult = "sent" | "blocked" | "workspace-mismatch" | "review";
 
-  const sendCommandToTerminal = (command: string, options?: { supervisedRemote?: boolean }): SendCommandResult => {
-    const cmd = command.trim();
-    if (!cmd) return "blocked";
-
+  /** Where a command from this chat would run, before the guard reviews it:
+   *  the remote workspace must be the visible SSH terminal, and a local chat
+   *  folder that differs from the terminal's asks which folder to use. */
+  const planCommandRun = (cmd: string, options?: { supervisedRemote?: boolean }): { kind: "blocked" } | { kind: "workspace-mismatch" } | { kind: "ready"; plan: ComposerRunPlan } => {
     const activeRemote = getActiveRemoteTerminal();
     if (remoteWorkspace && (!activeRemote.isRemote || activeRemote.host !== remoteWorkspace.host)) {
       toast({
@@ -2697,25 +2706,20 @@ export function TerminalAiComposer({
         message: `Focus the SSH terminal for ${remoteWorkspace.host} before running this command.`,
         variant: "warning",
       });
-      return "blocked";
+      return { kind: "blocked" };
     }
     if (activeRemote.isRemote) {
       if (!activeRemote.host) {
         toast({ title: "Remote host is unknown", message: "Reconnect with ssh or mosh so Glyph can bind this command to the visible host.", variant: "warning" });
-        return "blocked";
+        return { kind: "blocked" };
       }
-      if (!remoteWorkspace && !options?.supervisedRemote) {
-        setPendingRemoteRun({ sessionId, taskId: activeTask?.id, command: cmd, host: activeRemote.host, target: captureTerminalTarget() });
-        return "workspace-mismatch";
-      }
-      return writeCommandToActiveTerminal(cmd, `${activeRemote.host} (SSH)`, cmd, !options?.supervisedRemote) ? "sent" : "blocked";
+      return { kind: "ready", plan: { command: cmd, evidenceCommand: cmd, destinationCwd: `${activeRemote.host} (SSH)`, followup: !options?.supervisedRemote } };
     }
-
     const target = getWorkspaceRunDecision(workspacePath, getActiveTerminalCwd());
     if (!target.ready) {
       if (target.reason === "no-terminal") {
         notifyTerminalFolderUnavailable();
-        return "blocked";
+        return { kind: "blocked" };
       }
       setPendingWorkspaceRun({
         sessionId,
@@ -2725,10 +2729,53 @@ export function TerminalAiComposer({
         terminalCwd: target.terminalCwd,
         target: captureTerminalTarget(),
       });
-      return "workspace-mismatch";
+      return { kind: "workspace-mismatch" };
     }
+    return { kind: "ready", plan: { command: cmd, evidenceCommand: cmd, followup: !options?.supervisedRemote } };
+  };
 
-    return writeCommandToActiveTerminal(cmd, undefined, cmd, !options?.supervisedRemote) ? "sent" : "blocked";
+  /** Pilot steps arrive already reviewed and approved by the Pilot's own card;
+   *  the binding is checked once more right before the write. */
+  const sendCommandToTerminal = (command: string, options?: { supervisedRemote?: boolean; review?: ExecutionReview }): SendCommandResult => {
+    const cmd = command.trim();
+    if (!cmd) return "blocked";
+    const planned = planCommandRun(cmd, options);
+    if (planned.kind !== "ready") return planned.kind;
+    if (options?.review) {
+      const current = isBindingCurrent(options.review.binding);
+      if (!current.ok || options.review.command !== planned.plan.command) return "blocked";
+    }
+    return writeCommandToActiveTerminal(planned.plan.command, planned.plan.destinationCwd, planned.plan.evidenceCommand, planned.plan.followup, options?.review) ? "sent" : "blocked";
+  };
+
+  const reviewRequest = useRef(0);
+  const terminalLabel = () => {
+    const leafId = getActiveTerminalLeafId();
+    return leafId === null ? null : `Terminal ${leafId}`;
+  };
+
+  /** Review the planned command and run it when the guard allows, or show the
+   *  review card. Stale answers (a newer request, another conversation or
+   *  task) are dropped without running anything. */
+  const reviewAndRun = async (plan: ComposerRunPlan) => {
+    const request = ++reviewRequest.current;
+    const taskId = getSession(sessionId).task?.id;
+    const target = captureTerminalTarget();
+    let review: ExecutionReview;
+    try {
+      review = await prepareExecutionReview(plan.command, { path: "ask", terminalLabel: terminalLabel() });
+    } catch {
+      toast({ title: "Command was not run", message: "Glyph could not review where this command would run. Nothing was sent.", variant: "warning" });
+      return;
+    }
+    if (request !== reviewRequest.current || getSession(sessionId).task?.id !== taskId) return;
+    if (review.decision.kind === "run") {
+      const current = isBindingCurrent(review.binding);
+      if (current.ok) { writeCommandToActiveTerminal(plan.command, plan.destinationCwd, plan.evidenceCommand, plan.followup, review); return; }
+      setPendingRun({ sessionId, taskId, review, plan, target, changes: current.changes });
+      return;
+    }
+    setPendingRun({ sessionId, taskId, review, plan, target });
   };
 
   const runCommand = (command: string) => {
@@ -2736,19 +2783,9 @@ export function TerminalAiComposer({
     if (!cmd) return;
     setPilotRequest(null);
     setPendingWorkspaceRun(null);
-    /* Missing terminal-local target evidence is not a safety signal. Review
-       infrastructure mutations independently of status bar visibility. */
-    const remote = getActiveRemoteTerminal();
-    const environmentReview = environmentRunReview(cmd, remote.isRemote ? remote.host ?? null : null);
-    if (environmentReview) {
-      setPendingRun({ sessionId, taskId: activeTask?.id, command: cmd, productionTarget: environmentReview.productionTarget, environmentReview: environmentReview.message, target: captureTerminalTarget() });
-      return;
-    }
-    if (isDangerousCommand(cmd)) {
-      setPendingRun({ sessionId, taskId: activeTask?.id, command: cmd, productionTarget: null, target: captureTerminalTarget() });
-      return;
-    }
-    sendCommandToTerminal(cmd);
+    setPendingRun(null);
+    const planned = planCommandRun(cmd);
+    if (planned.kind === "ready") void reviewAndRun(planned.plan);
   };
 
   const validateApprovalTarget = (approval: { sessionId: string; taskId?: string; target: TerminalTarget }): boolean => {
@@ -2757,20 +2794,73 @@ export function TerminalAiComposer({
       && (!task || task.status === "running") && isCurrentTerminalTarget(approval.target)) return true;
     setPendingRun(null);
     setPendingWorkspaceRun(null);
-    setPendingRemoteRun(null);
     toast({ title: "Terminal target changed", message: "Nothing was run. Review the command again in the intended terminal and folder.", variant: "warning" });
     return false;
   };
 
-  const confirmRun = () => {
-    if (pendingRun) {
-      if (!validateApprovalTarget(pendingRun)) return;
-      const result = sendCommandToTerminal(pendingRun.command);
-      if (result === "sent" || result === "workspace-mismatch") setPendingRun(null);
+  /** Approve: prepare the review again and compare every bound fact. Any
+   *  difference shows the new review instead of running. */
+  const confirmRun = async () => {
+    const approval = pendingRun;
+    if (!approval || approval.busy || approval.review.decision.kind !== "approve") return;
+    if (approval.sessionId !== sessionId) return;
+    const task = getSession(sessionId).task;
+    if (approval.taskId !== task?.id || (task && task.status !== "running")) {
+      setPendingRun(null);
+      toast({ title: "Task changed", message: "Nothing was run. Ask again in the current task.", variant: "warning" });
+      return;
+    }
+    const request = ++reviewRequest.current;
+    setPendingRun({ ...approval, busy: true });
+    let result: Reconfirmation;
+    try {
+      result = await reconfirmExecutionReview(approval.review, { path: "ask", terminalLabel: terminalLabel() });
+    } catch {
+      if (request === reviewRequest.current) setPendingRun({ ...approval, busy: false });
+      toast({ title: "Command was not run", message: "Glyph could not check the approval again. Nothing was sent.", variant: "warning" });
+      return;
+    }
+    if (request !== reviewRequest.current) return;
+    if (!result.ok || !isCurrentTerminalTarget(approval.target)) {
+      setPendingRun({ ...approval, review: result.review, target: captureTerminalTarget(), busy: false,
+        changes: result.ok ? ["Where this command would run changed."] : result.changes });
+      return;
+    }
+    if (writeCommandToActiveTerminal(approval.plan.command, approval.plan.destinationCwd, approval.plan.evidenceCommand, approval.plan.followup, result.review)) setPendingRun(null);
+    else setPendingRun({ ...approval, review: result.review, busy: false });
+  };
+
+  const cancelRun = () => { reviewRequest.current++; setPendingRun(null); };
+
+  /** Production protected: the command can go to the prompt without Enter,
+   *  only in the reviewed terminal session. */
+  const stagePendingRun = async () => {
+    const approval = pendingRun;
+    if (!approval || approval.review.decision.kind !== "blocked" || !approval.review.decision.canStage) return;
+    const leafId = approval.review.binding.leafId;
+    const scope = leafId === null ? null : captureScreenCommandTarget(leafId);
+    if (leafId === null || !scope || scope.scopeToken !== approval.review.binding.scopeToken || !isBindingCurrent(approval.review.binding).ok) {
+      toast({ title: "Terminal changed", message: "Nothing was inserted. Review the command again in the intended terminal.", variant: "warning" });
+      setPendingRun(null);
+      return;
+    }
+    try {
+      await stageScreenCommand(leafId, scope, approval.plan.command);
+      setPendingRun(null);
+    } catch (error) {
+      toast({ title: "Command was not inserted", message: error instanceof Error ? error.message : String(error), variant: "warning" });
     }
   };
 
-  const cancelRun = () => setPendingRun(null);
+  const copyPendingRun = async () => {
+    if (!pendingRun) return;
+    try {
+      await writeText(pendingRun.plan.command);
+      toast({ title: "Copied command", message: "Review it in the terminal before running it.", variant: "info", duration: 2200 });
+    } catch {
+      toast({ title: "Could not copy the command", variant: "error" });
+    }
+  };
 
   const confirmWorkspaceRun = () => {
     if (!pendingWorkspaceRun) return;
@@ -2790,9 +2880,9 @@ export function TerminalAiComposer({
     const command = currentTarget.ready
       ? pendingWorkspaceRun.command
       : `cd -- ${shq(pendingWorkspaceRun.workspacePath)} && ${pendingWorkspaceRun.command}`;
-    if (writeCommandToActiveTerminal(command, pendingWorkspaceRun.workspacePath, pendingWorkspaceRun.command)) {
-      setPendingWorkspaceRun(null);
-    }
+    const plan = { command, evidenceCommand: pendingWorkspaceRun.command, destinationCwd: pendingWorkspaceRun.workspacePath, followup: true };
+    setPendingWorkspaceRun(null);
+    void reviewAndRun(plan);
   };
 
   const runInTerminalFolderOnce = () => {
@@ -2812,23 +2902,9 @@ export function TerminalAiComposer({
       });
       return;
     }
-    if (writeCommandToActiveTerminal(pendingWorkspaceRun.command, currentCwd, pendingWorkspaceRun.command)) {
-      setPendingWorkspaceRun(null);
-    }
-  };
-
-  const confirmRemoteRunOnce = () => {
-    if (!pendingRemoteRun) return;
-    if (!validateApprovalTarget(pendingRemoteRun)) return;
-    const active = getActiveRemoteTerminal();
-    if (!active.isRemote || active.host !== pendingRemoteRun.host) {
-      setPendingRemoteRun(null);
-      toast({ title: "SSH terminal changed", message: "Glyph did not run the command. Review it again in the intended remote terminal.", variant: "warning" });
-      return;
-    }
-    if (writeCommandToActiveTerminal(pendingRemoteRun.command, `${active.host} (SSH)`, pendingRemoteRun.command)) {
-      setPendingRemoteRun(null);
-    }
+    const plan = { command: pendingWorkspaceRun.command, evidenceCommand: pendingWorkspaceRun.command, destinationCwd: currentCwd, followup: true };
+    setPendingWorkspaceRun(null);
+    void reviewAndRun(plan);
   };
 
   const startResize = (e: React.MouseEvent) => {
@@ -3048,7 +3124,7 @@ export function TerminalAiComposer({
     enabled: prefs.aiEnabled, name: session.name, workspace: workspaceScopePath || "",
     messages, input, busy: busy || automaticBusy,
     context: detached?.owner === owner ? contextItems.map(item => item.label) : [],
-    blocked: sensitivePrompt || budgetPrompt || pendingRun || pendingRemoteRun || pendingWorkspaceRun || pendingTaskStart
+    blocked: sensitivePrompt || budgetPrompt || pendingRun || pendingWorkspaceRun || pendingTaskStart
       ? "Dock chat to review the pending request." : popoutError,
     chrome: { theme: prefs.theme, darkTheme: prefs.darkTheme, fontFamily: prefs.fontFamily,
       accentColor: prefs.accentColor, animationsEnabled: prefs.animationsEnabled },
@@ -3272,16 +3348,19 @@ export function TerminalAiComposer({
                   <div className="composer-workspace-auto-access">
                     <div>
                       <span>Auto-apply safe proposals</span>
-                      <small>Session only. Protected paths and larger changes still require review.</small>
+                      <small>{autoApplyGuard.allowed
+                        ? "Session only. Protected paths and larger changes still require review."
+                        : `${autoApplyGuard.reason} Change it in Settings → Permissions.`}</small>
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={subscriptionAutoApply}
-                      className={cn("composer-workspace-edit-toggle", subscriptionAutoApply && "is-enabled")}
+                      aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}
+                      disabled={!autoApplyGuard.allowed}
+                      className={cn("composer-workspace-edit-toggle", subscriptionAutoApply && autoApplyGuard.allowed && "is-enabled")}
                       onClick={() => setSubscriptionAutoApplyEnabled(!subscriptionAutoApply)}
                     >
-                      {subscriptionAutoApply ? "on" : "off"}
+                      {subscriptionAutoApply && autoApplyGuard.allowed ? "on" : "off"}
                     </button>
                   </div>
                 )}
@@ -3534,7 +3613,7 @@ export function TerminalAiComposer({
         <TaskModeCard
           task={activeTask}
           busy={busy || automaticBusy}
-          activity={pendingRun || pendingWorkspaceRun || pendingRemoteRun ? "NEEDS APPROVAL"
+          activity={pendingRun || pendingWorkspaceRun ? "NEEDS APPROVAL"
             : commandFollowup?.taskId === activeTask.id && commandFollowup.phase === "waiting" ? "WAITING FOR COMMAND" : undefined}
           onPause={pauseTask}
           onResume={resumeTask}
@@ -3581,7 +3660,7 @@ export function TerminalAiComposer({
           messages.map((msg, i) => messageRenderCache.current.render(msg, [
             sessionId, i, i === latestReplyIndex, msg.content, msg.kind, msg.role, msg.timestamp, msg.streaming, msg.trace, msg.notice, msg.incomplete,
             dockSide, variant, activeAgent?.color, activeAgentName, currentModel, provider.defaultModel,
-            workspacePath, copiedIdx, msgCopiedIdx === `${sessionId}:${msg.id ?? i}`,
+            workspacePath, copiedIdx, msgCopiedIdx === `${sessionId}:${msg.id ?? i}`, runTarget.text,
           ], () => {
             const { copyMessage, editMessage, redoMessage, copyCode, runCommand, openResponseContextMenu, openResponseActionsFromButton } = stableMessageActions;
             if (msg.kind === "command-result" || msg.kind === "integration-result") return (
@@ -3707,7 +3786,7 @@ export function TerminalAiComposer({
                     <>
                       {msg.streaming && !msg.content.trim() && <LoadingIndicator />}
                       <ComposerResponse text={msg.content} messageKey={`${sessionId}:${msg.id ?? i}`} streaming={msg.streaming} incomplete={msg.incomplete}
-                        copiedKey={copiedIdx} onCopy={copyCode} onRun={runCommand}
+                        copiedKey={copiedIdx} onCopy={copyCode} onRun={runCommand} runTarget={runTarget}
                         renderText={(text) => <CollapsibleMarkdownText text={text} workspaceRoot={msg.trace?.workspacePath ?? workspacePath} full={variant === "full"} streaming={Boolean(msg.streaming)} />} />
                     </>
                   )}
@@ -3800,22 +3879,6 @@ export function TerminalAiComposer({
         )}
       </div>
 
-      {pendingRemoteRun?.sessionId === sessionId && (
-        <div className="composer-pending-run is-workspace-mismatch" role="alert" tabIndex={-1} data-review-item="remote-run" data-review-kind="terminal" data-review-session={sessionId}>
-          <div className="composer-pending-run-copy flex flex-col gap-1">
-            <span className="text-[11.5px] font-medium text-amber-400">Run this on SSH host {pendingRemoteRun.host}?</span>
-            <code className="text-[11.5px] text-foreground/80" title={pendingRemoteRun.command}>{pendingRemoteRun.command}</code>
-            <span className="text-[11.5px] text-muted-foreground">
-              This chat has terminal access only. Glyph will run the command in the visible SSH terminal once, without enabling remote file access.
-            </span>
-          </div>
-          <div className="composer-pending-run-actions flex items-center gap-1">
-            <button type="button" onClick={confirmRemoteRunOnce} className="composer-approve-btn">Run on {pendingRemoteRun.host}</button>
-            <button type="button" onClick={() => setPendingRemoteRun(null)} className="composer-cancel-btn">Cancel</button>
-          </div>
-        </div>
-      )}
-
       {pendingWorkspaceRun?.sessionId === sessionId && (
         <div className="composer-pending-run is-workspace-mismatch" role="alert" tabIndex={-1} data-review-item="workspace-run" data-review-kind="terminal" data-review-session={sessionId}>
           <div className="composer-pending-run-copy flex flex-col gap-1">
@@ -3845,31 +3908,16 @@ export function TerminalAiComposer({
       )}
 
       {pendingRun?.sessionId === sessionId && (
-        <div className="composer-pending-run" tabIndex={-1} data-review-item="run" data-review-kind="terminal" data-review-session={sessionId}>
-          <div className="composer-pending-run-copy flex flex-col gap-0.5">
-            {pendingRun.environmentReview ? (
-              <>
-                <span className="text-[11.5px] font-medium text-amber-400">
-                  <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {pendingRun.environmentReview}
-                </span>
-                <code className="text-[11.5px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
-              </>
-            ) : (
-              <>
-                <span className="text-[11.5px] font-medium text-amber-400"><HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Dangerous command — approve to run</span>
-                <code className="text-[11.5px] text-foreground/80" title={pendingRun.command}>{pendingRun.command}</code>
-              </>
-            )}
-          </div>
-          <div className="composer-pending-run-actions flex items-center gap-1">
-            <button type="button" onClick={confirmRun} className="composer-approve-btn">
-              {pendingRun.productionTarget ? "Run anyway" : "Run"}
-            </button>
-            <button type="button" onClick={cancelRun} className="composer-cancel-btn">
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ExecutionReviewCard
+          review={pendingRun.review}
+          changes={pendingRun.changes}
+          busy={pendingRun.busy}
+          onApprove={() => void confirmRun()}
+          onStage={() => void stagePendingRun()}
+          onCopy={() => void copyPendingRun()}
+          onCancel={cancelRun}
+          data={{ "data-review-item": "run", "data-review-kind": "terminal", "data-review-session": sessionId }}
+        />
       )}
 
       {budgetPrompt && (
@@ -4022,7 +4070,7 @@ export function TerminalAiComposer({
             isTerminalRunning={isCommandRunning}
             /* Over SSH the Pilot's own card is the approval: every step waits for
                it, with the host and folder named, so the SSH card is not shown twice. */
-            runInTargetTerminal={(command) => sendCommandToTerminal(command, { supervisedRemote: true }) === "sent"}
+            runInTargetTerminal={(command, review) => sendCommandToTerminal(command, { supervisedRemote: true, review }) === "sent"}
             providerWorkspacePath={activeRemoteTerminal.isRemote ? undefined : workspacePath || undefined}
             supervisionPaused={!pilotRequest || busy || automaticBusy || Boolean(activeTask && activeTask.status !== "running")}
           />

@@ -8,12 +8,15 @@ import { getPrefs, setPrefs, subscribePrefs, usePrefs } from "../settings/prefer
 import { assignmentKey, normalizeAssignmentValue, validateProtectionAssignments, type ProtectionAssignment } from "./policy";
 
 export function getProtectionAssignments(): ProtectionAssignment[] {
-  return getPrefs().productionGuardAssignments;
+  return listOrEmpty(getPrefs().productionGuardAssignments);
 }
 
 export function useProtectionAssignments(): ProtectionAssignment[] {
-  return usePrefs().productionGuardAssignments;
+  return listOrEmpty(usePrefs().productionGuardAssignments);
 }
+
+/* Preferences are validated on load; this only guards a partial object. */
+const listOrEmpty = (value: ProtectionAssignment[] | undefined): ProtectionAssignment[] => Array.isArray(value) ? value : [];
 
 export function subscribeProtectionAssignments(listener: () => void): () => void {
   return subscribePrefs(listener);

@@ -1,5 +1,6 @@
 /** Pending edit queue — AI proposes edits, user reviews before applying. */
 import { canAutoApplySubscriptionEdits } from "./subscriptionAutoApplySafety";
+import { autoApplyPolicy } from "../guard/autoApply";
 import { isPathInWorkspace, normalizeWorkspacePath } from "./workspaceScope";
 
 export interface PendingEdit {
@@ -117,6 +118,8 @@ export type ApplyResult =
 export function isAutoApplyEligible(edit: Omit<PendingEdit, "id" | "timestamp">): boolean {
   if (!edit.workspaceRoot || edit.remoteHost || edit.operation === "overwrite") return false;
   if (edit.operation !== "create" && (!edit.search || !edit.replace)) return false;
+  // Production Guard: only Trusted development folders auto-apply.
+  if (!autoApplyPolicy(edit.workspaceRoot, [edit.path]).allowed) return false;
   return canAutoApplySubscriptionEdits([edit.operation === "create"
     ? { kind: "create", path: edit.path, content: edit.replace }
     : { kind: "edit", path: edit.path, search: edit.search, replace: edit.replace }]).ok;

@@ -8,7 +8,7 @@ export const SETTINGS_AREAS = [
   { id: "editor", label: "Editor & Files", description: "Code editing, browsing, and notes", section: "editor", keywords: "vim hidden minimap tab whitespace explorer notes" },
   { id: "languageServers", label: "Language servers", description: "Code intelligence, trusted folders, and running servers", section: "editor", keywords: "lsp language server rust-analyzer gopls pyright typescript kotlin clangd completion diagnostics definition references rename format trust folder" },
   { id: "models", label: "Models", description: "Assistant and model access", section: "ai", keywords: "AI api key anthropic openai claude deepseek local endpoint credentials enable" },
-  { id: "permissions", label: "Permissions", description: "Context defaults and tool access", section: "ai", keywords: "AI terminal file selection budget consent approval tools" },
+  { id: "permissions", label: "Permissions", description: "Context defaults and tool access", section: "ai", keywords: "AI terminal file selection budget consent approval tools production guard protection" },
   { id: "agents", label: "Agents", description: "Personas and assistant behavior", section: "ai", keywords: "AI system prompt composer instructions memory response style" },
   { id: "prompts", label: "Prompts", description: "Templates and quick actions", section: "ai", keywords: "AI slash commands" },
   { id: "connections", label: "Connections", description: "Coding agents, providers and services", section: "ai", keywords: "AI claude code codex gemini kimi cli github gh accounts git identity api providers local mcp sign in subscription" },
@@ -126,6 +126,9 @@ const entries: SettingsSearchResult[] = [
   ...["responseStyle", "globalInstructions", "personalMemory", "contextBudget", "includeTerminal", "includeCurrentFile", "includeSelection", "workspaceFileTools", "connectedMcpTools", "activeAgent"].map(target => ({ area: resolveSettingsArea("agents", target), label: target.replace(/([a-z])([A-Z])/g, (_, before: string, after: string) => `${before} ${after.toLowerCase()}`).replace(/^./, letter => letter.toUpperCase()), target, keywords: "AI agents" })),
   { area: "models", label: "Default model", target: "defaultModel", keywords: "AI provider composer" },
   { area: "crash", label: "Crash reporting", target: "crashReporting", keywords: "privacy telemetry sentry consent" },
+  { area: "connections", label: "GitHub accounts", target: "connection.github", keywords: "github account gh login assign repository default workspace" },
+  { area: "permissions", label: "Production Guard", target: "productionGuard", keywords: "protection level production protected reviewed execution trusted development approval infrastructure AI run commands" },
+  { area: "permissions", label: "Protection assignments", target: "productionGuardAssignments", keywords: "production guard workspace folder ssh host kubernetes context kubectl cloud profile aws azure subscription gcloud project oci openstack terraform workspace docker database protected reviewed trusted" },
 ];
 function normalize(value: string): string { return value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); }
 export function searchSettings(query: string): SettingsSearchResult[] {

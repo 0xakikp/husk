@@ -4299,3 +4299,100 @@ html[data-terminal-padding="custom"] .terminal-host-wrap {
   padding-left: var(--terminal-pad-x) !important;
   padding-right: var(--terminal-pad-x) !important;
 }
+
+/* ── Production Guard · execution review (Phase 10C) ─────────────────────
+   One card for Ask Glyph, Suggest command, Terminal Pilot and workflows.
+   CORE materials in every appearance: the warning surface and rule for a
+   decision, chips for facts, the literal face for commands. The level and
+   each fact's status are always written out; colour only reinforces them. */
+.guard-review {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 12px 8px;
+  padding: 9px 11px 10px;
+  border-left: 2px solid var(--glyph-warn, var(--border));
+  border-radius: 4px 10px 10px 4px;
+  background: var(--glyph-warn-surface, var(--card));
+  color: var(--glyph-text, var(--foreground));
+  font: 11.5px/1.45 var(--glyph-ui, inherit);
+  outline: none;
+}
+.guard-review:focus-visible { box-shadow: 0 0 0 2px var(--glyph-field-ring, var(--ring)); }
+.guard-review.is-trusted.is-run { border-left-color: var(--glyph-accent, var(--primary)); }
+.guard-review.is-protected { border-left-color: var(--destructive); }
+.guard-review-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.guard-review-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--glyph-text, var(--foreground)); }
+.guard-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  background: var(--glyph-chip, var(--muted));
+  color: var(--glyph-chip-text, var(--foreground));
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.guard-level.is-protected { color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, var(--glyph-chip, var(--muted))); }
+.guard-level.is-reviewed { color: var(--glyph-warn, var(--foreground)); }
+.guard-level.is-trusted { color: var(--glyph-accent, var(--primary)); }
+.guard-review-decision, .guard-review-stale { margin: 0; color: var(--glyph-text, var(--foreground)); }
+.guard-review-stale { display: flex; gap: 6px; align-items: flex-start; color: var(--glyph-warn, var(--foreground)); font-weight: 500; }
+.guard-review-stale svg { flex: none; margin-top: 2px; }
+.guard-review-reasons, .guard-review-notes { margin: 0; padding-left: 16px; color: var(--glyph-text, var(--foreground)); }
+.guard-review-notes { color: var(--glyph-secondary, var(--text-muted)); }
+.guard-review-reasons li + li, .guard-review-notes li + li { margin-top: 2px; }
+.guard-review-facts {
+  display: grid;
+  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 0;
+}
+.guard-fact { display: contents; }
+.guard-fact dt { color: var(--glyph-secondary, var(--text-muted)); }
+.guard-fact dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; margin: 0; }
+.guard-fact-value { min-width: 0; overflow-wrap: anywhere; }
+.guard-fact-command {
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--glyph-ask-code, var(--muted));
+  color: var(--glyph-text, var(--foreground));
+  font: 11px/1.45 var(--glyph-literal, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.guard-fact-status {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--glyph-chip, var(--muted));
+  color: var(--glyph-chip-text, var(--foreground));
+  font-size: 10px;
+  font-weight: 500;
+}
+.guard-fact-status.is-verified { color: var(--glyph-accent, var(--primary)); }
+.guard-fact-status.is-unknown { color: var(--glyph-warn, var(--foreground)); }
+.guard-fact-note { flex-basis: 100%; color: var(--glyph-secondary, var(--text-muted)); font-size: 10.5px; }
+.guard-review-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.guard-action {
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 10px;
+  background: var(--glyph-chip, var(--muted));
+  color: var(--glyph-chip-text, var(--foreground));
+  font: 500 11.5px var(--glyph-ui, inherit);
+  transition: background var(--glyph-change, 160ms) var(--glyph-ease, ease), color var(--glyph-change, 160ms) var(--glyph-ease, ease);
+}
+.guard-action:hover:not(:disabled) { background: var(--glyph-raised, var(--accent)); color: var(--glyph-text, var(--foreground)); }
+.guard-action:focus-visible { outline: 2px solid var(--glyph-field-ring, var(--ring)); outline-offset: 1px; }
+.guard-action:disabled { opacity: 0.55; cursor: default; }
+.guard-action.is-primary { background: var(--glyph-accent, var(--primary)); color: var(--glyph-ink, var(--primary-foreground)); font-weight: 600; }
+.guard-action.is-primary:hover:not(:disabled) { background: var(--glyph-accent-hover, var(--primary)); color: var(--glyph-ink, var(--primary-foreground)); }
+.guard-run-target { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 4px 0 0; color: var(--glyph-secondary, var(--text-muted)); font: 10.5px/1.4 var(--glyph-ui, inherit); }
+.guard-run-target-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .guard-action { transition: none; }
+}

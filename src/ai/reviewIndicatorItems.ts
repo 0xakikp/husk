@@ -1,6 +1,7 @@
 import type { PendingEdit } from "./pendingEdits";
 import type { PendingMcpAction } from "./pendingActions";
 import type { TerminalTarget } from "./terminalTarget";
+import { PROTECTION_LEVEL_LABEL, type ProtectionLevel } from "../guard/policy";
 
 export type ReviewItemKind = "edit" | "integration" | "terminal";
 export type ReviewIndicatorItem = {
@@ -18,6 +19,8 @@ export type TerminalReviewItem = {
   target: TerminalTarget;
   workspacePath?: string;
   productionTarget?: string | null;
+  /** The Production Guard level the review resolved, when it has one. */
+  protection?: ProtectionLevel;
 };
 
 /** Only live, explicitly session-owned queue entries count. Applied changes,
@@ -46,7 +49,7 @@ export function collectReviewItems(
       id: action.id,
       kind: "terminal" as const,
       label: action.id === "workspace-run" ? "Choose run folder" : action.id === "remote-run" ? "Run on SSH host" : "Review command",
-      target: `${action.target.isRemote ? `SSH ${action.target.host || "host unknown"}` : "Local terminal"} · ${action.target.cwd || "folder unknown"}${action.workspacePath ? ` → chat folder ${action.workspacePath}` : ""}${action.productionTarget ? ` · protected target ${action.productionTarget}` : ""}`,
+      target: `${action.target.isRemote ? `SSH ${action.target.host || "host unknown"}` : "Local terminal"} · ${action.target.cwd || "folder unknown"}${action.workspacePath ? ` → chat folder ${action.workspacePath}` : ""}${action.productionTarget ? ` · protected target ${action.productionTarget}` : ""}${action.protection ? ` · ${PROTECTION_LEVEL_LABEL[action.protection]}` : ""}`,
       detail: action.command,
     })),
   ];

@@ -76,3 +76,14 @@ it("dismisses Save with Escape without running anything", async () => {
   await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(container.querySelector(".composer-save-options")).toBeNull(); expect(run).not.toHaveBeenCalled();
 });
+it("shows where Run will send a command before it is selected", async () => {
+  await render(props(block("pwd"), { runTarget: { text: "This computer · /project · Trusted development", title: "Runs in this computer." } }));
+  const where = container.querySelector(".composer-run-target");
+  expect(where?.textContent).toBe("This computer · /project · Trusted development");
+  expect(where?.getAttribute("title")).toBe("Runs in this computer.");
+  expect(buttons("Run command")[0].getAttribute("title")).toBe("Run this one command · This computer · /project · Trusted development");
+  await click("Run command");
+  expect(run).toHaveBeenCalledWith("pwd");
+  await render(props(block("pwd")));
+  expect(container.querySelector(".composer-run-target")).toBeNull();
+});

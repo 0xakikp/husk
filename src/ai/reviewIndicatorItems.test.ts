@@ -49,3 +49,9 @@ it("counts every conversation's live reviews for Focus Mode, the way each indica
   expect(pendingReviewCount([{ ...edit, sessionId: undefined }], [{ ...integration, status: "settled" }], [])).toBe(0);
   expect(pendingReviewCount([], [], [terminal])).toBe(1);
 });
+
+it("names the Production Guard level a terminal review resolved", () => {
+  const [item] = collectReviewItems("a", [], [], [{ ...terminal, protection: "reviewed" }]);
+  expect(item.target).toBe("Local terminal · /project · Reviewed execution");
+  expect(collectReviewItems("a", [], [], [terminal])[0].target).toBe("Local terminal · /project");
+});

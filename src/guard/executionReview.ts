@@ -398,6 +398,41 @@ export async function prepareExecutionReview(command: string, options: Execution
   };
 }
 
+export type Reconfirmation =
+  | { ok: true; review: ExecutionReview }
+  | { ok: false; review: ExecutionReview; changes: string[] };
+
+/** Run or Approve was selected on `reviewed`: review the same command again
+ *  with the same options and compare every bound fact. Only an unchanged,
+ *  still current, unblocked review may run; anything else returns the fresh
+ *  review and what changed, and nothing runs. Every execution path uses this. */
+export async function reconfirmExecutionReview(reviewed: ExecutionReview, options: ExecutionReviewOptions): Promise<Reconfirmation> {
+  const fresh = await prepareExecutionReview(reviewed.command, options);
+  if (reviewed.decision.kind === "blocked") return { ok: false, review: fresh, changes: ["Production Guard did not allow this command to run."] };
+  const check = checkApproval(reviewed.binding, fresh.binding);
+  if (!check.ok) return { ok: false, review: fresh, changes: check.changes };
+  if (fresh.decision.kind === "blocked") return { ok: false, review: fresh, changes: [fresh.decision.reason] };
+  if (fresh.decision.kind === "approve" && reviewed.decision.kind !== "approve") {
+    return { ok: false, review: fresh, changes: ["This command now needs your approval."] };
+  }
+  const current = isBindingCurrent(fresh.binding);
+  return current.ok ? { ok: true, review: fresh } : { ok: false, review: fresh, changes: current.changes };
+}
+
+/** Before a command is chosen: where Run would send it and the level of that
+ *  terminal and folder alone. The command’s own targets can only raise it,
+ *  which the review shows when Run is selected. */
+export function runTargetSummary(assignments: readonly ProtectionAssignment[] = getProtectionAssignments(), leafId?: number | null): { text: string; title: string; level: ProtectionLevel } {
+  const evidence = captureTerminalEvidence(leafId === undefined ? undefined : leafId);
+  const protection = resolveProtection({ location: evidence.location, components: [] }, assignments);
+  const text = reviewRunLabel({ evidence, protection });
+  return {
+    text,
+    level: protection.level,
+    title: `Runs in ${text}. Glyph reviews the exact command, its folder and any Kubernetes, cloud or other target when you select Run.`,
+  };
+}
+
 /** A short line for a Run control: where it runs and at which level. */
 export function reviewRunLabel(review: Pick<ExecutionReview, "evidence" | "protection">): string {
   const { evidence } = review;

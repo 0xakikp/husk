@@ -12,11 +12,13 @@ import {
   terminalPilotSystemPrompt,
 } from "../ai/terminalPilot";
 import { protectedTargets } from "./envSignals";
-import { getActiveRemoteTerminal, getActiveTerminalCwd, getActiveTerminalPane } from "../ai/terminalContext";
-import { getTerminalStatus } from "./statusBarState";
+import { getActiveRemoteTerminal, getActiveTerminalCwd } from "../ai/terminalContext";
 import { scanForSecrets } from "../ai/contextItems";
+import { prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
+import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
+import { captureScreenCommandTarget, stageScreenCommand } from "./stageScreenCommand";
 
-type PilotStepState = "running" | "complete" | "failed" | "approval";
+type PilotStepState = "running" | "complete" | "failed" | "approval" | "blocked";
 
 type PilotStep = {
   id: string;
@@ -26,16 +28,15 @@ type PilotStep = {
   exitCode?: number | null;
   output?: string;
   reviewReason?: string;
+  /** The Production Guard review this step runs under (Phase 10C). */
+  review?: ExecutionReview;
+  /** An approval went stale: what changed. Nothing ran. */
+  changes?: string[];
 };
 
 type PilotStatus = "idle" | "planning" | "waiting" | "approval" | "paused" | "complete" | "error";
 
 type PilotRequest = { id: number; task: string } | null;
-
-/** Where the Pilot's steps run, fixed when it starts. Over SSH the folder is
- *  the one the remote shell reported, as the status bar shows it, or null: a
- *  shell without integration reports none, and the local folder would be wrong. */
-type PilotTarget = { remote: boolean; host: string | null; folder: string | null };
 
 type TerminalPilotProps = {
   request: PilotRequest;
@@ -49,7 +50,9 @@ type TerminalPilotProps = {
   providerWorkspacePath?: string;
   getTargetPtyId: () => number | null;
   isTerminalRunning: () => boolean;
-  runInTargetTerminal: (command: string) => boolean;
+  /** Writes a reviewed step. The parent checks the review's binding again
+   *  right before writing and refuses when anything changed. */
+  runInTargetTerminal: (command: string, review: ExecutionReview) => boolean;
   supervisionPaused?: boolean;
 };
 
@@ -84,7 +87,6 @@ export function TerminalPilot({
   const [task, setTask] = useState("");
   const [steps, setSteps] = useState<PilotStep[]>([]);
   const [note, setNote] = useState("");
-  const [target, setTarget] = useState<PilotTarget | null>(null);
   const requestRef = useRef(0);
   const targetPtyRef = useRef<number | null>(null);
   const waitingCommandRef = useRef<string | null>(null);
@@ -128,34 +130,38 @@ export function TerminalPilot({
     setPilotState("paused", "Task Mode paused terminal steps. A command already running in the terminal remains visible and under your control.");
   }, [clearWaitTimer, setPilotState, status, supervisionPaused]);
 
-  const execute = useCallback((step: PilotStep) => {
-    if (stoppedRef.current) return;
-    if (targetPtyRef.current == null) {
-      setPilotState("paused", "The selected terminal is no longer available. Start terminal steps again from the terminal you want to use.");
-      return;
-    }
-    if (getTargetPtyId() !== targetPtyRef.current) {
-      setPilotState("paused", "Terminal focus changed. Return to the Pilot terminal before continuing so no command lands in another session.");
-      return;
-    }
+  /** Why the Pilot's terminal is no longer the one it started in, if it is not. */
+  const targetProblem = useCallback((): string | null => {
+    if (targetPtyRef.current == null) return "The selected terminal is no longer available. Start terminal steps again from the terminal you want to use.";
+    if (getTargetPtyId() !== targetPtyRef.current) return "Terminal focus changed. Return to the Pilot terminal before continuing so no command lands in another session.";
     const remote = getActiveRemoteTerminal();
     if (remote.isRemote !== targetRemoteRef.current || (remote.isRemote ? remote.host ?? null : null) !== targetHostRef.current) {
-      setPilotState("paused", "The SSH connection changed. Start terminal steps again in the intended session.");
-      return;
+      return "The SSH connection changed. Start terminal steps again in the intended session.";
     }
-    if (getActiveTerminalCwd() !== targetCwdRef.current) {
-      setPilotState("paused", "The terminal folder changed. Start terminal steps again in the intended folder.");
+    if (getActiveTerminalCwd() !== targetCwdRef.current) return "The terminal folder changed. Start terminal steps again in the intended folder.";
+    return null;
+  }, [getTargetPtyId]);
+
+  const execute = useCallback((step: PilotStep) => {
+    if (stoppedRef.current) return;
+    const problem = targetProblem();
+    if (problem) {
+      setPilotState("paused", problem);
       return;
     }
     if (isTerminalRunning()) {
       setPilotState("paused", "The terminal is busy. Wait for its current command to finish, then start a new Pilot session.");
       return;
     }
+    if (!step.review || step.review.decision.kind === "blocked") {
+      setPilotState("paused", "Production Guard did not allow this step to run. Nothing was sent.");
+      return;
+    }
     waitingCommandRef.current = step.command.trim();
     clearWaitTimer();
     updateStep(step.id, { state: "running" });
     setPilotState("waiting", "Running in the visible terminal…");
-    if (!runInTargetTerminal(step.command)) {
+    if (!runInTargetTerminal(step.command, step.review)) {
       waitingCommandRef.current = null;
       updateStep(step.id, { state: "approval", reviewReason: "Glyph could not send this command to the selected terminal." });
       setPilotState("paused", "Glyph could not send the command. Check that the terminal is open and focused.");
@@ -166,7 +172,7 @@ export function TerminalPilot({
       stoppedRef.current = true;
       setPilotState("paused", "Glyph is still waiting for this terminal command. No further command will run automatically; inspect the terminal, then start terminal steps again if needed.");
     }, 90_000);
-  }, [clearWaitTimer, getTargetPtyId, isTerminalRunning, runInTargetTerminal, setPilotState, updateStep]);
+  }, [clearWaitTimer, isTerminalRunning, runInTargetTerminal, setPilotState, targetProblem, updateStep]);
 
   const advance = useCallback(async (history: PilotStep[]) => {
     if (stoppedRef.current) return;
@@ -206,24 +212,46 @@ export function TerminalPilot({
       }
 
       const safety = assessTerminalPilotCommand(decision.command, protectedTargets(decision.command, targetHostRef.current));
-      /* Over SSH no step runs without the user's approval, however harmless it
-         looks: its card names the host, the folder and the provider its output
-         goes to (PRODUCTION_GUARD.md §5). */
-      const review = safety.kind === "review" ? safety.reason
-        : targetRemoteRef.current ? `every step on ${targetHostRef.current} over SSH waits for your approval`
-        : null;
+      /* Production Guard (Phase 10C): every step gets the same execution
+         review as Ask Glyph's Run. Over SSH no step runs without approval,
+         however harmless it looks (PRODUCTION_GUARD.md §5). Auto-run needs
+         both a "run" decision and the narrow local diagnostic allowlist. */
+      const review = await prepareExecutionReview(decision.command, {
+        path: "pilot",
+        outputDestination: `${provider.label} · ${model}`,
+        requireApproval: targetRemoteRef.current ? `Every step on ${targetHostRef.current} over SSH waits for your approval.` : null,
+      });
+      if (stoppedRef.current || controller.signal.aborted || planningRef.current !== controller) return;
+      /* The model chose this step from the Pilot terminal's output: never offer
+         it for a different terminal, connection or folder. */
+      const problem = targetProblem() ?? (review.evidence.ptyId !== targetPtyRef.current
+        ? "Terminal focus changed. Return to the Pilot terminal before continuing so no command lands in another session." : null);
+      if (problem) {
+        setPilotState("paused", problem);
+        return;
+      }
+      const blocked = review.decision.kind === "blocked";
+      const reviewReason = blocked ? null
+        : review.decision.kind === "approve" ? review.decision.reasons[0]
+          : safety.kind === "review" ? safety.reason
+            : review.sensitive ? "its output can contain credentials or customer data, and it would go to the AI provider"
+              : null;
       const nextStep: PilotStep = {
         id: stepId(),
         command: decision.command,
         reason: decision.reason,
-        state: review ? "approval" : "running",
-        ...(review ? { reviewReason: review } : {}),
+        state: blocked ? "blocked" : reviewReason ? "approval" : "running",
+        review,
+        ...(reviewReason ? { reviewReason } : {}),
       };
       const nextHistory = [...history, nextStep];
       stepsRef.current = nextHistory;
       setSteps(nextHistory);
-      if (review) {
-        setPilotState("approval", `Review required: ${review}.`);
+      if (blocked) {
+        stoppedRef.current = true;
+        setPilotState("paused", "Production protected: Glyph does not run this step. Put it at the prompt to run it yourself, or copy it.");
+      } else if (reviewReason) {
+        setPilotState("approval", `Review required: ${reviewReason}`);
       } else {
         /* Let React commit the new step before it changes state again. */
         window.setTimeout(() => {
@@ -234,7 +262,50 @@ export function TerminalPilot({
       if (stoppedRef.current || controller.signal.aborted || planningRef.current !== controller) return;
       setPilotState("error", error instanceof Error ? error.message : String(error));
     }
-  }, [apiKey, baseURL, cwd, execute, model, provider, providerWorkspacePath, setPilotState]);
+  }, [apiKey, baseURL, cwd, execute, model, provider, providerWorkspacePath, setPilotState, targetProblem]);
+
+  /** Approve: review the step again and compare every bound fact. */
+  const approveStep = useCallback(async (step: PilotStep) => {
+    if (!step.review || step.review.decision.kind === "blocked" || stoppedRef.current) return;
+    const generation = requestRef.current;
+    const result = await reconfirmExecutionReview(step.review, {
+      path: "pilot",
+      outputDestination: `${provider.label} · ${model}`,
+      requireApproval: targetRemoteRef.current ? `Every step on ${targetHostRef.current} over SSH waits for your approval.` : null,
+    });
+    if (requestRef.current !== generation || stoppedRef.current) return;
+    if (!result.ok) {
+      const blocked = result.review.decision.kind === "blocked";
+      updateStep(step.id, { review: result.review, state: blocked ? "blocked" : "approval", changes: result.changes });
+      setPilotState(blocked ? "paused" : "approval", "Nothing ran. The step’s review changed; check it again.");
+      return;
+    }
+    execute({ ...step, review: result.review });
+  }, [execute, model, provider.label, setPilotState, updateStep]);
+
+  const stageStep = useCallback(async (step: PilotStep) => {
+    const leafId = step.review?.binding.leafId ?? null;
+    const scope = leafId === null ? null : captureScreenCommandTarget(leafId);
+    if (leafId === null || !scope || scope.scopeToken !== step.review?.binding.scopeToken) {
+      setPilotState("paused", "The terminal changed. Nothing was inserted; start terminal steps again in the intended terminal.");
+      return;
+    }
+    try {
+      await stageScreenCommand(leafId, scope, step.command);
+      setPilotState("paused", "The step is at the prompt. Review it there and press Enter yourself if it is right.");
+    } catch (error) {
+      setPilotState("paused", error instanceof Error ? error.message : String(error));
+    }
+  }, [setPilotState]);
+
+  const copyStep = useCallback(async (step: PilotStep) => {
+    try {
+      await navigator.clipboard.writeText(step.command);
+      setPilotState("paused", "Copied. Review the command before running it.");
+    } catch {
+      setPilotState("paused", "The command could not be copied.");
+    }
+  }, [setPilotState]);
 
   useEffect(() => {
     return subscribeTerminalCommandRuns((run: ObservedCommandRun) => {
@@ -287,13 +358,6 @@ export function TerminalPilot({
     targetHostRef.current = remote.isRemote ? remote.host ?? null : null;
     targetRemoteRef.current = remote.isRemote;
     targetCwdRef.current = getActiveTerminalCwd();
-    const pane = getActiveTerminalPane();
-    const status = pane ? getTerminalStatus(pane.leafId) : undefined;
-    setTarget({
-      remote: remote.isRemote,
-      host: targetHostRef.current,
-      folder: remote.isRemote ? (status?.scope === "remote" ? status.cwd : null) : targetCwdRef.current || null,
-    });
     if (remote.isRemote && !remote.host) {
       setPilotState("paused", "The SSH host is unknown. Reconnect before starting supervised terminal steps.");
       return;
@@ -315,7 +379,7 @@ export function TerminalPilot({
 
   if (status === "idle") return null;
   const awaitingApproval = status === "approval";
-  const proposed = steps.find((step) => step.state === "approval");
+  const proposed = steps.find((step) => step.state === "approval" || step.state === "blocked");
   const running = status === "planning" || status === "waiting";
 
   return (
@@ -361,32 +425,29 @@ export function TerminalPilot({
               {step.reviewReason && <small>Approval needed: {step.reviewReason}</small>}
             </div>
             <span className="terminal-pilot-step-result">
-              {step.state === "running" ? "running" : step.state === "approval" ? "review" : `exit ${step.exitCode ?? "?"}`}
+              {step.state === "running" ? "running" : step.state === "approval" ? "review" : step.state === "blocked" ? "not run" : step.exitCode === undefined ? "not run" : `exit ${step.exitCode ?? "?"}`}
             </span>
           </article>
         ))}
       </div>
       {note && <p className="terminal-pilot-note">{note}</p>}
-      {awaitingApproval && proposed && target && (
-        <dl className="terminal-pilot-target" aria-label="Where this step runs">
-          <div><dt>Runs on</dt><dd>{target.remote ? `${target.host} (SSH)` : "this computer"}</dd></div>
-          <div><dt>Folder</dt><dd>{target.folder ?? (target.remote ? "not reported by the remote shell" : "unknown")}</dd></div>
-          <div><dt>Output goes to</dt><dd>{provider.label} · {model}</dd></div>
-        </dl>
-      )}
-      {awaitingApproval && proposed && (
-        <div className="terminal-pilot-actions">
-          <button type="button" className="terminal-pilot-btn" onClick={() => {
+      {(awaitingApproval || status === "paused") && proposed?.review && (
+        <ExecutionReviewCard
+          review={proposed.review}
+          changes={proposed.changes}
+          className="terminal-pilot-review"
+          approveLabel="Approve and run"
+          onApprove={awaitingApproval ? () => void approveStep(proposed) : undefined}
+          onStage={() => void stageStep(proposed)}
+          onCopy={() => void copyStep(proposed)}
+          cancelLabel="Skip"
+          onCancel={() => {
             stoppedRef.current = true;
             clearWaitTimer();
+            updateStep(proposed.id, { state: "failed", reviewReason: "skipped; nothing ran" });
             setPilotState("paused", "Command was not run. You can run it yourself from the visible proposal or start terminal steps again.");
-          }}>
-            skip
-          </button>
-          <button type="button" className="terminal-pilot-btn is-approve" onClick={() => execute(proposed)}>
-            approve & run
-          </button>
-        </div>
+          }}
+        />
       )}
       {status === "complete" && (
         <div className="terminal-pilot-actions">

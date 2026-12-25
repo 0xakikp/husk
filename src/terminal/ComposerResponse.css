@@ -18,3 +18,14 @@
   background: var(--background);
 }
 .composer-save-options .composer-code-header-btn { justify-content: flex-start; white-space: nowrap; padding: 6px 8px; }
+
+/* Production Guard: where Run sends a command, in the header's quiet text. */
+.composer-run-target {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--glyph-secondary, var(--muted-foreground));
+}

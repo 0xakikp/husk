@@ -5,16 +5,29 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const fixtures = vi.hoisted(() => ({
   pty: 1, busy: false, cwd: "/project", remote: { isRemote: false, host: undefined as string | undefined },
   status: undefined as { scope: "local" | "remote" | "unknown"; cwd: string | null } | undefined,
+  assignments: [] as { kind: "workspace" | "ssh-host"; value: string; level: "protected" | "reviewed" | "trusted" }[],
 }));
 vi.mock("../ai/client", () => ({ generateOnce: vi.fn() }));
 vi.mock("../ai/terminalContext", () => ({
   getActiveRemoteTerminal: () => fixtures.remote, getActiveTerminalCwd: () => fixtures.cwd, subscribeTerminalCommandRuns: () => () => {},
   getActiveTerminalPane: () => ({ key: "pane-5", leafId: 5 }),
 }));
-vi.mock("./statusBarState", () => ({ getTerminalStatus: (leafId: number) => leafId === 5 ? fixtures.status : undefined }));
-vi.mock("./envSignals", () => ({ protectedTargets: () => [] }));
+vi.mock("./statusBarState", () => ({ getTerminalStatus: (leafId: number) => leafId === 5 && fixtures.status ? { ...fixtures.status, scopeKey: "pane-5:0", promptRevision: 1, atPrompt: true } : null }));
+vi.mock("./envSignals", () => ({ protectedTargets: () => [], environmentRunReview: () => null }));
+/* The real Production Guard review runs on a fixture terminal (leaf 5). */
+vi.mock("./registry", () => ({
+  getActiveTerminalLeafId: () => 5,
+  getSessionHandle: (leafId: number) => leafId === 5 ? {
+    getPtyId: () => fixtures.pty,
+    getStagingScope: () => ({ token: `pane-5:${fixtures.pty}:0`, ptyId: fixtures.pty, cwd: fixtures.cwd, isRemote: fixtures.remote.isRemote, host: fixtures.remote.host ?? null }),
+  } : null,
+  getTerminalContextSnapshot: () => ({ available: false, reason: "fixture" }),
+}));
+vi.mock("../guard/assignments", () => ({ getProtectionAssignments: () => fixtures.assignments }));
+vi.mock("./stageScreenCommand", () => ({ captureScreenCommandTarget: () => ({ scopeToken: `pane-5:${fixtures.pty}:0` }), stageScreenCommand: vi.fn(async () => {}) }));
 import { generateOnce } from "../ai/client";
 import { TerminalPilot } from "./TerminalPilot";
+import { stageScreenCommand } from "./stageScreenCommand";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -41,7 +54,7 @@ async function click(label: string) {
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
-  fixtures.pty = 1; fixtures.busy = false; fixtures.cwd = "/project"; fixtures.remote = { isRemote: false, host: undefined }; fixtures.status = undefined;
+  fixtures.pty = 1; fixtures.busy = false; fixtures.cwd = "/project"; fixtures.remote = { isRemote: false, host: undefined }; fixtures.status = undefined; fixtures.assignments = [];
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
@@ -77,20 +90,59 @@ it.each(["terminal", "SSH", "busy", "folder"])("refuses a late command when the 
   expect(container.textContent).toContain("paused");
 });
 
+const facts = () => Object.fromEntries([...container.querySelectorAll(".guard-fact")].map((row) => [row.querySelector("dt")!.textContent, row.querySelector(".guard-fact-value, code")!.textContent]));
+
 it("requires explicit approval for destructive arguments", async () => {
   vi.mocked(generateOnce).mockResolvedValue(decision("git branch -D release"));
   await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
   expect(run).not.toHaveBeenCalled();
-  await click("approve & run");
-  expect(run).toHaveBeenCalledWith("git branch -D release");
+  await click("Approve and run");
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).toHaveBeenCalledWith("git branch -D release", expect.objectContaining({ command: "git branch -D release" }));
 });
 
 it("runs a read-only step on this computer without a card", async () => {
   vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
   await render();
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-  expect(run).toHaveBeenCalledWith("pwd");
-  expect(container.querySelector(".terminal-pilot-target")).toBeNull();
+  expect(run).toHaveBeenCalledWith("pwd", expect.objectContaining({ decision: { kind: "run" } }));
+  expect(container.querySelector(".guard-review")).toBeNull();
+});
+
+it("never runs a step in a Production protected folder and offers to stage or copy it", async () => {
+  fixtures.assignments = [{ kind: "workspace", value: "/project", level: "protected" }];
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Production protected");
+  expect(container.textContent).toContain("Glyph will not run this command");
+  expect([...container.querySelectorAll("button")].some((button) => button.textContent === "Approve and run")).toBe(false);
+  await click("Insert at prompt");
+  expect(stageScreenCommand).toHaveBeenCalledWith(5, expect.anything(), "pwd");
+  expect(generateOnce).toHaveBeenCalledTimes(1);
+});
+
+it("a Reviewed execution folder asks even for an allowlisted diagnostic", async () => {
+  fixtures.assignments = [{ kind: "workspace", value: "/project", level: "reviewed" }];
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Reviewed execution");
+});
+
+it("a stale approval runs nothing and shows what changed", async () => {
+  vi.mocked(generateOnce).mockResolvedValue(decision("git branch -D release"));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  fixtures.assignments = [{ kind: "workspace", value: "/project", level: "reviewed" }];
+  await click("Approve and run");
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Nothing ran.");
+  expect(container.textContent).toContain("protection level changed");
 });
 
 it("never runs a step over SSH without approval, even a read-only one, and names the host, folder and provider", async () => {
@@ -101,11 +153,23 @@ it("never runs a step over SSH without approval, even a read-only one, and names
   await render();
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
   expect(run).not.toHaveBeenCalled();
-  expect(container.textContent).toContain("Approval needed: every step on relay-west over SSH waits for your approval");
-  const facts = [...container.querySelectorAll(".terminal-pilot-target > div")].map((row) => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]);
-  expect(facts).toEqual([["Runs on", "relay-west (SSH)"], ["Folder", "/srv/relay"], ["Output goes to", "Local · model"]]);
-  await click("approve & run");
-  expect(run).toHaveBeenCalledWith("pwd");
+  expect(container.textContent).toContain("Approval needed: SSH host relay-west has no protection assigned");
+  expect(container.textContent).toContain("Every step on relay-west over SSH waits for your approval.");
+  expect(facts()).toMatchObject({ "Runs on": "relay-west (SSH)", Folder: "/srv/relay", "Output goes to": "Local · model" });
+  await click("Approve and run");
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).toHaveBeenCalledWith("pwd", expect.objectContaining({ command: "pwd" }));
+});
+
+it("asks over SSH even when the host is trusted", async () => {
+  fixtures.remote = { isRemote: true, host: "relay-west" };
+  fixtures.status = { scope: "remote", cwd: "/srv/relay" };
+  fixtures.assignments = [{ kind: "ssh-host", value: "relay-west", level: "trusted" }];
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Trusted development");
 });
 
 it("never shows the local folder for an SSH host whose shell reported none", async () => {
@@ -115,16 +179,15 @@ it("never shows the local folder for an SSH host whose shell reported none", asy
   vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
   await render();
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-  const facts = [...container.querySelectorAll(".terminal-pilot-target dd")].map((value) => value.textContent);
-  expect(facts).toEqual(["relay-west (SSH)", "not reported by the remote shell", "Local · model"]);
+  expect(facts()).toMatchObject({ "Runs on": "relay-west (SSH)", Folder: "Not reported by the remote shell", "Output goes to": "Local · model" });
   expect(run).not.toHaveBeenCalled();
 });
 
 it("names this computer on a local step's card", async () => {
   vi.mocked(generateOnce).mockResolvedValue(decision("git branch -D release"));
   await render();
-  const facts = [...container.querySelectorAll(".terminal-pilot-target dd")].map((value) => value.textContent);
-  expect(facts).toEqual(["this computer", "/project", "Local · model"]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(facts()).toMatchObject({ "Runs on": "This computer", Folder: "/project", "Output goes to": "Local · model" });
 });
 
 it("does not start a planner while the task is paused", async () => {

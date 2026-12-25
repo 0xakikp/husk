@@ -32,12 +32,20 @@ describe("settings search", () => {
     ["personalMemory", "agents", "personalMemory"],
     ["AI context budget", "permissions", "contextBudget"],
     ["default model", "models", "defaultModel"],
+    ["production guard", "permissions", "productionGuard"],
+    ["kubernetes context", "permissions", "productionGuardAssignments"],
+    ["ssh host protection", "permissions", "productionGuardAssignments"],
+    ["terraform workspace", "permissions", "productionGuardAssignments"],
   ])('finds "%s" at its specific control', (query, area, target) => {
     expect(searchSettings(query)).toEqual(expect.arrayContaining([expect.objectContaining({ area, target })]));
   });
 
   it.each([["privacy telemetry", "crash"], ["models API key", "models"], ["backup passphrase", "sync"], ["MCP arguments", "mcp"]])('finds the right area for "%s"', (query, area) => {
     expect(searchSettings(query)).toEqual(expect.arrayContaining([expect.objectContaining({ area })]));
+  });
+
+  it("finds GitHub accounts under Connections", () => {
+    expect(searchSettings("github account")).toContainEqual(expect.objectContaining({ area: "connections", target: "connection.github" }));
   });
 
   it("requires all query words and keeps editor/terminal controls separate", () => {
