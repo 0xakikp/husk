@@ -51,6 +51,7 @@ import { WorkflowRunner } from "./WorkflowRunner";
 import { WorkflowImport } from "./WorkflowImport";
 import { captureWorkflowTarget, executeWorkflow, WorkflowReviewError } from "./execution";
 import { stageScreenCommand } from "../terminal/stageScreenCommand";
+import { isBindingCurrent } from "../guard/executionReview";
 import { compileWorkflow } from "./params";
 import { clearCurrentCommand, setActiveTerminalCwd, setActiveTerminalExit, setCurrentCommand } from "../ai/terminalContext";
 import { saveWorkflows } from "./store";
@@ -380,4 +381,13 @@ it("never shows a hidden secret in the review card", async () => {
   expect(container.textContent).not.toContain("runtime-token");
   await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(container.querySelector(".guard-review")!.textContent).toContain("runtime-token");
+});
+
+it("puts a Production protected workflow at the prompt only in the reviewed session", async () => {
+  fixture.decision = { kind: "blocked", reason: "Folder /project is Production protected: Glyph does not run commands here.", canStage: true };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The terminal restarted or reconnected."] });
+  await click("Insert at prompt");
+  expect(stageScreenCommand).not.toHaveBeenCalled();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Nothing was inserted");
 });

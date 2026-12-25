@@ -112,6 +112,15 @@ describe("trusted development", () => {
     expect(result.sensitive).toBe("secrets");
   });
 
+  it("a credential in otherwise read-only text is enough to ask", async () => {
+    // Synthetic: matches the GitHub token pattern only.
+    const result = await review("grep ghp_fixtureNotARealToken0000 notes.txt");
+    expect(result.classification.risk).toBe("read-only");
+    expect(result.classification.sensitive).toBeNull();
+    expect(result.decision).toEqual({ kind: "approve", reasons: ["The command text contains what looks like a credential (GitHub token)."] });
+    expect(result.sensitive).toBe("secrets");
+  });
+
   it("keeps the older environment safeguard as a trigger", async () => {
     const result = await review("kubectl --context dev apply -f app.yaml", [{ kind: "kubernetes-context", value: "dev", level: "trusted" }]);
     expect(result.protection.level).toBe("trusted");
@@ -202,6 +211,24 @@ describe("SSH and unverified terminals", () => {
     expect((await review("ls")).evidence.location.kind).toBe("unknown");
   });
 
+  it("a protected target on an unverified terminal cannot be staged", async () => {
+    fake.terminal.scope = null;
+    const result = await review("kubectl --context prod-eu get pods", [{ kind: "kubernetes-context", value: "prod-eu", level: "protected" }]);
+    expect(result.protection.level).toBe("protected");
+    expect(result.decision).toMatchObject({ kind: "blocked", canStage: false });
+  });
+
+  it("a context named for an SSH host is ambiguous, even when both are trusted", async () => {
+    fake.terminal = sshTerminal();
+    const trusted: ProtectionAssignment[] = [
+      { kind: "ssh-host", value: "build.example.invalid", level: "trusted" },
+      { kind: "kubernetes-context", value: "staging", level: "trusted" },
+    ];
+    const result = await review("kubectl --context staging get pods", trusted);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+  });
+
   it("no terminal: nothing can run or be staged", async () => {
     fake.terminal.active = false;
     expect((await review("ls")).decision).toMatchObject({ kind: "blocked", canStage: false });
@@ -288,6 +315,29 @@ describe("approval binding", () => {
     const check = checkApproval(approved.binding, current.binding);
     expect(check.ok).toBe(false);
     expect(!check.ok && check.changes.join(" ")).toMatch(message);
+  });
+
+  it("a different PTY is a change even under the same session token", async () => {
+    const approved = await review("rm -rf build");
+    fake.terminal.ptyId = 8;
+    fake.terminal.scope = { ...fake.terminal.scope!, ptyId: 8 };
+    const check = checkApproval(approved.binding, (await review("rm -rf build")).binding);
+    expect(check).toEqual({ ok: false, changes: ["The terminal restarted or reconnected."] });
+  });
+
+  it("a new connection scope is a change even when the terminal looks local again", async () => {
+    const approved = await review("rm -rf build");
+    fake.terminal.status!.scopeKey = "session-a:2";
+    const check = checkApproval(approved.binding, (await review("rm -rf build")).binding);
+    expect(check).toEqual({ ok: false, changes: ["The terminal’s connection changed."] });
+  });
+
+  it("another SSH host is a change even within the same connection scope", async () => {
+    fake.terminal = sshTerminal("ops@a.example.invalid");
+    const approved = await review("uptime");
+    fake.terminal = sshTerminal("ops@b.example.invalid");
+    const check = checkApproval(approved.binding, (await review("uptime")).binding);
+    expect(!check.ok && check.changes).toContain("The terminal’s connection changed.");
   });
 
   it("a context switch makes the approval stale", async () => {
@@ -384,6 +434,14 @@ describe("workflows and the Pilot", () => {
     expect(result.classification.risk).toBe("read-only");
     expect(result.decision).toEqual({ kind: "run" });
     expect(fact(result, "command")?.value).toBe(compiled);
+  });
+
+  it("asks before output that can hold customer data goes to a provider", async () => {
+    fake.contexts = { kubernetes: { context: "staging", namespace: null, source: "config" }, docker: null, kubernetesReason: null, dockerReason: null };
+    const trusted: ProtectionAssignment[] = [{ kind: "kubernetes-context", value: "staging", level: "trusted" }];
+    expect((await review("kubectl logs web-1", trusted)).decision).toEqual({ kind: "run" });
+    const pilot = await prepareExecutionReview("kubectl logs web-1", { path: "pilot", outputDestination: "Fixture provider · fixture-model", assignments: trusted });
+    expect(pilot.decision).toEqual({ kind: "approve", reasons: ["Its output can contain customer data, and it would go to Fixture provider · fixture-model."] });
   });
 
   it("names where the output goes", async () => {

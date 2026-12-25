@@ -110,6 +110,15 @@ it("runs a read-only step on this computer without a card", async () => {
   expect(container.querySelector(".guard-review")).toBeNull();
 });
 
+it("keeps the Pilot's own allowlist: a change the guard would allow still waits for approval", async () => {
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("mkdir build")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Review required");
+  expect(container.textContent).toContain("Ready to run");
+});
+
 it("never runs a step in a Production protected folder and offers to stage or copy it", async () => {
   fixtures.assignments = [{ kind: "workspace", value: "/project", level: "protected" }];
   vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));

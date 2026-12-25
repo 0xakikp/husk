@@ -128,10 +128,12 @@ it("routes every Run through the Production Guard review before writing", () => 
   expect(source.match(/runComposerTerminalCommand\(/g)).toHaveLength(1);
   const review = source.slice(source.indexOf("const reviewAndRun = async"), source.indexOf("const runCommand = (command: string)"));
   expect(review).toContain('prepareExecutionReview(plan.command, { path: "ask"');
+  expect(review).toContain("const next = nextComposerRunStep(review);");
   expect(review.indexOf("const next = nextComposerRunStep(review);")).toBeLessThan(review.indexOf("writeCommandToActiveTerminal("));
   expect(review).toContain('if (next.kind === "write") { writeCommandToActiveTerminal(');
   const confirm = source.slice(source.indexOf("const confirmRun = async"), source.indexOf("const cancelRun = () =>"));
   expect(confirm).toContain('approval.review.decision.kind !== "approve"');
+  expect(confirm).toContain('result = await reconfirmExecutionReview(approval.review, { path: "ask"');
   expect(confirm.indexOf("reconfirmExecutionReview(approval.review")).toBeLessThan(confirm.indexOf("writeCommandToActiveTerminal("));
   expect(confirm).toContain("if (!result.ok || !isCurrentTerminalTarget(approval.target))");
   const supervised = source.slice(source.indexOf("const sendCommandToTerminal = "), source.indexOf("const reviewRequest = useRef(0);"));

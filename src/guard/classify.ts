@@ -1,5 +1,5 @@
 /* Production Guard · command classification (Phase 10C; PRODUCTION_GUARD.md
- * gap 6).
+ * §5, "command classification for the listed tools and shell forms").
  *
  * A supplementary safeguard. It reads which programs a command would run —
  * through pipes, chains, subshells, substitutions, redirections, here-docs

@@ -287,6 +287,8 @@ function decide(command: string, classification: CommandClassification, evidence
   else if (classification.risk === "unknown") reasons.push(`Glyph cannot tell what it does${first ? `: ${first}` : "."}`);
   else if (classification.risk === "mutating" && (classification.infrastructure || components.length > 0)) reasons.push("It changes infrastructure or another system.");
   if (classification.sensitive === "secrets") reasons.push("Its output can show credentials or secret values.");
+  // Output that goes on to a provider by itself (the Pilot) is asked about first.
+  else if (classification.sensitive === "data" && options.outputDestination) reasons.push(`Its output can contain customer data, and it would go to ${options.outputDestination}.`);
   if (credentialText.length) reasons.push(`The command text contains what looks like a credential (${joinValues(credentialText)}).`);
   if (classification.elevated) reasons.push("It runs with elevated privileges.");
   if (isDangerousCommand(command)) reasons.push("It matches a pattern Glyph always asks about.");

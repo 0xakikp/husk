@@ -455,3 +455,18 @@ describe("Phase 08B CORE dock side", () => {
     expect(validatePreferences({ aiPanelDock: "right" }).aiPanelDock).toBe("right");
   });
 });
+
+describe("Production Guard assignments", () => {
+  it("validates stored assignments on load: invalid entries go, a repeated target keeps its strictest level", () => {
+    const result = validatePreferences({ productionGuardAssignments: [
+      { kind: "workspace", value: "/srv/app/", level: "trusted" },
+      { kind: "workspace", value: "/srv/app", level: "protected" },
+      { kind: "workspace", value: "relative/folder", level: "trusted" },
+      { kind: "unknown-kind", value: "x", level: "trusted" },
+      { kind: "kubernetes-context", value: "staging", level: "lenient" },
+    ] });
+    expect(result.productionGuardAssignments).toEqual([{ kind: "workspace", value: "/srv/app", level: "protected" }]);
+    expect(validatePreferences({ productionGuardAssignments: "not a list" }).productionGuardAssignments).toEqual([]);
+    expect(validatePreferences({}).productionGuardAssignments).toEqual([]);
+  });
+});

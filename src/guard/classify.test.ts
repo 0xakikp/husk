@@ -463,3 +463,9 @@ describe("workflow steps", () => {
     expect(classifySteps(["cd /srv/app", "rm -rf build"]).folders).toEqual([{ path: "/srv/app", moves: true }]);
   });
 });
+
+it("treats shell history expansion as unknown, even inside a harmless command", () => {
+  const result = classifyCommand("echo !!");
+  expect(result.risk).toBe("unknown");
+  expect(result.reasons.join(" ")).toContain("would recall an earlier command from the shell history");
+});

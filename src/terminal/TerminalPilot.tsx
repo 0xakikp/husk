@@ -234,8 +234,7 @@ export function TerminalPilot({
       const reviewReason = blocked ? null
         : review.decision.kind === "approve" ? review.decision.reasons[0]
           : safety.kind === "review" ? safety.reason
-            : review.sensitive ? "its output can contain credentials or customer data, and it would go to the AI provider"
-              : null;
+            : null;
       const nextStep: PilotStep = {
         id: stepId(),
         command: decision.command,
