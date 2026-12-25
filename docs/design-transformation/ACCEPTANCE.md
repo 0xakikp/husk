@@ -1,6 +1,6 @@
 # Hands-on acceptance checklist
 
-For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2026-12-25 (command failure notification).
+For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2026-12-25 (10D local context).
 
 ## Terminal
 
@@ -93,6 +93,7 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
 
 - [ ] **Working Set.** Pin a file from Files. It appears under Pinned in the Working Set, and in each appearance. Evidence: `phase08b/working-set/01-explorer.png`; `phase10a/20-*`.
 - [ ] **Context Bar.** Open an entry's popover. It distinguishes readiness from a result and shows where each value came from. Evidence: `phase08c/30–33`.
+- [ ] **Local cloud context.** In the sandbox, add synthetic AWS, gcloud, Azure and OCI config files, a Terraform folder and a virtualenv, then run each tool once at the prompt or pin it. The bar shows the profile and region, the project, the workspace, the subscription, the OCI profile and the environment. Each entry's explanation says where the value came from and that configured does not mean signed in. Export `AWS_ACCESS_KEY_ID`: AWS reads "Environment keys" and names no account. Inside an SSH session none of them shows. Evidence: `phase10d/01–06`. Source: PHASE10D §1.
 - [ ] **Beautiful Logs.** Open Logs in each appearance. The CORE chrome is readable in all four. Evidence: `phase10a/28`.
 - [ ] **Settings search.** ⌘F in Settings, then type "cursor". Results are ranked, and each change shows a saved tick. Evidence: `phase08a/settings/01–04`.
 - [ ] **Clipboard vault** (launch with `GLYPH_DEV_SANDBOX_KEYSTORE=1`). Copy text in the sandbox and open clipboard history: it is listed. *Clear all* asks first. Evidence: `phase08b/clipboard/`, `phase08b/completion/16`.

@@ -1,6 +1,6 @@
 # Return review · Glyph design transformation
 
-Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-25, after the command failure notification checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
+Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-25, after the 10D local context checkpoint. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:
 
@@ -31,13 +31,13 @@ Evidence paths are relative to `design/review/`.
 | 10B | §1–§12 done. §12, GitHub multi-account support (the Git Identity Manager, approved 2026-12-24), is integrated and verified natively in four appearances (2026-12-25). The native pull request experience, also approved, follows it | [PHASE10B](PHASE10B.md) | `435d5cf`, `0477ed4`, `a954dd4`, `dce1c7b`, `451928f`, `0024ccd`, `df3ab14`, `b2d6145`, `1182018`, §11's commit, then WS-A's 7 commits to `09a65f6`, `73bd9ba`, `0dbe5f8` and the §12 checkpoint (see `git log`) |
 | Tab management | Accepted as an intermediate checkpoint (2026-12-24). Done: the unsaved-text fix, relaxed sizing, continuity, order, indicators, overflow, the Tab Navigator, and Close Others and Close to the Right. Grouping is deferred | [TAB_MANAGEMENT](TAB_MANAGEMENT.md) | `539e673`, `a970b92`, `3e4cff3` |
 | Production Guard | Mandatory (recorded 2026-12-24). The read-only audit of every AI execution path and its six interim fixes are done (2026-12-24). Enforcement is 10C work, and Phase 12 makes it a security gate | [PRODUCTION_GUARD](PRODUCTION_GUARD.md) §7 | `5a58159`, then the interim fixes (see `git log`) |
-| 10C, 10D | 10C is in progress: the Production Guard enforcement core has returned (PHASE10C, on `ws/guard`). An independent review found 5 high, 5 medium and 5 low findings, none critical, and WS-B is fixing them. 10D: local cloud, Terraform and Python context is built on a branch and waits for integration; the integrated developer browser (operator brief, 2026-12-25) is being built as WS-C, paused while WS-B works. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | — |
+| 10C, 10D | 10C is in progress: the Production Guard enforcement core has returned (PHASE10C, on `ws/guard`). An independent review found 5 high, 5 medium and 5 low findings, none critical, and WS-B is fixing them. 10D: local cloud, Terraform and Python context is integrated and shown in the Context Bar, verified natively in four appearances (PHASE10D §1); the integrated developer browser (operator brief, 2026-12-25) is being built as WS-C, paused while WS-B works. Both carry the mandatory Production Guard (recorded 2026-12-24): enforcement in 10C, verified target information in 10D | [PHASE10D](PHASE10D.md), [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard | `b915b08`, `fbf017f` |
 | Parallel development | Operator brief, 2026-12-24. Wave 1: the Git Identity Manager is integrated and verified natively; the Production Guard core has returned, and WS-B is fixing the findings of an independent review; the developer browser (WS-C) is paused, since the account's usage limit allows one worker at a time. The lead merges, verifies and pushes each one | [HANDOFF](HANDOFF.md) **Parallel development** | `5620eb9` (base) |
 | 11 | Hardening done: per-window command access and a strict content security policy, verified natively. The terminal bridge's `husk cp`, which let output run commands, is removed, and the command arguments Tauri ignored are fixed (§7–§8). The command failure notification is refined in the CORE material and verified natively (§9). The acceptance projects (real-world validation) have not started | [PHASE11](PHASE11.md), [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Acceptance | `31e68a0`, `de80a3d`, `844ec56`, `072c8c6`, `2ec97d3` |
 | 12 | Gate: evidence is prepared, the audit is never marked complete here. Production Guard is a mandatory security gate, and release waits on it | [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Astra audit scope | — |
 | 13 | Not authorized (repository migration, public release) | [GLYPH_REPOSITORY_MIGRATION](GLYPH_REPOSITORY_MIGRATION.md) | — |
 
-The history is linear: 202 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Workstream branches join it by fast-forward only. Nothing was merged into `main`, tagged, released or force-pushed, and no version changed.
+The history is linear: 205 commits on `design/transformation` since `821c07c`, the `main` commit it started from, all pushed. Workstream branches join it by fast-forward only. Nothing was merged into `main`, tagged, released or force-pushed, and no version changed.
 
 **Last full regression** (2026-12-25, WS-A's integration checkpoint): tsc clean; Vitest 412 files (411 passed, 1 skipped), 5,094 passed and 10 skipped (8 of them the real-server language-server run, which needs `GLYPH_LSP_SERVERS`), with four workers because other programs keep the load high; Rust 273; coverage 68 rows, 149 references, 159 commands; round02, updater, updates.test and the diff check pass.
 
@@ -180,6 +180,7 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 |---|---|---|---|
 | Context Bar: readiness against result, provenance, entry popovers | Partial (display modes and workspace pins by tests) | `phase08c/30–33` | PHASE08C |
 | Context Bar pin order | Tests (native reordering not yet verified) | — | PHASE10A §13 |
+| Context Bar: local AWS, Google Cloud, Terraform, Azure, Oracle Cloud, virtualenv and Conda context | Native, four appearances (fish and PowerShell emitters checked by structure only) | `phase10d/01–06` | PHASE10D §1 |
 | Beautiful Logs chrome, four appearances | Native | `phase08c/18-*`; `phase10a/28` | PHASE08C; PHASE10A §14 |
 | Logs search, structure, export, sources | Not started (10D) | — | PHASE08C |
 | Settings shell, ranked search, saved ticks; Light and AMOLED | Native | `phase08a/settings/`; `phase10a/23` | PHASE08A; PHASE10A §12 |
@@ -210,8 +211,10 @@ Neither build touches the installed app (`/Applications/husk.app`) or its stores
 | Tab indicators and overflow, with compact density | `tabs/11-indicators-overflow-appearances.png` |
 | Commit identity (§10) | `phase10b/66–69` |
 | Several repositories in one folder (§11) | `phase10b/78–82` |
+| Command failure notification (PHASE11 §9) | `phase11/07–11` |
+| Context Bar: local cloud, Terraform and Python context (PHASE10D §1) | `phase10d/01` |
 
-No four-appearance evidence yet for: the Task Mode card and strip, the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar.
+No four-appearance evidence yet for: the Task Mode card and strip, the unsaved dialog, checkpoints, worktrees and conflicts, and the Context Bar beyond its local configuration values.
 
 ## 5. Recordings
 

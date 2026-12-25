@@ -63,6 +63,7 @@ How the files are read:
 
 - **`useTerminalContexts`** sends the new selectors and flags. It checks every answer field by field: sources from a fixed set, labels bounded and free of control and bidirectional characters, 12-digit accounts, and no account when environment keys are set. Unrequested tools and their reasons are dropped. Python labels come from the capture itself, so a Python-only request makes no native call. The request flags are part of the hook's key, so turning a tool on reads again at once.
 - **`contextLabels.ts`** turns a resolved context into the bar's value and its explanation. Each explanation says where the value came from and what is never read, and ends with "Configured does not mean signed in or connected". The Kubernetes and Docker wording is unchanged.
+- **The Context Bar** (`TerminalBottomBar.tsx`, `fbf017f`, after the Git Identity Manager landed) asks for exactly what `contextRequest` names: the pinned and observed tools. At a local prompt it shows each configured value in bar order, with its explanation as the entry's accessible name and tooltip, and "Configured · …" in the status details. Away from a local prompt, or while a command runs, it shows none. When a tool has nothing to show, the details give the native reason.
 
 ### Tests and mutation checks
 
@@ -72,6 +73,7 @@ How the files are read:
 | `contextCapture.test.ts` | 51 pass, 1 skipped: version 2 parsing and limits; zsh and bash run for real (wire order, fallbacks, unexported values ignored, no credential emitted, size boundary); fish and PowerShell checked structurally |
 | `useTerminalContexts.test.tsx` | 28 pass: request shape, validation of each tool, unrequested data dropped, Python without a native read, re-read on a new tool |
 | `contextLabels.test.ts` | 10 pass: request mapping, each tool's value and explanation, unchanged Kubernetes and Docker wording |
+| `TerminalBottomBar.test.tsx` | 2 new, 2 widened: every tool's value and explanation on the bar and in the details, never as signed in; the native reason when there is none; reads only for pinned or observed tools, including Terraform from a command and Python from a Conda pin |
 
 Mutation checks:
 
@@ -82,6 +84,22 @@ Mutation checks:
 | Capture | 6 | 6 |
 | Shells | 7 (key value emitted, unexported value kept, profile or region fallback lost, old size totals) | 7 |
 | Labels | 9 | 9 |
+| Bar wiring | 6 (only Kubernetes and Docker on the idle bar, reads only pinned tools, reads every tool, values away from a local prompt, no reason for cloud tools, no explanation for cloud tools) | 6 |
+
+### Native verification
+
+Glyph Dev sandbox at `fbf017f`, in the relay project. Synthetic files in the sandbox home only: an AWS config with a `relay-staging` profile (region and a role ARN, no credentials file), a gcloud configuration (project, region and an `account` property), an Azure profile with one fixture subscription, an OCI config (region and a tenancy, no key file), a Terraform folder whose `.terraform/environment` says `staging`, and a real virtualenv made with `python3 -m venv --without-pip`. The shell exported `AWS_PROFILE` and `CONDA_DEFAULT_ENV`, and shell functions stood in for `aws`, `gcloud`, `terraform`, `az`, `oci` and `conda`, so no real CLI or network was touched. Evidence: `design/review/phase10d/`.
+
+| Case | Result | Evidence |
+|---|---|---|
+| Each tool used once at the prompt | The bar shows `relay-staging / eu-west-1`, `relay-fixture-project`, `staging`, `Relay Fixture`, `DEFAULT / eu-frankfurt-1`, `api/.venv` and `analytics`. The AWS explanation names the account from the role ARN; the gcloud account property, the Azure user and the OCI tenancy appear nowhere | `02` |
+| Four appearances | The same seven values in Carbon, Graphite, Pitch Black and Light | `01` |
+| Entry popover | Opened from the keyboard on the AWS entry: the value, Local config, Copy, Pin and Details | `04` |
+| Status details | "Configured · …" with Local config for each observed tool | `05` |
+| Environment keys | With `AWS_ACCESS_KEY_ID` exported, AWS reads "Environment keys / eu-west-1" and claims no account | `03` row 1 |
+| Another folder | Leaving the Terraform folder drops the workspace; the others stay | `03` row 2 |
+| Remote | Inside the `ssh -t` stand-in, only the SSH host shows. Back at the local prompt the terminal starts a new scope, so earlier tools reappear when used again or pinned (the existing scope rule, PHASE08C) | `03` rows 3–4 |
+| Narrow window | At 960 px four values fit and "+3" names the rest | `06` |
 
 ### Limits
 
@@ -89,4 +107,4 @@ Mutation checks:
 - **Windows defaults need an exported `HOME`.** As in version 1, PowerShell reports only an exported `HOME`, never PowerShell's own `$HOME`. Explicit selectors such as `AWS_CONFIG_FILE` still work. gcloud's Windows default (`%APPDATA%\gcloud`) is reported as its config folder.
 - **Labels are local facts, not verified targets.** A profile or subscription is what the next command would select. It is not proof of an account, a session or reachable infrastructure. Verified identity stays with Settings → Connections, behind an explicit action that discloses network use. Production Guard treats these labels as unverified.
 
-**Status:** resolution, capture, renderer validation and labels are done on `ws/context`. The bar's wiring waits for the Git Identity Manager to land, because that stream owns `TerminalBottomBar.tsx`. Native evidence follows the wiring.
+**Status:** done and integrated (`b915b08`, from `ws/context`), with the bar's wiring (`fbf017f`) verified natively in four appearances. Production Guard still treats these labels as unverified (10D's verified facts are wave 3).
