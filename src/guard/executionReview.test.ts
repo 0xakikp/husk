@@ -39,7 +39,7 @@ vi.mock("../fs", () => ({ homeDir: vi.fn(async () => "/home/fixture") }));
 vi.mock("./assignments", () => ({ getProtectionAssignments: () => [] }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { checkApproval, isBindingCurrent, isDangerousCommand, prepareExecutionReview, reconfirmExecutionReview, reviewRunLabel, type ExecutionReview } from "./executionReview";
+import { checkApproval, isBindingActive, isBindingCurrent, isDangerousCommand, prepareExecutionReview, reconfirmExecutionReview, reviewRunLabel, type ExecutionReview } from "./executionReview";
 import { resetLocalHomeForTests, resolveLocalPath } from "./executionTarget";
 import type { ProtectionAssignment } from "./policy";
 
@@ -515,6 +515,24 @@ describe("review H1: paths reach protection in the default Trusted folder", () =
 
   it("an unassigned folder is Trusted development: plain local work still runs", async () => {
     expect((await review("cp build/app.conf ~/deploy/stage/app.conf", deploy)).decision).toEqual({ kind: "run" });
+  });
+});
+
+describe("review M1: the write goes to the reviewed terminal only", () => {
+  it("is not active once another terminal is selected or its session changes", async () => {
+    const result = await review("ls");
+    expect(isBindingActive(result.binding)).toEqual({ ok: true });
+    fake.terminal.active = false;
+    expect(isBindingActive(result.binding)).toEqual({ ok: false, changes: ["A different terminal is selected now."] });
+    fake.terminal.active = true;
+    fake.terminal.ptyId = 8;
+    expect(isBindingActive(result.binding)).toEqual({ ok: false, changes: ["The terminal restarted or reconnected.", "The terminal’s connection changed."] });
+  });
+
+  it("is not active when its folder or prompt changed", async () => {
+    const result = await review("ls");
+    fake.terminal.status = { ...fake.terminal.status!, promptRevision: 5 };
+    expect(isBindingActive(result.binding)).toEqual({ ok: false, changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
   });
 });
 

@@ -2766,6 +2766,12 @@ export function TerminalAiComposer({
       return;
     }
     if (request !== reviewRequest.current || getSession(sessionId).task?.id !== taskId) return;
+    // The review is asynchronous: if another terminal or folder was selected
+    // meanwhile, nothing runs, here or in the reviewed terminal.
+    if (!isCurrentTerminalTarget(target)) {
+      toast({ title: "Terminal target changed", message: "Nothing was run. Review the command again in the intended terminal and folder.", variant: "warning" });
+      return;
+    }
     const next = nextComposerRunStep(review);
     if (next.kind === "write") { writeCommandToActiveTerminal(plan.command, plan.destinationCwd, plan.evidenceCommand, plan.followup, next.review); return; }
     setPendingRun({ sessionId, taskId, review, plan, target, ...(next.changes ? { changes: next.changes } : {}) });

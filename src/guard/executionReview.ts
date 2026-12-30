@@ -26,6 +26,7 @@ import { environmentRunReview } from "../terminal/envSignals";
 import { classifyCommand, classifySteps, RISK_LABEL, type CommandClassification, type InfraTarget, type SensitiveKind } from "./classify";
 import { getProtectionAssignments } from "./assignments";
 import { captureTerminalEvidence, localHome, observeTerminalContexts, resolveLocalPath, type ObservedContexts, type TerminalEvidence } from "./executionTarget";
+import { getActiveTerminalLeafId } from "../terminal/registry";
 import { hasHiddenCharacters } from "./hiddenCharacters";
 import {
   componentLabel,
@@ -359,6 +360,16 @@ export function isBindingCurrent(binding: ApprovalBinding): ApprovalCheck {
   const current: ApprovalBinding = { ...binding, ptyId: evidence.ptyId, scopeToken: evidence.scopeToken, scopeKey: evidence.scopeKey,
     promptRevision: evidence.promptRevision, location: locationKey(evidence), folder: evidence.folder };
   return checkApproval(binding, current);
+}
+
+/** isBindingCurrent, and the reviewed terminal is still the selected one:
+ *  a write that goes to the selected terminal must never land in another
+ *  terminal selected while the review ran. isBindingCurrent then compares
+ *  that terminal's session, connection, folder and prompt. */
+export function isBindingActive(binding: ApprovalBinding): ApprovalCheck {
+  const active = getActiveTerminalLeafId();
+  if (binding.leafId === null || active !== binding.leafId) return { ok: false, changes: ["A different terminal is selected now."] };
+  return isBindingCurrent(binding);
 }
 
 /* ── Preparing a review ─────────────────────────────────────────────────── */

@@ -3,11 +3,11 @@ import { createAiTask } from "../ai/taskMode";
 import { setActiveTerminalCwd, setActiveTerminalPtyId, setActiveTerminalRunner, type TerminalRunFailureReason } from "../ai/terminalContext";
 import { mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { toast } from "../toast";
-import { isBindingCurrent, type ExecutionReview } from "../guard/executionReview";
+import { isBindingActive, type ExecutionReview } from "../guard/executionReview";
 
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 /* The real binding check is covered in executionReview.test.ts. */
-vi.mock("../guard/executionReview", () => ({ isBindingCurrent: vi.fn(() => ({ ok: true })) }));
+vi.mock("../guard/executionReview", () => ({ isBindingActive: vi.fn(() => ({ ok: true })) }));
 beforeEach(() => {
   setActiveTerminalPtyId(11); setActiveTerminalCwd("/project");
   vi.mocked(toast).mockClear();
@@ -88,10 +88,17 @@ const review = (decision: ExecutionReview["decision"], extra: Partial<ExecutionR
   ({ id: "review-1", command: "rm -rf build", decision, binding: { command: "rm -rf build" }, sensitive: null, ...extra }) as unknown as ExecutionReview;
 
 it("writes a command the guard lets run only while the terminal is still the reviewed one", () => {
-  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: true });
+  vi.mocked(isBindingActive).mockReturnValueOnce({ ok: true });
   expect(nextComposerRunStep(review({ kind: "run" }))).toMatchObject({ kind: "write" });
-  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
+  vi.mocked(isBindingActive).mockReturnValueOnce({ ok: false, changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
   expect(nextComposerRunStep(review({ kind: "run" }))).toMatchObject({ kind: "review", changes: ["The terminal showed a new prompt since the review, so something else may have run."] });
+});
+
+it("never writes a reviewed command into another terminal selected while the review ran", () => {
+  vi.mocked(isBindingActive).mockReturnValueOnce({ ok: false, changes: ["A different terminal is selected now."] });
+  expect(nextComposerRunStep(review({ kind: "run" }))).toMatchObject({ kind: "review", changes: ["A different terminal is selected now."] });
+  vi.mocked(isBindingActive).mockReturnValueOnce({ ok: false, changes: ["A different terminal is selected now."] });
+  expect(supervisedWriteAllowed("rm -rf build", review({ kind: "approve", reasons: ["x"] }))).toBe(false);
 });
 
 it.each<[string, ExecutionReview["decision"]]>([
@@ -99,7 +106,7 @@ it.each<[string, ExecutionReview["decision"]]>([
   ["is blocked", { kind: "blocked", reason: "Production protected.", canStage: true }],
 ])("shows the review card when the command %s", (_name, decision) => {
   expect(nextComposerRunStep(review(decision))).toEqual({ kind: "review", review: review(decision) });
-  expect(isBindingCurrent).not.toHaveBeenCalled();
+  expect(isBindingActive).not.toHaveBeenCalled();
 });
 
 it("writes a Pilot step only for its exact, current, unblocked review", () => {
@@ -107,7 +114,7 @@ it("writes a Pilot step only for its exact, current, unblocked review", () => {
   expect(supervisedWriteAllowed("rm -rf build", undefined)).toBe(false);
   expect(supervisedWriteAllowed("rm -rf dist", review({ kind: "approve", reasons: ["x"] }))).toBe(false);
   expect(supervisedWriteAllowed("rm -rf build", review({ kind: "blocked", reason: "Production protected.", canStage: true }))).toBe(false);
-  vi.mocked(isBindingCurrent).mockReturnValueOnce({ ok: false, changes: ["The folder changed."] });
+  vi.mocked(isBindingActive).mockReturnValueOnce({ ok: false, changes: ["The folder changed."] });
   expect(supervisedWriteAllowed("rm -rf build", review({ kind: "run" }))).toBe(false);
 });
 
