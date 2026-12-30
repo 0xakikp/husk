@@ -598,6 +598,11 @@ describe("second review C2: commands that programs run reach protection", () => 
     "ex -s README.md <<< '!rm -rf infra'",
     "ed '!rm -rf infra'",
     "awk 'BEGIN { print \"x\" > \"infra/app.conf\" }'",
+    "sed -n 'w infra/app.conf' notes.txt",
+    "sed 's/a/b/w infra/app.conf' notes.txt",
+    "cp --target-directory=infra notes.txt",
+    "cp -tinfra notes.txt",
+    "rsync -a --del ./empty/ infra/",
   ])("%s from the project is blocked", async (command) => {
     fake.terminal = localTerminal("/home/fixture/project");
     expect((await review(command, protectedFolders)).decision.kind).toBe("blocked");

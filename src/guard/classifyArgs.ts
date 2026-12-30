@@ -86,14 +86,28 @@ export function parseArgs(args: readonly ShellWord[], table: Flags, options: { c
     }
     if (value.startsWith("--") && value.length > 2) {
       const eq = value.indexOf("=");
-      if (eq > 0) { put(value.slice(0, eq), value.slice(eq + 1)); continue; }
-      if (takesValue(value)) {
-        consume(value, args[index + 1]);
+      const name = eq > 0 ? value.slice(0, eq) : value;
+      // GNU getopt_long, git, pip and others take any unambiguous start of a
+      // long option (--outp for --output). It counts as every option in the
+      // table it could start, and as an option Glyph does not know.
+      const exact = table.values.has(name) || table.booleans.has(name) || takesValue(name);
+      const candidates = exact ? [] : abbreviated(name, table);
+      if (candidates.length) {
+        // The program may know an option of exactly this name that the table
+        // lacks (pip --pre beside --prefix), so the next word is not taken as
+        // the value: it stays a positional, and the value is unknown.
+        for (const candidate of candidates) put(candidate, eq > 0 ? value.slice(eq + 1) : takesValue(candidate) ? null : "");
+        parsed.unknown.push({ name, position: parsed.positionals.length });
+        continue;
+      }
+      if (eq > 0) { put(name, value.slice(eq + 1)); continue; }
+      if (takesValue(name)) {
+        consume(name, args[index + 1]);
         index++;
         continue;
       }
-      put(value, "");
-      if (!table.booleans.has(value)) parsed.unknown.push({ name: value, position: parsed.positionals.length });
+      put(name, "");
+      if (!table.booleans.has(name)) parsed.unknown.push({ name, position: parsed.positionals.length });
       continue;
     }
     if (value.startsWith("-") && value.length > 1 && !/^-\d+$/.test(value)) {
@@ -134,6 +148,21 @@ export function parseArgs(args: readonly ShellWord[], table: Flags, options: { c
     parsed.positionals.push(word);
   }
   return parsed;
+}
+
+/** The long options in the table that `name` is the start of. */
+function abbreviated(name: string, table: Flags): string[] {
+  if (name.length < 3) return [];
+  return [...table.values, ...table.booleans].filter((option) => option.startsWith("--") && option.startsWith(name));
+}
+
+/** The long option `value` spells, exactly or as the unambiguous start GNU
+ *  getopt_long, git, pip and others accept (--forc for --force), among
+ *  `names`; with a value attached after "=" too. */
+export function longOptionName(value: string, names: readonly string[]): string | undefined {
+  if (!value.startsWith("--") || value.length < 3) return undefined;
+  const name = value.split("=", 1)[0];
+  return names.find((option) => option === name) ?? names.find((option) => option.startsWith("--") && option.startsWith(name));
 }
 
 /** The last value of the first option present; undefined when none is. */
@@ -194,10 +223,11 @@ export function optionWords(args: readonly ShellWord[], short: readonly string[]
     const value = word.value;
     if (value === "--" && !word.dynamic) break;
     const next = args[index + 1];
-    const longName = long.find((name) => value === name || value.startsWith(`${name}=`));
+    const longName = word.dynamic ? undefined : longOptionName(value, long);
     if (longName) {
-      if (value === longName) { if (next) out.push(next); index++; }
-      else out.push({ ...word, value: value.slice(longName.length + 1), home: undefined });
+      const eq = value.indexOf("=");
+      if (eq < 0) { if (next) out.push(next); index++; }
+      else out.push({ ...word, value: value.slice(eq + 1), home: undefined });
       continue;
     }
     for (const name of short) {
@@ -293,16 +323,22 @@ export function dataReadPattern(pattern: string): boolean {
   return patternNamesSample(pattern, DATA_READ_SAMPLES);
 }
 
+/** macOS folders compare without case, so /ETC and library/launchagents
+ *  are the same folders. */
 const SENSITIVE_WRITE = [
   /(?:^|\/)\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|zshenv|zlogin|zlogout|cshrc|tcshrc|kshrc|inputrc|login|gitconfig)$/i,
-  /(?:^|\/)\.(?:ssh|aws|gnupg|azure|oci|kube|docker)(?:\/|$)/i,
-  /(?:^|\/)\.config\/(?:gh|gcloud|fish|git)(?:\/|$)/i,
+  // Editors, terminal multiplexers and package managers read these at start
+  // and can run commands from them; .netrc holds passwords.
+  /(?:^|\/)\.(?:vimrc|gvimrc|exrc|emacs|tmux\.conf|npmrc|yarnrc|yarnrc\.yml|netrc)$/i,
+  /(?:^|\/)\.(?:ssh|aws|gnupg|azure|oci|kube|docker|emacs\.d)(?:\/|$)/i,
+  /(?:^|\/)\.config\/(?:gh|gcloud|fish|git|nvim|autostart|systemd)(?:\/|$)/i,
   /(?:^|\/)(?:authorized_keys|known_hosts)$/i,
-  /^\/(?:etc|bin|sbin|usr|boot|dev|lib|lib64|System|Library|var\/root|root)(?:\/|$)/,
-  /^\/private\/(?:etc|var\/root|var\/db)(?:\/|$)/,
+  /^\/(?:etc|bin|sbin|usr|boot|dev|lib|lib64|System|Library|var\/root|root)(?:\/|$)/i,
+  /^\/private\/(?:etc|var\/root|var\/db)(?:\/|$)/i,
   /(?:^|\/)\.git\/(?:config|hooks)(?:\/|$)/i,
   /(?:^|\/)(?:crontab|sudoers)$/i,
-  /(?:^|\/)Library\/(?:LaunchAgents|LaunchDaemons)\//,
+  // The folder itself, too: cp evil.plist ~/Library/LaunchAgents.
+  /(?:^|\/)Library\/(?:LaunchAgents|LaunchDaemons)(?:\/|$)/i,
 ];
 
 /** Writing here changes how shells start, who can log in or the system
@@ -316,8 +352,10 @@ export function writeRisk(path: string): CommandRisk {
 /** Names the write list stands for; each passes writeRisk as destructive. */
 export const SENSITIVE_WRITE_SAMPLES: readonly PathSample[] = [
   ...[".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout",
-    ".cshrc", ".tcshrc", ".kshrc", ".inputrc", ".login", ".gitconfig", "authorized_keys", "known_hosts", "crontab", "sudoers"].map((path) => sample(path)),
-  ...[".ssh", ".aws", ".gnupg", ".azure", ".oci", ".kube", ".docker", ".config/gh", ".config/gcloud", ".config/fish", ".config/git",
+    ".cshrc", ".tcshrc", ".kshrc", ".inputrc", ".login", ".gitconfig", "authorized_keys", "known_hosts", "crontab", "sudoers",
+    ".vimrc", ".gvimrc", ".exrc", ".emacs", ".tmux.conf", ".npmrc", ".yarnrc", ".yarnrc.yml", ".netrc", "Library/LaunchAgents", "Library/LaunchDaemons"].map((path) => sample(path)),
+  ...[".ssh", ".aws", ".gnupg", ".azure", ".oci", ".kube", ".docker", ".emacs.d", ".config/gh", ".config/gcloud", ".config/fish", ".config/git",
+    ".config/nvim", ".config/autostart", ".config/systemd",
     ".git/config", ".git/hooks", "Library/LaunchAgents", "Library/LaunchDaemons",
     "/etc", "/bin", "/sbin", "/usr", "/boot", "/dev", "/lib", "/lib64", "/System", "/Library", "/var/root", "/root",
     "/private/etc", "/private/var/root", "/private/var/db"].map((path) => sample(path, true)),

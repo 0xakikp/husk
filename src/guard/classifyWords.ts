@@ -394,5 +394,20 @@ export function pathWords(program: string, args: readonly ShellWord[]): ShellWor
   if (NO_PATH.has(program)) return [];
   const { text } = placement(program, args);
   const pattern = patternOperand(program, args);
-  return args.filter((_, index) => !text.has(index) && index !== pattern);
+  const table = Object.prototype.hasOwnProperty.call(FILE_TOOLS, program) ? FILE_TOOLS[program] : undefined;
+  return args.flatMap((word, index) => {
+    if (text.has(index) || index === pattern) return [];
+    // A value attached to a short option, as in cp -tinfra or -rtinfra, is
+    // the folder itself; only a file tool's own table says which letters
+    // take one.
+    if (table && !word.dynamic && /^-[A-Za-z]{2,}/.test(word.value)) {
+      for (let at = 1; at < word.value.length; at++) {
+        const letter = `-${word.value[at]}`;
+        if (!table.values.has(letter)) continue;
+        const rest = word.value.slice(at + 1);
+        return rest && table.text?.has(letter) !== true ? [{ ...word, value: rest }] : [];
+      }
+    }
+    return [word];
+  });
 }
