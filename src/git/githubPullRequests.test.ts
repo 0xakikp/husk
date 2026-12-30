@@ -410,6 +410,11 @@ it("refuses before the native command when it cannot name the target exactly", a
   expect(mock.invoke).not.toHaveBeenCalled();
 });
 
+it("names where GitHub keeps a pull request's head, and only for a pull request number", () => {
+  expect(githubPullRequests.checkoutRef!(7)).toBe("refs/pull/7/head");
+  for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => githubPullRequests.checkoutRef!(bad)).toThrow("not a pull request number");
+});
+
 describe("creating a pull request (PHASE10B §15)", () => {
   const proposal = { base: "main", head: "feature/cache", title: "  Cache the index  ", body: "--draft\n$(no)", draft: true };
 

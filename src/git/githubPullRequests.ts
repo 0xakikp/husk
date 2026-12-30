@@ -513,6 +513,8 @@ export const githubPullRequests: PullRequestAdapter = {
   rules: loadRules,
   act,
   create,
+  // GitHub keeps every pull request's head here, forks' included.
+  checkoutRef: (number) => `refs/pull/${pullNumber(number)}/head`,
 };
 
 registerPullRequestAdapter("github", githubPullRequests);

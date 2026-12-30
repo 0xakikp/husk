@@ -103,6 +103,11 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - The confirmation shows the account, both branches, your head commit and the exact title and description. Only *Create pull request* creates it, and the new pull request opens.
   - Commit without pushing, then try again: Glyph offers nothing and says to push first. Do the same after confirming: *Create pull request* refuses, and nothing is created.
   - Evidence: `phase10b/100–102` (mocked provider). Source: PHASE10B §15.
+- [ ] **Pull requests, checking one out.** Use a test repository whose pull request changes a file, ideally one using husky hooks.
+  - On an open pull request, *Check out…*: the confirmation shows the head you read and the folder beside the repository. *Check out* creates it, detached, with the pull request's files; no hook from it runs and no terminal opens.
+  - Trust a folder above it for language servers, then open one of its files: no language server starts for it.
+  - Open the pull request, push to it from elsewhere, then *Check out*: Glyph checks out nothing and says the head changed.
+  - Evidence: `phase10b/103–105` (mocked provider, real Git). Source: PHASE10B §16.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

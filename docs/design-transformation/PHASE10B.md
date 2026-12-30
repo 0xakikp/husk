@@ -1229,7 +1229,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 | Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
 | Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Creating regular and draft pull requests: done (§15), against a mocked provider. Inline comments, replies and resolving conversations: not built (§14) |
 | AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Unchanged: binding findings to the pull request's head commit is wave 3 |
-| Check out and test a pull request in an isolated worktree | Worktrees (§4) | Not built: stage 2 |
+| Check out and test a pull request in an isolated worktree | Worktrees (§4) | Done (§16): at the head that was read, with Git's hooks off, and untrusted for language servers before its files exist |
 | Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
 
 **Code:**
@@ -1457,7 +1457,7 @@ Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelle
 **Not built:**
 - inline review comments and conversations (replies, resolving), which need review threads read first (§13);
 - creating regular and draft pull requests: built since, in §15;
-- checking out a pull request in an isolated worktree;
+- checking out a pull request in an isolated worktree: built since, in §16;
 - dismissing reviews;
 - auto-merge.
 
@@ -1519,3 +1519,42 @@ It also offers no *Continue…* for an archived repository, a base that is not a
 - a real GitHub remote, since there is no authorized test account;
 - *Create in Glyph…* from the branch review natively (covered by tests; it opens the same creator);
 - GitHub Enterprise Server's wording of the duplicate refusal.
+
+## 16. Pull requests: checking one out in an isolated worktree (stage 2)
+
+Built by the lead on 2026-12-30. The Git steps are tested against real Git; the provider is mocked, as in §14 and §15.
+
+**What a person can do.** *Check out…* in an open pull request's header. One confirmation names the head the person read, where it comes from (the repository's remote and `refs/pull/N/head`) and the folder: `<repository>.worktrees/pull-N`, beside the repository, detached from any branch. *Check out* does it. Afterwards *Open in new terminal* is offered, and nothing more happens on its own. The worktree then shows in Source Control's Worktrees, which removes it.
+
+**Why it is isolated, and how** (`pullRequestWorktree.ts`):
+- **Git runs nothing from the pull request.** Every step runs with `core.hooksPath=/dev/null`, `core.fsmonitor=false` and `submodule.recurse=false`. Repositories using husky point `core.hooksPath` at a tracked folder, and a pull request can change what is in it. With real Git 2.50, a plain checkout ran the pull request's own `post-checkout` and `reference-transaction` scripts; with these options, none ran.
+- **The head is the one the person read.** Git fetches `+refs/pull/N/head` into Glyph's own `refs/glyph/pull/N`, without tags, submodules or `FETCH_HEAD`. If the fetched commit is not the head the person read, nothing is checked out.
+- **Untrusted before it has files.** The worktree is added with `--no-checkout`. Then `lsp_trust_exclude` takes the folder out of language-server trust, and only then are its files checked out. A trusted folder above it no longer lets a server start there; servers can run a project's build scripts. Only trusting that folder itself, through the native confirmation, overrides this. If the exclusion fails, Glyph removes the folder and checks out nothing.
+- `lsp_trust_exclude` only takes trust away, and only the main window can reach it. The trust store keeps up to 1,024 such folders, and drops those that no longer exist when it adds one.
+- Nothing is offered when the head was not read, when the remote's name cannot be passed to Git exactly, or when the pull request is already checked out.
+
+**Limits** (for the audit):
+- Opening a terminal there starts the person's shell as any folder does. Shell plugins that read project files, such as an auto-loading environment tool the person allowed, behave as they would in any clone.
+- Filters the person configured (Git LFS, for example) run on checkout, as in any clone. They are the person's own tools, not the pull request's code.
+- A language server already running for a trusted folder above is not restarted. From the exclusion on, Glyph sends it none of the folder's files.
+- Fetching uses the repository's remote and the person's own Git transport identity, as *Fetch* does.
+- `refs/glyph/pull/N` stays after the worktree is removed, keeping the fetched commit until it is deleted.
+
+**Tests:** real Git (4: the checkout with no hook run and the exclusion before any file; a different head or a missing ref checks out nothing; a failed exclusion removes the folder; refusals); the panel (2); the view (1); the adapter's ref (1); Rust trust (the exclusion, component-wise, overridden only by trusting the folder itself); window reach (Settings cannot reach `lsp_trust_exclude`). Mutations: 11 of 11 caught.
+
+**Native verification** (lead, 2026-12-30, mocked provider and real Git; Carbon). The setup:
+- the Glyph Dev sandbox with §15's fake gh, and fixture-personal restored in Glyph for the run;
+- a fixture repository `app` whose remote is `git@github.example.invalid:team/app.git`, fetched through an ssh stand-in in the fixture's own configuration. The stand-in serves a local bare repository, upload only;
+- #49's head, `dbffbb28`, at `refs/pull/49/head`. It adds husky-style `post-checkout`, `reference-transaction` and `post-index-change` scripts, each of which leaves a mark in the sandbox home if it runs, and the clone has `core.hooksPath=.husky`.
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Confirm | #49 → *Check out…*: "Check out #49 in its own folder?", with the head `dbffbb28` "the head you read", "origin · refs/pull/49/head", and `app.worktrees/pull-49`. No gh call, and nothing fetched | `103-pull-request-checkout-confirmation.png` |
+| 2 Check out | *Check out*: "#49 is checked out". On disk: `app.worktrees/pull-49`, detached at `dbffbb2`, clean, with the pull request's `.husky` scripts present and no mark from any of them. The sandbox's trust store lists the folder under `excluded`. No terminal opened | `104-pull-request-checked-out-nothing-ran.png` |
+| 3 Head moved | The worktree removed, and `refs/pull/49/head` moved to a new commit behind Glyph's back. *Check out* from the page read before: "#49’s head is now 31073ce7, not dbffbb28, the one you read. Nothing was checked out." No folder was made | `105-pull-request-checkout-refused-head-moved.png` |
+| Cleanup | fixture-personal removed from Glyph again; the terminal back in relay; the app quit; `.zshrc` and `config.toml` restored, their hashes matching; the fake gh, its data, the ssh stand-in, the fixture, its worktrees, the bare repository and the sandbox's trust file deleted | — |
+
+**Not verified:**
+- a real GitHub remote, since there is no authorized test account;
+- natively, a language server refusing the folder under a trusted parent (Rust tests cover the rule; the trust store natively held the exclusion);
+- Windows, where `core.hooksPath=/dev/null` names a folder that does not exist, which also means no hooks.

@@ -215,6 +215,9 @@ export type PullRequestAdapter = {
   /** Creates one pull request the person confirmed, as `account`; throws
    *  when nothing was created. */
   create?(context: PullRequestContext, account: AccountRef, proposal: PullRequestProposal): Promise<PullRequestCreated>;
+  /** The ref the provider keeps each pull request's head under, on the
+   *  repository's own remote (PHASE10B §16). */
+  checkoutRef?(number: number): string;
 };
 
 /** GitHub takes up to 65,536 characters in a comment; the native command

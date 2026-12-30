@@ -37,6 +37,10 @@ export async function trustList(): Promise<{ roots: string[]; approved: Approved
   return invoke("lsp_trust_list");
 }
 
+/** Sent when trust changed outside the language service (a pull request's
+ *  checkout, PHASE10B §16), so cached placements are forgotten. */
+export const TRUST_CHANGED = "glyph:language-server-trust-changed";
+
 /** Shows the native confirmation; rejects when the person declines. */
 export async function setTrust(root: string, trusted: boolean): Promise<string> {
   const { invoke } = await core();

@@ -12,6 +12,7 @@ import {
 import { requestAccountText } from "./githubCli";
 import { useProviderRead } from "./useProviderRead";
 import { MERGEABLE_STATES, PullRequestComposer, type ComposerIntent } from "./PullRequestComposer";
+import { PullRequestCheckout } from "./PullRequestCheckout";
 
 /* One pull request (PHASE10B §13). Its page is read when it is opened; its
    checks and its changes are read when their tab is first shown, and each
@@ -80,6 +81,8 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const [openError, setOpenError] = useState<string | null>(null);
   const [intent, setIntent] = useState<ComposerIntent | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Checking it out in its own folder (PHASE10B §16).
+  const [checkingOut, setCheckingOut] = useState(false);
   const key = `${repositoryKey}\0${number}`;
   const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
   const detail = page.data;
@@ -114,7 +117,8 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   };
   // Actions are offered on an open pull request, by a provider that has them.
   const canAct = !!(adapter.act && adapter.rules) && detail?.state === "open";
-  const compose = (next: ComposerIntent) => { setNotice(null); setIntent(next); };
+  const compose = (next: ComposerIntent) => { setNotice(null); setCheckingOut(false); setIntent(next); };
+  const canCheckOut = !!adapter.checkoutRef && detail?.state === "open";
   // What the person reviewed: the changes, at the head they were read at,
   // or else the page as it was read.
   const reviewedHead = diff.data?.headOid ?? detail?.headOid ?? null;
@@ -148,6 +152,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
       <div className="pr-header-actions">
         <button type="button" className="pr-icon-button" onClick={refresh} disabled={page.loading} aria-label="Read this pull request again" title="Read again"><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
         {canAct && <button type="button" className="pr-button" aria-expanded={intent?.mode === "write"} onClick={() => compose({ mode: "write" })} title="Comment, approve or request changes: you confirm before anything is published">Review…</button>}
+        {canCheckOut && <button type="button" className="pr-button" aria-expanded={checkingOut} onClick={() => { setNotice(null); setIntent(null); setCheckingOut(true); }} title="Check it out in its own folder, at the head you read: nothing from it runs">Check out…</button>}
         {heading?.url && <button type="button" className="pr-button" onClick={() => { void browse(heading.url); }} title={heading.url}>Open on GitHub ↗</button>}
       </div>
     </header>
@@ -213,6 +218,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
         {tab === "discussion" && <Discussion detail={detail} now={now} onCompose={canAct ? compose : null} />}
       </div>
       {notice && <p className="pr-done" role="status">{notice}</p>}
+      {checkingOut && canCheckOut && <PullRequestCheckout adapter={adapter} context={context} number={number} headOid={reviewedHead} onClose={() => setCheckingOut(false)} />}
       <PullRequestComposer adapter={adapter} context={context} detail={detail} draftKey={`${context.repoRoot}\0${context.provider.host}/${context.provider.repository}\0${number}`}
         headOid={reviewedHead} changesRead={!!diff.data?.headOid} intent={canAct ? intent : null} onIntent={setIntent}
         onDone={(note) => { setNotice(note); refresh(); onChanged?.(); }} />

@@ -347,6 +347,7 @@ pub fn run() {
             lsp::lsp_trust_list,
             lsp::lsp_trust_status,
             lsp::lsp_set_trust,
+            lsp::lsp_trust_exclude,
             lsp::lsp_revoke_command,
             lsp::lsp_resolve,
             lsp::lsp_version,

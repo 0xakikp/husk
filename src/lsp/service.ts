@@ -11,7 +11,7 @@ import { MonacoLanguageBridge } from "./bridge";
 import { reviewChangeset, type ChangesetDeps } from "./changeset";
 import type { NativeBridge } from "./client";
 import { LanguageServerManager } from "./manager";
-import { resetNative, resolveCommands, setTrust, tauriNativeBridge, tauriTrust } from "./native";
+import { TRUST_CHANGED, resetNative, resolveCommands, setTrust, tauriNativeBridge, tauriTrust } from "./native";
 import { validateLanguageServerSettings } from "./registry";
 import { setLspStatusVisible } from "./editorHooks";
 
@@ -54,6 +54,8 @@ function create(): LanguageService {
     onEnded: (client) => bridge?.onEnded(client),
     onRefresh: (client) => bridge?.onRefresh(client),
   });
+  // A folder was taken out of trust elsewhere (a pull request checkout).
+  window.addEventListener(TRUST_CHANGED, () => manager.refresh());
   const changeset: ChangesetDeps = {
     manager,
     isRemote: (model) => bridge?.isRemote(model) ?? false,

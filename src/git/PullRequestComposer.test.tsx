@@ -225,3 +225,21 @@ it("offers no actions on a pull request that is not open", async () => {
   expect(text()).toContain("Glyph publishes only what you confirm, as the account it names before you do.");
   expect(adapter.rules).not.toHaveBeenCalled();
 });
+
+it("offers Check out… on an open pull request, for the head that was read, and closes the composer for it", async () => {
+  adapter.checkoutRef = (number: number) => `refs/pull/${number}/head`;
+  await render();
+  await press("Review…");
+  expect(composer()).not.toBeNull();
+  await press("Check out…");
+  expect(container.querySelector("section[aria-label='Check out #42']")).not.toBeNull();
+  expect(container.querySelector("section[aria-label='Review #42']")).toBeNull();
+  // Reading the worktrees is local Git, which this test has none of: nothing is planned or run.
+  expect(text()).toContain("Check out #42 in its own folder?");
+  expect(byText("Check out")!.disabled).toBe(true);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  page = detail({ state: "merged" });
+  await render();
+  expect(byText("Check out…")).toBeUndefined();
+});

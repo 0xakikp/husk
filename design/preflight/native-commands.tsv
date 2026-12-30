@@ -148,6 +148,7 @@ app_quit_cancel	2,8
 lsp::lsp_trust_list	23,54
 lsp::lsp_trust_status	23,54
 lsp::lsp_set_trust	23,54
+lsp::lsp_trust_exclude	23,54
 lsp::lsp_revoke_command	23,54
 lsp::lsp_resolve	23,54
 lsp::lsp_version	23,54

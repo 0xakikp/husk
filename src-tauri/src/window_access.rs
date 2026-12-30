@@ -83,7 +83,7 @@ fn settings_reaches_what_it_uses_and_nothing_it_does_not() {
     for command in ["config_save", "secrets_get", "secrets_set", "diagnostics_set_reporting_enabled"] {
         assert!(settings(command), "{command}");
     }
-    for command in ["mcp_spawn", "sftp_connect", "browser_create", "port_forward_start", "kubernetes_run_command", "connection_gh_pr_act", "connection_gh_pr_create"] {
+    for command in ["mcp_spawn", "sftp_connect", "browser_create", "port_forward_start", "kubernetes_run_command", "connection_gh_pr_act", "connection_gh_pr_create", "lsp_trust_exclude"] {
         assert!(!settings(command), "{command}");
     }
 }

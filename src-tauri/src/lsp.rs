@@ -51,6 +51,8 @@ const STDERR_LINES: usize = 64;
 const MAX_SERVERS: usize = 16;
 const MAX_TRUSTED_ROOTS: usize = 256;
 const MAX_APPROVALS: usize = 64;
+/// Folders Glyph checked a pull request out into (PHASE10B §16).
+const MAX_EXCLUDED: usize = 1024;
 const STOP_GRACE: Duration = Duration::from_millis(1500);
 const EXIT_REAP: Duration = Duration::from_secs(2);
 const LOGIN_PATH_TTL: Duration = Duration::from_secs(60);
@@ -128,6 +130,11 @@ pub struct TrustStore {
     pub roots: Vec<String>,
     #[serde(default)]
     pub approved: Vec<ApprovedCommand>,
+    /// Folders never trusted through a trusted folder above them: a pull
+    /// request's checkout (PHASE10B §16). Trusting such a folder itself,
+    /// after the native confirmation, is the only way to trust it.
+    #[serde(default)]
+    pub excluded: Vec<String>,
 }
 
 impl TrustStore {
@@ -144,7 +151,20 @@ impl TrustStore {
             valid && fresh
         });
         self.approved.truncate(MAX_APPROVALS);
+        self.excluded.retain(|folder| Path::new(folder).is_absolute() && !folder.chars().any(char::is_control));
+        self.excluded.sort();
+        self.excluded.dedup();
+        self.excluded.truncate(MAX_EXCLUDED);
         self
+    }
+
+    /// The trusted folder serving `path`: the most specific trusted root,
+    /// unless an excluded folder more specific than that root contains it.
+    pub fn root_for(&self, path: &Path) -> Option<PathBuf> {
+        let root = trusted_root_for(path, &self.roots)?;
+        let depth = root.components().count();
+        let excluded = self.excluded.iter().map(Path::new).any(|folder| path.starts_with(folder) && folder.components().count() > depth);
+        (!excluded).then_some(root)
     }
 }
 
@@ -155,7 +175,7 @@ pub fn parse_trust(text: &str) -> TrustStore {
         return store.normalized();
     }
     if let Ok(roots) = serde_json::from_str::<Vec<String>>(text) {
-        return TrustStore { roots, approved: vec![] }.normalized();
+        return TrustStore { roots, approved: vec![], excluded: vec![] }.normalized();
     }
     TrustStore::default()
 }
@@ -394,7 +414,7 @@ pub struct RootTrust {
 /// symlink aliases or not exist any more).
 #[tauri::command]
 pub async fn lsp_trust_status(app: AppHandle, state: State<'_, LspState>, roots: Vec<String>) -> Result<Vec<RootTrust>, String> {
-    let trusted = load_trust(&app, &state).roots;
+    let trust = load_trust(&app, &state);
     let roots: Vec<String> = roots.into_iter().take(64).collect();
     run_blocking_command(move || {
         Ok(roots
@@ -403,7 +423,7 @@ pub async fn lsp_trust_status(app: AppHandle, state: State<'_, LspState>, roots:
                 let canonical = canonical_root(&root).ok();
                 let trusted_root = canonical
                     .as_ref()
-                    .and_then(|path| trusted_root_for(path, &trusted))
+                    .and_then(|path| trust.root_for(path))
                     .map(|path| path.to_string_lossy().into_owned());
                 RootTrust { root, canonical: canonical.map(|path| path.to_string_lossy().into_owned()), trusted_root }
             })
@@ -441,7 +461,7 @@ pub async fn lsp_set_trust(
         return Err("Trust a project folder rather than your whole home folder or disk.".into());
     }
     let _prompt = state.prompt.lock().await;
-    if trusted_root_for(&canonical, &load_trust(&app, &state).roots).is_some() {
+    if load_trust(&app, &state).root_for(&canonical).is_some() {
         return Ok(key);
     }
     let message = format!(
@@ -454,6 +474,31 @@ pub async fn lsp_set_trust(
     let mut store = load_trust(&app, &state);
     store.roots.push(key.clone());
     save_trust(&app, &state, store)?;
+    Ok(key)
+}
+
+/// Never trust `folder` through a trusted folder above it: Glyph checked a
+/// pull request out there (PHASE10B §16), and a language server could run
+/// its code. Only trusting the folder itself, after the native
+/// confirmation, overrides this. Folders that no longer exist are dropped.
+#[tauri::command]
+pub async fn lsp_trust_exclude(app: AppHandle, window: tauri::Window, state: State<'_, LspState>, folder: String) -> Result<String, String> {
+    main_window_only(&window)?;
+    let lookup = folder.clone();
+    let canonical = run_blocking_command(move || canonical_root(&lookup)).await?;
+    let key = canonical.to_string_lossy().into_owned();
+    let _prompt = state.prompt.lock().await;
+    let mut store = load_trust(&app, &state);
+    store.excluded.retain(|item| Path::new(item).is_dir());
+    if !store.excluded.contains(&key) {
+        if store.excluded.len() >= MAX_EXCLUDED {
+            return Err(format!("Glyph keeps at most {MAX_EXCLUDED} pull request folders untrusted. Remove old pull request worktrees first."));
+        }
+        store.excluded.push(key.clone());
+    }
+    save_trust(&app, &state, store)?;
+    // A server already running for a trusted folder above it serves none of
+    // its files from now on.
     Ok(key)
 }
 
@@ -518,14 +563,14 @@ pub async fn lsp_resolve(
     root: Option<String>,
 ) -> Result<Vec<LspResolved>, String> {
     let commands: Vec<String> = commands.into_iter().take(64).collect();
-    let roots = load_trust(&app, &state).roots;
+    let trust = load_trust(&app, &state);
     let app = app.clone();
     run_blocking_command(move || {
         let state = app.state::<LspState>();
         let cwd = root
             .as_deref()
             .and_then(|r| canonical_root(r).ok())
-            .filter(|r| trusted_root_for(r, &roots).is_some())
+            .filter(|r| trust.root_for(r).is_some())
             .or_else(home_canonical);
         let login = cwd.and_then(|cwd| state.login_path(&cwd));
         Ok(commands
@@ -660,7 +705,7 @@ pub async fn lsp_start(
     valid_args(&args)?;
     let lookup = root.clone();
     let canonical = run_blocking_command(move || canonical_root(&lookup)).await?;
-    let Some(trusted_root) = trusted_root_for(&canonical, &load_trust(&app, &state).roots) else {
+    let Some(trusted_root) = load_trust(&app, &state).root_for(&canonical) else {
         return Err("This workspace is not trusted for language servers.".into());
     };
     if state.sessions.lock().map_err(|e| e.to_string())?.len() >= MAX_SERVERS {
@@ -703,7 +748,7 @@ pub async fn lsp_start(
         }
     }
     // Trust may have been withdrawn while the prompt was open.
-    if trusted_root_for(&canonical, &load_trust(&app, &state).roots) != Some(trusted_root) {
+    if load_trust(&app, &state).root_for(&canonical) != Some(trusted_root) {
         return Err("This workspace is not trusted for language servers.".into());
     }
 
@@ -1068,6 +1113,15 @@ mod tests {
         assert_eq!(trusted_root_for(Path::new("/work/app/nested/x.ts"), &roots), Some(PathBuf::from("/work/app/nested")));
         assert_eq!(trusted_root_for(Path::new("/work/application"), &roots), None);
         assert_eq!(trusted_root_for(Path::new("/work"), &roots), None);
+        // A pull request's checkout is never trusted through a folder above it
+        // (PHASE10B §16), only by trusting it itself; component-wise too.
+        let mut store = TrustStore { roots: vec!["/work".into()], approved: vec![], excluded: vec!["/work/app.worktrees/pull-7".into()] };
+        assert_eq!(store.root_for(Path::new("/work/app/src/a.rs")), Some(PathBuf::from("/work")));
+        assert_eq!(store.root_for(Path::new("/work/app.worktrees/pull-7")), None);
+        assert_eq!(store.root_for(Path::new("/work/app.worktrees/pull-7/build.rs")), None);
+        assert_eq!(store.root_for(Path::new("/work/app.worktrees/pull-70/x.ts")), Some(PathBuf::from("/work")));
+        store.roots.push("/work/app.worktrees/pull-7".into());
+        assert_eq!(store.root_for(Path::new("/work/app.worktrees/pull-7/build.rs")), Some(PathBuf::from("/work/app.worktrees/pull-7")));
         assert!(too_broad(Path::new("/"), None));
         assert!(too_broad(Path::new("/Users/me"), Some(Path::new("/Users/me"))));
         assert!(!too_broad(Path::new("/Users/me/code/app"), Some(Path::new("/Users/me"))));
