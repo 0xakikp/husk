@@ -35,7 +35,8 @@ describe("shell forms reach every program that runs", () => {
     ["sudo rm -rf build", "destructive"],
     ["xargs rm -rf < list.txt", "destructive"],
     ["find . -name '*.tmp' | xargs rm", "destructive"],
-    ["xargs -I{} sh -c 'rm {}'", "destructive"],
+    // Each name is pasted into the script, so a file called $(…) would run.
+    ["xargs -I{} sh -c 'rm {}'", "unknown"],
     ["find . -exec rm {} \\;", "destructive"],
     ["find . -exec sh -c 'rm \"$1\"' _ {} \\;", "destructive"],
     ["find . -delete", "destructive"],
@@ -915,7 +916,6 @@ describe("second review: a word Glyph cannot know is accepted only where it chan
     ["git tag -a v1 -m \"$NOTES\"", "mutating"],
     ["git log --oneline --grep \"$TICKET\"", "read-only"],
     ["rm -rf -- \"$DIR\"", "destructive"],
-    ["cp -- \"$SRC\" backup/", "mutating"],
     ["[ -n \"$X\" ]", "read-only"],
     ["test \"$A\" = \"$B\"", "read-only"],
     ["[ \"$X\" ]", "read-only"],
@@ -931,6 +931,9 @@ describe("second review: a word Glyph cannot know is accepted only where it chan
   it.each(table([
     ["kill -9 $(lsof -ti:3000)", "unknown"],
     ["npm test -- --grep \"$T\"", "unknown"],
+    // After --, $SRC is a file, but it could be a credential file that a
+    // later read of the copy would show.
+    ["cp -- \"$SRC\" backup/", "unknown"],
     ["git commit -m $MSG", "unknown"],
     ["git commit -F x -m \"$MSG\" --frobnicate", "mutating"],
     ["git commit --frobnicate -m \"$MSG\"", "unknown"],
@@ -1304,5 +1307,129 @@ describe("second review: long options spelled by their start", () => {
     ["npm ci --reg=https://evil.example", "unknown"],
   ]))("$command → $expected", ({ command, expected }) => {
     expect(risk(command)).toBe(expected);
+  });
+});
+
+/* Second review M2: a path chosen when the command runs no longer asks by
+ * itself while nothing stricter is assigned (policy.test.ts), so what the
+ * program shows of such a file decides. */
+describe("second review M2: what a program shows of a file chosen when it runs", () => {
+  const sensitive = (command: string) => classifyCommand(command).sensitive;
+
+  it.each([
+    "cat \"$F\"", "cat < \"$F\"", "wc -l < \"$F\"", "head -n 5 \"$F\"", "sed -n 1p \"$F\"", "jq . \"$F\"", "less \"$F\"",
+    "grep -rn TODO \"$DIR\"", "grep -e x \"$F\"", "cmp -l \"$F\" /dev/zero", "cmp -l /home/fixture/.ssh/id_rsa /dev/zero",
+    // GNU wc and du print the text of a --files0-from file in their errors.
+    "wc -l \"$f\"", "du -sh \"$D\"", "wc --files0-from=/home/fixture/.ssh/id_rsa", "wc --files0-from /home/fixture/.ssh/id_rsa",
+    "wc --files0=/home/fixture/.ssh/id_rsa", "du --files0-from=\"$F\"", "wc --files0-from \"$F\"",
+  ])("%s can show credentials", (command) => {
+    expect(sensitive(command)).toBe("secrets");
+  });
+
+  it.each([
+    "grep -rn \"$PATTERN\" src", "ls -la \"$D\"", "stat \"$F\"", "md5sum \"$F\"", "realpath \"$F\"", "wc -l -- \"$f\"", "du -sh -- \"$D\"",
+    "wc --files0-from=list.txt", "wc --files0-from=-", "echo \"$F\"",
+  ])("%s shows no file's text", (command) => {
+    expect(sensitive(command)).toBe(null);
+  });
+
+  it("says how to keep wc from reading an option", () => {
+    expect(classifyCommand("wc -l \"$f\"").reasons).toContain("wc is given an argument built when the command runs, which could be --files0-from=FILE; GNU wc then prints the text of FILE in its errors. Putting -- before it avoids that.");
+    expect(classifyCommand("cat < \"$F\"").reasons).toContain("It reads a file chosen when the command runs, which could hold credentials.");
+    expect(classifyCommand("cat \"$F\"").reasons).toContain("It prints a file chosen when the command runs, which could hold credentials or customer data.");
+  });
+
+  it("the reason a command is unknown comes first", () => {
+    expect(classifyCommand("sed -n 1p \"$F\"").reasons[0]).toBe("sed is given an argument built when the command runs, which could be an option that runs or writes something.");
+  });
+
+  it.each(table([
+    ["cp -- \"$SRC\" backup/", "unknown"],
+    ["cp \"$SRC\" backup/", "unknown"],
+    ["cp -t backup/ -- \"$F\"", "unknown"],
+    ["mv -- \"$F\" /tmp/", "unknown"],
+    ["ln -s -- \"$F\" x", "unknown"],
+    ["cp -- backup/a \"$DEST\"", "unknown"],
+    ["cp -- ./a backup/", "mutating"],
+    ["cp -- *.txt backup/", "mutating"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it("says why a copy of a file chosen when it runs asks", () => {
+    expect(classifyCommand("cp -- \"$SRC\" backup/").reasons).toContain("It copies a file chosen when the command runs, which could hold credentials; reading the copy would show them.");
+    expect(classifyCommand("ln -s -- \"$F\" x").reasons).toContain("It links to a file chosen when the command runs, which could hold credentials; reading the link would show them.");
+    expect(classifyCommand("mv -- \"$F\" /tmp/").reasons).toContain("It moves a file chosen when the command runs, which could be a shell, SSH, credential or system file.");
+  });
+});
+
+/* Found in the second round: xargs and find -exec give the command they run
+ * names Glyph did not see, so `echo ~/.ssh/id_rsa | xargs cat` printed a key
+ * as a plain read. */
+describe("second review: the names xargs and find give the command they run", () => {
+  const sensitive = (command: string) => classifyCommand(command).sensitive;
+
+  it.each([
+    "echo /home/fixture/.ssh/id_rsa | xargs cat",
+    "printf '%s\\n' \"$F\" | xargs cat",
+    "xargs cat < list.txt",
+    "xargs cat <<< /home/fixture/.ssh/id_rsa",
+    "git ls-files | xargs cat",
+    "ls | xargs -n1 head",
+    "echo x | xargs -I{} cat {}",
+    "find . -type f -exec cat {} +",
+    "find ~ -name id_rsa -exec cat {} +",
+    "find . -type f -execdir head {} \\;",
+    "find . -name '*.ts' | xargs grep -n TODO",
+    // A name could be --files0-from=FILE, unless find printed it.
+    "echo --files0-from=/home/fixture/.ssh/id_rsa | xargs wc",
+    "{ echo --files0-from=/home/fixture/.ssh/id_rsa; find .; } | xargs wc -l",
+    "find . -name '*.md' 2>&1 | xargs wc -l",
+    "find . -name '*.md' |& xargs wc -l",
+    "find . -printf '%p\\n' | xargs wc -l",
+    "find . -ls | xargs wc -l",
+    "find . -print0 | xargs wc -l",
+    "find \"$D\" | xargs wc -l",
+    "find . -name x | tee l | xargs wc -l",
+    "find . | xargs wc -l < list.txt",
+    "fd -e ts -x wc -l",
+    "fd -e ts -X cat {}",
+  ])("%s can show credentials", (command) => {
+    expect(sensitive(command)).toBe("secrets");
+  });
+
+  it.each([
+    "find . -name '*.ts' | xargs wc -l",
+    "find src -name '*.ts' | xargs wc -l",
+    "find . -name '*.md' -print0 | xargs -0 wc -l",
+    "find . | xargs -I{} wc -l {}",
+    "find . -name '*.ts' -exec wc -l {} +",
+    "find . -name '*.md' | xargs -n1 echo",
+    "find -L . -type f | xargs md5sum",
+  ])("%s shows only names and counts", (command) => {
+    expect(sensitive(command)).toBe(null);
+    expect(risk(command)).toBe("read-only");
+  });
+
+  it.each(table([
+    ["find . -name '*.o' -exec rm {} +", "destructive"],
+    ["find . -name '*.o' | xargs rm", "destructive"],
+    ["ls | xargs git add", "unknown"],
+    ["find . | xargs -I{} cp {} /tmp/x", "mutating"],
+    ["ls | xargs -I{} cp {} /tmp/x", "unknown"],
+    ["find . -name '*.md' -print0 | xargs -0 wc -l", "read-only"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it("a name find finds is a path under its start folder", () => {
+    expect(classifyCommand("find /srv/prod -name x | xargs wc -l").paths).toContain("/srv/prod/**");
+    expect(classifyCommand("find /srv/prod -exec wc -l {} +").paths).toContain("/srv/prod/**");
+    expect(classifyCommand("echo x | xargs wc -l").paths).toContain(null);
+  });
+
+  it("reads digit options a table names", () => {
+    expect(targets("ssh -4 build.example.invalid uptime")).toContainEqual(expect.objectContaining({ kind: "ssh-host", value: "build.example.invalid" }));
+    expect(classifyCommand("find . -print0 | xargs -0 wc -l").reasons.join(" ")).not.toContain("not a program Glyph knows");
   });
 });

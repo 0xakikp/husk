@@ -10,6 +10,7 @@ import {
   plantsSubstitution, runtimeWord, sensitiveReadPath, sensitiveReadPattern, shown, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
 import { INFRA_HANDLERS, classifySql, genericVerbs } from "./classifyInfra";
+import { optionPattern, patternOperand } from "./classifyWords";
 
 const RANK: Readonly<Record<CommandRisk, number>> = { "read-only": 0, mutating: 1, unknown: 2, destructive: 3 };
 const worse = (a: CommandRisk, b: CommandRisk): CommandRisk => RANK[a] >= RANK[b] ? a : b;
@@ -29,6 +30,9 @@ const CONTENT_READERS = new Set([
   "hexdump", "base64", "base32", "zcat", "zgrep", "zless", "zmore", "bzcat", "xzcat", "zstdcat", "tac", "nl", "fold", "fmt", "rev",
   "cut", "paste", "column", "uniq", "diff", "colordiff", "delta", "difft", "highlight", "pygmentize", "iconv", "look", "shuf",
   "sed", "gsed", "awk", "gawk", "mawk", "nawk", "jq", "yq", "gojq", "sort", "comm", "join", "tr",
+  // cmp -l and -b print the bytes that differ, so comparing with /dev/zero
+  // prints a file.
+  "cmp",
 ]);
 
 /** Paths a reader would print; credentials make the output secret, logs,
@@ -38,13 +42,21 @@ function readerVerdict(name: string, args: readonly ShellWord[], extra: Partial<
   const content = CONTENT_READERS.has(name);
   let secret = false;
   let data = false;
+  let chosenLater = false;
+  // A search pattern built at run time is text, not a file it prints.
+  const pattern = patternOperand(name, args);
   for (const word of paths) {
-    if (runtimeWord(word)) continue;
+    if (runtimeWord(word)) {
+      if (content && args.indexOf(word) !== pattern) chosenLater = true;
+      continue;
+    }
     if (word.pattern ? content && sensitiveReadPattern(word.value) : sensitiveReadPath(word.value)) secret = true;
     else if (content && (word.pattern ? dataReadPattern(word.value) : dataReadPath(word.value))) data = true;
   }
-  return read(name, { resources: shown(paths), sensitive: secret ? "secrets" : data ? "data" : null,
-    reasons: secret ? ["It reads a file that can contain credentials."] : data ? ["It reads logs, exports or dumps, which can contain customer data."] : [], ...extra });
+  // A file chosen when the command runs could be any of them.
+  return read(name, { resources: shown(paths), sensitive: secret || chosenLater ? "secrets" : data ? "data" : null,
+    reasons: secret ? ["It reads a file that can contain credentials."] : chosenLater ? ["It prints a file chosen when the command runs, which could hold credentials or customer data."]
+      : data ? ["It reads logs, exports or dumps, which can contain customer data."] : [], ...extra });
 }
 
 /** Commands that write their path arguments. Shell, SSH, credential and
@@ -235,12 +247,82 @@ const XARGS = flags({
   booleans: ["-0", "--null", "-r", "--no-run-if-empty", "-t", "--verbose", "-p", "--interactive", "-x", "--exit", "-o", "--open-tty"],
 });
 
+/** A word Glyph cannot know, which xargs or find gives the command it runs:
+ *  any text, an option too. Unquoted, it may also be several words. */
+const someWords: ShellWord = { value: "", dynamic: true, splittable: true, quoted: false };
+const someWord: ShellWord = { value: "", dynamic: true, splittable: false, quoted: true };
+
+/** The files a find finds under start, as a pattern word: compared with
+ *  what it could name, and never an option, since every path find prints
+ *  starts with its start folder. `text` is the word {} stands in. */
+function foundWord(start: string, text = "{}"): ShellWord {
+  const folder = start === "/" ? "" : start.replace(/\/+$/, "");
+  return { value: text.split("{}").join(`${folder}/**`), dynamic: true, splittable: false, quoted: false, pattern: true };
+}
+
+/** find's start folders, when each is known and none could be an option;
+ *  null when one is built when the command runs. GNU find starts at "."
+ *  when none is given. */
+function findStarts(args: readonly ShellWord[]): string[] | null {
+  const starts: string[] = [];
+  let index = 0;
+  for (; index < args.length; index++) {
+    const word = args[index];
+    if (word.dynamic) break;
+    if (/^-(?:[HLPEXdsx]+|O\d)$/.test(word.value)) continue;
+    if (word.value === "-D") { index++; continue; }
+    // BSD find -f names a start that may begin with "-".
+    if (word.value === "-f") {
+      const start = args[++index];
+      if (!start || runtimeWord(start) || start.pattern) return null;
+      starts.push(start.value.startsWith("-") ? `./${start.value}` : start.value);
+      continue;
+    }
+    break;
+  }
+  for (; index < args.length; index++) {
+    const word = args[index];
+    if (!word.dynamic && (word.value.startsWith("-") || ["(", "!", ")", ","].includes(word.value))) break;
+    if (runtimeWord(word) || optionPattern(word)) return null;
+    starts.push(word.value);
+  }
+  return starts.length ? starts : ["."];
+}
+
+/** The start folders of a find that prints only the paths it finds, one to
+ *  a line (or NUL-separated, read with -0); null for one that prints
+ *  anything else (-exec, -printf, -ls), or that Glyph cannot read. */
+function plainFind(producer: readonly ShellWord[] | undefined, nul: boolean): string[] | null {
+  if (!producer?.length || producer[0].dynamic || producer[0].value !== "find") return null;
+  const args = producer.slice(1);
+  if (args.some((word) => runtimeWord(word) || (!word.dynamic && /^-(?:exec|execdir|ok|okdir|printf|fprintf|fprint|fprint0|ls|fls)$/.test(word.value)))) return null;
+  if (!nul && args.some((word) => !word.dynamic && word.value === "-print0")) return null;
+  return findStarts(args);
+}
+
+/** The words of a command in which `placeholder` stands for a name: the name
+ *  word itself, or a word Glyph cannot know around it. */
+function placed(words: readonly ShellWord[], placeholder: string, name: (text: string) => ShellWord): ShellWord[] {
+  return words.map((word) => word.dynamic || !word.value.includes(placeholder) ? word : name(word.value));
+}
+
 const xargs: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, XARGS, { commandAfter: 0 });
   if (parsed.unknown.length) return unknown("xargs", `xargs option ${parsed.unknown[0].name} is not one Glyph knows.`, { family: "shell" });
   if (parsed.dynamic.length) return unknown("xargs", "xargs is given arguments expanded when it runs.", { family: "shell" });
   if (!parsed.rest.length) return read("xargs", { family: "shell" });
-  input.nestedWords(parsed.rest);
+  // The words it adds come from its input: paths a plain find prints, or
+  // text Glyph cannot see, which could be options or credential files.
+  const replace = option(parsed, "-I", "--replace");
+  if (replace === null || replace === "") return unknown("xargs", "xargs replaces text Glyph cannot read.", { family: "shell" });
+  const fromFile = hasOption(parsed, "-a", "--arg-file");
+  const starts = fromFile ? null : plainFind(input.stdin.producer, hasOption(parsed, "-0", "--null"));
+  const alternatives = starts
+    ? starts.map((start) => (text: string) => foundWord(start, replace === undefined ? "{}" : text.split(replace).join("{}")))
+    : [(text: string) => replace === undefined ? someWords : { ...someWord, value: text }];
+  for (const name of alternatives) {
+    input.nestedWords(replace === undefined ? [...parsed.rest, name("{}")] : placed(parsed.rest, replace, name));
+  }
   return read("xargs", { family: "shell", reasons: [], resources: ["arguments read from its input"] });
 };
 
@@ -269,7 +351,10 @@ const find: ToolHandler = (input) => {
       const end = args.findIndex((word, at) => at > index && (word.value === ";" || word.value === "+"));
       const nested = args.slice(index + 1, end < 0 ? args.length : end);
       if (end < 0 || !nested.length) { risk = worse(risk, "unknown"); reasons.push(`find ${value} has a command Glyph cannot read.`); break; }
-      input.nestedWords(nested);
+      // {} becomes each path found, under one of the start folders.
+      const starts = findStarts(args);
+      const names = starts ? starts.map((start) => (text: string) => foundWord(start, text)) : [(text: string) => ({ ...someWord, value: text })];
+      for (const name of names) input.nestedWords(placed(nested, "{}", name));
       index = end;
       continue;
     }
@@ -292,7 +377,13 @@ const fd: ToolHandler = (input) => {
   const end = nested.findIndex((word) => word.value === ";");
   const command = end < 0 ? nested : nested.slice(0, end);
   if (!command.length) return unknown(input.program, "fd --exec has no command Glyph can read.");
-  input.nestedWords(command);
+  // fd gives each path it finds, as {} or a form of it, or after the
+  // command; a path such as -rf can look like an option.
+  const marks = /\{(?:\/?\.?|\/\/)?\}/;
+  const name = (text: string): ShellWord => ({ ...someWord, value: text });
+  input.nestedWords(command.some((word) => !word.dynamic && marks.test(word.value))
+    ? command.map((word) => word.dynamic || !marks.test(word.value) ? word : name(word.value))
+    : [...command, someWord]);
   return read(input.program);
 };
 
@@ -587,6 +678,31 @@ const evaluator: ToolHandler = (input) => {
 
 const ls: ToolHandler = (input) => readerVerdict(input.program, input.args);
 
+/** GNU wc and du read the names to count from --files0-from=FILE, and print
+ *  a name they cannot open in an error, so the text of FILE shows. A word
+ *  built when the command runs could be that option, unless a "--" before it
+ *  ends the options. */
+const namesFrom: ToolHandler = (input) => {
+  const name = input.program;
+  for (let index = 0; index < input.args.length; index++) {
+    const word = input.args[index];
+    if (!word.dynamic && word.value === "--") break;
+    if (runtimeWord(word)) {
+      return read(name, { resources: shown(nonOptions(input.args)), sensitive: "secrets",
+        reasons: [`${name} is given an argument built when the command runs, which could be --files0-from=FILE; GNU ${name} then prints the text of FILE in its errors. Putting -- before it avoids that.`] });
+    }
+    if (word.dynamic || longOptionName(word.value, ["--files0-from"]) === undefined) continue;
+    const equals = word.value.indexOf("=");
+    const source: ShellWord | undefined = equals >= 0
+      ? { ...word, value: word.value.slice(equals + 1) }
+      : input.args[index + 1];
+    if (!source || (!source.dynamic && source.value === "-")) continue;
+    const verdict = readerVerdict("cat", [source]);
+    if (verdict.sensitive) return { ...verdict, operation: name, reasons: [`${name} --files0-from prints the text of the file it reads names from in its errors.`, ...(verdict.reasons ?? [])] };
+  }
+  return readerVerdict(name, input.args);
+};
+
 /* ── System ─────────────────────────────────────────────────────────────── */
 
 const rmLike: ToolHandler = (input) => {
@@ -624,6 +740,15 @@ const copyMove: ToolHandler = (input) => {
   // start of the long name GNU accepts (--target=DIR).
   const targetDirectory = optionWords(input.args, ["-t"], ["--target-directory"])[0];
   const destination = targetDirectory ?? paths[paths.length - 1];
+  // A file chosen when the command runs could be a credential file, which a
+  // later read of the copy or link would show, or one that something needs.
+  const sources = paths.filter((word) => word !== destination);
+  if (sources.some(runtimeWord)) {
+    const what = input.program === "mv" ? "moves a file chosen when the command runs, which could be a shell, SSH, credential or system file"
+      : input.program === "ln" ? "links to a file chosen when the command runs, which could hold credentials; reading the link would show them"
+      : "copies a file chosen when the command runs, which could hold credentials; reading the copy would show them";
+    return unknown(input.program, `It ${what}.`, { resources: shown(paths), writes: true });
+  }
   const verdict = writerVerdict(input.program, destination ? [destination] : [], "mutating");
   return { ...verdict, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." };
 };
@@ -2226,6 +2351,7 @@ const registry: Record<string, ToolHandler> = {
   route: (input) => input.args.some((word) => /^(?:add|delete|del|change|flush|replace)$/.test(word.value)) ? change("route", { impact: "Changes network routes on this machine." }) : read("route"),
   arp: (input) => input.args.some((word) => /^-[a-zA-Z]*[ds]/.test(word.value)) ? change("arp") : read("arp"),
   uniq: (input) => nonOptions(input.args).length >= 2 ? writerVerdict("uniq", [nonOptions(input.args)[1]]) : readerVerdict("uniq", input.args),
+  wc: namesFrom, du: namesFrom,
 };
 
 for (const name of READ_ONLY) if (!registry[name]) registry[name] = ls;

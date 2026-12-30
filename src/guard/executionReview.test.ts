@@ -646,3 +646,56 @@ describe("second review: words that cannot change the verdict stop asking", () =
     expect((await review(command)).decision.kind).toBe("approve");
   });
 });
+
+/* Second review M2: a path chosen when the command runs asks only while a
+ * stricter folder is assigned, or when what the program shows of it could be
+ * a credential. */
+describe("second review M2: paths chosen when the command runs", () => {
+  it.each([
+    "for f in *.md; do wc -l -- \"$f\"; done",
+    "ls -la \"$D\"",
+    "stat \"$F\"",
+    "find . -name '*.ts' | xargs wc -l",
+    "find . -name '*.ts' -exec wc -l {} +",
+  ])("%s runs while nothing stricter is assigned", async (command) => {
+    expect((await review(command)).decision).toEqual({ kind: "run" });
+  });
+
+  it.each([
+    "for f in *.md; do wc -l -- \"$f\"; done",
+    "ls -la \"$D\"",
+  ])("%s is Reviewed while a stricter folder is assigned", async (command) => {
+    const result = await review(command, [ws("/srv/prod", "protected")]);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+    if (result.decision.kind === "approve") expect(result.decision.reasons).toContain("It names a path built when the command runs, so Glyph cannot tell which folder it is in.");
+  });
+
+  it.each([
+    "for f in *.md; do wc -l \"$f\"; done",
+    "cat \"$F\"",
+    "cat < \"$F\"",
+    "cmp -l \"$F\" /dev/zero",
+    "wc --files0-from=/home/fixture/.ssh/id_rsa",
+    "echo /home/fixture/.ssh/id_rsa | xargs cat",
+    "find . -type f -exec cat {} +",
+    "cp -- \"$SRC\" backup/x && cat backup/x",
+    "ln -s -- \"$F\" x && cat x",
+    "cd \"$D\" && cat config",
+  ])("%s still asks, and holds what it shows", async (command) => {
+    const result = await review(command);
+    expect(result.decision.kind).toBe("approve");
+  });
+
+  it("output that can show a file chosen when the command runs is held", async () => {
+    const { heldOutputReason } = await import("../terminal/composerTerminalRun");
+    expect(heldOutputReason(await review("cat \"$F\""))).toBe("it can show credentials or secret values.");
+    expect(heldOutputReason(await review("ls -la \"$D\""))).toBe(null);
+  });
+
+  it("a protected folder that find reaches blocks the command it runs", async () => {
+    fake.terminal = localTerminal("/srv");
+    const result = await review("find . -name '*.md' | xargs wc -l", [ws("/srv/prod", "protected")]);
+    expect(result.decision.kind).toBe("blocked");
+  });
+});

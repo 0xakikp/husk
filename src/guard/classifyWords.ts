@@ -358,7 +358,7 @@ const SEARCHERS: Readonly<Record<string, ReadonlySet<string>>> = {
 
 /** The index of a searcher's pattern operand, or -1 when an option gives
  *  the pattern or there is none. */
-function patternOperand(program: string, args: readonly ShellWord[]): number {
+export function patternOperand(program: string, args: readonly ShellWord[]): number {
   const values = Object.prototype.hasOwnProperty.call(SEARCHERS, program) ? SEARCHERS[program] : undefined;
   if (!values) return -1;
   const givesPattern = (name: string) => name === "-e" || name === "-f" || name === "--regexp" || name === "--file";

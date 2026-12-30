@@ -127,7 +127,9 @@ export type ToolInput = {
   args: readonly ShellWord[];
   /** Assignments in effect for this invocation (prefix and env wrapper). */
   env: ReadonlyMap<string, ShellWord>;
-  stdin: { piped: boolean; script: string | null };
+  /** producer: the words of the one command whose output is piped in,
+   *  when Glyph knows it (see SimpleCommand.producer). */
+  stdin: { piped: boolean; script: string | null; producer?: readonly ShellWord[] };
   /** Classify a command this one runs. */
   nestedWords(words: readonly ShellWord[], where?: NestedContext): void;
   nestedText(text: string, where?: NestedContext): void;
@@ -380,7 +382,11 @@ function walkParsed(parsed: ParsedShell, collector: Collector, ctx: WalkContext)
     const input = command.redirects.find((redirect) => redirect.op === "<<" || redirect.op === "<<-" || redirect.op === "<<<");
     // A here-document or here-string built at run time is input Glyph cannot see.
     const built = input !== undefined && input.body === null;
-    if (command.words.length) walkWords(command.words, collector, ctx, { piped: command.pipedFrom || built, script: input?.body ?? null });
+    // A redirection of standard input replaces the pipe.
+    const ownInput = command.redirects.some((redirect) => redirect.op.startsWith("<") && (redirect.fd === null || redirect.fd === "0"));
+    if (command.words.length) {
+      walkWords(command.words, collector, ctx, { piped: command.pipedFrom || built, script: input?.body ?? null, producer: ownInput ? undefined : command.producer });
+    }
   }
 }
 
@@ -416,7 +422,11 @@ function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Col
   }
   if (redirect.op === "<" || redirect.op === "<>") collector.path(ctx, target, true);
   if (redirect.op !== "<" && redirect.op !== "<&" && redirect.op !== "<>") return;
-  if (runtimeWord(target)) return;
+  // A file chosen when the command runs could be any file, credentials too.
+  if (runtimeWord(target)) {
+    collector.finding(ctx, { risk: "read-only", sensitive: "secrets", reason: "It reads a file chosen when the command runs, which could hold credentials." });
+    return;
+  }
   if (target.pattern ? sensitiveReadPattern(target.value) : sensitiveReadPath(target.value)) {
     collector.finding(ctx, { risk: "read-only", sensitive: "secrets", reason: `It reads ${target.value}, which can contain credentials.` });
   } else if (target.pattern ? dataReadPattern(target.value) : dataReadPath(target.value)) {
@@ -432,7 +442,7 @@ function programName(word: string): string | null {
   return match ? match[1].toLowerCase() : null;
 }
 
-type Stdin = { piped: boolean; script: string | null };
+type Stdin = { piped: boolean; script: string | null; producer?: readonly ShellWord[] };
 
 function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkContext, stdin: Stdin): void {
   const env = new Map(ctx.env);
@@ -575,7 +585,8 @@ function walkProgram(programWord: ShellWord, args: readonly ShellWord[], collect
   // rg $FLAGS with --pre=…, a file called -rf.txt matched by *.txt).
   if (verdict.risk === "read-only" || verdict.risk === "mutating") {
     const loose = looseWords(program, args);
-    if (loose.length) verdict = { ...verdict, risk: "unknown", reasons: [...(verdict.reasons ?? []), looseReason(programWord.value, loose)] };
+    // The reason it is unknown comes first: it is the one a card shows.
+    if (loose.length) verdict = { ...verdict, risk: "unknown", reasons: [looseReason(programWord.value, loose), ...(verdict.reasons ?? [])] };
   }
   collect(pathWords(program, args));
   if (verdict.folder && ctx.host === null && ctx.container === null) collector.folders.push(verdict.folder);

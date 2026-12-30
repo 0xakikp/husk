@@ -41,6 +41,9 @@ export type SimpleCommand = {
   redirects: ShellRedirect[];
   /** Standard input comes from a pipe. */
   pipedFrom: boolean;
+  /** The words of the command whose output alone is piped in: one simple
+   *  command, with no redirection, before a plain `|`. */
+  producer?: ShellWord[];
   /** Runs in the background (`&`). */
   background: boolean;
 };
@@ -419,7 +422,7 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
   let depth = 0;
   const literal = (word: ShellWord, value: string) => !word.quoted && !word.dynamic && word.value === value;
 
-  const finish = (pipedTo: boolean, background = false) => {
+  const finish = (pipedTo: boolean, background = false, plainPipe = false) => {
     if (pendingRedirect) { problem ??= "a redirection has no target"; pendingRedirect = null; }
     const words = current.words;
     // zsh runs words after `]]` as a command: `if [[ -d . ]] rm -rf x` and
@@ -428,11 +431,15 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
       const close = words.findIndex((word, at) => at > 0 && literal(word, "]]"));
       if (close > 0 && close < words.length - 1) problem ??= "words follow ]], which zsh runs as a command";
     }
+    const finished = current;
     if (current.words.length || current.redirects.length) {
       current.background = background;
       commands.push(current);
     }
     current = { words: [], redirects: [], pipedFrom: pipedTo, background: false };
+    // `{ a; b; } |`, `(a) |` and `done |` leave nothing here: their output
+    // is not one command's.
+    if (pipedTo && plainPipe && finished.words.length && !finished.redirects.length) current.producer = finished.words;
   };
 
   for (let index = 0; index < tokens.length; index++) {
@@ -493,7 +500,7 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
       continue;
     }
     switch (token.op) {
-      case "|": case "|&": features.add("pipe"); finish(true); break;
+      case "|": case "|&": features.add("pipe"); finish(true, false, token.op === "|"); break;
       case "&&": case "||": features.add("chain"); finish(false); break;
       case ";": case "\n":
         if (token.op === ";") features.add("sequence");

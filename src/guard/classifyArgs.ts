@@ -110,7 +110,8 @@ export function parseArgs(args: readonly ShellWord[], table: Flags, options: { c
       if (!table.booleans.has(name)) parsed.unknown.push({ name, position: parsed.positionals.length });
       continue;
     }
-    if (value.startsWith("-") && value.length > 1 && !/^-\d+$/.test(value)) {
+    // -5 is a number unless the table names it (xargs -0, ssh -4).
+    if (value.startsWith("-") && value.length > 1 && (!/^-\d+$/.test(value) || table.booleans.has(value) || table.values.has(value))) {
       if (takesValue(value)) {
         consume(value, args[index + 1]);
         index++;

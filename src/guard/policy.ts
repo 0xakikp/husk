@@ -342,6 +342,8 @@ export function resolveProtection(subject: ProtectionSubject, assignments: reado
   if (location.kind === "local") {
     const seenFolders = new Set<string>();
     for (const folder of subject.folders ?? []) {
+      // A folder chosen when the command runs also leaves every relative
+      // path after it unknown, so it is always reviewed.
       if (folder === null) {
         if (seenFolders.has("")) continue;
         seenFolders.add("");
@@ -366,9 +368,14 @@ export function resolveProtection(subject: ProtectionSubject, assignments: reado
       reasons.push({ kind: "workspace", value: assignment.value, level: assignment.level, source: "assigned", text });
     };
     const label = (assignment: ProtectionAssignment) => PROTECTION_LEVEL_LABEL[assignment.level];
+    // A path Glyph cannot know can only matter through an assignment
+    // stricter than where the command already stands; with none, whatever
+    // folder it turns out to be in is trusted development too. What the
+    // program shows of such a file is the classifier's concern (sensitive).
+    const stricter = assignments.some((assignment) => assignment.kind === "workspace" && RANK[assignment.level] > RANK[currentLevel]);
     for (const path of subject.paths ?? []) {
       if (path === null) {
-        if (seenPaths.has("") || RANK.reviewed <= RANK[currentLevel]) continue;
+        if (seenPaths.has("") || RANK.reviewed <= RANK[currentLevel] || !stricter) continue;
         seenPaths.add("");
         reasons.push({ kind: "workspace", value: null, level: "reviewed", source: "unidentified", text: "It names a path built when the command runs, so Glyph cannot tell which folder it is in." });
         continue;

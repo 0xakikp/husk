@@ -229,10 +229,27 @@ describe("resolution", () => {
 
 /* Independent review of 92bd089 (Phase 10C): H1 and M4. */
 describe("review H1: paths Glyph cannot resolve, and patterns", () => {
-  it("a path built when the command runs is at least Reviewed", () => {
-    const result = resolveProtection(local("/home/dev", { paths: [null] }), []);
+  it("a path built when the command runs is at least Reviewed while a stricter folder is assigned", () => {
+    const result = resolveProtection(local("/home/dev", { paths: [null] }), [ws("/srv/prod", "protected")]);
     expect(result.level).toBe("reviewed");
     expect(result.reasons.map((reason) => reason.text)).toContain("It names a path built when the command runs, so Glyph cannot tell which folder it is in.");
+    expect(resolveProtection(local("/home/dev", { paths: [null] }), [ws("/srv/stage", "reviewed")]).level).toBe("reviewed");
+  });
+
+  /* Second review M2: with nothing stricter assigned, every folder is
+   * trusted development, so a path Glyph cannot know changes nothing. */
+  it("a path built when the command runs changes nothing while nothing stricter is assigned", () => {
+    expect(resolveProtection(local("/home/dev", { paths: [null] }), []).level).toBe("trusted");
+    expect(resolveProtection(local("/home/dev", { paths: [null] }), [ws("/home/dev/x", "trusted")]).level).toBe("trusted");
+    // An SSH host assignment says nothing about local folders.
+    expect(resolveProtection(local("/home/dev", { paths: [null] }), [{ kind: "ssh-host", value: "ops.example.invalid", level: "protected" }]).level).toBe("trusted");
+    expect(resolveProtection(local("/home/dev", { paths: [null] }), []).reasons.some((reason) => reason.source === "unidentified")).toBe(false);
+  });
+
+  it("a folder chosen when the command runs stays Reviewed, assigned or not", () => {
+    // Every relative path after it is unknown too.
+    expect(resolveProtection(local("/home/dev", { folders: [null] }), []).level).toBe("reviewed");
+    expect(resolveProtection(local("/home/dev", { folders: [null] }), [ws("/srv/prod", "protected")]).level).toBe("reviewed");
   });
 
   it("an unresolved path never lowers a stricter folder, and adds no reason there", () => {
