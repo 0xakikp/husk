@@ -24,16 +24,39 @@ fn home_dir() -> Option<PathBuf> {
     }
 }
 
+/// The variable that hands a terminal's key to Glyph's shell integration.
+/// The scripts add the key to the folder, command, SSH, cluster and `husk`
+/// reports they print, and the terminal believes only reports that carry it
+/// once it has seen one, so text a program prints cannot pose as one
+/// (PHASE11 §7). The programs the shell runs can read it, as they could
+/// already write to the terminal: it guards against output, not local code.
+pub const SHELL_KEY_ENV: &str = "HUSK_SHELL_KEY";
+
+/// A key is 32 lowercase hexadecimal characters (128 random bits from the
+/// renderer). Anything else is refused rather than passed to the shell.
+pub fn checked_shell_key(key: Option<String>) -> Result<Option<String>, String> {
+    match key {
+        None => Ok(None),
+        Some(key)
+            if key.len() == 32
+                && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
+        {
+            Ok(Some(key))
+        }
+        Some(_) => Err("Glyph could not start the terminal: its shell key was not valid.".into()),
+    }
+}
+
 /// Build the shell command for a new PTY, wired with Husk integration when the
 /// shell is supported. Falls back to a plain shell otherwise.
-pub fn build_command(cwd: Option<String>) -> Result<CommandBuilder, String> {
+pub fn build_command(cwd: Option<String>, shell_key: Option<&str>) -> Result<CommandBuilder, String> {
     #[cfg(unix)]
     {
-        unix::build(cwd)
+        unix::build(cwd, shell_key)
     }
     #[cfg(windows)]
     {
-        windows::build(cwd)
+        windows::build(cwd, shell_key)
     }
 }
 
@@ -57,10 +80,15 @@ fn ensure_utf8_locale(cmd: &mut CommandBuilder) {
     cmd.env("LANG", fallback);
 }
 
-fn apply_common(cmd: &mut CommandBuilder, cwd: Option<String>) {
+fn apply_common(cmd: &mut CommandBuilder, cwd: Option<String>, shell_key: Option<&str>) {
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("HUSKV2_TERMINAL", "1");
+    // A Glyph started from a Glyph terminal must not hand its own key on.
+    match shell_key {
+        Some(key) => cmd.env(SHELL_KEY_ENV, key),
+        None => cmd.env_remove(SHELL_KEY_ENV),
+    }
     ensure_utf8_locale(cmd);
 
     let resolved_cwd = cwd
@@ -167,10 +195,10 @@ mod unix {
         }
     }
 
-    pub fn build(cwd: Option<String>) -> Result<CommandBuilder, String> {
+    pub fn build(cwd: Option<String>, shell_key: Option<&str>) -> Result<CommandBuilder, String> {
         let (shell, shell_path) = Shell::detect();
         let mut cmd = CommandBuilder::new(&shell_path);
-        super::apply_common(&mut cmd, cwd);
+        super::apply_common(&mut cmd, cwd, shell_key);
 
         match shell {
             Shell::Zsh => {
@@ -359,7 +387,7 @@ mod windows {
 
     const PROFILE_PS1: &str = include_str!("scripts/profile.ps1");
 
-    pub fn build(cwd: Option<String>) -> Result<CommandBuilder, String> {
+    pub fn build(cwd: Option<String>, shell_key: Option<&str>) -> Result<CommandBuilder, String> {
         let shell_path = super::windows_shell_path();
         let shell_name = shell_path
             .file_name()
@@ -369,7 +397,7 @@ mod windows {
         let is_powershell = shell_name == "pwsh.exe" || shell_name == "powershell.exe";
 
         let mut cmd = CommandBuilder::new(&shell_path);
-        super::apply_common(&mut cmd, cwd);
+        super::apply_common(&mut cmd, cwd, shell_key);
 
         if is_powershell {
             match prepare_ps_profile() {
@@ -491,6 +519,65 @@ mod no_user_config_writes {
         ] {
             for forbidden in ["config --global", "config --system", "git config core.", "git config user."] {
                 assert!(!body.contains(forbidden), "{name} contains `{forbidden}`");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shell_keys {
+    use super::*;
+
+    const SCRIPTS: [(&str, &str); 4] = [
+        ("zshrc.zsh", include_str!("scripts/zshrc.zsh")),
+        ("bashrc.bash", include_str!("scripts/bashrc.bash")),
+        ("init.fish", include_str!("scripts/init.fish")),
+        ("profile.ps1", include_str!("scripts/profile.ps1")),
+    ];
+    const KEY: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn only_a_well_formed_key_reaches_the_shell() {
+        assert_eq!(checked_shell_key(None), Ok(None));
+        assert_eq!(checked_shell_key(Some(KEY.into())), Ok(Some(KEY.into())));
+        for bad in [
+            "",
+            "0123456789abcdef",
+            "0123456789ABCDEF0123456789ABCDEF",
+            "0123456789abcdef0123456789abcdeg",
+            "0123456789abcdef0123456789abcdef0",
+            "0123456789abcdef0123456789abcde\n",
+            "0123456789abcdef012345678;abcdef",
+        ] {
+            assert!(checked_shell_key(Some(bad.into())).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_shell_gets_its_own_key_and_never_an_inherited_one() {
+        let mut cmd = CommandBuilder::new("sh");
+        apply_common(&mut cmd, None, Some(KEY));
+        assert_eq!(cmd.get_env(SHELL_KEY_ENV).and_then(|v| v.to_str()), Some(KEY));
+        let mut nested = CommandBuilder::new("sh");
+        nested.env(SHELL_KEY_ENV, "an outer terminal's key");
+        apply_common(&mut nested, None, None);
+        assert_eq!(nested.get_env(SHELL_KEY_ENV), None);
+    }
+
+    #[test]
+    fn every_report_the_terminal_believes_carries_the_key() {
+        for (name, body) in SCRIPTS {
+            assert!(body.contains("HUSK_SHELL_KEY"), "{name} never reads its key");
+            for unkeyed in ["]777;husk;", "]778;husk;", "]779;husk;", "]781;husk;"] {
+                assert!(!body.contains(unkeyed), "{name} prints `{unkeyed}` without the key");
+            }
+            for line in body.lines().filter(|line| !line.trim_start().starts_with('#')) {
+                if ["]777;", "]778;", "]779;", "]781;"].iter().any(|osc| line.contains(osc)) {
+                    assert!(line.contains("husk_tag") || line.contains("__HUSK_TAG"), "{name}: {line}");
+                }
+                if ["]7;file://", "]133;C", "]133;D"].iter().any(|osc| line.contains(osc)) {
+                    assert!(line.contains("husk_mark") || line.contains("__HUSK_MARK"), "{name}: {line}");
+                }
             }
         }
     }

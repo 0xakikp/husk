@@ -7,6 +7,18 @@ if set -q __HUSK_HOOKS_LOADED
 end
 set -g __HUSK_HOOKS_LOADED 1
 
+# Glyph gives each terminal a random key (HUSK_SHELL_KEY) and believes the
+# folder, command, cluster and `husk` reports below only when they carry it,
+# so text a program prints cannot pose as one (PHASE11 §7). It stays exported
+# so a nested or re-executed shell keeps reporting.
+if string match -qr '^[0-9a-f]{32}$' -- "$HUSK_SHELL_KEY"
+    set -g __husk_tag "husk@$HUSK_SHELL_KEY"
+    set -g __husk_mark ";husk@$HUSK_SHELL_KEY"
+else
+    set -g __husk_tag husk
+    set -g __husk_mark ""
+end
+
 # Same session-only rule as zsh (3104f81): Glyph owns suggestions, and the
 # shell's own ghost text can be accepted by the arrow keys Glyph sends for
 # click-to-position, which looks like a phantom paste. fish 3.4+ honours this
@@ -37,23 +49,23 @@ end
 # value joining (including path variables). No environment or file reads.
 function __husk_report_kubeconfig
     if test -n "$SSH_CONNECTION$SSH_CLIENT$SSH_TTY"
-        printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+        printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$__husk_tag"
         return
     end
     if not set -q -x KUBECONFIG; or test -z "$KUBECONFIG"
         if set -q -x HOME; and string match -q '/*' -- "$HOME"; and test (string length -- "$HOME") -le 8178
             set -l __husk_default "$HOME/.kube/config"
-            printf '\e]779;husk;kubeconfig;1;unset;%s\e\\' (string escape --style=url -- "$__husk_default")
+            printf '\e]779;%s;kubeconfig;1;unset;%s\e\\' "$__husk_tag" (string escape --style=url -- "$__husk_default")
         else
-            printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+            printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$__husk_tag"
         end
         return
     end
     if test (string length -- "$KUBECONFIG") -gt 8192
-        printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+        printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$__husk_tag"
         return
     end
-    printf '\e]779;husk;kubeconfig;1;value;%s\e\\' (string escape --style=url -- "$KUBECONFIG")
+    printf '\e]779;%s;kubeconfig;1;value;%s\e\\' "$__husk_tag" (string escape --style=url -- "$KUBECONFIG")
 end
 
 # Only selected exported paths/names; Docker host is a boolean, never its URL.
@@ -63,11 +75,11 @@ end
 function __husk_report_context
     set -l __husk_previous $status
     if test -n "$SSH_CONNECTION$SSH_CLIENT$SSH_TTY"
-        printf '\e]781;husk;context;2;unavailable\e\\'
+        printf '\e]781;%s;context;2;unavailable\e\\' "$__husk_tag"
         return $__husk_previous
     end
     # The user prompt may have changed cwd since the first OSC7.
-    printf '\e]7;file://%s%s\e\\' "$__HUSK_HOST" (__husk_urlencode_path "$PWD")
+    printf '\e]7;file://%s%s%s\e\\' "$__HUSK_HOST" (__husk_urlencode_path "$PWD") "$__husk_mark"
     set -l __husk_home ''
     set -l __husk_kube ''
     set -l __husk_default ''
@@ -126,7 +138,7 @@ function __husk_report_context
     end
     # Bound work before encoding, then enforce UTF-8 byte limits without a CLI.
     if test (string length -- "$__husk_kube") -gt 8192; or test (string length -- "$__husk_default") -gt 8192; or test (string length -- "$__husk_docker") -gt 8192; or test (string length -- "$__husk_context") -gt 1024
-        printf '\e]781;husk;context;2;unavailable\e\\'
+        printf '\e]781;%s;context;2;unavailable\e\\' "$__husk_tag"
     else
         set -l __husk_encoded
         set -l __husk_index 0
@@ -145,7 +157,7 @@ function __husk_report_context
             end
             set __husk_total (math $__husk_total + $__husk_bytes)
             if test $__husk_bytes -gt $__husk_max; or test $__husk_total -gt 24576
-                printf '\e]781;husk;context;2;unavailable\e\\'
+                printf '\e]781;%s;context;2;unavailable\e\\' "$__husk_tag"
                 return $__husk_previous
             end
             set -a __husk_encoded "$__husk_part"
@@ -169,12 +181,12 @@ function __husk_report_context
             end
             set __husk_total (math $__husk_total + $__husk_bytes)
             if test $__husk_bytes -gt $__husk_max; or test $__husk_total -gt 24576
-                printf '\e]781;husk;context;2;unavailable\e\\'
+                printf '\e]781;%s;context;2;unavailable\e\\' "$__husk_tag"
                 return $__husk_previous
             end
             set __husk_tail "$__husk_tail;$__husk_part"
         end
-        printf '\e]781;husk;context;2;%s;%s;%s;%s;%s%s\e\\' "$__husk_encoded[1]" "$__husk_encoded[2]" "$__husk_encoded[3]" "$__husk_encoded[4]" "$__husk_host" "$__husk_tail"
+        printf '\e]781;%s;context;2;%s;%s;%s;%s;%s%s\e\\' "$__husk_tag" "$__husk_encoded[1]" "$__husk_encoded[2]" "$__husk_encoded[3]" "$__husk_encoded[4]" "$__husk_host" "$__husk_tail"
     end
     return $__husk_previous
 end
@@ -185,8 +197,8 @@ end
 
 function fish_prompt
     set -l __husk_status $status
-    printf '\e]133;D;%d\e\\' $__husk_status
-    printf '\e]7;file://%s%s\e\\' "$__HUSK_HOST" (__husk_urlencode_path "$PWD")
+    printf '\e]133;D;%d%s\e\\' $__husk_status "$__husk_mark"
+    printf '\e]7;file://%s%s%s\e\\' "$__HUSK_HOST" (__husk_urlencode_path "$PWD") "$__husk_mark"
     printf '\e]133;A\e\\'
     __husk_restore_status $__husk_status
     if functions -q __husk_user_prompt
@@ -203,9 +215,9 @@ end
 function __husk_preexec --on-event fish_preexec
     set -l cmd "$argv[1]"
     if test -n "$cmd"
-        printf '\e]778;husk;cmd;%s\e\\' "$cmd"
+        printf '\e]778;%s;cmd;%s\e\\' "$__husk_tag" "$cmd"
     end
-    printf '\e]133;C\e\\'
+    printf '\e]133;C%s\e\\' "$__husk_mark"
 end
 
 # ---------------------------------------------------------------------------
@@ -213,7 +225,7 @@ end
 # ---------------------------------------------------------------------------
 
 function _husk_emit
-    printf '\e]777;husk;%s\e\\' "$argv[1]"
+    printf '\e]777;%s;%s\e\\' "$__husk_tag" "$argv[1]"
 end
 
 function husk

@@ -1,19 +1,24 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readTrailingKey } from "./shellKey";
 
 const source = readFileSync(new URL("../../src-tauri/src/scripts/zshrc.zsh", import.meta.url), "utf8");
 // Execute only the production precmd hook, never the startup script that loads
 // user dotfiles, modifies aliases/config, or starts plugin processes.
 const hook = source.slice(source.indexOf("  _husk_precmd() {"), source.indexOf("  _husk_preexec() {"));
-function run(extra: string) {
+// The key header, so the hook prints what a Glyph shell prints.
+const keyHeader = source.match(/^_husk_key=[\s\S]*?^unset _husk_key$/m)![0];
+const KEY = "0123456789abcdef0123456789abcdef";
+function run(extra: string, key = "") {
   return execFileSync("/bin/zsh", ["-f", "-c", `
+    ${keyHeader}
     _husk_urlencode() { print -rn -- "$1"; }
     _husk_detect_remote() { return 0; }
     __husk_report_kubeconfig() { return 0; }
     ${hook}
     ${extra}
-  `], { encoding: "utf8", timeout: 5000 });
+  `], { encoding: "utf8", timeout: 5000, env: { ...process.env, HUSK_SHELL_KEY: key } });
 }
 
 describe.skipIf(!existsSync("/bin/zsh"))("bundled zsh prompt hooks", () => {
@@ -48,5 +53,17 @@ describe.skipIf(!existsSync("/bin/zsh"))("bundled zsh prompt hooks", () => {
   it("preserves the previous command's exit code when enabling theme integration", () => {
     const output = run(`p10k() { return 0; }; _p9k_set_prompt() { :; }; false; _husk_precmd`);
     expect(output).toContain("\x1b]133;D;1\x1b\\");
+  });
+
+  it("adds the terminal's key to the command's end and the folder, not to the prompt mark", () => {
+    const output = run(`PS1='project ❯ '; false; _husk_precmd; print -Pn -- "$PS1"`, KEY);
+    const reports = output.split("\x1b\\").map((osc) => /\x1b\](7|133);(.*)$/s.exec(osc)).filter((match) => match !== null);
+    const end = reports.find((match) => match[1] === "133" && match[2].startsWith("D"))!;
+    const folder = reports.find((match) => match[1] === "7")!;
+    expect(readTrailingKey(end[2], KEY)).toEqual({ origin: "shell", data: "D;1" });
+    expect(readTrailingKey(folder[2], KEY).origin).toBe("shell");
+    expect(readTrailingKey(folder[2], KEY).data).toMatch(/^file:\/\//);
+    // The prompt mark stays unkeyed: themes draw their own (registry.ts).
+    expect(output).toMatch(/\x1b\]133;B(?!;husk@)/);
   });
 });

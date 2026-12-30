@@ -134,7 +134,7 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
   }).join("\n");
   // OSC 7 includes the working directory. Keep checkout names such as
   // /private/tmp out of the credential-leak assertions below.
-  const run = (setup: string) => execFileSync(shell, [...args, "-c", helpers + "\n" + setup], { cwd: "/bin", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", HOME: "/fixture/home" }, encoding: "utf8", timeout: 4_000 });
+  const run = (setup: string) => execFileSync(shell, [...args, "-c", source.match(/^_husk_key=[\s\S]*?^unset _husk_key$/m)![0] + "\n" + helpers + "\n" + setup], { cwd: "/bin", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", HOME: "/fixture/home" }, encoding: "utf8", timeout: 4_000 });
   const output = (setup: string) => run(setup + "\n__husk_report_context");
   const metadata = (text: string) => parseContextOsc(text.match(/\x1b\]781;([^\x1b]*)\x1b\\/)?.[1] ?? "");
   const report = (setup: string) => metadata(output(setup));
@@ -243,8 +243,9 @@ it("emits version 2 from fish and PowerShell with every selector, and no credent
     const report = file === "profile.ps1"
       ? script.slice(script.indexOf("function global:__husk_report_context"), script.indexOf("\n}\n", script.indexOf("function global:__husk_report_context")))
       : script.slice(script.indexOf("__husk_report_context"), script.indexOf(file === "init.fish" ? "\nend\n" : "\n  }\n", script.indexOf("__husk_report_context")));
-    expect(report, file).not.toContain("husk;context;1;");
-    expect(report, file).toContain("husk;context;2;");
+    expect(report, file).not.toContain(";context;1;");
+    // Version 2, led by the terminal's key (shellKey.ts).
+    expect(report, file).toMatch(/\]781;(?:%s|\$\(\$global:__HUSK_TAG\));context;2;/);
     for (const name of selectors) expect(report, `${file} ${name}`).toContain(name);
     expect(report, file).not.toMatch(/SECRET|SESSION_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|KEY_FILE|PASSWORD/);
   }

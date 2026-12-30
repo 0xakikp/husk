@@ -30,6 +30,8 @@ afterEach(() => {
 });
 
 const spawns = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "pty_spawn");
+// Every shell gets its own key (shellKey.ts, registry.shellKey.test.ts).
+const KEY = expect.stringMatching(/^[0-9a-f]{32}$/);
 const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
 
 async function newSession() {
@@ -52,7 +54,7 @@ describe("a new shell starts at its pane's measured size", () => {
 
     setSessionVisible(leaf, true);
     await settle();
-    expect(spawns()).toEqual([["pty_spawn", { cols: 63, rows: 31, cwd: "/project" }]]);
+    expect(spawns()).toEqual([["pty_spawn", { cols: 63, rows: 31, cwd: "/project", shellKey: KEY }]]);
   });
 
   it("spawns after the single fit of a pane attached once it is already shown", async () => {
@@ -68,7 +70,7 @@ describe("a new shell starts at its pane's measured size", () => {
     attachSession(leaf, host);
     await settle();
     expect(fit).toHaveBeenCalledTimes(1);
-    expect(spawns()).toEqual([["pty_spawn", { cols: 63, rows: 31, cwd: "/project" }]]);
+    expect(spawns()).toEqual([["pty_spawn", { cols: 63, rows: 31, cwd: "/project", shellKey: KEY }]]);
   });
 
   it("counts a pane whose measured grid is already xterm's own", async () => {
@@ -76,7 +78,7 @@ describe("a new shell starts at its pane's measured size", () => {
     vi.spyOn(session.fitAddon, "proposeDimensions").mockReturnValue({ cols: session.term.cols, rows: session.term.rows });
     setSessionVisible(leaf, true);
     await settle();
-    expect(spawns()).toEqual([["pty_spawn", { cols: 80, rows: 24, cwd: "/project" }]]);
+    expect(spawns()).toEqual([["pty_spawn", { cols: 80, rows: 24, cwd: "/project", shellKey: KEY }]]);
   });
 
   it("starts a shell that is never measured at the default grid after a short wait", async () => {
@@ -88,7 +90,7 @@ describe("a new shell starts at its pane's measured size", () => {
     await vi.advanceTimersByTimeAsync(1_400);
     expect(spawns()).toEqual([]);
     await vi.advanceTimersByTimeAsync(200);
-    expect(spawns()).toEqual([["pty_spawn", { cols: 80, rows: 24, cwd: "/project" }]]);
+    expect(spawns()).toEqual([["pty_spawn", { cols: 80, rows: 24, cwd: "/project", shellKey: KEY }]]);
   });
 
   it("never starts the shell of a terminal closed while it waits", async () => {
@@ -110,6 +112,6 @@ describe("a new shell starts at its pane's measured size", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     void restartSession(leaf);
     await settle();
-    expect(spawns().slice(-1)).toEqual([["pty_spawn", { cols: 90, rows: 30, cwd: "/project" }]]);
+    expect(spawns().slice(-1)).toEqual([["pty_spawn", { cols: 90, rows: 30, cwd: "/project", shellKey: KEY }]]);
   });
 });

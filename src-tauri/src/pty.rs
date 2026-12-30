@@ -5,7 +5,7 @@ use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, Pt
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -18,7 +18,6 @@ const MAX_PENDING_OUTPUT: usize = 1024 * 1024;
 // Bound JSON/event/xterm queues even when the webview is slow or suspended.
 // Credits return only after xterm has parsed the corresponding packet.
 const MAX_OUTSTANDING_OUTPUT: usize = 256 * 1024;
-const MAX_CAPTURE_BYTES: usize = 4 * 1024 * 1024;
 const IO_POLL: Duration = Duration::from_millis(100);
 
 /// Some monotonic clocks exclude laptop suspend. Either clock expiring cancels
@@ -41,9 +40,6 @@ impl Deadline {
                 .duration_since(SystemTime::now())
                 .unwrap_or_default(),
         )
-    }
-    fn limited_to(&self, duration: Duration) -> Self {
-        Self::after(self.remaining().min(duration))
     }
 }
 
@@ -101,85 +97,6 @@ struct WriteRequest {
     deadline: Deadline,
     result: mpsc::SyncSender<Result<(), String>>,
 }
-struct CaptureProgress {
-    bytes: Vec<u8>,
-    complete: bool,
-    error: Option<String>,
-}
-struct Capture {
-    marker: Vec<u8>,
-    progress: Mutex<CaptureProgress>,
-    changed: Condvar,
-}
-impl Capture {
-    fn new(marker: Vec<u8>) -> Self {
-        Self {
-            marker,
-            progress: Mutex::new(CaptureProgress {
-                bytes: Vec::new(),
-                complete: false,
-                error: None,
-            }),
-            changed: Condvar::new(),
-        }
-    }
-    fn feed(&self, bytes: &[u8]) {
-        let mut progress = self.progress.lock().unwrap_or_else(|e| e.into_inner());
-        if progress.complete || progress.error.is_some() {
-            return;
-        }
-        if progress.bytes.len().saturating_add(bytes.len()) > MAX_CAPTURE_BYTES {
-            progress.error = Some(
-                "Terminal capture exceeded 4 MiB. Use SFTP for larger files; nothing was retried."
-                    .into(),
-            );
-        } else {
-            let start = progress
-                .bytes
-                .len()
-                .saturating_sub(self.marker.len().saturating_sub(1));
-            progress.bytes.extend_from_slice(bytes);
-            if let Some(offset) = progress.bytes[start..]
-                .windows(self.marker.len())
-                .position(|part| part == self.marker)
-            {
-                progress.bytes.truncate(start + offset);
-                progress.complete = true;
-            }
-        }
-        self.changed.notify_all();
-    }
-    fn fail(&self, message: &str) {
-        let mut progress = self.progress.lock().unwrap_or_else(|e| e.into_inner());
-        if !progress.complete && progress.error.is_none() {
-            progress.error = Some(message.into());
-        }
-        self.changed.notify_all();
-    }
-    fn wait(&self, deadline: Deadline) -> Result<String, String> {
-        let mut progress = self.progress.lock().unwrap_or_else(|e| e.into_inner());
-        loop {
-            if let Some(error) = &progress.error {
-                return Err(error.clone());
-            }
-            if progress.complete {
-                return Ok(strip_kubeconfig_metadata(&String::from_utf8_lossy(
-                    &progress.bytes,
-                )));
-            }
-            let remaining = deadline.remaining();
-            if remaining.is_zero() {
-                return Err("Terminal capture timed out. The command may still be running; nothing was retried.".into());
-            }
-            progress = self
-                .changed
-                .wait_timeout(progress, remaining.min(IO_POLL))
-                .unwrap_or_else(|e| e.into_inner())
-                .0;
-        }
-    }
-}
-
 struct PtySession {
     master: Mutex<Box<dyn MasterPty + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
@@ -188,7 +105,6 @@ struct PtySession {
     closed: AtomicBool,
     output: Mutex<OutputState>,
     attached: Condvar,
-    capture: Mutex<Option<Arc<Capture>>>,
     emit: EventSink,
 }
 impl PtySession {
@@ -207,37 +123,16 @@ impl PtySession {
             }
             *current = status.clone();
         }
-        if let Some(capture) = self
-            .capture
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            capture.fail(
-                status
-                    .message
-                    .as_deref()
-                    .unwrap_or("The terminal is no longer connected."),
-            );
-        }
         let output = self.output.lock().unwrap_or_else(|e| e.into_inner());
         if output.attached {
             let _ = (self.emit)(PtyEvent::Status(status));
         }
     }
     fn publish(&self, bytes: &[u8]) -> bool {
-        if let Some(capture) = self
-            .capture
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            capture.feed(bytes);
-        }
         let mut output = self.output.lock().unwrap_or_else(|e| e.into_inner());
         // Pause only this reader. Attached output is credit limited; startup
         // output is bounded separately until the frontend subscribes. Never
-        // hold capture, registry or input locks while waiting for the parser.
+        // hold registry or input locks while waiting for the parser.
         while ((!output.attached && output.bytes + bytes.len() > MAX_PENDING_OUTPUT)
             || (output.attached
                 && (output.bytes > 0
@@ -388,7 +283,6 @@ impl PtyState {
     }
 }
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
-static NEXT_CAPTURE: AtomicU64 = AtomicU64::new(1);
 
 /// Unix fd clones share O_NONBLOCK. Both reader and writer handle WouldBlock.
 /// The poll-only fd is separately owned to prevent fd-reuse races on close.
@@ -603,7 +497,6 @@ fn spawn_session(
         closed: AtomicBool::new(false),
         output: Mutex::new(OutputState::default()),
         attached: Condvar::new(),
-        capture: Mutex::new(None),
         emit,
     });
     let input_session = Arc::downgrade(&session);
@@ -662,7 +555,9 @@ pub async fn pty_spawn(
     cols: u16,
     rows: u16,
     cwd: Option<String>,
+    shell_key: Option<String>,
 ) -> Result<u32, String> {
+    let shell_key = crate::shell_init::checked_shell_key(shell_key)?;
     let sessions = state.sessions.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -674,7 +569,12 @@ pub async fn pty_spawn(
                 .emit(&format!("pty://exit/{id}"), status)
                 .map_err(|e| e.to_string()),
         });
-        let session = spawn_session(crate::shell_init::build_command(cwd)?, cols, rows, emit)?;
+        let session = spawn_session(
+            crate::shell_init::build_command(cwd, shell_key.as_deref())?,
+            cols,
+            rows,
+            emit,
+        )?;
         sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -716,14 +616,6 @@ pub fn pty_status(state: State<'_, PtyState>, id: u32) -> PtyStatus {
 #[tauri::command]
 pub async fn pty_write(state: State<'_, PtyState>, id: u32, data: String) -> Result<(), String> {
     let session = state.session(id)?;
-    if session
-        .capture
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_some()
-    {
-        return Err("A terminal file capture is in progress. This input was not sent.".into());
-    }
     let deadline = Deadline::after(INPUT_TIMEOUT);
     let received = session.enqueue(data.into_bytes(), deadline)?;
     tauri::async_runtime::spawn_blocking(move || await_write(received, deadline))
@@ -777,76 +669,6 @@ pub async fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String>
     }
     Ok(())
 }
-fn capture_command(
-    session: &PtySession,
-    command: String,
-    timeout: Duration,
-) -> Result<String, String> {
-    session.ensure_running()?;
-    let deadline = Deadline::after(timeout);
-    let token = NEXT_CAPTURE.fetch_add(1, Ordering::Relaxed);
-    // Unknown OSCs are ignored by xterm. Escaped source cannot impersonate the
-    // actual marker. This printf syntax also works in fish, unlike "$?".
-    let marker = format!("\u{1b}]780;husk-capture;{token}\u{7}");
-    let capture = Arc::new(Capture::new(marker.into_bytes()));
-    {
-        let mut current = session.capture.lock().unwrap_or_else(|e| e.into_inner());
-        if current.is_some() {
-            return Err("A terminal capture is already in progress.".into());
-        }
-        *current = Some(capture.clone());
-    }
-    let result = (|| {
-        let data =
-            format!("{command}\nprintf '\\033]780;husk-capture;{token}\\007'\n").into_bytes();
-        let write_deadline = deadline.limited_to(INPUT_TIMEOUT);
-        let received = session.enqueue(data, write_deadline)?;
-        await_write(received, write_deadline)?;
-        capture.wait(deadline)
-    })();
-    *session.capture.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    result
-}
-/// Legacy bridge subscribes to the normal reader; no competing read or drain.
-#[tauri::command]
-pub async fn pty_capture(
-    state: State<'_, PtyState>,
-    id: u32,
-    command: String,
-    timeout_ms: u64,
-) -> Result<String, String> {
-    let session = state.session(id)?;
-    let timeout = Duration::from_millis(timeout_ms.clamp(50, 30_000));
-    tauri::async_runtime::spawn_blocking(move || capture_command(&session, command, timeout))
-        .await
-        .map_err(|e| format!("Terminal capture failed: {e}"))?
-}
-
-/// Private prompt metadata must never become copied files or AI context.
-fn strip_kubeconfig_metadata(mut text: &str) -> String {
-    let mut public = String::with_capacity(text.len());
-    loop {
-        let next = ["\u{1b}]779;", "\u{9d}779;"]
-            .into_iter()
-            .filter_map(|prefix| text.find(prefix).map(|start| (start, prefix.len())))
-            .min_by_key(|(start, _)| *start);
-        let Some((start, prefix_len)) = next else {
-            public.push_str(text);
-            return public;
-        };
-        public.push_str(&text[..start]);
-        let private = &text[start + prefix_len..];
-        let end = ["\u{7}", "\u{9c}", "\u{1b}\\"]
-            .into_iter()
-            .filter_map(|marker| private.find(marker).map(|end| (end, marker.len())))
-            .min_by_key(|(end, _)| *end);
-        let Some((end, marker_len)) = end else {
-            return public;
-        };
-        text = &private[end + marker_len..];
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -888,8 +710,7 @@ mod tests {
             closed: AtomicBool::new(false),
             output: Mutex::new(OutputState::default()),
             attached: Condvar::new(),
-            capture: Mutex::new(None),
-            emit: Arc::new(move |event| events.send(event).map_err(|e| e.to_string())),
+                emit: Arc::new(move |event| events.send(event).map_err(|e| e.to_string())),
         });
         (session, queued, slave, io, received)
     }
@@ -1106,80 +927,6 @@ mod tests {
         assert!(!session.closed.load(Ordering::Acquire));
     }
 
-    #[test]
-    fn capture_is_bounded_and_accepts_a_marker_split_between_reads() {
-        let capture = Capture::new(b"DONE".to_vec());
-        capture.feed(b"fixture\x1b]779;private\x07DO");
-        capture.feed(b"NEignored tail");
-        assert_eq!(
-            capture
-                .wait(Deadline::after(Duration::from_millis(20)))
-                .unwrap(),
-            "fixture"
-        );
-        let timed = Capture::new(b"DONE".to_vec());
-        assert!(timed
-            .wait(Deadline::after(Duration::from_millis(20)))
-            .unwrap_err()
-            .contains("timed out"));
-        let oversized = Capture::new(b"DONE".to_vec());
-        oversized.feed(&vec![b'x'; MAX_CAPTURE_BYTES + 1]);
-        assert!(oversized
-            .wait(Deadline::after(Duration::from_millis(20)))
-            .unwrap_err()
-            .contains("4 MiB"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn capture_uses_normal_output_and_timeout_releases_its_subscription() {
-        let (session, queued, _slave, _io, events) = fixture();
-        session.attach().unwrap();
-        let capture_session = session.clone();
-        let capture = thread::spawn(move || {
-            capture_command(
-                &capture_session,
-                "fixture".into(),
-                Duration::from_millis(500),
-            )
-        });
-        let request = queued.recv_timeout(Duration::from_secs(1)).unwrap();
-        request.result.send(Ok(())).unwrap();
-        let marker = session
-            .capture
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .marker
-            .clone();
-        assert!(session.publish(b"file bytes"));
-        assert!(session.publish(&marker));
-        assert_eq!(capture.join().unwrap().unwrap(), "file bytes");
-        assert!(matches!(events.try_recv().unwrap(), PtyEvent::Data(_)));
-        assert!(session.capture.lock().unwrap().is_none());
-        let capture_session = session.clone();
-        let capture = thread::spawn(move || {
-            capture_command(
-                &capture_session,
-                "fixture".into(),
-                Duration::from_millis(50),
-            )
-        });
-        queued
-            .recv_timeout(Duration::from_secs(1))
-            .unwrap()
-            .result
-            .send(Ok(()))
-            .unwrap();
-        assert!(capture.join().unwrap().is_err());
-        assert!(session.capture.lock().unwrap().is_none());
-        assert_eq!(session.status(), PtyStatus::running());
-        assert!(session
-            .enqueue(b"next input".to_vec(), Deadline::after(INPUT_TIMEOUT))
-            .is_ok());
-    }
-
     #[cfg(unix)]
     #[test]
     fn queue_and_input_sizes_are_bounded_and_closed_ids_fail() {
@@ -1318,18 +1065,5 @@ mod tests {
         assert_eq!(session.output.lock().unwrap().bytes, b"still bounded".len());
         assert_eq!(session.output.lock().unwrap().outstanding_bytes, 0);
         session.close().unwrap();
-    }
-
-    #[test]
-    fn captures_exclude_private_kubeconfig_osc() {
-        assert_eq!(strip_kubeconfig_metadata("before\u{1b}]779;husk;kubeconfig;1;value;/private/config\u{1b}\\after\u{1b}]133;B\u{1b}\\"), "beforeafter\u{1b}]133;B\u{1b}\\");
-        assert_eq!(
-            strip_kubeconfig_metadata("a\u{9d}779;private\u{9c}b\u{1b}]779;private\u{7}c"),
-            "abc"
-        );
-        assert_eq!(
-            strip_kubeconfig_metadata("visible\u{1b}]779;unfinished/private"),
-            "visible"
-        );
     }
 }

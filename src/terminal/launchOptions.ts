@@ -15,10 +15,12 @@ export function buildPtySpawnArgs(source: {
   cwd: unknown;
   initialCwd: unknown;
   isRemoteShell: boolean;
-}): { cols: number; rows: number; cwd: string | null } {
+  shellKey?: string;
+}): { cols: number; rows: number; cwd: string | null; shellKey: string | null } {
   return {
     cols: source.cols || 80,
     rows: source.rows || 24,
+    shellKey: source.shellKey || null,
     cwd: resolveTerminalLaunchCwd(
       source.isRemoteShell ? undefined : source.cwd,
       source.initialCwd,

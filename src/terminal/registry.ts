@@ -47,6 +47,7 @@ import { getWorkspaceRoot, syncWorkspaceRootToCwd } from "../workspace/store";
 import { interceptTerminalInput } from "../ai/terminalInput";
 import { sanitizeClipboardPaste } from "./pasteSanitizer";
 import { parseBridgeOsc, dispatchBridge } from "../bridge";
+import { createShellKey, readLeadingKey, readTrailingKey, type ShellReport } from "./shellKey";
 import type { Terminal as XTermType } from "@xterm/xterm";
 import type { SearchAddon as SearchAddonType } from "@xterm/addon-search";
 import type { FitAddon as FitAddonType } from "@xterm/addon-fit";
@@ -155,6 +156,9 @@ type Session = {
   kubeconfigCapture: TerminalKubeconfigCapture;
   contextCapture: TerminalContextCapture;
   kubeconfigOutputFilter: KubeconfigOutputFilter;
+  /** This shell's key, and whether it has sent a keyed report (shellKey.ts). */
+  shellKey: string;
+  shellKeyed: boolean;
   initialCwd: string | undefined;
   callbacks: TerminalCallbacks;
   unlisteners: UnlistenFn[];
@@ -687,6 +691,8 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     kubeconfigCapture: new TerminalKubeconfigCapture(),
     contextCapture: new TerminalContextCapture(),
     kubeconfigOutputFilter: new KubeconfigOutputFilter(),
+    shellKey: "",
+    shellKeyed: false,
     initialCwd: resolveTerminalLaunchCwd(initialCwd),
     callbacks: {},
     unlisteners: [],
@@ -767,7 +773,23 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   session.unlisteners.push(() => welcomeOutputListener.dispose(), () => welcomeClearListener.dispose(), () => welcomeResetListener.dispose());
 
   // ── OSC Handlers ──────────────────────────────────────────────────────────
-  term.parser.registerOscHandler(7, (data) => {
+  /* A keyed terminal's own shell reports keyed (shellKey.ts). An unkeyed
+     report there is text the terminal displayed, so it may not move the
+     folder, end a command or say the terminal is local again. */
+  const shellReport = (raw: string, keyAt: "lead" | "end"): ShellReport | null => {
+    const report = keyAt === "lead" ? readLeadingKey(raw, session.shellKey) : readTrailingKey(raw, session.shellKey);
+    if (report.origin === "forged") return null;
+    if (report.origin === "shell") session.shellKeyed = true;
+    return report;
+  };
+  const displayed = (report: ShellReport) => report.origin === "unkeyed" && session.shellKeyed;
+
+  term.parser.registerOscHandler(7, (raw) => {
+    const report = shellReport(raw, "end");
+    // During SSH an unkeyed folder comes from the remote shell and names its
+    // folder; it can neither end SSH nor reach the local workspace (below).
+    if (!report || (displayed(report) && !session.isRemoteShell)) return true;
+    const data = report.data;
     const cwd = parseOsc7Cwd(data);
     if (cwd) {
       session.cwd = cwd;
@@ -786,7 +808,14 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     return true;
   });
 
-  term.parser.registerOscHandler(133, (data) => {
+  term.parser.registerOscHandler(133, (raw) => {
+    const report = shellReport(raw, "end");
+    if (!report) return true;
+    const data = report.data;
+    // Prompt marks (B) stay open to themes such as Powerlevel10k, which draw
+    // their own: they move no state the Guard or the Pilot reads. A command's
+    // start and end (C, D) must be the shell's.
+    if (displayed(report) && (data.startsWith("C") || data.startsWith("D"))) return true;
     if (session.promptTracker.observeRightPrompt(data)) return true;
     if (!session.shellCommandMarkers.accept(data)) return true;
     if (data.startsWith("B")) {
@@ -953,7 +982,10 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     return true;
   });
 
-  term.parser.registerOscHandler(778, (data) => {
+  term.parser.registerOscHandler(778, (raw) => {
+    const report = shellReport(raw, "lead");
+    if (!report || displayed(report)) return true;
+    const data = report.data;
     if (!data.startsWith("husk;cmd;")) return true;
     noteTerminalWelcomeCommand(leafId);
     session.shellCommandMarkers.announceCommand();
@@ -988,20 +1020,28 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     return true;
   });
 
-  term.parser.registerOscHandler(KUBECONFIG_OSC, (data) => {
-    session.kubeconfigCapture.observe(data, session.commandOutputScope.getGeneration(), session.cwd);
+  term.parser.registerOscHandler(KUBECONFIG_OSC, (raw) => {
+    const report = shellReport(raw, "lead");
+    if (!report || displayed(report)) return true;
+    session.kubeconfigCapture.observe(report.data, session.commandOutputScope.getGeneration(), session.cwd);
     return true;
   });
 
-  term.parser.registerOscHandler(CONTEXT_OSC, (data) => {
-    session.contextCapture.observe(data, session.commandOutputScope.getGeneration(), session.cwd);
+  term.parser.registerOscHandler(CONTEXT_OSC, (raw) => {
+    const report = shellReport(raw, "lead");
+    if (!report || displayed(report)) return true;
+    session.contextCapture.observe(report.data, session.commandOutputScope.getGeneration(), session.cwd);
     return true;
   });
 
-  term.parser.registerOscHandler(777, (data) => {
-    const cmd = parseBridgeOsc(data);
+  term.parser.registerOscHandler(777, (raw) => {
+    const report = shellReport(raw, "lead");
+    if (!report) return true;
+    const cmd = parseBridgeOsc(report.data);
     if (!cmd) return true;
     if (cmd.kind === "remote") {
+      // Output may say the terminal is remote (more caution), never local.
+      if (displayed(report) && !cmd.isRemote) return true;
       if (cmd.isRemote) dismissTerminalWelcome(leafId);
       if (cmd.isRemote) session.commandOutputScope.enterRemote();
       else session.commandOutputScope.leaveRemote();
@@ -1011,7 +1051,9 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       if (session.active) setActiveRemoteTerminal({ isRemote: cmd.isRemote, ...(session.remoteTarget ? { host: session.remoteTarget } : {}) });
       return true;
     }
-    dispatchBridge(cmd);
+    // Only Glyph's own `husk` function acts at once; any other request is
+    // offered to the person (bridge.ts).
+    dispatchBridge(cmd, report.origin === "shell" ? "shell" : "output");
     return true;
   });
 
@@ -1114,7 +1156,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
 
   // Native output remains buffered until both listeners exist and attach is
   // acknowledged. This closes the lost-first-prompt/startup-exit race.
-  const HUSK_CMD_RE = /husk\s+(open|preview|notify|diff)\s+(.+?)(?:\r?\n|$)/;
   session.connection = new TerminalSessionConnection({
     // Start the shell at its pane's measured size. Started at xterm's default
     // 80×24 and resized a moment later, zsh has already drawn its first prompt
@@ -1122,9 +1163,13 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     spawn: async () => {
       await waitForMeasuredGrid(session);
       if (session.disposed) throw new Error("The terminal was closed before its shell started.");
+      // Each shell gets its own key; reports keyed for an earlier one are refused.
+      session.shellKey = createShellKey();
+      session.shellKeyed = false;
       return invoke<number>("pty_spawn", buildPtySpawnArgs({
         cols: term.cols, rows: term.rows,
         cwd: session.cwd, initialCwd: session.initialCwd, isRemoteShell: session.isRemoteShell,
+        shellKey: session.shellKey,
       }));
     },
     listenData: (id, callback) => listen<NativeTerminalOutput>(`pty://data/${id}`, (event) => callback(event.payload)),
@@ -1153,20 +1198,6 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
         });
       }
 
-      // Scan for husk commands in the incoming text (not buffered)
-      // This is best-effort: husk commands typically emit on their own line
-      let match: RegExpMatchArray | null;
-      const scanText = publicText;
-      while ((match = scanText.match(HUSK_CMD_RE)) !== null) {
-        const [, verb, rest] = match;
-        const payload = `husk;${verb};${rest.trim()}`;
-        const cmd = parseBridgeOsc(payload);
-        if (cmd && session.active) {
-          dispatchBridge(cmd);
-        }
-        // Only process first match per chunk to avoid loops
-        break;
-      }
   }, () => {
     const connection = session.connection;
     if (!connection || session.disposed) return;

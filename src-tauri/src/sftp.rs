@@ -330,15 +330,6 @@ impl SftpManager {
         }
     }
 
-    /// Explicit trust removal never accepts a replacement fingerprint. Future
-    /// connections to this exact canonical endpoint require fresh verification.
-    pub async fn forget_host_keys(&self, endpoint: &str) {
-        let mut hosts = self.known_hosts.lock().await;
-        let mut next = hosts.clone();
-        next.remove(endpoint);
-        if self.save_known_hosts(&next).await.is_ok() { *hosts = next; }
-    }
-
     /// A transfer id belongs to one queued transfer. Reusing it after a pause
     /// creates a fresh cancellation flag while retaining the staged partial
     /// file on disk or on the remote host.
@@ -1131,15 +1122,6 @@ pub async fn sftp_transfer_cancel(
     manager: State<'_, SftpManager>,
 ) -> Result<bool, String> {
     Ok(manager.cancel_transfer(&transfer_id).await)
-}
-
-#[tauri::command]
-pub async fn sftp_forget_host_keys(
-    host: String,
-    manager: State<'_, SftpManager>,
-) -> Result<(), String> {
-    manager.forget_host_keys(&host).await;
-    Ok(())
 }
 
 #[tauri::command]

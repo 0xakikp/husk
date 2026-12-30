@@ -31,7 +31,6 @@ pty::pty_status	7,8
 pty::pty_write	7,8
 pty::pty_resize	7,8
 pty::pty_kill	7,8
-pty::pty_capture	7,8
 terminal_context::terminal_resolve_contexts	18
 fs::read_dir	20,21,23,55
 fs::file_properties	20,21,23,55
@@ -46,7 +45,6 @@ fs::write_new_file_scoped	20,21,23,55
 fs::delete_file_scoped	20,21,23,55
 fs::create_dir_scoped	20,21,23,55
 fs::write_binary_file	20,21,23,55
-fs::delete_file	20,21,23,55
 fs::home_dir	20,21,23,55
 fs::create_file	20,21,23,55
 fs::create_dir	20,21,23,55
@@ -59,7 +57,6 @@ workspace_search::workspace_search_cancel	22
 config::config_load	53,63
 config::config_save	53,63
 config::config_patch	53,63
-config::config_location	53,63
 config::agents_load	53,63
 config::agent_write	53,63
 config::agent_delete	53,63
@@ -89,7 +86,6 @@ sftp::sftp_preview_target	44
 sftp::sftp_connect	44
 sftp::sftp_disconnect	44
 sftp::sftp_transfer_cancel	44
-sftp::sftp_forget_host_keys	44
 sftp::sftp_list_dir	44
 sftp::sftp_download	44
 sftp::sftp_download_dir	44

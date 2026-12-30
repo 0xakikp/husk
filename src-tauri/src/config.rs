@@ -519,11 +519,6 @@ pub fn config_patch(app: AppHandle, patches: Vec<ConfigPatch>) -> Result<ConfigS
 }
 
 #[tauri::command]
-pub fn config_location(_app: AppHandle) -> Result<String, String> {
-    Ok(config_path()?.to_string_lossy().to_string())
-}
-
-#[tauri::command]
 pub fn agents_load(_app: AppHandle) -> Result<AgentLoad, String> {
     let dir = agents_dir()?;
     if !dir.exists() {

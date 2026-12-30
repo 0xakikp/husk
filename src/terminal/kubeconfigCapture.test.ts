@@ -3,6 +3,18 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { KubeconfigOutputFilter, MAX_TERMINAL_KUBECONFIG_BYTES, TerminalKubeconfigCapture, parseKubeconfigOsc, type KubeconfigCaptureScope } from "./kubeconfigCapture";
 
+it("keeps every report that can carry the shell key out of public output, split anywhere (PHASE11 §7)", () => {
+  const key = "0123456789abcdef0123456789abcdef";
+  const input = `a\x1b]7;file://h/p;husk@${key}\x1b\\b\x1b]133;C;husk@${key}\x07c\x1b]133;D;0;husk@${key}\x1b\\d`
+    + `\x9d777;husk@${key};open;/x\x9ce\x1b]778;husk@${key};cmd;ls\x07f\x1b]133;B\x1b\\`;
+  for (let split = 0; split <= input.length; split++) {
+    const filter = new KubeconfigOutputFilter();
+    const output = filter.consume(input.slice(0, split)) + filter.consume(input.slice(split));
+    expect(output).toBe("abcdef\x1b]133;B\x1b\\");
+    expect(output).not.toContain(key);
+  }
+});
+
 it("keeps capture completion sentinels out of public output across chunk boundaries", () => {
   const filter = new KubeconfigOutputFilter();
   expect(filter.consume("visible\x1b]78") + filter.consume("0;husk-capture;1\x07after")).toBe("visibleafter");
@@ -87,7 +99,7 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
     return match[0];
   }).join("\n");
   function runIsolated(setup: string): string {
-    return execFileSync(shell, [...args, "-c", helpers + "\n" + setup], {
+    return execFileSync(shell, [...args, "-c", source.match(/^_husk_key=[\s\S]*?^unset _husk_key$/m)![0] + "\n" + helpers + "\n" + setup], {
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C", HOME: "/fixture/home" }, encoding: "utf8", timeout: 3_000,
     });
   }

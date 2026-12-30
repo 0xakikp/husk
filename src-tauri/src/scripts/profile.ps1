@@ -4,6 +4,16 @@
 if ($global:__HUSK_HOOKS_LOADED) { return }
 $global:__HUSK_HOOKS_LOADED = $true
 
+# Glyph gives each terminal a random key (HUSK_SHELL_KEY) and believes the
+# folder, command and cluster reports below only when they carry it, so text a
+# program prints cannot pose as one (PHASE11 §7).
+$global:__HUSK_TAG = 'husk'
+$global:__HUSK_MARK = ''
+if ($env:HUSK_SHELL_KEY -cmatch '^[0-9a-f]{32}$') {
+    $global:__HUSK_TAG = "husk@$($env:HUSK_SHELL_KEY)"
+    $global:__HUSK_MARK = ";husk@$($env:HUSK_SHELL_KEY)"
+}
+
 try {
     [Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -38,7 +48,7 @@ function global:__husk_urlencode {
 function global:__husk_report_context {
     $esc = [char]27
     if ($env:SSH_CONNECTION -or $env:SSH_CLIENT -or $env:SSH_TTY -or (Get-Location).Provider.Name -ne 'FileSystem') {
-        return "$esc]781;husk;context;2;unavailable$esc\"
+        return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\"
     }
     # Read the process environment, never PowerShell's non-exported $HOME.
     $kube = [string]$env:KUBECONFIG
@@ -70,15 +80,15 @@ function global:__husk_report_context {
     $total = 22
     for ($index = 0; $index -lt $values.Length; $index++) {
         $length = [System.Text.Encoding]::UTF8.GetByteCount($values[$index])
-        if ($length -gt $maximums[$index]) { return "$esc]781;husk;context;2;unavailable$esc\" }
+        if ($length -gt $maximums[$index]) { return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\" }
         $total += $length
     }
-    if ($total -gt 24576) { return "$esc]781;husk;context;2;unavailable$esc\" }
+    if ($total -gt 24576) { return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\" }
     $encoded = @($values | ForEach-Object { __husk_urlencode $_ })
     # The two flags sit at their wire positions: Docker host after the first
     # four fields, AWS keys after the AWS region.
     $wire = @($encoded[0..3]) + @($dockerHostSet) + @($encoded[4..7]) + @($awsKeys) + @($encoded[8..17])
-    return "$esc]781;husk;context;2;$($wire -join ';')$esc\"
+    return "$esc]781;$($global:__HUSK_TAG);context;2;$($wire -join ';')$esc\"
 }
 
 function global:prompt {
@@ -89,7 +99,7 @@ function global:prompt {
     $lec = if ($ok) { 0 } elseif ($LASTEXITCODE) { $LASTEXITCODE } else { 1 }
     $esc = [char]27
 
-    $oscD = "$esc]133;D;$lec$esc\"
+    $oscD = "$esc]133;D;$lec$($global:__HUSK_MARK)$esc\"
     $oscA = "$esc]133;A$esc\"
     $oscB = "$esc]133;B$esc\"
 
@@ -107,7 +117,7 @@ function global:prompt {
         if ($cwd -match '^[A-Za-z]:') { $cwd = "/$cwd" }
         $cwdEnc = __husk_urlencode $cwd
         $hostName = [System.Environment]::MachineName
-        $osc7 = "$esc]7;file://$hostName$cwdEnc$esc\"
+        $osc7 = "$esc]7;file://$hostName$cwdEnc$($global:__HUSK_MARK)$esc\"
     }
 
     # User prompt hooks may update exported selectors before the next command.

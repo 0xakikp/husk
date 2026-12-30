@@ -132,10 +132,45 @@ That made terminal output a command execution path that was neither the person n
 
 **Tests.** `src/bridge.test.ts` (4): neither form parses `cp`; `diff` takes two paths; `open`, `preview` and `notify` are unchanged. 6 mutations, all caught (the parser, the pattern, the handler and the shell function).
 
-**Still open, for the Phase 12 audit.**
-- `open`, `preview`, `notify` and `diff` still come from output, including the plain-text scan of the focused pane. Output can open a file in the editor, open Preview at a web address, show a notification or open a diff. None types into a terminal or runs a command, but each lets output act without a click. The developer browser work (WS-C) makes a preview request an offer the person opens. The lasting fix is a per-session secret from the shell integration, so that only Glyph's own `husk` function can make a request.
-- `pty_capture` now has no caller. It joins `config_location`, `sftp_forget_host_keys` and `delete_file` as commands nothing calls.
-- Only the zsh function ran natively. The bash and fish functions were checked by reading them and by the shell-integration tests (`cargo test shell_init`).
+**The wider finding (2026-12-30).** The bridge was one case of a general fault: every report Glyph's shell integration prints arrives in the output stream, and Glyph believed all of them. Output could:
+- move the terminal's folder and the workspace root (OSC 7), which the Guard reads as path context;
+- end a command (OSC 133 D), which also ended SSH, so a remote session could look local, and handed the Pilot a finished run with any exit code;
+- set the command line Retry and the receipts use (OSC 778), say the terminal was local again (OSC 777 `remote;0`) and replace the cluster and cloud context (OSC 779, 781);
+- make the bridge requests above, including from plain text such as `husk open <path>` in the focused pane.
+
+**The fix.**
+- **The key.** Each shell gets 128 random bits from the renderer through `pty_spawn` (`HUSK_SHELL_KEY`, format checked in `shell_init.rs`). A key inherited from an outer Glyph is removed. The zsh, bash, fish and PowerShell scripts add it to every report they print: `husk@KEY;` leads OSC 777, 778, 779 and 781, and a last `;husk@KEY` field ends OSC 7 and 133 C and D.
+- **What a keyed terminal ignores** (`src/terminal/shellKey.ts`, `registry.ts`). Once a terminal has sent one keyed report, it ignores unkeyed 133 C and D, 778, 779, 781 and `remote;0`.
+  - Unkeyed OSC 7 counts only during SSH, where it names the remote folder; it still never reaches the local workspace.
+  - `remote;1` still counts, because it only adds caution.
+  - 133 B still counts: themes such as Powerlevel10k draw their own, and it moves nothing the Guard or the Pilot reads.
+  - A report with another terminal's key is never believed, even before the first keyed one, and a new shell gets a new key.
+- **Bridge requests** (`src/bridge.ts`). Only a keyed request, the person's own `husk …`, acts at once.
+  - Any other `open`, `preview` or `diff` becomes a notification with one button, and nothing happens unless it is pressed.
+  - A `notify` shows as "Message in this terminal's output", with control and direction-override characters replaced.
+  - Glyph shows one offer per request at a time, and three at most.
+  - The plain-text scan is gone.
+- **The key goes nowhere.** Text that leaves the terminal (the logs view, AI context, dev-URL detection) loses the keyed reports.
+- **Dead commands.** `pty_capture`, `config_location`, `sftp_forget_host_keys` and `delete_file` are gone, with the capture code and the input lock it held. On `main`, only the removed `husk cp` called any of them (`pty_capture`).
+
+**Limits, for the Phase 12 audit.**
+- The key guards against displayed text, not local code. Programs the shell runs can read it from the environment, but they could already write anything to the terminal. It stays exported so that a nested or re-executed shell keeps reporting. A program that sends its environment elsewhere, such as ssh with a `SendEnv` wildcard, would hand it on.
+- A terminal that never sends a keyed report is believed as before. That covers another shell, an integration that failed to load, and a startup file that `exec`s something else. Output printed before the first prompt is believed too.
+- During SSH, a remote shell's own reports count only for its folder and prompt. Its commands are no longer recorded one by one; the SSH command is.
+- fish and PowerShell were changed and checked by reading and by the script tests only, because neither is installed here.
+
+**Tests.**
+- `shellKey.test.ts` (4) covers reading the key.
+- `registry.shellKey.test.ts` (5) runs the real session connection with synthetic reports: forged folder, end, `remote;0` and command line during SSH; another terminal's key; a shell without integration; a bridge request; and a new key after a restart.
+- `bridge.test.ts` (+5) covers offers, labelled messages and the offer limits.
+- Real zsh and bash run the header and hooks with and without a key (`zshPromptIntegration`, `bashCommandCapture`, `kubeconfigCapture`, `contextCapture`).
+- In Rust, `shell_init::shell_keys` (3) checks the key's format, its inheritance and every script's reports.
+- 20 mutations, all caught. They cover the key checks, every gate in the registry, the bridge offer and its limits, the filter, a stale key after a restart, each script's key, and the Rust check and removal.
+- **Native** (sandbox, real zsh, synthetic folders and hosts).
+  - The keyed shell still moves the folder and finishes commands.
+  - One command printed an unkeyed folder change to `/private/tmp`, a failed end, an `open` request and the plain text `husk open README.md`. Glyph kept the folder and showed the command running until the shell's own end ("Ready · 5s"). It offered the `open` with a button, and the plain text did nothing (`20-forged-reports-ignored-open-offered.png`).
+  - `husk open ../README.md` opened the file at once.
+  - An `ssh` stand-in function printed a forged end and `remote;0`. Glyph stayed "Remote: fixture-host" until the function returned (`21-forged-end-cannot-end-ssh.png`).
 
 ## 8. Command arguments Tauri never received
 

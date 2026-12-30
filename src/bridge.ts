@@ -14,6 +14,15 @@
 // three (any output line could run a command in the shell and send a local
 // file to a remote host) and was removed (PHASE11 §6). Use scp, rsync or
 // the SFTP panel.
+//
+// Only a request keyed by this terminal's own shell (src/terminal/shellKey.ts)
+// acts at once: that is the person typing `husk …`. Any other request, from
+// output or from a `husk` function someone added on a remote host, is offered
+// in a notification with a button, and nothing happens unless they press it.
+// A message is shown as the output's, not as Glyph's (PHASE11 §7). Plain text
+// such as `husk open <path>` is no longer read as a request at all.
+
+import { toast } from "./toast/store";
 
 export type BridgeCommand =
   | { kind: "open"; path: string }
@@ -28,8 +37,54 @@ export function setBridgeHandler(fn: ((cmd: BridgeCommand) => void) | null): voi
   handler = fn;
 }
 
-export function dispatchBridge(cmd: BridgeCommand): void {
-  handler?.(cmd);
+/** shell: keyed by this terminal's own shell. output: anything else. */
+export type BridgeSource = "shell" | "output";
+
+export function dispatchBridge(cmd: BridgeCommand, from: BridgeSource): void {
+  if (from === "shell") handler?.(cmd);
+  else offer(cmd);
+}
+
+// Output can repeat a request in a loop: one offer per request at a time,
+// and a few at most.
+const OFFER_MS = 10_000;
+const OFFERS_MAX = 3;
+const offers = new Map<string, number>();
+// Controls and direction overrides could disguise a path or a message.
+const DISGUISE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const shown = (text: string) => {
+  const plain = text.replace(DISGUISE, "\ufffd");
+  return plain.length > 300 ? `${plain.slice(0, 299)}…` : plain;
+};
+
+function offer(cmd: BridgeCommand): void {
+  if (cmd.kind === "remote") return;
+  const now = Date.now();
+  for (const [request, at] of offers) if (now - at >= OFFER_MS) offers.delete(request);
+  const request = JSON.stringify(cmd);
+  if (offers.has(request) || offers.size >= OFFERS_MAX) return;
+  offers.set(request, now);
+  const act = (label: string) => ({ label, onClick: () => { offers.delete(request); handler?.(cmd); } });
+  const ask = "Open it only if you expected this.";
+  switch (cmd.kind) {
+    case "notify":
+      toast({ title: "Message in this terminal's output", message: shown(cmd.message), variant: "info" });
+      break;
+    case "open":
+      toast({ title: "Open this file?", message: `This terminal's output asks Glyph to open ${shown(cmd.path)}. ${ask}`, variant: "info", duration: OFFER_MS, actions: [act("Open")] });
+      break;
+    case "preview":
+      toast({ title: "Preview this?", message: `This terminal's output asks Glyph to preview ${shown(cmd.path)}. ${ask}`, variant: "info", duration: OFFER_MS, actions: [act("Preview")] });
+      break;
+    case "diff":
+      toast({ title: "Compare these files?", message: `This terminal's output asks Glyph to compare ${shown(cmd.left)} with ${shown(cmd.right)}. ${ask}`, variant: "info", duration: OFFER_MS, actions: [act("Compare")] });
+      break;
+  }
+}
+
+/** For tests: forget the offers made so far. */
+export function resetBridgeOffers(): void {
+  offers.clear();
 }
 
 /** Parse an OSC 777 payload (`husk;<verb>;<args>`) into a command. */

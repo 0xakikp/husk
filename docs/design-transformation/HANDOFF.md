@@ -8,7 +8,7 @@
 - **P0, security and release blockers:**
   1. The Production Guard core (WS-B, `ws/guard`): the second review's two critical bypass families, seven high and four medium findings (below). Then the lead integrates it and runs PHASE10C §13's native steps 8–13. After that, the failure note's Retry goes through the Guard.
   2. Developer browser security (WS-C, `ws/browser`, paused). Today, browser commands take any webview label. Pages navigate anywhere. Remote pages load inside the main webview's Preview iframe. Terminal output opens Preview without a click (PHASE11 §6–§7). Resume after WS-B.
-  3. Bridge requests from output: `open`, `notify` and `diff` still act without a click (PHASE11 §7); `preview` goes with item 2. Four dead commands, `pty_capture`, `config_location`, `sftp_forget_host_keys` and `delete_file`, leave the command surface.
+  3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
   - the rest of the pull request brief: inline review comments and conversations, creating pull requests, and checking one out in an isolated worktree (PHASE10B §14, *Not built*);
   - 10C: task provenance and the repository check; MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
@@ -29,7 +29,7 @@
 
 **Now:**
 - Phase 11 hardening is done: per-window command access and a strict content security policy, verified natively in the main, Settings and Ask windows ([PHASE11.md](PHASE11.md) §1–§4, `31e68a0`, `de80a3d`). The acceptance projects have not started.
-- **Terminal output could run commands** (critical, found 2026-12-25): the bridge's `husk cp`, triggered by anything a terminal displayed, typed a command line into the shell. Confirmed natively, removed (`844ec56`) and confirmed again; the other bridge requests still come from output (PHASE11 §7, PRODUCTION_GUARD A8). Seven call sites sent arguments Tauri ignored, among them Git timeouts; fixed and test-guarded (PHASE11 §8, `072c8c6`).
+- **Terminal output could run commands** (critical, found 2026-12-25): the bridge's `husk cp`, triggered by anything a terminal displayed, typed a command line into the shell. Confirmed natively, removed (`844ec56`) and confirmed again; every other report the shell integration prints could be forged by output too; since 2026-12-30 each shell has a key and Glyph believes only keyed reports once it has seen one (PHASE11 §7, PRODUCTION_GUARD A8). Seven call sites sent arguments Tauri ignored, among them Git timeouts; fixed and test-guarded (PHASE11 §8, `072c8c6`).
 - The command failure notification is refined in the CORE material (operator brief 2026-12-25): a floating note in one line or two, stacked in narrow panes and keyed by its failure. It is verified natively in four appearances, in split panes, narrow windows, beside the docked chat and in a remote session ([PHASE11.md](PHASE11.md) §9, `2ec97d3`).
 - 10D's local cloud, Terraform and Python context is integrated from `ws/context`, and the Context Bar shows it: AWS, Google Cloud, Terraform, Azure, Oracle Cloud, virtualenvs and Conda, each with where it came from and never as signed in. Verified natively in four appearances with synthetic configuration ([PHASE10D.md](PHASE10D.md) §1, `b915b08`, `fbf017f`).
 - The Git Identity Manager (WS-A) is integrated and verified natively in four appearances: several gh accounts, labels, one per repository, and the account each push and request uses ([PHASE10B.md](PHASE10B.md) §12).
@@ -222,7 +222,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
 **Next action** (final sprint, P0 first; classification at the top):
-- The lead takes P0 item 3: bridge requests from output need a click, and the dead commands go.
+- P0 item 3 is done (shell report keys, PHASE11 §7). WS-C must know that a `preview` from output now arrives as an offer through `dispatchBridge(cmd, "output")`.
 - WS-B finishes its second review's findings. The lead then reviews and integrates them, with PHASE10C §13's native steps, and Retry goes through the Guard.
 - WS-C (P0 item 2) resumes after WS-B, one worker at a time.
 - Then P1, in the order listed.
@@ -231,10 +231,10 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parallel development** below is the live record.
 
-Last full regression (pull request review actions, 2026-12-30):
-- Vitest: 418 files (417 passed, 1 skipped) / 5,211 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (shell report keys, 2026-12-30):
+- Vitest: 420 files (419 passed, 1 skipped) / 5,228 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 291.
-- Coverage: 68 rows / 149 refs / 160 commands.
+- Coverage: 68 rows / 149 refs / 156 commands (four dead commands removed).
 - round02, updater, updates.test and the diff check pass.
 
 **Parallel development** (operator brief 2026-12-24; this is the live record):

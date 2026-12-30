@@ -10,6 +10,18 @@
 if [ -z "$__HUSK_HOOKS_LOADED" ]; then
   __HUSK_HOOKS_LOADED=1
 
+# Glyph gives each terminal a random key (HUSK_SHELL_KEY) and believes the
+# folder, command, SSH, cluster and `husk` reports below only when they carry
+# it, so text a program prints cannot pose as one (PHASE11 §7). It stays
+# exported so a nested or re-executed shell keeps reporting.
+_husk_key="${HUSK_SHELL_KEY-}"
+if [[ ${#_husk_key} -eq 32 && $_husk_key != *[!0-9a-f]* ]]; then
+  _husk_tag="husk@$_husk_key" _husk_mark=";husk@$_husk_key"
+else
+  _husk_tag="husk" _husk_mark=""
+fi
+unset _husk_key
+
   [ -f /etc/profile ] && source /etc/profile
   [ -f /etc/bashrc ] && source /etc/bashrc
   if [ -f "$HOME/.bash_profile" ]; then
@@ -94,13 +106,13 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
     local __husk_previous=$?
     local __husk_value="${KUBECONFIG-}" __husk_home="${HOME-}"
     if [ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ] || [ "${#__husk_value}" -gt 8192 ]; then
-      printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+      printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$_husk_tag"
     elif [[ -n "$__husk_value" && "$(declare -p KUBECONFIG 2>/dev/null)" =~ ^declare\ -[^[:space:]]*x[^[:space:]]*\ KUBECONFIG= ]]; then
-      printf '\e]779;husk;kubeconfig;1;value;%s\e\\' "$(_husk_urlencode "$__husk_value")"
+      printf '\e]779;%s;kubeconfig;1;value;%s\e\\' "$_husk_tag" "$(_husk_urlencode "$__husk_value")"
     elif [[ "$__husk_home" == /* && ${#__husk_home} -le 8178 && "$(declare -p HOME 2>/dev/null)" =~ ^declare\ -[^[:space:]]*x[^[:space:]]*\ HOME= ]]; then
-      printf '\e]779;husk;kubeconfig;1;unset;%s\e\\' "$(_husk_urlencode "${__husk_home%/}/.kube/config")"
+      printf '\e]779;%s;kubeconfig;1;unset;%s\e\\' "$_husk_tag" "$(_husk_urlencode "${__husk_home%/}/.kube/config")"
     else
-      printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+      printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$_husk_tag"
     fi
     return "$__husk_previous"
   }
@@ -117,12 +129,12 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
       __husk_v_CLOUDSDK_CONFIG='' __husk_v_CLOUDSDK_ACTIVE_CONFIG_NAME='' __husk_v_CLOUDSDK_CORE_PROJECT='' __husk_v_TF_WORKSPACE='' __husk_v_TF_DATA_DIR='' \
       __husk_v_CONDA_DEFAULT_ENV='' __husk_v_VIRTUAL_ENV='' __husk_v_AZURE_CONFIG_DIR='' __husk_v_OCI_CLI_PROFILE='' __husk_v_OCI_CLI_CONFIG_FILE=''
     if [ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]; then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
       return "$__husk_previous"
     fi
     # User prompt hooks can cd after the initial OSC7. Bind relative selectors
     # to their final cwd, retaining this shell's host provenance.
-    printf '\e]7;file://%s%s\e\\' "${HOSTNAME-}" "$(_husk_urlencode "$PWD")"
+    printf '\e]7;file://%s%s%s\e\\' "${HOSTNAME-}" "$(_husk_urlencode "$PWD")" "$_husk_mark"
     for __husk_name in HOME KUBECONFIG DOCKER_CONFIG DOCKER_CONTEXT DOCKER_HOST AWS_ACCESS_KEY_ID \
         AWS_PROFILE AWS_DEFAULT_PROFILE AWS_CONFIG_FILE AWS_REGION AWS_DEFAULT_REGION \
         CLOUDSDK_CONFIG CLOUDSDK_ACTIVE_CONFIG_NAME CLOUDSDK_CORE_PROJECT TF_WORKSPACE TF_DATA_DIR \
@@ -146,7 +158,7 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
     [[ -z "$__husk_kube" && -n "$__husk_home" ]] && __husk_default="${__husk_home%/}/.kube/config"
     [[ -z "$__husk_docker" && -n "$__husk_home" ]] && __husk_docker="${__husk_home%/}/.docker"
     if (( ${#__husk_kube} > 8192 || ${#__husk_default} > 8192 || ${#__husk_docker} > 8192 || ${#__husk_context} > 1024 )); then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
       return "$__husk_previous"
     fi
     # As the parser counts: one per field, plus the Docker host flag here and
@@ -162,7 +174,7 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
         "p:$__husk_v_AZURE_CONFIG_DIR" "n:$__husk_v_OCI_CLI_PROFILE" "p:$__husk_v_OCI_CLI_CONFIG_FILE"; do
       __husk_value="${__husk_field:2}"
       if { [[ "${__husk_field:0:1}" == n ]] && (( ${#__husk_value} > 1024 )); } || (( ${#__husk_value} > 8192 )); then
-        printf '\e]781;husk;context;2;unavailable\e\\'
+        printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
         return "$__husk_previous"
       fi
       __husk_total=$(( __husk_total + ${#__husk_value} ))
@@ -174,9 +186,9 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
       fi
     done
     if (( __husk_total > 24576 )); then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
     else
-      printf '\e]781;husk;context;2;%s;%s;%s;%s;%s%s\e\\' "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host" "$__husk_out"
+      printf '\e]781;%s;context;2;%s;%s;%s;%s;%s%s\e\\' "$_husk_tag" "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host" "$__husk_out"
     fi
     return "$__husk_previous"
   }
@@ -185,8 +197,8 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
     local _husk_ret=$?
     # The history number the next command line will get, if the shell records it.
     __husk_next_hist=${HISTCMD:-}
-    printf '\e]133;D;%s\e\\' "$_husk_ret"
-    printf '\e]7;file://%s%s\e\\' "${HOSTNAME:-$(uname -n 2>/dev/null)}" "$(_husk_urlencode "$PWD")"
+    printf '\e]133;D;%s%s\e\\' "$_husk_ret" "$_husk_mark"
+    printf '\e]7;file://%s%s%s\e\\' "${HOSTNAME:-$(uname -n 2>/dev/null)}" "$(_husk_urlencode "$PWD")" "$_husk_mark"
     if [ -z "$__HUSK_PS1_INJECTED" ]; then
       # B marks the END of the rendered prompt: everything after it is editable
       # input. Prepending this marker made the visible PS1 itself look like a
@@ -214,9 +226,9 @@ if [ -z "$__HUSK_HOOKS_LOADED" ]; then
     if [ -n "$num" ] && [ "$num" = "${__husk_next_hist:-}" ]; then
       cmd="${line#"$num"}"
       cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-      [ -n "$cmd" ] && printf '\e]778;husk;cmd;%s\e\\' "${cmd//;/%3B}"
+      [ -n "$cmd" ] && printf '\e]778;%s;cmd;%s\e\\' "$_husk_tag" "${cmd//;/%3B}"
     fi
-    printf '\e]133;C\e\\'
+    printf '\e]133;C%s\e\\' "$_husk_mark"
   }
 
   case ":${PROMPT_COMMAND:-}:" in
@@ -276,7 +288,7 @@ bind 'set expand-history off' 2>/dev/null || true
 # ---------------------------------------------------------------------------
 
 _husk_emit() {
-  printf '\e]777;husk;%s\e\\' "$1"
+  printf '\e]777;%s;%s\e\\' "$_husk_tag" "$1"
 }
 
 husk() {

@@ -44,7 +44,7 @@ Commands the user types are never intercepted.
 | **A5 Staging and retry** | Staging never sends Enter. Retry is an explicit user action | Scope-bound | sweep |
 | **A6 Interrupts** | Ctrl+C from the follow-up bar (with a confirmation) and the task strip | Active terminal | sweep |
 | **A7 User-initiated typing** (tools hub, `cd` from the explorer, remotes) | User clicks, not AI | The raw typer has no checks | sweep |
-| **A8 Terminal output** (bridge requests: OSC 777, and plain `husk …` text in the focused pane) | Neither the person nor AI: anything a terminal displays. `husk cp pull` typed a command line built from the request into the shell, so `$(…)` in it ran; `husk cp push` typed any local file into the PTY. **Removed (PHASE11 §7, `844ec56`), confirmed natively.** `open`, `preview`, `notify` and `diff` remain; none types into a terminal | None: a request is acted on when it is read | native |
+| **A8 Terminal output** (Glyph's shell reports: OSC 7, 133, 777, 778, 779, 781) | Neither the person nor AI: anything a terminal displays. `husk cp` typed a command built from output into the shell; **removed** (`844ec56`). The same unauthenticated reports also moved the folder, ended commands and SSH, set the command line, said a terminal was local again, replaced cluster context and opened files (PHASE11 §7). **Now each shell gets a key; once it has reported with it, unkeyed reports that change state are ignored, and any other bridge request is offered with a button.** The key guards against displayed text, not against programs the shell runs | A keyed report, or the person's click | native |
 
 ### Files
 

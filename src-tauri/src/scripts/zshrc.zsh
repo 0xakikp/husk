@@ -8,6 +8,18 @@
 # Also bundles zsh-autosuggestions (MIT) and fzf key-bindings (MIT) so users
 # get inline ghost-text autocomplete and fuzzy history search out of the box.
 
+# Glyph gives each terminal a random key (HUSK_SHELL_KEY) and believes the
+# folder, command, SSH, cluster and `husk` reports below only when they carry
+# it, so text a program prints cannot pose as one (PHASE11 §7). It stays
+# exported so a nested or re-executed shell keeps reporting.
+_husk_key="${HUSK_SHELL_KEY-}"
+if [[ ${#_husk_key} -eq 32 && $_husk_key != *[!0-9a-f]* ]]; then
+  typeset -g _husk_tag="husk@$_husk_key" _husk_mark=";husk@$_husk_key"
+else
+  typeset -g _husk_tag="husk" _husk_mark=""
+fi
+unset _husk_key
+
 {
   _husk_user_zdotdir="${HUSK_USER_ZDOTDIR:-$HOME}"
   [ -f "$_husk_user_zdotdir/.zshrc" ] && source "$_husk_user_zdotdir/.zshrc"
@@ -237,10 +249,10 @@ fi
 # Ctrl+R or let the remote shell handle it.
 _husk_detect_remote() {
   if [[ -n "$SSH_CONNECTION" || -n "$SSH_CLIENT" || -n "$SSH_TTY" ]]; then
-    printf '\e]777;husk;remote;1\e\\'
+    printf '\e]777;%s;remote;1\e\\' "$_husk_tag"
     return 0
   fi
-  printf '\e]777;husk;remote;0\e\\'
+  printf '\e]777;%s;remote;0\e\\' "$_husk_tag"
   return 1
 }
 
@@ -295,17 +307,17 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
   __husk_report_kubeconfig() {
     local __husk_value="${KUBECONFIG-}" __husk_home="${HOME-}"
     if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]]; then
-      printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+      printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$_husk_tag"
     elif [[ ${(t)KUBECONFIG-} != *export* || -z "$__husk_value" ]]; then
       if [[ ${(t)HOME-} == *export* && "$__husk_home" == /* && ${#__husk_home} -le 8178 ]]; then
-        printf '\e]779;husk;kubeconfig;1;unset;%s\e\\' "$(_husk_urlencode "${__husk_home%/}/.kube/config")"
+        printf '\e]779;%s;kubeconfig;1;unset;%s\e\\' "$_husk_tag" "$(_husk_urlencode "${__husk_home%/}/.kube/config")"
       else
-        printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+        printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$_husk_tag"
       fi
     elif (( ${#__husk_value} > 8192 )); then
-      printf '\e]779;husk;kubeconfig;1;unavailable\e\\'
+      printf '\e]779;%s;kubeconfig;1;unavailable\e\\' "$_husk_tag"
     else
-      printf '\e]779;husk;kubeconfig;1;value;%s\e\\' "$(_husk_urlencode "$__husk_value")"
+      printf '\e]779;%s;kubeconfig;1;value;%s\e\\' "$_husk_tag" "$(_husk_urlencode "$__husk_value")"
     fi
   }
 
@@ -321,11 +333,11 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
     local __husk_aws_keys=0 __husk_name __husk_field __husk_value __husk_out='' __husk_total=0
     local -A __husk_selected
     if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]]; then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
       return "$__husk_previous"
     fi
     # Re-capture cwd after user hooks; never use app-process cwd for relatives.
-    printf '\e]7;file://%s%s\e\\' "${HOST-}" "$(_husk_urlencode "$PWD")"
+    printf '\e]7;file://%s%s%s\e\\' "${HOST-}" "$(_husk_urlencode "$PWD")" "$_husk_mark"
     [[ ${(t)HOME-} == *scalar*export* && "${HOME-}" == /* ]] && __husk_home="${HOME}"
     [[ ${(t)KUBECONFIG-} == *scalar*export* ]] && __husk_kube="${KUBECONFIG-}"
     [[ -z "$__husk_kube" && -n "$__husk_home" ]] && __husk_default="${__husk_home%/}/.kube/config"
@@ -340,7 +352,7 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
       [[ ${(tP)__husk_name-} == *scalar*export* ]] && __husk_selected[$__husk_name]="${(P)__husk_name}"
     done
     if (( ${#__husk_kube} > 8192 || ${#__husk_default} > 8192 || ${#__husk_docker} > 8192 || ${#__husk_context} > 1024 )); then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
       return "$__husk_previous"
     fi
     # As the parser counts: one per field, plus the Docker host flag here and
@@ -356,7 +368,7 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
         "p:${__husk_selected[AZURE_CONFIG_DIR]-}" "n:${__husk_selected[OCI_CLI_PROFILE]-}" "p:${__husk_selected[OCI_CLI_CONFIG_FILE]-}"; do
       __husk_value="${__husk_field:2}"
       if [[ ${__husk_field[1]} == n ]] && (( ${#__husk_value} > 1024 )) || (( ${#__husk_value} > 8192 )); then
-        printf '\e]781;husk;context;2;unavailable\e\\'
+        printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
         return "$__husk_previous"
       fi
       (( __husk_total += ${#__husk_value} ))
@@ -368,17 +380,17 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
       fi
     done
     if (( __husk_total > 24576 )); then
-      printf '\e]781;husk;context;2;unavailable\e\\'
+      printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
     else
-      printf '\e]781;husk;context;2;%s;%s;%s;%s;%s%s\e\\' "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host" "$__husk_out"
+      printf '\e]781;%s;context;2;%s;%s;%s;%s;%s%s\e\\' "$_husk_tag" "$(_husk_urlencode "$__husk_kube")" "$(_husk_urlencode "$__husk_default")" "$(_husk_urlencode "$__husk_docker")" "$(_husk_urlencode "$__husk_context")" "$__husk_host" "$__husk_out"
     fi
     return "$__husk_previous"
   }
 
   _husk_precmd() {
     local _husk_ret=$?
-    printf '\e]133;D;%s\e\\' "$_husk_ret"
-    printf '\e]7;file://%s%s\e\\' "${HOST}" "$(_husk_urlencode "$PWD")"
+    printf '\e]133;D;%s%s\e\\' "$_husk_ret" "$_husk_mark"
+    printf '\e]7;file://%s%s%s\e\\' "${HOST}" "$(_husk_urlencode "$PWD")" "$_husk_mark"
     # Re-emit remote status on every prompt so the host always has current state
     # (e.g. after ssh'ing out of or back into a machine).
     _husk_detect_remote >/dev/null
@@ -415,9 +427,9 @@ if [[ -z "$__HUSK_HOOKS_LOADED" ]]; then
     local cmd="$1"
     # Emit command text for alias tracking (stripped of leading/trailing whitespace)
     if [[ -n "${cmd// /}" ]]; then
-      printf '\e]778;husk;cmd;%s\e\\' "${cmd//;/%3B}"
+      printf '\e]778;%s;cmd;%s\e\\' "$_husk_tag" "${cmd//;/%3B}"
     fi
-    printf '\e]133;C\e\\'
+    printf '\e]133;C%s\e\\' "$_husk_mark"
   }
 
   if (( $+functions[add-zsh-hook] )); then
@@ -437,7 +449,7 @@ fi
 
 # Emit an OSC 777 escape sequence so the Husk host can act on it.
 _husk_emit() {
-  printf '\e]777;husk;%s\e\\' "$1"
+  printf '\e]777;%s;%s\e\\' "$_husk_tag" "$1"
 }
 
 # Unified husk CLI for bridging terminal → GUI.

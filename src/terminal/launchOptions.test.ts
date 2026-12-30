@@ -28,23 +28,25 @@ describe("PTY launch and restart payloads", () => {
   const source = { cols: 100, rows: 30, cwd: "/work/current", initialCwd: "/work/initial", isRemoteShell: false };
 
   it("prefers the current local directory for an explicit restart", () => {
-    expect(buildPtySpawnArgs(source)).toEqual({ cols: 100, rows: 30, cwd: "/work/current" });
+    expect(buildPtySpawnArgs(source)).toEqual({ cols: 100, rows: 30, cwd: "/work/current", shellKey: null });
   });
 
   it("uses the local seed, never the remote prompt directory, for a remote session restart", () => {
-    expect(buildPtySpawnArgs({ ...source, isRemoteShell: true })).toEqual({ cols: 100, rows: 30, cwd: "/work/initial" });
+    expect(buildPtySpawnArgs({ ...source, isRemoteShell: true })).toEqual({ cols: 100, rows: 30, cwd: "/work/initial", shellKey: null });
+    // The shell gets its terminal's key (shellKey.ts) and nothing in its place when there is none.
+    expect(buildPtySpawnArgs({ ...source, shellKey: "0123456789abcdef0123456789abcdef" }).shellKey).toBe("0123456789abcdef0123456789abcdef");
   });
 
   it("keeps an old invalid seed out of startup IPC, including after restart", () => {
     const invalid = { target: null as unknown }; invalid.target = invalid;
     const args = buildPtySpawnArgs({ ...source, cwd: "", initialCwd: invalid });
-    expect(args).toEqual({ cols: 100, rows: 30, cwd: null });
+    expect(args).toEqual({ cols: 100, rows: 30, cwd: null, shellKey: null });
     expect(JSON.parse(JSON.stringify(args))).toEqual(args);
-    expect(buildPtySpawnArgs({ ...source, cwd: invalid })).toEqual({ cols: 100, rows: 30, cwd: "/work/initial" });
+    expect(buildPtySpawnArgs({ ...source, cwd: invalid })).toEqual({ cols: 100, rows: 30, cwd: "/work/initial", shellKey: null });
   });
 
   it("retains native default-directory and initial-size behavior", () => {
     expect(buildPtySpawnArgs({ cols: 0, rows: 0, cwd: "", initialCwd: undefined, isRemoteShell: false }))
-      .toEqual({ cols: 80, rows: 24, cwd: null });
+      .toEqual({ cols: 80, rows: 24, cwd: null, shellKey: null });
   });
 });

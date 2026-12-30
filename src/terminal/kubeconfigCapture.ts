@@ -66,7 +66,9 @@ export class TerminalKubeconfigCapture {
   }
 }
 
-/** Remove private kubeconfig/capture/context OSCs from subscribers, including split chunks.
+/** Remove private kubeconfig/capture/context OSCs from subscribers, including split chunks,
+ * and every report that can carry the terminal's shell key (OSC 7, 133 C and
+ * D, 777, 778: shellKey.ts), so the key never reaches logs or AI context.
  * xterm still receives the original stream so its parser retains prompt order.
  * A recognized record is discarded until its terminator without buffering its
  * payload, so neither malformed nor overlong metadata reaches logs/AI context. */
@@ -76,7 +78,8 @@ export class KubeconfigOutputFilter {
   private escaped = false;
 
   consume(chunk: string): string {
-    const prefixes = ["\x1b]779;", "\x9d779;", "\x1b]780;", "\x9d780;", "\x1b]781;", "\x9d781;"];
+    const prefixes = ["\x1b]779;", "\x9d779;", "\x1b]780;", "\x9d780;", "\x1b]781;", "\x9d781;",
+      "\x1b]7;", "\x9d7;", "\x1b]133;C", "\x9d133;C", "\x1b]133;D", "\x9d133;D", "\x1b]777;", "\x9d777;", "\x1b]778;", "\x9d778;"];
     let output = "";
     for (const char of chunk) {
       if (this.discarding) {
@@ -85,6 +88,8 @@ export class KubeconfigOutputFilter {
         } else this.escaped = char === "\x1b";
         continue;
       }
+      // Every prefix starts with ESC or C1 OSC: other text passes straight on.
+      if (!this.candidate && char !== "\x1b" && char !== "\x9d") { output += char; continue; }
       this.candidate += char;
       while (this.candidate && !prefixes.some((prefix) => prefix.startsWith(this.candidate))) {
         output += this.candidate[0]; this.candidate = this.candidate.slice(1);
