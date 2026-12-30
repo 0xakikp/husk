@@ -67,6 +67,9 @@ export function overlapsAny(frame: OverlayRect | null, overlays: readonly Overla
 }
 
 const CONSOLE_LIMIT = 500;
+
+/** A console line: the page's own, or Glyph's note of something it refused. */
+type PanelEntry = ConsoleEntry & { glyph?: boolean };
 /** A navigation that never committed, after this long, did not reach its server. */
 const NO_ANSWER_MS = 900;
 
@@ -141,7 +144,7 @@ export function BrowserPanel({
   const [created, setCreated] = useState(false);
   const [viewportOpen, setViewportOpen] = useState(preview.viewport.preset !== "fill");
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [entries, setEntries] = useState<ConsoleEntry[]>([]);
+  const [entries, setEntries] = useState<PanelEntry[]>([]);
   const [dropped, setDropped] = useState(0);
   const [area, setArea] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const pendingRef = useRef<Pending | null>(null);
@@ -160,13 +163,22 @@ export function BrowserPanel({
     notePreviewPage(id, { url: opened.url });
   }, [id]);
 
+  /* Diagnostics: what Glyph refused or could not do, listed with the page's
+     own messages (and, unlike them, never counted as the page's errors). */
+  const diagnose = useCallback((text: string, level: ConsoleEntry["level"] = "warn") => {
+    setEntries((previous) => [...previous, { level, text, at: Date.now(), glyph: true }].slice(-CONSOLE_LIMIT));
+  }, []);
+
   const acceptRef = useRef(accept);
   acceptRef.current = accept;
+  const diagnoseRef = useRef(diagnose);
+  diagnoseRef.current = diagnose;
   const [native] = useState(() => new PreviewNative(id, {
     opened: (opened) => acceptRef.current(opened),
     failed: (message, page) => {
       pendingRef.current = null;
       setLoading(false);
+      diagnoseRef.current(message);
       // With a page still open, the refusal is a notice above it; with none,
       // the page area explains.
       if (page) setRefusal(message);
@@ -207,7 +219,9 @@ export function BrowserPanel({
         if (!native.owns(next.label)) return;
         // A refused navigation is explained by its notice, not as a failure.
         pendingRef.current = null;
-        if (isQuietRefusal(next)) return;
+        const quiet = isQuietRefusal(next);
+        diagnose(blockedNoticeText(next), quiet ? "info" : "warn");
+        if (quiet) return;
         setNotice(next);
       }),
       onBrowserRestored((label) => {
@@ -219,7 +233,7 @@ export function BrowserPanel({
     return () => {
       void Promise.all(listeners).then((unlisten) => unlisten.forEach((stop) => stop()));
     };
-  }, [id, native]);
+  }, [diagnose, id, native]);
 
   // The page area, measured while it can be seen.
   const shown = placement !== "parked";
@@ -308,7 +322,10 @@ export function BrowserPanel({
         const pending = pendingRef.current;
         if (pending && !pending.committed && state.known && !state.loading && Date.now() - pending.at > NO_ANSWER_MS) {
           pendingRef.current = null;
-          if (!sameAddress(state.url, pending.url)) setUnreachable(pending.url);
+          if (!sameAddress(state.url, pending.url)) {
+            setUnreachable(pending.url);
+            diagnose(`Nothing loaded from ${hostOf(pending.url)}: no answer, a name that did not resolve, or a refused or insecure connection.`);
+          }
         } else if (pending && (pending.committed || sameAddress(state.url, pending.url)) && !state.loading) {
           pendingRef.current = null;
         }
@@ -322,7 +339,7 @@ export function BrowserPanel({
       stopped = true;
       clearInterval(timer);
     };
-  }, [id, native, polling]);
+  }, [diagnose, id, native, polling]);
 
   // Console output, read while the page is in view. Kept in this window's
   // memory only: never stored, and never sent anywhere.
@@ -475,8 +492,8 @@ export function BrowserPanel({
     : /^https?:/.test(notice.url) ? { kind: "web", url: notice.url }
       : popupPath && local && popupPath.startsWith(`${local.folder.replace(/\/+$/, "")}/`) ? { kind: "local", path: popupPath }
         : null;
-  const errors = entries.filter((entry) => entry.level === "error").length;
-  const warnings = entries.filter((entry) => entry.level === "warn").length;
+  const errors = entries.filter((entry) => !entry.glyph && entry.level === "error").length;
+  const warnings = entries.filter((entry) => !entry.glyph && entry.level === "warn").length;
   const noticeText = notice ? blockedNoticeText(notice) : null;
   const unreachableText = unreachable
     ? `Nothing loaded from ${hostOf(unreachable)}. The server may not be running, the name may not resolve, or the connection was refused or not secure.`
@@ -668,11 +685,11 @@ export function BrowserPanel({
             <span className="browser-console-counts">{errors} {errors === 1 ? "error" : "errors"} · {warnings} {warnings === 1 ? "warning" : "warnings"}{dropped ? ` · ${dropped} not kept` : ""}</span>
             <button type="button" onClick={() => { setEntries([]); setDropped(0); }}>clear</button>
           </header>
-          <p className="browser-console-note">The page’s own messages. They stay in this window and are never sent anywhere.</p>
+          <p className="browser-console-note">The page’s own messages, and what Glyph refused. They stay in this window and are never sent anywhere.</p>
           <ol>
             {entries.length ? entries.map((entry, index) => (
-              <li key={`${entry.at}-${index}`} data-level={entry.level}>
-                <span className="browser-console-level">{entry.level}</span>
+              <li key={`${entry.at}-${index}`} data-level={entry.level} data-source={entry.glyph ? "glyph" : "page"}>
+                <span className="browser-console-level">{entry.glyph ? "glyph" : entry.level}</span>
                 <span className="browser-console-text">{entry.text}</span>
               </li>
             )) : <li className="browser-console-empty">No messages yet.</li>}

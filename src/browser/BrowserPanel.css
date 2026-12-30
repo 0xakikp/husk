@@ -73,6 +73,8 @@
 .browser-console-level { flex: 0 0 38px; color: var(--muted-foreground); }
 .browser-console li[data-level="warn"] .browser-console-level { color: var(--status-warning); }
 .browser-console li[data-level="error"] .browser-console-level { color: var(--status-error); }
+.browser-console li[data-source="glyph"] { background: transparent; color: var(--muted-foreground); }
+.browser-console li[data-source="glyph"] .browser-console-level { color: var(--muted-foreground); font-style: italic; }
 .browser-console-text { min-width: 0; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
 .browser-console-empty { color: var(--muted-foreground) !important; font-family: var(--font-sans); }
 @keyframes browser-pulse { 50% { opacity: .35; } }

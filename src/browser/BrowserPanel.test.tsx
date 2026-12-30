@@ -175,6 +175,26 @@ describe("a preview surface", () => {
     expect(onOpenPreview).toHaveBeenCalledExactlyOnceWith({ kind: "local", path: "/site/about.html" });
   });
 
+  it("lists the page's console and what Glyph refused, counting only the page's own errors", async () => {
+    native.console.mockResolvedValueOnce({ entries: [{ level: "error", text: "Uncaught Error: fixture button", at: 1 }], dropped: 0 });
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const label = native.create.mock.calls[0][0];
+    // An iframe on data: is the page's own plumbing: no banner, only a line.
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "scheme", url: "data:", name: null }); });
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "popup", url: "https://example.com/", name: null }); });
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Blocked window");
+    const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Console"]')!;
+    await act(async () => toggle.click());
+    await vi.waitFor(() => expect(host.textContent).toContain("Uncaught Error: fixture button"));
+    const rows = [...host.querySelectorAll<HTMLElement>(".browser-console li")];
+    expect(rows.map((row) => row.dataset.source).sort()).toEqual(["glyph", "glyph", "page"]);
+    expect(rows.find((row) => row.dataset.source === "glyph")!.textContent).toMatch(/^glyph.*data:/);
+    expect(host.querySelector(".browser-console-counts")!.textContent).toBe("1 error · 0 warnings");
+  });
+
   it("hands only web addresses, without credentials, to the system browser", async () => {
     const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
     native.create.mockResolvedValueOnce(opened("http://user:pw@localhost:5173/"));
