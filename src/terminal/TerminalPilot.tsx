@@ -14,7 +14,7 @@ import {
 import { protectedTargets } from "./envSignals";
 import { getActiveRemoteTerminal, getActiveTerminalCwd } from "../ai/terminalContext";
 import { scanForSecrets } from "../ai/contextItems";
-import { prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
+import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
 import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
 import { captureScreenCommandTarget, stageScreenCommand } from "./stageScreenCommand";
 
@@ -282,10 +282,17 @@ export function TerminalPilot({
     execute({ ...step, review: result.review });
   }, [execute, model, provider.label, setPilotState, updateStep]);
 
+  /** The checks stagePendingRun makes: the Guard allows staging this review,
+   *  and its terminal session, folder and prompt are unchanged. */
   const stageStep = useCallback(async (step: PilotStep) => {
-    const leafId = step.review?.binding.leafId ?? null;
+    const review = step.review;
+    if (!review || (review.decision.kind === "blocked" && !review.decision.canStage)) {
+      setPilotState("paused", "Production Guard does not allow this step to be put at the prompt. Nothing was inserted; copy it instead.");
+      return;
+    }
+    const leafId = review.binding.leafId;
     const scope = leafId === null ? null : captureScreenCommandTarget(leafId);
-    if (leafId === null || !scope || scope.scopeToken !== step.review?.binding.scopeToken) {
+    if (leafId === null || !scope || scope.scopeToken !== review.binding.scopeToken || !isBindingCurrent(review.binding).ok) {
       setPilotState("paused", "The terminal changed. Nothing was inserted; start terminal steps again in the intended terminal.");
       return;
     }

@@ -133,6 +133,20 @@ it("never runs a step in a Production protected folder and offers to stage or co
   expect(generateOnce).toHaveBeenCalledTimes(1);
 });
 
+it("inserts nothing when the protected step's folder changed after its review (L3)", async () => {
+  fixtures.assignments = [{ kind: "workspace", value: "/project", level: "protected" }];
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  vi.mocked(stageScreenCommand).mockClear();
+  // Same session (scope token), another folder: the binding is not current.
+  fixtures.cwd = "/project/other";
+  await click("Insert at prompt");
+  expect(stageScreenCommand).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("The terminal changed. Nothing was inserted");
+  expect(run).not.toHaveBeenCalled();
+});
+
 it("a Reviewed execution folder asks even for an allowlisted diagnostic", async () => {
   fixtures.assignments = [{ kind: "workspace", value: "/project", level: "reviewed" }];
   vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
