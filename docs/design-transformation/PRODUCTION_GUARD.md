@@ -5,7 +5,7 @@ Requirement: [ENGINEERING_ROADMAP](ENGINEERING_ROADMAP.md) §Production Guard an
 **Status:**
 - The read-only audit is complete (§2–§4). It changed nothing; §3 and §4 describe the paths as they were audited.
 - The six interim fixes in §5 are done (2026-12-24). §7 gives what changed, the tests and mutations, the native checks and the limits found. They covered the paths that ran a command or sent data without the approval the requirement asks for.
-- Everything else is assigned to 10C, 10D or 11.
+- Everything else is assigned to 10C, 10D or 11. The guard itself is built in [PHASE10C](PHASE10C.md) (2026-12-30): three protection levels (§2), the classifier (§3) and one execution review for A1–A4 and Retry (§6). Retry runs with Enter only where the review allows it at Trusted development in a verified local terminal; elsewhere it types the command at the prompt, and the failure note says so (a toast). The limits are in §14 and §16.
 - §6 is the first draft of the enforceable boundaries and limitations that must be documented before any release.
 
 **Method:** a full read-only sweep of the renderer and the native commands, with file and line references. The writer then re-read every claim that drives a decision. In the tables, **re-read** marks those claims and **sweep** marks the rest. No command was run against any infrastructure, and nothing destructive was tried.

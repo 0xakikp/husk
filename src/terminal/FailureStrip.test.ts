@@ -30,7 +30,14 @@ vi.mock("./registry", () => ({
     focus: fixtures.focus,
   }),
 }));
+// The real Retry, which one test makes report "staged" (retryFailure.test.ts
+// covers when Production Guard stages).
+vi.mock("./retryFailure", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./retryFailure")>();
+  return { ...real, retryFailure: vi.fn(real.retryFailure) };
+});
 import { invoke } from "@tauri-apps/api/core";
+import { retryFailure } from "./retryFailure";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "../toast";
 import { clearFailure, collapseFailure, getFailure, recordFailure } from "./failureStore";
@@ -72,6 +79,15 @@ it("shows a failure without executing it and retries once only on a click", asyn
   await act(async () => retryButton().click());
   expect(invoke).toHaveBeenCalledExactlyOnceWith("pty_write", { id: 11, data: "pnpm test\r" });
   expect(container.textContent).toBe("");
+  // It ran: nothing to say.
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("says so when Production Guard leaves the retried command at the prompt", async () => {
+  fail(); await render();
+  vi.mocked(retryFailure).mockResolvedValueOnce("staged");
+  await act(async () => retryButton().click());
+  expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Typed at the prompt, not run", variant: "info" }));
 });
 
 it.each([

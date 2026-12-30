@@ -182,7 +182,15 @@ export function FailureStrip({ leafId }: { leafId: number | null }) {
     retryLocks.current.add(leafId);
     setRetrying(new Set(retryLocks.current));
     try {
-      await retryFailure(leafId, record);
+      // Production Guard can leave the command at the prompt instead of
+      // running it: say so, since nothing visibly ran.
+      if (await retryFailure(leafId, record) === "staged") {
+        toast({
+          title: "Typed at the prompt, not run",
+          message: "Production Guard leaves this command for you to read. Press Enter in the terminal to run it.",
+          variant: "info",
+        });
+      }
     } catch (error) {
       toast({
         title: "Could not retry command",
