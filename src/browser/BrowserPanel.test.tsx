@@ -154,6 +154,13 @@ describe("a preview surface", () => {
     const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "open as new preview")!;
     await act(async () => button.click());
     expect(onOpenPreview).toHaveBeenCalledWith({ kind: "web", url: "https://example.com/docs" });
+    // A download, or Glyph's own interface, is never offered as a preview.
+    const offered = () => [...host.querySelectorAll("button")].some((item) => item.textContent === "open as new preview");
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "download", url: "https://example.com/r.pdf", name: "r.pdf" }); });
+    expect(host.textContent).toContain("No download");
+    expect(offered()).toBe(false);
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "glyph", url: "http://localhost:1430/", name: null }); });
+    expect(offered()).toBe(false);
   });
 
   it("offers a local page's blocked window only for a file in its own folder", async () => {
@@ -173,6 +180,12 @@ describe("a preview surface", () => {
     await blocked("file:///site/about.html");
     await act(async () => offer()!.click());
     expect(onOpenPreview).toHaveBeenCalledExactlyOnceWith({ kind: "local", path: "/site/about.html" });
+    // A link onto the web never loads in the local preview; it can open as a web preview of its own.
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "leaves-local", url: "https://example.com/docs", name: null }); });
+    await act(async () => offer()!.click());
+    expect(onOpenPreview).toHaveBeenLastCalledWith({ kind: "web", url: "https://example.com/docs" });
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "outside-folder", url: "file:///elsewhere/notes.html", name: null }); });
+    expect(offer()).toBeUndefined();
   });
 
   it("lists the page's console and what Glyph refused, counting only the page's own errors", async () => {

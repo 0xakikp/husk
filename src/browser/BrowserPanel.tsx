@@ -485,10 +485,12 @@ export function BrowserPanel({
   const badge = kind.kind === "local-server" ? (server ? serverName(server.command) ?? "Local server" : "Local server")
     : kind.kind === "file" ? "Local file" : null;
   const phase = !address ? "start" : failure || unreachable ? "error" : !created ? "connecting" : loading ? "loading" : "ready";
-  /* A blocked window can open as a preview of its own: a web address, or a
-     file inside this local preview's folder (never one outside it). */
+  /* What a refused window or link can open as a preview of its own: a web
+     address (a blocked window, or a link that would take a local preview
+     onto the web), or a file inside this local preview's folder (never one
+     outside it). Only a click opens it. */
   const popupPath = notice?.reason === "popup" ? fileUrlPath(notice.url) : null;
-  const popupTarget: PreviewSource | null = notice?.reason !== "popup" ? null
+  const popupTarget: PreviewSource | null = !notice || (notice.reason !== "popup" && notice.reason !== "leaves-local") ? null
     : /^https?:/.test(notice.url) ? { kind: "web", url: notice.url }
       : popupPath && local && popupPath.startsWith(`${local.folder.replace(/\/+$/, "")}/`) ? { kind: "local", path: popupPath }
         : null;
@@ -614,7 +616,7 @@ export function BrowserPanel({
           <span>{notice?.reason === "popup" ? "Blocked window" : notice?.reason === "download" ? "No download" : "Blocked"}</span>
           <p>{noticeText}</p>
           {notice?.reason === "popup" && /^https?:/.test(notice.url) && mode === "web" ? <button type="button" onClick={() => void navigate(notice.url)}>open here</button> : null}
-          {notice?.reason === "popup" && popupTarget ? (
+          {popupTarget ? (
             <button type="button" onClick={() => {
               onOpenPreview(popupTarget);
               setNotice(null);
