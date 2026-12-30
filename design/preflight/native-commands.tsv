@@ -33,6 +33,7 @@ pty::pty_write	7,8
 pty::pty_resize	7,8
 pty::pty_kill	7,8
 terminal_context::terminal_resolve_contexts	18
+guard_paths::guard_canonical_paths	59,61
 fs::read_dir	20,21,23,55
 fs::file_properties	20,21,23,55
 fs::read_file	20,21,23,55
