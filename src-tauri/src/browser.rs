@@ -42,10 +42,6 @@ const NOT_A_PREVIEW: &str = "That is not a preview.";
 const NOT_OPEN: &str = "That preview is not open.";
 const MAIN_ONLY: &str = "Only Glyph’s main window can control previews.";
 
-/// Previews keep their cookies and storage in their own website data store
-/// (macOS 14 and later), apart from Glyph's own interface.
-const PREVIEW_DATA_STORE: [u8; 16] = *b"glyph-previews01";
-
 /// Notices a page can cause (popups, downloads, refused navigations) are
 /// limited per preview, so a page looping on `window.open` cannot flood the
 /// main window.
@@ -191,6 +187,7 @@ fn allow_navigation(app: &AppHandle, label: &str, url: &Url) -> bool {
 /// `window.open` and `target=_blank`: never a new window. An address the
 /// preview could show is offered to the person; anything else is refused.
 fn offer_popup(app: &AppHandle, label: &str, url: &Url) {
+    let url = &shown(label, url);
     let Some(mode) = mode_of(label) else { return };
     let check = policy::check_navigation(url, &mode, dev_url(app).as_ref());
     let reason = match (check, url.scheme()) {
@@ -220,10 +217,11 @@ fn build(app: &AppHandle, label: &str, initial: WebviewUrl) -> tauri::WebviewBui
                 PageLoadEvent::Started => "started",
                 PageLoadEvent::Finished => "finished",
             };
+            let url = policy::display_url(&shown(&load_label, payload.url()));
             let _ = load_app.emit_to(
                 "main",
                 "browser://load",
-                serde_json::json!({ "label": load_label, "url": policy::display_url(payload.url()), "phase": phase }),
+                serde_json::json!({ "label": load_label, "url": url, "phase": phase }),
             );
         })
         .on_document_title_changed(move |_, title| {
@@ -247,7 +245,12 @@ fn build(app: &AppHandle, label: &str, initial: WebviewUrl) -> tauri::WebviewBui
         .disable_drag_drop_handler()
         // Opening a preview leaves keyboard focus where it was.
         .focused(false)
-        .data_store_identifier(PREVIEW_DATA_STORE);
+        // Each preview has its own website data store, kept in memory only:
+        // one project's cookies, storage and service workers never reach
+        // another project's page on the same port, survive a relaunch, or
+        // share Glyph's own store (macOS before 14). Logins last as long as
+        // the preview.
+        .incognito(true);
     // A force-click link preview would load a page outside these checks.
     #[cfg(target_os = "macos")]
     let builder = builder.allow_link_preview(false);
@@ -304,19 +307,41 @@ fn opened(target: &Target) -> Result<Opened, String> {
 }
 
 fn load_local(webview: &Webview, file: std::path::PathBuf, root: std::path::PathBuf) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        webview
-            .with_webview(move |platform| {
-                native::load_file(platform.inner(), &file, &root);
-            })
-            .map_err(|e| e.to_string())
+    // Through the checked scheme only: WebKit gets no access to the folder.
+    let url = local::scheme_url(&file, &root)?;
+    webview.navigate(url).map_err(|e| e.to_string())
+}
+
+/// The scheme local previews load through (local.rs).
+pub const LOCAL_SCHEME: &str = local::SCHEME;
+
+/// Each request of the `glyph-preview` scheme: a local preview gets its own
+/// folder's files, read off the main thread; any other webview gets nothing.
+pub fn serve_local(
+    ctx: tauri::UriSchemeContext<'_, tauri::Wry>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let root = match mode_of(ctx.webview_label()) {
+        Some(Mode::Local { root }) => Some(root),
+        _ => None,
+    };
+    let method = request.method().clone();
+    let uri = request.uri().to_string();
+    tauri::async_runtime::spawn_blocking(move || responder.respond(local::serve(root.as_deref(), &method, &uri)));
+}
+
+/// The address the interface shows and keeps: a local page's file URL, never
+/// its scheme address.
+fn shown(label: &str, url: &Url) -> Url {
+    if local::is_scheme(url) {
+        if let Some(Mode::Local { root }) = mode_of(label) {
+            if let Some(file) = local::file_url_for(url, &root) {
+                return file;
+            }
+        }
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (webview, file, root);
-        Err("Local previews need macOS in this version of Glyph.".into())
-    }
+    url.clone()
 }
 
 /// Check a file someone chose, before a preview opens it.
@@ -445,14 +470,7 @@ pub fn browser_go(app: AppHandle, caller: Webview, label: String, action: String
         other => return Err(format!("unknown browser action: {other}")),
     };
     if action == "reload" {
-        // A local page reloads through the scoped file loader again, so its
-        // read access is exactly the folder's, never wider.
-        if let Some(Mode::Local { root }) = mode_of(&label) {
-            let current = webview.url().map_err(|e| e.to_string())?;
-            if let Ok(path) = local::check_file_url(&current, &root) {
-                return load_local(&webview, path, root);
-            }
-        }
+        // A local page reloads through the checked scheme like any request.
         return webview.reload().map_err(|e| e.to_string());
     }
     #[cfg(target_os = "macos")]
@@ -485,7 +503,7 @@ pub struct NavState {
 pub async fn browser_state(app: AppHandle, caller: Webview, label: String) -> Result<NavState, String> {
     main_only(&caller)?;
     let webview = preview(&app, &label)?;
-    let url = webview.url().ok().map(|url| policy::display_url(&url));
+    let url = webview.url().ok().map(|url| policy::display_url(&shown(&label, &url)));
     #[cfg(target_os = "macos")]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -955,5 +973,33 @@ mod tests {
         }
         let release = include_str!("../tauri.release.conf.json");
         assert!(!release.contains("UsageDescription") && !release.contains("infoPlist"));
+        // Nor through a macOS-only config or an entitlements file.
+        for entry in std::fs::read_dir(src).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".entitlements") || name == "tauri.macos.conf.json" {
+                let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+                for key in ["UsageDescription", "infoPlist", "device.camera", "device.audio-input", "personal-information.location"] {
+                    assert!(!text.contains(key), "{name} declares {key}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn local_previews_read_their_folder_only_through_the_checked_scheme() {
+        let lib = include_str!("lib.rs");
+        assert!(lib.contains(".register_asynchronous_uri_scheme_protocol(browser::LOCAL_SCHEME, browser::serve_local)"));
+        // WebKit's own file access would let a page load any file in the
+        // folder, hidden ones included, as a script or image.
+        assert!(!include_str!("browser/native.rs").contains("allowingReadAccessToURL"));
+        assert!(!include_str!("browser.rs").contains(concat!("loadFile", "URL")));
+    }
+
+    #[test]
+    fn each_preview_keeps_its_website_data_in_memory_only() {
+        let source = include_str!("browser.rs");
+        let builder = &source[source.find("fn build(").unwrap()..source.find("enum Target").unwrap()];
+        assert!(builder.contains(".incognito(true)"));
+        assert!(!builder.contains(".data_store_identifier("), "a fixed store is shared by every preview and kept across launches");
     }
 }

@@ -50,8 +50,8 @@ pub fn is_window_label(label: &str) -> bool {
 pub enum Mode {
     /// Web pages: http and https only.
     Web,
-    /// Files inside one folder (canonical), read through WebKit's own scoped
-    /// file access. Web addresses open in a separate web preview instead.
+    /// Files inside one folder (canonical), read only through the checked
+    /// `glyph-preview` scheme. Web addresses open in a separate web preview.
     Local { root: std::path::PathBuf },
 }
 
@@ -249,6 +249,12 @@ pub fn is_loopback(host: &str) -> bool {
 /// or the person starts, in every frame (WebKit on macOS does not say which
 /// frame asks), so `about:blank` and `about:srcdoc` frames stay allowed.
 pub fn check_navigation(url: &Url, mode: &Mode, dev: Option<&Url>) -> Result<(), Refusal> {
+    if super::local::is_scheme(url) {
+        return match mode {
+            Mode::Web => Err(Refusal::NeedsLocal),
+            Mode::Local { root } => super::local::scheme_file(url, root).map(|_| ()),
+        };
+    }
     match url.scheme() {
         "tauri" | "ipc" | "asset" => Err(Refusal::Glyph),
         "about" => match url.path() {

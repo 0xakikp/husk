@@ -3,6 +3,7 @@ mod clipboard_guard;
 mod clipboard_vault;
 mod connections;
 mod browser;
+mod channel_delivery;
 mod config;
 mod dev_profile;
 mod diagnostics;
@@ -135,6 +136,12 @@ fn app_quit_cancel(app: tauri::AppHandle, window: tauri::Window) -> Result<(), S
 pub fn run() {
     let _diagnostics = diagnostics::init();
     tauri::Builder::default()
+        // Large channel messages go to their own webview, never to Tauri's
+        // shared queue, which a previewed page could read (channel_delivery).
+        .channel_interceptor(channel_delivery::deliver)
+        // Local previews read their folder through this scheme only, file by
+        // file, after the folder checks (browser/local.rs).
+        .register_asynchronous_uri_scheme_protocol(browser::LOCAL_SCHEME, browser::serve_local)
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 // Language servers belong to the main window; end their groups.

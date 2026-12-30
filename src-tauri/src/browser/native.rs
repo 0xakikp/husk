@@ -1,14 +1,13 @@
-//! WKWebView calls wry does not expose: history, stop, navigation state and
-//! scoped local file loading. Each runs on the main thread inside
+//! WKWebView calls wry does not expose: history, stop and navigation state.
+//! Local pages load through the checked `glyph-preview` scheme (local.rs),
+//! never with WebKit's own file access. Each runs on the main thread inside
 //! `Webview::with_webview`, on the preview's own WKWebView only.
 
 use std::ffi::c_void;
-use std::path::Path;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
-use objc2_foundation::NSString;
+use objc2::msg_send;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum History {
@@ -58,25 +57,5 @@ pub fn flags(view: *mut c_void) -> Option<NavFlags> {
         let can_go_forward: bool = msg_send![view, canGoForward];
         let loading: bool = msg_send![view, isLoading];
         Some(NavFlags { can_go_back, can_go_forward, loading })
-    }
-}
-
-/// Load `file` with read access limited to `root`, the folder the person
-/// chose. Returns false if either path could not become a file URL.
-pub fn load_file(view: *mut c_void, file: &Path, root: &Path) -> bool {
-    let (Some(file), Some(root)) = (file.to_str(), root.to_str()) else { return false };
-    // SAFETY: as above; NSURL and NSString are created and released here.
-    unsafe {
-        let Some(view) = web_view(view) else { return false };
-        let file = NSString::from_str(file);
-        let root = NSString::from_str(root);
-        let file_url: Option<Retained<AnyObject>> =
-            msg_send![class!(NSURL), fileURLWithPath: &*file, isDirectory: false];
-        let root_url: Option<Retained<AnyObject>> =
-            msg_send![class!(NSURL), fileURLWithPath: &*root, isDirectory: true];
-        let (Some(file_url), Some(root_url)) = (file_url, root_url) else { return false };
-        let _: Option<Retained<AnyObject>> =
-            msg_send![view, loadFileURL: &*file_url, allowingReadAccessToURL: &*root_url];
-        true
     }
 }
