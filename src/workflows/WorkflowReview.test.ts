@@ -371,6 +371,66 @@ it("shows the fresh review and what changed when the approval went stale", async
   expect(button("Approve and run workflow").disabled).toBe(false);
 });
 
+it("brings back the same approval card after the terminal was busy, so Approve re-checks what was shown", async () => {
+  vi.useFakeTimers();
+  fixture.decision = { kind: "approve", reasons: ["Folder /project is Reviewed execution."] };
+  const { reviewWorkflow } = await import("./execution");
+  vi.mocked(reviewWorkflow).mockClear();
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  const reviewed = await vi.mocked(reviewWorkflow).mock.results[0]!.value;
+  fixture.promptError = "A command is still running.";
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(container.querySelector(".guard-review")?.textContent).toContain("Approve this command?");
+  expect(button("Approve and run workflow").disabled).toBe(true);
+  fixture.promptError = null;
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(reviewWorkflow).toHaveBeenCalledTimes(1);
+  await click("Approve and run workflow");
+  expect(vi.mocked(executeWorkflow).mock.calls[0]![4]?.review).toBe(reviewed);
+});
+it("keeps a Production protected workflow's steps and their marks while the typed step waits at the prompt", async () => {
+  vi.useFakeTimers();
+  fixture.decision = protectedDecision;
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  const { reviewWorkflow } = await import("./execution");
+  vi.mocked(reviewWorkflow).mockClear();
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  await act(async () => stepButton(2)!.click());
+  fixture.promptError = "The terminal already has input. Clear or submit it before continuing.";
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(stepButton(2)!.textContent).toBe("Typed");
+  vi.mocked(stageScreenCommand).mockRejectedValueOnce(new Error("The terminal already has input. Clear or submit it before continuing."));
+  await act(async () => stepButton(1)!.click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("already has input");
+  expect(stepButton(1)!.textContent).toBe("Type at prompt");
+  fixture.promptError = null;
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(reviewWorkflow).toHaveBeenCalledTimes(1);
+  expect(stepButton(2)!.textContent).toBe("Typed");
+  expect(executeWorkflow).not.toHaveBeenCalled();
+});
+it("prepares a review again where nothing was approved, or when the target is refreshed", async () => {
+  vi.useFakeTimers();
+  const { reviewWorkflow } = await import("./execution");
+  vi.mocked(reviewWorkflow).mockClear();
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  fixture.promptError = "A command is still running.";
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  fixture.promptError = null;
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(reviewWorkflow).toHaveBeenCalledTimes(2);
+  await act(async () => root.unmount()); root = createRoot(container);
+  fixture.decision = { kind: "approve", reasons: ["Folder /project is Reviewed execution."] };
+  vi.mocked(reviewWorkflow).mockClear();
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
+  fixture.promptError = "A command is still running.";
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  fixture.promptError = null;
+  // Like the real capture, a refresh is a new target object.
+  vi.mocked(captureWorkflowTarget).mockImplementationOnce(() => ({ ...fixture.target!, scope: { ...fixture.target!.scope } }));
+  await click("Refresh target");
+  expect(reviewWorkflow).toHaveBeenCalledTimes(2);
+});
 it("never shows a hidden secret in the review card", async () => {
   fixture.decision = { kind: "approve", reasons: ["The command carries a credential."] };
   const workflow: Workflow = { id: "secret", name: "Secret", steps: ["printf {{token}}"], inputs: [{ name: "token", label: "Token", type: "secret", required: true }] };

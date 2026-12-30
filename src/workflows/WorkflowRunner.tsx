@@ -2,7 +2,7 @@ import { CompactForm, CompactInput, CompactButton, CompactLabel } from "../compo
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribeCommandState, subscribeTerminalState, subscribeTerminalTyping } from "../ai/terminalContext";
 import { compileWorkflow, getWorkflowInputs } from "./params";
-import { captureWorkflowTarget, executeWorkflow, reviewWorkflow, workflowTargetError, WorkflowReviewError } from "./execution";
+import { captureWorkflowTarget, executeWorkflow, reviewWorkflow, workflowTargetError, WorkflowReviewError, type WorkflowTarget } from "./execution";
 import type { Workflow } from "./store";
 import { WorkflowDialog } from "./WorkflowDialog";
 import { isBindingCurrent, type ExecutionReview } from "../guard/executionReview";
@@ -64,12 +64,31 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
   const reviewKey = compiled && target && !targetError ? [target.leafId, target.scope.scopeToken, compiled.command].join("\u0000") : null;
   const reviewInput = useRef({ compiled, target });
   reviewInput.current = { compiled, target };
+  /* The card the person approves, or types steps from. While the terminal is
+     busy or has input it stays, its actions waiting for a ready prompt (Run is
+     disabled; typing checks the prompt), and when the same terminal is ready
+     again it is still that card, never one prepared again in silence: Approve
+     re-checks it and says what changed, as on every other path, and steps
+     already typed stay marked. A review that needs no approval is prepared
+     again; Refresh target prepares a new one. */
+  const shown = useRef<{ key: string; target: WorkflowTarget; review: ExecutionReview; changes: readonly string[] | null } | null>(null);
+  const [typed, setTyped] = useState<ReadonlySet<number>>(() => new Set());
   useEffect(() => {
-    setReview(null); setChanges(null);
     const { compiled: current, target: where } = reviewInput.current;
+    const kept = shown.current;
+    const same = kept && where && kept.target === where && current?.command === kept.review.command && kept.review.decision.kind !== "run";
+    if (same && (!reviewKey || kept.key === reviewKey)) {
+      setReview(kept.review); setChanges(kept.changes);
+      return;
+    }
+    setReview(null); setChanges(null); setTyped(new Set());
     if (!reviewKey || !current || !where) return;
     let live = true;
-    reviewWorkflow(current, where).then((next) => { if (live) setReview(next); }, () => { if (live) setReview(null); });
+    reviewWorkflow(current, where).then((next) => {
+      if (!live) return;
+      shown.current = { key: reviewKey, target: where, review: next, changes: null };
+      setReview(next);
+    }, () => { if (live) setReview(null); });
     return () => { live = false; };
   }, [reviewKey]);
   const decision = review?.decision.kind ?? null;
@@ -91,8 +110,6 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
   /* Production protected, a workflow: no Run, but each step can be typed at
      the prompt, in the reviewed session only, for the person to run in their
      own shell (the lead's decision, PHASE10C §16). Typing never runs it. */
-  const [typed, setTyped] = useState<ReadonlySet<number>>(() => new Set());
-  useEffect(() => { setTyped(new Set()); }, [reviewKey]);
   const stepStaging = !isCommand && Boolean(compiled) && review?.decision.kind === "blocked" && review.decision.canStage;
   const stageStep = async (index: number) => {
     const step = compiled?.steps[index];
@@ -123,9 +140,13 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
         if (submitting.current || !compiled || !target || targetError || !review || review.decision.kind === "blocked") return; const command = compiled.command;
         submitting.current = true;
         setBusy(true); setError("");
+        const key = reviewKey;
         const run = executeWorkflow(workflow, values, target, command, scriptPath ? { localOnly: true, review } : { review });
         void run.then(onClose).catch((reason) => {
-          if (reason instanceof WorkflowReviewError) { setReview(reason.review); setChanges(reason.changes); return; }
+          if (reason instanceof WorkflowReviewError) {
+            if (key) shown.current = { key, target, review: reason.review, changes: reason.changes };
+            setReview(reason.review); setChanges(reason.changes); return;
+          }
           setError(reason instanceof Error ? reason.message : String(reason));
         }).finally(() => { submitting.current = false; setBusy(false); });
       }}>{busy ? "Submitting…" : checking ? "Checking…" : decision === "approve" ? approveLabel : runLabel}</CompactButton>}
