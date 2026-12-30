@@ -14,8 +14,10 @@ vi.mock("./BrowserPanel", async () => {
   };
 });
 
-import { MAIN_MIN, PreviewWorkspace, SIDE_MIN, SIDE_WIDTH_KEY, clampSideWidth, sideFits } from "./PreviewWorkspace";
+import { MAIN_MIN, PreviewWorkspace, SIDE_MIN, SIDE_WIDTH_KEY, clampSideWidth, readOverlays, sideFits } from "./PreviewWorkspace";
 import { isSidePreviewShowing, type Preview } from "./previewStore";
+import { ToastContainer } from "../toast/ToastContainer";
+import { dismissToast, toast } from "../toast/store";
 import { FILL } from "./viewport";
 
 let host: HTMLDivElement;
@@ -123,4 +125,45 @@ it("resizes the side column from the keyboard and remembers its width", async ()
   expect(seam.getAttribute("aria-valuenow")).toBe(String(SIDE_MIN));
   await press("ArrowRight");
   expect(seam.getAttribute("aria-valuenow")).toBe(String(SIDE_MIN));
+});
+
+it("treats Glyph's menus, dialogs and notices that ask for a decision as covering the page", () => {
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+    const at = Number(this.dataset.at ?? -1);
+    return at < 0
+      ? { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) }
+      : { x: at, y: 0, left: at, top: 0, right: at + 10, bottom: 10, width: 10, height: 10, toJSON: () => ({}) };
+  });
+  document.body.insertAdjacentHTML("beforeend", `
+    <div role="menu" data-at="1"></div>
+    <div role="dialog" data-at="2"></div>
+    <div aria-hidden="true"><div role="menu" data-at="3"></div></div>
+    <div class="browser-panel"><div role="listbox" data-at="4"></div></div>
+    <div class="toast-container">
+      <div class="toast" role="status" data-at="5"><div class="toast-actions"><button>Preview</button></div></div>
+      <div class="toast" role="status" data-at="6">Copied</div>
+      <div class="toast" role="alert" data-at="7">Upload failed</div>
+    </div>`);
+  try {
+    expect(readOverlays().map((rect) => rect.left)).toEqual([1, 2, 5, 7]);
+  } finally {
+    document.querySelectorAll("[data-at], .toast-container, [aria-hidden='true'], .browser-panel").forEach((element) => element.remove());
+  }
+});
+
+it("finds a real offer notice, and not a plain confirmation, as covering the page", async () => {
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+    const at = this.classList.contains("toast") ? 700 : -1;
+    return at < 0
+      ? { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) }
+      : { x: at, y: 500, left: at, top: 500, right: at + 300, bottom: 560, width: 300, height: 60, toJSON: () => ({}) };
+  });
+  await act(async () => root.render(<ToastContainer />));
+  const copied = toast({ variant: "success", title: "Address copied", duration: 0 });
+  await act(async () => {});
+  expect(readOverlays()).toEqual([]);
+  const offer = toast({ variant: "info", title: "Preview this?", duration: 0, actions: [{ label: "Preview", onClick: () => {} }] });
+  await act(async () => {});
+  expect(readOverlays()).toEqual([{ left: 700, top: 500, right: 1000, bottom: 560 }]);
+  await act(async () => { dismissToast(copied); dismissToast(offer); });
 });

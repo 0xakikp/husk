@@ -674,7 +674,7 @@ export function BrowserPanel({
           </div>
         ) : null}
         {covered && pageVisible === false && shown && !inWindow && address && !failure && !unreachable ? (
-          <div className="browser-placeholder" aria-hidden="true"><p>The page is hidden while a menu or dialog is open.</p></div>
+          <div className="browser-placeholder" aria-hidden="true"><p>The page is hidden while a Glyph menu, dialog or notice is over it.</p></div>
         ) : null}
       </div>
 

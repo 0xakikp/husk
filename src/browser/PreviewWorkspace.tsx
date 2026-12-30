@@ -38,16 +38,25 @@ function readSideWidth(): number {
 
 /** Glyph's own menus, popovers and dialogs: a native page never draws over them. */
 const OVERLAY = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-radix-popper-content-wrapper]';
+/** Notices: those that ask for a decision (an offer with a button, such as
+ *  "Preview this?") or report an error are never hidden under a page. A plain
+ *  confirmation may be, rather than blank the page for its few seconds. */
+const NOTICE = ".toast-container .toast";
 
-function readOverlays(): OverlayRect[] {
+/** Where Glyph's own overlays are now, in CSS pixels. */
+export function readOverlays(): OverlayRect[] {
   const rects: OverlayRect[] = [];
-  for (const element of document.querySelectorAll<HTMLElement>(OVERLAY)) {
-    if (element.closest(".browser-panel, [aria-hidden='true'], [hidden], [inert]")) continue;
+  const add = (element: HTMLElement) => {
+    if (element.closest(".browser-panel, [aria-hidden='true'], [hidden], [inert]")) return;
     const box = element.getBoundingClientRect();
-    if (box.width < 1 || box.height < 1) continue;
-    if (getComputedStyle(element).visibility === "hidden") continue;
+    if (box.width < 1 || box.height < 1) return;
+    if (getComputedStyle(element).visibility === "hidden") return;
     rects.push({ left: box.left, top: box.top, right: box.right, bottom: box.bottom });
-  }
+  };
+  document.querySelectorAll<HTMLElement>(OVERLAY).forEach(add);
+  document.querySelectorAll<HTMLElement>(NOTICE).forEach((notice) => {
+    if (notice.querySelector(".toast-actions button") || notice.getAttribute("role") === "alert") add(notice);
+  });
   return rects;
 }
 
