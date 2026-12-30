@@ -1599,3 +1599,35 @@ describe("second review, low: programs read as read-only that write or stop thin
     expect(risk(command)).toBe("read-only");
   });
 });
+
+describe("second review, low: what a container gets of the host, on the card", () => {
+  it.each([
+    ["docker run -v /./etc:/e img", "It mounts /./etc from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker run -v /.:/h img", "It mounts /. from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker run --mount type=volume,source=v1,target=/h,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/ img",
+      "It mounts / from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker run --mount 'type=volume,src=v1,dst=/h,\"volume-opt=device=/etc\"' img",
+      "It mounts /etc from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker run --volumes-from builder img", "--volumes-from gives the container the volumes of another container, which can be host folders."],
+    ["docker run --device-cgroup-rule='b *:* rwm' img", "--device-cgroup-rule lets the container use host devices."],
+    ["docker volume create --opt type=none --opt o=bind --opt device=/ v1", "It makes a volume of / from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker volume create -o device=/home/fixture v1", "It makes a volume of /home/fixture from the host, a system folder, a home folder, credentials or the Docker socket."],
+    ["docker volume create --opt=device=/etc v1", "It makes a volume of /etc from the host, a system folder, a home folder, credentials or the Docker socket."],
+  ])("%s says so", (command, reason) => {
+    const result = classifyCommand(command);
+    expect(result.risk).toBe("unknown");
+    expect(result.reasons).toContain(reason);
+  });
+
+  it("a volume of a project folder stays a change, and the folder counts for protection", () => {
+    const result = classifyCommand("docker volume create --opt type=none --opt o=bind --opt device=./data v1");
+    expect(result.risk).toBe("mutating");
+    expect(result.paths).toContain("./data");
+    expect(classifyCommand("docker run --mount type=volume,source=v1,target=/d,volume-opt=device=./data img").paths).toContain("./data");
+  });
+
+  it.each(["docker volume create v1", "docker volume create --driver local --opt type=tmpfs --opt device=tmpfs v1", "docker run -v v1:/d img",
+    "docker run --mount type=volume,source=v1,target=/d img"])("%s is an ordinary change", (command) => {
+    expect(risk(command)).toBe("mutating");
+  });
+});

@@ -847,3 +847,16 @@ describe("second review, low: a read-only program that writes", () => {
     expect((await review("ncdu -x /")).decision).toEqual({ kind: "run" });
   });
 });
+
+describe("second review, low: a volume of a host folder", () => {
+  it("asks on this computer's own engine in Trusted development, where a plain volume runs", async () => {
+    fake.contexts = { kubernetes: null, docker: null, kubernetesReason: null, dockerReason: "No Docker context is selected in this terminal's configuration." };
+    expect((await review("docker volume create v1")).decision).toEqual({ kind: "run" });
+    expect((await review("docker volume create --opt type=none --opt o=bind --opt device=/ v1")).decision.kind).toBe("approve");
+  });
+
+  it("a volume of a folder assigned Production protected is blocked", async () => {
+    const result = await review("docker volume create --opt type=none --opt o=bind --opt device=/srv/prod v1", [ws("/srv/prod", "protected")]);
+    expect(result.decision.kind).toBe("blocked");
+  });
+});

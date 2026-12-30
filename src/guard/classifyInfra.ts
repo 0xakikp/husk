@@ -9,7 +9,7 @@
 import type { ShellWord } from "./shellParse";
 import type { CommandRisk, Selector, SensitiveKind, TargetDraft, ToolHandler, ToolInput, ToolVerdict } from "./classify";
 import {
-  dynamicBefore, flags, hasOption, lit, option, optionValues, parseArgs, sensitiveReadPath, shown, unknownBefore,
+  dynamicBefore, flags, hasOption, lit, option, optionValues, optionWords, parseArgs, sensitiveReadPath, shown, unknownBefore,
   type Flags, type ParsedArgs,
 } from "./classifyArgs";
 
@@ -375,7 +375,7 @@ const DOCKER_RUN = flags({
     "--pid", "--log-driver", "--log-opt", "--security-opt", "--shm-size", "--tmpfs", "--ulimit", "--userns",
     "--volumes-from", "--health-cmd", "--expose", "--link", "--runtime", "--stop-signal", "--stop-timeout", "--cidfile",
     "-a", "--attach", "--detach-keys", "--uts", "--cgroupns", "--ip", "--ip6", "--label-file", "--network-alias",
-    "--sysctl", "--group-add", "--memory-swap", "--cpu-shares", "--cpuset-cpus",
+    "--sysctl", "--group-add", "--memory-swap", "--cpu-shares", "--cpuset-cpus", "--device-cgroup-rule",
   ],
   booleans: ["-i", "-t", "-d", "--rm", "--privileged", "--init", "-P", "--publish-all", "--read-only", "--interactive", "--tty", "--detach", "--no-healthcheck", "-q", "--quiet", "--disable-content-trust", "--oom-kill-disable"],
 });
@@ -389,20 +389,36 @@ const DOCKER_HOST_NAMESPACES = ["--pid", "--network", "--net", "--ipc", "--uts",
 const DOCKER_SYSTEM_ROOT = /^\/(?:$|(?:etc|var|run|proc|sys|dev|boot|usr|bin|sbin|lib|lib32|lib64|libx32|root|private|System|Library|snap|cores)(?:\/|$))/;
 const DOCKER_HOME_ROOT = /^\/(?:home|Users)(?:\/[^/]+)?\/?$/;
 
+/** The host path a local volume's `device=` option binds, from its options
+ *  (`device=/srv/data`, with `type=none,o=bind`, or a host disk such as
+ *  /dev/sda1): undefined when there is none or it is not a path here. */
+function volumeDevice(options: readonly string[]): string | undefined {
+  for (const option of options) {
+    const device = /^\s*device\s*=\s*(.*)$/i.exec(option)?.[1].trim();
+    if (device !== undefined && /^[/.~]/.test(device)) return device;
+  }
+  return undefined;
+}
+
 /** The host folder a -v or --mount value binds: undefined for a named
  *  volume or tmpfs, null when it cannot be read. */
 function dockerBindSource(name: string, value: string | null): string | null | undefined {
   if (value === null) return null;
   if (name === "--mount") {
     const fields = new Map<string, string>();
-    for (const part of value.split(",")) {
+    const volumeOptions: string[] = [];
+    // The value is CSV: a field may be quoted, to hold a comma.
+    for (const part of value.replace(/"/g, "").split(",")) {
       const eq = part.indexOf("=");
-      fields.set((eq < 0 ? part : part.slice(0, eq)).trim().toLowerCase(), eq < 0 ? "" : part.slice(eq + 1).trim());
+      const key = (eq < 0 ? part : part.slice(0, eq)).trim().toLowerCase();
+      const field = eq < 0 ? "" : part.slice(eq + 1).trim();
+      if (key === "volume-opt") volumeOptions.push(field);
+      else fields.set(key, field);
     }
     const type = fields.get("type") ?? "volume";
     if (type === "tmpfs" || type === "npipe") return undefined;
     const source = fields.get("source") ?? fields.get("src");
-    if (type === "volume") return source === undefined || !/^[/.~]/.test(source) ? undefined : source;
+    if (type === "volume") return volumeDevice(volumeOptions) ?? (source === undefined || !/^[/.~]/.test(source) ? undefined : source);
     return source === undefined || source === "" ? null : source;
   }
   const source = value.split(":")[0];
@@ -410,7 +426,8 @@ function dockerBindSource(name: string, value: string | null): string | null | u
 }
 
 function dockerHostPath(source: string): boolean {
-  const path = source.replace(/\/+/g, "/");
+  // /./etc and /. are /etc and /.
+  const path = source.replace(/\/+/g, "/").replace(/\/\.(?=\/|$)/g, "");
   return path === "" || DOCKER_SYSTEM_ROOT.test(path) || DOCKER_HOME_ROOT.test(path) || /docker\.sock/.test(path)
     || /(?:^|\/)\.\.(?:\/|$)/.test(path) || sensitiveReadPath(path) || sensitiveReadPath(`${path.replace(/\/$/, "")}/`);
 }
@@ -426,6 +443,8 @@ function dockerHostAccess(parsed: ParsedArgs): { reasons: string[]; paths: (stri
   }
   if (optionValues(parsed, "--cap-add").length) reasons.push("--cap-add gives the container extra privileges.");
   if (optionValues(parsed, "--device").length) reasons.push("--device gives the container a host device.");
+  if (optionValues(parsed, "--device-cgroup-rule").length) reasons.push("--device-cgroup-rule lets the container use host devices.");
+  if (optionValues(parsed, "--volumes-from").length) reasons.push("--volumes-from gives the container the volumes of another container, which can be host folders.");
   if (optionValues(parsed, "--security-opt").some((value) => value === null || /unconfined|label[=:]disable|no-new-privileges[=:]false/i.test(value))) {
     reasons.push("--security-opt turns off a security profile.");
   }
@@ -551,6 +570,21 @@ function containerTool(input: ToolInput, kind: "docker" | "podman"): ToolVerdict
   if (DOCKER_READ.has(verb)) {
     const secretRead = group === "secret" && verb === "inspect";
     return { ...common, risk: "read-only", operation, resources, sensitive: secretRead ? "secrets" : null };
+  }
+  if (group === "volume" && verb === "create") {
+    // The local driver binds a host folder or disk given as device=.
+    const options = optionWords(args, ["-o"], ["--opt"]);
+    const reasons: string[] = [];
+    const paths: (string | null)[] = [];
+    for (const word of options) {
+      if (word.dynamic) { reasons.push("A volume option is chosen when the command runs; it could bind a host folder."); paths.push(null); continue; }
+      const device = volumeDevice([word.value]);
+      if (device === undefined) continue;
+      paths.push(device);
+      if (dockerHostPath(device)) reasons.push(`It makes a volume of ${device} from the host, a system folder, a home folder, credentials or the Docker socket.`);
+    }
+    return { ...common, risk: reasons.length ? "unknown" : "mutating", operation, resources, reasons: [...new Set(reasons)],
+      ...(common.infrastructure || input.remote ? {} : { paths }) };
   }
   if (DOCKER_MUTATING.has(verb)) {
     if (verb === "login") return { ...common, risk: "mutating", operation, resources, impact: "Signs in to a registry and stores its credentials." };
