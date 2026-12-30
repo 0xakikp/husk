@@ -56,7 +56,7 @@ vi.mock("./assignments", () => ({ getProtectionAssignments: () => [] }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { checkApproval, isBindingActive, isBindingCurrent, isDangerousCommand, prepareExecutionReview, reconfirmExecutionReview, reviewRunLabel, type ExecutionReview } from "./executionReview";
-import { resetLocalHomeForTests, resolveLocalPath } from "./executionTarget";
+import { CANONICAL_LIMIT, resetLocalHomeForTests, resolveLocalPath } from "./executionTarget";
 import type { ProtectionAssignment } from "./policy";
 
 function localTerminal(cwd = "/srv/app"): FakeTerminal {
@@ -801,6 +801,15 @@ describe("second review: other spellings of an assigned folder", () => {
     const result = await review("ls", prod);
     expect(result.protection.level).toBe("reviewed");
     expect(result.decision.kind).toBe("approve");
+  });
+
+  it("past the number of paths Glyph reads, a command counts as naming one it cannot know", async () => {
+    const many = Array.from({ length: CANONICAL_LIMIT + 1 }, (_, index) => ws(`/srv/area-${index}`, "reviewed"));
+    const result = await review("ls", many);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+    // Within the limit (the terminal's folder and the assigned folders), it runs.
+    expect((await review("ls", many.slice(0, CANONICAL_LIMIT - 1))).decision).toEqual({ kind: "run" });
   });
 
   it("asks nothing native while no folder is assigned above Trusted development", async () => {

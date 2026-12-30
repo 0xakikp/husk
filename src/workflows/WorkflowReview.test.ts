@@ -431,6 +431,16 @@ it("says why a step could not be typed, and does not mark it", async () => {
   expect(stepButton(1)!.textContent).toBe("Type at prompt");
 });
 
+it("offers no step typing where the review cannot put a command at the prompt", async () => {
+  fixture.decision = { ...protectedDecision, canStage: false };
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  expect(container.textContent).toContain("Glyph will not run this command");
+  expect(stepButton(1)).toBeNull();
+  expect(stepButton(2)).toBeNull();
+  expect([...container.querySelectorAll("button")].some((node) => /run workflow/i.test(node.textContent ?? ""))).toBe(false);
+});
+
 it("offers no step typing where a workflow can run, or for a saved command", async () => {
   const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
   await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
