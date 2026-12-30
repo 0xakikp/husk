@@ -651,6 +651,11 @@ const READER_RULES: Readonly<Record<string, ReaderRule>> = {
   say: { output: { short: ["-o"], long: ["--output-file"] } },
   highlight: { output: { short: ["-o"], long: ["--output"] } },
   pygmentize: { runs: ["-x"], output: { short: ["-o"] } },
+  // Exports, logs and saved samples.
+  ncdu: { output: { short: ["-o", "-O"] } },
+  sar: { output: { short: ["-o"] } },
+  "nvidia-smi": { output: { short: ["-f"], long: ["--filename"] } },
+  units: { output: { short: ["-L"], long: ["--log"] } },
 };
 
 /** `+F`, `+G`, a line number or a search: pager commands that run nothing. */
@@ -828,9 +833,44 @@ const tar: ToolHandler = (input) => {
   return unknown("tar", "Glyph cannot tell which tar mode this is.");
 };
 
+/** Where zstd writes when told: -o FILE, which may be attached (-oFILE) or
+ *  end a bundle (-do FILE), and the output folder options. They win over
+ *  -c, and zstdcat takes them too. Any short word with an o in it counts:
+ *  reading too much only makes Glyph ask. */
+function zstdOutputs(args: readonly ShellWord[]): ShellWord[] {
+  const out = optionWords(args, [], ["--output-dir-flat", "--output-dir-mirror"]);
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (word.dynamic) continue;
+    if (word.value === "--") break;
+    if (word.value.startsWith("--") || !word.value.startsWith("-")) continue;
+    const at = word.value.indexOf("o");
+    if (at < 1) continue;
+    const rest = word.value.slice(at + 1);
+    if (rest) out.push({ ...word, value: rest });
+    else if (args[index + 1]) { out.push(args[index + 1]); index++; }
+  }
+  return out;
+}
+
+const zstdcat: ToolHandler = (input) => {
+  const outputs = zstdOutputs(input.args);
+  return outputs.length ? writerVerdict("zstdcat", outputs, "mutating", { impact: "Writes the decompressed data to a file." }) : readerVerdict("zstdcat", input.args);
+};
+
+/** fuser -k and ss -K stop what they find. */
+const stops = (letter: string, long: string, impact: string): ToolHandler => (input) => {
+  const kills = input.args.some((word) => !word.dynamic && (new RegExp(`^-[A-Za-z]*${letter}`).test(word.value) && !word.value.startsWith("--") || longOptionName(word.value, [long]) !== undefined));
+  return kills ? change(`${input.program} ${long}`, { impact, resources: shown(nonOptions(input.args)) }) : readerVerdict(input.program, input.args);
+};
+
 const archive: ToolHandler = (input) => {
   if (input.program === "zip" && input.args.some((word) => !word.dynamic && (/^-TT/.test(word.value) || longOptionName(word.value, ["--unzip-command"]) !== undefined))) {
     return unknown("zip -TT", "zip -TT runs another program to test the archive.");
+  }
+  if (input.program === "zstd" || input.program === "unzstd") {
+    const outputs = zstdOutputs(input.args);
+    if (outputs.length) return withCarried(writerVerdict(input.program, outputs, "mutating", { impact: "Writes or replaces files." }), carried("compresses", nonOptions(input.args)));
   }
   // gzip -c and zip - print the compressed file, which can be read back.
   const carry = carried("compresses", nonOptions(input.args));
@@ -2479,7 +2519,9 @@ const registry: Record<string, ToolHandler> = {
   route: (input) => input.args.some((word) => /^(?:add|delete|del|change|flush|replace)$/.test(word.value)) ? change("route", { impact: "Changes network routes on this machine." }) : read("route"),
   arp: (input) => input.args.some((word) => /^-[a-zA-Z]*[ds]/.test(word.value)) ? change("arp") : read("arp"),
   uniq: (input) => nonOptions(input.args).length >= 2 ? writerVerdict("uniq", [nonOptions(input.args)[1]]) : readerVerdict("uniq", input.args),
-  wc: namesFrom, du: namesFrom,
+  wc: namesFrom, du: namesFrom, zstdcat,
+  fuser: stops("k", "--kill", "Stops the processes using the files or ports."),
+  ss: stops("K", "--kill", "Closes the network connections it finds."),
 };
 
 for (const name of READ_ONLY) if (!registry[name]) registry[name] = ls;

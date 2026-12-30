@@ -1567,3 +1567,35 @@ describe("second review, low: SSH settings that run, load or write on this machi
     expect(classifyCommand("ssh -o UserKnownHostsFile=./deploy/known build.example.invalid uptime").paths).toContain("./deploy/known");
   });
 });
+
+describe("second review, low: programs read as read-only that write or stop things", () => {
+  it.each([
+    ["ncdu -o ~/.zshrc /", "destructive"],
+    ["ncdu -O ~/.bashrc /", "destructive"],
+    ["ncdu -o \"$F\" /", "unknown"],
+    ["ncdu -o export.json .", "mutating"],
+    ["sar -o ~/.profile 1 1", "destructive"],
+    ["nvidia-smi -f ~/.zshrc", "destructive"],
+    ["nvidia-smi --filename=.bashrc", "destructive"],
+    ["units --log ~/.zshrc '1 m' ft", "destructive"],
+    ["zstdcat -o ~/.zshrc payload.zst", "destructive"],
+    ["zstdcat -do ~/.zshrc payload.zst", "destructive"],
+    ["zstdcat -o.zshrc payload.zst", "destructive"],
+    ["zstd -d -c -o ~/.zshrc payload.zst", "destructive"],
+    ["zstd -dc --output-dir-flat ~/.ssh payload.zst", "destructive"],
+    ["fuser -k 8080/tcp", "mutating"],
+    ["fuser -km /mnt/data", "mutating"],
+    ["fuser --kill 8080/tcp", "mutating"],
+    ["ss -K dst 192.0.2.1", "mutating"],
+    ["ss --kill dst 192.0.2.1", "mutating"],
+  ])("%s is %s", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it.each([
+    "ncdu /", "ncdu -x /", "sar 1 1", "nvidia-smi", "nvidia-smi -L", "units '1 m' ft", "zstdcat payload.zst", "zstd -d -c payload.zst",
+    "fuser -v 8080/tcp", "ss -tlnp",
+  ])("%s stays read-only", (command) => {
+    expect(risk(command)).toBe("read-only");
+  });
+});

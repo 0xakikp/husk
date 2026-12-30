@@ -831,3 +831,13 @@ describe("second review, low: SSH settings at a host assigned Trusted developmen
     expect((await review(command, trusted)).decision.kind).not.toBe("run");
   });
 });
+
+describe("second review, low: a read-only program that writes", () => {
+  it.each(["ncdu -o ~/.zshrc /", "zstdcat -o ~/.zshrc payload.zst"])("%s asks in Trusted development", async (command) => {
+    expect((await review(command)).decision.kind).not.toBe("run");
+  });
+
+  it("ncdu on its own still runs", async () => {
+    expect((await review("ncdu -x /")).decision).toEqual({ kind: "run" });
+  });
+});
