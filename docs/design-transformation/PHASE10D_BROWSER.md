@@ -2,7 +2,7 @@
 
 Authorised by the continuous development authorization and the operator brief of 2026-12-25. Scope: [roadmap](ENGINEERING_ROADMAP.md) §9, "Integrated developer browser". The existing native child-webview browser is extended, not replaced: there is no second browser architecture, no iframe and no new window type besides a preview's own window. Branch `ws/browser`, on `f0e456c`. Evidence, once the native checks in §10 run: `design/review/phase10d/browser/`. Fixtures: `design/phase10d/browser-fixtures/`.
 
-Commits: `fae6cd2` (isolation), `117f844` (preview tabs, side by side, own window, chrome, viewports, console), `95aa013` (Glyph's diagnostics in the console), `6dad467` (notices above pages), `2530c17` (terminal and editor never remount), `af566e8` and `4e4b041` (offers from local pages).
+Commits: `fae6cd2` (isolation), `117f844` (preview tabs, side by side, own window, chrome, viewports, console), `95aa013` (Glyph's diagnostics in the console), `6dad467` (notices above pages), `2530c17` (terminal and editor never remount), `af566e8` and `4e4b041` (offers from local pages), `2d436af` (the workspace returns when its preview moves beside it), and this record (`dbda968` and after).
 
 ## 1. Audit
 
@@ -71,7 +71,7 @@ Fill (the default), Desktop 1440 × 900, Tablet 768 × 1024, Mobile 390 × 844 a
 
 ## 6. Beside the workspace (B) and its own window (C)
 
-- **Beside.** One preview at a time sits to the right of the terminal or editor, with a seam shared with Glyph's other resize seams (drag, or ←, →, Home and End; at least 300 px for the preview and 360 px for the workspace; width kept in `huskv2.previews.sideWidth`). Focus Mode, or a window narrower than 660 px, shows it in its tab instead. Choosing its tab while it shows beside puts the keyboard in its address field.
+- **Beside.** One preview at a time sits to the right of the terminal or editor, with a seam shared with Glyph's other resize seams (drag, or ←, →, Home and End; at least 300 px for the preview and 360 px for the workspace; width kept in `huskv2.previews.sideWidth`). Focus Mode, or a window narrower than 660 px, shows it in its tab instead. Moving the showing preview beside, or giving a side preview that showed in its tab room again, returns the workspace to the tab visited before it. Choosing its tab while it shows beside puts the keyboard in its address field.
 - **Own window.** Open in its own window moves the same page, with its history and state, into a window of its own (`husk-preview-window-1` to `-8`, at most eight, 320 × 240 to 3840 × 2160). The tab keeps the chrome and says the preview is in its own window, with Show window and Return to tab. Closing the window returns the preview to its tab, hidden until the tab is shown. Detached windows reach no command or plugin (tested).
 
 ## 7. Local HTML and local servers
@@ -97,7 +97,7 @@ Fill (the default), Desktop 1440 × 900, Tablet 768 × 1024, Mobile 390 × 844 a
 | `previewNative.test.ts` | 13 pass: nothing native without an address or while hidden; late and failed creates closed, labels never reused; navigate only for a new request; mode change recreates; visibility, bounds and zoom only on change; own window and back; a closed window not reopened |
 | `BrowserPanel.test.tsx` | 12 pass: start page loads nothing; restored preview loads when shown; native points at Glyph zoom; hidden under overlays; other pages' events ignored; "nothing loaded"; popups and local-page offers inside the folder only, never downloads or Glyph origins; console and diagnostics; system browser for web addresses only, without credentials; typed address keeps a quick preview |
 | `PreviewWorkspace.test.tsx` | 6 pass: tab, side and parked placement without remounting; Focus Mode and narrow windows; seam keys and stored width; overlays, including real offer notices |
-| `previewStore`, `previewTabs`, `previewContinuation`, `viewport`, `previewShortcuts`, `previewRequests`, `address`, `notices`, `portStore`, `BrowserPanel.styles` | 44 pass |
+| `previewStore`, `previewTabs`, `previewContinuation`, `viewport`, `previewShortcuts`, `previewRequests`, `address`, `notices`, `portStore`, `BrowserPanel.styles` | 45 pass |
 | `TabBar.test.ts`, `tabNavigator.test.ts`, `WorkspacePanels.test.tsx` | 27, 11 and 15 pass; new: preview chips and their menu, navigator rows, no remount of terminal or editor |
 | Targeted batches (`src/browser`, `src/preview`, `src/workspace`, `src/toast`, `src/shell`, `src/command-palette`, `src/terminal`, `src/windowCommands.test.ts`) | All pass. `src/explorer/ExplorerEntryIcon.test.tsx` fails in this worktree only because `public/icons` is generated and ignored; it is untouched here |
 
@@ -111,8 +111,8 @@ Mutation checks, each rule broken on purpose, one at a time, and restored byte f
 | Surface | 18: other pages' events, overlays, Glyph zoom, unreachable page shown, external unchecked, parked page shown, typed address in a new tab, popup opened in place, file windows outside or beside the folder, scope from the shown folder, web links from local pages, any refusal offered, diagnostics (counted, banner, missing, unlabelled) | 18 (one only after a test was added) |
 | Store and persistence | 11: quick not replaced, two beside, typed or sized stays quick, limit drops a kept tab, page report reloads, credentials, hidden paths, schemes, two beside restored, no limit | 11 |
 | Shortcuts | 6: terminal, editor and pane keys taken, other fields taken, ⌘⇧L taken, Ctrl+R on macOS | 6 (one only after a test was strengthened) |
-| Requests, tab order, viewport | 10: relative path guessed, password kept, hidden folders, direction overrides, previews after Settings, no wrap, no minimum scale, Glyph zoom ignored in width and height, not centred | 10 (one only after a test was strengthened) |
-| Workspace | 15: side placement while hidden, side in Focus Mode or a narrow window, side crowding the workspace, width not kept, surface remounted on move, side flag, notices ignored or all counted, hidden and own overlays counted, alerts ignored, layers remounted when previews open, preview layer always shown, background preview active | 15 |
+| Requests, tab order, viewport | 12: relative path guessed, password kept, hidden folders, direction overrides, previews after Settings, no wrap, returning to the leaving preview or to the oldest tab, no minimum scale, Glyph zoom ignored in width and height, not centred | 12 (one only after a test was strengthened) |
+| Workspace | 16: side placement while hidden, side in Focus Mode or a narrow window, side crowding the workspace, width not kept, surface remounted on move, side flag not set or not reported, notices ignored or all counted, hidden and own overlays counted, alerts ignored, layers remounted when previews open, preview layer always shown, background preview active | 16 |
 | Tab strip | 2: credentials in a tab's hover text, a local file to the system browser | 2 |
 
 Not testable without a real webview, so left to §10: the main-window-only caller check, download cancellation, popup denial, no focus on creation, link previews off, the website data store and WebKit's permission answers.
@@ -137,7 +137,7 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 | 10 ◆ | Viewport sizes | Viewport size › Desktop, Tablet, Mobile, Custom 1000 × 640, Fill | The fixture's readout shows each width and height in CSS px (scaled when it does not fit, never below 25%); Touch points stays 0; Fill returns to the whole area |
 | 11 | Glyph zoom | Settings › Appearance zoom at 150%, then back | The page fills exactly its area at each zoom; no gap or overlap at the edges |
 | 12 ◆ | Several previews | Keep three previews open (two web, one local); switch with ⌘1–9, Ctrl+Tab and the Tab Navigator | Each shows its own page with its history; none reloads when switched; a terminal keeps running `top` meanwhile |
-| 13 ◆ | Side by side | Tab menu › Show beside the workspace, on a terminal, then on an editor tab | The preview stands to the right; drag and arrow keys resize; Focus Mode hides it and leaving Focus brings it back; at under 660 px it shows in its tab |
+| 13 ◆ | Side by side | With a preview's tab showing, tab menu › Show beside the workspace; then switch to an editor tab | The main area returns to the tab visited before (never left empty) with the preview to its right; drag and arrow keys resize; Focus Mode hides it and leaving Focus brings it back; at under 660 px it shows in its tab |
 | 14 | Overlays | With a preview showing, open the tab context menu, the palette and a dialog | The page hides while each is over it and comes back after |
 | 15 ◆ | Own window and restore | Open in its own window; use Show window; choose Tablet; then close the window with ⌘W | The same page, scroll and history move to a window titled after the page; Tablet resizes the window; closing returns it to its tab, which shows it when chosen |
 | 16 | Keyboard | Click into the address field, then the page | ⌘L, ⌘R, ⌘., ⌘[ and ⌘] work from the chrome (⌘[ and ⌘] stay the text's in the address field); in the page they go to the page; in a terminal Ctrl+L still clears |
