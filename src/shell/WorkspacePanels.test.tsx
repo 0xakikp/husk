@@ -6,8 +6,10 @@ import type { EditorRevealTarget, OpenFile } from "../editor/EditorArea";
 import type { ActiveKind } from "./types";
 import { useNotesDock, type NotesDockApi, type NotesOpeningMode } from "../notes/useNotesDock";
 import { clearState, markModified, markSaved } from "../editor/dirtyStore";
+import type { Preview } from "../browser/previewStore";
+import { FILL } from "../browser/viewport";
 
-const life = vi.hoisted(() => ({ editorMount: vi.fn(), editorUnmount: vi.fn(), terminalMount: vi.fn(), terminalUnmount: vi.fn(), toast: vi.fn(), exitFocus: vi.fn() }));
+const life = vi.hoisted(() => ({ editorMount: vi.fn(), editorUnmount: vi.fn(), terminalMount: vi.fn(), terminalUnmount: vi.fn(), previewMount: vi.fn(), previewUnmount: vi.fn(), toast: vi.fn(), exitFocus: vi.fn() }));
 vi.mock("../TerminalStack", () => ({ TerminalStack: ({ onOpenLogs }: { onOpenLogs: (id: number) => void }) => {
   useEffect(() => { life.terminalMount(); return () => { life.terminalUnmount(); }; }, []);
   return <div data-terminal><button onClick={() => onOpenLogs(1)}>Open logs</button></div>;
@@ -19,6 +21,10 @@ vi.mock("../editor/EditorArea", () => ({ EditorArea: ({ activePath, visible, fil
     <output>{activePath ? drafts[activePath] ?? activePath : ""}</output>
     <button onClick={() => activePath && setDrafts((old) => ({ ...old, [activePath]: `edited ${activePath}` }))}>Edit draft</button>
   </div>;
+} }));
+vi.mock("../browser/BrowserPanel", () => ({ BrowserPanel: ({ preview, placement }: { preview: { id: string }; placement: string }) => {
+  useEffect(() => { life.previewMount(preview.id); return () => { life.previewUnmount(preview.id); }; }, [preview.id]);
+  return <div data-preview={preview.id} data-placement={placement} />;
 } }));
 vi.mock("../terminal/TerminalAiComposer", () => ({ TerminalAiComposer: () => <aside data-ai>AI composer</aside> }));
 vi.mock("../terminal/TerminalLogs", () => ({ TerminalLogs: ({ onClose }: { onClose: () => void }) => <section data-logs><button onClick={onClose}>Close logs</button></section> }));
@@ -42,9 +48,9 @@ let root: Root;
 let host: HTMLDivElement;
 let height: number;
 const observers = new Set<ResizeObserverCallback>();
-let api: { open: (path: string, name: string, line?: number, mode?: NotesOpeningMode) => void; openFile: (path: string, name: string) => void; notes: NotesDockApi; fullFiles: OpenFile[]; selectDetails: () => void; returnToTerm: () => void };
+let api: { open: (path: string, name: string, line?: number, mode?: NotesOpeningMode) => void; openFile: (path: string, name: string) => void; notes: NotesDockApi; fullFiles: OpenFile[]; selectDetails: () => void; returnToTerm: () => void; setKind: (kind: ActiveKind) => void };
 
-function Harness({ split = false, dock = "left", focus = false }: { split?: boolean; dock?: "left" | "right"; focus?: boolean }) {
+function Harness({ split = false, dock = "left", focus = false, previews, previewId = null }: { split?: boolean; dock?: "left" | "right"; focus?: boolean; previews?: Preview[]; previewId?: string | null }) {
   const notes = useNotesDock();
   const [kind, setKind] = useState<ActiveKind>("term");
   const [files, setFiles] = useState<OpenFile[]>([]);
@@ -61,7 +67,7 @@ function Harness({ split = false, dock = "left", focus = false }: { split?: bool
       setActiveFile(path); setKind("file");
     } else setKind("term");
   };
-  api = { open, openFile, notes, fullFiles: files, selectDetails: () => setSelection({ kind: "pod", name: "api" } as Props["selectedK8sResource"]), returnToTerm: () => setKind("term") };
+  api = { open, openFile, notes, fullFiles: files, selectDetails: () => setSelection({ kind: "pod", name: "api" } as Props["selectedK8sResource"]), returnToTerm: () => setKind("term"), setKind };
   return <WorkspacePanels term={{ tabs: [{ id: 1, focused: 1, root: split
     ? { kind: "split", id: 3, dir: "row", ratio: 0.5, a: { kind: "leaf", id: 1 }, b: { kind: "leaf", id: 2 } }
     : { kind: "leaf", id: 1 } }], activeId: 1 } as Props["term"]}
@@ -69,7 +75,7 @@ function Harness({ split = false, dock = "left", focus = false }: { split?: bool
     prefs={{ aiPanelDock: dock, panelGaps: 8 } as Props["prefs"]} bgDataUrl={null} openFiles={files} activeFile={activeFile} notesDock={notes} onOpenNote={open}
     settingsOpen={false} openPanel={null} closeSettings={() => {}} closeGitGraph={() => {}} closeIssues={() => {}} closePullRequests={() => {}} closeSftp={() => {}}
     onOpenBrowser={() => {}} onOpenSourceControl={() => {}} onOpenAi={() => {}} onReturnFromAi={() => {}} onCloseAi={() => {}} chromeOccluded={false}
-    focusMode={focus} onExitFocus={life.exitFocus} />;
+    focusMode={focus} onExitFocus={life.exitFocus} previews={previews} activePreviewId={previewId} />;
 }
 
 beforeEach(() => {
@@ -311,4 +317,36 @@ it("lets only the suggestion strips step aside in Focus; failure and safety warn
     expect(strip).not.toBeNull();
     expect(optional.contains(strip)).toBe(false);
   }
+});
+
+const preview = (id: string, presentation: Preview["presentation"] = "tab"): Preview => ({
+  id, source: { kind: "web", url: "http://localhost:5173/" }, sourceVersion: 0, title: id, quick: false, presentation, viewport: FILL,
+});
+
+it("opens previews in a tab and beside the workspace, and closes them, without remounting the terminal or the editor", async () => {
+  await start();
+  await act(async () => api.openFile("/repo/index.ts", "index.ts"));
+  await act(async () => root.render(<Harness previews={[preview("a1"), preview("b1", "side")]} previewId="a1" />));
+  await act(async () => { await import("../browser/PreviewWorkspace"); });
+  await vi.waitFor(() => expect(host.querySelector('[data-preview="b1"]')).not.toBeNull());
+  const surface = (id: string) => host.querySelector<HTMLElement>(`[data-preview="${id}"]`)!;
+  // Beside the file being edited; the other preview waits parked.
+  expect(surface("b1").dataset.placement).toBe("side");
+  expect(surface("b1").closest(".preview-side")).not.toBeNull();
+  expect(surface("a1").dataset.placement).toBe("parked");
+  await act(async () => api.setKind("web"));
+  expect(surface("a1").dataset.placement).toBe("tab");
+  const layer = surface("a1").closest("[data-workspace-layer]")!;
+  expect(layer.getAttribute("aria-hidden")).toBe("false");
+  await act(async () => api.setKind("term"));
+  expect(layer.getAttribute("aria-hidden")).toBe("true");
+  expect(surface("a1").dataset.placement).toBe("parked");
+  await act(async () => root.render(<Harness previews={[]} />));
+  expect(host.querySelector("[data-preview]")).toBeNull();
+  expect(host.querySelector(".preview-side")).toBeNull();
+  expect(life.previewMount).toHaveBeenCalledTimes(2);
+  expect(life.terminalMount).toHaveBeenCalledOnce();
+  expect(life.terminalUnmount).not.toHaveBeenCalled();
+  expect(life.editorMount).toHaveBeenCalledOnce();
+  expect(life.editorUnmount).not.toHaveBeenCalled();
 });
