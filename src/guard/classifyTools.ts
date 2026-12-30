@@ -59,6 +59,30 @@ function readerVerdict(name: string, args: readonly ShellWord[], extra: Partial<
       : data ? ["It reads logs, exports or dumps, which can contain customer data."] : [], ...extra });
 }
 
+/** A copy keeps what was in the file under its new name, where a later read
+ *  shows it: copying, moving, linking or archiving a file that can hold
+ *  credentials, or logs, exports and dumps, is as sensitive as reading it
+ *  (second review M4). `verb` is what the program does: "copies". */
+function carried(verb: string, sources: readonly ShellWord[]): Partial<ToolVerdict> {
+  let secret = false;
+  let data = false;
+  for (const word of sources) {
+    if (runtimeWord(word)) continue;
+    const value = word.value;
+    if (word.pattern ? sensitiveReadPattern(value) : sensitiveReadPath(value)) secret = true;
+    else if (word.pattern ? dataReadPattern(value) : dataReadPath(value)) data = true;
+  }
+  if (secret) return { sensitive: "secrets", reasons: [`It ${verb} a file that can contain credentials; reading the copy would show them.`] };
+  if (data) return { sensitive: "data", reasons: [`It ${verb} logs, exports or dumps, which can contain customer data; reading the copy would show them.`] };
+  return {};
+}
+
+/** A verdict with what a copy carries added. */
+function withCarried(verdict: ToolVerdict, carry: Partial<ToolVerdict>): ToolVerdict {
+  if (!carry.sensitive) return verdict;
+  return { ...verdict, sensitive: verdict.sensitive === "secrets" ? "secrets" : carry.sensitive, reasons: [...(verdict.reasons ?? []), ...(carry.reasons ?? [])] };
+}
+
 /** Commands that write their path arguments. Shell, SSH, credential and
  *  system files make the write destructive; a path built when the command
  *  runs could be any of them. */
@@ -749,8 +773,9 @@ const copyMove: ToolHandler = (input) => {
       : "copies a file chosen when the command runs, which could hold credentials; reading the copy would show them";
     return unknown(input.program, `It ${what}.`, { resources: shown(paths), writes: true });
   }
+  const carry = carried(input.program === "mv" ? "moves" : input.program === "ln" ? "links to" : "copies", sources);
   const verdict = writerVerdict(input.program, destination ? [destination] : [], "mutating");
-  return { ...verdict, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." };
+  return withCarried({ ...verdict, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." }, carry);
 };
 
 const permission: ToolHandler = (input) => {
@@ -793,8 +818,12 @@ const tar: ToolHandler = (input) => {
     return unknown("tar -xP", "With absolute names, tar extracts files to any path the archive names, such as shell or SSH files.", { writes: true });
   }
   if (/^-[a-zA-Z]*t/.test(mode) || long.includes("--list")) return read("tar (list)");
-  if (/^-[a-zA-Z]*[xcru]/.test(mode) || long.some((value) => ["--extract", "--get", "--create", "--append", "--update"].includes(value))) {
-    return change("tar", { writes: true, impact: /^-[a-zA-Z]*x/.test(mode) || long.includes("--extract") ? "Extracts files, replacing any with the same names." : "Writes an archive." });
+  const extracts = /^-[a-zA-Z]*x/.test(mode) || long.includes("--extract") || long.includes("--get");
+  if (extracts || /^-[a-zA-Z]*[cru]/.test(mode) || long.some((value) => ["--create", "--append", "--update"].includes(value))) {
+    // An archive of credential files, written to a file or to the output
+    // (tar -cf - ~/.ssh | base64), shows them to whoever reads it.
+    const members = extracts ? [] : nonOptions(input.args.slice(first.startsWith("-") ? 0 : 1));
+    return withCarried(change("tar", { writes: true, impact: extracts ? "Extracts files, replacing any with the same names." : "Writes an archive." }), carried("archives", members));
   }
   return unknown("tar", "Glyph cannot tell which tar mode this is.");
 };
@@ -803,9 +832,11 @@ const archive: ToolHandler = (input) => {
   if (input.program === "zip" && input.args.some((word) => !word.dynamic && (/^-TT/.test(word.value) || longOptionName(word.value, ["--unzip-command"]) !== undefined))) {
     return unknown("zip -TT", "zip -TT runs another program to test the archive.");
   }
+  // gzip -c and zip - print the compressed file, which can be read back.
+  const carry = carried("compresses", nonOptions(input.args));
   const listing = input.args.some((word) => ["-l", "-v", "-t", "-Z", "--list", "--test", "-c", "--stdout", "-k", "--keep"].includes(word.value) && !(input.program === "zip"));
-  if (listing && input.args.some((word) => ["-l", "-t", "-Z", "--list", "--test", "-c", "--stdout"].includes(word.value))) return read(`${input.program}`);
-  return change(input.program, { writes: true, impact: "Writes or replaces files." });
+  if (listing && input.args.some((word) => ["-l", "-t", "-Z", "--list", "--test", "-c", "--stdout"].includes(word.value))) return withCarried(read(`${input.program}`), carry);
+  return withCarried(change(input.program, { writes: true, impact: "Writes or replaces files." }), carry);
 };
 
 const EDITORS = new Set(["vi", "vim", "nvim", "nano", "emacs", "emacsclient", "micro", "ed", "ex", "view", "gvim", "mvim", "rvim", "vimdiff",
@@ -1177,8 +1208,9 @@ const rsync: ToolHandler = (input) => {
   }
   const destination = parsed.positionals[parsed.positionals.length - 1];
   const destinationPath = destination ? destination.value.replace(/^[^/]*?::?/, "") : "";
-  return { ...base, risk: destination && writeRisk(destinationPath) === "destructive" ? "destructive" : "mutating", operation: "rsync", writes: true,
-    impact: "Copies files, replacing files with the same names at the destination." };
+  const sources = parsed.positionals.slice(0, -1).map((word) => word.dynamic ? word : { ...word, value: word.value.replace(/^[^/]*?::?/, "") });
+  return withCarried({ ...base, risk: destination && writeRisk(destinationPath) === "destructive" ? "destructive" : "mutating", operation: "rsync", writes: true,
+    impact: "Copies files, replacing files with the same names at the destination." }, carried("copies", sources));
 };
 
 const sftp: ToolHandler = (input) => {

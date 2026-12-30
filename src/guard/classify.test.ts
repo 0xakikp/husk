@@ -1433,3 +1433,51 @@ describe("second review: the names xargs and find give the command they run", ()
     expect(classifyCommand("find . -print0 | xargs -0 wc -l").reasons.join(" ")).not.toContain("not a program Glyph knows");
   });
 });
+
+/* Second review M4: a copy keeps what was in the file under a name the read
+ * checks do not know, so the copy is as sensitive as a read. A copy made in
+ * one command and read in a later one is a documented limit (PHASE10C §16). */
+describe("second review M4: copies, links and archives carry what is in the file", () => {
+  const sensitive = (command: string) => classifyCommand(command).sensitive;
+
+  it.each([
+    "cp /home/fixture/.ssh/id_rsa /tmp/x",
+    "cp /home/fixture/.ssh/id_rsa /tmp/x && cat /tmp/x",
+    "cp ~/.aws/credentials ./c",
+    "cp ~/.ssh/id_* /tmp/",
+    "mv .env notes.txt",
+    "ln -s ~/.ssh/id_rsa x",
+    "install -m 600 key.pem /tmp/",
+    "rsync -a ~/.ssh/ backup/",
+    "tar -cf - ~/.ssh",
+    "tar czf k.tgz ~/.ssh",
+    "tar --create --file=k.tar ~/.aws",
+    "zip -r k.zip ~/.ssh",
+    "gzip -c ~/.ssh/id_rsa",
+  ])("%s carries credentials", (command) => {
+    expect(sensitive(command)).toBe("secrets");
+  });
+
+  it.each([
+    "cp /var/log/app.log /tmp/a.txt",
+    "cp /var/log/app.log /tmp/a.txt && cat /tmp/a.txt",
+    "tar -czf logs.tgz /var/log/app.log",
+  ])("%s carries customer data", (command) => {
+    expect(sensitive(command)).toBe("data");
+  });
+
+  it.each([
+    "cp README.md /tmp/",
+    "tar -czf src.tgz src",
+    "tar -xzf k.tgz",
+    "gzip -c notes.txt",
+    "rsync -a src/ backup/",
+  ])("%s carries nothing", (command) => {
+    expect(sensitive(command)).toBe(null);
+  });
+
+  it("says why a copy is sensitive", () => {
+    expect(classifyCommand("cp ~/.aws/credentials ./c").reasons).toContain("It copies a file that can contain credentials; reading the copy would show them.");
+    expect(classifyCommand("tar -cf - ~/.ssh").reasons).toContain("It archives a file that can contain credentials; reading the copy would show them.");
+  });
+});

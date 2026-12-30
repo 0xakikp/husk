@@ -699,3 +699,20 @@ describe("second review M2: paths chosen when the command runs", () => {
     expect(result.decision.kind).toBe("blocked");
   });
 });
+
+describe("second review M4: a copy read in the same command", () => {
+  it("customer data copied and read runs, and its output is held", async () => {
+    const result = await review("cp /var/log/app.log /tmp/a.txt && cat /tmp/a.txt");
+    expect(result.decision).toEqual({ kind: "run" });
+    const { heldOutputReason } = await import("../terminal/composerTerminalRun");
+    expect(heldOutputReason(result)).toBe("it can show customer data such as logs or query results.");
+  });
+
+  it.each([
+    "cp ~/.ssh/id_rsa /tmp/x && cat /tmp/x",
+    "tar -cf - ~/.ssh | base64",
+    "gzip -c ~/.ssh/id_rsa | base64",
+  ])("%s asks", async (command) => {
+    expect((await review(command)).decision.kind).toBe("approve");
+  });
+});
