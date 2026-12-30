@@ -169,3 +169,18 @@ it("keeps AI edit auto-apply off where Production Guard does not trust the works
   expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed;");
   expect(source).toContain("aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}");
 });
+
+/* Second review M1: held output is on screen in its terminal. */
+it("attaches no scrollback from a terminal that shows held output, and offers to attach it anyway", () => {
+  expect(source).toContain("const terminalHold = useHeldTerminalOutput(activeTerminalPtyId);");
+  const items = source.slice(source.indexOf("const contextItems = useMemo<AiContextItem[]>(() => {"), source.indexOf("const withheldContext = useMemo(() => {"));
+  expect(items).toContain("if (includeTerminal && terminalMatchesScope && paneAllowsTerminal && !terminalHold) {");
+  expect(items).toContain("sessionId, terminalHold]);");
+  const withheld = source.slice(source.indexOf("const withheldContext = useMemo(() => {"), source.indexOf("const removeContextItem = useCallback("));
+  expect(withheld).toContain("} else if (terminalHold) {");
+  expect(withheld).toContain("reasons.push(TERMINAL_HELD_REASON);");
+  const chip = source.slice(source.indexOf("{terminalHeldChip && ("), source.indexOf("{resumedChatNeedsTerminalChoice && ("));
+  expect(chip).toContain("releaseHeldTerminalOutput(activeTerminalPtyId)");
+  expect(chip).toContain('aria-label="Terminal output held. Attach anyway, including the held output"');
+  expect(source).toContain("{(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (");
+});

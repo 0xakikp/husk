@@ -70,7 +70,7 @@ import { conversationStarters, type ConversationStarter } from "../ai/conversati
 import { captureReturnFocus, modalOwnsInput, restoreInputOwner, surfaceOwnsInput } from "../shell/inputOwnership";
 import { TerminalPilot } from "./TerminalPilot";
 import { CommandFollowupBar } from "./CommandFollowupBar";
-import { analyzeCommandFollowup, clearCommandFollowup, commandFollowupBlockReason, getCommandFollowup, isManualCommandAnalysis, pauseCommandFollowup, trackCommandFollowup, useCommandFollowup } from "../ai/commandFollowup";
+import { analyzeCommandFollowup, clearCommandFollowup, commandFollowupBlockReason, getCommandFollowup, isManualCommandAnalysis, pauseCommandFollowup, releaseHeldTerminalOutput, trackCommandFollowup, useCommandFollowup, useHeldTerminalOutput } from "../ai/commandFollowup";
 import { captureTerminalTarget, isCurrentTerminalTarget, type TerminalTarget } from "../ai/terminalTarget";
 import { AppliedEditsActivity, PendingEditsReview } from "../ai/PendingEditsReview";
 import { PendingMcpActionsReview } from "../ai/PendingMcpActionsReview";
@@ -186,6 +186,10 @@ import { TaskModePlan } from "./TaskModePlan";
 import "./TerminalAiComposer.css";
 import "./FullChatTranscript.css";
 import "./GlyphAskCarbon.css";
+
+/** Shown in the context inspector when the active terminal holds output
+ *  Production Guard kept out of the chat. */
+const TERMINAL_HELD_REASON = "Terminal output: it shows command output Production Guard kept out of the chat. Share that result, or choose Attach anyway";
 
 type ComposerAttachment = {
   name: string;
@@ -664,6 +668,9 @@ export function TerminalAiComposer({
   const activeTerminalExit = useActiveTerminalExit();
   const cliModels = useCliAvailability();
   const activeTerminalPtyId = useSyncExternalStore(subscribeTerminalState, getActiveTerminalPtyId);
+  /* Production Guard: output held out of the chat is still on screen in its
+     terminal, so that terminal's scrollback is not attached either. */
+  const terminalHold = useHeldTerminalOutput(activeTerminalPtyId);
   const commandFollowup = useCommandFollowup(sessionId);
   const followupOwnerId = useId();
   const automaticBusy = commandFollowup?.phase === "analyzing";
@@ -1356,7 +1363,7 @@ export function TerminalAiComposer({
         removable: true,
       }));
     }
-    if (includeTerminal && terminalMatchesScope && paneAllowsTerminal) {
+    if (includeTerminal && terminalMatchesScope && paneAllowsTerminal && !terminalHold) {
       /* Show the size. Terminal scrollback routinely contains echoed API keys,
          kubectl output, connection strings and internal hostnames, and all of it
          leaves the machine on send — so how much is going is worth stating, and
@@ -1423,7 +1430,7 @@ export function TerminalAiComposer({
       }));
     }
     return items;
-  }, [activeRemoteTerminal, currentFile, fileName, fileCache, selection, includeFile, includeSelection, includeTerminal, attachedRuns, attachedFiles, excludeProjectMemory, projectLens, projectLensAttached, prefs.aiGlobalInstructions, prefs.aiPersonalMemory, tick, workspacePath, workspaceScopePath, remoteWorkspace, activeTerminalCwd, activePane, sessionId]);
+  }, [activeRemoteTerminal, currentFile, fileName, fileCache, selection, includeFile, includeSelection, includeTerminal, attachedRuns, attachedFiles, excludeProjectMemory, projectLens, projectLensAttached, prefs.aiGlobalInstructions, prefs.aiPersonalMemory, tick, workspacePath, workspaceScopePath, remoteWorkspace, activeTerminalCwd, activePane, sessionId, terminalHold]);
   /* What was asked for but deliberately not attached, so the review shows the
      boundary instead of silently dropping it. Mirrors the checks above. */
   const withheldContext = useMemo(() => {
@@ -1433,11 +1440,17 @@ export function TerminalAiComposer({
       else if (remoteWorkspace ? !(activeRemoteTerminal.isRemote && activeRemoteTerminal.host === remoteWorkspace.host)
         : !activeRemoteTerminal.isRemote && !!workspacePath && !isPathInWorkspace(activeTerminalCwd, workspacePath)) {
         reasons.push("Terminal output from outside this conversation’s folder");
+      } else if (terminalHold) {
+        reasons.push(TERMINAL_HELD_REASON);
       }
     }
     if (includeFile && currentFile && workspacePath && !isPathInWorkspace(currentFile, workspacePath)) reasons.push("The open file is outside this conversation’s folder");
     return reasons;
-  }, [includeTerminal, includeFile, currentFile, sessionScope, activePane, remoteWorkspace, activeRemoteTerminal, workspacePath, activeTerminalCwd]);
+  }, [includeTerminal, includeFile, currentFile, sessionScope, activePane, remoteWorkspace, activeRemoteTerminal, workspacePath, activeTerminalCwd, terminalHold]);
+
+  /* Held output keeps an otherwise attachable terminal out; the context row
+     offers to attach it anyway. */
+  const terminalHeldChip = includeTerminal && activeTerminalPtyId !== null && withheldContext.includes(TERMINAL_HELD_REASON);
 
   const removeContextItem = useCallback((id: string) => {
     pendingSendRef.current = null;
@@ -4105,7 +4118,7 @@ export function TerminalAiComposer({
           {activity.state !== "idle" && <><GlyphActivity state={activity.state} size={15} /><span>{activity.label}</span></>}
         </div>
         <div className="wb-composer">
-          {(chipItems.length > 0 || resumedChatNeedsTerminalChoice) && (
+          {(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (
             <div className="wb-composer-head">
               {chipItems.map((item) => (
                 <span
@@ -4142,6 +4155,21 @@ export function TerminalAiComposer({
                   </button>
                 </span>
               ))}
+              {terminalHeldChip && (
+                <button
+                  type="button"
+                  className="wb-chip wb-chip-action"
+                  onClick={() => {
+                    if (activeTerminalPtyId !== null) releaseHeldTerminalOutput(activeTerminalPtyId);
+                    toast({ title: "Terminal attached", message: "Its output, including the output kept out of the chat, goes with your next message.", variant: "info", duration: 2600 });
+                  }}
+                  title={`This terminal shows command output kept out of the chat, because ${terminalHold} Attaching it sends that output with your next message.`}
+                  aria-label="Terminal output held. Attach anyway, including the held output"
+                >
+                  <HugeiconsIcon icon={ComputerTerminal02Icon} size={10} strokeWidth={1.75} />
+                  <span>terminal output held · attach anyway</span>
+                </button>
+              )}
               {resumedChatNeedsTerminalChoice && (
                 <button
                   type="button"

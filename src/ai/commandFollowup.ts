@@ -46,6 +46,14 @@ const requests = new Map<string, AiRequest>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const subscribers = new Set<() => void>();
 const heldResults = new Map<string, HeldResult>();
+/* Terminals whose scrollback shows output Production Guard kept out of a
+   chat: by terminal, run id → why. Their scrollback is attached to no chat
+   (nor sent by Suggest) while they hold some, until the person shares that
+   result or chooses to attach the terminal anyway. A cleared chat does not
+   clear the terminal, so the hold outlives it. */
+const terminalHolds = new Map<number, Map<string, string>>();
+const MAX_TERMINAL_HOLDS = 64;
+const EARLIER_HOLDS = "earlier runs";
 let observing = false;
 const emit = () => subscribers.forEach((fn) => fn());
 const sessionFor = (id: string) => getAllSessions().find((session) => session.id === id);
@@ -92,6 +100,45 @@ export function clearCommandFollowup(sessionId: string): void {
   emit();
 }
 
+function holdTerminal(ptyId: number, runId: string, reason: string): void {
+  const holds = terminalHolds.get(ptyId) ?? new Map<string, string>();
+  holds.delete(runId);
+  holds.set(runId, reason);
+  // Bounded: the oldest runs give way to one entry no share can clear, so
+  // only Attach anyway releases output that is no longer listed.
+  while (holds.size > MAX_TERMINAL_HOLDS) {
+    const oldest = holds.keys().next().value!;
+    const why = holds.get(oldest)!;
+    holds.delete(oldest);
+    if (!holds.has(EARLIER_HOLDS)) holds.set(EARLIER_HOLDS, why);
+  }
+  terminalHolds.set(ptyId, holds);
+}
+
+/** Why the terminal's scrollback shows output kept out of the chat (the
+ *  latest reason), or null when it shows none. */
+export function heldTerminalOutput(ptyId: number | null): string | null {
+  if (ptyId === null) return null;
+  const holds = terminalHolds.get(ptyId);
+  if (!holds?.size) return null;
+  return [...holds.values()].pop() ?? null;
+}
+
+export function useHeldTerminalOutput(ptyId: number | null): string | null {
+  return useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn); }, () => heldTerminalOutput(ptyId));
+}
+
+/** The person chose to attach this terminal anyway: its scrollback, with the
+ *  output held so far, may go with their next message. */
+export function releaseHeldTerminalOutput(ptyId: number): void {
+  if (terminalHolds.delete(ptyId)) emit();
+}
+
+/** Test seam: forget every terminal hold. */
+export function resetTerminalHoldsForTests(): void {
+  terminalHolds.clear();
+}
+
 /** The chat placeholder for a held result. It names no output, directory or
  *  exit status: only that the command finished. */
 export function heldResultMessage(reason: string): string {
@@ -111,6 +158,9 @@ export function shareCommandResult(sessionId: string, messageId: string): boolea
   const held = heldResults.get(messageId);
   if (!held || held.sessionId !== sessionId) return false;
   heldResults.delete(messageId);
+  // Shared, that run's output no longer keeps its terminal out of chats.
+  const runId = messageId.replace(/^command-result-/, "");
+  for (const [ptyId, holds] of terminalHolds) if (holds.delete(runId) && !holds.size) terminalHolds.delete(ptyId);
   const session = sessionFor(sessionId);
   if (!session || conversationIdentity(session) !== held.conversationId || !session.messages.some((message) => message.id === messageId)) { emit(); return false; }
   updateExistingSession(sessionId, (current) => ({ ...current, messages: current.messages.map((message) =>
@@ -153,11 +203,14 @@ export function trackCommandFollowup(input: {
   /** Production Guard: keep the output out of the chat, for this reason. */
   hold?: string | null;
 }) {
+  const held = input.hold || undefined;
+  // The output lands in the terminal as it runs, whether or not this chat
+  // can follow the run, so the terminal holds it from the start.
+  if (held && input.terminalPtyId != null) { holdTerminal(input.terminalPtyId, input.runId ?? `queued-${input.queuedAt}`, held); emit(); }
   const session = sessionFor(input.sessionId);
   if (!session || !input.runId || input.terminalPtyId == null) return;
   if (!observing) { subscribeTerminalCommandRuns(observeCommandFollowup); observing = true; }
   pauseCommandFollowup(input.sessionId, "A newer command replaced this follow-up.");
-  const held = input.hold || undefined;
   const auto = input.auto && !held && (!session.task || session.task.status === "running");
   const entry: CommandFollowup = {
     id: input.runId, sessionId: input.sessionId, ownerId: input.ownerId,

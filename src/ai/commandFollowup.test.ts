@@ -573,3 +573,66 @@ describe("held command results", () => {
     expect(followup.isCommandResultHeld(held)).toBe(false);
   });
 });
+
+/* Production Guard (Phase 10C, second review M1): held output is on screen in
+   its terminal, so that terminal's scrollback is attached to no chat until
+   the person shares the result or attaches the terminal anyway. */
+describe("second review M1: a terminal that shows held output", () => {
+  const held = "command-result-run-1";
+
+  it("holds the terminal from the moment the command is written", () => {
+    expect(followup.heldTerminalOutput(7)).toBeNull();
+    track({ hold: "it ran under Reviewed execution." });
+    expect(followup.heldTerminalOutput(7)).toBe("it ran under Reviewed execution.");
+    expect(followup.heldTerminalOutput(8)).toBeNull();
+    expect(followup.heldTerminalOutput(null)).toBeNull();
+  });
+
+  it("holds it even when the chat cannot follow the run", () => {
+    fixtures.sessions.clear();
+    track({ hold: "it ran on another machine." });
+    expect(followup.heldTerminalOutput(7)).toBe("it ran on another machine.");
+  });
+
+  it("Share with AI releases the terminal once every held result in it is shared", () => {
+    track({ hold: "it ran on another machine." }); complete();
+    expect(followup.shareCommandResult("chat", held)).toBe(true);
+    expect(followup.heldTerminalOutput(7)).toBeNull();
+  });
+
+  it("clearing the chat keeps the terminal held: its scrollback still shows the output", () => {
+    track({ hold: "it ran on another machine." }); complete();
+    followup.clearCommandFollowup("chat");
+    expect(followup.heldTerminalOutput(7)).toBe("it ran on another machine.");
+  });
+
+  it("a one-time Analyze result does not release the terminal", async () => {
+    track({ hold: "it ran under Reviewed execution." }); complete();
+    await followup.analyzeCommandFollowup("chat", "run-1", undefined, "manual");
+    expect(followup.heldTerminalOutput(7)).toBe("it ran under Reviewed execution.");
+  });
+
+  it("Attach anyway releases that terminal only", () => {
+    track({ hold: "it ran on another machine." });
+    track({ runId: "run-2", terminalPtyId: 8, hold: "it can show customer data such as logs or query results." });
+    followup.releaseHeldTerminalOutput(7);
+    expect(followup.heldTerminalOutput(7)).toBeNull();
+    expect(followup.heldTerminalOutput(8)).toBe("it can show customer data such as logs or query results.");
+  });
+
+  it("runs that no longer fit the list keep the terminal held until Attach anyway", () => {
+    for (let index = 0; index < 70; index++) track({ runId: `run-${index}`, queuedAt: 100 + index, hold: "it ran on another machine." });
+    for (let index = 0; index < 70; index++) {
+      fixtures.listeners.forEach((listener) => listener({ runId: `run-${index}`, terminalPtyId: 7, command: "git status --short", output: "x", exitCode: 0, at: 200 + index, startedAt: 100 + index, cwd: "/project" }));
+    }
+    for (let index = 0; index < 70; index++) followup.shareCommandResult("chat", `command-result-run-${index}`);
+    expect(followup.heldTerminalOutput(7)).not.toBeNull();
+    followup.releaseHeldTerminalOutput(7);
+    expect(followup.heldTerminalOutput(7)).toBeNull();
+  });
+
+  it("a run without a hold leaves the terminal free", () => {
+    track({ hold: null }); complete();
+    expect(followup.heldTerminalOutput(7)).toBeNull();
+  });
+});

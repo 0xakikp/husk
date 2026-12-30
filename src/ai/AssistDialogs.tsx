@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PlayIcon } from "@hugeicons/core-free-icons";
 import { suggestCommand, explainError, secretsInOutput } from "./assist";
-import { focusActiveTerminal, getActiveTerminalCwd, readActiveTerminal } from "./terminalContext";
+import { focusActiveTerminal, getActiveTerminalCwd, getActiveTerminalPtyId, readActiveTerminal } from "./terminalContext";
+import { heldTerminalOutput, useHeldTerminalOutput } from "./commandFollowup";
 import { toast } from "../toast";
 import { prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
 import { ExecutionReviewCard, RunTargetLine } from "../guard/ExecutionReviewCard";
@@ -48,8 +49,11 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
     setResult("");
     setReview(null);
     setChanges(null);
-    const tail = readActiveTerminal();
-    setWithheld(secretsInOutput(tail));
+    // Output Production Guard held out of the chat is on screen in the
+    // terminal: its scrollback is left out of the request.
+    const held = heldTerminalOutput(getActiveTerminalPtyId()) !== null;
+    const tail = held ? "" : readActiveTerminal();
+    setWithheld(held ? [HELD_OUTPUT] : secretsInOutput(tail));
     try {
       const command = await suggestCommand(q, getActiveTerminalCwd(), tail);
       if (current !== request.current) return;
@@ -161,7 +165,9 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
           </div>
           {withheld.length ? (
             <p className="assist-note">
-              The terminal’s recent output was left out of this request because it may contain a secret ({withheld.join(", ")}).
+              {withheld[0] === HELD_OUTPUT
+                ? "The terminal’s recent output was left out of this request because it shows command output Production Guard kept out of the chat."
+                : `The terminal’s recent output was left out of this request because it may contain a secret (${withheld.join(", ")}).`}
             </p>
           ) : null}
           {busy ? <p className="rb-empty">Thinking…</p> : null}
@@ -205,6 +211,9 @@ export function SuggestDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Explain a failed command + suggest a fix. */
+/** Marks Suggest's note: the terminal held output kept out of the chat. */
+const HELD_OUTPUT = "held output";
+
 export function ExplainDialog({
   command,
   output,
@@ -223,7 +232,11 @@ export function ExplainDialog({
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const secrets = useMemo(() => secretsInOutput(output), [output]);
-  const flagged = sensitive || secrets.length > 0;
+  // The output comes from the active terminal; output held out of the chat
+  // there waits for the person too.
+  const [held] = useState(() => heldTerminalOutput(getActiveTerminalPtyId()));
+  const holding = useHeldTerminalOutput(getActiveTerminalPtyId()) !== null && held !== null;
+  const flagged = sensitive || secrets.length > 0 || holding;
   /* "Analyze anyway" approves this output only, never the next one. */
   const [approvedOutput, setApprovedOutput] = useState<string | null>(null);
   const approved = !flagged || approvedOutput === output;
@@ -257,7 +270,9 @@ export function ExplainDialog({
           {!approved ? (
             <div className="flex flex-col gap-3">
               <p className="m-0 text-[12px] leading-relaxed text-amber-300/90">
-                This output may contain a token, password, or another secret{secrets.length ? ` (${secrets.join(", ")})` : ""}. Glyph has not sent it to the AI provider.
+                {holding && !sensitive && !secrets.length
+                  ? `This terminal shows command output Production Guard kept out of the chat, because ${held} Glyph has not sent it to the AI provider.`
+                  : `This output may contain a token, password, or another secret${secrets.length ? ` (${secrets.join(", ")})` : ""}. Glyph has not sent it to the AI provider.`}
               </p>
               <div className="assist-actions">
                 <button type="button" onClick={() => setApprovedOutput(output)}>Analyze anyway</button>

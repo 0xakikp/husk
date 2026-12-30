@@ -6,11 +6,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const terminal = vi.hoisted(() => ({
   output: "", cwd: "/project", pty: 7, token: "session-a:7:0", revision: 1,
   assignments: [] as { kind: "workspace"; value: string; level: "protected" | "reviewed" | "trusted" }[],
+  /** Terminals that show output Production Guard kept out of the chat. */
+  held: new Map<number, string>(),
 }));
 vi.mock("./terminalContext", () => ({
   getActiveTerminalCwd: () => terminal.cwd,
+  getActiveTerminalPtyId: () => terminal.pty,
   readActiveTerminal: () => terminal.output,
   focusActiveTerminal: vi.fn(),
+}));
+vi.mock("./commandFollowup", () => ({
+  heldTerminalOutput: (ptyId: number | null) => (ptyId === null ? null : terminal.held.get(ptyId) ?? null),
+  useHeldTerminalOutput: (ptyId: number | null) => (ptyId === null ? null : terminal.held.get(ptyId) ?? null),
 }));
 /* The real Production Guard review runs on a fixture terminal (leaf 3). */
 vi.mock("../terminal/registry", () => ({
@@ -53,7 +60,7 @@ const button = (label: string) => [...container.querySelectorAll("button")].find
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  terminal.output = ""; terminal.cwd = "/project"; terminal.pty = 7; terminal.token = "session-a:7:0"; terminal.revision = 1; terminal.assignments = [];
+  terminal.output = ""; terminal.cwd = "/project"; terminal.pty = 7; terminal.token = "session-a:7:0"; terminal.revision = 1; terminal.assignments = []; terminal.held.clear();
   vi.mocked(submitTrackedTerminalCommand).mockClear(); vi.mocked(stageScreenCommand).mockClear(); vi.mocked(focusActiveTerminal).mockClear(); vi.mocked(toast).mockClear();
   vi.mocked(generateOnce).mockReset().mockResolvedValue("git status");
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -195,4 +202,32 @@ it("closing Suggest with Escape falls back to the active terminal when the opene
   await act(async () => container.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(closed).toHaveBeenCalledTimes(1);
   expect(focusActiveTerminal).toHaveBeenCalledTimes(1);
+});
+
+/* Second review M1: output held out of the chat is still on screen in its
+   terminal. The provider is mocked; nothing is sent. */
+it("Suggest leaves out the tail of a terminal that shows held output, and says why", async () => {
+  terminal.output = "customer-row fixture@example.invalid";
+  terminal.held.set(7, "it can show customer data such as logs or query results.");
+  await suggest("count the rows");
+  expect(prompts()).toHaveLength(1);
+  expect(prompts()[0]).not.toContain("fixture@example.invalid");
+  expect(prompts()[0]).toContain("Recent terminal output:\n(none)");
+  expect(container.querySelector(".assist-note")!.textContent).toContain("shows command output Production Guard kept out of the chat");
+});
+
+it("Suggest sends the tail of another terminal that holds nothing", async () => {
+  terminal.output = "On branch main";
+  terminal.held.set(8, "it ran on another machine.");
+  await suggest("show the last commit");
+  expect(prompts()[0]).toContain("Recent terminal output:\nOn branch main");
+});
+
+it("Explain waits for approval when the terminal shows held output", async () => {
+  terminal.held.set(7, "it can show customer data such as logs or query results.");
+  await explain("ERROR: relation does not exist");
+  expect(generateOnce).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("This terminal shows command output Production Guard kept out of the chat, because it can show customer data");
+  await act(async () => button("Analyze anyway")!.click());
+  expect(prompts()).toHaveLength(1);
 });
