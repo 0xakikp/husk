@@ -29,7 +29,15 @@ export type CommandFollowup = {
   resultMessageId?: string;
   analysisTrigger?: "automatic" | "manual";
   analysisTaskStatus?: AiTaskStatus;
+  /** Production Guard: why this command's output stays out of the chat (and
+   *  so out of every later request) until the person shares it. */
+  held?: string;
 };
+
+/* A held result's output, kept in memory only, until the person shares it
+   (it is then added to the chat) or the chat is cleared. Never persisted. */
+type HeldResult = { sessionId: string; conversationId: string; content: string };
+const MAX_HELD_RESULTS = 32;
 
 // Runtime only. Reloading/reopening a chat never restarts a command or analysis.
 const latest = new Map<string, CommandFollowup>();
@@ -37,6 +45,7 @@ const pending = new Map<string, CommandFollowup>();
 const requests = new Map<string, AiRequest>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const subscribers = new Set<() => void>();
+const heldResults = new Map<string, HeldResult>();
 let observing = false;
 const emit = () => subscribers.forEach((fn) => fn());
 const sessionFor = (id: string) => getAllSessions().find((session) => session.id === id);
@@ -79,7 +88,35 @@ export function clearCommandFollowup(sessionId: string): void {
     timers.delete(id);
     pending.delete(id);
   }
+  for (const [messageId, held] of heldResults) if (held.sessionId === sessionId) heldResults.delete(messageId);
   emit();
+}
+
+/** The chat placeholder for a held result. It names no output, directory or
+ *  exit status: only that the command finished. */
+export function heldResultMessage(reason: string): string {
+  return `Command finished. Its output stays in the terminal and was not added to this chat, because ${reason} Choose Share with AI to add it; it then goes to the AI with your next message.`;
+}
+
+export const isCommandResultHeld = (messageId: string | undefined): boolean => messageId !== undefined && heldResults.has(messageId);
+
+export function useCommandResultHeld(messageId: string | undefined): boolean {
+  return useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn); }, () => isCommandResultHeld(messageId));
+}
+
+/** The person chose Share with AI: the held output replaces the placeholder
+ *  in the chat it ran from. False when that output is no longer held, or the
+ *  chat was cleared or replaced since. */
+export function shareCommandResult(sessionId: string, messageId: string): boolean {
+  const held = heldResults.get(messageId);
+  if (!held || held.sessionId !== sessionId) return false;
+  heldResults.delete(messageId);
+  const session = sessionFor(sessionId);
+  if (!session || conversationIdentity(session) !== held.conversationId || !session.messages.some((message) => message.id === messageId)) { emit(); return false; }
+  updateExistingSession(sessionId, (current) => ({ ...current, messages: current.messages.map((message) =>
+    message.id === messageId ? { ...message, content: held.content } : message) }));
+  emit();
+  return true;
 }
 
 export function isManualCommandAnalysis(entry: CommandFollowup | undefined): boolean {
@@ -113,12 +150,15 @@ export function commandFollowupBlockReason(entry: CommandFollowup, options: { wa
 export function trackCommandFollowup(input: {
   sessionId: string; runId?: string; terminalPtyId: number | null; command: string; queuedAt: number;
   target?: TerminalTarget; auto: boolean; ownerId?: string;
+  /** Production Guard: keep the output out of the chat, for this reason. */
+  hold?: string | null;
 }) {
   const session = sessionFor(input.sessionId);
   if (!session || !input.runId || input.terminalPtyId == null) return;
   if (!observing) { subscribeTerminalCommandRuns(observeCommandFollowup); observing = true; }
   pauseCommandFollowup(input.sessionId, "A newer command replaced this follow-up.");
-  const auto = input.auto && (!session.task || session.task.status === "running");
+  const held = input.hold || undefined;
+  const auto = input.auto && !held && (!session.task || session.task.status === "running");
   const entry: CommandFollowup = {
     id: input.runId, sessionId: input.sessionId, ownerId: input.ownerId,
     conversationId: conversationIdentity(session),
@@ -126,7 +166,10 @@ export function trackCommandFollowup(input: {
     workspacePath: session.workspacePath, remoteScope: remoteKey(session),
     target: { ...(input.target ?? captureTerminalTarget()) }, command: input.command, queuedAt: input.queuedAt,
     phase: auto ? "waiting" : "paused", completed: false,
-    note: auto ? "Waiting for command result…" : "Automatic analysis is paused. The command result will still be added to this chat.",
+    note: auto ? "Waiting for command result…"
+      : held ? `Automatic analysis is off for this command, because ${held} Its output stays out of this chat until you share it.`
+      : "Automatic analysis is paused. The command result will still be added to this chat.",
+    ...(held ? { held } : {}),
   };
   latest.set(input.sessionId, entry);
   pending.set(entry.id, entry);
@@ -156,12 +199,22 @@ export function observeCommandFollowup(run: ObservedCommandRun) {
   if (!session || conversationIdentity(session) !== entry.conversationId) return;
   const evidence = prepareTaskCommandEvidence(run, getPrefs().aiContextBudgetKb || 32);
   const resultMessageId = `command-result-${entry.id}`;
+  // A held result's output stays in memory, out of the chat history that
+  // later requests send, until the person shares it.
+  const holding = evidence.ok && entry.held !== undefined && !heldResults.has(resultMessageId)
+    && !session.messages.some((message) => message.id === resultMessageId);
+  if (holding) {
+    heldResults.set(resultMessageId, { sessionId: entry.sessionId, conversationId: entry.conversationId, content: evidence.resultMessage.content });
+    while (heldResults.size > MAX_HELD_RESULTS) heldResults.delete(heldResults.keys().next().value!);
+  }
   updateExistingSession(entry.sessionId, (current) => current.messages.some((message) => message.id === resultMessageId) ? current : ({
     ...current, messages: [...current.messages, {
       id: resultMessageId, kind: "command-result", role: "user", timestamp: Date.now(),
-      content: evidence.ok ? evidence.resultMessage.content : `Command finished. Output was not saved or sent to AI: ${evidence.reason}`,
+      content: !evidence.ok ? `Command finished. Output was not saved or sent to AI: ${evidence.reason}`
+        : holding ? heldResultMessage(entry.held!) : evidence.resultMessage.content,
     }],
   }));
+  if (holding) emit();
   const current = latest.get(entry.sessionId);
   if (current?.id !== entry.id) return;
   const canAnalyze = evidence.ok && run.exitCode !== null;
@@ -169,7 +222,9 @@ export function observeCommandFollowup(run: ObservedCommandRun) {
     completed: true, result: canAnalyze ? { ...run } : undefined, resultMessageId,
     phase: canAnalyze && current.phase === "waiting" ? "ready" : "paused",
     note: !evidence.ok ? evidence.reason : run.exitCode === null ? "Exit status is unknown. Inspect the terminal before continuing."
-      : current.phase === "waiting" ? "Command finished. Preparing result analysis…" : "Command result added to chat. Automatic analysis is paused.",
+      : current.phase === "waiting" ? "Command finished. Preparing result analysis…"
+      : holding ? "Command finished. Its output stays out of this chat: choose Share with AI in the result, or Analyze result for a one-time explanation."
+      : "Command result added to chat. Automatic analysis is paused.",
   });
 }
 

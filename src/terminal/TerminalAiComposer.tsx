@@ -127,7 +127,8 @@ import { toast as showToast } from "../toast";
 import { detachedChat, useDetachedChat } from "../ai/popout";
 import { useChatWindow } from "../ai/useChatWindow";
 import { getWorkspaceRunDecision } from "./commandRun";
-import { mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
+import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
+import { CommandResultShare } from "./CommandResultShare";
 import { ComposerResponse } from "./ComposerResponse";
 import { parseComposerResponseParts } from "./composerResponseParts";
 import { shq } from "../lib/shellQuote";
@@ -2684,10 +2685,13 @@ export function TerminalAiComposer({
       onTaskEvent: recordTaskEventFor,
       onAccepted: followup ? (receipt) => trackCommandFollowup({
         ...receipt, sessionId, ownerId: followupOwnerId,
-        /* Output that may hold credentials or customer data is never sent to
-           the provider without the person asking (Production Guard). */
+        /* Output that may hold credentials or customer data, or that came
+           from a terminal that is not Trusted development, is never sent to
+           the provider without the person asking (Production Guard): it is
+           neither analysed nor added to the chat until they share it. */
         auto: mayAnalyzeAutomatically(getSession(sessionId).autoCommandFollowup !== false, review)
           && (!getSession(sessionId).task || getSession(sessionId).task?.status === "running"),
+        hold: heldOutputReason(review),
         target: { ...target, cwd: !target.isRemote && destinationCwd ? destinationCwd : target.cwd },
       }) : undefined,
     });
@@ -3666,6 +3670,7 @@ export function TerminalAiComposer({
               <details key={msg.id ?? i} className="composer-command-result">
                 <summary>{msg.kind === "integration-result" ? "Integration result" : "Terminal result"} · {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString() : "observed"}</summary>
                 <pre>{msg.content}</pre>
+                {msg.kind === "command-result" ? <CommandResultShare sessionId={sessionId} messageId={msg.id} /> : null}
               </details>
             );
             const isUser = msg.role === "user";

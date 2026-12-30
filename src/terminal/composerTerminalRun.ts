@@ -3,6 +3,7 @@ import { isVerificationCommand, taskCommandFingerprint, type AiTaskEvent, type A
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { toast } from "../toast";
 import { isBindingActive, type ExecutionReview } from "../guard/executionReview";
+import { PROTECTION_LEVEL_LABEL } from "../guard/policy";
 
 const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; message: string; variant: "info" | "warning" | "error" }> = {
   "no-terminal": {
@@ -120,8 +121,24 @@ export function supervisedWriteAllowed(command: string, review: ExecutionReview 
   return isBindingActive(review.binding).ok;
 }
 
-/** Automatic analysis of a command's output: never when the output may show
- *  credentials or customer data; the person asks for that explicitly. */
-export function mayAnalyzeAutomatically(enabled: boolean, review: Pick<ExecutionReview, "sensitive"> | null | undefined): boolean {
-  return enabled && !review?.sensitive;
+/** Why a command's output stays out of the chat, and so out of every
+ *  request to the provider, until the person shares it: null only for a
+ *  reviewed command in a local terminal at Trusted development whose output
+ *  shows neither credentials nor customer data. Each reason completes
+ *  “because …”. */
+export function heldOutputReason(review: Pick<ExecutionReview, "sensitive" | "protection" | "evidence"> | null | undefined): string | null {
+  if (!review) return "Glyph did not review where it ran.";
+  if (review.sensitive === "secrets") return "it can show credentials or secret values.";
+  if (review.sensitive === "data") return "it can show customer data such as logs or query results.";
+  if (review.evidence.location.kind !== "local") return "it ran on another machine.";
+  if (review.protection.level !== "trusted") return `it ran under ${PROTECTION_LEVEL_LABEL[review.protection.level]}.`;
+  return null;
+}
+
+/** Automatic analysis of a command's output: only when nothing holds it
+ *  (heldOutputReason). Anywhere else (an unassigned SSH host, a reviewed or
+ *  protected folder, credentials or customer data) the person asks for it
+ *  explicitly. */
+export function mayAnalyzeAutomatically(enabled: boolean, review: Pick<ExecutionReview, "sensitive" | "protection" | "evidence"> | null | undefined): boolean {
+  return enabled && heldOutputReason(review) === null;
 }

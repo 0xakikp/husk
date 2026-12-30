@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAiTask } from "../ai/taskMode";
 import { setActiveTerminalCwd, setActiveTerminalPtyId, setActiveTerminalRunner, type TerminalRunFailureReason } from "../ai/terminalContext";
-import { mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
+import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { toast } from "../toast";
 import { isBindingActive, type ExecutionReview } from "../guard/executionReview";
 
@@ -85,7 +85,8 @@ it("distinguishes unknown working directory from absence of a terminal", () => {
 
 /* Production Guard (Phase 10C) · A1 decisions after the review. */
 const review = (decision: ExecutionReview["decision"], extra: Partial<ExecutionReview> = {}) =>
-  ({ id: "review-1", command: "rm -rf build", decision, binding: { command: "rm -rf build" }, sensitive: null, ...extra }) as unknown as ExecutionReview;
+  ({ id: "review-1", command: "rm -rf build", decision, binding: { command: "rm -rf build" }, sensitive: null,
+    protection: { level: "trusted", reasons: [], warnings: [] }, evidence: { location: { kind: "local", folder: "/project" } }, ...extra }) as unknown as ExecutionReview;
 
 it("writes a command the guard lets run only while the terminal is still the reviewed one", () => {
   vi.mocked(isBindingActive).mockReturnValueOnce({ ok: true });
@@ -118,10 +119,33 @@ it("writes a Pilot step only for its exact, current, unblocked review", () => {
   expect(supervisedWriteAllowed("rm -rf build", review({ kind: "run" }))).toBe(false);
 });
 
+const at = (level: "trusted" | "reviewed" | "protected", location: Record<string, unknown> = { kind: "local", folder: "/project" }) =>
+  ({ protection: { level, reasons: [], warnings: [] }, evidence: { location } }) as unknown as Partial<ExecutionReview>;
+
 it("never analyses output automatically when it may hold secrets or data", () => {
   expect(mayAnalyzeAutomatically(true, review({ kind: "run" }))).toBe(true);
-  expect(mayAnalyzeAutomatically(true, null)).toBe(true);
   expect(mayAnalyzeAutomatically(false, review({ kind: "run" }))).toBe(false);
   expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, { sensitive: "secrets" }))).toBe(false);
   expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, { sensitive: "data" }))).toBe(false);
+});
+
+it("analyses output automatically only after a review, in a local terminal at Trusted development", () => {
+  expect(mayAnalyzeAutomatically(true, null)).toBe(false);
+  expect(mayAnalyzeAutomatically(true, undefined)).toBe(false);
+  // Approve and run in a Reviewed or protected folder: the person asks.
+  expect(mayAnalyzeAutomatically(true, review({ kind: "approve", reasons: ["x"] }, at("reviewed")))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, at("protected")))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "approve", reasons: ["x"] }, at("trusted", { kind: "ssh", host: "build.example.invalid" })))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "run" }, at("trusted", { kind: "unknown", reason: "fixture" })))).toBe(false);
+  expect(mayAnalyzeAutomatically(true, review({ kind: "approve", reasons: ["x"] }, at("trusted")))).toBe(true);
+});
+
+it("says why output stays out of the chat, in words that complete “because …”", () => {
+  expect(heldOutputReason(review({ kind: "run" }))).toBeNull();
+  expect(heldOutputReason(null)).toBe("Glyph did not review where it ran.");
+  expect(heldOutputReason(review({ kind: "run" }, { sensitive: "secrets" }))).toBe("it can show credentials or secret values.");
+  expect(heldOutputReason(review({ kind: "run" }, { sensitive: "data" }))).toBe("it can show customer data such as logs or query results.");
+  expect(heldOutputReason(review({ kind: "run" }, at("trusted", { kind: "ssh", host: "build.example.invalid" })))).toBe("it ran on another machine.");
+  expect(heldOutputReason(review({ kind: "run" }, at("reviewed")))).toBe("it ran under Reviewed execution.");
+  expect(heldOutputReason(review({ kind: "run" }, at("protected")))).toBe("it ran under Production protected.");
 });

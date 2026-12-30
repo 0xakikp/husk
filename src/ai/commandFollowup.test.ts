@@ -492,3 +492,84 @@ describe("observer-only analysis", () => {
     expect(messages()[messages().length - 1].content).toBe("Correct chat finding");
   });
 });
+
+/* Production Guard (Phase 10C, review M2): output the Guard holds stays out
+   of the chat, and so out of every later request, until the person shares it.
+   The provider is mocked; nothing is sent. */
+describe("held command results", () => {
+  const held = "command-result-run-1";
+
+  it("keeps the output out of the chat history and never analyses it by itself", () => {
+    track({ hold: "it ran under Reviewed execution." }); complete();
+    const entry = followup.getCommandFollowup("chat");
+    expect(entry).toMatchObject({ phase: "paused", completed: true, held: "it ran under Reviewed execution." });
+    expect(entry?.note).toContain("choose Share with AI");
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]).toMatchObject({ id: held, kind: "command-result", role: "user" });
+    expect(messages()[0].content).toBe(followup.heldResultMessage("it ran under Reviewed execution."));
+    // It names no output, directory or exit status.
+    expect(messages()[0].content).not.toContain("README.md");
+    expect(messages()[0].content).not.toContain("/project");
+    expect(messages()[0].content).not.toContain("Exit status");
+    expect(followup.isCommandResultHeld(held)).toBe(true);
+    expect(client.streamChat).not.toHaveBeenCalled();
+  });
+
+  it("a hold turns automatic analysis off even when it was asked for", () => {
+    track({ auto: true, hold: "it can show customer data such as logs or query results." });
+    expect(followup.getCommandFollowup("chat")?.phase).toBe("paused");
+    complete();
+    expect(followup.getCommandFollowup("chat")?.phase).toBe("paused");
+    expect(client.streamChat).not.toHaveBeenCalled();
+  });
+
+  it("Share with AI puts the output in the chat, once", () => {
+    track({ hold: "it ran on another machine." }); complete();
+    expect(followup.shareCommandResult("chat", held)).toBe(true);
+    expect(messages()[0].content).toContain(" M README.md");
+    expect(followup.isCommandResultHeld(held)).toBe(false);
+    expect(followup.shareCommandResult("chat", held)).toBe(false);
+    expect(client.streamChat).not.toHaveBeenCalled();
+  });
+
+  it("Share goes only to the chat it ran from, and not after the conversation changed", () => {
+    fixtures.sessions.set("other", makeSession("other"));
+    track({ hold: "it ran on another machine." }); complete();
+    expect(followup.shareCommandResult("other", held)).toBe(false);
+    changeSession({ conversationId: "replaced" });
+    expect(followup.shareCommandResult("chat", held)).toBe(false);
+    expect(messages()[0].content).toBe(followup.heldResultMessage("it ran on another machine."));
+  });
+
+  it("a Share request from another chat neither shares nor drops the held output", () => {
+    fixtures.sessions.set("other", makeSession("other"));
+    track({ hold: "it ran on another machine." }); complete();
+    expect(followup.shareCommandResult("other", held)).toBe(false);
+    expect(followup.isCommandResultHeld(held)).toBe(true);
+    expect(followup.shareCommandResult("chat", held)).toBe(true);
+    expect(messages()[0].content).toContain(" M README.md");
+  });
+
+  it("clearing the chat forgets the held output", () => {
+    track({ hold: "it ran on another machine." }); complete();
+    followup.clearCommandFollowup("chat");
+    expect(followup.isCommandResultHeld(held)).toBe(false);
+    expect(followup.shareCommandResult("chat", held)).toBe(false);
+  });
+
+  it("Analyze result sends it once, on request, and the history keeps the placeholder", async () => {
+    track({ hold: "it ran under Reviewed execution." }); complete();
+    await followup.analyzeCommandFollowup("chat", "run-1", undefined, "manual");
+    expect(client.streamChat).toHaveBeenCalledTimes(1);
+    const sent = vi.mocked(client.streamChat).mock.calls[0][2];
+    expect(sent.filter((message) => message.content.includes(" M README.md"))).toHaveLength(1);
+    expect(sent.some((message) => message.content === followup.heldResultMessage("it ran under Reviewed execution."))).toBe(false);
+    expect(messages()[0].content).toBe(followup.heldResultMessage("it ran under Reviewed execution."));
+  });
+
+  it("without a hold the result goes to the chat as before", () => {
+    track({ hold: null }); complete();
+    expect(messages()[0].content).toContain(" M README.md");
+    expect(followup.isCommandResultHeld(held)).toBe(false);
+  });
+});

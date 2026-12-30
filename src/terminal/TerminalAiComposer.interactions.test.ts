@@ -142,13 +142,19 @@ it("routes every Run through the Production Guard review before writing", () => 
   expect(source).toContain("auto: mayAnalyzeAutomatically(getSession(sessionId).autoCommandFollowup !== false, review)");
 });
 
-/* Independent review of 92bd089 (Phase 10C): M1. */
+/* Independent review of 92bd089 (Phase 10C): M1 and M2. */
 it("drops a review whose terminal or folder changed while it ran, before deciding anything", () => {
   const review = source.slice(source.indexOf("const reviewAndRun = async"), source.indexOf("const runCommand = (command: string)"));
   const check = review.indexOf("if (!isCurrentTerminalTarget(target)) {");
   expect(check).toBeGreaterThan(review.indexOf("await prepareExecutionReview("));
   expect(check).toBeLessThan(review.indexOf("const next = nextComposerRunStep(review);"));
   expect(review.slice(check, review.indexOf("const next = nextComposerRunStep(review);"))).toContain("return;");
+});
+
+it("holds output the Guard flags out of the chat, with Share with AI on the result", () => {
+  expect(source).toContain("hold: heldOutputReason(review),");
+  const result = source.slice(source.indexOf('if (msg.kind === "command-result" || msg.kind === "integration-result") return ('), source.indexOf("const isUser = msg.role === \"user\";"));
+  expect(result).toContain('{msg.kind === "command-result" ? <CommandResultShare sessionId={sessionId} messageId={msg.id} /> : null}');
 });
 
 it("stages a Production protected command only in the reviewed session, without Enter", () => {

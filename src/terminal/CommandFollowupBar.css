@@ -24,3 +24,16 @@
 .composer-command-result { margin: 10px 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--muted-foreground); }
 .composer-command-result summary { cursor: pointer; }
 .composer-command-result pre { margin-top: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
+/* Production Guard: a held result's output joins the chat only from here. */
+.composer-command-result-share {
+  margin-top: 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.composer-command-result-share:hover { border-color: var(--primary); }
+.composer-command-result-share:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
