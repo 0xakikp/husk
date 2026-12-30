@@ -20,7 +20,7 @@ vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, onOpenFile, onStageHunk 
 vi.mock("./RepositoryActions", () => ({ RepositoryActions: ({ kind, onClose }: { kind: string; onClose: () => void }) => <div>Repository workflow: {kind}<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./CheckpointsPanel", () => ({ CheckpointsPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: checkpoints<button onClick={onClose}>Back to Git</button></div> }));
 vi.mock("./WorktreesPanel", () => ({ WorktreesPanel: ({ onClose }: { onClose: () => void }) => <div>Repository workflow: worktrees<button onClick={onClose}>Back to Git</button></div> }));
-vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}</div> }));
+vi.mock("./GitReviewPanel", () => ({ GitReviewPanel: ({ mode, onClose, onAiReview, onOpenPullRequest }: { mode: string; onClose: () => void; onAiReview?: (request: { kind: "branch"; base: string }) => void; onOpenPullRequest?: (number: number) => void }) => <div>Review workflow: {mode}<button onClick={onClose}>Back to Git</button>{onAiReview && <button onClick={() => onAiReview({ kind: "branch", base: "refs/remotes/origin/main" })}>Review with AI…</button>}{onOpenPullRequest && <button onClick={() => onOpenPullRequest(42)}>Open in Glyph</button>}</div> }));
 vi.mock("./workspaceActions", () => ({ recordedDefaultBranches: mock.defaults }));
 // The repository's identities are read through Git elsewhere; here they are given.
 vi.mock("./repositoryIdentities", async (importOriginal) => ({ ...await importOriginal<typeof import("./repositoryIdentities")>(), readRepositoryIdentities: mock.repoIdentities, checkPushAccount: mock.pushAccount }));
@@ -251,6 +251,25 @@ it("provides incoming/outgoing review and shows issues only for a supported prov
   expect(button("Push ↑2").disabled).toBe(true); expect(button("Pull ↓3").disabled).toBe(false);
   mock.provider.mockResolvedValue({ kind: "github", supportsIssues: true }); mock.snapshot.mockResolvedValue(repo([], { branch: "next" })); await click("Refresh Git");
   expect(button("GitHub issues")).toBeDefined();
+});
+
+it("opens the pull request workspace for a GitHub repository, and this branch's pull request in it", async () => {
+  const open = vi.fn();
+  // Without a workspace to open (the dialog), and for another provider, there is no entry.
+  await render();
+  expect(button("Pull requests…")).toBeUndefined();
+  mock.provider.mockResolvedValue({ kind: "gitlab", supportsIssues: false }); await render({ onOpenPullRequests: open }); await click("Refresh Git");
+  expect(button("Pull requests…")).toBeUndefined();
+  expect(button("Pull / merge request…")).toBeDefined();
+  // The provider is read again for another branch.
+  mock.provider.mockResolvedValue({ kind: "github", supportsIssues: true }); mock.snapshot.mockResolvedValue(repo([], { branch: "next" })); await click("Refresh Git");
+  expect(open).not.toHaveBeenCalled();
+  await click("Pull requests…");
+  expect(open).toHaveBeenCalledWith();
+  await click("This branch’s pull request…");
+  expect(host.textContent).toContain("Review workflow: provider");
+  await click("Open in Glyph");
+  expect(open).toHaveBeenLastCalledWith({ number: 42, root: "/repo" });
 });
 it("opens the reviewed local file and stages only the chosen hunk through preflight", async () => {
   const onOpenFile = vi.fn(); mock.canStage.mockReturnValue(true); await render({ onOpenFile });

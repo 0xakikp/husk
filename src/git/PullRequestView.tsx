@@ -1,0 +1,268 @@
+import { useMemo, useRef, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft01Icon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { displayEntryName } from "../explorer/entryNames";
+import { GitDiffView } from "./GitDiffView";
+import { splitDiffFiles } from "./diffFiles";
+import {
+  decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, timeAgo,
+  type CheckBucket, type PullRequestAdapter, type PullRequestCheck, type PullRequestContext, type PullRequestDetail, type PullRequestSummary,
+} from "./pullRequests";
+import { requestAccountText } from "./githubCli";
+import { useProviderRead } from "./useProviderRead";
+
+/* One pull request (PHASE10B §13). Its page is read when it is opened; its
+   checks and its changes are read when their tab is first shown, and each
+   part says when it was read. If a later read finds another head commit,
+   the views read before it say they are out of date. */
+
+type Tab = "overview" | "files" | "commits" | "checks" | "discussion";
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: "overview", label: "Overview" },
+  { value: "files", label: "Files" },
+  { value: "commits", label: "Commits" },
+  { value: "checks", label: "Checks" },
+  { value: "discussion", label: "Discussion" },
+];
+const BUCKET_ORDER: Record<CheckBucket, number> = { fail: 0, pending: 1, cancel: 2, pass: 3, skipping: 4 };
+const BUCKET_LABEL: Record<CheckBucket, string> = { fail: "Failed", pending: "Running", cancel: "Cancelled", pass: "Passed", skipping: "Skipped" };
+const MAX_SHOWN_DIFF_FILES = 300;
+
+export type PullRequestViewProps = {
+  adapter: PullRequestAdapter;
+  context: PullRequestContext;
+  number: number;
+  repositoryKey: string;
+  /** The branch checked out in this folder, to say when it is this one. */
+  localBranch: string;
+  now: number;
+  onBack: () => void;
+};
+
+const short = (oid: string | null) => oid ? oid.slice(0, 8) : "unknown";
+
+export function StateMark({ summary }: { summary: Pick<PullRequestSummary, "state" | "draft"> }) {
+  const label = stateLabel(summary);
+  const icon = summary.state === "merged" ? GitMergeIcon : summary.state === "closed" ? GitPullRequestClosedIcon : summary.draft ? GitPullRequestDraftIcon : GitPullRequestIcon;
+  return <span className="pr-state" data-state={label.toLowerCase()}><HugeiconsIcon icon={icon} size={13} aria-hidden="true" /><span>{label}</span></span>;
+}
+
+function ReadLine({ readAt, now, loading, what }: { readAt: number; now: number; loading: boolean; what: string }) {
+  const stale = isStale(readAt, now);
+  return <p className="pr-read" data-stale={stale}>{what} read {readAge(readAt, now)}{stale ? ". It may be out of date." : ""}{loading ? " · reading again…" : ""}</p>;
+}
+
+function Problem({ error, hasData, what, retry }: { error: string; hasData: boolean; what: string; retry: () => void }) {
+  return <div className="pr-problem" role="alert">
+    <p>{hasData ? `Could not read ${what} again, so what is shown is an earlier read. ` : ""}{error}</p>
+    <button type="button" className="pr-button" onClick={retry}>Try again</button>
+  </div>;
+}
+
+export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, now, onBack }: PullRequestViewProps) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set(["overview"]));
+  const [layout, setLayout] = useState<"unified" | "split">("unified");
+  const [openError, setOpenError] = useState<string | null>(null);
+  const key = `${repositoryKey}\0${number}`;
+  const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
+  const detail = page.data;
+  const checks = useProviderRead(seen.has("checks") || seen.has("overview") ? `${key}\0checks` : null, (signal) => adapter.checks(context, number, signal));
+  const diff = useProviderRead(seen.has("files") && detail ? `${key}\0diff` : null, (signal) => adapter.diff(context, number, detail?.headOid ?? null, signal));
+  const tabs = useRef<HTMLDivElement>(null);
+
+  const choose = (next: Tab) => {
+    setTab(next);
+    setSeen((previous) => previous.has(next) ? previous : new Set([...previous, next]));
+  };
+  const moveTab = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.findIndex((item) => item.value === tab);
+    const next = event.key === "ArrowRight" ? TABS[(index + 1) % TABS.length] : event.key === "ArrowLeft" ? TABS[(index + TABS.length - 1) % TABS.length] : event.key === "Home" ? TABS[0] : event.key === "End" ? TABS[TABS.length - 1] : null;
+    if (!next) return;
+    event.preventDefault();
+    choose(next.value);
+    tabs.current?.querySelector<HTMLButtonElement>(`[data-tab="${next.value}"]`)?.focus();
+  };
+  const refresh = () => {
+    page.refresh();
+    if (seen.has("checks") || seen.has("overview")) checks.refresh();
+    if (seen.has("files")) diff.refresh();
+  };
+  const browse = async (url: string | null) => {
+    if (!url) return;
+    setOpenError(null);
+    try { await openUrl(url); }
+    catch { setOpenError("Could not open your browser. Try again."); }
+  };
+
+  const files = useMemo(() => diff.data ? splitDiffFiles(diff.data.text, MAX_SHOWN_DIFF_FILES) : null, [diff.data]);
+  // The changes were read at another head than the page now shows.
+  const diffBehind = !!(diff.data && detail?.headOid && diff.data.headOid && diff.data.headOid !== detail.headOid);
+  const counts = checks.data ? checks.data.checks.reduce((sum, check) => ({ ...sum, [check.bucket]: (sum[check.bucket] ?? 0) + 1 }), {} as Partial<Record<CheckBucket, number>>) : null;
+  const sortedChecks = useMemo(() => checks.data ? [...checks.data.checks].sort((a, b) => BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] || Number(b.required === true) - Number(a.required === true) || a.name.localeCompare(b.name)) : [], [checks.data]);
+  const tabCount = (value: Tab): string => {
+    if (!detail) return "";
+    if (value === "files") return detail.files ? `${detail.files.total ?? detail.files.items.length}` : "";
+    if (value === "commits") return detail.commits ? `${detail.commits.items.length}${detail.commits.limited ? "+" : ""}` : "";
+    if (value === "checks") return counts?.fail ? `${counts.fail} failed` : checks.data ? `${checks.data.checks.length}` : "";
+    if (value === "discussion") return detail.comments && detail.reviews ? `${detail.comments.items.length + detail.reviews.items.filter((review) => review.body).length}` : "";
+    return "";
+  };
+
+  return <article className="pr-view" aria-label={`Pull request #${number}`} aria-busy={page.loading}>
+    <header className="pr-view-header">
+      <button type="button" className="pr-icon-button pr-back" onClick={onBack} aria-label="Back to the list" title="Back to the list"><HugeiconsIcon icon={ArrowLeft01Icon} size={15} /></button>
+      <div className="pr-view-title">
+        <h3><span className="pr-number">#{number}</span> {detail ? detail.title || "(no title)" : page.loading ? "Reading…" : "Unavailable"}</h3>
+        {detail && <p className="pr-view-meta">
+          <StateMark summary={detail} />
+          <span>{detail.author?.login ?? "unknown author"}{detail.createdAt ? ` opened ${timeAgo(detail.createdAt, now)}` : ""}</span>
+          <span className="pr-branches"><code title={detail.head}>{detail.crossRepository && detail.headOwner ? `${detail.headOwner}:` : ""}{detail.head}</code><span aria-hidden="true">→</span><span className="sr-only">into</span><code title={detail.base}>{detail.base}</code></span>
+          {!detail.crossRepository && detail.head === localBranch && <span className="pr-here" title="The branch checked out in this folder">this branch</span>}
+        </p>}
+      </div>
+      <div className="pr-header-actions">
+        <button type="button" className="pr-icon-button" onClick={refresh} disabled={page.loading} aria-label="Read this pull request again" title="Read again"><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
+        {detail?.url && <button type="button" className="pr-button" onClick={() => { void browse(detail.url); }} title={detail.url}>Open on GitHub ↗</button>}
+      </div>
+    </header>
+
+    {page.error && <Problem error={page.error} hasData={!!detail} what="this pull request" retry={page.refresh} />}
+    {openError && <p className="pr-problem" role="alert">{openError}</p>}
+    {!detail ? (page.loading ? <p className="pr-note" role="status">Reading pull request #{number} from GitHub…</p> : null) : <>
+      <div className="pr-tabs" role="tablist" aria-label="Pull request" ref={tabs} onKeyDown={moveTab}>
+        {TABS.map((item) => <button key={item.value} type="button" role="tab" id={`pr-tab-${item.value}`} data-tab={item.value} aria-selected={tab === item.value} aria-controls={`pr-panel-${item.value}`} tabIndex={tab === item.value ? 0 : -1} onClick={() => choose(item.value)}>
+          {item.label}{tabCount(item.value) && <span className="pr-tab-count" data-alert={item.value === "checks" && !!counts?.fail}>{tabCount(item.value)}</span>}
+        </button>)}
+      </div>
+      <div className="pr-panel" role="tabpanel" id={`pr-panel-${tab}`} aria-labelledby={`pr-tab-${tab}`} tabIndex={0}>
+        {tab === "overview" && <Overview detail={detail} now={now} loading={page.loading} checks={checks.data?.checks ?? null} checksError={checks.error} counts={counts} onChecks={() => choose("checks")} />}
+        {tab === "files" && <div className="pr-files">
+          {diffBehind && <p className="pr-problem" role="status">These changes were read at {short(diff.data!.headOid)}; the pull request is now at {short(detail.headOid)}. Read them again to see its latest changes.</p>}
+          {diff.error && <Problem error={diff.error} hasData={!!diff.data} what="the changes" retry={diff.refresh} />}
+          {diff.loading && !diff.data && <p className="pr-note" role="status">Reading the changes from GitHub…</p>}
+          {diff.data && files && <>
+            <div className="pr-files-bar">
+              <ReadLine readAt={diff.data.readAt} now={now} loading={diff.loading} what="Changes" />
+              <div className="pr-segments" role="radiogroup" aria-label="Layout">
+                <button type="button" role="radio" aria-checked={layout === "unified"} onClick={() => setLayout("unified")}>Unified</button>
+                <button type="button" role="radio" aria-checked={layout === "split"} onClick={() => setLayout("split")}>Side by side</button>
+              </div>
+            </div>
+            {(diff.data.limited || files.limited) && <p className="pr-problem" role="status">{diff.data.limited ? "The changes are more than Glyph reads at once, so the last file shown may be incomplete and later files are missing." : `Glyph shows the first ${MAX_SHOWN_DIFF_FILES} files.`} Open the pull request on GitHub for all of them.</p>}
+            {files.files.length === 0 ? <p className="pr-note">{diff.data.text.trim() ? "These changes are in a form Glyph does not show." : "This pull request changes no files."}</p>
+              : <ul className="pr-file-list">{files.files.map((file, index) => <li key={`${index}:${file.path}`}>
+                  <details open={files.files.length <= 12 || undefined}>
+                    <summary>
+                      <span className="pr-file-kind" data-kind={file.kind}>{file.kind === "added" ? "A" : file.kind === "deleted" ? "D" : file.kind === "renamed" ? "R" : file.kind === "copied" ? "C" : "M"}</span>
+                      <span className="pr-file-path" title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}>{file.oldPath ? `${displayEntryName(file.oldPath)} → ` : ""}{displayEntryName(file.path)}</span>
+                      <span className="pr-file-counts" aria-label={`${file.additions} added lines, ${file.deletions} removed lines`}><span>+{file.additions}</span><span>−{file.deletions}</span></span>
+                    </summary>
+                    {file.binary ? <p className="pr-note">A binary file. Glyph does not show its contents.</p> : <GitDiffView text={file.text} title={`Changes to ${displayEntryName(file.path)}`} layout={layout} />}
+                  </details>
+                </li>)}</ul>}
+          </>}
+          {detail.files && !diff.data && diff.error && <FileSummary detail={detail} />}
+        </div>}
+        {tab === "commits" && <div className="pr-commits">
+          <ReadLine readAt={detail.readAt} now={now} loading={page.loading} what="Commits" />
+          {!detail.commits ? <p className="pr-note">{detail.partial ?? "GitHub did not return this pull request’s commits."}</p>
+            : detail.commits.items.length === 0 ? <p className="pr-note">No commits.</p>
+            : <ol className="pr-commit-list">{detail.commits.items.map((commit) => <li key={commit.oid}>
+                <code title={commit.oid}>{commit.oid.slice(0, 8)}</code>
+                <span className="pr-commit-headline">{commit.headline || "(no message)"}</span>
+                <span className="pr-commit-meta">{commit.authors.join(", ") || "unknown author"}{commit.committedAt ? ` · ${timeAgo(commit.committedAt, now)}` : ""}{commit.oid === detail.headOid ? " · head" : ""}</span>
+              </li>)}</ol>}
+          {detail.commits?.limited && <p className="pr-note">GitHub returned the first {detail.commits.items.length} commits. Open the pull request on GitHub for the rest.</p>}
+        </div>}
+        {tab === "checks" && <div className="pr-checks">
+          {checks.error && <Problem error={checks.error} hasData={!!checks.data} what="the checks" retry={checks.refresh} />}
+          {checks.loading && !checks.data && <p className="pr-note" role="status">Reading the checks from GitHub…</p>}
+          {checks.data && <>
+            <ReadLine readAt={checks.data.readAt} now={now} loading={checks.loading} what="Checks" />
+            {!checks.data.requiredKnown && <p className="pr-note">Glyph could not read which checks the base branch requires, so none is marked required.</p>}
+            {sortedChecks.length === 0 ? <p className="pr-note">No checks were reported for this pull request’s latest commit.</p>
+              : <ul className="pr-check-list">{sortedChecks.map((check, index) => <CheckRow key={`${index}:${check.workflow}:${check.name}`} check={check} now={now} onOpen={browse} />)}</ul>}
+          </>}
+        </div>}
+        {tab === "discussion" && <Discussion detail={detail} now={now} />}
+      </div>
+      <footer className="pr-view-footer">
+        <span>Read as {requestAccountText(detail.account)}.</span>
+        <span>Glyph reads this pull request and publishes nothing: comments, reviews and merging happen on GitHub.</span>
+      </footer>
+    </>}
+  </article>;
+}
+
+/** The changed files the page listed, when the changes themselves could not
+ *  be read (GitHub refuses a diff that is too large). */
+function FileSummary({ detail }: { detail: PullRequestDetail }) {
+  if (!detail.files) return null;
+  return <section className="pr-file-summary" aria-label="Changed files">
+    <h4>Changed files{detail.files.limited ? ` (the first ${detail.files.items.length}${detail.files.total ? ` of ${detail.files.total}` : ""})` : ""}</h4>
+    <ul className="pr-file-list">{detail.files.items.map((file) => <li key={file.path}><span className="pr-file-kind" data-kind={file.change ?? "modified"}>{file.change === "added" ? "A" : file.change === "deleted" ? "D" : file.change === "renamed" ? "R" : file.change === "copied" ? "C" : "M"}</span><span className="pr-file-path" title={file.path}>{displayEntryName(file.path)}</span><span className="pr-file-counts" aria-label={`${file.additions} added lines, ${file.deletions} removed lines`}><span>+{file.additions}</span><span>−{file.deletions}</span></span></li>)}</ul>
+  </section>;
+}
+
+function Overview({ detail, now, loading, checks, checksError, counts, onChecks }: { detail: PullRequestDetail; now: number; loading: boolean; checks: PullRequestCheck[] | null; checksError: string | null; counts: Partial<Record<CheckBucket, number>> | null; onChecks: () => void }) {
+  const merge = mergeText(detail);
+  const latest = detail.latestReviews?.filter((review) => review.state !== "pending" && review.state !== "commented") ?? null;
+  const requiredFailing = checks?.filter((check) => check.required && check.bucket === "fail").length ?? 0;
+  return <div className="pr-overview">
+    <ReadLine readAt={detail.readAt} now={now} loading={loading} what="Pull request" />
+    {detail.partial && <p className="pr-problem" role="status">{detail.partial} They are shown as unavailable.</p>}
+    <dl className="pr-facts">
+      <div><dt>Merge</dt><dd data-tone={merge.tone}>{merge.text}{detail.autoMerge ? ` Auto-merge is on (${detail.autoMerge}).` : ""}</dd></div>
+      <div><dt>Review</dt><dd>{decisionLabel(detail.decision)}{latest && latest.length ? ` · ${latest.map((review) => `${review.author ?? "someone"}: ${reviewStateLabel(review.state).toLowerCase()}`).join(", ")}` : ""}</dd></div>
+      <div><dt>Requested</dt><dd>{detail.reviewRequests === null ? "Unavailable" : detail.reviewRequests.length ? detail.reviewRequests.map((request) => request.kind === "team" ? `team ${request.name}` : request.login).join(", ") : "No review requested"}</dd></div>
+      <div><dt>Checks</dt><dd>{checksError && !checks ? "Unavailable: could not be read." : !checks ? "Reading…" : !checks.length ? "None reported" : <button type="button" className="pr-link-button" onClick={onChecks}>
+        {[counts?.fail && `${counts.fail} failed`, counts?.pending && `${counts.pending} running`, counts?.pass && `${counts.pass} passed`, counts?.skipping && `${counts.skipping} skipped`, counts?.cancel && `${counts.cancel} cancelled`].filter(Boolean).join(" · ")}{requiredFailing ? ` · ${requiredFailing} required failing` : ""}
+      </button>}</dd></div>
+      <div><dt>Changes</dt><dd>{detail.files === null ? "Unavailable" : `${detail.files.total ?? detail.files.items.length} files`}{detail.additions !== null && detail.deletions !== null ? <> · <span className="pr-plus">+{detail.additions}</span> <span className="pr-minus">−{detail.deletions}</span></> : ""}</dd></div>
+      <div><dt>Head</dt><dd><code title={detail.headOid ?? undefined}>{short(detail.headOid)}</code>{detail.crossRepository ? ` · from ${detail.headOwner ?? "a fork"}${detail.maintainerCanModify ? ", maintainers can push to it" : ""}` : ""}</dd></div>
+      {detail.assignees.length > 0 && <div><dt>Assigned</dt><dd>{detail.assignees.join(", ")}</dd></div>}
+      {detail.milestone && <div><dt>Milestone</dt><dd>{detail.milestone}</dd></div>}
+      {detail.labels.length > 0 && <div><dt>Labels</dt><dd className="pr-row-labels">{detail.labels.map((label) => <span key={label.name} className="pr-label"><span aria-hidden="true" style={label.color ? { background: label.color } : undefined} />{label.name}</span>)}</dd></div>}
+      {detail.state === "merged" && <div><dt>Merged</dt><dd>{detail.mergedBy ? `by ${detail.mergedBy.login} ` : ""}{detail.mergedAt ? timeAgo(detail.mergedAt, now) : ""}</dd></div>}
+      {detail.state === "closed" && detail.closedAt && <div><dt>Closed</dt><dd>{timeAgo(detail.closedAt, now)}</dd></div>}
+    </dl>
+    <section className="pr-description" aria-label="Description">
+      <h4>Description</h4>
+      {detail.body ? <p className="pr-body-text">{detail.body}{detail.bodyLimited ? "\n\n… Glyph shows the first 40,000 characters. Open it on GitHub for the rest." : ""}</p> : <p className="pr-note">No description.</p>}
+      <p className="pr-note">Shown as plain text, exactly as written: links and images in it are not opened.</p>
+    </section>
+  </div>;
+}
+
+function CheckRow({ check, now, onOpen }: { check: PullRequestCheck; now: number; onOpen: (url: string | null) => Promise<void> }) {
+  const time = check.completedAt ? `finished ${timeAgo(check.completedAt, now)}` : check.startedAt ? `started ${timeAgo(check.startedAt, now)}` : "";
+  return <li className="pr-check" data-bucket={check.bucket}>
+    <span className="pr-check-mark" aria-hidden="true" />
+    <span className="pr-check-text">
+      <span className="pr-check-name">{check.workflow ? <span className="pr-check-workflow">{check.workflow} / </span> : null}{check.name}{check.required === true && <span className="pr-required">Required</span>}</span>
+      <span className="pr-check-meta"><span className="sr-only">{BUCKET_LABEL[check.bucket]}: </span>{BUCKET_LABEL[check.bucket]}{check.state && check.state !== BUCKET_LABEL[check.bucket].toLowerCase() ? ` (${check.state})` : ""}{time ? ` · ${time}` : ""}{check.description ? ` · ${check.description}` : ""}</span>
+    </span>
+    {check.link && <button type="button" className="pr-button" title={check.link} onClick={() => { void onOpen(check.link); }}>Details on {check.linkHost} ↗</button>}
+  </li>;
+}
+
+function Discussion({ detail, now }: { detail: PullRequestDetail; now: number }) {
+  type Entry = { kind: "comment" | "review"; author: string | null; body: string; at: string | null; label: string; minimized: boolean };
+  const entries: Entry[] | null = detail.comments && detail.reviews ? [
+    ...detail.comments.items.map((comment): Entry => ({ kind: "comment", author: comment.author, body: comment.body, at: comment.createdAt, label: "commented", minimized: comment.minimized })),
+    ...detail.reviews.items.filter((review) => review.body || review.state !== "commented").map((review): Entry => ({ kind: "review", author: review.author, body: review.body, at: review.submittedAt, label: reviewStateLabel(review.state).toLowerCase(), minimized: false })),
+  ].sort((a, b) => (Date.parse(a.at ?? "") || 0) - (Date.parse(b.at ?? "") || 0)) : null;
+  return <div className="pr-discussion">
+    <ReadLine readAt={detail.readAt} now={now} loading={false} what="Discussion" />
+    {!entries ? <p className="pr-note">{detail.partial ?? "GitHub did not return this pull request’s discussion."}</p>
+      : entries.length === 0 ? <p className="pr-note">No comments or reviews yet.</p>
+      : <ol className="pr-thread">{entries.map((entry, index) => <li key={index} data-kind={entry.kind}>
+          <p className="pr-thread-meta"><strong>{entry.author ?? "someone"}</strong> {entry.label}{entry.at ? ` · ${timeAgo(entry.at, now)}` : ""}</p>
+          {entry.minimized ? <p className="pr-note">Hidden on GitHub.</p> : entry.body ? <p className="pr-body-text">{entry.body}</p> : null}
+        </li>)}</ol>}
+    {(detail.comments?.limited || detail.reviews?.limited) && <p className="pr-note">GitHub returned the first 100 of each. Open the pull request on GitHub for the rest.</p>}
+    <p className="pr-note">Inline review comments on lines of code are on GitHub; Glyph does not read them yet.</p>
+  </div>;
+}

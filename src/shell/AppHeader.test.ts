@@ -102,6 +102,7 @@ it("shows a workspace / context breadcrumb", async () => {
   expect(headerContext("file", "/w/src/router.ts", null)).toBe("router.ts");
   expect(headerContext("ai", null, null)).toBe("Ask Glyph");
   expect(headerContext("settings", null, null)).toBe("Settings");
+  expect(headerContext("pull-requests", null, null)).toBe("Pull requests");
 });
 
 it("pairs Ask Glyph beside the terminal through the real composer toggle and mirrors its state", async () => {

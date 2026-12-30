@@ -52,6 +52,7 @@ export function SidebarHost({
   openNote,
   openGitGraph,
   openIssues,
+  openPullRequests,
   openSftp,
   openTotp,
   openBrowser,
@@ -83,6 +84,7 @@ export function SidebarHost({
   openNote?: (path: string, name: string, line?: number) => void;
   openGitGraph: () => void;
   openIssues: () => void;
+  openPullRequests: () => void;
   openSftp: (host: string) => void;
   openTotp: () => void;
   openBrowser: (url: string) => void;
@@ -241,7 +243,7 @@ export function SidebarHost({
                     }} />
                 </div>
               ) : id === "source-control" ? (
-                lazyPanel(<SourceControlPanel inline active={explorerOpen && sidebarView === "source-control"} onOpenGitGraph={openGitGraph} onOpenIssues={openIssues} onOpenFile={openLocalFile ?? (!remoteHost ? openFile : undefined)} />, "Source Control")
+                lazyPanel(<SourceControlPanel inline active={explorerOpen && sidebarView === "source-control"} onOpenGitGraph={openGitGraph} onOpenIssues={openIssues} onOpenPullRequests={openPullRequests} onOpenFile={openLocalFile ?? (!remoteHost ? openFile : undefined)} />, "Source Control")
               ) : id === "remotes" ? (
                 lazyPanel(<RemotesView inline onSftp={(h) => openSftp(h)} />, "Remotes")
               ) : id === "workflows" ? (

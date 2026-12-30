@@ -20,6 +20,8 @@ export type GitReviewPanelProps = {
   onClose: () => void;
   /** Present only while AI is on. */
   onAiReview?: (request: AiReviewRequest) => void;
+  /** Opens the pull request in the review workspace (PHASE10B §13). */
+  onOpenPullRequest?: (number: number) => void;
 };
 type LocalReview = { provider: ReviewProvider } | { directional: DirectionalReview };
 
@@ -30,7 +32,7 @@ export function GitReviewPanel(props: GitReviewPanelProps) {
   return <ReviewPanel key={scope} {...props} root={root} />;
 }
 
-function ReviewPanel({ snapshot, mode, onClose, onAiReview, root }: GitReviewPanelProps & { root: string }) {
+function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, root }: GitReviewPanelProps & { root: string }) {
   // Freeze the reviewed branch/repository until this keyed panel is replaced.
   // Parent status polling does not itself repeat authenticated provider reads.
   const initial = useRef(snapshot).current;
@@ -114,6 +116,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, root }: GitReviewPan
             <div className="git-review-provider-meta"><strong>#{pr.number} {pr.title}</strong><span>{pr.draft ? "Draft · " : ""}{pr.state.toLowerCase()}</span></div>
             <p>{pr.head} → {pr.base}</p>
             <p>Review: {pr.decision ? pr.decision.toLowerCase().replace(/_/g, " ") : "No review decision reported"}</p>
+            {onOpenPullRequest && <button type="button" className="git-review-primary" onClick={() => onOpenPullRequest(pr.number)}>Open in Glyph</button>}
             <button type="button" onClick={() => { void browse(pr.url); }}>Open pull request ↗</button>
             {/* The local branch against its base as last fetched from the same
                 remote: the pull request's changes when both are up to date. */}

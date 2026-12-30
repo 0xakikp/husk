@@ -11,7 +11,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | Selective hunk staging | `git_stage_diff_hunk` (`git_patch.rs`) stages one hunk through a private index; Source Control offers it per hunk | Exists |
 | Unified and side-by-side diffs | `GitDiffView` (unified, in Source Control); `DiffDialog` (Monaco diff editor, side by side) | Exists |
 | AI commit messages that need review | `assist.ts` has `suggestCommitMessage`, but nothing has called it since f230098 (2026-08-05) removed the status-bar action that used it. This row said "Exists" until §6 checked the call sites | Missing → done (§6) |
-| PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) |
+| PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) → a native review workspace that reads a repository's pull requests (§13); review actions wait for stage 2 |
 | Branch and commit graph, file history, blame | `GitGraphPanel`, `GitHistoryDialog`, `blame` in `client.ts` | Exists |
 | Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial → take a side and abort done (§5); merges and rebases are still started in the terminal |
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
@@ -1214,3 +1214,126 @@ One driving slip is recorded: the first *Add an account…* attempt appended the
   - The second is reached through `src/git/client.ts`, which imports `githubCli.ts` for the CLI check and Issues. Settings reaches `client.ts` through `commitIdentity.ts`. It already holds `shell_run_command`, which allows more.
 
 **Next.** Native verification is done (above). The follow-ups stay open: Glyph's Push as the assigned account, *Open GitHub* naming the account, and the Settings search entry.
+
+## 13. Pull requests: a native review workspace (stage 1, reading)
+
+The operator's brief of 2026-12-24 asks for a native pull request and code review experience. It must extend `GitReviewPanel`, Source Control, the provider integration and the account architecture of §12, and it must not be a second Git client. This first stage reads. It publishes nothing. The review actions come in stage 2, after the decision below.
+
+**Audit** (against the brief, before this section):
+
+| The brief asks for | What existed | Now |
+|---|---|---|
+| Browse and filter pull requests: open, draft, closed, merged; created by me, awaiting my review, assigned | Nothing in the app. The branch review (`GitReviewPanel`) showed only the current branch's pull request, on request | Done: a list with both filters |
+| Direct access from Source Control and the Command Center | Source Control's *Pull / merge request…* only | Done: Source Control's *Pull requests…*; *Open in Glyph* in the branch review; four Command Center rows |
+| The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Inline review comments and review conversations are not built (see *Not built*) |
+| Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
+| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Not built: stage 2 (see *Not built*) |
+| AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Unchanged: binding findings to the pull request's head commit is wave 3 |
+| Check out and test a pull request in an isolated worktree | Worktrees (§4) | Not built: stage 2 |
+| Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
+
+**Code:**
+- `src/git/pullRequests.ts`: the provider-neutral model, the adapter registry and the untrusted-text helpers. It also holds the read-age, stale and merge wording.
+- `src/git/githubPullRequests.ts`: the GitHub adapter, through gh.
+- `src/git/diffFiles.ts`: one diff split into its files, Git's quoted paths, and the side-by-side rows. `GitDiffView` gains `layout="split"` and `actions`.
+- `src/git/useProviderRead.ts`: one read, made when asked.
+- `src/git/PullRequestsPanel.tsx`, `PullRequestView.tsx` and `PullRequests.css`: the workspace.
+- `src/git/pullRequestRequests.ts`: requests from the Command Center and Source Control. They wait until the workspace takes them, as identity requests do (§12).
+- The shell: a *Pull requests* workspace layer beside Issues (`WorkspacePanels`, `App.tsx`, the title bar's breadcrumb, `SidebarHost`).
+
+**What it reads.** Every request is a command §12's runner already allows: `pr list`, `pr view`, `pr checks` and `pr diff`. Each names the repository with `--repo HOST/OWNER/REPO` and runs as the repository's effective account (§12). There is no new native command and no new grant.
+- *The list:* `gh pr list --state open|closed|merged|all --limit N --json …`.
+  - *Draft* adds `--draft`.
+  - *Created by me* adds `--author @me`, and *Assigned to me* adds `--assignee @me`.
+  - *Needs my review* adds `--search review-requested:@me`, with the qualifier as GitHub defines it.
+  - GitHub resolves `@me` to the account the request runs as, and the workspace names that account.
+  - One more row than is shown is asked for, so the list knows whether there are more. *Load 30 more* goes up to 300.
+- *A pull request's page:* one `gh pr view N --json …`, with its metadata, files, commits, review requests, reviews and comments. If GitHub refuses the whole page, or it is too long, the page is read again without its sections, and they are shown as unavailable.
+- *Its checks:* `gh pr checks N --json name,state,bucket,description,link,workflow,startedAt,completedAt`, then the same with `--required`, to know which ones the base branch requires.
+  - gh's own sentence "no checks reported…" means there are none. Any other failure is an error, never "no checks".
+  - If the required ones cannot be read, the tab says so and marks none as required.
+- *Its changes:* `gh pr diff N --color never`, read the first time *Files* is shown.
+- *When reads happen:* on opening the workspace, on choosing a filter, *Load more* or a pull request, on first showing *Files*, and on Refresh. There is no timer, and a hidden workspace reads nothing.
+- The JSON shapes are those of gh 2.92.0, from its `--help` and its source at that tag. Each field is checked on its own:
+  - a malformed field becomes unavailable;
+  - a row without its number, title, state or branches makes the whole answer refused;
+  - an answer about another pull request than the one asked for is refused.
+
+**Provider text is untrusted.**
+- Titles, branches, labels, descriptions, comments, check names and commit subjects lose control, zero-width and bidirectional formatting characters: each becomes U+FFFD (�). They are bounded in length.
+- A description or a comment is plain text: no Markdown, no HTML, no images, and no link is followed.
+- Links open only when clicked, in the browser:
+  - the pull request's page only if it is this repository's `/pull/N` on its host;
+  - a comment's link only on that page, with its anchor;
+  - a check's *Details* link on any https host without credentials, with the host named on the button.
+- Paths in a diff are shown with `displayEntryName`. Nothing opens, writes or runs them.
+- A commit's author is a login, or else the name in the commit. The address is never kept.
+
+**Stale, unavailable, verified:**
+- Each part says when it was read. After five minutes it adds "It may be out of date", in the warning colour.
+- A refresh that fails keeps the earlier read on screen, with "Could not read … again, so what is shown is an earlier read". A failure never looks like an empty list.
+- A part GitHub did not return is "Unavailable", never "none". This happens, for example, when the account may not read a pull request's reviews.
+- Merging repeats only what GitHub reports (`mergeable` and `mergeStateStatus`):
+  - "Blocked by the repository's rules" does not claim which rule;
+  - "unknown" stays unknown.
+- The changes carry the head commit named by the page they were read with. When a later read of the page names another head, *Files* says the changes were read at the earlier commit.
+
+**Use:**
+- Two panes when the workspace is at least 760 px wide. Below that it shows one pane at a time, with *Back to the list*.
+- The rows move with ↑ and ↓. The tabs follow the ARIA tabs pattern (arrows, Home and End), and each filter is a radio group.
+- *Filter what is loaded* searches the rows already read. It asks GitHub nothing, and says so.
+- The filter is kept for each repository for the session.
+- A numbered request (*Open in Glyph*) opens only in the repository it came from. A request for another one is refused, with a note.
+- The CORE tokens give each appearance its own surfaces. GitLab repositories get the website instead (*Open merge requests ↗*). The adapter interface is where a GitLab adapter would go.
+
+**Tests** (mocked provider). The adapter and the workspace are real. The native runner's answers are the JSON gh 2.92.0 writes. No gh ran, nothing reached GitHub, and no account was used.
+- `pullRequests.test.ts` (9): hidden characters, bounds, logins, times, links, read age, and the merge and state wording.
+- `githubPullRequests.test.ts` (15):
+  - the exact arguments for each filter, and the account;
+  - field-by-field validation, cut-short sections and the fallback page;
+  - failures in Glyph's words, with gh's own line shown as text;
+  - checks and the required ones, the diff, and cancelling.
+- `diffFiles.test.ts` (6):
+  - files split out of hunks whose lines look like headers (a removed `-- a/x` reads `--- a/x`);
+  - renames, copies, deletions, modes and binaries;
+  - quoted and octal-escaped paths, and the side-by-side rows.
+- `PullRequestsPanel.test.tsx` (15), the workspace end to end:
+  - reads only when shown, and each filter;
+  - the earlier read kept with its error, and unavailable parts;
+  - checks and changes read only when asked for, and the moved head;
+  - Command Center requests, staleness, the keyboard, forks, GitLab, and a folder that is not a repository.
+- One test each in `GitDiffView`, `SourceControlPanel` and `GitReviewPanel` (the side-by-side layout and the two entry points); one assertion in `AppHeader`.
+
+**Mutation checks:** 57, all caught. Three survived at first, and tests were added for them:
+- gh's exit code 4 alone ("authentication required");
+- a failure message that only contains "no checks";
+- a side-by-side diff whose hunk could be staged.
+
+**Not built, and why:**
+- *Review actions, creating pull requests, requesting reviewers and merging (stage 2).* Each is a remote mutation, and the runner allows only reads (§12). The plan:
+  - one typed native command per action, never gh's generic `api`;
+  - a confirmation that names the effective account, the repository, the pull request, its head commit and the exact text;
+  - nothing automatic;
+  - an approval or merge refused when the head moved since the page was read.
+- *Real-remote verification* needs an authorized test account, which is not available. Until then every action can be verified only against a mocked provider, labelled as such. **Decision for the operator:** build stage 2 against mocks now, or wait for a test account.
+- *Inline review comments and conversations.* `gh pr view --json` has no review threads. They need GitHub's `reviewThreads` query through `gh api graphql`, and the runner refuses `api`, which can also call any mutation. The plan is a native read-only command with a fixed query.
+- *Checking out a pull request in an isolated worktree (stage 2).* §4's worktrees, with the head fetched from `pull/N/head`. It never runs the pull request's code. Opening the worktree follows workspace trust, so language servers do not start there on their own.
+- *AI review of a pull request's head commit:* wave 3, with 10C.
+- *GitLab merge requests:* no adapter; the website is offered.
+
+**Known limits:**
+- `gh pr diff` does not say which commit it diffed. The changes carry the head the page named when they were read. A push between the two reads shows only at the next read of the page, as changes read at the older commit.
+- `review-requested:@me` goes through GitHub search, which can trail a new request.
+- gh 2.92 leaves bot reviewers out of `reviewRequests`, so they are not shown.
+- gh reads the first 100 files, commits, reviews and comments. Beyond that the workspace says it was cut short. The list stops at 300.
+- If gh rewords "no checks reported", *Checks* shows an error instead of "none". That is the conservative side.
+- Opening a pull request costs three gh requests (the page, its checks, the required checks), and the list one.
+
+**Native verification:** pending, in the next sandbox build. The fake gh of §12 is extended with `pr list|view|checks|diff` answers from synthetic JSON on `github.example.invalid`. The steps:
+1. Open the workspace from the Command Center and from Source Control. The list reads as the repository's account, and the log shows one `pr list` with that account's token variable set.
+2. Each filter: the log shows its arguments.
+3. Open a pull request. The log shows `pr view`, then `pr checks` twice, and no `pr diff` until *Files*.
+4. A page with a bidirectional title and a `<script>` description: marks, plain text.
+5. An unavailable section, a failed refresh, and a read older than five minutes.
+6. The side-by-side layout. A narrow window shows one pane with *Back*.
+7. The same screens in Carbon, Graphite, AMOLED Black and Light.

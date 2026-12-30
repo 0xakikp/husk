@@ -12,6 +12,7 @@ import { getUnsavedPathWithin } from "../editor/dirtyStore";
 import { onRepositoryFilesChanged } from "../editor/fileChanges";
 import { usePrefs } from "../settings/preferences";
 import { detectReviewProvider, type ReviewProvider } from "./review";
+import type { PullRequestRequest } from "./pullRequestRequests";
 import { canStageDiffHunks, stageDiffHunk } from "./patches";
 import { GitDiffView } from "./GitDiffView";
 import { ConflictReview } from "./ConflictReview";
@@ -46,7 +47,9 @@ const CheckpointsPanel = lazy(() => import("./CheckpointsPanel").then((module) =
 const WorktreesPanel = lazy(() => import("./WorktreesPanel").then((module) => ({ default: module.WorktreesPanel })));
 const GitReviewPanel = lazy(() => import("./GitReviewPanel").then((module) => ({ default: module.GitReviewPanel })));
 const AiReviewPanel = lazy(() => import("./AiReviewPanel").then((module) => ({ default: module.AiReviewPanel })));
-type Props = { onClose?: () => void; inline?: boolean; active?: boolean; onOpenGitGraph?: () => void; onOpenIssues?: () => void; onOpenFile?: (path: string, name: string) => void };
+type Props = { onClose?: () => void; inline?: boolean; active?: boolean; onOpenGitGraph?: () => void; onOpenIssues?: () => void; onOpenFile?: (path: string, name: string) => void;
+  /** The pull request workspace (PHASE10B §13); absent where there is none. */
+  onOpenPullRequests?: (request?: PullRequestRequest) => void };
 type Workflow = "branches" | "publish" | "stash" | "checkpoints" | "worktrees" | "incoming" | "outgoing" | "provider" | "ai-review";
 type Draft = { busy: boolean; suggestion: string | null; note: string | null; error: string | null };
 const NO_DRAFT: Draft = { busy: false, suggestion: null, note: null, error: null };
@@ -92,7 +95,7 @@ export function SourceControlPanel(props: Props) {
     onOpenIssues={props.onOpenIssues ?? (() => setLocalPanel("issues"))} />;
 }
 
-function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose, inline, active = true, onOpenGitGraph, onOpenIssues, onOpenFile }: Props & {
+function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose, inline, active = true, onOpenGitGraph, onOpenIssues, onOpenFile, onOpenPullRequests }: Props & {
   workspace: string; opened: OpenedRepository | null; initialMessage: string; onMessage: (value: string) => void;
 }) {
   // The folder Git reads: the opened repository, or else the workspace.
@@ -446,7 +449,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
         <button type="button" disabled={disabled} title="Work on several branches at once, each in its own folder" onClick={() => openWorkflow("worktrees")}>Worktrees…</button>
         {aiEnabled && <button type="button" disabled={disabled} title="Ask your AI provider to review a change for defects. Glyph shows what would be sent first." onClick={() => openWorkflow("ai-review")}>Review changes with AI…</button>}
         <button type="button" disabled={!canPull} title={files.length ? "Commit or stash changes before pulling" : "Fast-forward only"} aria-label="Pull" onClick={doPull}>Pull · fast-forward only</button>
-        <button type="button" disabled={disabled || !snapshot?.hasRemote} onClick={() => openWorkflow("provider")}>Pull / merge request…</button>
+        {provider?.kind === "github" && onOpenPullRequests && <button type="button" title="Browse this repository’s pull requests: changes, checks and reviews, read from GitHub" onClick={() => onOpenPullRequests()}>Pull requests…</button>}
+        <button type="button" disabled={disabled || !snapshot?.hasRemote} onClick={() => openWorkflow("provider")}>{provider?.kind === "github" && onOpenPullRequests ? "This branch’s pull request…" : "Pull / merge request…"}</button>
         {provider?.supportsIssues && <button type="button" aria-label="GitHub issues" onClick={onOpenIssues}>GitHub issues…</button>}
     </GitActionsMenu>
   </div>;
@@ -491,7 +495,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
         ? <WorktreesPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : workflow === "ai-review"
         ? <AiReviewPanel key={`${snapshot.repoRoot}:${aiRequest.id}`} snapshot={snapshot} request={aiRequest.request} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
-        : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} onAiReview={aiEnabled ? openAiReview : undefined} />}
+        : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} onAiReview={aiEnabled ? openAiReview : undefined}
+            onOpenPullRequest={onOpenPullRequests ? (number) => onOpenPullRequests({ number, root: snapshot.repoRoot }) : undefined} />}
     </Suspense>;
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;
   }

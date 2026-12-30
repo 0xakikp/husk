@@ -162,3 +162,18 @@ it("says which GitHub account review status is read as, before and after loading
   await act(async () => root.unmount()); root = createRoot(container); await render();
   expect(container.textContent).toContain("Glyph could not read which GitHub account this repository uses.");
 });
+
+it("opens this branch's pull request in the review workspace only when asked", async () => {
+  const open = vi.fn();
+  await render(<GitReviewPanel snapshot={snapshot} mode="provider" onClose={() => {}} onOpenPullRequest={open} />);
+  expect(button("Open in Glyph")).toBeUndefined();
+  await click("Load review status");
+  expect(open).not.toHaveBeenCalled();
+  await click("Open in Glyph");
+  expect(open).toHaveBeenCalledWith(42);
+  expect(mock.openUrl).not.toHaveBeenCalled();
+  await render(<GitReviewPanel key="without" snapshot={snapshot} mode="provider" onClose={() => {}} />);
+  await click("Load review status");
+  expect(container.textContent).toContain("#42 Useful change");
+  expect(button("Open in Glyph")).toBeUndefined();
+});

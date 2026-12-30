@@ -57,6 +57,7 @@ export function headerContext(activeKind: ActiveKind, activeFile: string | null,
     case "settings": return "Settings";
     case "git-graph": return "Git graph";
     case "issues": return "Issues";
+    case "pull-requests": return "Pull requests";
     case "sftp": return "SFTP";
     case "web": return "Browser";
     default: return remoteHost ? remoteHost : "Local workspace";

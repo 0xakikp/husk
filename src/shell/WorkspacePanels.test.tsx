@@ -67,7 +67,7 @@ function Harness({ split = false, dock = "left", focus = false }: { split?: bool
     : { kind: "leaf", id: 1 } }], activeId: 1 } as Props["term"]}
     activeKind={kind} selectedK8sResource={selection} setSelectedK8sResource={setSelection} selectedDockerResource={null} setSelectedDockerResource={() => {}}
     prefs={{ aiPanelDock: dock, panelGaps: 8 } as Props["prefs"]} bgDataUrl={null} openFiles={files} activeFile={activeFile} notesDock={notes} onOpenNote={open}
-    settingsOpen={false} openPanel={null} closeSettings={() => {}} closeGitGraph={() => {}} closeIssues={() => {}} closeSftp={() => {}} closeBrowser={() => {}}
+    settingsOpen={false} openPanel={null} closeSettings={() => {}} closeGitGraph={() => {}} closeIssues={() => {}} closePullRequests={() => {}} closeSftp={() => {}} closeBrowser={() => {}}
     onOpenBrowser={() => {}} onOpenSourceControl={() => {}} onOpenAi={() => {}} onReturnFromAi={() => {}} onCloseAi={() => {}} chromeOccluded={false}
     focusMode={focus} onExitFocus={life.exitFocus} />;
 }

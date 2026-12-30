@@ -86,6 +86,7 @@ import { observedHeadFor } from "./git/observedHeads";
 import { getTerminalStatus } from "./terminal/statusBarState";
 import { onAiReviewRequest, takeAiReviewRequest } from "./git/aiReviewRequests";
 import { requestCommitIdentity } from "./git/identityRequests";
+import { requestPullRequests, type PullRequestRequest } from "./git/pullRequestRequests";
 import type { K8sResourceSelection } from "./kubernetes/KubernetesView";
 import type { DockerResourceSelection } from "./docker/DockerDetailPanel";
 import "./App.css";
@@ -803,6 +804,10 @@ function App() {
       { id: "git-commit-identity", label: "Show repository identity", group: "Git", keywords: "commit identity author name email signing remote push credentials token github account transport ssh https", run: () => { showSidebarView("source-control"); requestCommitIdentity("details"); } },
       { id: "git-github-account", label: "Switch GitHub account for this repository…", group: "Git", keywords: "github account gh user login choose assign repository identity", run: () => { showSidebarView("source-control"); requestCommitIdentity("account"); } },
       { id: "git-change-commit-identity", label: "Change Git commit identity…", group: "Git", keywords: "commit author name email repository identity", run: () => { showSidebarView("source-control"); requestCommitIdentity("form"); } },
+      { id: "git-pull-requests", label: "Open pull requests", group: "Git", keywords: "pull request pr review github merge request code review list open draft", run: () => openPullRequests() },
+      { id: "git-pull-requests-review", label: "Pull requests: needs my review", group: "Git", keywords: "pull request pr review requested reviewer awaiting github", run: () => openPullRequests({ filter: { state: "open", involvement: "review-requested" } }) },
+      { id: "git-pull-requests-authored", label: "Pull requests: created by me", group: "Git", keywords: "pull request pr mine authored author github", run: () => openPullRequests({ filter: { state: "open", involvement: "authored" } }) },
+      { id: "git-pull-requests-assigned", label: "Pull requests: assigned to me", group: "Git", keywords: "pull request pr assigned assignee github", run: () => openPullRequests({ filter: { state: "open", involvement: "assigned" } }) },
       { id: "git-history", label: "Open git history", run: () => setGitHistoryOpen(true) },
       { id: "shortcuts", label: "Keyboard shortcuts", run: () => setShortcutsOpen(true) },
       { id: "check-updates", label: "Check for updates", run: async () => { await checkForUpdates(true); } },
@@ -961,6 +966,17 @@ function App() {
   const openIssues = () => {
     setActiveKind("issues");
     setOpenPanel("issues");
+  };
+  /** The pull request workspace (PHASE10B §13). A request, if any, waits
+   *  until the workspace takes it. */
+  const openPullRequests = (request?: PullRequestRequest) => {
+    if (request) requestPullRequests(request);
+    setActiveKind("pull-requests");
+    setOpenPanel("pull-requests");
+  };
+  const closePullRequests = () => {
+    setOpenPanel((p) => (p === "pull-requests" ? null : p));
+    setActiveKind((k) => (k === "pull-requests" ? "term" : k));
   };
   const openBrowser = (target?: string) => {
     if (target) {
@@ -1507,6 +1523,7 @@ function App() {
             openNote={openNote}
             openGitGraph={openGitGraph}
             openIssues={openIssues}
+            openPullRequests={() => openPullRequests()}
             openSftp={openSftp}
             openTotp={() => setTotpOpen(true)}
             openBrowser={openBrowser}
@@ -1590,6 +1607,7 @@ function App() {
             closeSettings={() => { void closeSettings(true); }}
             closeGitGraph={closeGitGraph}
             closeIssues={closeIssues}
+            closePullRequests={closePullRequests}
             closeSftp={closeSftp}
             closeBrowser={closeBrowser}
             onOpenBrowser={openBrowser}

@@ -50,7 +50,7 @@ beforeEach(() => {
   props = {
     explorerOpen: true, explorerWidth: 260, sidebarView: "kubernetes",
     prefs: { panelGaps: 0 } as Prefs, bgDataUrl: null, activeFile: null, remoteHost: null,
-    openFile: vi.fn(), openGitGraph: vi.fn(), openIssues: vi.fn(), openSftp: vi.fn(), openTotp: vi.fn(), openBrowser: vi.fn(),
+    openFile: vi.fn(), openGitGraph: vi.fn(), openIssues: vi.fn(), openPullRequests: vi.fn(), openSftp: vi.fn(), openTotp: vi.fn(), openBrowser: vi.fn(),
     setSelectedK8sResource: vi.fn(), setSelectedDockerResource: vi.fn(), persistSidebarView: vi.fn(), cycleSidebarView: vi.fn(),
     setExplorerWidth: vi.fn(), persistSidebarWidth: vi.fn(), sidebarMinWidth: 200, sidebarMaxWidth: 600,
     typeInActiveTerminal: vi.fn(),

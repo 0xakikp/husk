@@ -33,3 +33,13 @@
 /* In the narrow source-control rail, two 4.2em line-number columns took a
    third of the width; numbers up to four digits still fit at 3em. */
 .git-diff > .git-diff-view:not(.git-diff-view-expanded) .git-diff-lineno { flex-basis: 3em; width: 3em; padding: 0 4px 0 0; }
+/* Side by side (PHASE10B §13): each row is the old line beside the new one.
+   Long lines wrap, so neither half needs its own scrollbar. */
+.git-diff-split pre { min-width: 0; }
+.git-diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.git-diff-split-side { display: flex; min-width: 0; min-height: 1.65em; }
+.git-diff-split-side + .git-diff-split-side { border-left: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent); }
+.git-diff-split .git-diff-lineno { flex-basis: 3.6em; width: 3.6em; }
+.git-diff-split .git-diff-split-side .git-diff-source { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.git-diff-split .git-diff-line-hunk .git-diff-source, .git-diff-split .git-diff-line-meta .git-diff-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+.git-diff-line-absent { background: color-mix(in srgb, var(--foreground) 3%, transparent); }

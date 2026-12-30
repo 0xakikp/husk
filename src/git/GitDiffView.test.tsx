@@ -40,3 +40,24 @@ it("respects parent operation guards and bounds large rendered diffs", async () 
   expect(button("Stage hunk 1").disabled).toBe(true); await act(async () => button("Stage hunk 1").click()); expect(stage).not.toHaveBeenCalled();
   await render({ text: "line\n".repeat(7000), onStageHunk: stage }); expect(host.querySelectorAll(".git-diff-line")).toHaveLength(6000); expect(host.textContent).toContain("hunk staging is disabled");
 });
+
+it("lays changes out side by side, never offering to stage there", async () => {
+  // A diff whose hunk could be staged, in the unified layout.
+  const changed = "diff --git a/a.txt b/a.txt\nindex 123abcd..456abcd 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,2 @@\n keep\n-before\n-gone\n+after\n";
+  await render({ text: changed, layout: "split", onStageHunk: vi.fn(async () => {}), actions: <button type="button">Layout choice</button> });
+  const region = host.querySelector('[role="region"]')!;
+  expect(region.getAttribute("aria-label")).toBe("Changes side by side: the old lines on the left, the new lines on the right");
+  const rows = [...host.querySelectorAll(".git-diff-split-row")].map((row) => [...row.querySelectorAll(".git-diff-split-side")].map((side) => side.textContent));
+  expect(rows).toEqual([["1 keep\n", "1 keep\n"], ["2-before\n", "2+after\n"], ["3-gone\n", "\n"]]);
+  expect(host.querySelector(".git-diff-split-row:last-child .git-diff-split-side:last-child")?.classList.contains("git-diff-line-absent")).toBe(true);
+  expect(host.querySelector(".git-diff-line-hunk")?.textContent).toBe("@@ -1,3 +1,2 @@\n");
+  // Staging belongs to the unified layout.
+  expect(host.querySelectorAll(".git-diff-stage")).toHaveLength(0);
+  expect(host.textContent).not.toContain("Stage a hunk");
+  expect(button("Layout choice")).toBeDefined();
+  expect(host.querySelector('[aria-label="2 added lines, 2 removed lines"]')).toBeNull();
+  expect(host.querySelector('[aria-label="1 added lines, 2 removed lines"]')).not.toBeNull();
+  await render({ text: changed, layout: "unified", onStageHunk: vi.fn(async () => {}) });
+  expect(host.querySelectorAll(".git-diff-split-row")).toHaveLength(0);
+  expect(host.querySelectorAll(".git-diff-stage")).toHaveLength(1);
+});

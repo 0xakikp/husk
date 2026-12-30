@@ -6,4 +6,4 @@ export type ActiveTab =
   | { kind: "issues" }
   | { kind: "ai" };
 
-export type ActiveKind = "term" | "file" | "settings" | "git-graph" | "issues" | "sftp" | "ai" | "web";
+export type ActiveKind = "term" | "file" | "settings" | "git-graph" | "issues" | "pull-requests" | "sftp" | "ai" | "web";

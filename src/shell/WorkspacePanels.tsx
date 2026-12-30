@@ -38,6 +38,7 @@ const DockerDetailPanel = lazy(() => import("../docker/DockerDetailPanel").then(
 const K8sResourceDetailPanel = lazy(() => import("../kubernetes/K8sResourceDetailPanel"));
 const GitGraphPanel = lazy(() => import("../git/GitGraphPanel").then((m) => ({ default: m.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("../git/IssuesPanel").then((m) => ({ default: m.IssuesPanel })));
+const PullRequestsPanel = lazy(() => import("../git/PullRequestsPanel").then((m) => ({ default: m.PullRequestsPanel })));
 const SftpView = lazy(() => import("../remotes/SftpView").then((m) => ({ default: m.SftpView })));
 const AiTabPanel = lazy(() => import("../ai/AiTabPanel").then((m) => ({ default: m.AiTabPanel })));
 const BrowserPanel = lazy(() => import("../browser/BrowserPanel").then((m) => ({ default: m.BrowserPanel })));
@@ -60,6 +61,7 @@ export function WorkspacePanels({
   closeSettings,
   closeGitGraph,
   closeIssues,
+  closePullRequests,
   closeSftp,
   closeBrowser,
   onOpenBrowser,
@@ -89,6 +91,7 @@ export function WorkspacePanels({
   closeSettings: () => void;
   closeGitGraph: () => void;
   closeIssues: () => void;
+  closePullRequests: () => void;
   closeSftp: () => void;
   closeBrowser: () => void;
   onOpenBrowser: (url: string) => void;
@@ -420,6 +423,21 @@ export function WorkspacePanels({
           >
             <ErrorBoundary>
               {lazyPanel(<IssuesPanel onClose={closeIssues} />, "Issues")}
+            </ErrorBoundary>
+          </div>
+        )}
+
+        {/* Pull requests layer (PHASE10B §13) */}
+        {openPanel === "pull-requests" && (
+          <div
+            className={cn(
+              "absolute inset-0",
+              activeKind !== "pull-requests" && "invisible pointer-events-none",
+            )}
+            data-workspace-layer aria-hidden={activeKind !== "pull-requests"}
+          >
+            <ErrorBoundary>
+              {lazyPanel(<PullRequestsPanel onClose={closePullRequests} active={activeKind === "pull-requests"} />, "Pull requests")}
             </ErrorBoundary>
           </div>
         )}

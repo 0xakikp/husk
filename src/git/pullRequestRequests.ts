@@ -1,0 +1,34 @@
+import type { PullRequestFilter } from "./pullRequests";
+
+/* Requests to show pull requests (PHASE10B §13), from Source Control and the
+   Command Center. As with identity and AI review requests, the request
+   waits until the review workspace takes it: the command shows the
+   workspace, which takes the request when it mounts or is already showing.
+   Nothing is read from the provider until the workspace does it.
+
+   `number`: open that pull request. `root`: the repository it was asked
+   about (its top folder, as Git prints it). The workspace opens a numbered
+   pull request only for the repository it shows, so a number never lands
+   on another repository. */
+
+export type PullRequestRequest = { filter?: PullRequestFilter; number?: number; root?: string | null };
+
+let pending: PullRequestRequest | null = null;
+const listeners = new Set<() => void>();
+
+export function requestPullRequests(request: PullRequestRequest = {}): void {
+  pending = { ...request };
+  for (const listener of [...listeners]) listener();
+}
+
+/** The waiting request, once: taking it clears it. */
+export function takePullRequestRequest(): PullRequestRequest | null {
+  const requested = pending;
+  pending = null;
+  return requested;
+}
+
+export function onPullRequestRequest(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
