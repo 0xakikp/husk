@@ -210,6 +210,7 @@ pub fn run() {
             connections::connection_gh_run,
             connections::connection_gh_pr_act,
             connections::connection_gh_pr_create,
+            connections::connection_gh_pr_threads,
             diagnostics::diagnostics_set_reporting_enabled,
             diagnostics::diagnostics_snapshot,
             ai_cli::ai_cli_available,

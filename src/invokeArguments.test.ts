@@ -144,8 +144,9 @@ it("reads the commands and the payloads it checks", () => {
   const sent = payloads().filter((payload) => commands.has(payload.command));
   expect(sent.length).toBeGreaterThan(100);
   expect(sent.find((payload) => payload.command === "connection_gh_run")?.keys).toEqual(["args", "cwd", "account", "timeoutSecs"]);
-  // The publishing commands take typed fields only, never gh arguments.
-  for (const command of ["connection_gh_pr_act", "connection_gh_pr_create"]) {
+  // The publishing commands and the conversation read take typed fields
+  // only, never gh arguments.
+  for (const command of ["connection_gh_pr_act", "connection_gh_pr_create", "connection_gh_pr_threads"]) {
     expect(commands.get(command)).toEqual(new Set(["request"]));
     expect(sent.find((payload) => payload.command === command)?.keys).toEqual(["request"]);
   }

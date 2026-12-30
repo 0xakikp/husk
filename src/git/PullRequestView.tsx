@@ -3,12 +3,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { displayEntryName } from "../explorer/entryNames";
-import { GitDiffView } from "./GitDiffView";
+import { GitDiffView, type DiffLineNotes } from "./GitDiffView";
 import { splitDiffFiles } from "./diffFiles";
 import {
-  checkStateDetail, decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, timeAgo,
+  checkStateDetail, decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, threadPlace, timeAgo,
   type CheckBucket, type PullRequestAdapter, type PullRequestCheck, type PullRequestContext, type PullRequestDetail, type PullRequestSummary,
+  type PullRequestThreads, type ReviewThread,
 } from "./pullRequests";
+import type { ProviderRead } from "./useProviderRead";
 import { requestAccountText } from "./githubCli";
 import { useProviderRead } from "./useProviderRead";
 import { MERGEABLE_STATES, PullRequestComposer, type ComposerIntent } from "./PullRequestComposer";
@@ -90,6 +92,9 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const heading: PullRequestSummary | null = detail ?? (listed?.number === number ? listed : null);
   const checks = useProviderRead(seen.has("checks") || seen.has("overview") ? `${key}\0checks` : null, (signal) => adapter.checks(context, number, signal));
   const diff = useProviderRead(seen.has("files") && detail ? `${key}\0diff` : null, (signal) => adapter.diff(context, number, detail?.headOid ?? null, signal));
+  // The conversations on the code (PHASE10B §17), for Discussion and Files.
+  const wantsThreads = !!adapter.threads && (seen.has("discussion") || seen.has("files"));
+  const threads = useProviderRead(wantsThreads && detail ? `${key}\0threads` : null, (signal) => adapter.threads!(context, number, signal));
   const tabs = useRef<HTMLDivElement>(null);
 
   const choose = (next: Tab) => {
@@ -108,6 +113,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
     page.refresh();
     if (seen.has("checks") || seen.has("overview")) checks.refresh();
     if (seen.has("files")) diff.refresh();
+    if (wantsThreads) threads.refresh();
   };
   const browse = async (url: string | null) => {
     if (!url) return;
@@ -124,6 +130,24 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const reviewedHead = diff.data?.headOid ?? detail?.headOid ?? null;
 
   const files = useMemo(() => diff.data ? splitDiffFiles(diff.data.text, MAX_SHOWN_DIFF_FILES) : null, [diff.data]);
+  // Conversations go under their lines only when they and the changes were
+  // read at one head: then a line number names the same line in both.
+  const linesMatch = !!(threads.data?.headOid && diff.data?.headOid && threads.data.headOid === diff.data.headOid);
+  const anchored = useMemo(() => {
+    const map = new Map<string, ReviewThread[]>();
+    if (!linesMatch || !threads.data) return map;
+    for (const thread of threads.data.threads) {
+      if (thread.line === null || thread.outdated) continue;
+      const at = `${thread.path}\0${thread.side}\0${thread.line}`;
+      map.set(at, [...(map.get(at) ?? []), thread]);
+    }
+    return map;
+  }, [linesMatch, threads.data]);
+  const lineNotes = (path: string): DiffLineNotes | undefined => (anchored.size || canAct) ? {
+    at: (side, line) => anchored.get(`${path}\0${side}\0${line}`)?.map((thread) => <Conversation key={thread.id} thread={thread} now={now} onCompose={canAct ? compose : null} inline />) ?? null,
+    // A new comment names the head these changes were read at.
+    onComment: canAct && diff.data?.headOid ? (side, line, text) => compose({ mode: "line", anchor: { path, side, line, text } }) : undefined,
+  } : undefined;
   // The changes were read at another head than the page now shows.
   const diffBehind = !!(diff.data && detail?.headOid && diff.data.headOid && diff.data.headOid !== detail.headOid);
   const counts = checks.data ? checks.data.checks.reduce((sum, check) => ({ ...sum, [check.bucket]: (sum[check.bucket] ?? 0) + 1 }), {} as Partial<Record<CheckBucket, number>>) : null;
@@ -133,7 +157,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
     if (value === "files") return fileTotal(detail)?.toString() ?? "";
     if (value === "commits") return detail.commits ? `${detail.commits.items.length}${detail.commits.limited ? "+" : ""}` : "";
     if (value === "checks") return counts?.fail ? `${counts.fail} failed` : checks.data ? `${checks.data.checks.length}` : "";
-    if (value === "discussion") return detail.comments && detail.reviews ? `${detail.comments.items.length + detail.reviews.items.filter((review) => review.body).length}` : "";
+    if (value === "discussion") return detail.comments && detail.reviews ? `${detail.comments.items.length + detail.reviews.items.filter((review) => review.body).length + (threads.data?.threads.length ?? 0)}` : "";
     return "";
   };
 
@@ -169,6 +193,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
         {tab === "overview" && <Overview detail={detail} now={now} loading={page.loading} checks={checks.data?.checks ?? null} checksError={checks.error} counts={counts} onChecks={() => choose("checks")} onCompose={canAct ? compose : null} />}
         {tab === "files" && <div className="pr-files">
           {diffBehind && <p className="pr-problem" role="status">These changes were read at {short(diff.data!.headOid)}; the pull request is now at {short(detail.headOid)}. Read them again to see its latest changes.</p>}
+          {threads.data && diff.data && !linesMatch && threads.data.threads.length > 0 && <p className="pr-note" role="status">The conversations were read at {short(threads.data.headOid)} and these changes at {short(diff.data.headOid)}, so they are not shown on lines here. Read the pull request again, or see them in Discussion.</p>}
           {diff.error && <Problem error={diff.error} hasData={!!diff.data} what="the changes" retry={diff.refresh} />}
           {diff.loading && !diff.data && <p className="pr-note" role="status">Reading the changes from GitHub…</p>}
           {diff.data && files && <>
@@ -188,7 +213,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
                       <span className="pr-file-path" title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}>{file.oldPath ? `${displayEntryName(file.oldPath)} → ` : ""}{displayEntryName(file.path)}</span>
                       <span className="pr-file-counts" aria-label={`${file.additions} added lines, ${file.deletions} removed lines`}><span>+{file.additions}</span><span>−{file.deletions}</span></span>
                     </summary>
-                    {file.binary ? <p className="pr-note">A binary file. Glyph does not show its contents.</p> : <GitDiffView text={file.text} title={`Changes to ${displayEntryName(file.path)}`} layout={layout} />}
+                    {file.binary ? <p className="pr-note">A binary file. Glyph does not show its contents.</p> : <GitDiffView text={file.text} title={`Changes to ${displayEntryName(file.path)}`} layout={layout} lineNotes={lineNotes(file.path)} />}
                   </details>
                 </li>)}</ul>}
           </>}
@@ -215,7 +240,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
               : <ul className="pr-check-list">{sortedChecks.map((check, index) => <CheckRow key={`${index}:${check.workflow}:${check.name}`} check={check} now={now} onOpen={browse} />)}</ul>}
           </>}
         </div>}
-        {tab === "discussion" && <Discussion detail={detail} now={now} onCompose={canAct ? compose : null} />}
+        {tab === "discussion" && <Discussion detail={detail} now={now} onCompose={canAct ? compose : null} threads={adapter.threads ? threads : null} />}
       </div>
       {notice && <p className="pr-done" role="status">{notice}</p>}
       {checkingOut && canCheckOut && <PullRequestCheckout adapter={adapter} context={context} number={number} headOid={reviewedHead} onClose={() => setCheckingOut(false)} />}
@@ -284,7 +309,30 @@ function CheckRow({ check, now, onOpen }: { check: PullRequestCheck; now: number
   </li>;
 }
 
-function Discussion({ detail, now, onCompose }: { detail: PullRequestDetail; now: number; onCompose: ((intent: ComposerIntent) => void) | null }) {
+/** One conversation on the code: its comments, and Reply and Resolve when
+ *  the person may act. A resolved one starts folded, as on GitHub. `inline`:
+ *  shown under its line, which then names its place. */
+function Conversation({ thread, now, onCompose, inline = false }: { thread: ReviewThread; now: number; onCompose: ((intent: ComposerIntent) => void) | null; inline?: boolean }) {
+  const count = thread.comments.total ?? thread.comments.items.length;
+  const state = [thread.resolved ? `resolved${thread.resolvedBy ? ` by ${thread.resolvedBy}` : ""}` : null, thread.outdated ? "outdated" : null].filter(Boolean).join(" · ");
+  return <details className="pr-convo" data-resolved={thread.resolved || undefined} open={!thread.resolved || undefined}>
+    <summary>
+      {!inline && <code className="pr-convo-place" title={thread.path}>{threadPlace(thread)}</code>}
+      <span className="pr-convo-meta">{count === 1 ? "1 comment" : `${count} comments`}{state ? ` · ${state}` : ""}</span>
+    </summary>
+    <ol className="pr-thread">{thread.comments.items.map((comment, index) => <li key={index}>
+      <p className="pr-thread-meta"><strong>{comment.author ?? "someone"}</strong>{comment.createdAt ? ` · ${timeAgo(comment.createdAt, now)}` : ""}</p>
+      {comment.minimized ? <p className="pr-note">Hidden on GitHub.</p> : <p className="pr-body-text">{comment.body}</p>}
+    </li>)}</ol>
+    {thread.comments.limited && <p className="pr-note">GitHub returned the first {thread.comments.items.length} comments. Open the pull request on GitHub for the rest.</p>}
+    {onCompose && <div className="pr-convo-actions">
+      <button type="button" className="pr-button" onClick={() => onCompose({ mode: "reply", thread })}>Reply…</button>
+      <button type="button" className="pr-button" onClick={() => onCompose({ mode: "resolve", thread })} title={thread.resolved ? "Show it as open again: you confirm first" : "Fold it for everyone: you confirm first"}>{thread.resolved ? "Unresolve…" : "Resolve…"}</button>
+    </div>}
+  </details>;
+}
+
+function Discussion({ detail, now, onCompose, threads }: { detail: PullRequestDetail; now: number; onCompose: ((intent: ComposerIntent) => void) | null; threads: ProviderRead<PullRequestThreads> | null }) {
   type Entry = { kind: "comment" | "review"; author: string | null; body: string; at: string | null; label: string; minimized: boolean };
   const entries: Entry[] | null = detail.comments && detail.reviews ? [
     ...detail.comments.items.map((comment): Entry => ({ kind: "comment", author: comment.author, body: comment.body, at: comment.createdAt, label: "commented", minimized: comment.minimized })),
@@ -299,7 +347,17 @@ function Discussion({ detail, now, onCompose }: { detail: PullRequestDetail; now
           {entry.minimized ? <p className="pr-note">Hidden on GitHub.</p> : entry.body ? <p className="pr-body-text">{entry.body}</p> : null}
         </li>)}</ol>}
     {(detail.comments?.limited || detail.reviews?.limited) && <p className="pr-note">GitHub returned the first 100 of each. Open the pull request on GitHub for the rest.</p>}
-    <p className="pr-note">Inline review comments on lines of code are on GitHub; Glyph does not read them yet.</p>
     {onCompose && <div><button type="button" className="pr-button" onClick={() => onCompose({ mode: "write", kind: "comment" })}>Comment…</button></div>}
+    {threads ? <section className="pr-convos" aria-labelledby="pr-convos-title">
+      <h4 className="pr-convos-title" id="pr-convos-title">Conversations on the code</h4>
+      {threads.error && <Problem error={threads.error} hasData={!!threads.data} what="the conversations" retry={threads.refresh} />}
+      {threads.loading && !threads.data && <p className="pr-note" role="status">Reading the conversations from GitHub…</p>}
+      {threads.data && (threads.data.threads.length === 0 ? <p className="pr-note">No conversations on lines of the code.</p>
+        : <ul className="pr-convo-list">{[...threads.data.threads]
+            .sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.path.localeCompare(b.path) || (a.line ?? a.originalLine ?? 0) - (b.line ?? b.originalLine ?? 0))
+            .map((thread) => <li key={thread.id}><Conversation thread={thread} now={now} onCompose={onCompose} /></li>)}</ul>)}
+      {threads.data?.limited && <p className="pr-note">GitHub returned the first {threads.data.threads.length} conversations. Open the pull request on GitHub for the rest.</p>}
+    </section>
+      : <p className="pr-note">Inline review comments on lines of code are on GitHub; Glyph does not read them yet.</p>}
   </div>;
 }

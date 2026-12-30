@@ -59,7 +59,9 @@ const fakeGh: Responder = (args) => {
   if (args[1] === "diff") return out(DIFF);
   throw new Error(`unexpected gh ${args.join(" ")}`);
 };
-const calls = () => mock.invoke.mock.calls.map(([, request]) => (request as { args: string[] }).args);
+// The gh runner's calls; the conversations' fixed read is counted apart.
+const calls = () => mock.invoke.mock.calls.filter(([name]) => name === "connection_gh_run").map(([, request]) => (request as { args: string[] }).args);
+const threadReads = () => mock.invoke.mock.calls.filter(([name]) => name === "connection_gh_pr_threads").length;
 const last = () => calls()[calls().length - 1];
 const kinds = () => calls().map((args) => `${args[1]}${args.includes("--required") ? " required" : ""}`);
 
@@ -71,7 +73,8 @@ beforeEach(() => {
   mock.account.mockReset().mockResolvedValue(GH_ACTIVE);
   mock.openUrl.mockReset().mockResolvedValue(undefined);
   respond = fakeGh;
-  mock.invoke.mockReset().mockImplementation(async (name: string, request: { args: string[] }) => {
+  mock.invoke.mockReset().mockImplementation(async (name: string, request: { args: string[]; request?: { number: number } }) => {
+    if (name === "connection_gh_pr_threads") return out(JSON.stringify({ data: { repository: { pullRequest: { number: request.request!.number, headRefOid: HEAD, reviewThreads: { totalCount: 0, nodes: [] } } } } }));
     expect(name).toBe("connection_gh_run");
     return respond(request.args);
   });
@@ -225,6 +228,8 @@ it("reads the changes once, lays them out either way, and says when the pull req
   await act(async () => tab("files").click()); await settle();
   expect(kinds()).toEqual(["diff"]);
   expect(calls()[0]).toEqual(["pr", "diff", "42", "--repo", "github.com/team/app", "--color", "never"]);
+  // And the conversations, to place them on their lines.
+  expect(threadReads()).toBe(1);
   expect(tab("files").getAttribute("aria-selected")).toBe("true");
   expect(container.querySelector('pre[aria-label="Changes to src/app.ts"]')?.getAttribute("data-layout")).toBe("unified");
   await press("Side by side");

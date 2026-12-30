@@ -61,3 +61,35 @@ it("lays changes out side by side, never offering to stage there", async () => {
   expect(host.querySelectorAll(".git-diff-split-row")).toHaveLength(0);
   expect(host.querySelectorAll(".git-diff-stage")).toHaveLength(1);
 });
+
+it("offers a comment on every line, one tab stop at a time, and shows notes under their own line", async () => {
+  const changed = "diff --git a/a.txt b/a.txt\nindex 123abcd..456abcd 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,2 @@\n keep\n-before\n-gone\n+after\n";
+  const onComment = vi.fn();
+  const at = (side: string, line: number) => side === "RIGHT" && line === 2 ? <span>note on line 2</span> : side === "LEFT" && line === 3 ? <span>note on old line 3</span> : null;
+  await render({ text: changed, lineNotes: { at, onComment } });
+  const comments = () => [...host.querySelectorAll<HTMLButtonElement>(".git-diff-comment")];
+  expect(comments().map((node) => node.getAttribute("aria-label"))).toEqual(["Comment on line 1", "Comment on old line 2", "Comment on old line 3", "Comment on line 2"]);
+  // One tab stop in the diff; the arrow keys move along the lines.
+  expect(comments().map((node) => node.tabIndex)).toEqual([0, -1, -1, -1]);
+  const key = async (node: HTMLElement, name: string) => { await act(async () => { node.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); }); };
+  comments()[0]!.focus();
+  await key(comments()[0]!, "ArrowDown");
+  expect(document.activeElement).toBe(comments()[1]);
+  expect(comments().map((node) => node.tabIndex)).toEqual([-1, 0, -1, -1]);
+  await key(comments()[1]!, "End");
+  expect(document.activeElement).toBe(comments()[3]);
+  await act(async () => comments()[3]!.click());
+  expect(onComment).toHaveBeenCalledExactlyOnceWith("RIGHT", 2, "after");
+  // Each note under the line it names; none where there is none.
+  const notes = [...host.querySelectorAll(".git-diff-notes")];
+  expect(notes.map((node) => node.textContent)).toEqual(["note on old line 3", "note on line 2"]);
+  expect(notes.map((node) => node.previousElementSibling?.querySelector(".git-diff-source")?.textContent)).toEqual(["-gone\n", "+after\n"]);
+  // Side by side: each side its own line, the notes under the row.
+  await render({ text: changed, layout: "split", lineNotes: { at, onComment } });
+  expect(comments().map((node) => node.getAttribute("aria-label"))).toEqual(["Comment on old line 1", "Comment on line 1", "Comment on old line 2", "Comment on line 2", "Comment on old line 3"]);
+  expect([...host.querySelectorAll(".git-diff-notes")].map((node) => node.textContent)).toEqual(["note on line 2", "note on old line 3"]);
+  // Without the person able to comment, notes only.
+  await render({ text: changed, lineNotes: { at } });
+  expect(comments()).toHaveLength(0);
+  expect(host.querySelectorAll(".git-diff-notes")).toHaveLength(2);
+});

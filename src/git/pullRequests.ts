@@ -160,13 +160,58 @@ export const MERGE_METHODS: readonly { value: MergeMethod; label: string; detail
   { value: "rebase", label: "Rebase and merge", detail: "Its commits are added one by one on top of the base branch." },
 ];
 
+// ── Conversations on the code (PHASE10B §17) ───────────────────────────────
+
+/** LEFT: the base's side of a diff (a removed line). RIGHT: the head's (an
+ *  added or unchanged line). */
+export type DiffSide = "LEFT" | "RIGHT";
+export type ReviewThreadComment = { author: string | null; body: string; createdAt: string | null; url: string | null; minimized: boolean; commit: string | null };
+/** A review thread: comments on a line of a file. */
+export type ReviewThread = {
+  id: string;
+  path: string;
+  /** The line in the latest changes; null once they no longer have it. */
+  line: number | null;
+  /** The line in the commit it was written on. */
+  originalLine: number | null;
+  /** The first line, when it covers several. */
+  startLine: number | null;
+  side: DiffSide;
+  resolved: boolean;
+  outdated: boolean;
+  resolvedBy: string | null;
+  comments: Limited<ReviewThreadComment>;
+};
+/** `headOid`: the head the conversations' lines refer to, as read. */
+export type PullRequestThreads = { threads: ReviewThread[]; limited: boolean; total: number | null; headOid: string | null; readAt: number };
+/** A conversation as the person read it: nothing is published if it is not
+ *  so when the action runs. */
+export type ThreadSeen = { id: string; comments: number; resolved: boolean };
+export const threadSeen = (thread: ReviewThread): ThreadSeen => ({ id: thread.id, comments: thread.comments.total ?? thread.comments.items.length, resolved: thread.resolved });
+/** A line to comment on, in the changes read at the reviewed head. `text`:
+ *  the line as shown, for the person to check. */
+export type LineAnchor = { path: string; line: number; side: DiffSide; text: string };
+/** Where a conversation is, in words. */
+export function threadPlace(thread: Pick<ReviewThread, "path" | "line" | "originalLine" | "startLine" | "side">): string {
+  const line = thread.line ?? thread.originalLine;
+  if (line === null) return thread.path;
+  // A conversation on the old side is on a removed or unchanged line of the
+  // base: its number counts the old file's lines, not the new one's.
+  const old = thread.side === "LEFT" ? "old " : "";
+  return thread.startLine !== null && thread.startLine < line ? `${thread.path}, ${old}lines ${thread.startLine}–${line}` : `${thread.path}, ${old}line ${line}`;
+}
+
 /** One action the person confirmed. Text is published exactly as written. */
 export type PullRequestAction =
   | { kind: "comment"; body: string }
   | { kind: "approve"; body: string }
   | { kind: "request-changes"; body: string }
   | { kind: "merge"; method: MergeMethod }
-  | { kind: "request-reviewers"; reviewers: string[] };
+  | { kind: "request-reviewers"; reviewers: string[] }
+  | { kind: "reply"; thread: ThreadSeen; body: string }
+  | { kind: "resolve"; thread: ThreadSeen }
+  | { kind: "unresolve"; thread: ThreadSeen }
+  | { kind: "line-comment"; path: string; line: number; side: DiffSide; body: string };
 
 export type RepositoryPermission = "admin" | "maintain" | "write" | "triage" | "read";
 /** What an account may do in the repository, as the provider says. */
@@ -210,6 +255,8 @@ export type PullRequestAdapter = {
   load(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestDetail>;
   checks(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestChecks>;
   diff(context: PullRequestContext, number: number, headOid: string | null, signal?: AbortSignal): Promise<PullRequestDiff>;
+  /** The conversations on lines of its code (PHASE10B §17). */
+  threads?(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestThreads>;
   rules?(context: PullRequestContext, account: AccountRef, signal?: AbortSignal): Promise<RepositoryRules>;
   act?(context: PullRequestContext, target: PullRequestActionTarget, action: PullRequestAction): Promise<PullRequestActionResult>;
   /** Creates one pull request the person confirmed, as `account`; throws

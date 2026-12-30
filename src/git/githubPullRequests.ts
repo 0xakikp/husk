@@ -9,7 +9,7 @@ import {
   type PullRequestContext, type PullRequestDetail, type PullRequestDiff, type PullRequestFile,
   type PullRequestFilter, type PullRequestLabel, type PullRequestList, type PullRequestPerson,
   type PullRequestReviewEntry, type PullRequestSummary, type RepositoryPermission, type RepositoryRules,
-  type ReviewDecision, type ReviewRequest, type ReviewState,
+  type PullRequestThreads, type ReviewDecision, type ReviewRequest, type ReviewState, type ReviewThread, type ReviewThreadComment,
 } from "./pullRequests";
 
 /* GitHub pull requests, through the GitHub CLI (PHASE10B §13, §14).
@@ -17,6 +17,8 @@ import {
    Every read is one of the read-only commands Glyph's runner allows (pr
    list, view, checks and diff, repo view; PHASE10B §12), names the
    repository with --repo, and runs as the account the workspace shows.
+   The conversations on the code are read by a native command with one
+   fixed query (§17), as the same account.
    The one way to publish is `act`: one action the person confirmed, sent
    to the native command as typed fields, as the account they confirmed.
    Nothing here checks out or runs anything.
@@ -407,6 +409,81 @@ async function loadDiff(context: PullRequestContext, number: number, headOid: st
   return { text: text.slice(0, DIFF_MAX), limited: output.truncated || text.length > DIFF_MAX, headOid, readAt: Date.now() };
 }
 
+// ── Conversations on the code (PHASE10B §17) ───────────────────────────────
+
+/** GitHub's node ids: `PRRT_…`, or the older base64. */
+const NODE_ID = /^[A-Za-z\d_=+/-]{1,200}$/;
+const lineNumber = (value: unknown): number | null => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 10_000_000 ? value : null;
+
+function threadComments(value: unknown, total: number | null, page: string | null): Limited<ReviewThreadComment> | null {
+  const rows = list(value);
+  if (!rows) return null;
+  const items = rows.slice(0, PROVIDER_PAGE).flatMap((row): ReviewThreadComment[] => {
+    if (!object(row)) return [];
+    return [{
+      author: object(row.author) ? personLogin(row.author.login) : null,
+      body: blockText(row.body, COMMENT_MAX).text,
+      createdAt: isoTime(row.createdAt),
+      url: discussionUrl(row.url, page),
+      minimized: row.isMinimized === true,
+      commit: object(row.originalCommit) ? objectName(row.originalCommit.oid) : null,
+    }];
+  });
+  return limited(items, rows, total);
+}
+
+/** A thread Glyph can name exactly, or null: without its id, file and side
+ *  it could be neither placed nor answered. */
+function reviewThread(row: unknown, page: string | null): ReviewThread | null {
+  if (!object(row)) return null;
+  const id = typeof row.id === "string" && NODE_ID.test(row.id) ? row.id : null;
+  const path = filePath(row.path);
+  const side = row.diffSide === "LEFT" || row.diffSide === "RIGHT" ? row.diffSide : null;
+  const comments = object(row.comments) ? threadComments(row.comments.nodes, count(row.comments.totalCount), page) : null;
+  if (!id || !path || !side || !comments) return null;
+  return {
+    id, path, side, comments,
+    line: lineNumber(row.line),
+    originalLine: lineNumber(row.originalLine),
+    startLine: lineNumber(row.startLine),
+    resolved: row.isResolved === true,
+    outdated: row.isOutdated === true,
+    resolvedBy: object(row.resolvedBy) ? personLogin(row.resolvedBy.login) : null,
+  };
+}
+
+/** Called only from here, as `connection_gh_pr_act` is. */
+async function readThreads(request: { account: AccountRef | null; host: string; repository: string; number: number }): Promise<GitHubCliOutput> {
+  try {
+    return await invoke<GitHubCliOutput>("connection_gh_pr_threads", { request: { ...request, account: request.account ? { host: request.account.host, login: request.account.login } : null } });
+  } catch (error) {
+    throw new Error(typeof error === "string" && error ? error : error instanceof Error && error.message ? error.message : "Glyph could not run the GitHub CLI. Nothing was read.");
+  }
+}
+
+async function loadThreads(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestThreads> {
+  repository(context);
+  const target = pullNumber(number);
+  const what = `the conversations on pull request #${target}`;
+  notAborted(signal);
+  const account = context.account.source === "gh-active" ? null : context.account.account;
+  const output = await readThreads({ account, host: context.provider.host!, repository: context.provider.repository!, number });
+  notAborted(signal);
+  if (output.timed_out || output.exit_code == null) throw new Error("GitHub did not answer in time. Nothing was assumed; try again.");
+  if (output.exit_code !== 0) throw failure(output, context, what);
+  if (output.truncated) throw new Error("The conversations on this pull request are more than Glyph reads at once. Open it on GitHub to read them.");
+  const data = parse(output.stdout, what);
+  const pull = object(data) && object(data.data) && object(data.data.repository) && object(data.data.repository.pullRequest) ? data.data.repository.pullRequest : null;
+  const threads = pull && object(pull.reviewThreads) ? pull.reviewThreads : null;
+  const rows = threads ? list(threads.nodes) : null;
+  if (!pull || !threads || !rows) throw new Error(`GitHub returned ${what} in a form Glyph cannot read. Nothing was assumed.`);
+  if (pull.number !== number) throw new Error("GitHub answered with another pull request than the one asked for. Nothing was shown.");
+  const page = context.provider.webUrl ? pageUrl(`${context.provider.webUrl}/pull/${number}`, context, number) : null;
+  const shown = rows.slice(0, PROVIDER_PAGE).map((row) => reviewThread(row, page)).filter((thread): thread is ReviewThread => thread !== null);
+  const total = count(threads.totalCount);
+  return { threads: shown, limited: rows.length >= PROVIDER_PAGE || (total !== null && total > shown.length), total, headOid: objectName(pull.headRefOid), readAt: Date.now() };
+}
+
 // ── Acting (PHASE10B §14) ──────────────────────────────────────────────────
 
 const RULE_FIELDS = "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived,defaultBranchRef";
@@ -510,6 +587,7 @@ export const githubPullRequests: PullRequestAdapter = {
   load: loadPullRequest,
   checks: loadChecks,
   diff: loadDiff,
+  threads: loadThreads,
   rules: loadRules,
   act,
   create,

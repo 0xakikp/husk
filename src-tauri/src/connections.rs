@@ -604,6 +604,15 @@ pub(crate) fn run_gh_as(runner: &dyn GhProcess, gh: &Path, env_names: &[String],
     if let Some(account) = &request.account {
         check_account_host(&request.args, account)?;
     }
+    run_gh_built(runner, gh, env_names, request)
+}
+
+/// Runs arguments checked above, or built in this file from typed fields
+/// (the conversation read, PHASE10B §17), as `account` when given.
+fn run_gh_built(runner: &dyn GhProcess, gh: &Path, env_names: &[String], request: GhRunRequest) -> Result<GhRunOutput, String> {
+    if request.account.as_ref().is_some_and(|account| !valid_gh_host(&account.host) || !valid_gh_login(&account.login)) {
+        return Err("That GitHub account is not one Glyph can name. Nothing was run.".into());
+    }
     if request.cwd.as_ref().is_some_and(|dir| dir.is_empty() || dir.contains('\0')) {
         return Err("The repository folder is not valid. Nothing was run.".into());
     }
@@ -669,6 +678,34 @@ pub enum MergeMethod {
     Rebase,
 }
 
+/// The side of a diff a line is on: LEFT, the base's (a removed line);
+/// RIGHT, the head's (an added or unchanged line).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum DiffSide {
+    Left,
+    Right,
+}
+
+impl DiffSide {
+    fn name(self) -> &'static str {
+        match self {
+            DiffSide::Left => "LEFT",
+            DiffSide::Right => "RIGHT",
+        }
+    }
+}
+
+/// A conversation on the code as the person read it (PHASE10B §17).
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct ThreadSeen {
+    /// GitHub's node id for the review thread.
+    pub id: String,
+    /// How many comments it had.
+    pub comments: u32,
+    pub resolved: bool,
+}
+
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum PullRequestAction {
@@ -677,6 +714,21 @@ pub enum PullRequestAction {
     RequestChanges { body: String },
     Merge { method: MergeMethod },
     RequestReviewers { reviewers: Vec<String> },
+    Reply { thread: ThreadSeen, body: String },
+    Resolve { thread: ThreadSeen },
+    Unresolve { thread: ThreadSeen },
+    /// A new comment on one line of a file, at the reviewed head.
+    LineComment { path: String, line: u32, side: DiffSide, body: String },
+}
+
+impl PullRequestAction {
+    /// The conversation this action answers, read again before it is taken.
+    fn thread(&self) -> Option<&ThreadSeen> {
+        match self {
+            PullRequestAction::Reply { thread, .. } | PullRequestAction::Resolve { thread } | PullRequestAction::Unresolve { thread } => Some(thread),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -773,8 +825,113 @@ pub(crate) fn pull_request_action_args(request: &PullRequestActionRequest) -> Re
             }
             [target("edit"), vec!["--add-reviewer".into(), reviewers.join(",")]].concat()
         }
+        PullRequestAction::Reply { thread, body } => {
+            check_thread(thread)?;
+            check_body(body, true)?;
+            graphql_args(&account.host, REPLY_MUTATION, &[("thread", &thread.id), ("body", body)])
+        }
+        PullRequestAction::Resolve { thread } => {
+            check_thread(thread)?;
+            if thread.resolved {
+                return Err(format!("That conversation is resolved already. {NOTHING_PUBLISHED}"));
+            }
+            graphql_args(&account.host, RESOLVE_MUTATION, &[("thread", &thread.id)])
+        }
+        PullRequestAction::Unresolve { thread } => {
+            check_thread(thread)?;
+            if !thread.resolved {
+                return Err(format!("That conversation is not resolved. {NOTHING_PUBLISHED}"));
+            }
+            graphql_args(&account.host, UNRESOLVE_MUTATION, &[("thread", &thread.id)])
+        }
+        PullRequestAction::LineComment { path, line, side, body } => {
+            if !valid_review_path(path) || *line == 0 || *line > PR_LINE_MAX {
+                return Err(format!("Glyph cannot name that line exactly. {NOTHING_PUBLISHED}"));
+            }
+            check_body(body, true)?;
+            // REST, because it takes the commit: GitHub places the comment on
+            // that commit's line, or refuses it.
+            vec![
+                "api".into(),
+                format!("repos/{}/pulls/{}/comments", request.repository, request.number),
+                format!("--hostname={}", account.host),
+                "--method=POST".into(),
+                format!("--raw-field=body={body}"),
+                format!("--raw-field=commit_id={}", request.head_oid.to_ascii_lowercase()),
+                format!("--raw-field=path={path}"),
+                format!("--field=line={line}"),
+                format!("--raw-field=side={}", side.name()),
+            ]
+        }
     };
     Ok(args)
+}
+
+/// `gh api graphql` with a fixed query and its variables, each one
+/// `--raw-field=` argument: gh sends a raw field as a string, never reading
+/// a file for `@` or a number, so no text can become an option or a path.
+fn graphql_args(host: &str, query: &str, variables: &[(&str, &str)]) -> Vec<String> {
+    let mut args = vec!["api".to_string(), "graphql".to_string(), format!("--hostname={host}"), format!("--raw-field=query={query}")];
+    args.extend(variables.iter().map(|(name, value)| format!("--raw-field={name}={value}")));
+    args
+}
+
+/// A GraphQL node id as GitHub writes them: `PRRT_…`, or the older base64.
+fn valid_node_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'=' | b'+' | b'/'))
+}
+
+fn check_thread(thread: &ThreadSeen) -> Result<(), String> {
+    if valid_node_id(&thread.id) { Ok(()) } else { Err(format!("Glyph cannot name that conversation exactly. {NOTHING_PUBLISHED}")) }
+}
+
+/// A file in the repository as GitHub names a changed one: relative, with
+/// no empty, `.` or `..` part and no control character.
+fn valid_review_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= PR_PATH_MAX_BYTES
+        && !path.starts_with('/')
+        && !path.chars().any(char::is_control)
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn comments_text(count: u64) -> String {
+    if count == 1 { "1 comment".into() } else { format!("{count} comments") }
+}
+
+/// Read the conversation again, as the same account: it must be a review
+/// thread of this pull request, as the person read it. A comment added or
+/// a resolution since then would otherwise be answered or hidden unread.
+fn check_thread_still_seen(output: &ShellOutput, request: &PullRequestActionRequest, seen: &ThreadSeen, token: &str) -> Result<(), String> {
+    if output.timed_out || output.exit_code.is_none() {
+        return Err(format!("GitHub did not answer in time when Glyph read the conversation again. {NOTHING_PUBLISHED}"));
+    }
+    if output.exit_code != Some(0) {
+        return Err(format!("Glyph could not read the conversation again before publishing. {NOTHING_PUBLISHED}{}", gh_said(&scrub_tokens(&output.stderr, Some(token)))));
+    }
+    let unreadable = || format!("GitHub returned the conversation in a form Glyph cannot read. {NOTHING_PUBLISHED}");
+    let page: serde_json::Value = serde_json::from_str(output.stdout.trim()).map_err(|_| unreadable())?;
+    let node = &page["data"]["node"];
+    if node["__typename"].as_str() != Some("PullRequestReviewThread") {
+        return Err(format!("GitHub no longer has that conversation. {NOTHING_PUBLISHED} Read the pull request again."));
+    }
+    let number = request.number;
+    let on = node["pullRequest"]["number"].as_u64();
+    let repository = node["repository"]["nameWithOwner"].as_str().unwrap_or("");
+    if on != Some(number) || !repository.eq_ignore_ascii_case(&request.repository) {
+        return Err(format!("That conversation is not on #{number}. {NOTHING_PUBLISHED}"));
+    }
+    let (Some(resolved), Some(comments)) = (node["isResolved"].as_bool(), node["comments"]["totalCount"].as_u64()) else {
+        return Err(unreadable());
+    };
+    if resolved != seen.resolved {
+        let who = if resolved { "Someone resolved that conversation" } else { "Someone reopened that conversation" };
+        return Err(format!("{who} since you read it. {NOTHING_PUBLISHED} Read it again first."));
+    }
+    if comments != u64::from(seen.comments) {
+        return Err(format!("That conversation has {} now, not the {} you read. {NOTHING_PUBLISHED} Read it again first.", comments_text(comments), seen.comments));
+    }
+    Ok(())
 }
 
 /// gh's own first line, quoted, after Glyph's words.
@@ -841,6 +998,11 @@ pub(crate) fn act_on_pull_request(runner: &dyn GhProcess, gh: &Path, env_names: 
     ];
     let current = runner.run(&invocation(view), timeout).map_err(|error| format!("{} {NOTHING_PUBLISHED}", scrub_tokens(&error, Some(&token))))?;
     check_still_reviewed(&current, &request, &token)?;
+    if let Some(seen) = request.action.thread() {
+        let again = graphql_args(&request.account.host, THREAD_CHECK_QUERY, &[("thread", &seen.id)]);
+        let current = runner.run(&invocation(again), timeout).map_err(|error| format!("{} {NOTHING_PUBLISHED}", scrub_tokens(&error, Some(&token))))?;
+        check_thread_still_seen(&current, &request, seen, &token)?;
+    }
     // A failure once gh may have started leaves the outcome unknown (no exit
     // code), never "refused": the renderer then says to read it again first.
     let output = runner.run(&invocation(args), timeout).unwrap_or_else(|error| ShellOutput { stdout: String::new(), stderr: error, exit_code: None, timed_out: false, truncated: false });
@@ -860,6 +1022,71 @@ pub async fn connection_gh_pr_act(request: PullRequestActionRequest) -> Result<G
     run_blocking_command(move || {
         let gh = validate_program("gh").map_err(|_| format!("The GitHub CLI is not installed. {NOTHING_PUBLISHED}"))?;
         act_on_pull_request(&SystemGh, &gh, &environment_names(), request)
+    })
+    .await
+}
+
+// ── Conversations on the code (PHASE10B §17) ──────────────────────────────
+//
+// Review threads are read with one fixed GraphQL query built here from
+// typed fields: `gh api` is not in the read-only list, because it can change
+// anything. A reply, a resolution and a new comment on a line are actions
+// like the others (§14): typed, confirmed, as the named account, after the
+// pull request is read again. A reply or a resolution also reads the
+// conversation again (`check_thread_still_seen`). A comment on a line names
+// the head commit the person reviewed.
+
+const PR_THREADS_TIMEOUT_SECS: u64 = 45;
+const PR_PATH_MAX_BYTES: usize = 4096;
+const PR_LINE_MAX: u32 = 10_000_000;
+const THREADS_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number headRefOid reviewThreads(first: 100) { totalCount nodes { id isResolved isOutdated path line originalLine startLine diffSide resolvedBy { login } comments(first: 100) { totalCount nodes { author { login } body createdAt url isMinimized originalCommit { oid } } } } } } } }";
+const THREAD_CHECK_QUERY: &str = "query($thread: ID!) { node(id: $thread) { __typename ... on PullRequestReviewThread { isResolved comments(first: 1) { totalCount } pullRequest { number } repository { nameWithOwner } } } }";
+const REPLY_MUTATION: &str = "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }";
+const RESOLVE_MUTATION: &str = "mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }";
+const UNRESOLVE_MUTATION: &str = "mutation($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }";
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestThreadsRequest {
+    /// None: as gh chooses, as every read runs without an assigned account.
+    pub account: Option<GhAccountRef>,
+    pub host: String,
+    /// OWNER/NAME, on `host`.
+    pub repository: String,
+    pub number: u64,
+}
+
+pub(crate) fn pull_request_threads_args(request: &PullRequestThreadsRequest) -> Result<Vec<String>, String> {
+    let refused = || "Glyph cannot name that pull request exactly. Nothing was run.".to_string();
+    if !valid_gh_host(&request.host) || !valid_repository_name(&request.repository) || request.number == 0 || request.number > 1_000_000_000 {
+        return Err(refused());
+    }
+    if let Some(account) = &request.account {
+        if !valid_gh_host(&account.host) || !valid_gh_login(&account.login) {
+            return Err("That GitHub account is not one Glyph can name. Nothing was run.".into());
+        }
+        if account.host != request.host {
+            return Err(format!("Glyph uses {} on {} only for repositories on {}, and this pull request is on another host. Nothing was run.", account.login, account.host, account.host));
+        }
+    }
+    let (owner, name) = request.repository.split_once('/').ok_or_else(refused)?;
+    let mut args = graphql_args(&request.host, THREADS_QUERY, &[("owner", owner), ("name", name)]);
+    // A typed field, so GitHub reads an Int; the value is a number Glyph wrote.
+    args.push(format!("--field=number={}", request.number));
+    Ok(args)
+}
+
+pub(crate) fn read_pull_request_threads(runner: &dyn GhProcess, gh: &Path, env_names: &[String], request: PullRequestThreadsRequest) -> Result<GhRunOutput, String> {
+    let args = pull_request_threads_args(&request)?;
+    run_gh_built(runner, gh, env_names, GhRunRequest { args, cwd: Some(neutral_folder()), account: request.account, timeout_secs: Some(PR_THREADS_TIMEOUT_SECS) })
+}
+
+/// Read a pull request's conversations on its code, with one fixed query.
+#[tauri::command]
+pub async fn connection_gh_pr_threads(request: PullRequestThreadsRequest) -> Result<GhRunOutput, String> {
+    run_blocking_command(move || {
+        let gh = validate_program("gh").map_err(|_| "The GitHub CLI is not installed. Nothing was run.".to_string())?;
+        read_pull_request_threads(&SystemGh, &gh, &environment_names(), request)
     })
     .await
 }
@@ -1436,6 +1663,20 @@ mod tests {
         cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: strings(&["a,b"]) }));
         cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: strings(&["team/"]) }));
         cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: (0..16).map(|index| format!("reviewer-{index}")).collect() }));
+        let seen = |id: &str, resolved: bool| ThreadSeen { id: id.into(), comments: 2, resolved };
+        for id in ["", "PRRT x", "PRRT\n", "PRRT_$(no)", "x".repeat(201).as_str()] {
+            cases.push(action_request(PullRequestAction::Reply { thread: seen(id, false), body: "Fine.".into() }));
+        }
+        cases.push(action_request(PullRequestAction::Reply { thread: seen(THREAD, false), body: " \n".into() }));
+        cases.push(action_request(PullRequestAction::Resolve { thread: seen(THREAD, true) }));
+        cases.push(action_request(PullRequestAction::Unresolve { thread: seen(THREAD, false) }));
+        let line = |path: &str, line: u32, body: &str| PullRequestAction::LineComment { path: path.into(), line, side: DiffSide::Right, body: body.into() };
+        for path in ["", "/etc/hosts", "../app/x", "src/../x", "src//x", "./x", "src/x\n", "a\u{7f}b"] {
+            cases.push(action_request(line(path, 3, "Fine.")));
+        }
+        cases.push(action_request(line("src/app.ts", 0, "Fine.")));
+        cases.push(action_request(line("src/app.ts", PR_LINE_MAX + 1, "Fine.")));
+        cases.push(action_request(line("src/app.ts", 3, "")));
         for case in cases {
             let gh = FakeGh::replying(vec![]);
             let error = act_on_pull_request(&gh, Path::new("gh"), &[], case.clone()).unwrap_err();
@@ -1493,6 +1734,148 @@ mod tests {
             // The token read and the read again; never the merge.
             assert_eq!(gh.count(), 2);
         }
+    }
+
+    const THREAD: &str = "PRRT_kwDOFixture0001";
+
+    fn thread_now(number: u64, repository: &str, resolved: bool, comments: u64) -> Result<ShellOutput, String> {
+        reply(&format!("{{\"data\":{{\"node\":{{\"__typename\":\"PullRequestReviewThread\",\"isResolved\":{resolved},\"comments\":{{\"totalCount\":{comments}}},\"pullRequest\":{{\"number\":{number}}},\"repository\":{{\"nameWithOwner\":\"{repository}\"}}}}}}}}\n"), "", 0)
+    }
+
+    #[test]
+    fn reads_conversations_with_one_fixed_query_outside_the_repository() {
+        let request = |account: Option<GhAccountRef>| PullRequestThreadsRequest { account, host: "github.example.test".into(), repository: "team/app".into(), number: 42 };
+        let expected = strings(&[
+            "api",
+            "graphql",
+            "--hostname=github.example.test",
+            &format!("--raw-field=query={THREADS_QUERY}"),
+            "--raw-field=owner=team",
+            "--raw-field=name=app",
+            "--field=number=42",
+        ]);
+        // As the assigned account: its token goes to this process only.
+        let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), reply(&format!("{{\"data\":{{}}}} {FAKE_TOKEN}"), "", 0)]);
+        let output = read_pull_request_threads(&gh, Path::new("gh"), &strings(ENV), request(account("github.example.test", "fixture-work"))).unwrap();
+        assert_eq!(gh.count(), 2);
+        let (run, timeout) = gh.call(1);
+        assert_eq!(run.args, expected);
+        assert_eq!(run.cwd.as_deref(), Some("/"));
+        assert_eq!(timeout, Duration::from_secs(45));
+        assert_eq!(env_value(&run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
+        assert!(!output.stdout.contains(FAKE_TOKEN));
+        // As gh chooses, like every read without an assigned account.
+        let gh = FakeGh::replying(vec![reply("{}", "", 0)]);
+        read_pull_request_threads(&gh, Path::new("gh"), &strings(ENV), request(None)).unwrap();
+        assert_eq!(gh.count(), 1);
+        assert_eq!(gh.call(0).0.args, expected);
+        // The query reads; it changes nothing.
+        assert!(THREADS_QUERY.starts_with("query(") && !THREADS_QUERY.contains("mutation"));
+        assert!(THREAD_CHECK_QUERY.starts_with("query(") && !THREAD_CHECK_QUERY.contains("mutation"));
+    }
+
+    #[test]
+    fn refuses_conversation_reads_it_cannot_name_and_runs_nothing() {
+        let base = PullRequestThreadsRequest { account: None, host: "github.example.test".into(), repository: "team/app".into(), number: 42 };
+        let cases = [
+            PullRequestThreadsRequest { host: "Bad_Host".into(), ..base.clone() },
+            PullRequestThreadsRequest { repository: "team/app --jq .".into(), ..base.clone() },
+            PullRequestThreadsRequest { repository: "team".into(), ..base.clone() },
+            PullRequestThreadsRequest { number: 0, ..base.clone() },
+            PullRequestThreadsRequest { account: account("github.com", "fixture-work"), ..base.clone() },
+            PullRequestThreadsRequest { account: account("github.example.test", "-x"), ..base.clone() },
+        ];
+        for case in cases {
+            let gh = FakeGh::replying(vec![]);
+            let error = read_pull_request_threads(&gh, Path::new("gh"), &[], case.clone()).unwrap_err();
+            assert!(error.contains("Nothing was run"), "{case:?}: {error}");
+            assert_eq!(gh.count(), 0, "{case:?}");
+        }
+    }
+
+    #[test]
+    fn answers_only_a_conversation_on_this_pull_request_as_it_was_read() {
+        let seen = ThreadSeen { id: THREAD.into(), comments: 2, resolved: false };
+        let cases = [
+            (PullRequestAction::Reply { thread: seen.clone(), body: "--web\n$(no)".into() }, REPLY_MUTATION, vec!["--raw-field=body=--web\n$(no)"]),
+            (PullRequestAction::Resolve { thread: seen.clone() }, RESOLVE_MUTATION, vec![]),
+            (PullRequestAction::Unresolve { thread: ThreadSeen { resolved: true, ..seen.clone() } }, UNRESOLVE_MUTATION, vec![]),
+        ];
+        for (action, mutation, extra) in cases {
+            let resolved = matches!(action, PullRequestAction::Unresolve { .. });
+            let gh = FakeGh::replying(vec![
+                reply(&format!("{FAKE_TOKEN}\n"), "", 0),
+                still_open(HEAD, "OPEN"),
+                thread_now(42, "Team/App", resolved, 2),
+                reply("{\"data\":{}}", "", 0),
+            ]);
+            let output = act_on_pull_request(&gh, Path::new("gh"), &strings(ENV), action_request(action)).unwrap();
+            assert_eq!(output.exit_code, Some(0));
+            assert_eq!(gh.count(), 4);
+            let check = gh.call(2).0;
+            assert_eq!(check.args, strings(&["api", "graphql", "--hostname=github.example.test", &format!("--raw-field=query={THREAD_CHECK_QUERY}"), &format!("--raw-field=thread={THREAD}")]));
+            let act = gh.call(3).0;
+            let mut expected = strings(&["api", "graphql", "--hostname=github.example.test", &format!("--raw-field=query={mutation}"), &format!("--raw-field=thread={THREAD}")]);
+            expected.extend(extra.iter().map(|value| value.to_string()));
+            assert_eq!(act.args, expected);
+            for run in [&check, &act] {
+                assert_eq!(run.cwd.as_deref(), Some("/"));
+                assert_eq!(env_value(run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
+            }
+        }
+    }
+
+    #[test]
+    fn publishes_nothing_when_the_conversation_changed_or_is_elsewhere() {
+        let cases: Vec<(Result<ShellOutput, String>, &str)> = vec![
+            (thread_now(43, "team/app", false, 2), "not on #42"),
+            (thread_now(42, "team/other", false, 2), "not on #42"),
+            (thread_now(42, "team/app", true, 2), "Someone resolved that conversation since you read it"),
+            (thread_now(42, "team/app", false, 3), "has 3 comments now, not the 2 you read"),
+            (reply("{\"data\":{\"node\":null}}", "", 0), "no longer has that conversation"),
+            (reply("{\"data\":{\"node\":{\"__typename\":\"IssueComment\"}}}", "", 0), "no longer has that conversation"),
+            (reply("{\"data\":{\"node\":{\"__typename\":\"PullRequestReviewThread\",\"pullRequest\":{\"number\":42},\"repository\":{\"nameWithOwner\":\"team/app\"}}}}", "", 0), "in a form Glyph cannot read"),
+            (reply("not json", "", 0), "in a form Glyph cannot read"),
+            (reply("", &format!("gh: Could not resolve to a node {FAKE_TOKEN}"), 1), "could not read the conversation again"),
+            (Ok(ShellOutput { stdout: String::new(), stderr: String::new(), exit_code: None, timed_out: true, truncated: false }), "did not answer in time"),
+        ];
+        for (again, expected) in cases {
+            let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), still_open(HEAD, "OPEN"), again]);
+            let seen = ThreadSeen { id: THREAD.into(), comments: 2, resolved: false };
+            let error = act_on_pull_request(&gh, Path::new("gh"), &[], action_request(PullRequestAction::Resolve { thread: seen })).unwrap_err();
+            assert!(error.contains(expected) && error.contains("Nothing was published"), "{expected}: {error}");
+            assert!(!error.contains(FAKE_TOKEN));
+            // The token, the pull request and the conversation; never the resolution.
+            assert_eq!(gh.count(), 3);
+        }
+        // A pull request that moved stops it before the conversation is read.
+        let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), still_open("ffffffffffffffffffffffffffffffffffffffff", "OPEN")]);
+        let seen = ThreadSeen { id: THREAD.into(), comments: 2, resolved: false };
+        assert!(act_on_pull_request(&gh, Path::new("gh"), &[], action_request(PullRequestAction::Reply { thread: seen, body: "Fine.".into() })).is_err());
+        assert_eq!(gh.count(), 2);
+    }
+
+    #[test]
+    fn comments_on_a_line_at_the_reviewed_head() {
+        let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), still_open(HEAD, "OPEN"), reply("{}", "", 0)]);
+        let mut request = action_request(PullRequestAction::LineComment { path: "src/app one.ts".into(), line: 12, side: DiffSide::Left, body: "--web @/etc/hosts".into() });
+        request.head_oid = HEAD.to_ascii_uppercase();
+        act_on_pull_request(&gh, Path::new("gh"), &strings(ENV), request).unwrap();
+        assert_eq!(gh.count(), 3);
+        assert_eq!(
+            gh.call(2).0.args,
+            strings(&[
+                "api",
+                "repos/team/app/pulls/42/comments",
+                "--hostname=github.example.test",
+                "--method=POST",
+                "--raw-field=body=--web @/etc/hosts",
+                &format!("--raw-field=commit_id={HEAD}"),
+                "--raw-field=path=src/app one.ts",
+                "--field=line=12",
+                "--raw-field=side=LEFT",
+            ])
+        );
     }
 
     #[test]

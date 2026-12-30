@@ -5,8 +5,9 @@ import { accountName, readActiveGitHubAccount, validGitHubLogin, type AccountRef
 import { accountSourceText, getAccountStore } from "../connections/accountAssignments";
 import { EXACT_INPUT } from "./exactInput";
 import {
-  MERGE_METHODS, REVIEWERS_MAX, bodyProblem, mergeText, parseReviewers,
-  type MergeMethod, type MergeStatus, type PullRequestAction, type PullRequestAdapter, type PullRequestContext, type PullRequestDetail, type RepositoryRules,
+  MERGE_METHODS, REVIEWERS_MAX, bodyProblem, mergeText, parseReviewers, threadPlace, threadSeen,
+  type LineAnchor, type MergeMethod, type MergeStatus, type PullRequestAction, type PullRequestAdapter, type PullRequestContext, type PullRequestDetail,
+  type RepositoryRules, type ReviewThread,
 } from "./pullRequests";
 import { useProviderRead } from "./useProviderRead";
 
@@ -17,12 +18,22 @@ import { useProviderRead } from "./useProviderRead";
    that names the action.
    Glyph never approves, comments, requests reviews or merges by itself. An
    AI draft (10C) would come here as text, to be confirmed like any other.
+   Conversations on the code (§17) come here too: a reply, a comment on a
+   line, and resolving one, which has nothing to write and so opens at the
+   confirmation.
    The native command reads the pull request again first, and publishes
    nothing if its head is no longer the one confirmed. */
 
 export type WriteKind = "comment" | "approve" | "request-changes";
-/** What the composer opens to. Without a kind, the draft's own kind is kept. */
-export type ComposerIntent = { mode: "write"; kind?: WriteKind } | { mode: "merge" } | { mode: "reviewers" };
+/** What the composer opens to. Without a kind, the draft's own kind is kept.
+ *  `resolve` resolves an open conversation and unresolves a resolved one. */
+export type ComposerIntent =
+  | { mode: "write"; kind?: WriteKind }
+  | { mode: "merge" }
+  | { mode: "reviewers" }
+  | { mode: "reply"; thread: ReviewThread }
+  | { mode: "resolve"; thread: ReviewThread }
+  | { mode: "line"; anchor: LineAnchor };
 
 const WRITE_KINDS: readonly { value: WriteKind; label: string; placeholder: string }[] = [
   { value: "comment", label: "Comment", placeholder: "Write a comment. GitHub shows it with Markdown." },
@@ -36,9 +47,15 @@ const CAN_MERGE = new Set(["write", "maintain", "admin"]);
 const CAN_REQUEST = new Set(["triage", "write", "maintain", "admin"]);
 
 /** What was written, per pull request, for the session: closing the
- *  composer or opening another pull request keeps it. */
-type Draft = { kind: WriteKind; text: string; reviewers: string; method: MergeMethod | null };
-const EMPTY: Draft = { kind: "comment", text: "", reviewers: "", method: null };
+ *  composer or opening another pull request keeps it. `notes`: replies and
+ *  comments on lines, each kept for its conversation or line. */
+type Draft = { kind: WriteKind; text: string; reviewers: string; method: MergeMethod | null; notes: Readonly<Record<string, string>> };
+const EMPTY: Draft = { kind: "comment", text: "", reviewers: "", method: null, notes: {} };
+const noteKey = (intent: ComposerIntent): string | null =>
+  intent.mode === "reply" ? `reply\0${intent.thread.id}` : intent.mode === "line" ? `line\0${intent.anchor.path}\0${intent.anchor.side}\0${intent.anchor.line}` : null;
+/** A line to comment on, in words. */
+export const linePlace = (anchor: LineAnchor) => `${anchor.path}, ${anchor.side === "LEFT" ? "old line" : "line"} ${anchor.line}`;
+const commentsText = (count: number) => count === 1 ? "1 comment" : `${count} comments`;
 const drafts = new Map<string, Draft>();
 /** For tests. */
 export function resetPullRequestDrafts(): void { drafts.clear(); }
@@ -91,8 +108,12 @@ const methodLabel = (method: MergeMethod) => MERGE_METHODS.find((item) => item.v
 const names = (list: string[]) => list.length <= 1 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 
 /** What the button says, and what the note after publishing says. */
-function wording(action: PullRequestAction, number: number, base: string, login: string): { button: string; question: string; done: string } {
+function wording(action: PullRequestAction, number: number, base: string, login: string, where: string): { button: string; question: string; done: string } {
   switch (action.kind) {
+    case "reply": return { button: "Publish reply", question: `Publish this reply on ${where}?`, done: `Your reply on ${where} was published as ${login}.` };
+    case "resolve": return { button: "Resolve conversation", question: `Resolve the conversation on ${where}?`, done: `You resolved the conversation on ${where} as ${login}.` };
+    case "unresolve": return { button: "Unresolve conversation", question: `Unresolve the conversation on ${where}?`, done: `You unresolved the conversation on ${where} as ${login}.` };
+    case "line-comment": return { button: "Publish comment", question: `Publish this comment on ${where}?`, done: `Your comment on ${where} was published as ${login}.` };
     case "comment": return { button: "Publish comment", question: `Publish this comment on #${number}?`, done: `Your comment on #${number} was published as ${login}.` };
     case "approve": return { button: "Approve", question: `Approve #${number}?`, done: `You approved #${number} as ${login}.` };
     case "request-changes": return { button: "Request changes", question: `Request changes on #${number}?`, done: `You requested changes on #${number} as ${login}.` };
@@ -128,11 +149,12 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
   const rules = useProviderRead(account && adapter.rules ? `${draftKey}\0rules\0${account.host}/${account.login}` : null, (signal) => adapter.rules!(context, account!, signal));
 
   const [draft, setDraftState] = useState<Draft>(() => drafts.get(draftKey) ?? EMPTY);
-  const setDraft = (next: Partial<Draft>) => setDraftState((previous) => {
-    const value = { ...previous, ...next };
+  const setDraft = (next: Partial<Draft> | ((previous: Draft) => Partial<Draft>)) => setDraftState((previous) => {
+    const value = { ...previous, ...(typeof next === "function" ? next(previous) : next) };
     drafts.set(draftKey, value);
     return value;
   });
+  const setNote = (key: string, text: string) => setDraft((previous) => ({ notes: { ...previous.notes, [key]: text } }));
   const [step, setStep] = useState<"compose" | "confirm" | "publishing">("compose");
   const [problem, setProblem] = useState<{ text: string; uncertain: boolean } | null>(null);
 
@@ -150,9 +172,11 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
     }
     if (!previous) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (intent.mode === "write" && intent.kind) setDraft({ kind: intent.kind });
-    setStep("compose");
+    // Resolving has nothing to write: it opens at the confirmation.
+    setStep(intent.mode === "resolve" ? "confirm" : "compose");
     setProblem(null);
-    window.requestAnimationFrame(() => (section.current?.querySelector<HTMLElement>("[data-first]") ?? section.current?.querySelector<HTMLElement>("button"))?.focus());
+    // Resolving opens at its confirmation, which takes the keyboard.
+    window.requestAnimationFrame(() => (intent.mode === "resolve" ? summary.current : section.current?.querySelector<HTMLElement>("[data-first]") ?? section.current?.querySelector<HTMLElement>("button"))?.focus());
     // setDraft only writes state and the session's map.
   }, [intent]);
   useEffect(() => {
@@ -167,10 +191,20 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
   const parsed = parseReviewers(draft.reviewers);
   const kind = draft.kind;
   const textProblem = intent.mode === "write" ? bodyProblem(draft.text, kind !== "approve") : null;
+  const key = noteKey(intent);
+  const note = key ? draft.notes[key] ?? "" : "";
+  const noteProblem = key ? bodyProblem(note, true) : null;
+  const where = intent.mode === "reply" || intent.mode === "resolve" ? threadPlace(intent.thread) : intent.mode === "line" ? linePlace(intent.anchor) : "";
 
   // The one action this step would publish, or why there is none yet.
   const planned: { action: PullRequestAction | null; why: string | null } = !publisher.data ? { action: null, why: null }
     : !account ? { action: null, why: null }
+    : intent.mode === "reply" || intent.mode === "line" || intent.mode === "resolve"
+      ? allowed.write ? { action: null, why: allowed.write }
+        : intent.mode === "resolve" ? { action: { kind: intent.thread.resolved ? "unresolve" : "resolve", thread: threadSeen(intent.thread) }, why: null }
+        : noteProblem ? { action: null, why: note.trim() ? noteProblem : null }
+        : intent.mode === "reply" ? { action: { kind: "reply", thread: threadSeen(intent.thread), body: note }, why: null }
+        : { action: { kind: "line-comment", path: intent.anchor.path, line: intent.anchor.line, side: intent.anchor.side, body: note }, why: null }
     : intent.mode === "write"
       ? (allowed.write ?? (kind !== "comment" ? allowed.review : null)) ? { action: null, why: allowed.write ?? allowed.review }
         : textProblem ? { action: null, why: draft.text.trim() || kind === "approve" ? textProblem : null }
@@ -189,37 +223,42 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    if (step === "confirm") setStep("compose");
+    if (step === "confirm" && intent.mode !== "resolve") setStep("compose");
     else close();
   };
   const next = () => { if (action) { setProblem(null); setStep("confirm"); } };
 
   const publish = async () => {
     if (!action || !account || !headOid || !adapter.act || step !== "confirm") return;
+    // Where a problem is shown: resolving has no step to write in.
+    const back = intent.mode === "resolve" ? "confirm" : "compose";
     setStep("publishing");
     setProblem(null);
     try {
       const result = await adapter.act(context, { account, number: detail.number, headOid }, action);
       if (result.outcome === "published") {
-        drafts.delete(draftKey);
-        setDraftState(EMPTY);
+        // Only what was published is cleared; other replies stay.
+        setDraft((previous) => key ? { notes: Object.fromEntries(Object.entries(previous.notes).filter(([name]) => name !== key)) } : { ...EMPTY, notes: previous.notes });
         setStep("compose");
-        onDone(wording(action, detail.number, detail.base, account.login).done);
+        onDone(wording(action, detail.number, detail.base, account.login, where).done);
         onIntent(null);
         return;
       }
-      setStep("compose");
+      setStep(back);
       setProblem({ uncertain: true, text: `Glyph could not tell whether GitHub published it.${result.said ? ` ${result.said}` : ""} The pull request is being read again: check it before you try again, so nothing is published twice.` });
       onDone(null);
     } catch (error) {
-      setStep("compose");
+      setStep(back);
       setProblem({ uncertain: false, text: error instanceof Error && error.message ? error.message : "Glyph could not publish it. Nothing was published." });
     }
   };
 
   const who = account ? accountName(account, getAccountStore().accounts) : null;
-  const words = action && account ? wording(action, detail.number, detail.base, account.login) : null;
-  const title = intent.mode === "merge" ? `Merge #${detail.number}` : intent.mode === "reviewers" ? `Request reviews on #${detail.number}` : `Review #${detail.number}`;
+  const words = action && account ? wording(action, detail.number, detail.base, account.login, where) : null;
+  const title = intent.mode === "merge" ? `Merge #${detail.number}` : intent.mode === "reviewers" ? `Request reviews on #${detail.number}`
+    : intent.mode === "reply" ? `Reply on ${where}` : intent.mode === "line" ? `Comment on ${where}` : intent.mode === "resolve" ? `${intent.thread.resolved ? "Unresolve" : "Resolve"} the conversation on ${where}` : `Review #${detail.number}`;
+  const thread = intent.mode === "reply" || intent.mode === "resolve" ? intent.thread : null;
+  const last = thread?.comments.items[thread.comments.items.length - 1] ?? null;
 
   return <section className="pr-composer" aria-label={title} ref={section} onKeyDown={keys} data-step={step}>
     {step === "compose" ? <>
@@ -231,12 +270,22 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
                 return <button key={item.value} type="button" role="radio" aria-checked={kind === item.value} disabled={!!blocked} title={blocked ?? undefined} onClick={() => setDraft({ kind: item.value })}>{item.label}</button>;
               })}
             </div>
-          : <p className="pr-composer-title">{intent.mode === "merge" ? <>Merge #{detail.number} into <code>{detail.base}</code></> : `Request reviews on #${detail.number}`}</p>}
+          : <p className="pr-composer-title">{intent.mode === "merge" ? <>Merge #{detail.number} into <code>{detail.base}</code></>
+              : intent.mode === "reply" ? <>Reply on <code>{where}</code></>
+              : intent.mode === "line" ? <>Comment on <code>{where}</code></>
+              : intent.mode === "resolve" ? title
+              : `Request reviews on #${detail.number}`}</p>}
         <button type="button" className="pr-icon-button" onClick={close} aria-label="Close without publishing" title="Close without publishing (Esc)"><HugeiconsIcon icon={Cancel01Icon} size={14} /></button>
       </div>
 
       {intent.mode === "write" && <textarea {...EXACT_INPUT} className="pr-composer-text" rows={4} aria-label={WRITE_KINDS.find((item) => item.value === kind)!.label} placeholder={WRITE_KINDS.find((item) => item.value === kind)!.placeholder}
         data-first="" value={draft.text} onChange={(event) => setDraft({ text: event.target.value })}
+        onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); next(); } }} />}
+      {intent.mode === "line" && <pre className="pr-composer-line" aria-label="The line, as you read it">{intent.anchor.text || " "}</pre>}
+      {intent.mode === "reply" && last && <p className="pr-composer-quote"><strong>{last.author ?? "someone"}</strong>: {last.minimized ? "(hidden on GitHub)" : last.body.split("\n")[0]}</p>}
+      {key && <textarea {...EXACT_INPUT} className="pr-composer-text" rows={3} aria-label={intent.mode === "reply" ? "Reply" : "Comment on this line"}
+        placeholder={intent.mode === "reply" ? "Write a reply. GitHub shows it with Markdown." : "Write a comment on this line. GitHub shows it with Markdown."}
+        data-first="" value={note} onChange={(event) => setNote(key, event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); next(); } }} />}
       {intent.mode === "merge" && !allowed.merge && <>
         <div className="pr-segments" role="radiogroup" aria-label="Merge method">
@@ -272,21 +321,30 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
           <div><dt>As</dt><dd>{who} on {account?.host}</dd></div>
           <div><dt>On</dt><dd>{context.provider.repository} #{detail.number} · {detail.title || "(no title)"}</dd></div>
           <div><dt>Head</dt><dd><code title={headOid ?? undefined}>{headOid ? short(headOid) : "unknown"}</code>{changesRead ? " · the changes you read" : " · as the page was read"}</dd></div>
+          {thread && <div><dt>Conversation</dt><dd>{where} · {commentsText(threadSeen(thread).comments)}{thread.resolved ? " · resolved" : ""}</dd></div>}
+          {intent.mode === "line" && <div><dt>Line</dt><dd><code className="pr-confirm-line">{intent.anchor.text || " "}</code></dd></div>}
         </dl>
-        {action && (action.kind === "comment" || action.kind === "approve" || action.kind === "request-changes") && action.body && <p className="pr-confirm-text" aria-label="Exactly what will be published">{action.body}</p>}
-        <p className="pr-note">
-          {action?.kind === "merge" ? `GitHub merges it only while its head is ${headOid ? short(headOid) : "unchanged"} and the repository’s rules allow it; Glyph never overrides them.`
-            : action?.kind === "request-reviewers" ? "GitHub notifies each of them."
+        {action && (action.kind === "comment" || action.kind === "approve" || action.kind === "request-changes" || action.kind === "reply" || action.kind === "line-comment") && action.body && <p className="pr-confirm-text" aria-label="Exactly what will be published">{action.body}</p>}
+        {!action && <p className="pr-note" role="status">{planned.why ?? (publisher.loading ? "Finding the account that would publish…" : publisher.error ? `Glyph could not tell which account would publish: ${publisher.error}` : publisher.data && !publisher.data.account ? publisher.data.problem : "")}</p>}
+        {action && <p className="pr-note">
+          {action.kind === "merge" ? `GitHub merges it only while its head is ${headOid ? short(headOid) : "unchanged"} and the repository’s rules allow it; Glyph never overrides them.`
+            : action.kind === "request-reviewers" ? "GitHub notifies each of them."
+            : action.kind === "resolve" ? "GitHub collapses a resolved conversation for everyone; anyone who can write to the repository can unresolve it."
+            : action.kind === "unresolve" ? "GitHub shows the conversation as open again, for everyone."
+            : action.kind === "line-comment" ? `Everyone who can see the repository can read it. GitHub places it on this line of ${headOid ? short(headOid) : "the head you read"}, or refuses it if the line is not in its changes.`
             : "Everyone who can see the repository can read it."}
-          {action?.kind === "approve" && !changesRead ? " You have not read its changes in Glyph." : ""}
-          {" "}Glyph reads #{detail.number} again first and publishes nothing if it changed.
-        </p>
+          {action.kind === "approve" && !changesRead ? " You have not read its changes in Glyph." : ""}
+          {" "}{thread ? `Glyph reads #${detail.number} and the conversation again first, and publishes nothing if either changed.` : `Glyph reads #${detail.number} again first and publishes nothing if it changed.`}
+        </p>}
       </div>
+      {problem && <div className="pr-problem" role="alert"><p>{problem.text}</p></div>}
       <div className="pr-composer-bar">
         <p className="pr-account" role="status">{step === "publishing" ? `Publishing as ${account?.login}…` : ""}</p>
         <div className="pr-composer-actions">
-          <button type="button" className="pr-button" disabled={step === "publishing"} onClick={() => setStep("compose")}>Back to editing</button>
-          <button type="button" className="pr-button" data-primary="true" disabled={step === "publishing"} onClick={() => { void publish(); }}>{step === "publishing" ? "Publishing…" : words?.button}</button>
+          {intent.mode === "resolve"
+            ? <button type="button" className="pr-button" disabled={step === "publishing"} onClick={close}>Cancel</button>
+            : <button type="button" className="pr-button" disabled={step === "publishing"} onClick={() => setStep("compose")}>Back to editing</button>}
+          <button type="button" className="pr-button" data-primary="true" disabled={step === "publishing" || !action} onClick={() => { void publish(); }}>{step === "publishing" ? "Publishing…" : words?.button ?? (intent.mode === "resolve" ? (intent.thread.resolved ? "Unresolve conversation" : "Resolve conversation") : "Publish")}</button>
         </div>
       </div>
     </>}

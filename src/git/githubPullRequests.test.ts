@@ -387,6 +387,68 @@ it("sends one confirmed action as typed fields, as the named account, at the rev
   expect(mock.invoke.mock.calls[0]).toEqual(["connection_gh_pr_act", { request: { account: WORK, repository: "team/app", number: 42, headOid: HEAD, action: { kind: "comment", body: "--approve\n$(no)" } } }]);
 });
 
+describe("conversations on the code (PHASE10B §17)", () => {
+  const thread = (id: string, more: Record<string, unknown> = {}) => ({
+    id, isResolved: false, isOutdated: false, path: "src/app.ts", line: 12, originalLine: 11, startLine: null, diffSide: "RIGHT", resolvedBy: null,
+    comments: { totalCount: 2, nodes: [
+      { author: { login: "fixture-lead" }, body: "Why this?", createdAt: "2026-12-12T09:00:00Z", url: "https://github.com/team/app/pull/42#discussion_r1", isMinimized: false, originalCommit: { oid: HEAD } },
+      { author: { login: "fixture-dev" }, body: "Because.", createdAt: "2026-12-12T10:00:00Z", url: "https://evil.example.test/x#discussion_r2", isMinimized: true, originalCommit: null },
+    ] },
+    ...more,
+  });
+  const answerThreads = (pull: unknown) => mock.invoke.mockResolvedValue(out(JSON.stringify({ data: { repository: { pullRequest: pull } } })));
+
+  it("reads them with the fixed native query, as the workspace's account, and drops what it cannot name", async () => {
+    answerThreads({ number: 42, headRefOid: HEAD, reviewThreads: { totalCount: 4, nodes: [
+      thread("PRRT_1"),
+      thread("PRRT_2", { isResolved: true, isOutdated: true, line: null, diffSide: "LEFT", resolvedBy: { login: "fixture-lead" }, startLine: 9 }),
+      thread("not an id!"), thread("PRRT_4", { path: "../outside" }), thread("PRRT_5", { diffSide: "BOTH" }),
+    ] } });
+    const result = await githubPullRequests.threads!(context(ASSIGNED), 42);
+    expect(mock.invoke.mock.calls).toEqual([["connection_gh_pr_threads", { request: { account: WORK, host: "github.com", repository: "team/app", number: 42 } }]]);
+    expect(result).toMatchObject({ headOid: HEAD, total: 4, limited: true });
+    expect(result.threads.map((item) => item.id)).toEqual(["PRRT_1", "PRRT_2"]);
+    expect(result.threads[0]).toEqual({
+      id: "PRRT_1", path: "src/app.ts", line: 12, originalLine: 11, startLine: null, side: "RIGHT", resolved: false, outdated: false, resolvedBy: null,
+      comments: { total: 2, limited: false, items: [
+        { author: "fixture-lead", body: "Why this?", createdAt: "2026-12-12T09:00:00Z", url: "https://github.com/team/app/pull/42#discussion_r1", minimized: false, commit: HEAD },
+        // A link elsewhere is dropped; the text stays.
+        { author: "fixture-dev", body: "Because.", createdAt: "2026-12-12T10:00:00Z", url: null, minimized: true, commit: null },
+      ] },
+    });
+    expect(result.threads[1]).toMatchObject({ line: null, startLine: 9, side: "LEFT", resolved: true, outdated: true, resolvedBy: "fixture-lead" });
+    mock.invoke.mockClear();
+    await githubPullRequests.threads!(context(GH_ACTIVE), 42);
+    expect(mock.invoke.mock.calls[0]).toEqual(["connection_gh_pr_threads", { request: { account: null, host: "github.com", repository: "team/app", number: 42 } }]);
+  });
+
+  it("refuses an answer about another pull request, or one it cannot read, and assumes nothing", async () => {
+    answerThreads({ number: 43, headRefOid: HEAD, reviewThreads: { totalCount: 0, nodes: [] } });
+    await expect(githubPullRequests.threads!(context(), 42)).rejects.toThrow("another pull request");
+    answerThreads(null);
+    await expect(githubPullRequests.threads!(context(), 42)).rejects.toThrow("cannot read");
+    mock.invoke.mockResolvedValue(out("", 1, "HTTP 404: Not Found"));
+    await expect(githubPullRequests.threads!(context(), 42)).rejects.toThrow("did not show the conversations on pull request #42");
+    mock.invoke.mockResolvedValue(out("{", 0, "", { truncated: true }));
+    await expect(githubPullRequests.threads!(context(), 42)).rejects.toThrow("more than Glyph reads at once");
+    mock.invoke.mockRejectedValue("The GitHub CLI is not installed. Nothing was run.");
+    await expect(githubPullRequests.threads!(context(), 42)).rejects.toThrow("not installed");
+  });
+
+  it("sends a reply, a resolution and a comment on a line as typed fields", async () => {
+    mock.invoke.mockReset().mockResolvedValue({ ...out("{}"), account: WORK });
+    const seen = { id: "PRRT_1", comments: 2, resolved: false };
+    await githubPullRequests.act!(context(ASSIGNED), { account: WORK, number: 42, headOid: HEAD }, { kind: "reply", thread: seen, body: "--web" });
+    await githubPullRequests.act!(context(ASSIGNED), { account: WORK, number: 42, headOid: HEAD }, { kind: "resolve", thread: seen });
+    await githubPullRequests.act!(context(ASSIGNED), { account: WORK, number: 42, headOid: HEAD }, { kind: "line-comment", path: "src/app.ts", line: 12, side: "RIGHT", body: "Fine." });
+    expect(mock.invoke.mock.calls.map(([name, request]) => [name, (request as { request: { action: unknown } }).request.action])).toEqual([
+      ["connection_gh_pr_act", { kind: "reply", thread: seen, body: "--web" }],
+      ["connection_gh_pr_act", { kind: "resolve", thread: seen }],
+      ["connection_gh_pr_act", { kind: "line-comment", path: "src/app.ts", line: 12, side: "RIGHT", body: "Fine." }],
+    ]);
+  });
+});
+
 it("says when GitHub may have published it, and throws only when nothing was", async () => {
   const send = (reply: unknown) => {
     mock.invoke.mockReset().mockImplementation(async () => { if (reply instanceof Error || typeof reply === "string") throw reply; return reply; });

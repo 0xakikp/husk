@@ -10,6 +10,7 @@ connections::connection_github_active_account	52
 connections::connection_gh_run	52
 connections::connection_gh_pr_act	52
 connections::connection_gh_pr_create	52
+connections::connection_gh_pr_threads	52
 diagnostics::diagnostics_set_reporting_enabled	66
 diagnostics::diagnostics_snapshot	66
 ai_cli::ai_cli_available	52

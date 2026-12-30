@@ -108,6 +108,11 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Trust a folder above it for language servers, then open one of its files: no language server starts for it.
   - Open the pull request, push to it from elsewhere, then *Check out*: Glyph checks out nothing and says the head changed.
   - Evidence: `phase10b/103–105` (mocked provider, real Git). Source: PHASE10B §16.
+- [ ] **Pull requests, conversations.** Use a test repository whose pull request has a conversation on a line, and an account you may publish with.
+  - *Discussion* lists the conversations, open ones first; a resolved one starts folded. *Files* shows each under its line, and says when the line is an old one.
+  - Hover a line, or Tab into the diff and use the arrow keys, for *Comment on line N*. The confirmation names the account, the head you read, the line's code and your exact text. On GitHub, the comment is on that line.
+  - *Reply…* and *Resolve…* work on a conversation. Add a comment to one on GitHub, then resolve it from the page read before: Glyph refuses, says how many comments it has now, and publishes nothing.
+  - Evidence: `phase10b/106–108` (mocked provider). Source: PHASE10B §17.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

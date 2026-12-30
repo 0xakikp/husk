@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { PullRequestAdapter, PullRequestContext, PullRequestDetail, RepositoryRules } from "./pullRequests";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PullRequestAdapter, PullRequestContext, PullRequestDetail, RepositoryRules, ReviewThread } from "./pullRequests";
 
 /* Mocked provider: the adapter below stands in for GitHub, and gh's active
    account is mocked. Nothing runs gh and nothing reaches GitHub. What these
@@ -13,7 +13,12 @@ const mock = vi.hoisted(() => ({ active: vi.fn(), invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("../connections/connectionModel", async (importOriginal) => ({ ...await importOriginal<typeof import("../connections/connectionModel")>(), readActiveGitHubAccount: mock.active }));
-vi.mock("./GitDiffView", () => ({ GitDiffView: ({ title }: { title: string }) => <pre aria-label={title} /> }));
+// The diff itself is GitDiffView.test.tsx's: here, its line hooks for line 1.
+vi.mock("./GitDiffView", () => ({ GitDiffView: ({ title, lineNotes }: { title: string; lineNotes?: import("./GitDiffView").DiffLineNotes }) => <div>
+  <pre aria-label={title} />
+  <div data-notes="RIGHT:1">{lineNotes?.at("RIGHT", 1)}</div>
+  {lineNotes?.onComment && <button type="button" onClick={() => lineNotes.onComment!("RIGHT", 1, "new")}>Comment on line 1</button>}
+</div> }));
 import { PullRequestView } from "./PullRequestView";
 import { resetPullRequestDrafts } from "./PullRequestComposer";
 import { providerFromRemote } from "./review";
@@ -40,7 +45,7 @@ const detail = (more: Partial<PullRequestDetail> = {}): PullRequestDetail => ({
 const rules = (more: Partial<RepositoryRules> = {}): RepositoryRules => ({ permission: "write", methods: ["merge", "squash", "rebase"], defaultMethod: null, archived: false, defaultBranch: "main", readAt: Date.now(), ...more });
 
 let page: PullRequestDetail;
-let adapter: PullRequestAdapter & { load: ReturnType<typeof vi.fn>; act: ReturnType<typeof vi.fn>; rules: ReturnType<typeof vi.fn>; diff: ReturnType<typeof vi.fn> };
+let adapter: PullRequestAdapter & { load: ReturnType<typeof vi.fn>; act: ReturnType<typeof vi.fn>; rules: ReturnType<typeof vi.fn>; diff: ReturnType<typeof vi.fn>; threads: ReturnType<typeof vi.fn> };
 let container: HTMLDivElement, root: Root;
 const changed = vi.fn();
 beforeEach(() => {
@@ -55,6 +60,7 @@ beforeEach(() => {
     diff: vi.fn(async () => ({ text: DIFF, limited: false, headOid: HEAD, readAt: Date.now() })),
     rules: vi.fn(async () => rules()),
     act: vi.fn(async () => ({ outcome: "published" as const, said: "" })),
+    threads: vi.fn(async () => ({ threads: [], limited: false, total: 0, headOid: HEAD, readAt: Date.now() })),
   };
   mock.active.mockReset().mockResolvedValue({ host: "github.com", login: "fixture-personal", envToken: null });
   mock.invoke.mockReset().mockRejectedValue(new Error("no native command in this test"));
@@ -242,4 +248,118 @@ it("offers Check out… on an open pull request, for the head that was read, and
   page = detail({ state: "merged" });
   await render();
   expect(byText("Check out…")).toBeUndefined();
+});
+
+describe("conversations on the code (PHASE10B §17)", () => {
+  const comment = (author: string, body: string) => ({ author, body, createdAt: "2026-12-12T09:00:00Z", url: null, minimized: false, commit: HEAD });
+  const thread = (id: string, more: Partial<ReviewThread> = {}): ReviewThread => ({
+    id, path: "src/app.ts", line: 1, originalLine: 1, startLine: null, side: "RIGHT", resolved: false, outdated: false, resolvedBy: null,
+    comments: { items: [comment("fixture-lead", "Why this?"), comment("fixture-dev", "Because.")], limited: false, total: 2 }, ...more,
+  });
+  const read = (threads: ReviewThread[], headOid = HEAD) => adapter.threads.mockResolvedValue({ threads, limited: false, total: threads.length, headOid, readAt: Date.now() });
+  const tab = async (name: string) => { await act(async () => container.querySelector<HTMLButtonElement>(`[data-tab="${name}"]`)!.click()); await settle(); };
+
+  it("lists them in Discussion and publishes a reply only after a confirmation that names the conversation", async () => {
+    // GitHub returned 2 of its 3 comments: the count confirmed is GitHub's.
+    const open = thread("PRRT_open");
+    read([{ ...open, comments: { ...open.comments, limited: true, total: 3 } }, thread("PRRT_done", { resolved: true, resolvedBy: "fixture-lead", path: "docs/a.md", line: null, outdated: true })]);
+    const context = await render();
+    expect(adapter.threads).not.toHaveBeenCalled();
+    await tab("discussion");
+    expect(adapter.threads).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("Conversations on the code");
+    const listed = [...container.querySelectorAll(".pr-convo")];
+    // The open one first; the resolved one folded.
+    expect(listed.map((node) => node.querySelector("summary")?.textContent)).toEqual(["src/app.ts, line 13 comments", "docs/a.md, line 12 comments · resolved by fixture-lead · outdated"]);
+    expect(listed[0]!.textContent).toContain("GitHub returned the first 2 comments.");
+    expect(listed.map((node) => (node as HTMLDetailsElement).open)).toEqual([true, false]);
+    await act(async () => listed[0]!.querySelector<HTMLButtonElement>(".pr-convo-actions button")!.click());
+    await settle(20);
+    expect(composer()!.textContent).toContain("Reply on src/app.ts, line 1");
+    expect(composer()!.textContent).toContain("fixture-dev: Because.");
+    expect(document.activeElement).toBe(field());
+    const body = "Fixed in the next commit.\n--resolve";
+    await type(body);
+    await press("Continue…");
+    expect(adapter.act).not.toHaveBeenCalled();
+    const confirm = composer()!.textContent!;
+    expect(confirm).toContain("Publish this reply on src/app.ts, line 1?");
+    expect(confirm).toContain("Conversationsrc/app.ts, line 1 · 3 comments");
+    expect(confirm).toContain("Glyph reads #42 and the conversation again first, and publishes nothing if either changed.");
+    expect(composer()!.querySelector(".pr-confirm-text")?.textContent).toBe(body);
+    await press("Publish reply");
+    expect(adapter.act).toHaveBeenCalledExactlyOnceWith(context, { account: WORK, number: 42, headOid: HEAD }, { kind: "reply", thread: { id: "PRRT_open", comments: 3, resolved: false }, body });
+    expect(text()).toContain("Your reply on src/app.ts, line 1 was published as fixture-work.");
+    // The conversations are read again with the page.
+    expect(adapter.threads).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves or unresolves only from a confirmation, keeps each reply apart and stays when GitHub refuses", async () => {
+    read([thread("PRRT_a"), thread("PRRT_b", { resolved: true, line: 7, originalLine: 7 })]);
+    const context = await render();
+    await tab("discussion");
+    const actions = (index: number) => [...container.querySelectorAll(".pr-convo")[index]!.querySelectorAll<HTMLButtonElement>(".pr-convo-actions button")];
+    // A reply typed for one conversation is not another's.
+    await act(async () => actions(0)[0]!.click()); await settle();
+    await type("For A");
+    await act(async () => actions(1)[0]!.click()); await settle();
+    expect(field().value).toBe("");
+    await act(async () => actions(0)[0]!.click()); await settle();
+    expect(field().value).toBe("For A");
+    // Resolving has nothing to write: it opens at its confirmation.
+    await act(async () => actions(0)[1]!.click()); await settle(20);
+    expect(composer()!.textContent).toContain("Resolve the conversation on src/app.ts, line 1?");
+    expect(composer()!.textContent).toContain("Asfixture-work on github.com");
+    expect(document.activeElement).toBe(composer()!.querySelector(".pr-confirm"));
+    expect(adapter.act).not.toHaveBeenCalled();
+    adapter.act.mockRejectedValueOnce(new Error("Someone resolved that conversation since you read it. Nothing was published. Read it again first."));
+    await press("Resolve conversation");
+    expect(adapter.act).toHaveBeenCalledWith(context, { account: WORK, number: 42, headOid: HEAD }, { kind: "resolve", thread: { id: "PRRT_a", comments: 2, resolved: false } });
+    expect(composer()!.querySelector('[role="alert"]')?.textContent).toContain("Someone resolved that conversation");
+    expect(byText("Resolve conversation")).toBeDefined();
+    await press("Cancel");
+    expect(composer()).toBeNull();
+    await act(async () => actions(1)[1]!.click()); await settle();
+    await press("Unresolve conversation");
+    expect(adapter.act).toHaveBeenLastCalledWith(context, { account: WORK, number: 42, headOid: HEAD }, { kind: "unresolve", thread: { id: "PRRT_b", comments: 2, resolved: true } });
+    expect(text()).toContain("You unresolved the conversation on src/app.ts, line 7 as fixture-work.");
+    // The reply to the other conversation is still there.
+    await act(async () => actions(0)[0]!.click()); await settle();
+    expect(field().value).toBe("For A");
+  });
+
+  it("comments on a line of the changes at their head, and places conversations only where the heads match", async () => {
+    read([thread("PRRT_a")]);
+    const context = await render();
+    await tab("files");
+    expect(container.querySelector('[data-notes="RIGHT:1"]')?.textContent).toContain("Why this?");
+    await press("Comment on line 1");
+    expect(composer()!.textContent).toContain("Comment on src/app.ts, line 1");
+    expect(composer()!.querySelector(".pr-composer-line")?.textContent).toBe("new");
+    await type("Name this better.");
+    await press("Continue…");
+    const confirm = composer()!.textContent!;
+    expect(confirm).toContain("Publish this comment on src/app.ts, line 1?");
+    expect(confirm).toContain("Linenew");
+    expect(confirm).toContain("GitHub places it on this line of aaaaaaaa, or refuses it if the line is not in its changes.");
+    await press("Publish comment");
+    expect(adapter.act).toHaveBeenCalledExactlyOnceWith(context, { account: WORK, number: 42, headOid: HEAD }, { kind: "line-comment", path: "src/app.ts", line: 1, side: "RIGHT", body: "Name this better." });
+    // Read at another head than the changes: not placed on lines.
+    read([thread("PRRT_a")], OLD);
+    await press("Read this pull request again");
+    expect(container.querySelector('[data-notes="RIGHT:1"]')?.textContent).toBe("");
+    expect(text()).toContain("The conversations were read at dddddddd and these changes at aaaaaaaa, so they are not shown on lines here.");
+  });
+
+  it("offers no replies, resolving or line comments on a pull request that is not open", async () => {
+    page = detail({ state: "merged", mergedAt: "2026-12-12T10:00:00Z" });
+    read([thread("PRRT_a")]);
+    await render();
+    await tab("discussion");
+    expect(container.querySelector(".pr-convo")).not.toBeNull();
+    expect(container.querySelector(".pr-convo-actions")).toBeNull();
+    await tab("files");
+    expect(byText("Comment on line 1")).toBeUndefined();
+    expect(container.querySelector('[data-notes="RIGHT:1"]')?.textContent).toContain("Why this?");
+  });
 });

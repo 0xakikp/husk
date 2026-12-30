@@ -47,3 +47,9 @@
 .git-diff-split .git-diff-split-side .git-diff-source { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .git-diff-split .git-diff-line-hunk .git-diff-source, .git-diff-split .git-diff-line-meta .git-diff-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .git-diff-line-absent { background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+/* Review conversations under their lines, and the button that starts one (PHASE10B §17). */
+.git-diff-line, .git-diff-split-side { position: relative; }
+.git-diff-comment { position: absolute; z-index: 1; top: 50%; left: 2px; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 4px; color: var(--primary-foreground, #fff); background: var(--primary); font: 600 12px/1 var(--font-sans); opacity: 0; cursor: pointer; transition: opacity var(--motion-fast, 120ms) var(--motion-ease, ease); }
+.git-diff-line:hover > .git-diff-comment, .git-diff-split-side:hover > .git-diff-comment, .git-diff-comment:focus-visible { opacity: 1; }
+.git-diff-comment:focus-visible { outline: 1px solid var(--foreground); outline-offset: 1px; }
+.git-diff-notes { display: block; padding: 6px 12px 8px 4.6em; border-block: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); background: color-mix(in srgb, var(--foreground) 3%, transparent); color: var(--foreground); font: 12px/1.5 var(--font-sans); white-space: normal; }

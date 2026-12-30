@@ -143,13 +143,13 @@
 /* Files: one disclosure per file, the diff inside. */
 .pr-files-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .pr-file-list { display: flex; flex-direction: column; gap: 6px; }
-.pr-file-list details { border-radius: 8px; background: var(--glyph-surface, transparent); box-shadow: var(--glyph-panel-edge, inset 0 0 0 1px var(--pr-line)); overflow: hidden; }
-[data-glyph="light"] .pr-file-list details { box-shadow: inset 0 0 0 1px var(--pr-line); }
-.pr-file-list summary { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; cursor: pointer; list-style: none; }
-.pr-file-list summary::-webkit-details-marker { display: none; }
-.pr-file-list summary:focus-visible { outline: 2px solid var(--glyph-accent, var(--primary)); outline-offset: -2px; }
-.pr-file-list details[open] > summary { border-bottom: 1px solid var(--pr-line); }
-.pr-file-summary .pr-file-list > li, .pr-file-list summary { font-family: var(--pr-mono); font-size: 11.5px; }
+.pr-file-list > li > details { border-radius: 8px; background: var(--glyph-surface, transparent); box-shadow: var(--glyph-panel-edge, inset 0 0 0 1px var(--pr-line)); overflow: hidden; }
+[data-glyph="light"] .pr-file-list > li > details { box-shadow: inset 0 0 0 1px var(--pr-line); }
+.pr-file-list > li > details > summary { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; cursor: pointer; list-style: none; }
+.pr-file-list > li > details > summary::-webkit-details-marker { display: none; }
+.pr-file-list > li > details > summary:focus-visible { outline: 2px solid var(--glyph-accent, var(--primary)); outline-offset: -2px; }
+.pr-file-list > li > details[open] > summary { border-bottom: 1px solid var(--pr-line); }
+.pr-file-summary .pr-file-list > li, .pr-file-list > li > details > summary { font-family: var(--pr-mono); font-size: 11.5px; }
 .pr-file-summary { display: flex; flex-direction: column; gap: 8px; }
 .pr-file-summary .pr-file-list > li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 2px; }
 .pr-file-kind { flex-shrink: 0; width: 14px; color: var(--pr-quiet); font-family: var(--pr-mono); font-size: 11px; text-align: center; }
@@ -160,9 +160,9 @@
 .pr-file-counts { display: inline-flex; gap: 6px; flex-shrink: 0; font-size: 11px; }
 .pr-file-counts > span:first-child { color: var(--pr-pass); }
 .pr-file-counts > span:last-child { color: var(--pr-fail); }
-.pr-file-list details > .git-diff-view .git-diff-toolbar { border-bottom-color: var(--pr-line); }
-.pr-file-list details > .git-diff-view .git-diff-code { max-height: 60vh; }
-.pr-file-list details > .pr-note { padding: 10px; }
+.pr-file-list > li > details > .git-diff-view .git-diff-toolbar { border-bottom-color: var(--pr-line); }
+.pr-file-list > li > details > .git-diff-view .git-diff-code { max-height: 60vh; }
+.pr-file-list > li > details > .pr-note { padding: 10px; }
 
 /* Commits. */
 .pr-commit-list { display: flex; flex-direction: column; }
@@ -237,3 +237,34 @@ html[data-motion="off"] .pr-composer { animation: none; }
 .pr-creator .pr-composer-text { min-height: 128px; }
 .pr-creator-draft { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; font-size: 11.5px; }
 .pr-creator-draft input { margin: 0; accent-color: var(--pr-accent); }
+/* Conversations on the code (PHASE10B §17): in Discussion, and under their lines in Files. */
+.pr-convos { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.pr-convos-title { margin: 0; color: var(--pr-text); font-size: 12px; font-weight: 600; }
+.pr-convo-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pr-convo { display: block; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--pr-text) 3%, transparent); box-shadow: inset 0 0 0 1px var(--pr-line); }
+.pr-convo + .pr-convo { margin-top: 6px; }
+.pr-convo > summary { display: flex; align-items: baseline; gap: 8px; min-width: 0; cursor: pointer; list-style: none; }
+.pr-convo > summary::-webkit-details-marker { display: none; }
+.pr-convo > summary:focus-visible { outline: 1px solid var(--pr-accent); outline-offset: 2px; border-radius: 4px; }
+.pr-convo[open] > summary { margin-bottom: 8px; }
+.pr-convo-place { min-width: 0; overflow: hidden; color: var(--pr-text); font: 11.5px/1.4 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.pr-convo-meta { flex: none; color: var(--pr-quiet); font-size: 11.5px; }
+.pr-convo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* The diff's expanded view opens in a portal outside the workspace: a
+   conversation shown there carries the tokens it reads. */
+.git-diff-expanded .pr-convo {
+  --pr-text: var(--glyph-text, var(--foreground));
+  --pr-quiet: var(--glyph-secondary, var(--muted-foreground));
+  --pr-line: var(--glyph-line, var(--border));
+  --pr-accent: var(--glyph-accent, var(--primary));
+  --pr-hover: color-mix(in srgb, var(--pr-text) 5%, transparent);
+  --pr-mono: var(--glyph-literal, var(--font-mono));
+  color: var(--pr-text);
+}
+.git-diff-expanded .pr-convo p { margin: 0; }
+.git-diff-expanded .pr-convo ol { list-style: none; margin: 0; padding: 0; }
+.git-diff-expanded .pr-convo button { font: inherit; color: inherit; cursor: pointer; }
+.git-diff-expanded .pr-convo button:disabled { opacity: .45; cursor: default; }
+.pr-composer-line { max-height: 90px; margin: 0; overflow: auto; padding: 6px 10px; border-radius: 6px; background: var(--glyph-field, color-mix(in srgb, var(--pr-text) 4%, transparent)); font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-composer-quote { margin: 0; overflow: hidden; color: var(--pr-quiet); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.pr-confirm-line { font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

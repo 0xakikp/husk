@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import {
   BODY_MAX_CHARS, bodyProblem, parseReviewers,
   blockText, checkStateDetail, count, decisionLabel, externalLink, isStale, isoTime, lineText, mergeText, objectName, personLogin,
-  pullRequestAdapter, readAge, reviewNoun, reviewStateLabel, stateLabel, timeAgo, STALE_AFTER_MS,
+  pullRequestAdapter, readAge, reviewNoun, reviewStateLabel, stateLabel, threadPlace, timeAgo, STALE_AFTER_MS,
   type PullRequestDetail,
 } from "./pullRequests";
 import { githubPullRequests } from "./githubPullRequests";
@@ -148,4 +148,16 @@ it("says why a text cannot be published, by the same limits as the native comman
   expect(bodyProblem("😀".repeat(30_000), true)).toBeNull();
   expect(bodyProblem("😀".repeat(30_001), true)).toContain("longer than GitHub takes");
   expect(bodyProblem("é".repeat(50_000), true)).toBeNull();
+});
+
+it("places a conversation on the side and lines it was written on", () => {
+  const at = { path: "src/queue.ts", line: 6, originalLine: 6, startLine: null, side: "RIGHT" as const };
+  expect(threadPlace(at)).toBe("src/queue.ts, line 6");
+  expect(threadPlace({ ...at, startLine: 4 })).toBe("src/queue.ts, lines 4–6");
+  // The old side counts the base's lines: line 8 there is not line 8 here.
+  expect(threadPlace({ ...at, line: 8, originalLine: 8, side: "LEFT" })).toBe("src/queue.ts, old line 8");
+  expect(threadPlace({ ...at, line: 8, startLine: 7, side: "LEFT" })).toBe("src/queue.ts, old lines 7–8");
+  // Outdated: GitHub has no line now, so the one it was written on.
+  expect(threadPlace({ ...at, line: null, originalLine: 11 })).toBe("src/queue.ts, line 11");
+  expect(threadPlace({ ...at, line: null, originalLine: null })).toBe("src/queue.ts");
 });

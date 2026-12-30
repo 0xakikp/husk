@@ -101,7 +101,7 @@ describe("window commands", () => {
     const reachable = [...reachableCommands(["=main.tsx", "settings/SettingsWindow.tsx"]).keys()].sort();
     expect(appGrants(settings).sort()).toEqual(reachable);
     // What Settings has no use for stays out of reach there.
-    for (const command of ["mcp_spawn", "sftp_connect", "browser_create", "port_forward_start", "kubernetes_run_command", "connection_gh_pr_act", "connection_gh_pr_create", "lsp_trust_exclude"]) {
+    for (const command of ["mcp_spawn", "sftp_connect", "browser_create", "port_forward_start", "kubernetes_run_command", "connection_gh_pr_act", "connection_gh_pr_create", "connection_gh_pr_threads", "lsp_trust_exclude"]) {
       expect(appGrants(settings)).not.toContain(command);
     }
   });

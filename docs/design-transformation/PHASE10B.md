@@ -1225,9 +1225,9 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 |---|---|---|
 | Browse and filter pull requests: open, draft, closed, merged; created by me, awaiting my review, assigned | Nothing in the app. The branch review (`GitReviewPanel`) showed only the current branch's pull request, on request | Done: a list with both filters |
 | Direct access from Source Control and the Command Center | Source Control's *Pull / merge request…* only | Done: Source Control's *Pull requests…*; *Open in Glyph* in the branch review; four Command Center rows |
-| The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Inline review comments and review conversations are not built (see *Not built*) |
+| The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Conversations on lines of the code are read too (§17) |
 | Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
-| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Creating regular and draft pull requests: done (§15), against a mocked provider. Inline comments, replies and resolving conversations: not built (§14) |
+| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Creating regular and draft pull requests: done (§15), against a mocked provider. Comments on a line, replies and resolving conversations: done (§17), against a mocked provider |
 | AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Unchanged: binding findings to the pull request's head commit is wave 3 |
 | Check out and test a pull request in an isolated worktree | Worktrees (§4) | Done (§16): at the head that was read, with Git's hooks off, and untrusted for language servers before its files exist |
 | Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
@@ -1314,7 +1314,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 **Not built, and why:**
 - *Review actions, requesting reviewers and merging:* built in §14, with the plan made here. Creating pull requests is built in §15.
 - *Real-remote verification* needs an authorized test account, which is not available. Stage 2 was built and verified against a mocked provider and a fake gh, as the roadmap allows ("Mocked-provider tests and local fixture repositories stand in, and are labelled as such"); real-remote verification stays open (§14).
-- *Inline review comments and conversations.* `gh pr view --json` has no review threads. They need GitHub's `reviewThreads` query through `gh api graphql`, and the runner refuses `api`, which can also call any mutation. The plan is a native read-only command with a fixed query.
+- *Inline review comments and conversations:* built in §17. `gh pr view --json` has no review threads, and the runner refuses `api`, which can also call any mutation, so §17 reads them through a native command with one fixed query, as planned here.
 - *Checking out a pull request in an isolated worktree (stage 2).* §4's worktrees, with the head fetched from `pull/N/head`. It never runs the pull request's code. Opening the worktree follows workspace trust, so language servers do not start there on their own.
 - *AI review of a pull request's head commit:* wave 3, with 10C.
 - *GitLab merge requests:* no adapter; the website is offered.
@@ -1455,7 +1455,7 @@ Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelle
 | Cleanup | fixture-personal removed in Glyph (no gh call); the terminal back in relay; the app quit; `.zshrc` and `config.toml` restored, their hashes matching; the fake gh, its data and log, and the fixture repository deleted | — |
 
 **Not built:**
-- inline review comments and conversations (replies, resolving), which need review threads read first (§13);
+- comments on a line and conversations (replies, resolving): built since, in §17;
 - creating regular and draft pull requests: built since, in §15;
 - checking out a pull request in an isolated worktree: built since, in §16;
 - dismissing reviews;
@@ -1558,3 +1558,79 @@ Built by the lead on 2026-12-30. The Git steps are tested against real Git; the 
 - a real GitHub remote, since there is no authorized test account;
 - natively, a language server refusing the folder under a trusted parent (Rust tests cover the rule; the trust store natively held the exclusion);
 - Windows, where `core.hooksPath=/dev/null` names a folder that does not exist, which also means no hooks.
+
+## 17. Pull requests: conversations on the code (stage 2, publishing)
+
+Built by the lead on 2026-12-30. The provider is mocked, as in §14 to §16.
+
+**What a person can do.**
+- *Discussion* lists the conversations on lines of the code: open ones first, then by file and line. Each shows its place, its comments, who resolved it and whether its line has changed since (outdated). A resolved one starts folded, as on GitHub.
+- *Files* places each conversation under its line, on its side (an old line, or a new or unchanged one).
+- In both places, an open pull request offers *Reply…* and *Resolve…* (or *Unresolve…*).
+- Every line of the changes has a comment button. It shows on hover and on keyboard focus. The diff has one tab stop, and the arrow keys, Home and End move between lines, so a long diff is not hundreds of tab stops.
+- A reply and a comment on a line go through the composer's three steps (§14). The confirmation names the account, the pull request, the head, the conversation or the line as read, and the exact text.
+- Resolving has nothing to write, so it opens at its confirmation: two presses in all.
+- Each reply and line comment keeps its own draft for the session.
+
+**Why it is safe, and how:**
+- **Reading takes a native command of its own.** `gh api` is not in the read-only list (§12), because it can change anything. `connection_gh_pr_threads` takes typed fields (account, host, repository, number) and runs one fixed GraphQL query, a read, from outside any repository. Only the main window can reach it.
+- **Answering is an action like the others.** Reply, resolve and unresolve are `addPullRequestReviewThreadReply`, `resolveReviewThread` and `unresolveReviewThread`. Each has a fixed mutation and goes to `connection_gh_pr_act` as typed fields.
+- **No text can become an option or a file.** Every value goes to gh as one `--raw-field=` argument, which gh sends as a string, never reading a file for `@`. The line number is the only typed field, and Glyph writes it.
+- **The pull request is read again first** (§14): a new head, or a pull request no longer open, stops any action.
+- **A reply or a resolution also reads the conversation again.** It must still be a review thread of this pull request in this repository, with the resolved state and comment count the person read. So a comment added since cannot be answered, or hidden by resolving, unread.
+- **A comment on a line names the head the person reviewed.** It uses REST `pulls/N/comments` with `commit_id`, so GitHub places it on that commit's line or refuses it. It is offered only on changes read at a known head.
+- **Lines are matched only at one head.** Conversations go under their lines only when they and the changes were read at the same head. Otherwise Files says so and leaves them in Discussion.
+- **Names are checked as typed.** The path must be relative, with no empty, `.` or `..` part and no control character. The conversation id must be a GitHub node id. GitHub checks the rest.
+
+**Limits** (for the audit):
+- A comment covers one line; a range of lines is not built.
+- Each comment is published on its own, as GitHub's *Add single comment*. Gathering them into one review is not built.
+- Glyph reads up to 100 conversations with up to 100 comments each, and says when there are more.
+- Conversations on a whole file, rather than a line, show in Discussion only.
+- Resolving needs GitHub's permission (write access, or being the pull request's author). Glyph does not check it first, and GitHub's refusal is shown.
+- The account that reads the conversations is the workspace's; the account that publishes is the confirmed one (§14).
+
+**Tests:**
+- Rust, `connections`: every new action shape that cannot be named exactly is refused and runs nothing. Five new tests cover:
+  - the read, which runs one fixed query from outside the repository;
+  - read requests it cannot name, which run nothing;
+  - replying, resolving and unresolving only a conversation on this pull request, as it was read;
+  - publishing nothing when the conversation changed or is elsewhere;
+  - a comment on a line, at the reviewed head.
+- Window access, in Rust and in the frontend's list: Settings cannot reach `connection_gh_pr_threads`.
+- The adapter (3), the model (1, places including the old side), the diff view (1) and the composer (4).
+  - The diff view's test covers the buttons, their labels, one tab stop with the arrow keys, notes on their side, and both layouts.
+  - The composer's tests cover:
+    - a reply, counting GitHub's total rather than the comments shown;
+    - resolving and unresolving, with separate drafts, and a refusal kept at the confirmation;
+    - a comment on a line, and none when the heads differ;
+    - nothing offered on a merged pull request.
+- The panel: one conversation read on *Files*.
+- Mutations: 23 of 23 caught, 12 in Rust and 11 in the frontend.
+  - Rust: no second read of the conversation; another pull request's or another repository's conversation; a resolution or a new comment since reading; a line comment not bound to the head; the text as a typed field; a path climbing out; any node id; resolving a resolved conversation; reading as an account on another host; reading inside the repository.
+  - Frontend: lines placed at another head; line comments on a closed pull request; resolving without the confirmation; the count read instead of GitHub's; one draft for every reply; any conversation id; another pull request's conversations; comment links not checked; every comment button a tab stop; notes under the other side; the kind of resolution ignoring the state.
+
+**Real gh, offline** (2026-12-30). The installed gh 2.92.0 ran with a scratch home and configuration against `github.example.invalid`, which does not resolve, with its request logging on:
+- `--raw-field=body=@<file>` went as that literal text, and the file was not read;
+- `--raw-field=extra=--method=DELETE` stayed a string variable;
+- `--field=line=10` and `--field=number=42` went as integers.
+
+Nothing left the machine but the failed name lookup.
+
+**Native verification** (lead, 2026-12-30, mocked provider; Carbon). The setup:
+- the Glyph Dev sandbox with §15's fake gh, extended for conversations, and fixture-personal restored in Glyph for the run;
+- #42 with three conversations: an open one on line 6, a resolved one on old line 8, and an outdated one in `src/rateLimit.ts`.
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Files | #42 → *Files*: the open conversation under line 6, with *Reply…* and *Resolve…*; the resolved one folded under old line 8; the outdated one in Discussion only. *Discussion* counted the conversations once they were read. Each read ran as gh's active account, from `/` | `106-pull-request-conversations-on-lines.png` |
+| 2 Comment on a line | *Comment on line 10* → text → *Continue…*: "Publish this comment on src/queue.ts, line 10?", with the account, #42, the head `2103795b` "the changes you read", the line's code and the exact text | `107-pull-request-line-comment-confirmation.png` |
+| 3 Publish | *Publish comment*: "Your comment on src/queue.ts, line 10 was published as fixture-personal." The fake gh's log has `pr view 42 --json headRefOid,state`, then `api repos/team/app/pulls/42/comments --hostname=github.example.invalid --method=POST` with `commit_id=2103795b…`, `path=src/queue.ts`, `line=10` and `side=RIGHT`. Both ran as fixture-personal from `/`, with the token set for those calls only. The new conversation showed under line 10 when the page was read again | — |
+| 4 Resolve after a new comment | A third comment was added to line 6's conversation behind Glyph's back. *Discussion* → *Resolve…* → *Resolve conversation*: "That conversation has 3 comments now, not the 2 you read. Nothing was published. Read it again first." The log has the token read, `pr view` and the conversation check, and no `resolveReviewThread` | `108-pull-request-resolve-refused-after-new-comment.png` |
+| Found and fixed | Three defects were fixed, and each was checked again natively after a rebuild:<br>• The file list's rules for its own rows (`.pr-file-list summary`, `.pr-file-list details`) also matched a conversation inside a file's diff. Its summary took the monospace face, padding and a rule, and its card took the file's surface. The rules now apply to the list's own rows only.<br>• The expanded diff opens in a portal outside the workspace. There a conversation had neither the workspace's tokens nor its resets; it now carries both.<br>• *Discussion* said "line 8" for a conversation on the old side. It now says "old line 8", as the composer does | — |
+| Cleanup | fixture-personal removed from Glyph again (*Keep it in gh*); the app quit; `.zshrc` and `config.toml` restored, their hashes matching; the fake gh, its data and the fixture removed, leaving only `projects/relay` | — |
+
+**Not verified:**
+- a real GitHub remote, since there is no authorized test account. In particular: GitHub refusing a line outside the changes, or a resolution without permission; conversations on a range of lines, written on GitHub;
+- natively, Graphite, AMOLED Black and Light. The conversations use only the workspace's tokens, which §13 verified in all four;
+- Windows and Linux.
