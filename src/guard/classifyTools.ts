@@ -6,7 +6,8 @@
 import type { ShellWord } from "./shellParse";
 import type { CommandRisk, Selector, SensitiveKind, TargetDraft, ToolHandler, ToolInput, ToolVerdict } from "./classify";
 import {
-  flags, hasLetter, hasOption, lit, option, optionValues, parseArgs, sensitiveReadPath, shown, writeRisk,
+  codeEnvironmentVariable, dataReadPath, dataReadPattern, flags, hasLetter, hasOption, lit, option, optionValues, optionWords, parseArgs,
+  plantsSubstitution, runtimeWord, sensitiveReadPath, sensitiveReadPattern, shown, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
 import { INFRA_HANDLERS, classifySql, genericVerbs } from "./classifyInfra";
 
@@ -22,26 +23,46 @@ const values = (args: readonly ShellWord[]) => args.map((word) => word.value);
 const nonOptions = (args: readonly ShellWord[]) => args.filter((word) => word.dynamic || !word.value.startsWith("-") || word.value === "-");
 const onlyVersion = (args: readonly ShellWord[]) => args.length === 1 && !args[0].dynamic && ["--version", "-V", "-v", "version", "--help", "-h", "help"].includes(args[0].value);
 
-/** Paths a reader would print; credentials make the output secret. */
+/** Programs that print what is in the files they read, not only names. */
+const CONTENT_READERS = new Set([
+  "cat", "bat", "batcat", "less", "more", "most", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "ack", "strings", "xxd", "od",
+  "hexdump", "base64", "base32", "zcat", "zgrep", "zless", "zmore", "bzcat", "xzcat", "zstdcat", "tac", "nl", "fold", "fmt", "rev",
+  "cut", "paste", "column", "uniq", "diff", "colordiff", "delta", "difft", "highlight", "pygmentize", "iconv", "look", "shuf",
+  "sed", "gsed", "awk", "gawk", "mawk", "nawk", "jq", "yq", "gojq", "sort", "comm", "join", "tr",
+]);
+
+/** Paths a reader would print; credentials make the output secret, logs,
+ *  exports and dumps make it customer data. */
 function readerVerdict(name: string, args: readonly ShellWord[], extra: Partial<ToolVerdict> = {}): ToolVerdict {
   const paths = nonOptions(args);
-  const secret = paths.some((word) => sensitiveReadPath(word.value));
-  return read(name, { resources: shown(paths), sensitive: secret ? "secrets" : null,
-    reasons: secret ? ["It reads a file that can contain credentials."] : [], ...extra });
+  const content = CONTENT_READERS.has(name);
+  let secret = false;
+  let data = false;
+  for (const word of paths) {
+    if (runtimeWord(word)) continue;
+    if (word.pattern ? content && sensitiveReadPattern(word.value) : sensitiveReadPath(word.value)) secret = true;
+    else if (content && (word.pattern ? dataReadPattern(word.value) : dataReadPath(word.value))) data = true;
+  }
+  return read(name, { resources: shown(paths), sensitive: secret ? "secrets" : data ? "data" : null,
+    reasons: secret ? ["It reads a file that can contain credentials."] : data ? ["It reads logs, exports or dumps, which can contain customer data."] : [], ...extra });
 }
 
 /** Commands that write their path arguments. Shell, SSH, credential and
- *  system files make the write destructive. */
+ *  system files make the write destructive; a path built when the command
+ *  runs could be any of them. */
 function writerVerdict(name: string, paths: readonly ShellWord[], base: CommandRisk = "mutating", extra: Partial<ToolVerdict> = {}): ToolVerdict {
   let risk = base;
   const reasons: string[] = [];
   for (const path of paths) {
-    if (writeRisk(path.value) === "destructive") {
-      risk = "destructive";
+    if (runtimeWord(path)) {
+      risk = worse(risk, "unknown");
+      reasons.push("It writes to a path chosen when the command runs, which could be a shell, SSH, credential or system file.");
+    } else if ((path.pattern ? writeRiskPattern(path.value) : writeRisk(path.value)) === "destructive") {
+      risk = worse(risk, "destructive");
       reasons.push(`It changes ${path.value}, a shell, SSH, credential or system file.`);
     }
   }
-  return { family: "linux", risk, operation: name, resources: shown(paths), writes: true, reasons, ...extra };
+  return { family: "linux", risk, operation: name, resources: shown(paths), writes: true, reasons: [...new Set(reasons)], ...extra };
 }
 
 /* ── Shell ──────────────────────────────────────────────────────────────── */
@@ -95,9 +116,15 @@ const ENV_TARGETS: Readonly<Record<string, EnvTarget>> = {
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 
 /** export, declare and bare NAME=value: the shell changes, and with an
- *  infrastructure variable, so does what later commands act on. */
+ *  infrastructure variable, so does what later commands act on. A variable
+ *  that decides which program runs, or text that arithmetic would run, is
+ *  unknown. */
 const exportVars: ToolHandler = (input) => {
   const name = input.written ? input.program : "variable assignment";
+  const declaring = input.program === "declare" || input.program === "typeset" || input.program === "local" || input.program === "readonly";
+  if (declaring && input.args.some((word) => !word.dynamic && /^-[a-zA-Z]*n/.test(word.value))) {
+    return unknown(name, "It makes a variable refer to another one by name, so a later assignment can change any variable.", { family: "shell" });
+  }
   const words = input.args.filter((word) => !(!word.dynamic && /^[-+][a-zA-Z]+$/.test(word.value)));
   if (!words.length) {
     return input.args.some((word) => /^-[a-zA-Z]*f/.test(word.value))
@@ -108,18 +135,24 @@ const exportVars: ToolHandler = (input) => {
   const selectors: Selector[] = [];
   const switched: string[] = [];
   let secret = false;
+  const code: string[] = [];
+  const planted: string[] = [];
   for (const word of words) {
     const match = ASSIGNMENT.exec(word.value);
     const variable = match ? match[1] : word.value;
     const value = match ? (word.dynamic ? null : word.value.slice(word.value.indexOf("=") + 1)) : null;
     if (/(?:SECRET|TOKEN|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL)/i.test(variable)) secret = true;
-    const mapping = ENV_TARGETS[variable];
+    if (match && input.program !== "unset" && codeEnvironmentVariable(variable)) code.push(variable);
+    if (match && plantsSubstitution(word.value)) planted.push(variable);
+    const mapping = Object.prototype.hasOwnProperty.call(ENV_TARGETS, variable) ? ENV_TARGETS[variable] : undefined;
     if (!mapping) continue;
     const resolved = mapping(input.program === "unset" ? null : value || null);
     targets.push(...resolved.targets);
     selectors.push(...resolved.selectors);
     switched.push(resolved.what);
   }
+  if (code.length) return unknown(name, `It sets ${[...new Set(code)].join(", ")}, which changes which program runs or what it loads.`, { family: "shell" });
+  if (planted.length) return unknown(name, `It stores a command substitution as text in ${[...new Set(planted)].join(", ")}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.`, { family: "shell" });
   const infrastructure = switched.length > 0;
   return {
     family: "shell", risk: "mutating", operation: name, infrastructure, targets, selectors,
@@ -223,7 +256,7 @@ const find: ToolHandler = (input) => {
   const args = input.args;
   let risk: CommandRisk = "read-only";
   const reasons: string[] = [];
-  let writes = false;
+  const outputs: ShellWord[] = [];
   for (let index = 0; index < args.length; index++) {
     const value = args[index].value;
     if (value === "-delete") { risk = worse(risk, "destructive"); reasons.push("find -delete removes every file it matches."); continue; }
@@ -235,13 +268,20 @@ const find: ToolHandler = (input) => {
       index = end;
       continue;
     }
-    if (/^-f(?:print0?|printf|ls)$/.test(value)) { writes = true; risk = worse(risk, "mutating"); index++; }
+    // -fprint FILE, -fls FILE and -fprintf FILE FORMAT write FILE.
+    if (/^-f(?:print0?|printf|ls)$/.test(value)) {
+      if (args[index + 1]) outputs.push(args[index + 1]);
+      index += value === "-fprintf" ? 2 : 1;
+    }
   }
-  return { family: "linux", risk, operation: "find", reasons, writes, resources: shown(args.filter((word) => !word.value.startsWith("-")).slice(0, 1)) };
+  const base = { family: "linux" as const, operation: "find", resources: shown(args.filter((word) => !word.value.startsWith("-")).slice(0, 1)) };
+  if (!outputs.length) return { ...base, risk, reasons, writes: false };
+  const written = writerVerdict("find", outputs);
+  return { ...base, risk: worse(risk, written.risk), reasons: [...reasons, ...(written.reasons ?? [])], writes: true };
 };
 
 const fd: ToolHandler = (input) => {
-  const index = input.args.findIndex((word) => ["-x", "--exec", "-X", "--exec-batch"].includes(word.value));
+  const index = input.args.findIndex((word) => ["-x", "--exec", "-X", "--exec-batch"].includes(word.value) || /^-[a-zA-Z]+[xX]$/.test(word.value));
   if (index < 0) return read(input.program);
   const nested = input.args.slice(index + 1);
   const end = nested.findIndex((word) => word.value === ";");
@@ -296,29 +336,105 @@ const jq: ToolHandler = (input) => {
 
 const sort: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, flags({ values: ["-o", "--output", "-k", "--key", "-t", "--field-separator", "-S", "--buffer-size", "-T", "--temporary-directory", "--parallel", "--batch-size", "--files0-from"], booleans: [] }));
-  const output = option(parsed, "-o", "--output");
-  if (output !== undefined) return writerVerdict("sort -o", output === null ? [{ value: "(chosen at run time)", dynamic: true, splittable: false, quoted: false }] : [{ value: output, dynamic: false, splittable: false, quoted: false }]);
+  const outputs = optionWords(input.args, ["-o"], ["--output"]);
+  if (outputs.length) return writerVerdict("sort -o", outputs);
   return readerVerdict("sort", parsed.positionals);
 };
 
 const tee: ToolHandler = (input) => writerVerdict("tee", nonOptions(input.args), "mutating", { impact: "Writes its input to files." });
 
 const READ_ONLY = new Set([
-  "ls", "dir", "vdir", "cat", "bat", "batcat", "less", "more", "most", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "ack",
-  "tree", "stat", "file", "wc", "du", "df", "pwd", "echo", "printf", "true", "false", ":", "date", "cal", "whoami",
+  "ls", "dir", "vdir", "cat", "head", "tail", "grep", "egrep", "fgrep",
+  "stat", "file", "wc", "du", "df", "pwd", "true", "false", ":", "date", "cal", "whoami",
   "id", "groups", "uname", "uptime", "which", "whereis", "type", "whence", "where", "ps", "pgrep", "top", "htop", "btop",
   "free", "vm_stat", "lsof", "netstat", "ss", "ping", "ping6", "traceroute", "traceroute6", "tracepath", "mtr", "dig", "nslookup",
-  "host", "whois", "uniq", "cut", "tr", "column", "paste", "join", "comm", "diff", "cmp", "xxd", "od", "hexdump", "strings",
-  "base64", "base32", "md5", "md5sum", "shasum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "b2sum", "cksum",
+  "host", "whois", "uniq", "cut", "tr", "column", "paste", "join", "comm", "diff", "cmp", "od", "hexdump", "strings",
+  "base32", "md5", "md5sum", "shasum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "b2sum", "cksum",
   "basename", "dirname", "realpath", "readlink", "nproc", "lscpu", "lsblk", "lsusb", "lspci", "sw_vers", "system_profiler",
-  "getconf", "locale", "tty", "man", "info", "help", "tldr", "apropos", "whatis", "test", "[", "[[", "sleep", "seq", "yes",
-  "expr", "bc", "dc", "fold", "fmt", "nl", "rev", "tac", "iconv", "zcat", "zgrep", "zless", "zmore", "bzcat", "xzcat", "zstdcat",
-  "lsattr", "getfacl", "ldd", "otool", "nm", "objdump", "readelf", "last", "lastlog", "w", "who", "users", "iostat", "vmstat",
-  "sar", "mpstat", "nvidia-smi", "jobs", "let", "read", "getopts", "shift", "return", "break", "continue", "wait", "times",
-  "dirs", "clear", "tput", "mdfind", "mdls", "say", "afplay", "pstree", "locate", "numfmt", "factor", "shuf", "look",
-  "units", "hostid", "arch", "machine", "logname", "pinky", "fuser", "pidof", "pmap", "tload", "slabtop", "glances", "duf",
-  "dust", "ncdu", "exa", "eza", "lsd", "fzf", "delta", "difft", "colordiff", "highlight", "pygmentize",
+  "getconf", "locale", "tty", "help", "tldr", "apropos", "whatis", "sleep", "seq", "yes",
+  "expr", "bc", "fold", "fmt", "nl", "rev", "tac", "zcat", "zgrep", "bzcat", "xzcat", "zstdcat",
+  "lsattr", "getfacl", "otool", "nm", "objdump", "readelf", "last", "lastlog", "w", "who", "users", "iostat", "vmstat",
+  "sar", "mpstat", "nvidia-smi", "jobs", "shift", "return", "break", "continue", "wait", "times",
+  "dirs", "clear", "tput", "mdfind", "mdls", "afplay", "pstree", "locate", "numfmt", "factor", "look",
+  "units", "hostid", "machine", "logname", "pinky", "fuser", "pidof", "pmap", "tload", "slabtop", "glances", "duf",
+  "dust", "ncdu", "exa", "eza", "lsd", "difft", "colordiff",
 ]);
+
+/** Readers with options that run another program, or that write a file. */
+type ReaderRule = {
+  /** Options that make it run another program or a command. */
+  runs?: readonly string[];
+  /** Options whose value is a file it writes. */
+  output?: { short?: readonly string[]; long?: readonly string[] };
+  /** The operand at this position (from 0) is a file it writes. */
+  outputOperand?: number;
+  /** Options that take a value, so the value is not an operand. */
+  values?: readonly string[];
+  /** `+cmd` arguments are pager commands, which can start a shell. */
+  plusCommands?: boolean;
+};
+
+const PAGER_RULE: ReaderRule = { runs: ["-k", "--lesskey-file", "--lesskey-src", "--lesskey-content"], plusCommands: true, output: { short: ["-o", "-O"], long: ["--log-file", "--LOG-FILE"] } };
+
+const READER_RULES: Readonly<Record<string, ReaderRule>> = {
+  rg: { runs: ["--pre"] },
+  fzf: { runs: ["--preview", "--bind", "--listen", "--listen-unsafe", "--with-shell"], output: { long: ["--history"] } },
+  bat: { runs: ["--pager"] }, batcat: { runs: ["--pager"] },
+  ack: { runs: ["--pager", "--output", "--ackrc"] },
+  ag: { runs: ["--pager"] },
+  delta: { runs: ["--pager"] },
+  man: { runs: ["-P", "--pager", "-H", "--html", "-C", "--config-file"] },
+  less: PAGER_RULE, more: PAGER_RULE, most: PAGER_RULE, zless: PAGER_RULE, zmore: PAGER_RULE,
+  xxd: { outputOperand: 1, values: ["-c", "-cols", "-g", "-groupsize", "-l", "-len", "-s", "-seek", "-o", "-offset", "-n", "-name"] },
+  tree: { output: { short: ["-o"] } },
+  base64: { output: { short: ["-o"], long: ["--output"] } },
+  shuf: { output: { short: ["-o"], long: ["--output"] } },
+  info: { output: { short: ["-o"], long: ["--output"] } },
+  iconv: { output: { short: ["-o"], long: ["--output"] } },
+  say: { output: { short: ["-o"], long: ["--output-file"] } },
+  highlight: { output: { short: ["-o"], long: ["--output"] } },
+  pygmentize: { runs: ["-x"], output: { short: ["-o"] } },
+};
+
+/** `+F`, `+G`, a line number or a search: pager commands that run nothing. */
+const SAFE_PAGER_COMMAND = /^\+(?:[FGg]|\d+[gGpP%]?|[/?][^!|]*)$/;
+
+const ruledReader: ToolHandler = (input) => {
+  const name = input.program;
+  const rule = READER_RULES[name];
+  for (const word of input.args) {
+    if (word.dynamic) continue;
+    const value = word.value;
+    const runs = rule.runs?.find((option) => value === option || value.startsWith(`${option}=`) || (/^-[A-Za-z]$/.test(option) && value.startsWith(option) && !value.startsWith("--")));
+    if (runs) return unknown(name, `${name} ${runs} runs another program or command.`);
+    if (rule.plusCommands && value.startsWith("+") && !SAFE_PAGER_COMMAND.test(value)) return unknown(name, `${name} runs the pager command ${value}, which can start a shell.`);
+  }
+  const outputs = rule.output ? optionWords(input.args, rule.output.short ?? [], rule.output.long ?? []) : [];
+  if (rule.outputOperand !== undefined) {
+    const operands: ShellWord[] = [];
+    for (let index = 0; index < input.args.length; index++) {
+      const word = input.args[index];
+      if (!word.dynamic && word.value.startsWith("-") && word.value !== "-") { if (rule.values?.includes(word.value)) index++; continue; }
+      operands.push(word);
+    }
+    if (operands.length > rule.outputOperand) outputs.push(operands[rule.outputOperand]);
+  }
+  if (outputs.length) return writerVerdict(name, outputs, "mutating", { impact: "Writes its output to a file." });
+  return readerVerdict(name, input.args);
+};
+
+/** let, test, [ and [[ evaluate their arguments; read and getopts set
+ *  variables. Arithmetic runs `$(…)` found in the text it evaluates. */
+const evaluator: ToolHandler = (input) => {
+  const name = input.program;
+  if (input.args.some((word) => plantsSubstitution(word.value))) {
+    return unknown(name, `${name} is given text containing a command substitution, which arithmetic evaluation runs.`, { family: "shell" });
+  }
+  if ((name === "read" || name === "getopts") && input.args.some((word) => !word.dynamic && codeEnvironmentVariable(word.value))) {
+    return unknown(name, `${name} sets a variable that changes which program runs or what it loads.`, { family: "shell" });
+  }
+  return read(name, { family: "shell" });
+};
 
 const ls: ToolHandler = (input) => readerVerdict(input.program, input.args);
 
@@ -427,7 +543,7 @@ const crontab: ToolHandler = (input) => {
   const args = values(input.args);
   if (args.some((value) => /^-[a-zA-Z]*r/.test(value))) return destroy("crontab -r", "It deletes every scheduled job.");
   if (args.some((value) => /^-[a-zA-Z]*l/.test(value))) return read("crontab -l");
-  return change("crontab", { impact: "Changes scheduled jobs, which run commands later." });
+  return unknown("crontab", "It installs or edits scheduled jobs, which run commands later; Glyph cannot read them.", { impact: "Changes scheduled jobs, which run commands later." });
 };
 
 const mount: ToolHandler = (input) => input.args.length === 0 || (input.program === "mount" && input.args.every((word) => /^-[lv]$/.test(word.value)))
@@ -526,6 +642,9 @@ const macosSettings: ToolHandler = (input) => {
                       : name === "codesign" ? args.some((value) => /^-(?:d|v|-display|-verify|dv|dvvv|vvv)$/.test(value))
                         : false;
   if (readOnly) return read(`${name} ${first}`.trim());
+  if (name === "launchctl" && /^(?:load|bootstrap|submit|asuser|bsexec|setenv|config)$/.test(first)) {
+    return unknown(`launchctl ${first}`, `launchctl ${first} starts a program, or changes what launched programs run with; Glyph cannot read it.`);
+  }
   if (name === "defaults" && first === "delete") return change("defaults delete", { impact: "Deletes app or system preferences." });
   return change(`${name} ${first}`.trim(), { impact: "Changes system or app settings." });
 };
@@ -560,6 +679,13 @@ function sshCommandOptions(options: readonly (string | null)[]): string | null {
   return null;
 }
 
+/** The connection may go somewhere other than the name says: another
+ *  HostName, a jump host or a shared control socket. */
+function reroutes(parsed: ReturnType<typeof parseArgs>): boolean {
+  return hasOption(parsed, "-J", "-S") || optionValues(parsed, "-o").some((value) => value === null
+    || /^\s*(?:HostName|ProxyJump|ControlPath|CanonicalizeHostname|CanonicalDomains)\b/i.test(value));
+}
+
 const ssh: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, SSH_FLAGS, { commandAfter: 1 });
   const hostWord = parsed.positionals[0];
@@ -572,7 +698,7 @@ const ssh: ToolHandler = (input) => {
   }
   const host = sshHost(hostWord.value);
   const user = option(parsed, "-l");
-  const target: TargetDraft = { kind: "ssh-host", value: host, source: "command", ...(configFile !== undefined ? { ambiguous: true } : {}) };
+  const target: TargetDraft = { kind: "ssh-host", value: host, source: "command", ...(configFile !== undefined || reroutes(parsed) ? { ambiguous: true } : {}) };
   const base = { family: "ssh" as const, infrastructure: true, targets: [target], selectors: [{ kind: "ssh-host" as const, value: user ? `${user}@${host}` : host }], resources: [host] };
   const local = sshCommandOptions(optionValues(parsed, "-o"));
   if (local) return unknown(`ssh ${host}`, `ssh option ${local} runs a command on this machine.`, base);
@@ -630,9 +756,11 @@ const scp: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, SCP_FLAGS);
   const { hosts, dynamic } = remoteHosts(parsed.positionals);
   const local = sshCommandOptions(optionValues(parsed, "-o"));
-  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command" }));
+  const ambiguous = hasOption(parsed, "-F") || reroutes(parsed);
+  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command", ...(ambiguous ? { ambiguous: true } : {}) }));
   if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
   if (local) return unknown("scp", `scp option ${local} runs a command on this machine.`, { family: "ssh", infrastructure: true, targets });
+  if (hasOption(parsed, "-S")) return unknown("scp -S", "scp -S runs another program in place of ssh.", { family: "ssh", infrastructure: true, targets });
   const destination = parsed.positionals[parsed.positionals.length - 1];
   const toRemote = destination !== undefined && remoteHosts([destination]).hosts.length > 0;
   return { family: "ssh", risk: toRemote ? writeRisk(destination.value.replace(/^[^:]*:/, "")) === "destructive" ? "destructive" : "mutating" : writerVerdict("scp", destination ? [destination] : []).risk,
@@ -652,6 +780,11 @@ const rsync: ToolHandler = (input) => {
   if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
   const base = { family: "ssh" as const, infrastructure: hosts.length > 0 || dynamic, targets, resources: shown(parsed.positionals) };
   if (option(parsed, "--rsync-path") !== undefined || optionValues(parsed, "-M", "--remote-option").length) return unknown("rsync", "--rsync-path runs a command on the remote host.", base);
+  // -e names the program that carries the connection; it runs on this machine.
+  const shells = optionValues(parsed, "-e", "--rsh");
+  if (shells.some((value) => value === null || !/^ssh(?:\s+[^;&|`$<>()\\]*)?$/.test(value.trim()) || sshCommandOptions(value.split(/\s+/)) !== null)) {
+    return unknown("rsync -e", "rsync -e runs a command on this machine to make the connection; Glyph cannot read it.", base);
+  }
   if ((hasLetter(parsed, "n", "--dry-run")) && parsed.dynamic.length === 0) return read("rsync (dry run)", base);
   if ([...parsed.options.keys()].some((name) => /^--delete|^--remove-source-files$/.test(name))) {
     return destroy("rsync --delete", "--delete removes files at the destination that the source does not have.", base);
@@ -702,11 +835,24 @@ const GIT_MUTATING = new Set([
   "rerere", "mergetool-dry", "citool-dry", "restore-staged", "unpack-objects", "prune-packed", "checkout-index", "merge-file",
 ]);
 
+/** git config keys that only hold data: setting one runs nothing later. */
+const GIT_CONFIG_DATA = new Set([
+  "user.name", "user.email", "init.defaultbranch", "pull.rebase", "pull.ff", "push.default", "push.autosetupremote",
+  "fetch.prune", "rebase.autostash", "color.ui", "merge.conflictstyle", "core.autocrlf",
+]);
+
+/** Options that choose the program git runs for the other side of a
+ *  connection, or configuration and templates that can run programs. */
+const GIT_REMOTE_PROGRAM = ["--upload-pack", "--receive-pack", "--exec", "--config", "--template"];
+const GIT_REMOTE_VERBS = new Set(["fetch", "pull", "clone", "ls-remote", "push", "archive"]);
+const GIT_OUTPUT_VERBS = new Set(["diff", "log", "show", "whatchanged", "range-diff", "diff-tree", "diff-files", "diff-index", "format-patch"]);
+
 const gitHandler: ToolHandler = (input) => {
   const head = parseArgs(input.args, GIT_GLOBAL, { commandAfter: 0 });
   const folderOption = option(head, "-C", "--work-tree", "--git-dir");
   const folder = folderOption !== undefined ? { path: folderOption, moves: false } : undefined;
   if (hasOption(head, "-c", "--config-env", "--exec-path")) return unknown("git -c", "git -c and --exec-path can make git run other programs.", { family: "git", folder });
+  if (hasOption(head, "--git-dir")) return unknown("git --git-dir", "--git-dir points git at another repository, whose configuration can run programs.", { family: "git", folder });
   if (head.unknown.length) return unknown("git", `git option ${head.unknown[0].name} is not one Glyph knows.`, { family: "git", folder });
   const verbWord = head.rest[0];
   if (!verbWord) return read("git", { family: "git", folder });
@@ -721,6 +867,30 @@ const gitHandler: ToolHandler = (input) => {
   const has = (...names: string[]) => argv.some((value) => names.includes(value) || names.some((name) => name.startsWith("--") && value.startsWith(`${name}=`)));
   const letter = (letters: string) => argv.some((value) => /^-[a-zA-Z]+$/.test(value) && [...letters].some((l) => value.includes(l)));
   const literal = args.every((word) => !word.dynamic);
+  if (GIT_REMOTE_VERBS.has(verb) && (has(...GIT_REMOTE_PROGRAM) || (verb === "clone" && argv.some((value) => /^-[cu]/.test(value) && !value.startsWith("--"))))) {
+    return unknown(operation, `git ${verb} is told which program to run for the remote side, or given configuration that can run programs.`, base);
+  }
+  if (verb === "grep" && (has("--open-files-in-pager") || argv.some((value) => /^-[a-zA-Z]*O/.test(value)))) {
+    return unknown(operation, "git grep -O opens the matches with another program.", base);
+  }
+  if (GIT_OUTPUT_VERBS.has(verb)) {
+    const outputs = optionWords(args, verb === "format-patch" ? ["-o"] : [], verb === "format-patch" ? ["--output", "--output-directory"] : ["--output"]);
+    if (outputs.length) return writerVerdict(operation, outputs, "mutating", { ...base, family: "git" });
+  }
+  if (verb === "rebase") {
+    const commands = optionWords(args, ["-x"], ["--exec"]);
+    if (commands.some((word) => word.dynamic)) return unknown(operation, "git rebase --exec runs a command built when it runs.", base);
+    for (const command of commands) input.nestedText(command.value);
+  }
+  if (verb === "bisect" && sub === "run") {
+    const rest = args.slice(args.findIndex((word) => word.value === "run") + 1);
+    if (!rest.length) return unknown(`${operation} run`, "git bisect run has no command Glyph can read.", base);
+    input.nestedWords(rest);
+    return change(`${operation} run`, base);
+  }
+  if (verb === "send-email" && has("--to-cmd", "--cc-cmd", "--header-cmd", "--sendmail-cmd", "--smtp-server")) {
+    return unknown(operation, "git send-email is told to run another program.", { ...base, infrastructure: true });
+  }
   switch (verb) {
     case "push": {
       if ((has("--dry-run") || letter("n")) && literal) return read(`${operation} --dry-run`, { ...base, infrastructure: true });
@@ -767,7 +937,14 @@ const gitHandler: ToolHandler = (input) => {
         return read(operation, { ...base, sensitive: listing && !positional.length || credential ? "secrets" : null,
           reasons: listing && !positional.length || credential ? ["Git configuration can contain credentials in remote URLs or helpers."] : [] });
       }
-      return change(operation, { ...base, impact: "Changes Git settings, including programs Git may run later." });
+      if (has("--edit") || letter("e") || sub === "edit") return unknown(operation, "It opens Git’s configuration in an editor, where any setting can change.", base);
+      if (has("--unset", "--unset-all", "--remove-section") || sub === "unset" || sub === "remove-section") return change(operation, { ...base, impact: "Removes Git settings." });
+      // Many keys name a program Git runs later: core.pager, core.fsmonitor,
+      // core.sshCommand, core.hooksPath, diff.external, alias.*.
+      const keyWord = sub === "set" || sub === "rename-section" ? positional[1] : positional[0];
+      const key = lit(keyWord)?.toLowerCase();
+      if (key && literal && GIT_CONFIG_DATA.has(key)) return change(operation, { ...base, impact: "Changes a Git setting." });
+      return unknown(operation, `Setting ${key ?? "a key chosen when the command runs"} can make Git run a program later.`, { ...base, impact: "Changes Git settings, including programs Git may run later." });
     }
     case "stash":
       if (!sub || sub === "push" || sub === "save" || sub === "pop" || sub === "apply" || sub === "branch" || sub === "create" || sub === "store") return change(`${operation}${sub ? ` ${sub}` : ""}`, base);
@@ -791,8 +968,10 @@ const gitHandler: ToolHandler = (input) => {
       return letter("d") ? destroy(`${operation} -d`, "It deletes a reference.", base) : change(operation, base);
     case "filter-branch": case "filter-repo":
       return destroy(operation, "It rewrites the repository’s history.", base);
-    case "archive":
-      return has("--output") || letter("o") ? change(operation, { ...base, writes: true }) : read(operation, base);
+    case "archive": {
+      const outputs = optionWords(args, ["-o"], ["--output"]);
+      return outputs.length ? writerVerdict(operation, outputs, "mutating", { ...base, family: "git" }) : read(operation, base);
+    }
     case "ls-remote":
       return read(operation, { ...base, infrastructure: true });
     case "lfs":
@@ -849,8 +1028,19 @@ const gh: ToolHandler = (input) => {
 
 /* ── Network clients ────────────────────────────────────────────────────── */
 
+/** Options whose value is a file curl writes on this machine. */
+const CURL_OUTPUT_SHORT = ["-o", "-D", "-c"];
+const CURL_OUTPUT_LONG = ["--output", "--dump-header", "--cookie-jar", "--trace", "--trace-ascii", "--stderr", "--libcurl", "--etag-save", "--hsts", "--alt-svc", "--output-dir"];
+
+/** The file -O saves: the last part of the URL's path. */
+function remoteName(url: ShellWord): ShellWord {
+  if (url.dynamic) return url;
+  const path = url.value.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "").replace(/[?#].*$/, "");
+  return { ...url, value: path.slice(path.lastIndexOf("/") + 1) || "index.html" };
+}
+
 const CURL = flags({
-  values: ["-X", "--request", "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "-F", "--form", "--form-string", "-T", "--upload-file", "-o", "--output", "-H", "--header", "-u", "--user", "-A", "--user-agent", "-e", "--referer", "-b", "--cookie", "-c", "--cookie-jar", "-K", "--config", "--url", "-x", "--proxy", "-m", "--max-time", "--connect-timeout", "-w", "--write-out", "-r", "--range", "--retry", "-E", "--cert", "--key", "--cacert", "--resolve", "--connect-to", "-Y", "-y", "-z", "--limit-rate", "--max-redirs", "--oauth2-bearer", "--aws-sigv4", "--interface", "--dns-servers", "--output-dir", "--variable", "--expand-url", "--expand-data", "--expand-header"],
+  values: ["-D", "--dump-header", "--trace", "--trace-ascii", "--stderr", "--libcurl", "--etag-save", "--etag-compare", "--hsts", "--alt-svc", "-X", "--request", "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "-F", "--form", "--form-string", "-T", "--upload-file", "-o", "--output", "-H", "--header", "-u", "--user", "-A", "--user-agent", "-e", "--referer", "-b", "--cookie", "-c", "--cookie-jar", "-K", "--config", "--url", "-x", "--proxy", "-m", "--max-time", "--connect-timeout", "-w", "--write-out", "-r", "--range", "--retry", "-E", "--cert", "--key", "--cacert", "--resolve", "--connect-to", "-Y", "-y", "-z", "--limit-rate", "--max-redirs", "--oauth2-bearer", "--aws-sigv4", "--interface", "--dns-servers", "--output-dir", "--variable", "--expand-url", "--expand-data", "--expand-header"],
   booleans: ["-s", "--silent", "-S", "--show-error", "-L", "--location", "-k", "--insecure", "-i", "--include", "-I", "--head", "-v", "--verbose", "-f", "--fail", "--fail-with-body", "-g", "--globoff", "-G", "--get", "-O", "--remote-name", "-J", "--remote-header-name", "-N", "--no-buffer", "--compressed", "--http1.1", "--http2", "--http3", "-#", "--progress-bar", "-4", "-6", "--create-dirs", "--remote-name-all", "-Z", "--parallel", "--no-progress-meter", "-q", "--disable"],
 });
 
@@ -863,12 +1053,28 @@ const curl: ToolHandler = (input) => {
   const upload = hasOption(parsed, "-T", "--upload-file");
   const explicit = option(parsed, "-X", "--request");
   const method = explicit === null ? null : (explicit ?? (upload ? "PUT" : sendsData && !hasOption(parsed, "-G", "--get") ? "POST" : hasOption(parsed, "-I", "--head") ? "HEAD" : "GET")).toUpperCase();
-  const writesLocal = hasOption(parsed, "-o", "--output", "-O", "--remote-name", "--remote-name-all", "-c", "--cookie-jar", "--output-dir");
+  const outputs = optionWords(input.args, CURL_OUTPUT_SHORT, CURL_OUTPUT_LONG);
+  if (hasOption(parsed, "-O", "--remote-name", "--remote-name-all")) {
+    const folder = optionWords(input.args, [], ["--output-dir"])[0];
+    for (const url of urls) {
+      const name = remoteName(url);
+      outputs.push(folder ? { ...name, value: `${folder.value}/${name.value}`, dynamic: name.dynamic || folder.dynamic, home: folder.home } : name);
+    }
+  }
+  const writesLocal = outputs.length > 0;
+  // A file sent with the request: -T file, -d @file, -F name=@file.
+  const sent = [...optionValues(parsed, "-T", "--upload-file"),
+    ...optionValues(parsed, "-d", "--data", "--data-binary", "--data-urlencode", "--data-ascii", "--json").map((value) => value?.startsWith("@") ? value.slice(1) : null),
+    ...optionValues(parsed, "-F", "--form").map((value) => /^[^=]*=[@<]([^;]+)/.exec(value ?? "")?.[1] ?? null)];
+  const sendsSecret = sent.some((value) => value !== null && sensitiveReadPath(value));
   const credentials = hasOption(parsed, "-u", "--user", "--oauth2-bearer") || optionValues(parsed, "-H", "--header").some((value) => value === null || /^\s*(?:authorization|x-api-key|cookie|x-auth-token)\s*:/i.test(value));
-  const extra = { writes: writesLocal, sensitive: credentials ? "secrets" as SensitiveKind : null, reasons: credentials ? ["The command carries credentials."] : [] };
+  const extra = { writes: writesLocal, sensitive: credentials || sendsSecret ? "secrets" as SensitiveKind : null,
+    reasons: [...(credentials ? ["The command carries credentials."] : []), ...(sendsSecret ? ["It sends a file that can contain credentials."] : [])] };
   if (method === null) return unknown("curl", "The request method is chosen when the command runs.", { ...base, ...extra, infrastructure: true });
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
-    return writesLocal ? change(`curl ${method}`, { ...base, ...extra, impact: "Downloads to a file on this machine." }) : read(`curl ${method}`, { ...base, ...extra });
+    if (!writesLocal) return read(`curl ${method}`, { ...base, ...extra });
+    const written = writerVerdict(`curl ${method}`, outputs, "mutating", { ...base, family: "network", impact: "Downloads to a file on this machine." });
+    return { ...written, sensitive: extra.sensitive, reasons: [...extra.reasons, ...(written.reasons ?? [])] };
   }
   if (method === "DELETE") return destroy("curl DELETE", "It sends a DELETE request.", { ...base, ...extra, infrastructure: true });
   if (/^(?:POST|PUT|PATCH)$/.test(method)) return change(`curl ${method}`, { ...base, ...extra, infrastructure: true, impact: `Sends a ${method} request that can change data on the server.` });
@@ -878,13 +1084,26 @@ const curl: ToolHandler = (input) => {
 const wget: ToolHandler = (input) => {
   const argv = values(input.args);
   const base = { family: "network" as const, resources: shown(nonOptions(input.args), 3) };
+  if (argv.some((value) => value === "-e" || /^-[a-zA-Z]*e$/.test(value) || value.startsWith("--execute") || value.startsWith("--config") || /^-e./.test(value))) {
+    return unknown("wget", "wget -e and --config run settings Glyph cannot read, including where files go.", base);
+  }
   if (argv.some((value) => /^--(?:post-data|post-file|body-data|body-file)/.test(value))) return change("wget POST", { ...base, infrastructure: true, impact: "Sends data to the server." });
   const method = argv.find((value) => value.startsWith("--method="))?.slice(9).toUpperCase();
   if (method === "DELETE") return destroy("wget DELETE", "It sends a DELETE request.", { ...base, infrastructure: true });
   if (method && method !== "GET" && method !== "HEAD") return change(`wget ${method}`, { ...base, infrastructure: true });
   const toStdout = argv.some((value, index) => /^-[a-zA-Z]*O-$/.test(value) || (/^-[a-zA-Z]*O$/.test(value) && argv[index + 1] === "-") || value === "--output-document=-");
   if (argv.includes("--spider") || toStdout) return read("wget", base);
-  return change("wget", { ...base, writes: true, impact: "Downloads files to this machine." });
+  const outputs = optionWords(input.args, ["-O", "-o", "-a"], ["--output-document", "--output-file", "--append-output", "--save-cookies"]);
+  const folder = optionWords(input.args, ["-P"], ["--directory-prefix"])[0];
+  if (!optionWords(input.args, ["-O"], ["--output-document"]).length) {
+    const urls = input.args.filter((word, index) => (word.dynamic || /^[a-z][a-z0-9+.-]*:\/\//i.test(word.value)) && !/^-/.test(input.args[index - 1]?.value ?? ""));
+    for (const url of urls) {
+      const name = remoteName(url);
+      outputs.push(folder ? { ...name, value: `${folder.value}/${name.value}`, dynamic: name.dynamic || folder.dynamic, home: folder.home } : name);
+    }
+  }
+  if (folder) outputs.push(folder);
+  return writerVerdict("wget", outputs, "mutating", { ...base, impact: "Downloads files to this machine." });
 };
 
 const httpie: ToolHandler = (input) => {
@@ -1188,6 +1407,12 @@ const nodePackage: ToolHandler = (input) => {
   if (verb === "exec" || verb === "x" || verb === "dlx" || verb === "npx" || verb === "create" || (verb === "init" && words.length > 1)) {
     return unknown(`${tool} ${verb}`, "It downloads or runs a package’s program, which Glyph cannot read.", { family: "package" });
   }
+  // Adding a named package fetches code from the registry whose install
+  // scripts run here; installing the project's own lockfile does not add any.
+  if (verb === "install" || verb === "i" || verb === "add" || verb === "a") {
+    const named = words.slice(1).filter((word) => word.dynamic || !word.value.startsWith("-"));
+    if (named.length) return unknown(`${tool} ${verb}`, `It installs ${shown(named, 3).join(", ")} from the registry; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
+  }
   if (NODE_INSTALL.has(verb) || verb === "config") return change(`${tool} ${verb}`, { family: "package", impact: "Changes installed packages or project files; install scripts may run." });
   if (verb === "run" || verb === "run-script" || verb === "rum" || verb === "urn") {
     if (!words[1]) return read(`${tool} run`, { family: "package" });
@@ -1206,6 +1431,29 @@ const npx: ToolHandler = (input) => unknown(input.program, `${input.program} dow
 const PACKAGE_READ = /^(?:list|ls|show|info|search|freeze|outdated|check|doctor|config|env|why|tree|deps|help|--version|-v|-V|version|leaves|desc|home|log|uses|cat|which|where|prefix|--prefix|policy|depends|rdepends|madison|query|provides|whatprovides|repolist|history|status)$/;
 const PACKAGE_DESTRUCTIVE = /^(?:purge|autoremove|autopurge|cleanup|clean|zap)$/;
 
+const PIP_VALUES = new Set(["-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
+  "-t", "--target", "--prefix", "--root", "--src", "--upgrade-strategy", "--python-version", "--platform", "--implementation", "--abi", "--only-binary",
+  "--no-binary", "--progress-bar", "--log", "--cache-dir", "--trusted-host", "--proxy", "--timeout", "--retries", "--exists-action", "--cert",
+  "--client-cert", "-C", "--config-settings", "--report", "--python", "-p"]);
+
+/** Packages named on the command line rather than the project's own files. */
+function namedPackages(args: readonly ShellWord[]): ShellWord[] {
+  const named: ShellWord[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (!word.dynamic && word.value.startsWith("-")) { if (PIP_VALUES.has(word.value)) index++; continue; }
+    if (!word.dynamic && (word.value === "." || /^(?:\.{1,2}\/|\/)/.test(word.value))) continue;
+    named.push(word);
+  }
+  return named;
+}
+
+const installsNamed = (tool: string, named: readonly ShellWord[]): ToolVerdict =>
+  unknown(`${tool} install`, `It installs ${shown(named, 3).join(", ")} from a package index; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
+
+/** Package managers whose `add` or `install` takes package names. */
+const NAMED_INSTALL: Readonly<Record<string, readonly string[]>> = { uv: ["add"], poetry: ["add"], pipenv: ["install"], pipx: ["install", "inject"] };
+
 const systemPackage: ToolHandler = (input) => {
   const name = input.program;
   const words = nonOptions(input.args);
@@ -1213,7 +1461,16 @@ const systemPackage: ToolHandler = (input) => {
   if (!verb) return onlyVersion(input.args) ? read(`${name} --version`, { family: "package" }) : unknown(name, `${name} without a command Glyph can read.`, { family: "package" });
   if (PACKAGE_READ.test(verb) || (verb === "config" && /^(?:get|list|show)$/.test(lit(words[1]) ?? ""))) return read(`${name} ${verb}`, { family: "package" });
   if (/^(?:publish|upload|push|release|deploy|yank)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: true, impact: "Publishes or changes a package in a registry." });
-  if (PACKAGE_DESTRUCTIVE.test(verb)) return change(`${name} ${verb}`, { family: "package", impact: "Removes packages, caches or configuration." });
+  if (PACKAGE_DESTRUCTIVE.test(verb)) return destroy(`${name} ${verb}`, `${name} ${verb} removes packages, caches or configuration.`, { family: "package", impact: "Removes packages, caches or configuration." });
+  const after = input.args.slice(input.args.indexOf(words[0]) + 1);
+  if (name === "uv" && verb === "pip" && lit(words[1]) === "install") {
+    const named = namedPackages(after.slice(after.indexOf(words[1]) + 1));
+    if (named.length) return installsNamed("uv pip", named);
+  }
+  if ((NAMED_INSTALL[name] ?? []).includes(verb)) {
+    const named = namedPackages(after);
+    if (named.length) return installsNamed(`${name} ${verb}`, named);
+  }
   if (/^(?:run|exec|x|shell|script)$/.test(verb)) {
     const rest = words.slice(1);
     if (!rest.length) return unknown(`${name} ${verb}`, `${name} ${verb} opens a shell or runs a project script.`, { family: "package" });
@@ -1307,10 +1564,8 @@ const interpreter: ToolHandler = (input) => {
   const moduleIndex = args.findIndex((word) => word.value === "-m");
   if (moduleIndex >= 0 && /^python/.test(name)) {
     const module = lit(args[moduleIndex + 1]) ?? "";
-    if (module === "pip") {
-      const verb = lit(args[moduleIndex + 2]) ?? "";
-      return PACKAGE_READ.test(verb) ? read("python -m pip", { family: "package" }) : change(`python -m pip ${verb}`.trim(), { family: "package", impact: "Installs or removes Python packages." });
-    }
+    // The same rules as pip itself: installing named packages is unknown.
+    if (module === "pip") return pipHandler({ ...input, program: "pip", args: args.slice(moduleIndex + 2) });
     if (module === "json.tool") return read("python -m json.tool", { family: "interpreter" });
     if (INTERPRETER_MODULES_LOCAL.has(module)) return change(`python -m ${module}`, { family: "package", impact: "Runs this project’s tests or tools on this machine." });
     return unknown(`python -m ${module}`, `It runs the ${module || "chosen"} module, which Glyph cannot read.`, { family: "interpreter" });
@@ -1320,9 +1575,14 @@ const interpreter: ToolHandler = (input) => {
 };
 
 const pipHandler: ToolHandler = (input) => {
-  const verb = lit(nonOptions(input.args)[0]) ?? "";
+  const verbWord = nonOptions(input.args)[0];
+  const verb = lit(verbWord) ?? "";
   if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
   if (PACKAGE_READ.test(verb) || verb === "download" || verb === "hash" || verb === "debug" || verb === "inspect") return read(`${input.program} ${verb}`, { family: "package" });
+  if (verb === "install") {
+    const named = namedPackages(input.args.slice(input.args.indexOf(verbWord) + 1));
+    if (named.length) return installsNamed(input.program, named);
+  }
   return change(`${input.program} ${verb}`.trim(), { family: "package", impact: "Installs or removes Python packages; install scripts may run." });
 };
 
@@ -1343,6 +1603,15 @@ const setCommand: ToolHandler = (input) => input.args.length
 
 const shellState = (impact: string): ToolHandler => (input) => change(input.program, { family: "shell", impact, resources: shown(input.args, 3) });
 
+/** hash, bind, bindkey, complete and compdef list their tables when given
+ *  nothing (or only listing flags); with anything else they change what a
+ *  later command name, key or completion runs. */
+const lookupState = (listing: RegExp): ToolHandler => (input) => {
+  if (input.args.every((word) => !word.dynamic && listing.test(word.value))) return read(input.program, { family: "shell" });
+  if (input.program === "hash" && input.args.every((word) => !word.dynamic && word.value === "-r")) return change("hash -r", { family: "shell", impact: "Clears the shell’s command lookup table." });
+  return unknown(input.program, `${input.program} with these arguments changes what a later command name, key or completion runs.`, { family: "shell", resources: shown(input.args, 3) });
+};
+
 const sourceCommand: ToolHandler = (input) => unknown(`${input.program} ${input.args[0]?.value ?? ""}`.trim(), "It runs a script in this shell; Glyph does not read scripts.", { family: "shell" });
 
 const repeatCommand: ToolHandler = (input) => unknown(input.program, "It runs an earlier command again from the shell history, which Glyph cannot see.", { family: "shell" });
@@ -1353,8 +1622,13 @@ const trapCommand: ToolHandler = (input) => input.args.length <= 1 && input.args
 const jobsControl: ToolHandler = (input) => unknown(input.program, `${input.program} resumes a job; Glyph cannot see what it is.`, { family: "shell" });
 
 const printers: ToolHandler = (input) => {
-  const printsVariable = input.program === "printf" && input.args.some((word) => word.value === "-v");
-  return printsVariable ? change("printf -v", { family: "shell" }) : read(input.program, { family: "shell" });
+  const at = input.program === "printf" ? input.args.findIndex((word) => word.value === "-v") : -1;
+  if (at < 0) return read(input.program, { family: "shell" });
+  const variable = input.args[at + 1];
+  if (!variable || variable.dynamic || codeEnvironmentVariable(variable.value.replace(/\[.*$/, "")) || plantsSubstitution(variable.value)) {
+    return unknown("printf -v", "printf -v sets a variable that changes which program runs, or one chosen when the command runs.", { family: "shell" });
+  }
+  return change("printf -v", { family: "shell" });
 };
 
 const printenv: ToolHandler = () => read("printenv", { family: "shell", sensitive: "secrets", reasons: ["It prints the environment, which can contain credentials."] });
@@ -1427,9 +1701,12 @@ const registry: Record<string, ToolHandler> = {
   shopt: shellState("Changes options of this shell."), setopt: shellState("Changes options of this shell."), unsetopt: shellState("Changes options of this shell."),
   ulimit: (input) => input.args.length === 0 || input.args.every((word) => /^-[a-zA-Z]*a?$/.test(word.value) && input.args.length === 1) ? read("ulimit", { family: "shell" }) : change("ulimit", { family: "shell" }),
   umask: (input) => input.args.length === 0 || input.args.every((word) => word.value === "-S" || word.value === "-p") ? read("umask", { family: "shell" }) : change("umask", { family: "shell" }),
-  hash: shellState("Changes the shell’s command lookup table."), rehash: shellState("Changes the shell’s command lookup table."),
-  bind: shellState("Changes key bindings in this shell."), bindkey: shellState("Changes key bindings in this shell."),
-  complete: shellState("Changes completion in this shell."), compdef: shellState("Changes completion in this shell."),
+  hash: lookupState(/^-l$/), rehash: shellState("Changes the shell’s command lookup table."),
+  bind: lookupState(/^-[pPlvVsSX]+$/), bindkey: lookupState(/^-[lL]$/),
+  complete: lookupState(/^-p$/), compdef: lookupState(/^$/),
+  let: evaluator, test: evaluator, "[": evaluator, "[[": evaluator, read: evaluator, getopts: evaluator,
+  dc: (input) => unknown(input.program, "dc can run shell commands (its ! command)."),
+  ldd: (input) => unknown(input.program, "ldd can run the program it inspects."),
   exit: shellState("Closes this shell."), logout: shellState("Closes this shell."), disown: shellState("Detaches jobs from this shell."),
   fg: jobsControl, bg: jobsControl, echo: printers, printf: printers, printenv,
   at: atCommand, batch: atCommand, atq: atCommand, atrm: (input) => change(input.program),
@@ -1442,6 +1719,7 @@ const registry: Record<string, ToolHandler> = {
 };
 
 for (const name of READ_ONLY) if (!registry[name]) registry[name] = ls;
+for (const name of Object.keys(READER_RULES)) registry[name] = ruledReader;
 for (const name of Object.keys(DESTRUCTIVE_PROGRAMS)) registry[name] = destructiveProgram;
 for (const name of EDITORS) registry[name] = editor;
 for (const name of SHELLS) registry[name] = shell;

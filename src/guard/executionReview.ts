@@ -152,7 +152,7 @@ function componentFor(target: InfraTarget, elsewhere: boolean, observed: Observe
 
 /* ── Folders and paths ───────────────────────────────────────────────────── */
 
-type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: string[] };
+type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: (string | null)[] };
 
 /** Resolve folder changes in order. A relative folder or path is resolved
  *  against every folder the shell may be in at that point, so a cd inside a
@@ -165,19 +165,21 @@ function planFolders(classification: CommandClassification, start: string | null
     const resolved = use.path === null ? [null] : [...new Set(current.map((base) => resolveLocalPath(base, use.path!, home)))];
     if (use.moves) {
       moves.push(...resolved);
-      current = [...new Set([...current, ...resolved])].slice(0, 32);
+      // Past 32 possible folders the rest count as one Glyph cannot name.
+      const next = [...new Set([...current, ...resolved])];
+      current = next.length > 32 ? [...next.slice(0, 31), null] : next;
     } else {
       actsIn.push(...resolved);
     }
   }
-  const paths = new Set<string>();
+  // A path Glyph cannot resolve (built at run time, ~user, no home folder)
+  // stays in the plan as null, which the policy treats as at least Reviewed.
+  const paths = new Set<string | null>();
   for (const path of classification.paths) {
-    for (const base of current) {
-      const resolved = resolveLocalPath(base, path, home);
-      if (resolved) paths.add(resolved);
-    }
+    if (path === null) { paths.add(null); continue; }
+    for (const base of current) paths.add(resolveLocalPath(base, path, home));
   }
-  return { moves, actsIn, paths: [...paths].slice(0, 128) };
+  return { moves, actsIn, paths: [...paths] };
 }
 
 /* ── Facts ───────────────────────────────────────────────────────────────── */
@@ -369,7 +371,7 @@ export async function prepareExecutionReview(command: string, options: Execution
   const local = evidence.location.kind === "local" && evidence.verified;
   const wantKubernetes = local && classification.targets.some((target) => target.kind === "kubernetes-context" && target.source === "default" && !target.ambiguous && target.host === null && target.container === null);
   const wantDocker = local && classification.targets.some((target) => target.kind === "other" && target.scope === "docker-context" && target.source === "default" && target.host === null && target.container === null);
-  const needsHome = local && (classification.folders.some((use) => use.path?.startsWith("~")) || classification.paths.some((path) => path.startsWith("~")));
+  const needsHome = local && (classification.folders.some((use) => use.path?.startsWith("~")) || classification.paths.some((path) => path !== null && path.startsWith("~")));
   const [observed, home] = await Promise.all([
     wantKubernetes || wantDocker ? observeTerminalContexts(evidence, { kubernetes: wantKubernetes, docker: wantDocker }) : Promise.resolve(null),
     needsHome ? localHome() : Promise.resolve(null),
@@ -382,7 +384,7 @@ export async function prepareExecutionReview(command: string, options: Execution
   const protection = resolveProtection({
     location: evidence.location,
     components,
-    ...(plan ? { folders: [...plan.moves, ...plan.actsIn], paths: plan.paths } : {}),
+    ...(plan ? { folders: [...plan.moves, ...plan.actsIn], paths: plan.paths, reachesBelow: classification.risk !== "read-only" } : {}),
   }, assignments);
   const credentialText = scanForSecrets("command", exact);
   const decision = decide(exact, classification, evidence, components, protection, credentialText, options);

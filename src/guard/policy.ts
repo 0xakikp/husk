@@ -15,6 +15,8 @@
  *
  * Everything here is pure: no terminal, file, network or preference access. */
 
+import { hasGlob, patternReaches } from "./glob";
+
 export type ProtectionLevel = "protected" | "reviewed" | "trusted";
 
 export const PROTECTION_LEVELS: readonly ProtectionLevel[] = ["protected", "reviewed", "trusted"];
@@ -98,10 +100,22 @@ function isAbsoluteFolder(value: string): boolean {
   return value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value) || /^\\\\[^\\]+\\[^\\]+/.test(value);
 }
 
-/** Trailing separators removed; the root stays the root. */
+/** One spelling per folder: Unicode NFC (macOS file systems treat the
+ *  composed and decomposed forms of a name as the same), and for POSIX
+ *  paths no repeated separators, no `.` parts and `..` applied. The root
+ *  stays the root. Symbolic links are not resolved. */
 export function normalizeFolder(value: string): string {
-  const trimmed = value.trim();
+  const trimmed = value.trim().normalize("NFC");
   if (/^[\\/]+$/.test(trimmed)) return "/";
+  if (trimmed.startsWith("/")) {
+    const parts: string[] = [];
+    for (const part of trimmed.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") parts.pop();
+      else parts.push(part);
+    }
+    return `/${parts.join("/")}`;
+  }
   const stripped = trimmed.replace(/[\\/]+$/, "");
   return /^[A-Za-z]:$/.test(stripped) ? `${stripped}\\` : stripped;
 }
@@ -193,8 +207,15 @@ export type ProtectionSubject = {
   folders?: readonly (string | null)[];
   /** Local only: absolute paths the command names. A path adds a reason only
    *  when it lies in a folder assigned a stricter level, so it can raise
-   *  protection and never lower it. Ignored unless the location is local. */
-  paths?: readonly string[];
+   *  protection and never lower it. A pattern (`*`, `?`, `[…]`) counts for
+   *  every assigned folder it could name; null is a path chosen when the
+   *  command runs, which raises protection to at least Reviewed. Ignored
+   *  unless the location is local. */
+  paths?: readonly (string | null)[];
+  /** The command can change what it names (not read-only), so a path that
+   *  contains an assigned folder counts for that folder too: `chmod -R` or
+   *  `rm -rf` on a parent reaches everything inside it. */
+  reachesBelow?: boolean;
 };
 
 export type ProtectionReasonSource =
@@ -339,11 +360,39 @@ export function resolveProtection(subject: ProtectionSubject, assignments: reado
     const current = location.folder ? folderAssignment(location.folder, assignments) : null;
     const currentLevel = current?.level ?? "trusted";
     const seenPaths = new Set<string>();
-    for (const path of subject.paths ?? []) {
-      const assignment = folderAssignment(path, assignments);
-      if (!assignment || RANK[assignment.level] <= RANK[currentLevel] || seenPaths.has(assignment.value)) continue;
+    const raise = (assignment: ProtectionAssignment, text: string) => {
+      if (RANK[assignment.level] <= RANK[currentLevel] || seenPaths.has(assignment.value)) return;
       seenPaths.add(assignment.value);
-      reasons.push({ kind: "workspace", value: assignment.value, level: assignment.level, source: "assigned", text: `It names ${normalizeFolder(path)}, inside ${assignment.value}, which is assigned ${PROTECTION_LEVEL_LABEL[assignment.level]}.` });
+      reasons.push({ kind: "workspace", value: assignment.value, level: assignment.level, source: "assigned", text });
+    };
+    const label = (assignment: ProtectionAssignment) => PROTECTION_LEVEL_LABEL[assignment.level];
+    for (const path of subject.paths ?? []) {
+      if (path === null) {
+        if (seenPaths.has("") || RANK.reviewed <= RANK[currentLevel]) continue;
+        seenPaths.add("");
+        reasons.push({ kind: "workspace", value: null, level: "reviewed", source: "unidentified", text: "It names a path built when the command runs, so Glyph cannot tell which folder it is in." });
+        continue;
+      }
+      const normalized = normalizeFolder(path);
+      if (hasGlob(normalized)) {
+        for (const assignment of assignments) {
+          if (assignment.kind !== "workspace" || assignment.level === "trusted") continue;
+          if (patternReaches(normalized, assignment.value, { ignoreCase: true })) {
+            raise(assignment, `It names ${normalized}, which can match files in ${assignment.value}, assigned ${label(assignment)}.`);
+          } else if (subject.reachesBelow && patternReaches(normalized, assignment.value, { ignoreCase: true, above: true })) {
+            raise(assignment, `It names ${normalized}, which can match a folder that contains ${assignment.value}, assigned ${label(assignment)}.`);
+          }
+        }
+        continue;
+      }
+      const assignment = folderAssignment(normalized, assignments);
+      if (assignment) raise(assignment, `It names ${normalized}, inside ${assignment.value}, which is assigned ${label(assignment)}.`);
+      if (subject.reachesBelow) {
+        for (const inner of assignments) {
+          if (inner.kind !== "workspace" || inner.level === "trusted" || normalizeFolder(inner.value) === normalized) continue;
+          if (folderContains(normalized, inner.value, true)) raise(inner, `It acts on ${normalized}, which contains ${inner.value}, assigned ${label(inner)}.`);
+        }
+      }
     }
   }
 

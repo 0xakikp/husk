@@ -8,6 +8,7 @@
 
 import type { ShellWord } from "./shellParse";
 import type { CommandRisk } from "./classify";
+import { patternNamesSample, sample, type PathSample } from "./glob";
 
 export type FlagTable = {
   /** Options that take a value, such as "--context" or "-n". */
@@ -177,6 +178,41 @@ export function lit(word: ShellWord | undefined): string | null {
   return word && !word.dynamic ? word.value : null;
 }
 
+/** A word the shell builds when the command runs, other than `~` and a
+ *  file name pattern: it could be any text, including an option. */
+export function runtimeWord(word: ShellWord): boolean {
+  return word.dynamic && word.home !== true && word.pattern !== true;
+}
+
+/** The words given to an output option, in any of its spellings: `-o x`,
+ *  `-ox`, `--output x` and `--output=x`. A short option may end a bundle
+ *  (`-ro x`). */
+export function optionWords(args: readonly ShellWord[], short: readonly string[], long: readonly string[] = []): ShellWord[] {
+  const out: ShellWord[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    const value = word.value;
+    if (value === "--" && !word.dynamic) break;
+    const next = args[index + 1];
+    const longName = long.find((name) => value === name || value.startsWith(`${name}=`));
+    if (longName) {
+      if (value === longName) { if (next) out.push(next); index++; }
+      else out.push({ ...word, value: value.slice(longName.length + 1), home: undefined });
+      continue;
+    }
+    for (const name of short) {
+      if (value === name) { if (next) out.push(next); index++; break; }
+      if (/^-[A-Za-z0-9]$/.test(name) && /^-[A-Za-z0-9]+$/.test(value) && value.endsWith(name[1]) && value.length > 2 && !value.startsWith("--")) {
+        if (next) out.push(next);
+        index++;
+        break;
+      }
+      if (value.startsWith(name) && value.length > name.length && !value.startsWith("--")) { out.push({ ...word, value: value.slice(name.length), home: undefined }); break; }
+    }
+  }
+  return out;
+}
+
 export function words(values: readonly string[]): ShellWord[] {
   return values.map((value) => ({ value, dynamic: false, splittable: false, quoted: false }));
 }
@@ -217,6 +253,46 @@ export function sensitiveReadPath(path: string): boolean {
   return value.length > 0 && SENSITIVE_READ.some((pattern) => pattern.test(value));
 }
 
+/** Names the read list stands for, for patterns: a pattern that could name
+ *  one of them (`~/.a?s/credential?`, `~/.ssh/id_*`) reads credentials. Each
+ *  one passes sensitiveReadPath, which a test checks. */
+export const SENSITIVE_READ_SAMPLES: readonly PathSample[] = [
+  ...[".env", ".env.local", ".env.production", ".env.development", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_rsa-cert", "id_ed25519-cert",
+    "key.pem", "server.key", "cert.p12", "cert.pfx", "store.jks", "app.keystore", "vault.kdbx", "client.ovpn", "key.asc", "key.gpg",
+    ".netrc", ".pgpass", ".npmrc", ".pypirc", ".git-credentials", ".vault-token", ".my.cnf", ".s3cfg", ".boto", ".htpasswd", ".dockercfg",
+    "kubeconfig", "kubeconfig.yaml", "credentials", "credential", "credentials.json", "credentials.csv",
+    "secret", "secrets", "secrets.json", "secrets.yaml", "secrets.yml", "password", "passwords", "passwd",
+    "token", "tokens", "token.json", "api_token", "access_token", "auth_token", "api-token", "private_key", "private_key.pem", "privatekey",
+    "terraform.tfstate", "terraform.tfstate.backup", "terraform.tfvars", "terraform.tfvars.json",
+    "service-account.json", "service_account.json", "serviceaccount.json",
+    ".bash_history", ".zsh_history", ".psql_history", ".mysql_history", ".python_history", ".node_repl_history",
+    "/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/master.passwd"].map((path) => sample(path)),
+  ...[".aws", ".ssh", ".gnupg", ".azure", ".oci", ".kube", ".docker", ".config/gh", ".config/gcloud", ".config/hub", ".config/op",
+    ".config/doctl", ".config/helm", "Library/Keychains"].map((path) => sample(path, true)),
+];
+
+/** A file name pattern that could name a file the read list covers. */
+export function sensitiveReadPattern(pattern: string): boolean {
+  return patternNamesSample(pattern, SENSITIVE_READ_SAMPLES);
+}
+
+const DATA_READ = /^\/var\/log(?:\/|$)|\.(?:log(?:\.\d+)?(?:\.gz)?|csv|tsv|sql(?:\.gz)?|dump|dmp|bak|db|sqlite3?|jsonl|ndjson|parquet)$/i;
+
+/** Logs, exports, dumps and databases: their contents can be customer data. */
+export function dataReadPath(path: string): boolean {
+  return DATA_READ.test(path.trim());
+}
+
+export const DATA_READ_SAMPLES: readonly PathSample[] = [
+  ...["app.log", "app.log.1", "app.log.gz", "data.csv", "data.tsv", "dump.sql", "dump.sql.gz", "db.dump", "db.dmp", "db.bak", "app.db",
+    "app.sqlite", "app.sqlite3", "events.jsonl", "events.ndjson", "table.parquet"].map((path) => sample(path)),
+  sample("/var/log", true),
+];
+
+export function dataReadPattern(pattern: string): boolean {
+  return patternNamesSample(pattern, DATA_READ_SAMPLES);
+}
+
 const SENSITIVE_WRITE = [
   /(?:^|\/)\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zprofile|zshenv|zlogin|zlogout|cshrc|tcshrc|kshrc|inputrc|login|gitconfig)$/i,
   /(?:^|\/)\.(?:ssh|aws|gnupg|azure|oci|kube|docker)(?:\/|$)/i,
@@ -235,6 +311,49 @@ export function writeRisk(path: string): CommandRisk {
   const value = path.trim();
   if (/^\/dev\/(?:null|stdout|stderr|tty|fd\/[0-2])$/.test(value)) return "read-only";
   return SENSITIVE_WRITE.some((pattern) => pattern.test(value)) ? "destructive" : "mutating";
+}
+
+/** Names the write list stands for; each passes writeRisk as destructive. */
+export const SENSITIVE_WRITE_SAMPLES: readonly PathSample[] = [
+  ...[".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout",
+    ".cshrc", ".tcshrc", ".kshrc", ".inputrc", ".login", ".gitconfig", "authorized_keys", "known_hosts", "crontab", "sudoers"].map((path) => sample(path)),
+  ...[".ssh", ".aws", ".gnupg", ".azure", ".oci", ".kube", ".docker", ".config/gh", ".config/gcloud", ".config/fish", ".config/git",
+    ".git/config", ".git/hooks", "Library/LaunchAgents", "Library/LaunchDaemons",
+    "/etc", "/bin", "/sbin", "/usr", "/boot", "/dev", "/lib", "/lib64", "/System", "/Library", "/var/root", "/root",
+    "/private/etc", "/private/var/root", "/private/var/db"].map((path) => sample(path, true)),
+];
+
+/** writeRisk for a file name pattern: destructive when it could name a
+ *  shell, SSH, credential or system file. */
+export function writeRiskPattern(pattern: string): CommandRisk {
+  return patternNamesSample(pattern, SENSITIVE_WRITE_SAMPLES) ? "destructive" : "mutating";
+}
+
+/** Assignments that change which program runs, inject code, or change what
+ *  later commands load or where `~` and `cd` lead. */
+const CODE_ENVIRONMENT = new RegExp(`^(?:${[
+  "PATH", "LD_[A-Z_]+", "DYLD_[A-Z_]+", "BASH_ENV", "ENV", "PROMPT_COMMAND", "PS[0-4]", "PROMPT[0-4]?", "RPROMPT[0-9]?", "RPS[12]",
+  "IFS", "SHELLOPTS", "BASHOPTS", "HOME", "CDPATH", "ZDOTDIR", "HISTFILE", "INPUTRC", "SHELL", "FPATH", "XDG_CONFIG_HOME",
+  "GIT_SSH", "GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_EXEC_PATH", "GIT_CONFIG[A-Z_0-9]*",
+  "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_TEMPLATE_DIR", "GIT_DIR", "GIT_COMMON_DIR", "SSH_ASKPASS", "SUDO_ASKPASS", "RSYNC_RSH", "CVS_RSH",
+  "PAGER", "MANPAGER", "GH_PAGER", "BAT_PAGER", "DELTA_PAGER", "SYSTEMD_PAGER", "LESSOPEN", "LESSCLOSE", "LESSKEY", "LESSKEYIN",
+  "EDITOR", "VISUAL", "KUBE_EDITOR", "KUBECTL_EXTERNAL_DIFF", "BROWSER", "GH_BROWSER",
+  "NODE_OPTIONS", "NODE_PATH", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME", "PERL5OPT", "PERL5LIB", "RUBYOPT", "RUBYLIB",
+  "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH", "RUSTC_WRAPPER", "RUSTC", "[Nn][Pp][Mm]_[Cc][Oo][Nn][Ff][Ii][Gg]_[A-Za-z0-9_]+",
+  "RIPGREP_CONFIG_PATH", "FZF_DEFAULT_COMMAND", "FZF_DEFAULT_OPTS", "FZF_DEFAULT_OPTS_FILE", "BAT_CONFIG_PATH", "WGETRC", "CURL_HOME",
+  // zsh arrays tied to the variables above, and hooks run at every prompt.
+  "path", "fpath", "cdpath", "module_path", "(?:precmd|preexec|chpwd|periodic|zshaddhistory|zshexit)_functions",
+].join("|")})$`);
+
+export function codeEnvironmentVariable(name: string): boolean {
+  return CODE_ENVIRONMENT.test(name);
+}
+
+/** Literal text containing `$(` or a backtick: stored in a variable or
+ *  given to let, [[, read or test, arithmetic evaluation runs it later
+ *  (`x='a[$(cmd)]'; (( x ))`). */
+export function plantsSubstitution(text: string): boolean {
+  return /\$\(|`/.test(text);
 }
 
 /** A program name as shown to the user. */

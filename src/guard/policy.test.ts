@@ -226,3 +226,59 @@ describe("resolution", () => {
     expect(result.reasons.map((reason) => reason.level)).toEqual(["protected", "reviewed", "trusted"]);
   });
 });
+
+/* Independent review of 92bd089 (Phase 10C): H1 and M4. */
+describe("review H1: paths Glyph cannot resolve, and patterns", () => {
+  it("a path built when the command runs is at least Reviewed", () => {
+    const result = resolveProtection(local("/home/dev", { paths: [null] }), []);
+    expect(result.level).toBe("reviewed");
+    expect(result.reasons.map((reason) => reason.text)).toContain("It names a path built when the command runs, so Glyph cannot tell which folder it is in.");
+  });
+
+  it("an unresolved path never lowers a stricter folder, and adds no reason there", () => {
+    const result = resolveProtection(local("/srv/prod", { paths: [null] }), [ws("/srv/prod", "protected")]);
+    expect(result.level).toBe("protected");
+    expect(result.reasons.some((reason) => reason.source === "unidentified")).toBe(false);
+  });
+
+  it("a pattern counts for every assigned folder it could name", () => {
+    const assignments = [ws("/srv/prod", "protected"), ws("/srv/stage", "reviewed")];
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv/pro?/app.conf"] }), assignments).level).toBe("protected");
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv/[ps]*/x"] }), assignments).level).toBe("protected");
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv/sta?e/x"] }), assignments).level).toBe("reviewed");
+    expect(resolveProtection(local("/home/dev", { paths: ["/home/dev/*.log"] }), assignments).level).toBe("trusted");
+  });
+
+  it("a changing command on a folder that contains an assigned one counts for it", () => {
+    const assignments = [ws("/srv/prod", "protected")];
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv"], reachesBelow: true }), assignments).level).toBe("protected");
+    expect(resolveProtection(local("/home/dev", { paths: ["/s?v"], reachesBelow: true }), assignments).level).toBe("protected");
+    // Reading a parent folder does not reach into the protected one.
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv"] }), assignments).level).toBe("trusted");
+    expect(resolveProtection(local("/home/dev", { paths: ["/s?v"] }), assignments).level).toBe("trusted");
+  });
+});
+
+describe("review M4: one spelling per folder", () => {
+  it("collapses repeated separators, . and .., and composes Unicode", () => {
+    expect(normalizeFolder("/srv//prod/./app/../")).toBe("/srv/prod");
+    expect(normalizeFolder("/srv/prod/..")).toBe("/srv");
+    expect(normalizeFolder("/../..")).toBe("/");
+    expect(normalizeFolder("/srv/cafe\u0301")).toBe("/srv/caf\u00e9");
+  });
+
+  it("assignments are stored in that spelling", () => {
+    expect(normalizeAssignmentValue("workspace", "/srv//prod/./")).toBe("/srv/prod");
+    expect(validateProtectionAssignments([ws("/srv/x/../prod", "protected")])).toEqual([ws("/srv/prod", "protected")]);
+  });
+
+  it("a folder or path written another way still matches", () => {
+    const assignments = [ws("/srv/prod", "protected"), ws("/srv/caf\u00e9", "reviewed")];
+    expect(folderAssignment("/srv//prod/api", assignments)?.level).toBe("protected");
+    expect(folderAssignment("/srv/x/../prod/api", assignments)?.level).toBe("protected");
+    expect(folderAssignment("/srv/cafe\u0301/menu", assignments)?.level).toBe("reviewed");
+    expect(resolveProtection(local("/home/dev", { paths: ["/srv/tmp/../prod/data"] }), assignments).level).toBe("protected");
+    // .. leaves the folder: this is not inside /srv/prod.
+    expect(folderAssignment("/srv/prod/../prod-copy", assignments)).toBeNull();
+  });
+});

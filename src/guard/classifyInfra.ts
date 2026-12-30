@@ -9,7 +9,7 @@
 import type { ShellWord } from "./shellParse";
 import type { CommandRisk, Selector, SensitiveKind, TargetDraft, ToolHandler, ToolInput, ToolVerdict } from "./classify";
 import {
-  dynamicBefore, flags, hasOption, lit, option, optionValues, parseArgs, shown, unknownBefore,
+  dynamicBefore, flags, hasOption, lit, option, optionValues, parseArgs, sensitiveReadPath, shown, unknownBefore,
   type Flags, type ParsedArgs,
 } from "./classifyArgs";
 
@@ -380,6 +380,67 @@ const DOCKER_RUN = flags({
   booleans: ["-i", "-t", "-d", "--rm", "--privileged", "--init", "-P", "--publish-all", "--read-only", "--interactive", "--tty", "--detach", "--no-healthcheck", "-q", "--quiet", "--disable-content-trust", "--oom-kill-disable"],
 });
 
+/* What a new container gets of the host beyond its own folders: the host's
+   process, network, IPC, UTS, user or cgroup namespace, added capabilities,
+   devices, a disabled security profile, or a bind mount of the host root, a
+   system folder, the users' homes, credentials or the Docker socket. Any of
+   them reaches past the container, so Glyph asks. */
+const DOCKER_HOST_NAMESPACES = ["--pid", "--network", "--net", "--ipc", "--uts", "--userns", "--cgroupns"] as const;
+const DOCKER_SYSTEM_ROOT = /^\/(?:$|(?:etc|var|run|proc|sys|dev|boot|usr|bin|sbin|lib|lib32|lib64|libx32|root|private|System|Library|snap|cores)(?:\/|$))/;
+const DOCKER_HOME_ROOT = /^\/(?:home|Users)(?:\/[^/]+)?\/?$/;
+
+/** The host folder a -v or --mount value binds: undefined for a named
+ *  volume or tmpfs, null when it cannot be read. */
+function dockerBindSource(name: string, value: string | null): string | null | undefined {
+  if (value === null) return null;
+  if (name === "--mount") {
+    const fields = new Map<string, string>();
+    for (const part of value.split(",")) {
+      const eq = part.indexOf("=");
+      fields.set((eq < 0 ? part : part.slice(0, eq)).trim().toLowerCase(), eq < 0 ? "" : part.slice(eq + 1).trim());
+    }
+    const type = fields.get("type") ?? "volume";
+    if (type === "tmpfs" || type === "npipe") return undefined;
+    const source = fields.get("source") ?? fields.get("src");
+    if (type === "volume") return source === undefined || !/^[/.~]/.test(source) ? undefined : source;
+    return source === undefined || source === "" ? null : source;
+  }
+  const source = value.split(":")[0];
+  return /^[/.~]/.test(source) ? source : undefined;
+}
+
+function dockerHostPath(source: string): boolean {
+  const path = source.replace(/\/+/g, "/");
+  return path === "" || DOCKER_SYSTEM_ROOT.test(path) || DOCKER_HOME_ROOT.test(path) || /docker\.sock/.test(path)
+    || /(?:^|\/)\.\.(?:\/|$)/.test(path) || sensitiveReadPath(path) || sensitiveReadPath(`${path.replace(/\/$/, "")}/`);
+}
+
+function dockerHostAccess(parsed: ParsedArgs): { reasons: string[]; paths: (string | null)[] } {
+  const reasons: string[] = [];
+  const paths: (string | null)[] = [];
+  if (hasOption(parsed, "--privileged")) reasons.push("--privileged gives the container the host’s devices and capabilities.");
+  for (const name of DOCKER_HOST_NAMESPACES) {
+    if (optionValues(parsed, name).some((value) => value === null || /^host$/i.test(value) || /^container:/i.test(value))) {
+      reasons.push(`${name} shares a namespace with the host or another container.`);
+    }
+  }
+  if (optionValues(parsed, "--cap-add").length) reasons.push("--cap-add gives the container extra privileges.");
+  if (optionValues(parsed, "--device").length) reasons.push("--device gives the container a host device.");
+  if (optionValues(parsed, "--security-opt").some((value) => value === null || /unconfined|label[=:]disable|no-new-privileges[=:]false/i.test(value))) {
+    reasons.push("--security-opt turns off a security profile.");
+  }
+  for (const name of ["-v", "--volume", "--mount"]) {
+    for (const value of optionValues(parsed, name)) {
+      const source = dockerBindSource(name, value);
+      if (source === undefined) continue;
+      paths.push(source);
+      if (source === null) reasons.push(`A ${name} host folder is chosen when the command runs.`);
+      else if (dockerHostPath(source)) reasons.push(`It mounts ${source} from the host, a system folder, a home folder, credentials or the Docker socket.`);
+    }
+  }
+  return { reasons: [...new Set(reasons)], paths };
+}
+
 const DOCKER_EXEC = flags({
   values: ["-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir", "--detach-keys"],
   booleans: ["-i", "-t", "-d", "--interactive", "--tty", "--detach", "--privileged"],
@@ -457,10 +518,12 @@ function containerTool(input: ToolInput, kind: "docker" | "podman"): ToolVerdict
       return unknownVerdict("docker", operation, "--entrypoint replaces the program the image runs.", { ...common, resources: shown(parsed.positionals) });
     }
     if (parsed.rest.length) input.nestedWords(parsed.rest, { container: `a new ${lit(image) ?? "image"} container` });
-    const hostAccess = hasOption(parsed, "--privileged") || optionValues(parsed, "-v", "--volume", "--mount").some((value) => value === null || /^\/(?::|$)|docker\.sock/.test(value));
-    return { ...common, risk: hostAccess ? "unknown" : "mutating", operation, resources: shown(parsed.positionals),
-      impact: "Starts a new container.",
-      reasons: hostAccess ? ["The container gets privileged access or the host’s root folder or Docker socket."] : [] };
+    const access = dockerHostAccess(parsed);
+    // Bind-mounted folders are this computer's only for the local engine;
+    // a remote engine's are on its host, which the target already reviews.
+    return { ...common, risk: access.reasons.length ? "unknown" : "mutating", operation, resources: shown(parsed.positionals),
+      impact: "Starts a new container.", reasons: access.reasons,
+      ...(common.infrastructure || input.remote ? {} : { paths: access.paths }) };
   }
   if (verb === "exec") {
     const parsed = parseArgs(args, DOCKER_EXEC, { commandAfter: 1 });

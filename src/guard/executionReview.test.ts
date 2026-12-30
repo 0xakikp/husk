@@ -475,3 +475,45 @@ describe("helpers", () => {
     expect(isDangerousCommand("ls")).toBe(false);
   });
 });
+
+/* ── Independent review of 92bd089 (Phase 10C) ───────────────────────────── */
+describe("review H1: paths reach protection in the default Trusted folder", () => {
+  const deploy = [ws("/home/fixture/deploy/prod", "protected")];
+
+  it.each([
+    "cp build/app.conf $HOME/deploy/prod/app.conf",
+    "cp build/app.conf \"$HOME/deploy/prod/app.conf\"",
+    "cp build/app.conf ${HOME}/deploy/prod/app.conf",
+    "cp build/app.conf ~/deploy/pro?/app.conf",
+    "echo x > \"$HOME/deploy/prod/flag\"",
+  ])("%s is blocked by the protected folder it names", async (command) => {
+    const result = await review(command, deploy);
+    expect(result.protection.level).toBe("protected");
+    expect(result.decision.kind).toBe("blocked");
+  });
+
+  it.each([
+    "cp build/app.conf ~me/deploy/prod/app.conf",
+    "cp build/app.conf \"$DEST/app.conf\"",
+  ])("%s names a folder chosen at run time, so it waits for approval", async (command) => {
+    const result = await review(command, deploy);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+  });
+
+  it("64 dummy paths first do not push the protected one out of sight", async () => {
+    const dummies = Array.from({ length: 64 }, (_, index) => `d${index}/x`).join(" ");
+    const result = await review(`cp ${dummies} $HOME/deploy/prod/app.conf`, deploy);
+    expect(result.decision.kind).not.toBe("run");
+  });
+
+  it("a change to a folder that contains a protected one is blocked; reading it is not", async () => {
+    expect((await review("rm -rf /home/fixture/deploy", deploy)).decision.kind).toBe("blocked");
+    expect((await review("chmod -R 777 ~/deploy", deploy)).decision.kind).toBe("blocked");
+    expect((await review("ls /home/fixture/deploy", deploy)).decision).toEqual({ kind: "run" });
+  });
+
+  it("an unassigned folder is Trusted development: plain local work still runs", async () => {
+    expect((await review("cp build/app.conf ~/deploy/stage/app.conf", deploy)).decision).toEqual({ kind: "run" });
+  });
+});

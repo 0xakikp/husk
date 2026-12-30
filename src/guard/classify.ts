@@ -12,10 +12,14 @@
  * Aliases, shell functions and scripts are invisible to it: a known name is
  * classified by what that program does, and a script by nothing at all. */
 
-import { parseShell, type ShellRedirect, type ShellWord } from "./shellParse";
+import { parseShell, type ParsedShell, type ShellRedirect, type ShellWord } from "./shellParse";
 import type { ProtectionTargetKind } from "./policy";
-import { programDisplay, sensitiveReadPath, writeRisk } from "./classifyArgs";
+import {
+  codeEnvironmentVariable, dataReadPath, dataReadPattern, plantsSubstitution, programDisplay, runtimeWord,
+  sensitiveReadPath, sensitiveReadPattern, writeRisk, writeRiskPattern,
+} from "./classifyArgs";
 import { assignmentHandler, toolHandler } from "./classifyTools";
+import { couldNameParent, expandBraces } from "./glob";
 
 export type CommandRisk = "read-only" | "mutating" | "unknown" | "destructive";
 
@@ -101,6 +105,10 @@ export type ToolVerdict = {
    *  env -C, terraform -chdir): the literal path, or null when it is chosen
    *  at run time. */
   folder?: FolderUse;
+  /** Host paths the command acts on that are not words of their own, such
+   *  as a bind mount's source in `-v src:dst`: null when chosen at run time.
+   *  They count for protection like any other path. */
+  paths?: (string | null)[];
   writes?: boolean;
   /** Runs with elevated privileges (ansible --become and similar). */
   elevated?: boolean;
@@ -169,10 +177,12 @@ export type CommandClassification = {
   targets: InfraTarget[];
   /** Folders it moves to or acts in, in order, beyond the terminal's own. */
   folders: FolderUse[];
-  /** Literal words that look like file paths, in order, from commands that
-   *  run on this machine. Used only to add caution: a path inside a folder
-   *  with a stricter assignment raises the protection level. */
-  paths: string[];
+  /** Words that look like file paths, in order, from commands that run on
+   *  this machine: literal paths, patterns (`~/deploy/pro?`) and null for a
+   *  word the shell builds when the command runs, which could be any path.
+   *  Used only to add caution: a path in a folder with a stricter assignment
+   *  raises the protection level, and a null path raises it to Reviewed. */
+  paths: (string | null)[];
   /** Why the risk is what it is, worst first. */
   reasons: string[];
   /** Set when some of the text could not be read. */
@@ -184,10 +194,13 @@ const MAX_INVOCATIONS = 200;
 const MAX_PATHS = 64;
 
 /** The path a word names, if it looks like one: absolute, home-relative or
- *  with a folder part. Option values (--file=x/y) count; URLs and remote
- *  copy targets (host:path) do not. */
+ *  with a folder part. Option values (--file=x/y, -o/x, of=/x) count; URLs
+ *  and remote copy targets (host:path) do not. */
 export function pathLike(word: string): string | null {
-  const value = /^--?[A-Za-z][\w-]*=/.test(word) ? word.slice(word.indexOf("=") + 1) : word;
+  const prefix = /^--?[A-Za-z][\w-]*=/.exec(word)?.[0]
+    ?? /^[A-Za-z_][\w.-]*=(?=[/~.])/.exec(word)?.[0]
+    ?? /^-[A-Za-z](?=\/|~(?:\/|$)|\.\.)/.exec(word)?.[0];
+  const value = prefix ? word.slice(prefix.length) : word;
   if (!value || value.startsWith("-")) return null;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value)) return null;
   if (/^[^/]*:/.test(value) && !value.startsWith("/")) return null;
@@ -195,9 +208,6 @@ export function pathLike(word: string): string | null {
   return null;
 }
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
-
-/** Assignments that change which program runs or inject code. */
-const CODE_ENVIRONMENT = /^(?:PATH|LD_[A-Z_]+|DYLD_[A-Z_]+|BASH_ENV|ENV|PROMPT_COMMAND|IFS|SHELLOPTS|BASHOPTS|GIT_SSH|GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_PAGER|GIT_EDITOR|GIT_EXEC_PATH|GIT_CONFIG[A-Z_]*|GIT_ASKPASS|SSH_ASKPASS|PAGER|EDITOR|VISUAL|NODE_OPTIONS|PYTHONSTARTUP|PYTHONPATH|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|LESSOPEN|LESSCLOSE|ZDOTDIR|HISTFILE)$/;
 
 /** A variable whose value is probably a credential. */
 const SECRET_VARIABLE = /\$\{?[A-Za-z0-9_]*(?:SECRET|TOKEN|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Za-z0-9_]*\}?/i;
@@ -215,21 +225,50 @@ type WalkContext = {
   container: string | null;
   elevated: boolean;
   env: ReadonlyMap<string, ShellWord>;
+  /** Reading the text as zsh does without interactive_comments: `#` is an
+   *  ordinary character, so `#…` is a command name. */
+  literalHash?: boolean;
 };
+
+/** The paths a word may name: a literal path, a pattern, or null for a word
+ *  the shell builds when the command runs. */
+function wordPaths(word: ShellWord): (string | null)[] {
+  if (!word.dynamic || word.home === true) {
+    const value = pathLike(word.value);
+    return value === null ? [] : [value];
+  }
+  if (!word.pattern) return [null];
+  const alternatives = expandBraces(word.value, 32);
+  if (!alternatives) return [null];
+  const out: (string | null)[] = [];
+  for (const alternative of alternatives) {
+    // ~user and ~+ name folders Glyph cannot resolve; `.*` can match `..`.
+    if (/^~(?!\/|$)/.test(alternative) || couldNameParent(alternative)) { out.push(null); continue; }
+    const value = pathLike(alternative);
+    if (value !== null) out.push(value);
+  }
+  return out;
+}
 
 class Collector {
   readonly invocations: Invocation[] = [];
   readonly findings: ShellFinding[] = [];
   readonly folders: FolderUse[] = [];
-  readonly paths: string[] = [];
+  readonly paths: (string | null)[] = [];
   problem: string | null = null;
   overflow = false;
+  /** More paths than Glyph reads: the ones past the limit are unseen. */
+  pathOverflow = false;
 
   path(ctx: WalkContext, word: ShellWord): void {
-    if (ctx.host !== null || ctx.container !== null || (word.dynamic && word.home !== true)) return;
-    const value = pathLike(word.value);
-    if (value === null || this.paths.length >= MAX_PATHS || this.paths.includes(value)) return;
-    this.paths.push(value);
+    if (ctx.host !== null || ctx.container !== null) return;
+    for (const path of wordPaths(word)) this.addPath(path);
+  }
+
+  addPath(path: string | null): void {
+    if (this.paths.includes(path)) return;
+    if (this.paths.length >= MAX_PATHS) { this.pathOverflow = true; return; }
+    this.paths.push(path);
   }
 
   finding(ctx: WalkContext, finding: Omit<ShellFinding, "host">): void {
@@ -240,6 +279,22 @@ class Collector {
     if (this.invocations.length >= MAX_INVOCATIONS) { this.overflow = true; return; }
     this.invocations.push(invocation);
   }
+
+  worst(): CommandRisk {
+    let risk: CommandRisk = "read-only";
+    for (const item of [...this.invocations, ...this.findings]) risk = worseRisk(risk, item.risk);
+    return risk;
+  }
+
+  merge(other: Collector): void {
+    for (const invocation of other.invocations) this.add(invocation);
+    this.findings.push(...other.findings);
+    this.folders.push(...other.folders);
+    for (const path of other.paths) this.addPath(path);
+    this.problem ??= other.problem;
+    this.overflow ||= other.overflow;
+    this.pathOverflow ||= other.pathOverflow;
+  }
 }
 
 function walkText(text: string, collector: Collector, ctx: WalkContext): void {
@@ -248,6 +303,25 @@ function walkText(text: string, collector: Collector, ctx: WalkContext): void {
     return;
   }
   const parsed = parseShell(text);
+  if (!parsed.features.has("comment")) {
+    walkParsed(parsed, collector, ctx);
+    return;
+  }
+  // zsh, the macOS default, reads `#` as a comment only with
+  // interactive_comments set; without it, `ls # ; rm -rf x` runs rm too.
+  // Read it both ways and keep both.
+  const commented = new Collector();
+  walkParsed(parsed, commented, ctx);
+  const literal = new Collector();
+  walkParsed(parseShell(text, { hashComments: false }), literal, { ...ctx, literalHash: true });
+  collector.merge(commented);
+  if (RISK_RANK[literal.worst()] > RISK_RANK[commented.worst()]) {
+    collector.finding(ctx, { risk: literal.worst(), reason: "zsh without interactive_comments (its default) runs the text after # as part of the command." });
+  }
+  collector.merge(literal);
+}
+
+function walkParsed(parsed: ParsedShell, collector: Collector, ctx: WalkContext): void {
   if (parsed.problem) {
     collector.problem ??= parsed.problem;
     collector.finding(ctx, { risk: "unknown", reason: `Glyph could not read all of it: ${parsed.problem}.` });
@@ -259,14 +333,21 @@ function walkText(text: string, collector: Collector, ctx: WalkContext): void {
     collector.finding(ctx, { risk: "mutating", reason: "It defines a shell function." });
   }
   for (const substitution of parsed.substitutions) walkText(substitution, collector, { ...ctx, depth: ctx.depth + 1 });
+  for (const word of parsed.loopWords) collector.path(ctx, word);
   for (const command of parsed.commands) {
     for (const redirect of command.redirects) redirectFinding(redirect, command.words.length === 0, collector, ctx);
-    const script = command.redirects.find((redirect) => redirect.op === "<<" || redirect.op === "<<-" || redirect.op === "<<<")?.body ?? null;
-    if (command.words.length) walkWords(command.words, collector, ctx, { piped: command.pipedFrom, script });
+    const input = command.redirects.find((redirect) => redirect.op === "<<" || redirect.op === "<<-" || redirect.op === "<<<");
+    // A here-document or here-string built at run time is input Glyph cannot see.
+    const built = input !== undefined && input.body === null;
+    if (command.words.length) walkWords(command.words, collector, ctx, { piped: command.pipedFrom || built, script: input?.body ?? null });
   }
 }
 
-const WRITE_OPS = new Set([">", ">>", ">|", "&>", "&>>", "<>"]);
+/** zsh's `>!`, `>>!`, `>>|`, `&>!`, `&>|`, `>&!` and `>&|` write even with
+ *  noclobber set, like bash's `>|`. */
+const WRITE_OPS = new Set([">", ">>", ">|", ">!", ">>|", ">>!", "&>", "&>>", "&>|", "&>!", ">&|", ">&!", "<>"]);
+/** Operators that empty the file first. */
+const TRUNCATE_OPS = new Set([">", ">|", ">!", "&>", "&>|", "&>!", ">&", ">&|", ">&!"]);
 const QUIET_SINK = /^\/dev\/(?:null|stdout|stderr|tty|fd\/[0-2])$/;
 
 function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Collector, ctx: WalkContext): void {
@@ -277,20 +358,28 @@ function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Col
   if (WRITE_OPS.has(redirect.op) || redirect.op === ">&") {
     if (!target.dynamic && QUIET_SINK.test(target.value)) return;
     collector.path(ctx, target);
-    const risk = writeRisk(target.value);
-    const path = target.dynamic ? "a file chosen when the command runs" : target.value;
+    if (runtimeWord(target)) {
+      collector.finding(ctx, { risk: "unknown", writes: true, reason: "It writes to a file chosen when the command runs, which could be a shell, SSH or credential file." });
+      return;
+    }
+    // Both shells expand a pattern in a redirection: `>> ~/.z?hrc` writes ~/.zshrc.
+    const risk = target.pattern ? writeRiskPattern(target.value) : writeRisk(target.value);
     if (risk === "destructive") {
       collector.finding(ctx, { risk, writes: true, reason: `It writes to ${target.value}, a shell, SSH, credential or system file.` });
-    } else if (alone && (redirect.op === ">" || redirect.op === ">|")) {
-      collector.finding(ctx, { risk: "destructive", writes: true, reason: `It empties ${path}.` });
+    } else if (alone && TRUNCATE_OPS.has(redirect.op)) {
+      collector.finding(ctx, { risk: "destructive", writes: true, reason: `It empties ${target.value}.` });
     } else {
-      collector.finding(ctx, { risk: "mutating", writes: true, reason: `It writes to ${path}.` });
+      collector.finding(ctx, { risk: "mutating", writes: true, reason: `It writes to ${target.value}.` });
     }
     return;
   }
   if (redirect.op === "<" || redirect.op === "<>") collector.path(ctx, target);
-  if ((redirect.op === "<" || redirect.op === "<&") && sensitiveReadPath(target.value)) {
+  if (redirect.op !== "<" && redirect.op !== "<&" && redirect.op !== "<>") return;
+  if (runtimeWord(target)) return;
+  if (target.pattern ? sensitiveReadPattern(target.value) : sensitiveReadPath(target.value)) {
     collector.finding(ctx, { risk: "read-only", sensitive: "secrets", reason: `It reads ${target.value}, which can contain credentials.` });
+  } else if (target.pattern ? dataReadPattern(target.value) : dataReadPath(target.value)) {
+    collector.finding(ctx, { risk: "read-only", sensitive: "data", reason: `It reads ${target.value}, which can contain customer data.` });
   }
 }
 
@@ -308,18 +397,23 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   const env = new Map(ctx.env);
   let index = 0;
   const assignments: string[] = [];
+  const planted: string[] = [];
   while (index < words.length && ASSIGNMENT.test(words[index].value)) {
     const name = ASSIGNMENT.exec(words[index].value)![1];
     const valueText = words[index].value.slice(words[index].value.indexOf("=") + 1);
     env.set(name, { ...words[index], value: valueText });
     collector.path(ctx, { ...words[index], value: valueText });
     assignments.push(name);
+    if (plantsSubstitution(valueText)) planted.push(name);
     index++;
   }
   for (const name of assignments) {
-    if (CODE_ENVIRONMENT.test(name)) {
+    if (codeEnvironmentVariable(name)) {
       collector.finding(ctx, { risk: "unknown", reason: `It sets ${name}, which changes which program runs or what it loads.` });
     }
+  }
+  for (const name of planted) {
+    collector.finding(ctx, { risk: "unknown", reason: `It stores a command substitution as text in ${name}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.` });
   }
   if (index >= words.length) {
     if (assignments.length) {
@@ -334,6 +428,11 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   const programWord = words[index];
   const args = words.slice(index + 1);
   const argv = words.slice(index).map((word) => word.value);
+  if (ctx.literalHash && !programWord.dynamic && !programWord.quoted && programWord.value.startsWith("#")) {
+    // zsh looks for a command named “#…”, finds none and runs nothing; its
+    // redirections and substitutions are read on their own.
+    return;
+  }
   for (const word of args) collector.path(ctx, word);
   if (programWord.dynamic) {
     record(collector, ctx, programWord.value || "?", argv, {
@@ -376,7 +475,7 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
     nestedText: (text, where) => walkText(text, collector, nestedCtx(where)),
   };
 
-  const wrapper = WRAPPERS[program];
+  const wrapper = Object.prototype.hasOwnProperty.call(WRAPPERS, program) ? WRAPPERS[program] : undefined;
   if (wrapper) {
     const result = wrapper(input);
     if (result.kind === "run") {
@@ -394,15 +493,25 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   }
 
   const handler = toolHandler(program);
-  const verdict: ToolVerdict = handler ? handler(input) : {
+  let verdict: ToolVerdict = handler ? handler(input) : {
     family: "unknown",
     risk: "unknown",
     operation: `runs ${programDisplay(programWord.value)}`,
     reasons: [`${programDisplay(programWord.value)} is not a program Glyph knows. It may be an alias, a shell function, a custom CLI or a script.`],
   };
+  // A word built at run time can become an option that runs or writes
+  // something (find "$X" with X=-delete, rg $FLAGS with --pre=…).
+  if (verdict.risk === "read-only" && !DYNAMIC_SAFE.has(program) && args.some(runtimeWord)) {
+    verdict = { ...verdict, risk: "unknown", reasons: [...(verdict.reasons ?? []), `${programDisplay(programWord.value)} is given an argument built when the command runs, which could be an option that runs or writes something.`] };
+  }
   if (verdict.folder && ctx.host === null && ctx.container === null) collector.folders.push(verdict.folder);
+  if (verdict.paths && ctx.host === null && ctx.container === null) for (const path of verdict.paths) collector.addPath(path);
   record(collector, ctx, program, argv, verdict);
 }
+
+/** Read-only programs whose arguments cannot turn into options that run or
+ *  write anything. */
+const DYNAMIC_SAFE = new Set(["echo", "true", "false", ":", "pwd", "test", "["]);
 
 function record(collector: Collector, ctx: WalkContext, program: string, argv: string[], verdict: ToolVerdict): void {
   const elevated = ctx.elevated || verdict.elevated === true;
@@ -550,16 +659,20 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
       }
       if (/^--unset=/.test(value) || /^-u./.test(value)) { index++; continue; }
       if (value === "-S" || value === "--split-string" || value.startsWith("--split-string=") || /^-S./.test(value)) {
-        const text = value === "-S" || value === "--split-string" ? args[index + 1]?.value ?? "" : value.replace(/^--split-string=|^-S/, "");
-        const rest = args.slice(value === "-S" || value === "--split-string" ? index + 2 : index + 1).map((w) => w.value);
-        input.nestedText([text, ...rest].join(" "));
+        const separate = value === "-S" || value === "--split-string";
+        if (separate ? args[index + 1]?.dynamic !== false : word.dynamic) return wrapperUnknown("env", "env -S runs text built when the command runs.");
+        const text = separate ? args[index + 1].value : value.replace(/^--split-string=|^-S/, "");
+        const rest = args.slice(separate ? index + 2 : index + 1);
+        // Its literal leftover is not what runs: `env -S ls "$X"`.
+        if (rest.some((w) => w.dynamic)) return wrapperUnknown("env", "env -S runs text built when the command runs.");
+        input.nestedText([text, ...rest.map((w) => w.value)].join(" "));
         return { kind: "verdict", verdict: { family: "shell", risk: "read-only", operation: "env -S" } };
       }
       if (value.startsWith("-")) return wrapperUnknown("env", "env has options Glyph cannot read.");
       const assignment = ASSIGNMENT.exec(value);
       if (assignment) {
         env.set(assignment[1], { ...word, value: value.slice(value.indexOf("=") + 1) });
-        if (CODE_ENVIRONMENT.test(assignment[1])) {
+        if (codeEnvironmentVariable(assignment[1])) {
           return wrapperUnknown("env", `It sets ${assignment[1]}, which changes which program runs or what it loads.`);
         }
         index++;
@@ -598,6 +711,12 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   stdbuf: plainWrapper(set("-i", "--input", "-o", "--output", "-e", "--error"), set()),
   caffeinate: plainWrapper(set("-t", "-w"), set("-d", "-i", "-m", "-s", "-u")),
   chronic: plainWrapper(set(), set("-e", "-v")),
+  // macOS arch runs a program for another architecture: arch -arm64 cmd.
+  arch: (input) => {
+    if (!input.args.length) return { kind: "verdict", verdict: { family: "shell", risk: "read-only", operation: "arch" } };
+    if (input.args.some((word) => !word.dynamic && /^-(?:e|d|c)$/.test(word.value))) return wrapperUnknown("arch", "arch changes the environment of the program it runs.");
+    return plainWrapper(set("-arch"), set("-32", "-64", "-i386", "-x86_64", "-x86_64h", "-arm64", "-arm64e", "-ppc", "-ppc64"))(input);
+  },
   timeout: plainWrapper(set("-s", "--signal", "-k", "--kill-after"), set("--preserve-status", "--foreground", "-v", "--verbose"), { positional: 1 }),
   gtimeout: plainWrapper(set("-s", "--signal", "-k", "--kill-after"), set("--preserve-status", "--foreground", "-v", "--verbose"), { positional: 1 }),
 };
@@ -607,6 +726,7 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
 function summarize(command: string, collector: Collector): CommandClassification {
   const { invocations, findings } = collector;
   if (collector.overflow) findings.push({ risk: "unknown", reason: "It runs more programs than Glyph reads at once.", host: null });
+  if (collector.pathOverflow) findings.push({ risk: "unknown", reason: "It names more paths than Glyph reads at once.", host: null });
   if (!invocations.length && !findings.length) {
     findings.push({ risk: "unknown", reason: "There is no command Glyph can read.", host: null });
   }
@@ -648,25 +768,27 @@ function summarize(command: string, collector: Collector): CommandClassification
 /** Classify one command line (or a multi-line script). Pure; never runs or
  *  expands anything. */
 export function classifyCommand(command: string): CommandClassification {
-  const collector = new Collector();
-  const root: WalkContext = { depth: 0, host: null, container: null, elevated: false, env: new Map() };
-  if (command.trim()) walkText(command, collector, root);
-  if (SECRET_VARIABLE.test(command)) {
-    collector.finding(root, { risk: "read-only", sensitive: "secrets", reason: "It expands a variable whose name suggests a credential." });
-  }
-  return summarize(command, collector);
+  return classifySteps([command], command);
 }
 
 /** Classify several commands that run one after another (workflow steps) as
- *  one result, each step read on its own. */
+ *  one result, each step read on its own. A failure inside the reader makes
+ *  the command unknown, never safe. */
 export function classifySteps(steps: readonly string[], command = steps.join("\n")): CommandClassification {
-  const collector = new Collector();
   const root: WalkContext = { depth: 0, host: null, container: null, elevated: false, env: new Map() };
-  for (const step of steps) {
-    if (step.trim()) walkText(step, collector, root);
-    if (SECRET_VARIABLE.test(step)) {
-      collector.finding(root, { risk: "read-only", sensitive: "secrets", reason: "It expands a variable whose name suggests a credential." });
+  try {
+    const collector = new Collector();
+    for (const step of steps) {
+      if (step.trim()) walkText(step, collector, root);
+      if (SECRET_VARIABLE.test(step)) {
+        collector.finding(root, { risk: "read-only", sensitive: "secrets", reason: "It expands a variable whose name suggests a credential." });
+      }
     }
+    return summarize(command, collector);
+  } catch {
+    const collector = new Collector();
+    collector.problem = "the command could not be read";
+    collector.finding(root, { risk: "unknown", reason: "Glyph could not read this command." });
+    return summarize(command, collector);
   }
-  return summarize(command, collector);
 }

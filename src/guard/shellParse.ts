@@ -17,17 +17,23 @@ export type ShellWord = {
    *  this into several words, or none, when it runs. */
   splittable: boolean;
   quoted: boolean;
-  /** The only expansion is a leading `~` or `~/`: the word is the home
-   *  folder or a path inside it. `dynamic` stays true. */
+  /** The only expansion is a leading `~`, `~/`, `$HOME` or `${HOME}`: the
+   *  word is the home folder or a path inside it, written `~…` in `value`.
+   *  `dynamic` stays true. */
   home?: boolean;
+  /** Unquoted `*`, `?`, `[…]` or a brace list are the only run-time part:
+   *  `value` is the pattern itself, so it can be compared with what it might
+   *  name. `dynamic` stays true. */
+  pattern?: boolean;
 };
 
 export type ShellRedirect = {
   op: string;
   fd: string | null;
   target: ShellWord | null;
-  /** The body of a here-document or the text of a here-string. */
-  body?: string;
+  /** The body of a here-document or the text of a here-string; null when
+   *  the shell builds it when the command runs. */
+  body?: string | null;
 };
 
 export type SimpleCommand = {
@@ -43,10 +49,16 @@ export type ShellFeature =
   | "pipe" | "chain" | "sequence" | "background" | "subshell" | "group"
   | "substitution" | "process-substitution" | "redirection" | "here-document"
   | "control-flow" | "function-definition" | "expansion" | "glob"
-  | "history-expansion";
+  | "history-expansion"
+  /** A word-initial `#` started a comment. zsh, the macOS default, reads
+   *  `#` as a comment only with interactive_comments on; without it `#` and
+   *  the text after it are words of the command. */
+  | "comment";
 
 export type ParsedShell = {
   commands: SimpleCommand[];
+  /** The words a for or select loop goes through; file names count. */
+  loopWords: ShellWord[];
   /** The text of every `$(…)`, backtick and `<(…)`: they run too. */
   substitutions: string[];
   features: Set<ShellFeature>;
@@ -60,6 +72,39 @@ type Token =
   | { kind: "redirect"; op: string; fd: string | null };
 
 const MAX_LENGTH = 65_536;
+
+export type ShellReading = {
+  /** A word-initial `#` starts a comment (bash, and zsh with
+   *  interactive_comments). False reads it as zsh does by default: a
+   *  literal `#`, so the rest of the line is a command. */
+  hashComments?: boolean;
+};
+
+const ANSI_SIMPLE: Readonly<Record<string, string>> = {
+  a: "\u0007", b: "\b", e: "\u001b", E: "\u001b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v",
+  "\\": "\\", "'": "'", '"': '"', "?": "?",
+};
+
+/** The text of `$'…'` as both bash 3.2 (macOS) and zsh decode it, or null
+ *  when the two shells disagree or the result is not plain text: `\u`, `\c`,
+ *  `\C-`, `\M-` and unknown escapes are read differently by each, and an
+ *  octal or hex escape can make a NUL or a raw non-ASCII byte. */
+export function decodeAnsiC(body: string): string | null {
+  let out = "";
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c !== "\\") { out += c; continue; }
+    const next = body[i + 1] ?? "";
+    if (Object.prototype.hasOwnProperty.call(ANSI_SIMPLE, next)) { out += ANSI_SIMPLE[next]; i++; continue; }
+    const numeric = /^(?:[0-7]{1,3}|x[0-9A-Fa-f]{1,2})/.exec(body.slice(i + 1))?.[0];
+    if (!numeric) return null;
+    const code = (numeric[0] === "x" ? parseInt(numeric.slice(1), 16) : parseInt(numeric, 8)) & 0xff;
+    if (code === 0 || code > 0x7f) return null;
+    out += String.fromCharCode(code);
+    i += numeric.length;
+  }
+  return out;
+}
 
 /** Index of the `)` closing the `(` before `start`, respecting quotes,
  *  escapes and nesting; -1 if there is none. */
@@ -109,13 +154,15 @@ function historyExpands(next: string | undefined): boolean {
   return next !== undefined && !" \t\r\n=(".includes(next);
 }
 
-const REDIRECT_OPS = ["<<<", "<<-", "&>>", "<<", "<>", "<&", ">>", ">&", ">|", "&>", "<", ">"];
+/** Longest first. zsh's `>!`, `>>!`, `>>|`, `>&!` and `>&|` write even
+ *  with noclobber set, as bash's `>|` does. */
+const REDIRECT_OPS = ["<<<", "<<-", "&>>", ">>!", ">>|", ">&!", ">&|", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&>", "<", ">"];
 
-function lex(text: string): { tokens: Token[]; substitutions: string[]; features: Set<ShellFeature>; heredocs: string[]; problem: string | null } {
+function lex(text: string, reading: ShellReading = {}): { tokens: Token[]; substitutions: string[]; features: Set<ShellFeature>; heredocs: (string | null)[]; problem: string | null } {
   const tokens: Token[] = [];
   const substitutions: string[] = [];
   const features = new Set<ShellFeature>();
-  const heredocs: string[] = [];
+  const heredocs: (string | null)[] = [];
   const pendingHeredocs: { delimiter: string; strip: boolean; expands: boolean }[] = [];
   let value = "";
   let started = false;
@@ -126,20 +173,40 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
   let problem: string | null = null;
 
   let home = false;
-  const reset = () => { value = ""; started = false; dynamic = false; splittable = false; quoted = false; plainDigits = true; home = false; };
+  /** Something other than a glob pattern decides the text at run time. */
+  let expanded = false;
+  let globbed = false;
+  /** The unquoted, unescaped text: where brace expansion happens. */
+  let bare = "";
+  let escaped = false;
+  const reset = () => { value = ""; started = false; dynamic = false; splittable = false; quoted = false; plainDigits = true; home = false; expanded = false; globbed = false; bare = ""; escaped = false; };
   const flush = () => {
     if (started) {
-      if (!quoted && /\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(value)) { dynamic = true; splittable = true; features.add("expansion"); }
+      let braced = false;
+      if (/\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(bare)) {
+        dynamic = true; splittable = true; features.add("expansion");
+        // Spelled out exactly only when the whole word is plain text.
+        if (quoted || escaped) expanded = true; else braced = true;
+      }
       const homeOnly = home && !dynamic && /^~(?:\/|$)/.test(value);
-      tokens.push({ kind: "word", word: { value, dynamic: dynamic || home, splittable, quoted, ...(homeOnly ? { home: true } : {}) } });
+      const patternOnly = (globbed || braced) && !expanded;
+      tokens.push({ kind: "word", word: { value, dynamic: dynamic || home, splittable, quoted, ...(homeOnly ? { home: true } : {}), ...(patternOnly ? { pattern: true } : {}) } });
     }
     reset();
   };
-  const sub = (inner: string) => { substitutions.push(inner); features.add("substitution"); dynamic = true; started = true; plainDigits = false; };
+  const sub = (inner: string) => { substitutions.push(inner); features.add("substitution"); dynamic = true; expanded = true; started = true; plainDigits = false; };
 
   /** `$…` at index i (the `$`); returns the index after it. Outside double
    *  quotes the result is split into words when the command runs. */
   const dollar = (i: number, inQuotes: boolean): number => {
+    // `$HOME` or `${HOME}` starting a word is the home folder, as `~` is.
+    if (value === "" && !dynamic && !home) {
+      const homeName = /^\$(?:HOME(?![A-Za-z0-9_])|\{HOME\})/.exec(text.slice(i));
+      if (homeName) {
+        value = "~"; home = true; started = true; plainDigits = false; features.add("expansion");
+        return i + homeName[0].length;
+      }
+    }
     if (!inQuotes && (text[i + 1] === "(" || text[i + 1] === "{" || /[A-Za-z_0-9@*#?$!-]/.test(text[i + 1] ?? ""))) splittable = true;
     const next = text[i + 1];
     if (next === "(" && text[i + 2] === "(") {
@@ -147,7 +214,7 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       if (end < 0 || text[end + 1] !== ")") { problem ??= "an arithmetic expansion is not closed"; return text.length; }
       const inner = text.slice(i + 3, end);
       if (/\$\(|`/.test(inner)) sub(inner);
-      dynamic = true; started = true; plainDigits = false; features.add("expansion");
+      dynamic = true; expanded = true; started = true; plainDigits = false; features.add("expansion");
       return end + 2;
     }
     if (next === "(") {
@@ -161,11 +228,11 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       if (end < 0) { problem ??= "a parameter expansion is not closed"; return text.length; }
       const inner = text.slice(i + 2, end);
       if (/\$\(|`/.test(inner)) sub(inner.replace(/^[^$`]*?(?=\$\(|`)/, ""));
-      dynamic = true; started = true; plainDigits = false; features.add("expansion");
+      dynamic = true; expanded = true; started = true; plainDigits = false; features.add("expansion");
       return end + 1;
     }
     const name = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(text.slice(i + 1));
-    if (name) { dynamic = true; started = true; plainDigits = false; features.add("expansion"); return i + 1 + name[0].length; }
+    if (name) { dynamic = true; expanded = true; started = true; plainDigits = false; features.add("expansion"); return i + 1 + name[0].length; }
     value += "$"; started = true; plainDigits = false;
     return i + 1;
   };
@@ -177,7 +244,7 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       const next = text[i + 1];
       if (next === undefined) { value += "\\"; started = true; i++; continue; }
       if (next === "\n") { i += 2; continue; }
-      value += next; started = true; plainDigits = false; i += 2; continue;
+      value += next; started = true; plainDigits = false; escaped = true; i += 2; continue;
     }
     if (c === "'") {
       const end = text.indexOf("'", i + 1);
@@ -185,14 +252,15 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       value += text.slice(i + 1, end); started = true; quoted = true; plainDigits = false; i = end + 1; continue;
     }
     if (c === "$" && text[i + 1] === "'") {
-      // ANSI-C quoting can spell any program name with escapes.
+      // ANSI-C quoting can spell any text with escapes: decode it as the
+      // shell does, so `$'-delet\145'` is read as `-delete`.
       let j = i + 2;
-      let body = "";
-      for (; j < text.length && text[j] !== "'"; j++) {
-        if (text[j] === "\\") { dynamic = true; body += text[j + 1] ?? ""; j++; } else body += text[j];
-      }
+      for (; j < text.length && text[j] !== "'"; j++) if (text[j] === "\\") j++;
       if (j >= text.length) { problem ??= "a quote is not closed"; break; }
-      value += body; started = true; quoted = true; plainDigits = false; i = j + 1; continue;
+      const decoded = decodeAnsiC(text.slice(i + 2, j));
+      if (decoded === null) { dynamic = true; expanded = true; value += text.slice(i + 2, j).replace(/\\(.)/g, "$1"); }
+      else value += decoded;
+      started = true; quoted = true; plainDigits = false; i = j + 1; continue;
     }
     if (c === '"') {
       let j = i + 1;
@@ -206,7 +274,7 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
           if (end < 0) { problem ??= "a backtick substitution is not closed"; j = text.length; break; }
           sub(text.slice(j + 1, end)); j = end + 1; continue;
         }
-        if (d === "!" && text[j + 1] !== '"' && historyExpands(text[j + 1])) { dynamic = true; features.add("history-expansion"); }
+        if (d === "!" && text[j + 1] !== '"' && historyExpands(text[j + 1])) { dynamic = true; expanded = true; features.add("history-expansion"); }
         value += d; j++;
       }
       if (j >= text.length) { problem ??= "a quote is not closed"; break; }
@@ -218,8 +286,11 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       if (end < 0) { problem ??= "a backtick substitution is not closed"; break; }
       sub(text.slice(i + 1, end)); splittable = true; i = end + 1; continue;
     }
-    if (c === "#" && !started) {
-      while (i < text.length && text[i] !== "\n") i++;
+    if (c === "#" && !started && reading.hashComments !== false) {
+      const end = text.indexOf("\n", i);
+      // Even a bare `#` is an argument to zsh: `git config core.pager #`.
+      features.add("comment");
+      i = end < 0 ? text.length : end;
       continue;
     }
     if (c === " " || c === "\t" || c === "\r") { flush(); i++; continue; }
@@ -241,9 +312,10 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
         }
         if (!closed) problem ??= "a here-document is not closed";
         const body = lines.join("\n");
-        // An unquoted delimiter expands the body: a substitution in it runs.
+        // An unquoted delimiter expands the body: a substitution in it runs,
+        // and a variable makes it text built when the command runs.
         if (expands && /\$\(|`/.test(body)) problem ??= "a here-document runs a command substitution";
-        heredocs.push(body);
+        heredocs.push(expands && /\$[A-Za-z_{0-9@*#?$!-]/.test(body) ? null : body);
       }
       continue;
     }
@@ -251,7 +323,8 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
     if (c === "&") {
       if (text[i + 1] === ">") {
         flush();
-        const op = text[i + 2] === ">" ? "&>>" : "&>";
+        // zsh's &>| and &>! write even with noclobber set.
+        const op = text[i + 2] === ">" ? "&>>" : text[i + 2] === "|" || text[i + 2] === "!" ? `&>${text[i + 2]}` : "&>";
         tokens.push({ kind: "redirect", op, fd: null }); features.add("redirection"); i += op.length; continue;
       }
       flush();
@@ -271,7 +344,7 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
         const end = closingParen(text, i + 2);
         if (end < 0) { problem ??= "a process substitution is not closed"; break; }
         substitutions.push(text.slice(i + 2, end));
-        features.add("process-substitution"); dynamic = true; started = true; plainDigits = false;
+        features.add("process-substitution"); dynamic = true; expanded = true; started = true; plainDigits = false;
         i = end + 1; continue;
       }
       let fd: string | null = null;
@@ -293,12 +366,15 @@ function lex(text: string): { tokens: Token[]; substitutions: string[]; features
       }
       continue;
     }
-    if (c === "!" && historyExpands(text[i + 1])) { dynamic = true; features.add("history-expansion"); }
+    if (c === "!" && historyExpands(text[i + 1])) { dynamic = true; expanded = true; features.add("history-expansion"); }
     value += c;
+    bare += c;
     started = true;
     if (!/[0-9]/.test(c)) plainDigits = false;
-    if (c === "*" || c === "?") { dynamic = true; splittable = true; features.add("glob"); }
-    if (c === "[" && text.indexOf("]", i) > i + 1 && value.length > 1) { dynamic = true; splittable = true; features.add("glob"); }
+    if (c === "*" || c === "?") { dynamic = true; splittable = true; globbed = true; features.add("glob"); }
+    // A bracket expression closes within the same word: `a[0-9]`, `[ab]`;
+    // `[`, `[[` and `[ -d . ]` are words of their own.
+    if (c === "[" && /^[^\s;&|<>()]+?\]/.test(text.slice(i + 1, i + 256))) { dynamic = true; splittable = true; globbed = true; features.add("glob"); }
     if (c === "~" && value === "~") { home = true; features.add("expansion"); }
     i++;
   }
@@ -314,21 +390,36 @@ const PREFIX_KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "u
 const CLOSING_KEYWORDS = new Set(["fi", "done", "}"]);
 
 /** Split a command into the simple commands a shell would run. */
-export function parseShell(text: string): ParsedShell {
+export function parseShell(text: string, reading: ShellReading = {}): ParsedShell {
   if (text.length > MAX_LENGTH) {
-    return { commands: [], substitutions: [], features: new Set(), problem: "the command is too long to read" };
+    return { commands: [], loopWords: [], substitutions: [], features: new Set(), problem: "the command is too long to read" };
   }
-  const { tokens, substitutions, features, heredocs, problem: lexProblem } = lex(text);
+  const { tokens, substitutions, features, heredocs, problem: lexProblem } = lex(text, reading);
   let problem = lexProblem;
   const commands: SimpleCommand[] = [];
   let current: SimpleCommand = { words: [], redirects: [], pipedFrom: false, background: false };
   let pendingRedirect: ShellRedirect | null = null;
+  const loopWords: ShellWord[] = [];
   let skipHeader = false;
+  let headerWords = 0;
+  /** A for or select header ended without `do`: zsh runs what follows as
+   *  the loop body (SHORT_LOOPS), bash refuses it. */
+  let awaitingDo = false;
+  /** In the condition of an if, elif, while or until. */
+  let condition = false;
   let heredocIndex = 0;
   let depth = 0;
+  const literal = (word: ShellWord, value: string) => !word.quoted && !word.dynamic && word.value === value;
 
   const finish = (pipedTo: boolean, background = false) => {
     if (pendingRedirect) { problem ??= "a redirection has no target"; pendingRedirect = null; }
+    const words = current.words;
+    // zsh runs words after `]]` as a command: `if [[ -d . ]] rm -rf x` and
+    // `[[ … ]] { … }` (SHORT_LOOPS and the brace forms); bash refuses them.
+    if (words.length > 2 && literal(words[0], "[[")) {
+      const close = words.findIndex((word, at) => at > 0 && literal(word, "]]"));
+      if (close > 0 && close < words.length - 1) problem ??= "words follow ]], which zsh runs as a command";
+    }
     if (current.words.length || current.redirects.length) {
       current.background = background;
       commands.push(current);
@@ -347,21 +438,41 @@ export function parseShell(text: string): ParsedShell {
       const word = token.word;
       if (pendingRedirect) {
         pendingRedirect.target = word;
-        if (pendingRedirect.op === "<<" || pendingRedirect.op === "<<-") pendingRedirect.body = heredocs[heredocIndex++] ?? "";
-        if (pendingRedirect.op === "<<<") pendingRedirect.body = word.value;
+        if (pendingRedirect.op === "<<" || pendingRedirect.op === "<<-") {
+          const body = heredocs[heredocIndex++];
+          pendingRedirect.body = body === undefined ? "" : body;
+        }
+        // A here-string built at run time is text Glyph cannot read.
+        if (pendingRedirect.op === "<<<") pendingRedirect.body = word.dynamic ? null : word.value;
         current.redirects.push(pendingRedirect);
         pendingRedirect = null;
         continue;
       }
       if (skipHeader) {
-        if (!word.quoted && word.value === "do") skipHeader = false;
+        if (literal(word, "do")) { skipHeader = false; continue; }
+        // A `{` in the word list is a word to both shells (`for f in x {; do`
+        // goes through x and {); zsh's brace body needs a ; or line first,
+        // and the awaitingDo check below sees that.
+        // The loop variable and `in` are not file names; the rest may be.
+        if (headerWords > 0 && !(headerWords === 1 && literal(word, "in"))) loopWords.push(word);
+        headerWords++;
         continue;
       }
       const atStart = current.words.length === 0 && current.redirects.length === 0;
+      if (awaitingDo) {
+        awaitingDo = false;
+        if (!(atStart && literal(word, "do"))) problem ??= "a for loop has a body without do, which zsh runs";
+      }
+      if (condition && !atStart && literal(word, "{")) problem ??= "a brace block follows an if or while condition, which zsh runs";
       if (atStart && !word.quoted && !word.dynamic) {
-        if (PREFIX_KEYWORDS.has(word.value)) { features.add(word.value === "{" ? "group" : "control-flow"); continue; }
+        if (PREFIX_KEYWORDS.has(word.value)) {
+          features.add(word.value === "{" ? "group" : "control-flow");
+          if (word.value === "if" || word.value === "elif" || word.value === "while" || word.value === "until") condition = true;
+          else if (word.value === "then" || word.value === "do" || word.value === "else" || word.value === "{") condition = false;
+          continue;
+        }
         if (CLOSING_KEYWORDS.has(word.value)) continue;
-        if (word.value === "for" || word.value === "select") { features.add("control-flow"); skipHeader = true; continue; }
+        if (word.value === "for" || word.value === "select") { features.add("control-flow"); skipHeader = true; headerWords = 0; continue; }
         if (word.value === "case" || word.value === "esac" || word.value === "coproc") { problem ??= `a ${word.value} statement cannot be read`; continue; }
         if (word.value === "function") {
           features.add("function-definition");
@@ -376,9 +487,17 @@ export function parseShell(text: string): ParsedShell {
     switch (token.op) {
       case "|": case "|&": features.add("pipe"); finish(true); break;
       case "&&": case "||": features.add("chain"); finish(false); break;
-      case ";": case "\n": if (token.op === ";") features.add("sequence"); finish(false); skipHeader = false; break;
-      case "&": features.add("background"); finish(false, true); break;
+      case ";": case "\n":
+        if (token.op === ";") features.add("sequence");
+        finish(false);
+        if (skipHeader) { skipHeader = false; awaitingDo = true; }
+        condition = false;
+        break;
+      case "&": features.add("background"); finish(false, true); condition = false; break;
       case "(": {
+        // zsh: `for f (a b) cmd` and `if cond (…)` run what the bash reading skips.
+        if (skipHeader) { problem ??= "a for loop has a body without do, which zsh runs"; break; }
+        if (condition && current.words.length) { problem ??= "a parenthesis follows an if or while condition, which zsh runs"; break; }
         // `name()` defines a function: the name is not run, the body is.
         if (current.words.length === 1 && tokens[index + 1]?.kind === "op" && (tokens[index + 1] as { op: string }).op === ")") {
           features.add("function-definition");
@@ -408,5 +527,6 @@ export function parseShell(text: string): ParsedShell {
   }
   finish(false);
   if (depth !== 0) problem ??= "a parenthesis is not balanced";
-  return { commands, substitutions, features, problem };
+  if (skipHeader) problem ??= "a for loop has no do";
+  return { commands, loopWords, substitutions, features, problem };
 }
