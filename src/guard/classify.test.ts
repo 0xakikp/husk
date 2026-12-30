@@ -1631,3 +1631,47 @@ describe("second review, low: what a container gets of the host, on the card", (
     expect(risk(command)).toBe("mutating");
   });
 });
+
+describe("second review, low: files given as lists, and programs named in options", () => {
+  it.each([
+    ["/usr/bin/time -o ~/.zshrc ls", "destructive"],
+    ["/usr/bin/time --output=.bashrc ls", "destructive"],
+    ["/usr/bin/time -ao ~/.profile ls", "destructive"],
+    ["/usr/bin/time -o \"$F\" ls", "unknown"],
+    ["/usr/bin/time -o timing.txt ls", "mutating"],
+    ["/usr/bin/time -o timing.txt rm -rf build", "destructive"],
+    ["/usr/bin/time -o /dev/null ls", "read-only"],
+    ["/usr/bin/time -p ls", "read-only"],
+    ["sort --compress-program=./x -S 1b README.md", "unknown"],
+    ["sort --compress-prog=gzip README.md", "unknown"],
+    ["wget --use-askpass=./x https://example.invalid/f", "unknown"],
+    ["wget --use-ask=./x https://example.invalid/f", "unknown"],
+  ])("%s is %s", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it.each([
+    "sort --files0-from ~/.ssh/id_rsa",
+    "sort --files0-from=names.txt",
+    "sort --files0=- < names.txt",
+    "sort -o sorted.txt ~/.aws/credentials",
+    "date -f ~/.ssh/id_rsa",
+    "date --file=.env",
+    "date --fi .env",
+    "wget -i ~/.aws/credentials",
+    "wget --input-file=.env",
+    "wget -nv -i.env",
+  ])("%s can show credentials", (command) => {
+    expect(classifyCommand(command).sensitive).toBe("secrets");
+  });
+
+  it.each(["sort README.md", "sort -o sorted.txt notes.txt", "date +%s", "date -j -f %Y-%m-%d 2026-01-01 +%s", "date -f dates.txt", "wget -i urls.txt"])("%s shows nothing secret", (command) => {
+    expect(classifyCommand(command).sensitive).toBe(null);
+  });
+
+  it("says why", () => {
+    expect(classifyCommand("sort --compress-program=./x README.md").reasons).toContain("sort --compress-program runs another program.");
+    expect(classifyCommand("sort --files0-from=names.txt").reasons).toContain("sort prints the files named in names.txt, which Glyph cannot see; they could hold credentials.");
+    expect(classifyCommand("date -f ~/.ssh/id_rsa").reasons).toContain("date -f prints each line of the file it cannot read as a date, so it shows what is in ~/.ssh/id_rsa.");
+  });
+});

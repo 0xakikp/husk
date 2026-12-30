@@ -15,7 +15,7 @@
 import { parseShell, type ParsedShell, type ShellRedirect, type ShellWord } from "./shellParse";
 import type { ProtectionTargetKind } from "./policy";
 import {
-  codeEnvironmentVariable, dataReadPath, dataReadPattern, plantsSubstitution, programDisplay, runtimeWord,
+  codeEnvironmentVariable, dataReadPath, dataReadPattern, optionWords, plantsSubstitution, programDisplay, runtimeWord,
   sensitiveReadPath, sensitiveReadPattern, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
 import { assignmentHandler, toolHandler } from "./classifyTools";
@@ -397,6 +397,18 @@ const WRITE_OPS = new Set([">", ">>", ">|", ">!", ">>|", ">>!", "&>", "&>>", "&>
 const TRUNCATE_OPS = new Set([">", ">|", ">!", "&>", "&>|", "&>!", ">&", ">&|", ">&!"]);
 const QUIET_SINK = /^\/dev\/(?:null|stdout|stderr|tty|fd\/[0-2])$/;
 
+/** A file a wrapper writes (time -o), read as a redirection to it is. */
+function wrapperWrite(target: ShellWord, collector: Collector, ctx: WalkContext): void {
+  collector.path(ctx, target, true);
+  if (runtimeWord(target)) {
+    collector.finding(ctx, { risk: "unknown", writes: true, reason: "It writes to a file chosen when the command runs, which could be a shell, SSH or credential file." });
+    return;
+  }
+  const risk = target.pattern ? writeRiskPattern(target.value) : writeRisk(target.value);
+  if (risk === "read-only") return;
+  collector.finding(ctx, { risk, writes: true, reason: risk === "destructive" ? `It writes to ${target.value}, a shell, SSH, credential or system file.` : `It writes to ${target.value}.` });
+}
+
 function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Collector, ctx: WalkContext): void {
   const target = redirect.target;
   if (!target) return;
@@ -560,6 +572,7 @@ function walkProgram(programWord: ShellWord, args: readonly ShellWord[], collect
     if (result.kind === "run") {
       // The wrapper's own words; the command it runs is read on its own.
       collect(args.slice(0, Math.max(0, args.length - result.words.length)));
+      for (const target of result.writes ?? []) wrapperWrite(target, collector, ctx);
       if (result.folder && ctx.host === null && ctx.container === null) collector.folders.push(result.folder);
       const next: WalkContext = { ...ctx, depth: ctx.depth + 1, elevated: ctx.elevated || result.elevated === true, env: result.env ?? env };
       if (next.depth > MAX_DEPTH) {
@@ -621,7 +634,8 @@ function record(collector: Collector, ctx: WalkContext, program: string, argv: s
 /* ── Wrappers ───────────────────────────────────────────────────────────── */
 
 type WrapperResult =
-  | { kind: "run"; words: readonly ShellWord[]; elevated?: boolean; env?: ReadonlyMap<string, ShellWord>; folder?: FolderUse }
+  /** writes: files the wrapper itself writes, such as time -o's report. */
+  | { kind: "run"; words: readonly ShellWord[]; elevated?: boolean; env?: ReadonlyMap<string, ShellWord>; folder?: FolderUse; writes?: readonly ShellWord[] }
   | { kind: "verdict"; verdict: ToolVerdict };
 
 type Wrapper = (input: ToolInput) => WrapperResult;
@@ -786,7 +800,13 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   },
   nohup: plainWrapper(set(), set()),
   setsid: plainWrapper(set(), set("-c", "--ctty", "-f", "--fork", "-w", "--wait")),
-  time: plainWrapper(set("-o", "--output", "-f", "--format"), set("-p", "-a", "--append", "-v", "--verbose", "-l")),
+  time: (input) => {
+    const result = plainWrapper(set("-o", "--output", "-f", "--format"), set("-p", "-a", "--append", "-v", "--verbose", "-l", "-q", "--quiet"))(input);
+    if (result.kind !== "run") return result;
+    // GNU time writes its report to -o FILE, replacing what was there.
+    const writes = optionWords(input.args.slice(0, input.args.length - result.words.length), ["-o"], ["--output"]);
+    return writes.length ? { ...result, writes } : result;
+  },
   nice: plainWrapper(set("-n", "--adjustment"), set()),
   ionice: plainWrapper(set("-c", "--class", "-n", "--classdata", "-p", "--pid", "-P", "--pgid", "-u", "--uid"), set("-t", "--ignore")),
   stdbuf: plainWrapper(set("-i", "--input", "-o", "--output", "-e", "--error"), set()),

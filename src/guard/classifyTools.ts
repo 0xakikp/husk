@@ -592,11 +592,33 @@ const jq: ToolHandler = (input) => {
 };
 
 const sort: ToolHandler = (input) => {
+  // GNU sort runs PROG to compress its temporary files, which -S 1b forces.
+  if (input.args.some((word) => !word.dynamic && longOptionName(word.value, ["--compress-program"]) !== undefined)) {
+    return unknown("sort", "sort --compress-program runs another program.");
+  }
   const parsed = parseArgs(input.args, flags({ values: ["-o", "--output", "-k", "--key", "-t", "--field-separator", "-S", "--buffer-size", "-T", "--temporary-directory", "--parallel", "--batch-size", "--files0-from"], booleans: [] }));
   const outputs = optionWords(input.args, ["-o"], ["--output"]);
-  if (outputs.length) return writerVerdict("sort -o", outputs);
-  return readerVerdict("sort", parsed.positionals);
+  // --files0-from=F sorts, and so prints, the files named in F.
+  const list = optionWords(input.args, [], ["--files0-from"])[0];
+  const listed: Partial<ToolVerdict> = list === undefined ? {} : {
+    sensitive: "secrets",
+    reasons: [`sort prints the files named in ${runtimeWord(list) ? "a file chosen when the command runs" : list.value === "-" ? "its input" : list.value}, which Glyph cannot see; they could hold credentials.`],
+  };
+  if (outputs.length) return withCarried(withCarried(writerVerdict("sort -o", outputs), carried("sorts", parsed.positionals)), listed);
+  return withCarried(readerVerdict("sort", parsed.positionals), listed);
 };
+
+/** GNU date -f FILE reads a date from each line of FILE and prints a line it
+ *  cannot read in its error, so the text of FILE shows. */
+function dateFiles(input: ToolInput, verdict: ToolVerdict): ToolVerdict {
+  const files = optionWords(input.args, ["-f"], ["--file"]).filter((word) => word.dynamic || word.value !== "-");
+  const content = readerVerdict("cat", files);
+  if (!content.sensitive) return verdict;
+  const named = files.find((word) => !runtimeWord(word) && (word.pattern ? sensitiveReadPattern(word.value) || dataReadPattern(word.value) : sensitiveReadPath(word.value) || dataReadPath(word.value)));
+  return { ...verdict, sensitive: content.sensitive, reasons: [
+    ...(named ? [`date -f prints each line of the file it cannot read as a date, so it shows what is in ${named.value}.`] : []), ...(content.reasons ?? []), ...(verdict.reasons ?? []),
+  ] };
+}
 
 const tee: ToolHandler = (input) => writerVerdict("tee", nonOptions(input.args), "mutating", { impact: "Writes its input to files." });
 
@@ -1031,8 +1053,8 @@ const sysctl: ToolHandler = (input) => input.args.some((word) => word.value === 
 
 const hostname: ToolHandler = (input) => nonOptions(input.args).length ? change(input.program, { impact: "Changes the machine’s host name." }) : read(input.program);
 
-const dateCommand: ToolHandler = (input) => input.args.some((word) => word.value === "-s" || word.value.startsWith("--set") || /^\d{8,}/.test(word.value))
-  ? change("date", { impact: "Changes the system clock." }) : read("date");
+const dateCommand: ToolHandler = (input) => dateFiles(input, input.args.some((word) => word.value === "-s" || word.value.startsWith("--set") || /^\d{8,}/.test(word.value))
+  ? change("date", { impact: "Changes the system clock." }) : read("date"));
 
 const accounts: ToolHandler = (input) => change(input.program, { impact: "Changes user accounts, groups or passwords." });
 
@@ -1654,6 +1676,16 @@ const curl: ToolHandler = (input) => {
 };
 
 const wget: ToolHandler = (input) => {
+  if (input.args.some((word) => !word.dynamic && longOptionName(word.value, ["--use-askpass"]) !== undefined)) {
+    return unknown("wget", "wget --use-askpass runs another program to ask for the password.", { family: "network", resources: shown(nonOptions(input.args), 3) });
+  }
+  // -i FILE fetches each line of FILE as a link: the log and the servers
+  // named see the lines.
+  const lists = optionWords(input.args, ["-i"], ["--input-file"]).filter((word) => word.dynamic || word.value !== "-");
+  return withCarried(wgetRequest(input), lists.length ? readerVerdict("cat", lists) : {});
+};
+
+function wgetRequest(input: ToolInput): ToolVerdict {
   const argv = values(input.args);
   const base = { family: "network" as const, resources: shown(nonOptions(input.args), 3) };
   if (argv.some((value) => value === "-e" || /^-[a-zA-Z]*e$/.test(value) || value.startsWith("--execute") || value.startsWith("--config") || /^-e./.test(value))) {
@@ -1676,7 +1708,7 @@ const wget: ToolHandler = (input) => {
   }
   if (folder) outputs.push(folder);
   return writerVerdict("wget", outputs, "mutating", { ...base, impact: "Downloads files to this machine." });
-};
+}
 
 const httpie: ToolHandler = (input) => {
   const words = nonOptions(input.args).map((word) => word.value);
