@@ -239,7 +239,7 @@ describe("review H1: paths Glyph cannot resolve, and patterns", () => {
   it("a path built when the command runs is at least Reviewed while a stricter folder is assigned", () => {
     const result = resolveProtection(local("/home/dev", { paths: [null] }), [ws("/srv/prod", "protected")]);
     expect(result.level).toBe("reviewed");
-    expect(result.reasons.map((reason) => reason.text)).toContain("It names a path built when the command runs, so Glyph cannot tell which folder it is in.");
+    expect(result.reasons.map((reason) => reason.text)).toContain("It names a path Glyph cannot resolve until the command runs, so Glyph cannot tell which folder it is in.");
     expect(resolveProtection(local("/home/dev", { paths: [null] }), [ws("/srv/stage", "reviewed")]).level).toBe("reviewed");
   });
 

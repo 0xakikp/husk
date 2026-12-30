@@ -385,7 +385,21 @@ describe("approval binding", () => {
   it("an assignment that keeps the level but changes the reason is still a change", async () => {
     const approved = await review("rm -rf build", [ws("/srv", "trusted")]);
     const check = checkApproval(approved.binding, (await review("rm -rf build", [ws("/srv/app", "trusted")])).binding);
-    expect(!check.ok && check.changes.join(" ")).toMatch(/assignments changed/);
+    expect(!check.ok && check.changes.join(" ")).toMatch(/protection assignment that applies changed/);
+  });
+
+  it("a switch to an unassigned context names the context and the assignment that applies, at the same level", async () => {
+    const staging = { kind: "kubernetes-context" as const, value: "staging", level: "reviewed" as const };
+    fake.contexts = { kubernetes: { context: "staging", namespace: "web", source: "config" }, docker: null, kubernetesReason: null, dockerReason: null };
+    const approved = await review("kubectl get pods", [staging]);
+    fake.contexts = { kubernetes: { context: "other", namespace: "web", source: "config" }, docker: null, kubernetesReason: null, dockerReason: null };
+    const check = checkApproval(approved.binding, (await review("kubectl get pods", [staging])).binding);
+    expect(check.ok).toBe(false);
+    const changes = !check.ok ? check.changes : [];
+    expect(changes).toContain("The Kubernetes, Docker or cloud context changed.");
+    expect(changes).toContain("The protection assignment that applies changed.");
+    // An unknown context is Reviewed execution too: the level did not change.
+    expect(changes).not.toContain("The protection level changed.");
   });
 
   it("the synchronous check catches a new prompt, a restart and a pane change", async () => {
@@ -693,7 +707,7 @@ describe("second review M2: paths chosen when the command runs", () => {
     const result = await review(command, [ws("/srv/prod", "protected")]);
     expect(result.protection.level).toBe("reviewed");
     expect(result.decision.kind).toBe("approve");
-    if (result.decision.kind === "approve") expect(result.decision.reasons).toContain("It names a path built when the command runs, so Glyph cannot tell which folder it is in.");
+    if (result.decision.kind === "approve") expect(result.decision.reasons).toContain("It names a path Glyph cannot resolve until the command runs, so Glyph cannot tell which folder it is in.");
   });
 
   it.each([

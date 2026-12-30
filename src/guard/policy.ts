@@ -383,7 +383,7 @@ export function resolveProtection(subject: ProtectionSubject, assignments: reado
       if (path === null) {
         if (seenPaths.has("") || RANK.reviewed <= RANK[currentLevel] || !stricter) continue;
         seenPaths.add("");
-        reasons.push({ kind: "workspace", value: null, level: "reviewed", source: "unidentified", text: "It names a path built when the command runs, so Glyph cannot tell which folder it is in." });
+        reasons.push({ kind: "workspace", value: null, level: "reviewed", source: "unidentified", text: "It names a path Glyph cannot resolve until the command runs, so Glyph cannot tell which folder it is in." });
         continue;
       }
       const normalized = normalizeFolder(path);

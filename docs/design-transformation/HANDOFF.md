@@ -1,4 +1,4 @@
-# Live handoff · 2026-12-30 · Final sprint (feature freeze, P0/P1/P2); Production Guard core integrated; conversations on the code verified natively; WS-C resumed
+# Live handoff · 2026-12-30 · Final sprint (feature freeze, P0/P1/P2); Production Guard integrated and verified natively; conversations on the code verified natively; WS-C handed back
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
@@ -6,7 +6,7 @@
 
 **Final sprint (operator brief 2026-12-30): feature freeze.** Only the approved roadmap is finished; nothing new is added. One worker runs beside the lead (swap 20.3 of 21.5 GB in use, 30 GB of disk free). The integrated worktrees `context`, `harden` and `identity` were removed; their branches stay.
 - **P0, security and release blockers:**
-  1. ~~The Production Guard core (WS-B, `ws/guard`)~~ **integrated 2026-12-30**: fast-forwarded to `804c52d` (34 commits) after the lead's review, with its coverage row (`f0e456c`), and pushed. Both review rounds' findings are fixed, except M3 (write-then-run), a documented limit (PHASE10C §15–§16). PHASE10C §13's native steps 8–16 remain with the lead. The failure note's Retry goes through the Guard, and says when it only typed the command at the prompt (`0abe1a0`).
+  1. ~~The Production Guard core (WS-B, `ws/guard`)~~ **integrated 2026-12-30**: fast-forwarded to `804c52d` (34 commits) after the lead's review, with its coverage row (`f0e456c`), and pushed. Both review rounds' findings are fixed, except M3 (write-then-run), a documented limit (PHASE10C §15–§16). PHASE10C §13's native steps 1–16 were run by the lead on the sandbox build (2026-12-30): all pass, three after fixes found there (a workflow approval after a new prompt, typed steps in Production protected, and *Attach anyway* reaching other chats), with the limits listed there. The failure note's Retry goes through the Guard, and says when it only typed the command at the prompt (`0abe1a0`).
   2. Developer browser security (WS-C, `ws/browser`, resumed 2026-12-30 on `f0e456c`). Before its fixes, browser commands take any webview label. Pages navigate anywhere. Remote pages load inside the main webview's Preview iframe. Terminal output opens Preview without a click (PHASE11 §6–§7). The lead reviews and integrates it when it hands back.
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
@@ -225,7 +225,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
 **Next action** (final sprint, P0 first; classification at the top):
-- P0 items 1 and 3 are done. The lead runs PHASE10C §13's native steps 8–16.
+- P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is running again, one worker beside the lead, told that a `preview` from output now arrives as an offer through `dispatchBridge(cmd, "output")`. The lead reviews and integrates it when it hands back.
 - Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17); 10C's task provenance and the repository check are next.
 - Phase 10E waits for the operator's brief.
@@ -233,8 +233,8 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parallel development** below is the live record.
 
-Last full regression (conversations on the code, 2026-12-30):
-- Vitest: 434 files (433 passed, 1 skipped) / 6,987 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (Production Guard native checks, 2026-12-30):
+- Vitest: 434 files (433 passed, 1 skipped) / 6,993 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 319.
 - Coverage: 68 rows / 149 refs / 160 commands (`guard_canonical_paths` and `connection_gh_pr_threads` added).
 - round02, updater, updates.test and the diff check pass.

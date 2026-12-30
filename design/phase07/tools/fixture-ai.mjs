@@ -8,15 +8,30 @@
 // and logs request shapes (not content) so evidence can be checked. With
 // GLYPH_FIXTURE_DUMP=<file> it also appends each request's messages to that
 // file, one JSON line each, to check exactly what Glyph sent (PHASE10B §6).
+// With GLYPH_FIXTURE_REPLY=<file> a chat request is answered with that file's
+// text, read at each request, so a native check can choose the command a reply
+// proposes (PHASE10C §13). Pilot, review, draft and Task Mode requests keep
+// their own replies, and an empty or missing file falls back to the canned ones.
 //
-//   [GLYPH_FIXTURE_CHUNK_MS=28] [GLYPH_FIXTURE_DUMP=file] node design/phase07/tools/fixture-ai.mjs [port=1234]
-import { appendFileSync } from "node:fs";
+//   [GLYPH_FIXTURE_CHUNK_MS=28] [GLYPH_FIXTURE_DUMP=file] [GLYPH_FIXTURE_REPLY=file] node design/phase07/tools/fixture-ai.mjs [port=1234]
+import { appendFileSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? 1234);
 // Pacing of the fixture's own stream, like a network model. A slower pace
 // (GLYPH_FIXTURE_CHUNK_MS=120) leaves time to demonstrate cancellation.
 const CHUNK_MS = Number(process.env.GLYPH_FIXTURE_CHUNK_MS ?? 28);
+
+function chosenReply() {
+  const file = process.env.GLYPH_FIXTURE_REPLY;
+  if (!file) return null;
+  try {
+    const text = readFileSync(file, "utf8");
+    return text.length > 0 ? text : null;
+  } catch {
+    return null;
+  }
+}
 
 const REPLIES = [
   [
@@ -121,10 +136,12 @@ createServer((req, res) => {
     const draft = all.includes("You write one git commit subject line");
     const pilot = all.includes("You are Terminal Pilot inside Glyph");
     const laterTurn = (request.messages ?? []).some((message) => message?.role === "assistant");
+    const chosen = pilot || review || draft || taskMode ? null : chosenReply();
     const text = pilot ? (served++, all.includes("No Pilot commands have run yet") ? PILOT_STEP : PILOT_DONE)
       : review ? (served++, reviewReply(request.messages ?? []))
       : draft ? (served++, "Fixture draft from the Glyph sandbox")
-      : taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY) : REPLIES[served++ % REPLIES.length];
+      : taskMode ? (served++, laterTurn ? TASK_FOLLOW_UP : TASK_REPLY)
+      : chosen !== null ? (served++, chosen) : REPLIES[served++ % REPLIES.length];
     const id = `fixture-${served}`;
     const model = request.model ?? "glyph-fixture";
     if (process.env.GLYPH_FIXTURE_DUMP) appendFileSync(process.env.GLYPH_FIXTURE_DUMP, `${JSON.stringify({ request: served, messages: request.messages ?? [] })}\n`);

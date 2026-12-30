@@ -403,7 +403,9 @@ const CHANGE_MESSAGES: readonly [keyof ApprovalBinding, string][] = [
   ["promptRevision", "The terminal showed a new prompt since the review, so something else may have run."],
   ["environment", "The Kubernetes, Docker or cloud context changed."],
   ["level", "The protection level changed."],
-  ["protection", "Protection assignments changed."],
+  // The reasons behind the level: an edited assignment, or another target
+  // (a switched context) matching a different assignment or none.
+  ["protection", "The protection assignment that applies changed."],
 ];
 
 export type ApprovalCheck = { ok: true } | { ok: false; changes: string[] };
