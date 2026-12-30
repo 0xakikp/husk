@@ -53,7 +53,7 @@ Source of the plan: PHASE09 §8 item 2 and PRODUCTION_GUARD gap 10. Native check
 | `font-src` | `'self' data:` | Bundled and inlined fonts |
 | `connect-src` | `'self' ipc: http://ipc.localhost https://o4511596996067328.ingest.de.sentry.io` | Tauri IPC and the crash-report host; AI and other requests go through IPC (plugin-http) |
 | `worker-src` | `'self'` | Monaco's language workers are same-origin files |
-| `frame-src` | `https: http://localhost:* http://127.0.0.1:*` | Preview frames |
+| `frame-src` | `'none'` | Pages show in the browser's own webviews, never in a frame of Glyph's (PHASE10D_BROWSER.md) |
 | `media-src` | `'self'` | |
 | `object-src`, `base-uri`, `form-action`, `frame-ancestors` | `'none'` | |
 
@@ -110,8 +110,8 @@ Removing the app manifest from `build.rs` is equivalent in a tree that has alrea
 ## 6. Limits and follow-ups
 
 - `style-src` keeps `'unsafe-inline'`; nonces or hashes would need every inline style moved.
-- `img-src` and `frame-src` allow any `https:` origin for Preview. When remote pages move into the browser's isolated child webviews, `frame-src` can narrow.
-- The browser commands accept any webview label, including `main`, and a browser page may navigate anywhere. Terminal output, including from remote shells, can open Preview without a click (§7). These belong to the developer browser work (WS-C).
+- `img-src` allows any `https:` origin, for images in Glyph's own views. `frame-src` is `'none'` now that remote pages show in the browser's isolated child webviews.
+- The browser commands accept only preview labels, navigation follows the browser's policy, and only a request keyed by the terminal's own shell opens a preview (PHASE10D_BROWSER.md §2).
 - Settings' grant follows its imports (§1).
 - Workers get no policy of their own: Tauri serves their scripts without the header. Not verified separately.
 - Worktrees that share one Cargo target folder can run each other's build scripts. Workers rebase onto the integration branch before running cargo, so every worktree has the same `build.rs`.

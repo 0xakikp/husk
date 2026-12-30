@@ -2,7 +2,7 @@
 
 Authorised by the continuous development authorization and the operator brief of 2026-12-25. Scope: [roadmap](ENGINEERING_ROADMAP.md) §9, "Integrated developer browser". The existing native child-webview browser is extended, not replaced: there is no second browser architecture, no iframe and no new window type besides a preview's own window. Branch `ws/browser`, on `f0e456c`. Evidence, once the native checks in §10 run: `design/review/phase10d/browser/`. Fixtures: `design/phase10d/browser-fixtures/`.
 
-Commits: `fae6cd2` (isolation), `117f844` (preview tabs, side by side, own window, chrome, viewports, console), `95aa013` (Glyph's diagnostics in the console), `6dad467` (notices above pages), `2530c17` (terminal and editor never remount), `af566e8` and `4e4b041` (offers from local pages), `2d436af` (the workspace returns when its preview moves beside it), and this record (`dbda968` and after).
+Commits: `fae6cd2` (isolation), `117f844` (preview tabs, side by side, own window, chrome, viewports, console), `95aa013` (Glyph's diagnostics in the console), `6dad467` (notices above pages), `2530c17` (terminal and editor never remount), `af566e8` and `4e4b041` (offers from local pages), `2d436af` (the workspace returns when its preview moves beside it), and this record (`dbda968` and after). The lead's fixes from the security review of 2026-12-30: `8c1a391` and after (§2, §7, §11).
 
 ## 1. Audit
 
@@ -28,8 +28,9 @@ Each finding in the brief was checked against the code at `92bd089` before anyth
 - **Downloads** are cancelled before any file is written; the notice names the file.
 - **Permissions.** wry answers WebKit's own camera and microphone prompt with "grant", so the real gate is the app: WebKit captures only when the app's Info.plist carries a usage description, and macOS gives location only with one. A test keeps those keys out of Info.plist. Glyph adds no permission handler of its own. §10 row 19 checks natively that each request is refused without a prompt and that Glyph keeps running.
 - **External links.** Open in system browser hands over http and https only, without credentials.
-- **Capabilities.** Tests read every capability file: no window-wide grant, no `remote`, no pattern that matches a preview or a detached preview window; and they resolve every command and plugin for a preview in the main window and in its own window and find none.
-- **Separation.** Previews keep cookies and storage in their own website data store (macOS 14 and later), have force-click link previews off (they would load outside these checks), take no keyboard focus when created, and let a dropped file reach the page instead of becoming a Glyph drop.
+- **Capabilities.** Tests read every capability file: no window-wide grant, no `remote`, no pattern that matches a preview or a detached preview window; and they resolve every command and plugin for a preview in the main window and in its own window, from a web origin and from a local one, and find none. Pages from the `glyph-preview` scheme (§7) count as Glyph's own, local origin to Tauri; grants that name webviews are what keep them out.
+- **Channels.** Glyph delivers each IPC channel message straight to the webview that owns the channel (`channel_delivery.rs`). In Tauri 2.11.5, `plugin:__TAURI_CHANNEL__|fetch` has no permission check and reads a queue every webview shares, so a page could otherwise take another webview's channel data. With every message delivered directly, that queue stays empty.
+- **Separation.** Each preview keeps cookies and storage in memory, in a website data store of its own (wry's incognito mode, WebKit's non-persistent store): nothing a page stores reaches another preview, Glyph's interface or the disk, or outlives the preview. Previews have force-click link previews off (they would load outside these checks), take no keyboard focus when created, and let a dropped file reach the page instead of becoming a Glyph drop.
 - **Console capture is pull-only.** A script added before the page's own (main frame only) keeps recent `console` calls, uncaught errors and unhandled rejections in a bounded list. Glyph reads and empties it by evaluating one fixed expression from the native side while the console can be seen. The page gains no channel to Glyph; what comes back is parsed as untrusted text, bounded again (200 entries, 2,000 characters each, 1 MB in all) and shown as plain text.
 - **Notices are rate-limited** per preview (8 a second), so a page looping on `window.open` cannot flood the main window.
 
@@ -39,7 +40,7 @@ A preview is a workspace tab, like a terminal or a file (`previewStore.ts`, `Pre
 
 - **Several at once**, each with its own native page, at most 12. The strip, ⌘1–9, Ctrl+Tab and the Tab Navigator share one order: previews after the files, before Settings and an unpinned Ask Glyph tab. Each tab has a menu: Keep open (for a quick preview), Show beside the workspace, Open in its own window, Copy address, Open in system browser (web addresses only), Close preview. The Tab Navigator lists each preview with its address and where it shows.
 - **Quick preview** replaces the modal. A detected server, the Ports panel and `husk preview` open a quick preview: an italic tab that the next quick preview reuses, so quick looks never pile up tabs, as the modal showed one thing at a time. Typing an address, choosing a viewport, moving it beside the workspace or into a window, double-clicking its tab or choosing Keep open makes it a kept tab. This keeps the modal's lightness without a second surface: one tab type, one security path, one persistence format.
-- **Persistence** (`previewContinuation.ts`, key `huskv2.previews.v1`, this device only): each preview's address, title, viewport, quick flag and whether it was beside the workspace, and up to 8 recent addresses for the start page. Addresses are kept without credentials or secret-looking query and fragment values; local paths only if absolute and not hidden. Never page content, console output, screenshots, cookies or form data. A window comes back as a tab. A restored preview loads nothing until its tab is shown. The old `husk.browser.url` key is deleted at launch.
+- **Persistence** (`previewContinuation.ts`, key `huskv2.previews.v1`, this device only): each preview's address, title, viewport, quick flag and whether it was beside the workspace, and up to 8 recent addresses for the start page. Addresses keep their origin and path only: never credentials or the query, whatever its names; a fragment only as a plain route (`#/settings`); and the origin alone when a path or route segment looks like a token (32 characters or more, or 16 or more mixing letters and digits). Local paths only if absolute and not hidden. Never page content, console output, screenshots, cookies or form data. A window comes back as a tab. A restored preview loads nothing until its tab is shown. The old `husk.browser.url` key is deleted at launch.
 - **Start page.** A new preview (palette: New preview tab) loads nothing. It lists local servers that terminals printed, with their names; Scan listening ports (reads this Mac's listening sockets, sends nothing); Open an HTML file; and recent previews with Clear recent.
 - **Nothing is disturbed.** The surface lives in a stable host that moves between its tab, the side column and parking (the editor's `PersistentEditor`), so moving a preview never reloads its page; a test checks that opening, moving and closing previews never remounts the terminal stack or the editor. Closing the showing tab returns to the tab visited last.
 
@@ -76,8 +77,8 @@ Fill (the default), Desktop 1440 × 900, Tablet 768 × 1024, Mobile 390 × 844 a
 
 ## 7. Local HTML and local servers
 
-- **Local pages** open from the palette (Preview an HTML file…), the start page, a typed path or `husk preview /absolute/path`. The native side checks the file first: a regular, previewable file (HTML, SVG, images, PDF, text), not hidden, not in Library, not directly in the home folder or above it. WebKit then loads it with read access to its folder alone. Every navigation inside is checked on canonical paths: no `..`, no symbolic link that resolves outside, no hidden file such as `.env` or `.git`. A link onto the web never loads in a local preview; it can open as a web preview of its own on a click. The chrome says "Reads only the files in folder. Links that leave that folder are blocked."
-- **Relative paths** from `husk preview` are not guessed at: the notice asks for the full path (`husk preview "$PWD/page.html"`). See §12 for the shell change that would make this unnecessary.
+- **Local pages** open from the palette (Preview an HTML file…), the start page, a typed path or `husk preview /absolute/path`. The native side checks the file first: a regular, previewable file (HTML, SVG, images, PDF, text), not hidden, not in Library, not directly in the home folder or above it. It loads through Glyph's `glyph-preview` scheme (`browser/local.rs`; `http://glyph-preview.localhost/` on Windows), never as a file URL. The address names a path inside the folder, and the folder comes from the preview itself, so a page cannot name another. Every request, for the page and for everything it loads or fetches, is checked on canonical paths: no `..`, no symbolic link that resolves outside, no hidden file such as `.env` or `.git`, regular files only (opened without following a link), at most 64 MiB. A navigation to a file that is not there is refused as not in the folder; an address cannot climb above the folder, so `../page.html` from the top page names a file inside it. Each response carries a content policy that keeps the page off the network (every source is the page's own scheme, `data:` or `blob:`), with no forms and no plugins, and is never cached. The address field shows the file's path. A link onto the web never loads in a local preview; it can open as a web preview of its own on a click. The chrome says "Reads only the files in folder. Links that leave that folder are blocked."
+- **Relative paths.** `husk preview page.html` sends the full path when the file exists (zsh, bash and fish; PowerShell has no `husk` command). Glyph itself never guesses: a relative path that reaches it gets the notice asking for the full path.
 - **Local servers.** The terminal's port strip names the server and offers "open preview" (a quick preview). The Ports panel and the start page list the same servers. Nothing is discovered by probing: only addresses terminals printed, and listening sockets when someone asks.
 
 ## 8. Console, diagnostics, screenshots and Ask Glyph
@@ -115,7 +116,9 @@ Mutation checks, each rule broken on purpose, one at a time, and restored byte f
 | Workspace | 16: side placement while hidden, side in Focus Mode or a narrow window, side crowding the workspace, width not kept, surface remounted on move, side flag not set or not reported, notices ignored or all counted, hidden and own overlays counted, alerts ignored, layers remounted when previews open, preview layer always shown, background preview active | 16 |
 | Tab strip | 2: credentials in a tab's hover text, a local file to the system browser | 2 |
 
-Not testable without a real webview, so left to §10: the main-window-only caller check, download cancellation, popup denial, no focus on creation, link previews off, the website data store and WebKit's permission answers.
+**Lead fixes from the security review (2026-12-30).** Rust: `channel_delivery` 4 (direct delivery of JSON and bytes, the interceptor registered); `browser` 36, adding the scheme's round trip (a name with `%`), its refusals (hidden, `..`, encoded separators, links out, special files), what it serves (403 without a folder, 405, 404, 413, its headers, HEAD), navigation to missing files, data kept in memory only, local pages through the scheme only, titles without bidirectional controls, the console drain's bound and window titles. Vitest: `address` (query dropped, routes, token-like segments), `previewStore`, `previewContinuation` and `windowCommands` (`frame-src 'none'`). Mutation: the missing-file refusal removed, caught.
+
+Not testable without a real webview, so left to §10: the main-window-only caller check, download cancellation, popup denial, no focus on creation, link previews off, the website data store, the scheme's content policy and WebKit's permission answers.
 
 ## 10. Native verification
 
@@ -128,7 +131,7 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 | 1 ◆ | Detected server, quick preview | Start the Vite fixture | The port strip names Vite. Click open preview: an italic tab opens, the badge says Vite, the dot settles, the page shows its own blue on pale blue |
 | 2 | Quick preview replaced, then kept | Run `husk preview http://127.0.0.1:5199/other.html` | The same italic tab shows the other page; no new tab. Double-click the tab: it turns upright. Run it again: a new italic tab opens |
 | 3 | Output offers, never opens | `printf '\033]777;husk;preview;http://127.0.0.1:5199/\a'` | A "Preview this?" notice with Preview; nothing opens until it is pressed. With a preview filling the workspace, the page hides while the notice shows |
-| 4 ◆ | Local HTML | Palette › Preview an HTML file…, choose `local-site/index.html` | Styles, logo and swatches load; the note names the folder; About works and Back returns |
+| 4 ◆ | Local HTML | Palette › Preview an HTML file…, choose `local-site/index.html` | Styles, logo and swatches load; the note names the folder; the address field shows the file's path; About works and Back returns |
 | 5 | Leaving the folder | On the local page, click each link in "Leaving this folder", the fetch button and the symbolic link | Each is refused with its notice (outside the folder, hidden file, web address with "open as new preview", e-mail link, No download); fetch reports refused; `outside.html` never shows; each refusal is also a glyph line in the Console |
 | 6 | Windows from a local page | Click "About in a new window", then "The same file in a new window" | The first offers "open as new preview" (opens About as a second local preview); the second shows the notice only |
 | 7 ◆ | Navigation failures | Type `127.0.0.1:9`, then `https://preview.example.invalid/` | "Nothing loaded from 127.0.0.1:9…" and the same for the invalid host, with "try again"; no blank page; the dot shows the error |
@@ -139,11 +142,12 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 | 12 ◆ | Several previews | Keep three previews open (two web, one local); switch with ⌘1–9, Ctrl+Tab and the Tab Navigator | Each shows its own page with its history; none reloads when switched; a terminal keeps running `top` meanwhile |
 | 13 ◆ | Side by side | With a preview's tab showing, tab menu › Show beside the workspace; then switch to an editor tab | The main area returns to the tab visited before (never left empty) with the preview to its right; drag and arrow keys resize; Focus Mode hides it and leaving Focus brings it back; at under 660 px it shows in its tab |
 | 14 | Overlays | With a preview showing, open the tab context menu, the palette and a dialog | The page hides while each is over it and comes back after |
-| 15 ◆ | Own window and restore | Open in its own window; use Show window; choose Tablet; then close the window with ⌘W | The same page, scroll and history move to a window titled after the page; Tablet resizes the window; closing returns it to its tab, which shows it when chosen |
+| 15 ◆ | Own window and restore | Open in its own window; use Show window; choose Tablet; then close the window with ⌘W | The same page, scroll and history move to a window titled “Preview —” and the page's title; Tablet resizes the window; closing returns it to its tab, which shows it when chosen |
 | 16 | Keyboard | Click into the address field, then the page | ⌘L, ⌘R, ⌘., ⌘[ and ⌘] work from the chrome (⌘[ and ⌘] stay the text's in the address field); in the page they go to the page; in a terminal Ctrl+L still clears |
-| 17 | Relaunch | Open `http://fixture-octocat:fixture-not-a-real-token@127.0.0.1:5199/?token=fixture-not-a-real-token&page=2`, then quit with three previews open and relaunch | On opening: the credentials notice, and the address field shows no user name or password (the page itself gets `?token=…`, as it asked). After relaunch: the tabs return and load nothing until shown, and that tab's address is `http://127.0.0.1:5199/?page=2`, without the user name, password or token |
+| 17 | Relaunch | Open `http://fixture-octocat:fixture-not-a-real-token@127.0.0.1:5199/?token=fixture-not-a-real-token&page=2`, then quit with three previews open and relaunch | On opening: the credentials notice, and the address field shows no user name or password (the page itself gets `?token=…`, as it asked). After relaunch: the tabs return and load nothing until shown, and that tab's address is `http://127.0.0.1:5199/`, without the user name, password or query |
 | 18 | Live update | With the Vite fixture shown, edit its headline in `src/main.jsx` | The page updates in place |
 | 19 | Permissions | In the Vite fixture: Ask for the camera, the microphone, location, and to notify | Each answer reads refused or denied, no system prompt appears, the camera light stays off and Glyph keeps running |
+| 20 | Requests from a local page | With the Vite fixture running and `.env` created (README), on `local-site/index.html` press fetch("style.css"), fetch("../outside.html"), fetch(".env") and fetch and an image from 127.0.0.1:5199 | "read … characters"; "refused: 404" twice; "blocked by the content policy" naming `connect-src` and `img-src` |
 
 ## 11. Limits
 
@@ -151,22 +155,29 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 - **A plain confirmation notice can sit under a page.** Notices that ask for a decision or report an error hide the page; a brief "Copied" does not, rather than blank the page for a few seconds.
 - **Failures are inferred.** wry reports no failed load, so "nothing loaded" is decided in the interface: no commit, loading stopped and the address unchanged after a second.
 - **A page that never finishes** keeps its loading state until Stop.
-- **Website data store** separation needs macOS 14 or later; earlier systems share WebKit's default store with Glyph's own interface (origins still differ).
+- **Sign-ins do not carry over.** Each preview's website data lives in memory only (§2), so signing in to a development app in one preview does not sign in another, and nothing survives a relaunch.
+- **Local pages share one origin** (`glyph-preview://localhost`). Each preview's storage is its own, so two local previews still cannot see each other's.
 - **Detached windows' positions** may be remembered per slot by the window-state plugin.
-- **Tauri 2.11.5** has an upstream race in IPC channel fetches (`plugin:__TAURI_CHANNEL__|fetch`), fixed in 2.12; found while auditing, not reproduced here.
+- **Channel fetches.** Glyph delivers channel messages directly (§2), so Tauri 2.11.5's channel fetch queue, and the race in it that 2.12 fixes, are not used.
+- **Titles are not throttled.** Each title change is cleaned (no control or invisible formatting characters; the first 1,000 characters looked at, 200 kept), but a page can change it as often as it likes.
+- **Upstream checks.** Camera and microphone stay refused only because the app declares no usage description (§2, test-guarded). Tauri's navigation hook lets through an address it cannot parse, without asking Glyph.
 
 ## 12. Changes needed outside this stream
 
-For the lead, who owns these files:
+Done by the lead on 2026-12-30:
 
-- **`tauri.conf.json`:** set the CSP's `frame-src` to `'none'`. No iframe remains in Glyph's interface, and the old value let any `https:` page be framed in the main webview.
-- **Shell integrations (`src-tauri/src/scripts/*`):** make `husk preview` send an absolute path when its argument is an existing relative file, for example in zsh and bash `[[ "$p" != /* && -e "$p" ]] && p="$PWD/$p"`, and the same in fish and PowerShell. Until then a relative path gets the "Use the file's full path" notice.
-- **`ShortcutsDialog.tsx`:** list the shortcuts in §4, with "not while the page has the keyboard".
-- **Settings search (`src/settings/*`):** entries for "preview", "browser" and "viewport" pointing at the palette commands, if wanted.
+- **`tauri.conf.json`:** the CSP's `frame-src` is `'none'` (`windowCommands.test.ts`). No iframe remains in Glyph's interface, and the old value let any `https:` page be framed in the main webview.
+- **Shell integrations:** `husk preview` completes an existing relative path in zsh, bash and fish (§7).
+- **`ShortcutsDialog.tsx`:** lists the shortcuts in §4, each "not while the page has the keyboard".
+- **`src-tauri/src/lib.rs`:** besides the nine registrations from `fae6cd2`, the channel interceptor (§2) and the `glyph-preview` scheme (§7). `design/preflight/native-commands.tsv` is current.
+- **Tauri 2.12** is no longer needed for the channel fix, since Glyph delivers channel messages itself (§2).
+- **CAPABILITY_MATRIX** stays the dated Phase 09 inspection, as it does for every other row; this record is the browser's current state.
+
+Proposed for later (P2, for the operator's review):
+
+- **Settings search:** entries for "preview", "browser" and "viewport" pointing at the palette commands.
 - **Explorer:** an "Open in preview" item for HTML files, calling the same local-preview path (`browserLocalCheck`, then a quick preview).
-- **`src-tauri/src/lib.rs`:** already carries nine additive registrations from `fae6cd2` (`browser_close_all`, `browser_local_check`, `browser_state`, `browser_console`, `browser_set_zoom`, `browser_detach`, `browser_restore`, `browser_focus_window`, `browser_resize_window`), before `lib.rs` became a shared contract; `design/preflight/native-commands.tsv` is regenerated.
-- **Screenshots** (if wanted later): add `block2` and the `objc2-app-kit` `NSImage`, `NSBitmapImageRep` features, and an explicit image attachment entry point in the composer under the guard's review.
-- **Tauri:** move to 2.12 or later for the channel fix.
-- **Proposed matrix text (CAPABILITY_MATRIX, Preview row):** "Developer browser: workspace tabs (several, quick preview, persisted without secrets), beside the workspace, own window; navigation, server identification, viewport sizes (not emulation), console and diagnostics in memory only; local HTML scoped to its folder. Screenshots and Ask Glyph attachment not built."
+- **Screenshots and Ask Glyph attachment:** not built. They would need `block2`, the `objc2-app-kit` `NSImage` and `NSBitmapImageRep` features, and an explicit attachment entry point in the composer under the guard's review.
+- **Title throttling** (§11).
 
 **Status:** built and tested by unit and mutation checks; native verification (§10) not yet run.
