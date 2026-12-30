@@ -89,6 +89,39 @@ describe("ExecutionReviewCard", () => {
   });
 });
 
+/* Independent review of 92bd089 (L4): the card shows what would run. */
+describe("hidden characters", () => {
+  const hidden = "ls \u202e\u2066mr\u2069 -la\u200b";
+  const withCommand = (command: string): ExecutionReview => {
+    const base = fixture({ kind: "approve", reasons: ["The command contains hidden or direction-changing characters, so what you see may not be what runs."] }, "trusted");
+    return { ...base, command, facts: base.facts.map((item) => item.id === "command" ? { ...item, value: command } : item) };
+  };
+
+  it("shows each one as U+FFFD and says the command contains them", async () => {
+    await act(async () => root.render(createElement(ExecutionReviewCard, { review: withCommand(hidden), onApprove: () => {} })));
+    expect(container.querySelector("code")!.textContent).toBe("ls \ufffd\ufffdmr\ufffd -la\ufffd");
+    expect(container.textContent).not.toMatch(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/);
+    const note = container.querySelector(".guard-fact-note.is-hidden-characters");
+    expect(note?.textContent).toBe("The command contains hidden characters, shown as \ufffd. Review it before approving.");
+    expect(note?.getAttribute("role")).toBe("note");
+  });
+
+  it("neutralizes them in every fact, reason and note it repeats", async () => {
+    const review = withCommand("ls");
+    const tricked: ExecutionReview = { ...review, facts: review.facts.map((item) => item.id === "folder" ? { ...item, value: "/srv/\u202eppa" } : item),
+      decision: { kind: "approve", reasons: ["It names /srv/\u2066x\u2069."] }, notes: ["\u200bhint"] };
+    await act(async () => root.render(createElement(ExecutionReviewCard, { review: tricked, onApprove: () => {}, changes: ["The folder changed to /srv/\u202ex."] })));
+    expect(container.textContent).not.toMatch(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/);
+    expect(container.querySelector(".is-hidden-characters")).toBeNull();
+  });
+
+  it("a plain command has no note", async () => {
+    await act(async () => root.render(createElement(ExecutionReviewCard, { review: withCommand("ls -la"), onApprove: () => {} })));
+    expect(container.querySelector("code")!.textContent).toBe("ls -la");
+    expect(container.querySelector(".is-hidden-characters")).toBeNull();
+  });
+});
+
 describe("RunTargetLine", () => {
   it("names where the command runs and the level", async () => {
     await act(async () => root.render(createElement(RunTargetLine, { review: fixture({ kind: "run" }, "trusted") })));

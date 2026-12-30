@@ -2,13 +2,18 @@ import { useId } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Alert02Icon } from "@hugeicons/core-free-icons";
 import type { ExecutionReview, FactStatus } from "./executionReview";
+import { hasHiddenCharacters, revealHiddenCharacters as shown } from "./hiddenCharacters";
 import { ProtectionLevelBadge } from "./ProtectionLevelBadge";
 
 export { ProtectionLevelBadge };
 
 /* Production Guard · the review card every terminal execution path shows
  * (Phase 10C). It states the decision, the protection level in words, and
- * each fact with whether Glyph verified it. Colour only reinforces the text. */
+ * each fact with whether Glyph verified it. Colour only reinforces the text.
+ * Hidden and direction-changing characters show as U+FFFD wherever the card
+ * repeats text it did not write, so what it shows is what would run. */
+
+const HIDDEN_NOTE = "The command contains hidden characters, shown as \ufffd. Review it before approving.";
 
 const STATUS_LABEL: Readonly<Record<FactStatus, string>> = {
   verified: "Verified",
@@ -50,14 +55,14 @@ export function ExecutionReviewCard({ review, changes, busy = false, approveLabe
       {changes?.length ? (
         <p className="guard-review-stale" role="alert">
           <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" />
-          Nothing ran. {changes.join(" ")} The review below is up to date; check it again.
+          Nothing ran. {shown(changes.join(" "))} The review below is up to date; check it again.
         </p>
       ) : null}
       {decision.kind === "blocked" ? (
-        <p className="guard-review-decision">{decision.reason}{!decision.canStage && onStage ? " This terminal cannot receive it safely, so copy it instead." : ""}</p>
+        <p className="guard-review-decision">{shown(decision.reason)}{!decision.canStage && onStage ? " This terminal cannot receive it safely, so copy it instead." : ""}</p>
       ) : decision.kind === "approve" ? (
         <ul className="guard-review-reasons" aria-label="Why it needs approval">
-          {decision.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+          {decision.reasons.map((reason) => <li key={reason}>{shown(reason)}</li>)}
         </ul>
       ) : null}
       <dl className="guard-review-facts" aria-label="What runs where">
@@ -65,16 +70,17 @@ export function ExecutionReviewCard({ review, changes, busy = false, approveLabe
           <div key={fact.id} className={`guard-fact is-${fact.id}`}>
             <dt>{fact.label}</dt>
             <dd>
-              {fact.id === "command" ? <code className="guard-fact-command">{fact.value}</code> : <span className="guard-fact-value">{fact.value}</span>}
+              {fact.id === "command" ? <code className="guard-fact-command">{shown(fact.value)}</code> : <span className="guard-fact-value">{shown(fact.value)}</span>}
               <span className={`guard-fact-status is-${fact.status}`}>{STATUS_LABEL[fact.status]}</span>
-              {fact.note ? <span className="guard-fact-note">{fact.note}</span> : null}
+              {fact.note ? <span className="guard-fact-note">{shown(fact.note)}</span> : null}
+              {fact.id === "command" && hasHiddenCharacters(fact.value) ? <span className="guard-fact-note is-hidden-characters" role="note">{HIDDEN_NOTE}</span> : null}
             </dd>
           </div>
         ))}
       </dl>
       {review.notes.length ? (
         <ul className="guard-review-notes" aria-label="Hints">
-          {review.notes.map((note) => <li key={note}>{note}</li>)}
+          {review.notes.map((note) => <li key={note}>{shown(note)}</li>)}
         </ul>
       ) : null}
       <div className="guard-review-actions">
@@ -95,7 +101,7 @@ export function RunTargetLine({ review }: { review: Pick<ExecutionReview, "evide
   return (
     <p className="guard-run-target">
       <ProtectionLevelBadge level={review.protection.level} />
-      <span className="guard-run-target-where">{host?.value ?? "Not verified"}{folder && review.evidence.location.kind !== "unknown" ? ` · ${folder.value}` : ""}</span>
+      <span className="guard-run-target-where">{shown(host?.value ?? "Not verified")}{folder && review.evidence.location.kind !== "unknown" ? ` · ${shown(folder.value)}` : ""}</span>
     </p>
   );
 }

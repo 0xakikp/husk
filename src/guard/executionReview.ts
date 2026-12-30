@@ -26,6 +26,7 @@ import { environmentRunReview } from "../terminal/envSignals";
 import { classifyCommand, classifySteps, RISK_LABEL, type CommandClassification, type InfraTarget, type SensitiveKind } from "./classify";
 import { getProtectionAssignments } from "./assignments";
 import { captureTerminalEvidence, localHome, observeTerminalContexts, resolveLocalPath, type ObservedContexts, type TerminalEvidence } from "./executionTarget";
+import { hasHiddenCharacters } from "./hiddenCharacters";
 import {
   componentLabel,
   PROTECTION_LEVEL_LABEL,
@@ -294,6 +295,8 @@ function decide(command: string, classification: CommandClassification, evidence
   if (credentialText.length) reasons.push(`The command text contains what looks like a credential (${joinValues(credentialText)}).`);
   if (classification.elevated) reasons.push("It runs with elevated privileges.");
   if (isDangerousCommand(command)) reasons.push("It matches a pattern Glyph always asks about.");
+  // Tabs show as space; line feeds are workflow lines.
+  if (hasHiddenCharacters(command, { tab: false })) reasons.push("The command contains hidden or direction-changing characters, so what you see may not be what runs.");
   const environment = environmentRunReview(command, evidence.location.kind === "ssh" ? evidence.location.host : null);
   // The older check calls a production-looking name a "protected target"; a
   // name is only a hint here, so the review says so instead.

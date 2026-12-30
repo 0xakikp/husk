@@ -517,3 +517,15 @@ describe("review H1: paths reach protection in the default Trusted folder", () =
     expect((await review("cp build/app.conf ~/deploy/stage/app.conf", deploy)).decision).toEqual({ kind: "run" });
   });
 });
+
+describe("review L4: hidden characters", () => {
+  it.each(["ls\u200b -la", "ls \u202erm", "echo \u2066x\u2069", "\ufeffls", "ls \u0085", "echo safe\rrm -rf build"])("asks before running %j", async (command) => {
+    const result = await review(command);
+    expect(result.decision.kind).toBe("approve");
+    expect(result.decision.kind === "approve" && result.decision.reasons).toContain("The command contains hidden or direction-changing characters, so what you see may not be what runs.");
+  });
+
+  it("a tab is not hidden", async () => {
+    expect((await review("ls\t-la")).decision).toEqual({ kind: "run" });
+  });
+});

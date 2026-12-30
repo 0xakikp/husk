@@ -4376,6 +4376,7 @@ html[data-terminal-padding="custom"] .terminal-host-wrap {
 .guard-fact-status.is-verified { color: var(--glyph-accent, var(--primary)); }
 .guard-fact-status.is-unknown { color: var(--glyph-warn, var(--foreground)); }
 .guard-fact-note { flex-basis: 100%; color: var(--glyph-secondary, var(--text-muted)); font-size: 10.5px; }
+.guard-fact-note.is-hidden-characters { color: var(--glyph-warn, var(--foreground)); font-weight: 500; }
 .guard-review-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
 .guard-action {
   border: 0;
