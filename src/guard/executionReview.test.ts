@@ -565,6 +565,12 @@ describe("review L4: hidden characters", () => {
   it("a tab is not hidden", async () => {
     expect((await review("ls\t-la")).decision).toEqual({ kind: "run" });
   });
+
+  it.each(["ls\u00ad -la", "ls \u061c-la", "ls \u3164", "ls \u180e-la", "echo safe\u2028rm -rf build", "ls\u{e0001}\u{e0072}\u{e006d}"])("second review, low: asks before running %j", async (command) => {
+    const result = await review(command);
+    expect(result.decision.kind).toBe("approve");
+    expect(result.decision.kind === "approve" && result.decision.reasons).toContain("The command contains hidden or direction-changing characters, so what you see may not be what runs.");
+  });
 });
 
 describe("second review H1 and C1: plain names and braces reach protection", () => {

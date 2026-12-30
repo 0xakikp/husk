@@ -13,6 +13,24 @@ describe("hidden characters", () => {
     expect(hasHiddenCharacters(text, { tab: false })).toBe(true);
   });
 
+  it.each([
+    ["a soft hyphen", "rm\u00ad -rf"], ["a combining grapheme joiner", "ls\u034f"], ["an Arabic letter mark", "a\u061cb"],
+    ["a Hangul choseong filler", "a\u115fb"], ["a Hangul jungseong filler", "a\u1160b"], ["a Khmer inherent vowel", "a\u17b4b"],
+    ["a Mongolian vowel separator", "a\u180eb"], ["a Mongolian variation selector", "a\u180bb"], ["a line separator", "ls\u2028rm"],
+    ["a paragraph separator", "ls\u2029rm"], ["a deprecated format character", "a\u206ab"], ["a Hangul filler", "rm -rf\u3164/"],
+    ["a Braille blank", "a\u2800b"], ["a variation selector", "a\ufe0fb"], ["a halfwidth Hangul filler", "a\uffa0b"],
+    ["an interlinear annotation anchor", "a\ufff9b"], ["a shorthand format control", "a\u{1bca0}b"], ["musical formatting", "a\u{1d173}b"],
+    ["a tag character", "ls\u{e0001}\u{e0072}\u{e006d}"], ["a supplementary variation selector", "a\u{e0100}b"],
+  ])("second review, low: finds %s", (_name, text) => {
+    expect(hasHiddenCharacters(text)).toBe(true);
+    expect(hasHiddenCharacters(text, { tab: false })).toBe(true);
+  });
+
+  it("second review, low: shows a character outside the basic plane as one U+FFFD", () => {
+    expect(revealHiddenCharacters("ls\u{e0001}\u{e0072}x")).toBe("ls\ufffd\ufffdx");
+    expect(revealHiddenCharacters("emoji 🙂 stays")).toBe("emoji 🙂 stays");
+  });
+
   it("a tab counts unless the caller lets tabs pass; a line feed never does", () => {
     expect(hasHiddenCharacters("ls\t-la")).toBe(true);
     expect(hasHiddenCharacters("ls\t-la", { tab: false })).toBe(false);
