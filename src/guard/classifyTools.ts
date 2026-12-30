@@ -1086,19 +1086,107 @@ function sshHost(value: string): string {
   return url ? url[1] : value;
 }
 
-function sshCommandOptions(options: readonly (string | null)[]): string | null {
-  for (const value of options) {
-    if (value === null) return "an option chosen when the command runs";
-    if (/^(?:ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|Match)\b/i.test(value.replace(/^-o/, ""))) return value.split(/[=\s]/)[0];
-  }
-  return null;
+/** The keyword of one ssh_config line as ssh reads it: ssh skips leading
+ *  blanks and an `=`, takes double quotes out of the keyword and ignores
+ *  case. Single quotes go too, and any run of blanks and `=`: reading more
+ *  into a line than ssh does only makes Glyph ask. */
+function sshKeyword(line: string): string {
+  return (/^[A-Za-z0-9]*/.exec(line.replace(/["']/g, "").replace(/^[\s=]+/, "")) ?? [""])[0];
 }
 
-/** The connection may go somewhere other than the name says: another
- *  HostName, a jump host or a shared control socket. */
-function reroutes(parsed: ReturnType<typeof parseArgs>): boolean {
-  return hasOption(parsed, "-J", "-S") || optionValues(parsed, "-o").some((value) => value === null
-    || /^\s*(?:HostName|ProxyJump|ControlPath|CanonicalizeHostname|CanonicalDomains)\b/i.test(value));
+/** What follows the keyword: the words of its value. */
+function sshValueWords(line: string): string[] {
+  return line.replace(/["']/g, "").replace(/^[\s=]*[A-Za-z0-9]*[\s=]*/, "").split(/\s+/).filter(Boolean);
+}
+
+/** Settings that run a program or load a library on this machine, or read
+ *  settings from a file that can. A Map, so that a keyword such as
+ *  constructor is never found on Object's prototype. */
+const SSH_LOCAL = new Map<string, string>([
+  ["proxycommand", "runs a command on this machine to make the connection"],
+  ["localcommand", "runs a command on this machine once connected"],
+  ["permitlocalcommand", "lets a LocalCommand from the SSH settings run on this machine"],
+  ["knownhostscommand", "runs a command on this machine to list host keys"],
+  ["match", "can run a command on this machine (Match exec)"],
+  ["include", "reads more settings from a file, which can run commands on this machine"],
+  ["pkcs11provider", "loads a library into ssh on this machine"],
+  ["smartcarddevice", "loads a library into ssh on this machine"],
+  ["securitykeyprovider", "loads a library into ssh on this machine"],
+  ["xauthlocation", "names a program ssh runs on this machine for X11 forwarding"],
+]);
+
+const settingWord = (value: string): ShellWord => ({ value, dynamic: false, splittable: false, quoted: true });
+
+type SshSettings = {
+  /** Why ssh would run a program or load a library on this machine. */
+  local: string | null;
+  /** The connection may go somewhere other than the host word says: another
+   *  HostName, a jump host, a shared control socket, canonical names or a
+   *  tag that picks other blocks of the settings. */
+  reroutes: boolean;
+  /** -o LocalForward and the like open a tunnel, as -L does. */
+  forwards: boolean;
+  /** Files ssh writes: the -E log and UserKnownHostsFile. */
+  writes: ShellWord[];
+};
+
+/** Read the -o settings and the options with the same effect, for ssh and
+ *  for programs that pass them to it (scp, rsync -e). `logs`: the words
+ *  given to ssh -E. */
+function sshSettings(parsed: ReturnType<typeof parseArgs>, program: string, logs: readonly ShellWord[] = []): SshSettings {
+  const settings: SshSettings = { local: null, reroutes: hasOption(parsed, "-J", "-S"), forwards: false, writes: [] };
+  if (program === "ssh" && hasOption(parsed, "-I")) settings.local = "ssh -I loads a library into ssh on this machine.";
+  for (const line of optionValues(parsed, "-o")) {
+    if (line === null) {
+      settings.local ??= `An ${program} -o setting is chosen when the command runs; it could run a command on this machine.`;
+      settings.reroutes = true;
+      continue;
+    }
+    const written = sshKeyword(line);
+    const keyword = written.toLowerCase();
+    const effect = SSH_LOCAL.get(keyword);
+    if (effect) settings.local ??= `${program} option ${written} ${effect}.`;
+    if (/^(?:hostname|proxyjump|controlpath|tag|canonical[a-z]*)$/.test(keyword)) settings.reroutes = true;
+    if (/^(?:(?:local|remote|dynamic)forward|tunnel|tunneldevice)$/.test(keyword)) settings.forwards = true;
+    if (keyword === "userknownhostsfile") settings.writes.push(...sshValueWords(line).map(settingWord));
+  }
+  settings.writes.push(...logs);
+  return settings;
+}
+
+/** A write ssh makes only matters when it is a start-up, SSH or system file,
+ *  or chosen when the command runs; null otherwise. */
+function sshWrites(name: string, settings: SshSettings): ToolVerdict | null {
+  if (!settings.writes.length) return null;
+  const verdict = writerVerdict(name, settings.writes, "read-only");
+  return { ...verdict, paths: settings.writes.map((word) => word.dynamic ? null : word.value) };
+}
+
+function withSshWrites(verdict: ToolVerdict, written: ToolVerdict | null): ToolVerdict {
+  if (!written) return verdict;
+  const first = RANK[written.risk] > RANK[verdict.risk];
+  return {
+    ...verdict, risk: worse(verdict.risk, written.risk), writes: true, paths: [...(verdict.paths ?? []), ...(written.paths ?? [])],
+    reasons: first ? [...(written.reasons ?? []), ...(verdict.reasons ?? [])] : [...(verdict.reasons ?? []), ...(written.reasons ?? [])],
+  };
+}
+
+/** rsync -e's command, when it is ssh with options Glyph knows: rsync splits
+ *  it at spaces and takes quotes out itself, so a quote or any other blank
+ *  leaves it unread. */
+function rsyncShell(value: string | null): { problem: string | null; reroutes: boolean } {
+  const fallback = "rsync -e runs a command on this machine to make the connection; Glyph cannot read it.";
+  if (value === null || /["'\\\t\n\r\f\v;&|`$<>()]/.test(value)) return { problem: fallback, reroutes: true };
+  const [program, ...rest] = value.split(" ").filter(Boolean);
+  if (program !== "ssh") return { problem: fallback, reroutes: true };
+  const parsed = parseArgs(rest.map(settingWord), SSH_FLAGS);
+  const settings = sshSettings(parsed, "ssh", optionValues(parsed, "-E").map((log) => settingWord(log ?? "")));
+  if (settings.local) return { problem: settings.local, reroutes: true };
+  // A host or command of its own: rsync adds its own after these words.
+  if (parsed.unknown.length || parsed.positionals.length || parsed.rest.length) return { problem: fallback, reroutes: true };
+  const written = sshWrites("rsync -e", settings);
+  if (written && written.risk !== "read-only") return { problem: written.reasons?.[0] ?? fallback, reroutes: true };
+  return { problem: null, reroutes: settings.reroutes || hasOption(parsed, "-F", "-P") };
 }
 
 const ssh: ToolHandler = (input) => {
@@ -1113,13 +1201,21 @@ const ssh: ToolHandler = (input) => {
   }
   const host = sshHost(hostWord.value);
   const user = option(parsed, "-l");
-  const target: TargetDraft = { kind: "ssh-host", value: host, source: "command", ...(configFile !== undefined || reroutes(parsed) ? { ambiguous: true } : {}) };
+  // The -E log, in the words before the host: the ones after it are the
+  // remote command's.
+  const settings = sshSettings(parsed, "ssh", optionWords(input.args.slice(0, input.args.indexOf(hostWord)), ["-E"]));
+  // ssh -P TAG picks blocks of the SSH settings, which can name another host.
+  const ambiguous = configFile !== undefined || settings.reroutes || hasOption(parsed, "-P");
+  const target: TargetDraft = { kind: "ssh-host", value: host, source: "command", ...(ambiguous ? { ambiguous: true } : {}) };
   const base = { family: "ssh" as const, infrastructure: true, targets: [target], selectors: [{ kind: "ssh-host" as const, value: user ? `${user}@${host}` : host }], resources: [host] };
-  const local = sshCommandOptions(optionValues(parsed, "-o"));
-  if (local) return unknown(`ssh ${host}`, `ssh option ${local} runs a command on this machine.`, base);
+  if (settings.local) return unknown(`ssh ${host}`, settings.local, base);
+  return withSshWrites(sshConnection(input, parsed, host, base, settings.forwards), sshWrites("ssh", settings));
+};
+
+function sshConnection(input: ToolInput, parsed: ReturnType<typeof parseArgs>, host: string, base: Partial<ToolVerdict> & { family: "ssh" }, tunnel: boolean): ToolVerdict {
   if (hasOption(parsed, "-G")) return read(`ssh -G ${host}`, { ...base, infrastructure: false });
   if (hasOption(parsed, "-O")) return change(`ssh -O ${option(parsed, "-O") ?? ""} ${host}`.trim(), base);
-  const forwards = hasOption(parsed, "-L", "-R", "-D", "-W", "-w");
+  const forwards = tunnel || hasOption(parsed, "-L", "-R", "-D", "-W", "-w");
   if (!parsed.rest.length) {
     if (hasOption(parsed, "-N") || forwards) return change(`ssh ${host}`, { ...base, impact: forwards ? "Opens a network tunnel through the host." : "Connects without running anything." });
     return unknown(`ssh ${host}`, `It opens a shell on ${host}; Glyph cannot see what runs there.`, base);
@@ -1129,7 +1225,7 @@ const ssh: ToolHandler = (input) => {
   }
   input.nestedText(values(parsed.rest).join(" "), { host });
   return { ...base, risk: forwards ? "mutating" : "read-only", operation: `ssh ${host}`, impact: `Runs the command on ${host}.` };
-};
+}
 
 const mosh: ToolHandler = (input) => {
   const words = input.args.filter((word) => !word.value.startsWith("-"));
@@ -1170,11 +1266,11 @@ const SCP_FLAGS = flags({ values: ["-c", "-F", "-i", "-J", "-l", "-o", "-P", "-S
 const scp: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, SCP_FLAGS);
   const { hosts, dynamic } = remoteHosts(parsed.positionals);
-  const local = sshCommandOptions(optionValues(parsed, "-o"));
-  const ambiguous = hasOption(parsed, "-F") || reroutes(parsed);
+  const settings = sshSettings(parsed, "scp");
+  const ambiguous = hasOption(parsed, "-F") || settings.reroutes;
   const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command", ...(ambiguous ? { ambiguous: true } : {}) }));
   if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
-  if (local) return unknown("scp", `scp option ${local} runs a command on this machine.`, { family: "ssh", infrastructure: true, targets });
+  if (settings.local) return unknown("scp", settings.local, { family: "ssh", infrastructure: true, targets });
   if (hasOption(parsed, "-S")) return unknown("scp -S", "scp -S runs another program in place of ssh.", { family: "ssh", infrastructure: true, targets });
   const destination = parsed.positionals[parsed.positionals.length - 1];
   const toRemote = destination !== undefined && remoteHosts([destination]).hosts.length > 0;
@@ -1191,15 +1287,15 @@ const RSYNC_FLAGS = flags({
 const rsync: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, RSYNC_FLAGS);
   const { hosts, dynamic } = remoteHosts(parsed.positionals);
-  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command" }));
+  // -e names the program that carries the connection; it runs on this machine.
+  const shells = optionValues(parsed, "-e", "--rsh").map(rsyncShell);
+  const ambiguous = shells.some((shell) => shell.reroutes);
+  const targets: TargetDraft[] = hosts.map((host) => ({ kind: "ssh-host", value: host, source: "command", ...(ambiguous ? { ambiguous: true } : {}) }));
   if (dynamic) targets.push({ kind: "ssh-host", value: null, source: "command" });
   const base = { family: "ssh" as const, infrastructure: hosts.length > 0 || dynamic, targets, resources: shown(parsed.positionals) };
   if (option(parsed, "--rsync-path") !== undefined || optionValues(parsed, "-M", "--remote-option").length) return unknown("rsync", "--rsync-path runs a command on the remote host.", base);
-  // -e names the program that carries the connection; it runs on this machine.
-  const shells = optionValues(parsed, "-e", "--rsh");
-  if (shells.some((value) => value === null || !/^ssh(?:\s+[^;&|`$<>()\\]*)?$/.test(value.trim()) || sshCommandOptions(value.split(/\s+/)) !== null)) {
-    return unknown("rsync -e", "rsync -e runs a command on this machine to make the connection; Glyph cannot read it.", base);
-  }
+  const problem = shells.find((shell) => shell.problem !== null)?.problem;
+  if (problem) return unknown("rsync -e", problem, base);
   if ((hasLetter(parsed, "n", "--dry-run")) && parsed.dynamic.length === 0) return read("rsync (dry run)", base);
   // --del is rsync's own alias for --delete-during; any start of these
   // names reads as them (see parseArgs).

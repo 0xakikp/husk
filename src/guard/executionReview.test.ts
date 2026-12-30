@@ -809,3 +809,25 @@ describe("second review: other spellings of an assigned folder", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 });
+
+describe("second review, low: SSH settings at a host assigned Trusted development", () => {
+  const trusted: ProtectionAssignment[] = [{ kind: "ssh-host", value: "build.example.invalid", level: "trusted" }];
+
+  it("a plain command on the host runs", async () => {
+    expect((await review("ssh build.example.invalid uptime", trusted)).decision).toEqual({ kind: "run" });
+    expect((await review("rsync -n -e 'ssh -p 2222' build.example.invalid:a ./b", trusted)).decision).toEqual({ kind: "run" });
+  });
+
+  it.each([
+    "ssh -o ' ProxyCommand=sh -c id' build.example.invalid uptime",
+    "ssh -o 'Include /tmp/fixture.conf' build.example.invalid uptime",
+    "ssh -o '=HostName=prod.example.invalid' build.example.invalid uptime",
+    "ssh -P work build.example.invalid uptime",
+    "ssh -I /tmp/fixture.so build.example.invalid uptime",
+    "ssh -E ~/.zshrc build.example.invalid uptime",
+    "rsync -n -e 'ssh -voProxyCommand=id' build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -F ./fixture.conf' build.example.invalid:a ./b",
+  ])("%s asks", async (command) => {
+    expect((await review(command, trusted)).decision.kind).not.toBe("run");
+  });
+});

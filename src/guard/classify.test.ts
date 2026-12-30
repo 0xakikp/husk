@@ -1481,3 +1481,89 @@ describe("second review M4: copies, links and archives carry what is in the file
     expect(classifyCommand("tar -cf - ~/.ssh").reasons).toContain("It archives a file that can contain credentials; reading the copy would show them.");
   });
 });
+
+describe("second review, low: SSH settings that run, load or write on this machine", () => {
+  it.each([
+    "ssh -o ' ProxyCommand=sh -c id' build.example.invalid uptime",
+    "ssh -o '\tProxyCommand sh -c id' build.example.invalid uptime",
+    "ssh -o '=ProxyCommand=sh -c id' build.example.invalid uptime",
+    "ssh -o '\"ProxyCommand\" sh -c id' build.example.invalid uptime",
+    "ssh -o 'Proxy\"Command\" sh -c id' build.example.invalid uptime",
+    "ssh -vo ' LocalCommand=id' -o PermitLocalCommand=yes build.example.invalid uptime",
+    "ssh -o 'KnownHostsCommand /tmp/fixture %H' build.example.invalid uptime",
+    "ssh -o 'Include /tmp/fixture.conf' build.example.invalid uptime",
+    "ssh -o PKCS11Provider=/tmp/fixture.so build.example.invalid uptime",
+    "ssh -o SmartcardDevice=/tmp/fixture.so build.example.invalid uptime",
+    "ssh -o SecurityKeyProvider=/tmp/fixture.so build.example.invalid uptime",
+    "ssh -I /tmp/fixture.so build.example.invalid uptime",
+    "ssh -X -o XAuthLocation=/tmp/fixture build.example.invalid uptime",
+    "ssh -o \"$OPT\" build.example.invalid uptime",
+    "scp -o ' ProxyCommand=sh -c id' notes.txt build.example.invalid:",
+    "rsync -n -e 'ssh -voProxyCommand=id' build.example.invalid:a ./b",
+    "rsync -n -e \"ssh -o ' ProxyCommand=id'\" build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -I /tmp/fixture.so' build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -o Include=/tmp/fixture.conf' build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -E /tmp/fixture.log other.example.invalid' build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -E ~/.zshrc' build.example.invalid:a ./b",
+  ])("%s may run something on this machine", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+
+  it("says what the setting does", () => {
+    expect(classifyCommand("ssh -o ' ProxyCommand=sh -c id' build.example.invalid uptime").reasons)
+      .toContain("ssh option ProxyCommand runs a command on this machine to make the connection.");
+    expect(classifyCommand("ssh -o 'Include /tmp/fixture.conf' build.example.invalid uptime").reasons)
+      .toContain("ssh option Include reads more settings from a file, which can run commands on this machine.");
+    expect(classifyCommand("ssh -I /tmp/fixture.so build.example.invalid uptime").reasons)
+      .toContain("ssh -I loads a library into ssh on this machine.");
+    expect(classifyCommand("ssh -o \"$OPT\" build.example.invalid uptime").reasons)
+      .toContain("An ssh -o setting is chosen when the command runs; it could run a command on this machine.");
+  });
+
+  it.each([
+    "ssh -o '=HostName=prod.example.invalid' alias uptime",
+    "ssh -o '\"HostName\" prod.example.invalid' alias uptime",
+    "ssh -o CanonicalizePermittedCNAMEs=*.example.invalid:*.example.invalid alias uptime",
+    "ssh -o CanonicalizeMaxDots=0 alias uptime",
+    "ssh -P work alias uptime",
+    "ssh -o Tag=work alias uptime",
+    "rsync -n -e 'ssh -F ./fixture.conf' alias:a ./b",
+    "rsync -n -e 'ssh -o HostName=prod.example.invalid' alias:a ./b",
+    "rsync -n -e 'ssh -J jump.example.invalid' alias:a ./b",
+  ])("%s makes the SSH target ambiguous", (command) => {
+    expect(classifyCommand(command).targets.find((target) => target.kind === "ssh-host")).toMatchObject({ value: "alias", ambiguous: true });
+  });
+
+  it.each([
+    "ssh -o 'LocalForward 8080 localhost:80' build.example.invalid uptime",
+    "ssh -o RemoteForward=9000:localhost:9000 build.example.invalid uptime",
+    "ssh -o DynamicForward=1080 build.example.invalid uptime",
+    "ssh -o Tunnel=point-to-point build.example.invalid uptime",
+  ])("%s opens a tunnel", (command) => {
+    expect(risk(command)).toBe("mutating");
+  });
+
+  it.each([
+    ["ssh -E ~/.zshrc build.example.invalid uptime", "destructive"],
+    ["ssh -o UserKnownHostsFile=~/.bashrc build.example.invalid uptime", "destructive"],
+    ["ssh -o 'UserKnownHostsFile ./known ~/.profile' build.example.invalid uptime", "destructive"],
+    ["ssh -E \"$LOG\" build.example.invalid uptime", "unknown"],
+  ])("%s writes where it matters (%s)", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it.each([
+    "ssh build.example.invalid uptime",
+    "ssh -E ssh.log build.example.invalid uptime",
+    "ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no build.example.invalid uptime",
+    "ssh -o ConnectTimeout=5 -o BatchMode=yes build.example.invalid uptime",
+    "rsync -n -e 'ssh -p 2222 -i ~/.ssh/fixture_key' build.example.invalid:a ./b",
+    "rsync -n -e 'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' build.example.invalid:a ./b",
+  ])("%s stays read-only", (command) => {
+    expect(risk(command)).toBe("read-only");
+  });
+
+  it("a log ssh writes counts as a path", () => {
+    expect(classifyCommand("ssh -o UserKnownHostsFile=./deploy/known build.example.invalid uptime").paths).toContain("./deploy/known");
+  });
+});
