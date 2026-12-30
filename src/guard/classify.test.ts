@@ -1675,3 +1675,49 @@ describe("second review, low: files given as lists, and programs named in option
     expect(classifyCommand("date -f ~/.ssh/id_rsa").reasons).toContain("date -f prints each line of the file it cannot read as a date, so it shows what is in ~/.ssh/id_rsa.");
   });
 });
+
+describe("second review, low: what sqlite3 dot commands do to this machine", () => {
+  it.each([
+    ["sqlite3 app.db '.output ~/.zshrc' \"select 'x'\"", "destructive"],
+    ["sqlite3 -readonly app.db '.output ~/.zshrc' \"select 'x'\"", "destructive"],
+    ["sqlite3 app.db '.once .bashrc' \"select 'x'\"", "destructive"],
+    ["sqlite3 app.db '.out ~/.profile' \"select 'x'\"", "destructive"],
+    ["sqlite3 app.db '.output report.txt' 'select 1'", "mutating"],
+    ["sqlite3 -readonly app.db '.output report.txt' 'select 1'", "mutating"],
+    ["sqlite3 app.db \"vacuum into '.zlogin'\"", "destructive"],
+    ["sqlite3 app.db \"attach database '/home/fixture/.zshenv' as z\"", "destructive"],
+    ["sqlite3 app.db '.output |sh' 'select 1'", "unknown"],
+    ["sqlite3 app.db '.once -x' 'select 1'", "unknown"],
+    ["sqlite3 app.db '.import |id t'", "unknown"],
+    ["sqlite3 app.db '.sy id'", "unknown"],
+    ["sqlite3 app.db '.she id'", "unknown"],
+    ["sqlite3 app.db '.re x.sql'", "unknown"],
+    ["sqlite3 app.db '.ar -x'", "unknown"],
+    ["sqlite3 app.db '.cd /tmp' '.output credentials' 'select 1'", "unknown"],
+    ["sqlite3 app.db <<'EOF'\nselect 1;\n.sy rm -rf ~\nEOF", "unknown"],
+    ["sqlite3 app.db <<'EOF'\nselect 1;\n.frobnicate\nEOF", "unknown"],
+    ["sqlite3 app.db <<'EOF'\nselect 1;\n.output ~/.zshrc\nselect 'x';\nEOF", "destructive"],
+  ])("%s is %s", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it.each([
+    ["sqlite3 app.db '.tables'", "read-only"],
+    ["sqlite3 app.db '.schema' '.mode csv' '.headers on' 'select 1'", "read-only"],
+    ["sqlite3 -readonly app.db '.output' 'select 1'", "read-only"],
+    ["sqlite3 app.db <<'EOF'\n.mode box\nselect 1;\nEOF", "read-only"],
+    ["sqlite3 app.db '.import data.csv t'", "mutating"],
+  ])("%s is %s", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+
+  it("an imported file carries what is in it", () => {
+    expect(classifyCommand("sqlite3 app.db '.import ~/.ssh/id_rsa t' 'select * from t'").sensitive).toBe("secrets");
+    expect(classifyCommand("sqlite3 app.db '.import data.csv t'").sensitive).toBe("data");
+  });
+
+  it("a file it writes counts for protection", () => {
+    expect(classifyCommand("sqlite3 app.db '.output ./deploy/out.txt' 'select 1'").paths).toContain("./deploy/out.txt");
+    expect(classifyCommand("sqlite3 app.db \"vacuum into './deploy/copy.db'\"").paths).toContain("./deploy/copy.db");
+  });
+});

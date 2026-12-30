@@ -1789,6 +1789,60 @@ const mysql: ToolHandler = (input) => {
   return unknown(input.program, input.stdin.piped ? "It runs SQL from its input, which Glyph cannot see." : "It opens an interactive database session.", { family: "database", infrastructure: true, targets: [target] });
 };
 
+/* sqlite3's dot commands by what they do to this machine. sqlite3 takes the
+   start of a name (.sy for .system), so a word that starts several counts
+   as each of them; a word that starts none is unknown. */
+const SQLITE_DOT_SAFE = new Set(["auth", "bail", "binary", "changes", "check", "crlf", "databases", "dbconfig", "dbinfo", "dump", "echo", "eqp", "exit",
+  "expert", "explain", "fullschema", "headers", "help", "indexes", "indices", "intck", "limit", "lint", "mode", "nonce", "nullvalue", "parameter",
+  "print", "progress", "prompt", "quit", "recover", "scanstats", "schema", "separator", "sha3sum", "show", "stats", "tables", "timeout", "timer",
+  "unmodule", "version", "vfsinfo", "vfslist", "vfsname", "width"]);
+/** Run a program, more commands or a library, or move to another folder. */
+const SQLITE_DOT_RUNS = new Set(["archive", "ar", "cd", "connection", "excel", "filectrl", "imposter", "load", "read", "selftest", "session", "shell",
+  "system", "testctrl", "www"]);
+const SQLITE_DOT_WRITES = new Set(["backup", "clone", "iotrace", "log", "once", "open", "output", "save", "trace"]);
+const SQLITE_DOT_READS = new Set(["import", "restore"]);
+const SQLITE_DOTS = [...SQLITE_DOT_SAFE, ...SQLITE_DOT_RUNS, ...SQLITE_DOT_WRITES, ...SQLITE_DOT_READS];
+
+type MachineEffect = { risk: CommandRisk; reasons: string[]; sensitive: SensitiveKind | null; paths: string[] };
+
+function sqliteDot(line: string): MachineEffect {
+  const [word = "", ...args] = line.trim().slice(1).split(/\s+/).map((arg) => arg.replace(/^(['"])([\s\S]*)\1$/, "$2"));
+  const candidates = SQLITE_DOTS.includes(word) ? [word] : word ? SQLITE_DOTS.filter((name) => name.startsWith(word)) : [];
+  const effect: MachineEffect = { risk: "read-only", reasons: [], sensitive: null, paths: [] };
+  const unknownDot = (reason: string): MachineEffect => ({ ...effect, risk: "unknown", reasons: [reason] });
+  if (!candidates.length) return unknownDot(`sqlite3 .${word} is not a dot command Glyph knows.`);
+  if (candidates.some((name) => SQLITE_DOT_RUNS.has(name))) return unknownDot(`sqlite3 .${word} can run a program or more commands on this machine.`);
+  const operands = args.filter((arg) => arg && !arg.startsWith("-"));
+  if (operands.some((arg) => arg.startsWith("|"))) return unknownDot(`sqlite3 .${word} pipes to a command on this machine.`);
+  if (candidates.some((name) => SQLITE_DOT_WRITES.has(name))) {
+    // .once -x and -e open the result in a spreadsheet or an editor.
+    if (args.some((arg) => /^-[xe]$/.test(arg))) return unknownDot(`sqlite3 .${word} ${args.find((arg) => /^-[xe]$/.test(arg))} opens another program.`);
+    for (const file of operands.filter((arg) => !/^(?:stdout|stderr|off|on)$/.test(arg))) {
+      effect.paths.push(file);
+      const risk = writeRisk(file);
+      if (risk === "read-only") continue;
+      effect.risk = worse(effect.risk, risk);
+      effect.reasons.push(risk === "destructive" ? `It writes to ${file}, a shell, SSH, credential or system file.` : `It writes to ${file}.`);
+    }
+  }
+  if (candidates.some((name) => SQLITE_DOT_READS.has(name))) {
+    effect.risk = worse(effect.risk, "mutating");
+    const read = readerVerdict("cat", operands.map((file) => ({ value: file, dynamic: false, splittable: false, quoted: true })));
+    if (read.sensitive) { effect.sensitive = read.sensitive; effect.reasons.push(...(read.reasons ?? [])); }
+    effect.paths.push(...operands);
+  }
+  return effect;
+}
+
+/** Files SQL makes sqlite3 write: ATTACH creates a database file that is
+ *  not there yet, VACUUM INTO writes a copy. */
+function sqliteFileWrites(sql: string): string[] {
+  const files: string[] = [];
+  for (const match of sql.matchAll(/\battach\s+(?:database\s+)?(?:'((?:[^']|'')*)'|"((?:[^"]|"")*)")/gi)) files.push(match[1] ?? match[2]);
+  for (const match of sql.matchAll(/\bvacuum\b[^;]*?\binto\s+(?:'((?:[^']|'')*)'|"((?:[^"]|"")*)")/gi)) files.push(match[1] ?? match[2]);
+  return files.map((file) => file.replace(/''|""/g, (pair) => pair[0]));
+}
+
 const sqlite: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, flags({ values: ["-cmd", "-separator", "-nullvalue", "-init", "-newline", "-vfs", "-maxsize", "-mmap", "-pagecache", "-lookaside"], booleans: ["-batch", "-bail", "-csv", "-header", "-noheader", "-json", "-line", "-list", "-readonly", "-version", "-help", "-echo", "-box", "-table", "-markdown", "-column", "-html", "-ascii", "-quote", "-safe", "-stats", "-memtrace", "-nofollow", "-append", "-deserialize", "-zip", "-interactive"] }));
   if (hasOption(parsed, "-version", "-help")) return read("sqlite3 -version", { family: "database" });
@@ -1801,20 +1855,34 @@ const sqlite: ToolHandler = (input) => {
   const statements = sql.length ? sql : fromInput !== null ? [fromInput] : null;
   if (!statements) return unknown("sqlite3", input.stdin.piped ? "It runs SQL from its input, which Glyph cannot see." : "It opens an interactive database session.", base);
   if (statements.some((value) => value === null)) return unknown("sqlite3", "The SQL is built when the command runs.", base);
-  let risk: CommandRisk = "read-only";
+  // What the SQL does to the database, which -readonly keeps from changing,
+  // apart from what dot commands and SQL do to files on this machine.
+  let sqlRisk: CommandRisk = "read-only";
+  let machine: CommandRisk = "read-only";
+  let sensitive: SensitiveKind = "data";
   const reasons: string[] = [];
+  const paths: string[] = [];
   for (const statement of statements as string[]) {
-    if (/^\s*\.(?:shell|system|once|output|import|save|backup|restore|load)\b/m.test(statement)) {
-      risk = worse(risk, /^\s*\.(?:shell|system|load)\b/m.test(statement) ? "unknown" : "mutating");
-      reasons.push("A sqlite3 dot command writes files or runs programs.");
-      continue;
+    for (const line of statement.split("\n").filter((text) => /^\s*\./.test(text))) {
+      const effect = sqliteDot(line);
+      machine = worse(machine, effect.risk);
+      if (effect.sensitive === "secrets") sensitive = "secrets";
+      reasons.push(...effect.reasons);
+      paths.push(...effect.paths);
     }
-    const verdict = classifySql(statement.replace(/^\s*\.[a-z]+[^\n]*$/gm, ""));
-    risk = worse(risk, verdict.risk);
+    const query = statement.replace(/^\s*\.[^\n]*$/gm, "");
+    if (!query.trim()) continue;
+    const verdict = classifySql(query);
+    sqlRisk = worse(sqlRisk, verdict.risk);
     reasons.push(verdict.reason);
+    for (const written of sqliteFileWrites(query)) {
+      paths.push(written);
+      const risk = writeRisk(written);
+      if (risk === "destructive") { machine = worse(machine, risk); reasons.push(`It writes to ${written}, a shell, SSH, credential or system file.`); }
+    }
   }
-  if (readonly && risk !== "unknown") risk = "read-only";
-  return { ...base, risk, operation: "sqlite3 query", sensitive: "data", reasons: [...new Set(reasons)] };
+  if (readonly && sqlRisk !== "unknown") sqlRisk = "read-only";
+  return { ...base, risk: worse(sqlRisk, machine), operation: "sqlite3 query", sensitive, reasons: [...new Set(reasons)], ...(paths.length ? { paths } : {}) };
 };
 
 const REDIS_READ = /^(?:GET|MGET|HGET|HGETALL|HMGET|HKEYS|HVALS|HLEN|HEXISTS|LRANGE|LLEN|LINDEX|SMEMBERS|SCARD|SISMEMBER|ZRANGE|ZRANGEBYSCORE|ZREVRANGE|ZCARD|ZSCORE|KEYS|SCAN|SSCAN|HSCAN|ZSCAN|EXISTS|TTL|PTTL|TYPE|INFO|PING|DBSIZE|MONITOR|STRLEN|XRANGE|XREVRANGE|XLEN|XINFO|GETRANGE|ECHO|TIME|LASTSAVE|MEMORY|OBJECT|DUMP|RANDOMKEY|SLOWLOG|LATENCY|CLUSTER|COMMAND|ROLE|PUBSUB|SUBSCRIBE|PSUBSCRIBE|BITCOUNT|GETBIT|PFCOUNT|GEOPOS|GEODIST|GEORADIUS_RO|LPOS|SRANDMEMBER|ZRANK|ZREVRANK|HSTRLEN|SINTER|SUNION|SDIFF|ZCOUNT)$/;
