@@ -158,8 +158,11 @@ type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: 
 
 /** Resolve folder changes in order. A relative folder or path is resolved
  *  against every folder the shell may be in at that point, so a cd inside a
- *  subshell can only add folders, never hide one. */
-function planFolders(classification: CommandClassification, start: string | null, home: string | null): FolderPlan {
+ *  subshell can only add folders, never hide one. A plain name in a folder
+ *  Glyph cannot name counts as a path it cannot resolve when some folder is
+ *  assigned above Trusted development, where it could be; with none, it can
+ *  reach nothing. */
+function planFolders(classification: CommandClassification, start: string | null, home: string | null, assigned: boolean): FolderPlan {
   let current: (string | null)[] = [start];
   const moves: (string | null)[] = [];
   const actsIn: (string | null)[] = [];
@@ -180,6 +183,12 @@ function planFolders(classification: CommandClassification, start: string | null
   for (const path of classification.paths) {
     if (path === null) { paths.add(null); continue; }
     for (const base of current) paths.add(resolveLocalPath(base, path, home));
+  }
+  for (const name of classification.names) {
+    for (const base of current) {
+      if (base) paths.add(resolveLocalPath(base, name, home));
+      else if (assigned) paths.add(null);
+    }
   }
   return { moves, actsIn, paths: [...paths] };
 }
@@ -393,8 +402,9 @@ export async function prepareExecutionReview(command: string, options: Execution
   // The contexts belong to the evidence captured before the read; anything
   // that changed meanwhile shows in the binding when the approval is checked.
   const components = componentsFor(classification, evidence, observed);
-  const plan = evidence.location.kind === "local" ? planFolders(classification, evidence.folder, home) : null;
   const assignments = options.assignments ?? getProtectionAssignments();
+  const assigned = assignments.some((assignment) => assignment.kind === "workspace" && assignment.level !== "trusted");
+  const plan = evidence.location.kind === "local" ? planFolders(classification, evidence.folder, home, assigned) : null;
   const protection = resolveProtection({
     location: evidence.location,
     components,

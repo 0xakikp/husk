@@ -19,6 +19,7 @@ import {
   sensitiveReadPath, sensitiveReadPattern, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
 import { assignmentHandler, toolHandler } from "./classifyTools";
+import { expandArguments, looseWords, optionPattern, pathWords } from "./classifyWords";
 import { couldNameParent, expandBraces } from "./glob";
 
 export type CommandRisk = "read-only" | "mutating" | "unknown" | "destructive";
@@ -183,6 +184,10 @@ export type CommandClassification = {
    *  Used only to add caution: a path in a folder with a stricter assignment
    *  raises the protection level, and a null path raises it to Reviewed. */
   paths: (string | null)[];
+  /** Plain words given to programs that take paths (`infra`, `inf*`, the
+   *  value of `--file=infra`): names in the folder the command runs in,
+   *  which the review resolves against it. */
+  names: string[];
   /** Why the risk is what it is, worst first. */
   reasons: string[];
   /** Set when some of the text could not be read. */
@@ -192,6 +197,7 @@ export type CommandClassification = {
 const MAX_DEPTH = 5;
 const MAX_INVOCATIONS = 200;
 const MAX_PATHS = 64;
+const MAX_NAMES = 128;
 
 /** The path a word names, if it looks like one: absolute, home-relative or
  *  with a folder part. Option values (--file=x/y, -o/x, of=/x) count; URLs
@@ -199,7 +205,7 @@ const MAX_PATHS = 64;
 export function pathLike(word: string): string | null {
   const prefix = /^--?[A-Za-z][\w-]*=/.exec(word)?.[0]
     ?? /^[A-Za-z_][\w.-]*=(?=[/~.])/.exec(word)?.[0]
-    ?? /^-[A-Za-z](?=\/|~(?:\/|$)|\.\.)/.exec(word)?.[0];
+    ?? /^-[A-Za-z](?=\/|~(?:\/|$)|\.|[^-/\s][^/\s]*\/)/.exec(word)?.[0];
   const value = prefix ? word.slice(prefix.length) : word;
   if (!value || value.startsWith("-")) return null;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value)) return null;
@@ -250,25 +256,59 @@ function wordPaths(word: ShellWord): (string | null)[] {
   return out;
 }
 
+/** The value in a plain word a program may open in the folder it runs in:
+ *  `infra`, `inf*`, and the value of `--file=infra` or `of=infra`. URLs,
+ *  host:path and image:tag words name no local file. */
+function plainName(text: string): string | null {
+  const prefix = /^--?[A-Za-z][\w-]*=/.exec(text)?.[0] ?? /^[A-Za-z_][\w.-]*=/.exec(text)?.[0] ?? "";
+  const value = text.slice(prefix.length);
+  if (!value || value.startsWith("-") || /[\n\r]/.test(value) || /^[^/]*:/.test(value)) return null;
+  return pathLike(value) === null ? value : null;
+}
+
+/** The plain names a literal word or a pattern may name; paths and words
+ *  built when the command runs are read by wordPaths. */
+function wordNames(word: ShellWord): string[] {
+  if (word.dynamic && word.pattern !== true) return [];
+  const texts = word.pattern === true ? expandBraces(word.value, 32) ?? [] : [word.value];
+  const out: string[] = [];
+  for (const text of texts) {
+    if (text.startsWith("~") || pathLike(text) !== null) continue;
+    const name = plainName(text);
+    if (name !== null) out.push(name);
+  }
+  return out;
+}
+
 class Collector {
   readonly invocations: Invocation[] = [];
   readonly findings: ShellFinding[] = [];
   readonly folders: FolderUse[] = [];
   readonly paths: (string | null)[] = [];
+  readonly names: string[] = [];
   problem: string | null = null;
   overflow = false;
   /** More paths than Glyph reads: the ones past the limit are unseen. */
   pathOverflow = false;
 
-  path(ctx: WalkContext, word: ShellWord): void {
+  /** With `names`, a plain word counts as a name in the current folder: the
+   *  word is given to a program that takes paths, or is a redirection. */
+  path(ctx: WalkContext, word: ShellWord, names = false): void {
     if (ctx.host !== null || ctx.container !== null) return;
     for (const path of wordPaths(word)) this.addPath(path);
+    if (names) for (const name of wordNames(word)) this.addName(name);
   }
 
   addPath(path: string | null): void {
     if (this.paths.includes(path)) return;
     if (this.paths.length >= MAX_PATHS) { this.pathOverflow = true; return; }
     this.paths.push(path);
+  }
+
+  addName(name: string): void {
+    if (this.names.includes(name)) return;
+    if (this.names.length >= MAX_NAMES) { this.pathOverflow = true; return; }
+    this.names.push(name);
   }
 
   finding(ctx: WalkContext, finding: Omit<ShellFinding, "host">): void {
@@ -291,6 +331,7 @@ class Collector {
     this.findings.push(...other.findings);
     this.folders.push(...other.folders);
     for (const path of other.paths) this.addPath(path);
+    for (const name of other.names) this.addName(name);
     this.problem ??= other.problem;
     this.overflow ||= other.overflow;
     this.pathOverflow ||= other.pathOverflow;
@@ -333,7 +374,7 @@ function walkParsed(parsed: ParsedShell, collector: Collector, ctx: WalkContext)
     collector.finding(ctx, { risk: "mutating", reason: "It defines a shell function." });
   }
   for (const substitution of parsed.substitutions) walkText(substitution, collector, { ...ctx, depth: ctx.depth + 1 });
-  for (const word of parsed.loopWords) collector.path(ctx, word);
+  for (const word of parsed.loopWords) collector.path(ctx, word, true);
   for (const command of parsed.commands) {
     for (const redirect of command.redirects) redirectFinding(redirect, command.words.length === 0, collector, ctx);
     const input = command.redirects.find((redirect) => redirect.op === "<<" || redirect.op === "<<-" || redirect.op === "<<<");
@@ -357,7 +398,7 @@ function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Col
   if (duplicate) return;
   if (WRITE_OPS.has(redirect.op) || redirect.op === ">&") {
     if (!target.dynamic && QUIET_SINK.test(target.value)) return;
-    collector.path(ctx, target);
+    collector.path(ctx, target, true);
     if (runtimeWord(target)) {
       collector.finding(ctx, { risk: "unknown", writes: true, reason: "It writes to a file chosen when the command runs, which could be a shell, SSH or credential file." });
       return;
@@ -373,7 +414,7 @@ function redirectFinding(redirect: ShellRedirect, alone: boolean, collector: Col
     }
     return;
   }
-  if (redirect.op === "<" || redirect.op === "<>") collector.path(ctx, target);
+  if (redirect.op === "<" || redirect.op === "<>") collector.path(ctx, target, true);
   if (redirect.op !== "<" && redirect.op !== "<&" && redirect.op !== "<>") return;
   if (runtimeWord(target)) return;
   if (target.pattern ? sensitiveReadPattern(target.value) : sensitiveReadPath(target.value)) {
@@ -426,15 +467,42 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
     return;
   }
   const programWord = words[index];
-  const args = words.slice(index + 1);
-  const argv = words.slice(index).map((word) => word.value);
   if (ctx.literalHash && !programWord.dynamic && !programWord.quoted && programWord.value.startsWith("#")) {
     // zsh looks for a command named “#…”, finds none and runs nothing; its
     // redirections and substitutions are read on their own.
     return;
   }
-  for (const word of args) collector.path(ctx, word);
+  const written = words.slice(index + 1);
+  // The program sees its words after brace expansion: `-delete{,}` is
+  // `-delete -delete`.
+  const lists = expandArguments(written);
+  if (!lists) {
+    for (const word of written) collector.path(ctx, word, true);
+    record(collector, ctx, programWord.value || "?", words.slice(index).map((word) => word.value), {
+      family: "unknown", risk: "unknown", operation: `runs ${programDisplay(programWord.value)}`,
+      reasons: ["Its braces expand into more words than Glyph reads at once."],
+    });
+    return;
+  }
+  walkProgram(programWord, lists.bash, collector, ctx, stdin, env);
+  // zsh keeps the empty words a brace makes (`{-x,}` is -x and ""), and
+  // bash drops them: when the two lists differ, both are read.
+  if (lists.zsh.length !== lists.bash.length) walkProgram(programWord, lists.zsh, collector, ctx, stdin, env);
+}
+
+function looseReason(written: string, loose: readonly ShellWord[]): string {
+  const name = programDisplay(written);
+  const pattern = loose.find(optionPattern);
+  return pattern
+    ? `${name} is given ${pattern.value}, a file name pattern that could match a name starting with “-”, which ${name} would read as an option. Starting it with ./ avoids that.`
+    : `${name} is given an argument built when the command runs, which could be an option that runs or writes something.`;
+}
+
+function walkProgram(programWord: ShellWord, args: readonly ShellWord[], collector: Collector, ctx: WalkContext, stdin: Stdin, env: ReadonlyMap<string, ShellWord>): void {
+  const argv = [programWord.value, ...args.map((word) => word.value)];
+  const collect = (list: readonly ShellWord[]) => { for (const word of list) collector.path(ctx, word, true); };
   if (programWord.dynamic) {
+    collect(args);
     record(collector, ctx, programWord.value || "?", argv, {
       family: "unknown", risk: "unknown", operation: "a program chosen when the command runs",
       reasons: ["The program to run is expanded when the command runs, so Glyph cannot tell what it is."],
@@ -443,6 +511,7 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   }
   const program = programName(programWord.value);
   if (!program) {
+    collect(args);
     collector.path(ctx, programWord);
     record(collector, ctx, programWord.value, argv, {
       family: "interpreter", risk: "unknown", operation: `runs ${programWord.value}`,
@@ -479,6 +548,8 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   if (wrapper) {
     const result = wrapper(input);
     if (result.kind === "run") {
+      // The wrapper's own words; the command it runs is read on its own.
+      collect(args.slice(0, Math.max(0, args.length - result.words.length)));
       if (result.folder && ctx.host === null && ctx.container === null) collector.folders.push(result.folder);
       const next: WalkContext = { ...ctx, depth: ctx.depth + 1, elevated: ctx.elevated || result.elevated === true, env: result.env ?? env };
       if (next.depth > MAX_DEPTH) {
@@ -488,6 +559,7 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
       walkWords(result.words, collector, next, stdin);
       return;
     }
+    collect(args);
     record(collector, { ...ctx, elevated: ctx.elevated || result.verdict.elevated === true }, program, argv, result.verdict);
     return;
   }
@@ -499,19 +571,17 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
     operation: `runs ${programDisplay(programWord.value)}`,
     reasons: [`${programDisplay(programWord.value)} is not a program Glyph knows. It may be an alias, a shell function, a custom CLI or a script.`],
   };
-  // A word built at run time can become an option that runs or writes
-  // something (find "$X" with X=-delete, rg $FLAGS with --pre=…).
-  if (verdict.risk === "read-only" && !DYNAMIC_SAFE.has(program) && args.some(runtimeWord)) {
-    verdict = { ...verdict, risk: "unknown", reasons: [...(verdict.reasons ?? []), `${programDisplay(programWord.value)} is given an argument built when the command runs, which could be an option that runs or writes something.`] };
+  // A word Glyph cannot know can be any option (find "$X" with X=-delete,
+  // rg $FLAGS with --pre=…, a file called -rf.txt matched by *.txt).
+  if (verdict.risk === "read-only" || verdict.risk === "mutating") {
+    const loose = looseWords(program, args);
+    if (loose.length) verdict = { ...verdict, risk: "unknown", reasons: [...(verdict.reasons ?? []), looseReason(programWord.value, loose)] };
   }
+  collect(pathWords(program, args));
   if (verdict.folder && ctx.host === null && ctx.container === null) collector.folders.push(verdict.folder);
   if (verdict.paths && ctx.host === null && ctx.container === null) for (const path of verdict.paths) collector.addPath(path);
   record(collector, ctx, program, argv, verdict);
 }
-
-/** Read-only programs whose arguments cannot turn into options that run or
- *  write anything. */
-const DYNAMIC_SAFE = new Set(["echo", "true", "false", ":", "pwd", "test", "["]);
 
 function record(collector: Collector, ctx: WalkContext, program: string, argv: string[], verdict: ToolVerdict): void {
   const elevated = ctx.elevated || verdict.elevated === true;
@@ -760,6 +830,7 @@ function summarize(command: string, collector: Collector): CommandClassification
     targets,
     folders: collector.folders,
     paths: collector.paths,
+    names: collector.names,
     reasons: [...new Set(reasons.map((reason) => reason.text))],
     problem: collector.problem,
   };

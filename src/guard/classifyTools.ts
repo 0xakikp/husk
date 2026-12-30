@@ -433,6 +433,9 @@ const evaluator: ToolHandler = (input) => {
   if ((name === "read" || name === "getopts") && input.args.some((word) => !word.dynamic && codeEnvironmentVariable(word.value))) {
     return unknown(name, `${name} sets a variable that changes which program runs or what it loads.`, { family: "shell" });
   }
+  // bash 4.2 and later evaluate the subscript in `-v name[…]` as arithmetic.
+  const named = input.args.findIndex((word, index) => !word.dynamic && (word.value === "-v" || word.value === "-R") && input.args[index + 1] !== undefined && runtimeWord(input.args[index + 1]));
+  if (named >= 0) return unknown(name, `${name} ${input.args[named].value} is given a name built when the command runs; bash evaluates a subscript in it as arithmetic, which can run commands.`, { family: "shell" });
   return read(name, { family: "shell" });
 };
 

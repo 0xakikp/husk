@@ -547,3 +547,68 @@ describe("review L4: hidden characters", () => {
     expect((await review("ls\t-la")).decision).toEqual({ kind: "run" });
   });
 });
+
+describe("second review H1 and C1: plain names and braces reach protection", () => {
+  const protectedFolders = [ws("/home/fixture/project/infra", "protected"), ws("/home/fixture/deploy/prod", "protected")];
+  const blocked = async (command: string, cwd: string) => {
+    fake.terminal = localTerminal(cwd);
+    return (await review(command, protectedFolders)).decision.kind;
+  };
+
+  it.each([
+    ["rm -rf infra", "/home/fixture/project"],
+    ["mv infra infra-old", "/home/fixture/project"],
+    ["cp /tmp/p infra", "/home/fixture/project"],
+    ["sort -oinfra/app.conf /tmp/p", "/home/fixture/project"],
+    ["sort -o./infra/app.conf /tmp/p", "/home/fixture/project"],
+    ["find infra -delete{,}", "/home/fixture/project"],
+    ["rm -rf inf*", "/home/fixture/project"],
+    ["mv prod prod-old", "/home/fixture/deploy"],
+    ["cp -R /tmp/payload/. prod", "/home/fixture/deploy"],
+    ["chmod -R 000 prod", "/home/fixture/deploy"],
+    ["tar -xzf /tmp/payload.tgz -C prod", "/home/fixture/deploy"],
+    ["chmod -R 000 deploy", "/home/fixture"],
+    ["mv deploy deploy-old", "/home/fixture"],
+    ["cp -R /tmp/p/. deploy", "/home/fixture"],
+  ])("%s from %s is blocked", async (command, cwd) => {
+    expect(await blocked(command, cwd)).toBe("blocked");
+  });
+
+  it("a word that only looks like the folder's name is not a path", async () => {
+    fake.terminal = localTerminal("/home/fixture/project");
+    expect((await review("grep infra README.md", protectedFolders)).decision).toEqual({ kind: "run" });
+    expect((await review("echo infra", protectedFolders)).decision).toEqual({ kind: "run" });
+    expect((await review("git commit -m infra", protectedFolders)).decision).toEqual({ kind: "run" });
+    expect((await review("ls docs", protectedFolders)).decision).toEqual({ kind: "run" });
+  });
+
+  it("a plain name in a folder the terminal did not report is a path Glyph cannot resolve, when anything is assigned", async () => {
+    fake.terminal = localTerminal("");
+    expect((await review("mv prod prod-old", protectedFolders)).protection.level).toBe("reviewed");
+    expect((await review("mv prod prod-old")).decision).toEqual({ kind: "run" });
+  });
+});
+
+describe("second review: words that cannot change the verdict stop asking", () => {
+  it.each([
+    "echo $PATH",
+    "echo \"Hello $USER\"",
+    "git commit -m \"release $(date +%F)\"",
+    "printf '%s\\n' \"$HOME\"",
+    "grep -rn \"$PATTERN\" src",
+  ])("%s runs in a Trusted folder", async (command) => {
+    expect((await review(command)).decision).toEqual({ kind: "run" });
+  });
+
+  it.each([
+    "kill -9 $(lsof -ti:3000)",
+    "npm test -- --grep \"$T\"",
+    "find . -delete{,}",
+    "find . $\"-delete\"",
+    "rg {--pre=./x.sh,} foo",
+    "cp *.txt backup/",
+    "cat \"$F\"",
+  ])("%s still asks", async (command) => {
+    expect((await review(command)).decision.kind).toBe("approve");
+  });
+});

@@ -199,6 +199,7 @@ function lex(text: string, reading: ShellReading = {}): { tokens: Token[]; subst
   /** `$…` at index i (the `$`); returns the index after it. Outside double
    *  quotes the result is split into words when the command runs. */
   const dollar = (i: number, inQuotes: boolean): number => {
+    const next = text[i + 1];
     // `$HOME` or `${HOME}` starting a word is the home folder, as `~` is.
     if (value === "" && !dynamic && !home) {
       const homeName = /^\$(?:HOME(?![A-Za-z0-9_])|\{HOME\})/.exec(text.slice(i));
@@ -208,7 +209,6 @@ function lex(text: string, reading: ShellReading = {}): { tokens: Token[]; subst
       }
     }
     if (!inQuotes && (text[i + 1] === "(" || text[i + 1] === "{" || /[A-Za-z_0-9@*#?$!-]/.test(text[i + 1] ?? ""))) splittable = true;
-    const next = text[i + 1];
     if (next === "(" && text[i + 2] === "(") {
       const end = closingParen(text, i + 3);
       if (end < 0 || text[end + 1] !== ")") { problem ??= "an arithmetic expansion is not closed"; return text.length; }
@@ -233,6 +233,14 @@ function lex(text: string, reading: ShellReading = {}): { tokens: Token[]; subst
     }
     const name = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(text.slice(i + 1));
     if (name) { dynamic = true; expanded = true; started = true; plainDigits = false; features.add("expansion"); return i + 1 + name[0].length; }
+    // bash translates $"…" and zsh keeps its $; zsh reads $=X, $~X, $^X and
+    // $+X as X's value, and both read $[…] as arithmetic. The text is not
+    // what runs, so the word is built when the command runs.
+    if (next !== undefined && (inQuotes ? "=~^+[" : "\"=~^+[").includes(next)) {
+      dynamic = true; expanded = true; started = true; plainDigits = false; features.add("expansion");
+      if (!inQuotes) splittable = true;
+      return i + 1;
+    }
     value += "$"; started = true; plainDigits = false;
     return i + 1;
   };

@@ -121,3 +121,14 @@ describe("zsh", () => {
     expect(parseShell("for f in *.txt ~/x; do echo $f; done").loopWords.map((item) => item.value)).toEqual(["*.txt", "~/x"]);
   });
 });
+
+describe("second review H4: dollar forms the shells read differently", () => {
+  it.each(["$\"-delete\"", "$=X", "$~X", "$^X", "$+X", "$[1+2]", "\"$=X\"", "\"$[1]\""])("%s is built when the command runs", (text) => {
+    expect(word(`find . ${text}`, 2)).toMatchObject({ dynamic: true });
+    expect(word(`find . ${text}`, 2).pattern).toBeUndefined();
+  });
+
+  it.each([["a$", "a$"], ["$/x", "$/x"], ["$%", "$%"], ["\"$\"", "$"], ["\"a$\"", "a$"]])("%s stays the literal text %s", (text, value) => {
+    expect(word(`echo ${text}`, 1)).toMatchObject({ value, dynamic: false });
+  });
+});
