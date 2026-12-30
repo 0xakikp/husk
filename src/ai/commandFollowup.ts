@@ -49,11 +49,15 @@ const heldResults = new Map<string, HeldResult>();
 /* Terminals whose scrollback shows output Production Guard kept out of a
    chat: by terminal, run id → why. Their scrollback is attached to no chat
    (nor sent by Suggest) while they hold some, until the person shares that
-   result or chooses to attach the terminal anyway. A cleared chat does not
+   result, or attaches the terminal anyway in a chat. A cleared chat does not
    clear the terminal, so the hold outlives it. */
 const terminalHolds = new Map<number, Map<string, string>>();
 const MAX_TERMINAL_HOLDS = 64;
 const EARLIER_HOLDS = "earlier runs";
+/* Attach anyway, by terminal: the chats it was chosen in, each with the runs
+   held at that moment. Those runs are released in that chat only: another
+   chat, Suggest, or a run held later still keeps the terminal out. */
+const terminalReleases = new Map<number, Map<string, Set<string>>>();
 let observing = false;
 const emit = () => subscribers.forEach((fn) => fn());
 const sessionFor = (id: string) => getAllSessions().find((session) => session.id === id);
@@ -102,8 +106,10 @@ export function clearCommandFollowup(sessionId: string): void {
 
 function holdTerminal(ptyId: number, runId: string, reason: string): void {
   const holds = terminalHolds.get(ptyId) ?? new Map<string, string>();
+  const released = terminalReleases.get(ptyId);
   holds.delete(runId);
   holds.set(runId, reason);
+  released?.forEach((runs) => runs.delete(runId));
   // Bounded: the oldest runs give way to one entry no share can clear, so
   // only Attach anyway releases output that is no longer listed.
   while (holds.size > MAX_TERMINAL_HOLDS) {
@@ -111,32 +117,46 @@ function holdTerminal(ptyId: number, runId: string, reason: string): void {
     const why = holds.get(oldest)!;
     holds.delete(oldest);
     if (!holds.has(EARLIER_HOLDS)) holds.set(EARLIER_HOLDS, why);
+    // A chat that had not released the run folded in has not released the
+    // earlier runs either.
+    released?.forEach((runs) => { if (!runs.has(oldest)) runs.delete(EARLIER_HOLDS); });
   }
   terminalHolds.set(ptyId, holds);
 }
 
 /** Why the terminal's scrollback shows output kept out of the chat (the
- *  latest reason), or null when it shows none. */
-export function heldTerminalOutput(ptyId: number | null): string | null {
+ *  latest reason), or null when it shows none. With `sessionId`, as that chat
+ *  sees it: runs the person attached anyway there no longer count. */
+export function heldTerminalOutput(ptyId: number | null, sessionId?: string | null): string | null {
   if (ptyId === null) return null;
   const holds = terminalHolds.get(ptyId);
   if (!holds?.size) return null;
-  return [...holds.values()].pop() ?? null;
+  const released = sessionId ? terminalReleases.get(ptyId)?.get(sessionId) : undefined;
+  let reason: string | null = null;
+  for (const [runId, why] of holds) if (!released?.has(runId)) reason = why;
+  return reason;
 }
 
-export function useHeldTerminalOutput(ptyId: number | null): string | null {
-  return useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn); }, () => heldTerminalOutput(ptyId));
+export function useHeldTerminalOutput(ptyId: number | null, sessionId?: string | null): string | null {
+  return useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn); }, () => heldTerminalOutput(ptyId, sessionId));
 }
 
-/** The person chose to attach this terminal anyway: its scrollback, with the
- *  output held so far, may go with their next message. */
-export function releaseHeldTerminalOutput(ptyId: number): void {
-  if (terminalHolds.delete(ptyId)) emit();
+/** The person chose to attach this terminal anyway in chat `sessionId`: its
+ *  scrollback, with the output held so far, may go with that chat's messages.
+ *  Every other chat, and Suggest, still sees the hold. */
+export function releaseHeldTerminalOutput(ptyId: number, sessionId: string): void {
+  const holds = terminalHolds.get(ptyId);
+  if (!holds?.size) return;
+  const bySession = terminalReleases.get(ptyId) ?? new Map<string, Set<string>>();
+  bySession.set(sessionId, new Set([...(bySession.get(sessionId) ?? []), ...holds.keys()]));
+  terminalReleases.set(ptyId, bySession);
+  emit();
 }
 
 /** Test seam: forget every terminal hold. */
 export function resetTerminalHoldsForTests(): void {
   terminalHolds.clear();
+  terminalReleases.clear();
 }
 
 /** The chat placeholder for a held result. It names no output, directory or
@@ -160,7 +180,7 @@ export function shareCommandResult(sessionId: string, messageId: string): boolea
   heldResults.delete(messageId);
   // Shared, that run's output no longer keeps its terminal out of chats.
   const runId = messageId.replace(/^command-result-/, "");
-  for (const [ptyId, holds] of terminalHolds) if (holds.delete(runId) && !holds.size) terminalHolds.delete(ptyId);
+  for (const [ptyId, holds] of terminalHolds) if (holds.delete(runId) && !holds.size) { terminalHolds.delete(ptyId); terminalReleases.delete(ptyId); }
   const session = sessionFor(sessionId);
   if (!session || conversationIdentity(session) !== held.conversationId || !session.messages.some((message) => message.id === messageId)) { emit(); return false; }
   updateExistingSession(sessionId, (current) => ({ ...current, messages: current.messages.map((message) =>

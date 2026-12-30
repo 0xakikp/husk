@@ -670,7 +670,7 @@ export function TerminalAiComposer({
   const activeTerminalPtyId = useSyncExternalStore(subscribeTerminalState, getActiveTerminalPtyId);
   /* Production Guard: output held out of the chat is still on screen in its
      terminal, so that terminal's scrollback is not attached either. */
-  const terminalHold = useHeldTerminalOutput(activeTerminalPtyId);
+  const terminalHold = useHeldTerminalOutput(activeTerminalPtyId, sessionId);
   const commandFollowup = useCommandFollowup(sessionId);
   const followupOwnerId = useId();
   const automaticBusy = commandFollowup?.phase === "analyzing";
@@ -4160,8 +4160,8 @@ export function TerminalAiComposer({
                   type="button"
                   className="wb-chip wb-chip-action"
                   onClick={() => {
-                    if (activeTerminalPtyId !== null) releaseHeldTerminalOutput(activeTerminalPtyId);
-                    toast({ title: "Terminal attached", message: "Its output, including the output kept out of the chat, goes with your next message.", variant: "info", duration: 2600 });
+                    if (activeTerminalPtyId !== null) releaseHeldTerminalOutput(activeTerminalPtyId, sessionId);
+                    toast({ title: "Terminal attached", message: "Its output, including the output kept out of the chat, goes with your messages in this chat.", variant: "info", duration: 2600 });
                   }}
                   title={`This terminal shows command output kept out of the chat, because ${terminalHold} Attaching it sends that output with your next message.`}
                   aria-label="Terminal output held. Attach anyway, including the held output"

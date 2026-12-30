@@ -615,9 +615,20 @@ describe("second review M1: a terminal that shows held output", () => {
   it("Attach anyway releases that terminal only", () => {
     track({ hold: "it ran on another machine." });
     track({ runId: "run-2", terminalPtyId: 8, hold: "it can show customer data such as logs or query results." });
-    followup.releaseHeldTerminalOutput(7);
-    expect(followup.heldTerminalOutput(7)).toBeNull();
-    expect(followup.heldTerminalOutput(8)).toBe("it can show customer data such as logs or query results.");
+    followup.releaseHeldTerminalOutput(7, "chat");
+    expect(followup.heldTerminalOutput(7, "chat")).toBeNull();
+    expect(followup.heldTerminalOutput(8, "chat")).toBe("it can show customer data such as logs or query results.");
+  });
+
+  it("Attach anyway releases the terminal in that chat only, and not a run held later", () => {
+    track({ hold: "it ran under Reviewed execution." });
+    followup.releaseHeldTerminalOutput(7, "chat");
+    expect(followup.heldTerminalOutput(7, "chat")).toBeNull();
+    // Another chat, and Suggest (no chat), still see the hold.
+    expect(followup.heldTerminalOutput(7, "other-chat")).toBe("it ran under Reviewed execution.");
+    expect(followup.heldTerminalOutput(7)).toBe("it ran under Reviewed execution.");
+    track({ runId: "run-2", queuedAt: 101, hold: "it can show customer data such as logs or query results." });
+    expect(followup.heldTerminalOutput(7, "chat")).toBe("it can show customer data such as logs or query results.");
   });
 
   it("runs that no longer fit the list keep the terminal held until Attach anyway", () => {
@@ -626,9 +637,18 @@ describe("second review M1: a terminal that shows held output", () => {
       fixtures.listeners.forEach((listener) => listener({ runId: `run-${index}`, terminalPtyId: 7, command: "git status --short", output: "x", exitCode: 0, at: 200 + index, startedAt: 100 + index, cwd: "/project" }));
     }
     for (let index = 0; index < 70; index++) followup.shareCommandResult("chat", `command-result-run-${index}`);
-    expect(followup.heldTerminalOutput(7)).not.toBeNull();
-    followup.releaseHeldTerminalOutput(7);
-    expect(followup.heldTerminalOutput(7)).toBeNull();
+    expect(followup.heldTerminalOutput(7, "chat")).not.toBeNull();
+    followup.releaseHeldTerminalOutput(7, "chat");
+    expect(followup.heldTerminalOutput(7, "chat")).toBeNull();
+    expect(followup.heldTerminalOutput(7, "other-chat")).not.toBeNull();
+  });
+
+  it("a run held again after Attach anyway keeps the terminal out of that chat", () => {
+    track({ hold: "it ran on another machine." });
+    followup.releaseHeldTerminalOutput(7, "chat");
+    expect(followup.heldTerminalOutput(7, "chat")).toBeNull();
+    track({ hold: "it ran under Reviewed execution." });
+    expect(followup.heldTerminalOutput(7, "chat")).toBe("it ran under Reviewed execution.");
   });
 
   it("a run without a hold leaves the terminal free", () => {
