@@ -248,11 +248,13 @@ it("shows the page with its parts unavailable when GitHub refuses the whole of i
   expect(requests().map((request) => request.args[6]!.includes("comments"))).toEqual([true, false]);
   // Unavailable, not empty.
   expect(result).toMatchObject({ title: "Change 42", headOid: HEAD, mergeStatus: "blocked", files: null, commits: null, reviewRequests: null, latestReviews: null, reviews: null, comments: null });
-  expect(result.partial).toBe("GitHub did not return this pull request’s files, commits, reviews and comments to this account.");
+  // The count the page gave stays, without the list.
+  expect(result.changedFiles).toBe(2);
+  expect(result.partial).toBe("GitHub did not return this pull request’s files, commits, reviews and comments, so they are shown as unavailable. The GitHub CLI said: “GraphQL: Your token has not been granted the required scopes to execute this query.”");
 
   mock.invoke.mockReset();
   answer((args) => args[6]!.includes("files") ? out("{", 0, "", { truncated: true }) : out(JSON.stringify(core)));
-  expect((await githubPullRequests.load(context(), 42)).partial).toBe("This pull request’s files, commits, reviews and comments are more than Glyph reads at once.");
+  expect((await githubPullRequests.load(context(), 42)).partial).toBe("This pull request’s files, commits, reviews and comments are more than Glyph reads at once, so they are shown as unavailable.");
 
   // A section that is not a list is unavailable too, without a second request.
   mock.invoke.mockReset();

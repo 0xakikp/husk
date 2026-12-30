@@ -6,7 +6,7 @@ import { displayEntryName } from "../explorer/entryNames";
 import { GitDiffView } from "./GitDiffView";
 import { splitDiffFiles } from "./diffFiles";
 import {
-  decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, timeAgo,
+  checkStateDetail, decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, timeAgo,
   type CheckBucket, type PullRequestAdapter, type PullRequestCheck, type PullRequestContext, type PullRequestDetail, type PullRequestSummary,
 } from "./pullRequests";
 import { requestAccountText } from "./githubCli";
@@ -36,11 +36,18 @@ export type PullRequestViewProps = {
   repositoryKey: string;
   /** The branch checked out in this folder, to say when it is this one. */
   localBranch: string;
+  /** Its row in the list, if it is listed: the header shows it while the
+   *  page is read, and when the page cannot be read. */
+  listed?: PullRequestSummary | null;
   now: number;
   onBack: () => void;
 };
 
 const short = (oid: string | null) => oid ? oid.slice(0, 8) : "unknown";
+/** How many files the pull request changes: its list's count, or the one
+ *  the page gave when the list is unavailable. */
+const fileTotal = (detail: PullRequestDetail): number | null => detail.files ? detail.files.total ?? detail.files.items.length : detail.changedFiles;
+const filesText = (total: number) => `${total} ${total === 1 ? "file" : "files"}`;
 
 export function StateMark({ summary }: { summary: Pick<PullRequestSummary, "state" | "draft"> }) {
   const label = stateLabel(summary);
@@ -60,7 +67,7 @@ function Problem({ error, hasData, what, retry }: { error: string; hasData: bool
   </div>;
 }
 
-export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, now, onBack }: PullRequestViewProps) {
+export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, listed = null, now, onBack }: PullRequestViewProps) {
   const [tab, setTab] = useState<Tab>("overview");
   const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set(["overview"]));
   const [layout, setLayout] = useState<"unified" | "split">("unified");
@@ -68,6 +75,8 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const key = `${repositoryKey}\0${number}`;
   const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
   const detail = page.data;
+  // What the header shows: the page once read, else its row in the list.
+  const heading: PullRequestSummary | null = detail ?? (listed?.number === number ? listed : null);
   const checks = useProviderRead(seen.has("checks") || seen.has("overview") ? `${key}\0checks` : null, (signal) => adapter.checks(context, number, signal));
   const diff = useProviderRead(seen.has("files") && detail ? `${key}\0diff` : null, (signal) => adapter.diff(context, number, detail?.headOid ?? null, signal));
   const tabs = useRef<HTMLDivElement>(null);
@@ -103,7 +112,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const sortedChecks = useMemo(() => checks.data ? [...checks.data.checks].sort((a, b) => BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] || Number(b.required === true) - Number(a.required === true) || a.name.localeCompare(b.name)) : [], [checks.data]);
   const tabCount = (value: Tab): string => {
     if (!detail) return "";
-    if (value === "files") return detail.files ? `${detail.files.total ?? detail.files.items.length}` : "";
+    if (value === "files") return fileTotal(detail)?.toString() ?? "";
     if (value === "commits") return detail.commits ? `${detail.commits.items.length}${detail.commits.limited ? "+" : ""}` : "";
     if (value === "checks") return counts?.fail ? `${counts.fail} failed` : checks.data ? `${checks.data.checks.length}` : "";
     if (value === "discussion") return detail.comments && detail.reviews ? `${detail.comments.items.length + detail.reviews.items.filter((review) => review.body).length}` : "";
@@ -114,17 +123,17 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
     <header className="pr-view-header">
       <button type="button" className="pr-icon-button pr-back" onClick={onBack} aria-label="Back to the list" title="Back to the list"><HugeiconsIcon icon={ArrowLeft01Icon} size={15} /></button>
       <div className="pr-view-title">
-        <h3><span className="pr-number">#{number}</span> {detail ? detail.title || "(no title)" : page.loading ? "Reading…" : "Unavailable"}</h3>
-        {detail && <p className="pr-view-meta">
-          <StateMark summary={detail} />
-          <span>{detail.author?.login ?? "unknown author"}{detail.createdAt ? ` opened ${timeAgo(detail.createdAt, now)}` : ""}</span>
-          <span className="pr-branches"><code title={detail.head}>{detail.crossRepository && detail.headOwner ? `${detail.headOwner}:` : ""}{detail.head}</code><span aria-hidden="true">→</span><span className="sr-only">into</span><code title={detail.base}>{detail.base}</code></span>
-          {!detail.crossRepository && detail.head === localBranch && <span className="pr-here" title="The branch checked out in this folder">this branch</span>}
+        <h3><span className="pr-number">#{number}</span> {heading ? heading.title || "(no title)" : page.loading ? "Reading…" : "Unavailable"}</h3>
+        {heading && <p className="pr-view-meta">
+          <StateMark summary={heading} />
+          <span>{heading.author?.login ?? "unknown author"}{heading.createdAt ? ` opened ${timeAgo(heading.createdAt, now)}` : ""}</span>
+          <span className="pr-branches"><code title={heading.head}>{heading.crossRepository && heading.headOwner ? `${heading.headOwner}:` : ""}{heading.head}</code><span aria-hidden="true">→</span><span className="sr-only">into</span><code title={heading.base}>{heading.base}</code></span>
+          {!heading.crossRepository && heading.head === localBranch && <span className="pr-here" title="The branch checked out in this folder">this branch</span>}
         </p>}
       </div>
       <div className="pr-header-actions">
         <button type="button" className="pr-icon-button" onClick={refresh} disabled={page.loading} aria-label="Read this pull request again" title="Read again"><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
-        {detail?.url && <button type="button" className="pr-button" onClick={() => { void browse(detail.url); }} title={detail.url}>Open on GitHub ↗</button>}
+        {heading?.url && <button type="button" className="pr-button" onClick={() => { void browse(heading.url); }} title={heading.url}>Open on GitHub ↗</button>}
       </div>
     </header>
 
@@ -212,7 +221,7 @@ function Overview({ detail, now, loading, checks, checksError, counts, onChecks 
   const requiredFailing = checks?.filter((check) => check.required && check.bucket === "fail").length ?? 0;
   return <div className="pr-overview">
     <ReadLine readAt={detail.readAt} now={now} loading={loading} what="Pull request" />
-    {detail.partial && <p className="pr-problem" role="status">{detail.partial} They are shown as unavailable.</p>}
+    {detail.partial && <p className="pr-problem" role="status">{detail.partial}</p>}
     <dl className="pr-facts">
       <div><dt>Merge</dt><dd data-tone={merge.tone}>{merge.text}{detail.autoMerge ? ` Auto-merge is on (${detail.autoMerge}).` : ""}</dd></div>
       <div><dt>Review</dt><dd>{decisionLabel(detail.decision)}{latest && latest.length ? ` · ${latest.map((review) => `${review.author ?? "someone"}: ${reviewStateLabel(review.state).toLowerCase()}`).join(", ")}` : ""}</dd></div>
@@ -220,7 +229,7 @@ function Overview({ detail, now, loading, checks, checksError, counts, onChecks 
       <div><dt>Checks</dt><dd>{checksError && !checks ? "Unavailable: could not be read." : !checks ? "Reading…" : !checks.length ? "None reported" : <button type="button" className="pr-link-button" onClick={onChecks}>
         {[counts?.fail && `${counts.fail} failed`, counts?.pending && `${counts.pending} running`, counts?.pass && `${counts.pass} passed`, counts?.skipping && `${counts.skipping} skipped`, counts?.cancel && `${counts.cancel} cancelled`].filter(Boolean).join(" · ")}{requiredFailing ? ` · ${requiredFailing} required failing` : ""}
       </button>}</dd></div>
-      <div><dt>Changes</dt><dd>{detail.files === null ? "Unavailable" : `${detail.files.total ?? detail.files.items.length} files`}{detail.additions !== null && detail.deletions !== null ? <> · <span className="pr-plus">+{detail.additions}</span> <span className="pr-minus">−{detail.deletions}</span></> : ""}</dd></div>
+      <div><dt>Changes</dt><dd>{fileTotal(detail) === null ? "Unavailable" : filesText(fileTotal(detail)!)}{detail.additions !== null && detail.deletions !== null ? <> · <span className="pr-plus">+{detail.additions}</span> <span className="pr-minus">−{detail.deletions}</span></> : ""}</dd></div>
       <div><dt>Head</dt><dd><code title={detail.headOid ?? undefined}>{short(detail.headOid)}</code>{detail.crossRepository ? ` · from ${detail.headOwner ?? "a fork"}${detail.maintainerCanModify ? ", maintainers can push to it" : ""}` : ""}</dd></div>
       {detail.assignees.length > 0 && <div><dt>Assigned</dt><dd>{detail.assignees.join(", ")}</dd></div>}
       {detail.milestone && <div><dt>Milestone</dt><dd>{detail.milestone}</dd></div>}
@@ -242,7 +251,7 @@ function CheckRow({ check, now, onOpen }: { check: PullRequestCheck; now: number
     <span className="pr-check-mark" aria-hidden="true" />
     <span className="pr-check-text">
       <span className="pr-check-name">{check.workflow ? <span className="pr-check-workflow">{check.workflow} / </span> : null}{check.name}{check.required === true && <span className="pr-required">Required</span>}</span>
-      <span className="pr-check-meta"><span className="sr-only">{BUCKET_LABEL[check.bucket]}: </span>{BUCKET_LABEL[check.bucket]}{check.state && check.state !== BUCKET_LABEL[check.bucket].toLowerCase() ? ` (${check.state})` : ""}{time ? ` · ${time}` : ""}{check.description ? ` · ${check.description}` : ""}</span>
+      <span className="pr-check-meta"><span className="sr-only">{BUCKET_LABEL[check.bucket]}: </span>{BUCKET_LABEL[check.bucket]}{checkStateDetail(check.bucket, check.state) ? ` (${checkStateDetail(check.bucket, check.state)})` : ""}{time ? ` · ${time}` : ""}{check.description ? ` · ${check.description}` : ""}</span>
     </span>
     {check.link && <button type="button" className="pr-button" title={check.link} onClick={() => { void onOpen(check.link); }}>Details on {check.linkHost} ↗</button>}
   </li>;

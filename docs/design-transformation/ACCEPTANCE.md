@@ -87,6 +87,13 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Open GitHub issues: it says which account read them.
   - *Add an account…* and *Remove from Glyph…* only type `gh auth …` commands at the terminal prompt; nothing runs until you press Return there.
   - Evidence: `phase10b/83–90`. Source: PHASE10B §12.
+- [ ] **Pull requests, read-only.** In a repository on a GitHub host where gh is signed in (the fake gh in PHASE10B §13 has synthetic pull requests), open the Command Center and choose *Open pull requests*.
+  - The list says which account read it. Each filter reads again; nothing else does until you choose a pull request.
+  - Choose one: Overview shows its merge state, reviews, checks and changes. *Files* reads the changes only when opened; try *Side by side*, then narrow the window until one pane shows with *Back*.
+  - A title or description with `<script>` or hidden characters stays plain text, with the hidden characters shown as �.
+  - From Source Control, *This branch's pull request…* › *Load review status* › *Open in Glyph* opens the same pull request in the workspace.
+  - Nothing here publishes: comments, reviews and merging happen on GitHub.
+  - Evidence: `phase10b/91–97`. Source: PHASE10B §13.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

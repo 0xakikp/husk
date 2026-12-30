@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<!-- PHASE10B §13: side-by-side diff rows in WebKit, with the live styles.
+     Run: swiftc -O -o /tmp/measure measure.swift && /tmp/measure "$PWD/page.html"
+     Each scenario lays out the pull request workspace, then changes its width
+     across the one-pane container query. A row must be exactly as tall as its
+     tallest wrapped side: "overflowing" and "tooTall" must both be 0. -->
+<link rel="stylesheet" href="../../../src/git/GitDiffView.css">
+<link rel="stylesheet" href="../../../src/git/PullRequests.css">
+<style>
+  :root { --foreground: #e8e8e8; --muted-foreground: #8a8a8a; --primary: #7fd18b; --font-mono: Menlo, monospace; --font-sans: -apple-system, sans-serif; }
+  body { margin: 0; }
+</style></head>
+<body><div id="root"></div>
+<script>
+// Synthetic lines: [old number, new number, old text, new text]; null is an absent side.
+const rows = [
+  [1, 1, 'import { send } from "./transport";', 'import { send } from "./transport";'],
+  [null, 2, null, '+import { RateLimiter } from "./rateLimit";'],
+  [2, 3, " ", " "],
+  [3, 4, " export class OutboundQueue {", " export class OutboundQueue {"],
+  [null, 6, null, "+  private limiter = new RateLimiter(50, 1_000);"],
+  [8, 10, "-    void send(this.items.shift()!);", "+    if (!this.limiter.take()) return;"],
+  [null, 11, null, "+    void send(this.items.shift()!);"],
+];
+const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
+const kind = (text) => text == null ? "absent" : text.startsWith("+") ? "addition" : text.startsWith("-") ? "deletion" : "context";
+function side(number, text) {
+  const node = el("span", `git-diff-split-side git-diff-line-${kind(text)}`);
+  node.append(el("span", "git-diff-lineno", number == null ? "" : String(number)), el("span", "git-diff-source", (text ?? "") + "\n"));
+  return node;
+}
+function workspace() {
+  const ws = el("div", "pr-workspace"); ws.dataset.detail = "true"; ws.style.height = "700px";
+  const body = el("div", "pr-body"), detail = el("div", "pr-detail-pane"), article = el("article", "pr-view"), files = el("div", "pr-files");
+  const list = el("ul", "pr-file-list"), item = el("li"), details = el("details"); details.open = true;
+  const view = el("div", "git-diff-view"), code = el("div", "git-diff-code git-diff-split"), pre = el("pre");
+  for (const [left, right, l, r] of rows) { const row = el("span", "git-diff-split-row"); row.append(side(left, l), side(right, r)); pre.append(row); }
+  details.append(el("summary", null, "M src/queue.ts"), view); view.append(code); code.append(pre);
+  item.append(details); list.append(item); files.append(list); article.append(files); detail.append(article);
+  body.append(el("div", "pr-list-pane", "list"), detail); ws.append(body);
+  document.getElementById("root").append(ws);
+  return ws;
+}
+// Each source's real bottom: its last line box, which may overflow its box.
+function measure(ws) {
+  let overflowing = 0, tooTall = 0;
+  for (const row of ws.querySelectorAll(".git-diff-split-row")) {
+    const box = row.getBoundingClientRect();
+    const bottoms = [...row.querySelectorAll(".git-diff-source")].map((source) => {
+      const range = document.createRange(); range.selectNodeContents(source);
+      const lines = [...range.getClientRects()].filter((rect) => rect.width > 0);
+      return lines.length ? Math.max(...lines.map((rect) => rect.bottom)) : source.getBoundingClientRect().top + parseFloat(getComputedStyle(source).lineHeight);
+    });
+    const deepest = Math.max(...bottoms);
+    if (deepest - box.bottom > 1) overflowing++;
+    if (box.bottom - deepest > parseFloat(getComputedStyle(row.querySelector(".git-diff-source")).lineHeight) / 2) tooTall++;
+  }
+  return { overflowing, tooTall };
+}
+window.report = () => {
+  const out = {};
+  for (const [name, widths] of [["fixed 620", [620]], ["wide then narrow", [1060, 620]], ["narrow then wide", [620, 1060]]]) {
+    const ws = workspace();
+    for (const width of widths) { ws.style.width = `${width}px`; for (const row of ws.querySelectorAll(".git-diff-split-row")) row.getBoundingClientRect(); }
+    out[name] = measure(ws);
+    ws.remove();
+  }
+  return out;
+};
+</script></body></html>

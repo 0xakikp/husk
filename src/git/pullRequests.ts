@@ -90,6 +90,9 @@ export type PullRequestDetail = PullRequestSummary & {
   baseOid: string | null;
   additions: number | null;
   deletions: number | null;
+  /** How many files the page says it changes, kept when the list of them
+   *  is unavailable. */
+  changedFiles: number | null;
   mergedAt: string | null;
   closedAt: string | null;
   mergedBy: PullRequestPerson | null;
@@ -130,6 +133,15 @@ export type PullRequestCheck = {
   required: boolean | null;
 };
 export type PullRequestChecks = { checks: PullRequestCheck[]; requiredKnown: boolean; readAt: number };
+
+/** GitHub's own words for each bucket, which the bucket already says. */
+const BUCKET_STATES: Record<CheckBucket, readonly string[]> = { fail: ["failure", "failed"], pending: ["in progress", "pending", "running"], cancel: ["cancelled"], pass: ["success", "passed"], skipping: ["skipped"] };
+/** A check's state when it says more than its bucket (timed out, queued,
+ *  action required…), lowercased with spaces; otherwise null. */
+export function checkStateDetail(bucket: CheckBucket, state: string): string | null {
+  const word = state.toLowerCase().replace(/_/g, " ").trim();
+  return word && !BUCKET_STATES[bucket].includes(word) ? word : null;
+}
 
 /** The whole change as one unified diff. `limited`: cut short, so the last
  *  file may be incomplete and later files are missing. */

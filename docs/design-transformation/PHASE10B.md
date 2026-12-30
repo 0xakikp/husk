@@ -1287,7 +1287,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 - The CORE tokens give each appearance its own surfaces. GitLab repositories get the website instead (*Open merge requests ↗*). The adapter interface is where a GitLab adapter would go.
 
 **Tests** (mocked provider). The adapter and the workspace are real. The native runner's answers are the JSON gh 2.92.0 writes. No gh ran, nothing reached GitHub, and no account was used.
-- `pullRequests.test.ts` (9): hidden characters, bounds, logins, times, links, read age, and the merge and state wording.
+- `pullRequests.test.ts` (10): hidden characters, bounds, logins, times, links, read age, the merge and state wording, and when a check's state adds to its bucket.
 - `githubPullRequests.test.ts` (15):
   - the exact arguments for each filter, and the account;
   - field-by-field validation, cut-short sections and the fallback page;
@@ -1297,14 +1297,16 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
   - files split out of hunks whose lines look like headers (a removed `-- a/x` reads `--- a/x`);
   - renames, copies, deletions, modes and binaries;
   - quoted and octal-escaped paths, and the side-by-side rows.
-- `PullRequestsPanel.test.tsx` (15), the workspace end to end:
+- `PullRequestsPanel.test.tsx` (17), the workspace end to end:
   - reads only when shown, and each filter;
   - the earlier read kept with its error, and unavailable parts;
   - checks and changes read only when asked for, and the moved head;
-  - Command Center requests, staleness, the keyboard, forks, GitLab, and a folder that is not a repository.
+  - Command Center requests, staleness, the keyboard, forks, GitLab, and a folder that is not a repository;
+  - the listed row kept in the header while the page is read or cannot be, and check states only when they add to the label.
 - One test each in `GitDiffView`, `SourceControlPanel` and `GitReviewPanel` (the side-by-side layout and the two entry points); one assertion in `AppHeader`.
+- Added after the native run: `SourceControlPanel` reads the provider again when Glyph learns or forgets an account's host; `GitReviewPanel` shows a check's state only when it adds to its bucket; `SidebarHost` hands Source Control's request to the app whole.
 
-**Mutation checks:** 57, all caught. Three survived at first, and tests were added for them:
+**Mutation checks:** 63, all caught (57, then 6 for the fixes from the native run). Three survived at first, and tests were added for them:
 - gh's exit code 4 alone ("authentication required");
 - a failure message that only contains "no checks";
 - a side-by-side diff whose hunk could be staged.
@@ -1328,12 +1330,39 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 - gh reads the first 100 files, commits, reviews and comments. Beyond that the workspace says it was cut short. The list stops at 300.
 - If gh rewords "no checks reported", *Checks* shows an error instead of "none". That is the conservative side.
 - Opening a pull request costs three gh requests (the page, its checks, the required checks), and the list one.
+- The workspace stays open behind other tabs and keeps its reads. Coming back shows the earlier read with its age, and after five minutes says it may be out of date; *Refresh* reads again. Closing the workspace drops the reads.
 
-**Native verification:** pending, in the next sandbox build. The fake gh of §12 is extended with `pr list|view|checks|diff` answers from synthetic JSON on `github.example.invalid`. The steps:
-1. Open the workspace from the Command Center and from Source Control. The list reads as the repository's account, and the log shows one `pr list` with that account's token variable set.
-2. Each filter: the log shows its arguments.
-3. Open a pull request. The log shows `pr view`, then `pr checks` twice, and no `pr diff` until *Files*.
-4. A page with a bidirectional title and a `<script>` description: marks, plain text.
-5. An unavailable section, a failed refresh, and a read older than five minutes.
-6. The side-by-side layout. A narrow window shows one pane with *Back*.
-7. The same screens in Carbon, Graphite, AMOLED Black and Light.
+**Native verification** (lead, 2026-12-30). The setup:
+- the Glyph Dev sandbox, with §12's fake gh first on the login shell's PATH;
+- the fake also answers `pr list|view|checks|diff` for `github.example.invalid/team/app`, from synthetic JSON. There are eight pull requests, #41–#48: a bot's, a closed one, a merged one, #45 with hidden characters in its title and branch, a `<script>` description and an invalid label colour, a fork's, #47 whose files and reviews the fake refuses, and a draft;
+- Work (fixture-work) assigned to the repository;
+- four builds, the fourth with every fix below. Images 91–94 and 96 come from the third, which lacked only the check states in Source Control's panel and the Settings label, neither of which they show. 95 and 97 come from the fourth;
+- Carbon unless noted.
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Opening | From the Command Center: "Reads as Work (fixture-work), assigned to this repository." and "6 open pull requests · read just now". The log shows `auth token --hostname github.example.invalid --user fixture-work` with no token variable set, then one `pr list --repo github.example.invalid/team/app --state open --limit 31 …` with `GH_ENTERPRISE_TOKEN` and `GH_HOST` set. Source Control's *Pull requests…* does the same. *This branch’s pull request…* → *Load review status* → *Open in Glyph* opens the workspace with #42 selected, and reads its page, its checks twice and the list. Found and fixed: *Pull requests…* was missing until the branch changed, and *Open in Glyph* did nothing | `91-pull-requests-list-and-overview-four-appearances.png`, `97-source-control-opens-pull-request-four-appearances.png` |
+| 2 Filters | Each filter sent exactly its arguments, each after its own token read: `--state open --draft`, `--state merged`, `--state closed`, `--state all`, `--author @me`, `--search review-requested:@me`, `--assignee @me` | — |
+| 3 A pull request | Opening #42 ran `pr view 42`, `pr checks 42` and `pr checks 42 --required`, and no `pr diff` until *Files*, which ran `pr diff 42 --color never`. Switching tabs ran nothing. Overview: Merge "Blocked by the repository’s rules…", Review, Requested "reviewer-a, team team/reviewers", Checks "1 failed · 1 running · 2 passed · 1 skipped · 1 required failing", Changes "6 files · +25 −5", Head, Assigned, Milestone, Labels, and the description as plain text | `91-pull-requests-list-and-overview-four-appearances.png` |
+| 4 Untrusted text | #45's bidirectional, zero-width and bell characters show as � in the title, the branch and the description. `<script>`, `<img onerror>` and a `javascript:` link stay text, and the invalid label colour is dropped. *Checks* reads "None reported" after one `pr checks` and no `--required`. *Discussion* shows `<b>not bold</b>` as text | `92-pull-request-untrusted-text-four-appearances.png` |
+| 5 Unavailable, failed, stale | #47 says "GitHub did not return this pull request’s files, commits, reviews and comments, so they are shown as unavailable.", quotes gh, shows Requested as *Unavailable* and keeps the page's file count. A list refresh that fails (HTTP 502) keeps the earlier list, says it is an earlier read, quotes gh and offers *Try again*. A page that fails keeps the listed row in its header, with the error and *Try again*. A list read more than five minutes ago says so in orange (`91` and `96`, in the last three appearances) | `94-pull-request-unavailable-parts-four-appearances.png`, `95-pull-requests-failed-refresh-and-page.png` |
+| 6 Layout | Side by side at 1440 px. At 1000 px one pane with *Back*; *Back* shows the list at full width, and ↓ moves #42 → #47 → #46 without reading | `93-pull-request-side-by-side-four-appearances.png`, `96-pull-requests-narrow-window-four-appearances.png` |
+| 7 Appearances | Steps 1 and 3–6 in Carbon, Graphite, AMOLED Black and Light | `91`–`94`, `96`, `97` |
+| Other states | Draft, fork ("from contrib-fork, maintainers can push to it"), bot author, merged ("by fixture-personal 2 d ago") and closed ("Closed without merging.") | — |
+| Cleanup | fixture-work was removed in Glyph, with no gh call; its name stays only in the removed list. The terminal went back to relay. The sandbox's `.zshrc` and settings were restored. They and its Git config matched their originals byte for byte, also after a relaunch. The fake gh, its folder, state, data and log, and the fixture repository were deleted. The relaunch matched the morning's: relay, behind the welcome | — |
+
+**Found natively, and fixed:**
+1. *Source Control offered no Pull requests… for the Enterprise host until the branch changed.* The provider was read before Glyph's account list had the host, and only when the branch changed. It is now also read when the hosts of Glyph's accounts change, but not when a label does.
+2. *Side by side overlapped after the window narrowed.* WebKit kept the rows' grid heights from the wide layout when the container query changed the width. Wrapped lines then overlapped the next row, and widening left rows too tall. The rows are now flex rows. `design/phase10b/split-rows/` measures this in WebKit with the live CSS: no overlapping and no too-tall rows, against two of each before.
+3. *A page that could not be read showed "#42 Unavailable".* The header keeps the listed row (title, state, author, branches, *Open on GitHub*) while the page is read and when it fails.
+4. *"1 files", and no count when the file list was unavailable.* The plural is right, and the count comes from the page's `changedFiles` when the list is unavailable.
+5. *The note on unavailable parts blamed the account.* The page itself was readable, so the refusal is not about access. The note now says what was not returned and quotes gh.
+6. *"Failed (failure)".* A check's state shows only when it adds to its bucket, as in "Failed (timed out)". Source Control's panel follows the same rule (`checkStateDetail`).
+7. *Open in Glyph did nothing.* The app passed a wrapper that dropped the request. It now passes the request on.
+
+Also found: the Settings alert read "Unsaved changes in Appearance Studio changes." The draft's label is now "Appearance Studio".
+
+**Nits, not changed:**
+- The review panel's `gh --version` runs with the token variable set, because §12's runner gives every command the account. `--version` makes no request.
+- Links in comments are read but not shown; *Open on GitHub* opens the page.
+- Opening Settings activates the app, which moves its window to the main display.

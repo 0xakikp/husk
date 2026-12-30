@@ -10,6 +10,7 @@ import type { Prefs } from "../settings/preferences";
 import type { K8sResourceSelection } from "../kubernetes/KubernetesView";
 import type { K8sBrowseRequest } from "../kubernetes/useK8sNavigation";
 import type { DockerResourceSelection } from "../docker/DockerDetailPanel";
+import type { PullRequestRequest } from "../git/pullRequestRequests";
 import "./SidebarHost.css";
 
 const SourceControlPanel = lazy(() => import("../git/SourceControlPanel").then((m) => ({ default: m.SourceControlPanel })));
@@ -84,7 +85,8 @@ export function SidebarHost({
   openNote?: (path: string, name: string, line?: number) => void;
   openGitGraph: () => void;
   openIssues: () => void;
-  openPullRequests: () => void;
+  /** With the request Source Control makes: a filter, or this branch's pull request. */
+  openPullRequests: (request?: PullRequestRequest) => void;
   openSftp: (host: string) => void;
   openTotp: () => void;
   openBrowser: (url: string) => void;

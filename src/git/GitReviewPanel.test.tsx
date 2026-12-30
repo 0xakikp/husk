@@ -48,6 +48,14 @@ it("does not query provider accounts or open the browser on render or parent pol
   await click("Load review status"); expect(mock.hosted).toHaveBeenCalledTimes(1); expect(container.textContent).toContain("#42 Useful change"); expect(container.textContent).toContain("CI build");
 });
 
+it("says a check's state only when its bucket does not already say it", async () => {
+  const pullRequest = hosted.kind === "pull-request" ? hosted.pullRequest : null;
+  mock.hosted.mockResolvedValue({ kind: "pull-request", pullRequest: { ...pullRequest!, checks: [{ name: "CI build", state: "SUCCESS", bucket: "pass" }, { name: "Deploy", state: "TIMED_OUT", bucket: "fail" }] } });
+  await render(); await click("Load review status");
+  const rows = [...container.querySelectorAll(".git-review-checks li")].map((row) => row.textContent);
+  expect(rows).toEqual(["passCI build", "failDeploytimed out"]);
+});
+
 it("renders review bodies as plain text and opens only explicit reviewed links", async () => {
   await render(); await click("Load review status");
   expect(container.querySelector("script")).toBeNull(); expect(container.textContent).toContain("<script>unsafe()</script>");

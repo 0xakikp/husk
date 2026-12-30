@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement, useEffect, useState, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -25,7 +27,8 @@ vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFile
 vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void }) => createElement("nav", { "aria-label": "Sidebar sections" },
   createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files")) }));
 vi.mock("../tools-hub/stageLocalToolCommand", () => ({ stageLocalToolCommandWithNotice: vi.fn() }));
-vi.mock("../git/SourceControlPanel", () => ({ SourceControlPanel: () => createElement(Probe, { name: "source-control" }) }));
+const sourceControl = vi.hoisted(() => ({ props: null as null | { onOpenPullRequests?: (request?: { number?: number; root?: string | null }) => void } }));
+vi.mock("../git/SourceControlPanel", () => ({ SourceControlPanel: (props: typeof sourceControl.props) => { sourceControl.props = props; return createElement(Probe, { name: "source-control" }); } }));
 vi.mock("../remotes/RemotesView", () => ({ RemotesView: () => createElement(Probe, { name: "remotes" }) }));
 vi.mock("../workflows/RunbooksDialog", () => ({ RunbooksDialog: ({ active, onOpenScript }: { active: boolean; onOpenScript?: (path: string, name: string) => void }) => createElement("div", null,
   createElement(Probe, { name: "workflows", active }),
@@ -65,6 +68,17 @@ async function render(changes: Partial<typeof props> = {}) {
 const view = (name: SidebarViewId) => host.querySelector<HTMLElement>(`[data-view="${name}"]`);
 const panel = () => host.querySelector<HTMLElement>("#husk-sidebar-panel")!;
 
+it("hands Source Control's pull request requests to the app whole, with the number and the repository", async () => {
+  await render({ sidebarView: "source-control" });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(sourceControl.props?.onOpenPullRequests).toBeDefined();
+  sourceControl.props!.onOpenPullRequests!({ number: 42, root: "/repo" });
+  expect(props.openPullRequests).toHaveBeenCalledWith({ number: 42, root: "/repo" });
+  // The app passes its opener itself: a wrapper that drops the request opened
+  // the workspace without the pull request (found natively, PHASE10B §13).
+  const app = readFileSync(resolve("src/App.tsx"), "utf8");
+  expect(app).toContain("openPullRequests={openPullRequests}");
+});
 it("does not mount the remembered view or other tools while initially collapsed", async () => {
   await render({ explorerOpen: false });
   expect(lifecycle.mounted).not.toHaveBeenCalled();

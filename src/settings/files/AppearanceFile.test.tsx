@@ -61,7 +61,7 @@ it("previews a theme on the window without saving, and Cancel restores the saved
   expect(getEffectivePrefs()).toMatchObject({ theme: "dark", darkTheme: "carbon" });
   expect(radio("Theme", "Carbon").getAttribute("aria-checked")).toBe("true");
   expect(host.querySelector(".studio-head [role=status]")?.textContent).toContain("Previewing theme");
-  expect(drafts.map(draft => draft.label)).toEqual(["Appearance Studio changes"]);
+  expect(drafts.map(draft => draft.label)).toEqual(["Appearance Studio"]);
   await press(actionButton("Cancel"));
   expect(getPrefs()).toEqual(saved);
   expect(hasWindowPreview()).toBe(false);

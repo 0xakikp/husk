@@ -72,7 +72,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
     return () => clearTimeout(timer);
   }, [applied]);
   const paletteName = useId();
-  useSettingsDraft(dirty, "Appearance Studio changes");
+  useSettingsDraft(dirty, "Appearance Studio");
 
   // Window-level preview follows the draft and always ends with the Studio.
   useEffect(() => { setWindowPreview(dirty ? changes : null); }, [dirty, changes]);

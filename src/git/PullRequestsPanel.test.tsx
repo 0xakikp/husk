@@ -194,6 +194,23 @@ it("opens a pull request with its page and checks, and leaves its changes until 
   await press("Open on GitHub ↗");
   expect(mock.openUrl).toHaveBeenCalledWith("https://github.com/team/app/pull/42");
 });
+it("keeps the listed row in the header while the page is read, and when it cannot be", async () => {
+  await render();
+  const pending: Array<(value: ReturnType<typeof out>) => void> = [];
+  respond = (args) => args[1] === "view" ? new Promise((resolve) => { pending.push(resolve); }) : fakeGh(args);
+  await act(async () => row$(42)!.click()); await settle();
+  const view = () => container.querySelector<HTMLElement>('[aria-label="Pull request #42"]')!;
+  // Reading: the row's title, state and branches, not "Reading…".
+  expect(view().querySelector("h3")?.textContent).toBe("#42 Change 42");
+  expect(view().querySelector(".pr-view-meta")?.textContent).toContain("feature/42");
+  // Neither read of the page works: the header stays, with the error, and the page on GitHub.
+  respond = (args) => args[1] === "view" ? out("", 1, "HTTP 502: Bad Gateway") : fakeGh(args);
+  await act(async () => pending.shift()!(out("", 1, "HTTP 502: Bad Gateway"))); await settle();
+  expect(view().querySelector("h3")?.textContent).toBe("#42 Change 42");
+  expect(view().querySelector('[role="alert"]')?.textContent).toContain("HTTP 502: Bad Gateway");
+  await press("Open on GitHub ↗");
+  expect(mock.openUrl).toHaveBeenCalledWith("https://github.com/team/app/pull/42");
+});
 
 it("reads the changes once, lays them out either way, and says when the pull request moved on", async () => {
   await render();
@@ -233,6 +250,19 @@ it("lists checks failures first, marks the required ones, and opens details only
   expect(mock.openUrl).toHaveBeenCalledWith("https://github.com/team/app/actions/runs/4");
   expect(checks[0]!.querySelector("button")!.textContent).toBe("Details on github.com ↗");
 });
+it("says a check's state only when it adds to its label", async () => {
+  respond = (args) => args[1] === "checks" && !args.includes("--required")
+    ? out(JSON.stringify([{ ...checkRow("lint", "fail"), state: "TIMED_OUT" }, checkRow("test", "fail"), checkRow("build", "pass")])) : fakeGh(args);
+  await render();
+  await act(async () => row$(42)!.click()); await settle();
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="tab"][data-tab="checks"]')!.click()); await settle();
+  const meta = Object.fromEntries([...container.querySelectorAll<HTMLElement>(".pr-check")].map((node) => [node.querySelector(".pr-check-name")?.textContent ?? node.textContent, node.querySelector(".pr-check-meta")!.textContent]));
+  const of = (name: string) => Object.entries(meta).find(([key]) => key.includes(name))![1]!;
+  expect(of("lint")).toContain("Failed (timed out)");
+  expect(of("test")).not.toContain("(failure)");
+  expect(of("build")).toContain("Passed");
+  expect(of("build")).not.toContain("(success)");
+});
 
 it("shows parts GitHub did not return as unavailable, not as none", async () => {
   respond = (args) => {
@@ -243,10 +273,12 @@ it("shows parts GitHub did not return as unavailable, not as none", async () => 
   };
   await render();
   await act(async () => row$(42)!.click()); await settle();
-  expect(text()).toContain("GitHub did not return this pull request’s files, commits, reviews and comments to this account. They are shown as unavailable.");
+  expect(text()).toContain("GitHub did not return this pull request’s files, commits, reviews and comments, so they are shown as unavailable. The GitHub CLI said: “GraphQL: Resource not accessible by integration”");
   expect(text()).toMatch(/RequestedUnavailable/);
   expect(text()).toMatch(/ChecksUnavailable: could not be read\./);
-  expect(text()).toMatch(/ChangesUnavailable/);
+  // The page still says how many files; only their list is unavailable.
+  expect(text()).toMatch(/Changes1 file · \+3 −1/);
+  expect(container.querySelector('[role="tab"][data-tab="files"]')?.textContent).toContain("1");
   expect(text()).not.toContain("No review requested");
   await act(async () => container.querySelector<HTMLButtonElement>('[role="tab"][data-tab="discussion"]')!.click()); await settle();
   expect(text()).not.toContain("No comments or reviews yet.");

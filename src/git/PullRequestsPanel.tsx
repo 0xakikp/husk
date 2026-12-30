@@ -227,7 +227,7 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
             <div className="pr-detail-pane">
               {selected === null
                 ? <div className="pr-placeholder"><HugeiconsIcon icon={GitPullRequestIcon} size={22} aria-hidden="true" /><p>Choose a {noun} to read its description, changes, checks and reviews.</p><p>Glyph reads GitHub only when you ask, and publishes nothing from here.</p></div>
-                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} now={now} onBack={() => setSelected(null)} />}
+                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} />}
             </div>
           </div>}
     </section>

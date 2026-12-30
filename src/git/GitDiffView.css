@@ -36,8 +36,12 @@
 /* Side by side (PHASE10B §13): each row is the old line beside the new one.
    Long lines wrap, so neither half needs its own scrollbar. */
 .git-diff-split pre { min-width: 0; }
-.git-diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.git-diff-split-side { display: flex; min-width: 0; min-height: 1.65em; }
+/* Flex, not a two-column grid: after a container query changes the width
+   (the pull request workspace going to one pane), WebKit kept each grid
+   row's earlier height, so wrapped lines overlapped the next row or left
+   gaps. Each side takes half and grows with its wrapped lines. */
+.git-diff-split-row { display: flex; }
+.git-diff-split-side { display: flex; flex: 1 1 0; min-width: 0; min-height: 1.65em; }
 .git-diff-split-side + .git-diff-split-side { border-left: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent); }
 .git-diff-split .git-diff-lineno { flex-basis: 3.6em; width: 3.6em; }
 .git-diff-split .git-diff-split-side .git-diff-source { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -155,12 +155,18 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
     return () => { window.clearInterval(timer); window.removeEventListener("focus", update); document.removeEventListener("visibilitychange", update); };
   }, [active, refresh]);
 
+  // A host other than github.com is GitHub once Glyph knows an account on it
+  // (an Enterprise Server), so the provider is read again when the hosts of
+  // the known accounts change: a check in Settings that finds one, or its
+  // removal. Not on other account changes.
+  const accounts = useAccountStore().accounts;
+  const gitHubHosts = [...new Set(accounts.map((account) => account.host))].sort().join(" ");
   useEffect(() => {
     let cancelled = false;
     setProvider(null);
     if (snapshot?.hasRemote) void detectReviewProvider(snapshot).then((value) => { if (!cancelled) setProvider(value); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [snapshot?.repoRoot, snapshot?.branch, snapshot?.upstream, snapshot?.hasRemote]);
+  }, [snapshot?.repoRoot, snapshot?.branch, snapshot?.upstream, snapshot?.hasRemote, gitHubHosts]);
 
   const files = snapshot?.files ?? [];
   const conflicts = files.filter((file) => file.conflicted);
@@ -350,7 +356,6 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   /* The identities this repository acts with (PHASE10B §12): read with the
      repository and its push remote, after each commit attempt, and when the
      account line opens; never on the 10 s refresh. */
-  const accounts = useAccountStore().accounts;
   const identities = useRepositoryIdentities(snapshot?.repoRoot ?? null, snapshot?.upstreamRemote ?? null, identityVersion);
 
   /* Pushing asks first when it goes to an important branch (the remote's

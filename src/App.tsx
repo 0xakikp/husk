@@ -1523,7 +1523,7 @@ function App() {
             openNote={openNote}
             openGitGraph={openGitGraph}
             openIssues={openIssues}
-            openPullRequests={() => openPullRequests()}
+            openPullRequests={openPullRequests}
             openSftp={openSftp}
             openTotp={() => setTotpOpen(true)}
             openBrowser={openBrowser}

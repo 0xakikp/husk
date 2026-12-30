@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  blockText, count, decisionLabel, externalLink, isStale, isoTime, lineText, mergeText, objectName, personLogin,
+  blockText, checkStateDetail, count, decisionLabel, externalLink, isStale, isoTime, lineText, mergeText, objectName, personLogin,
   pullRequestAdapter, readAge, reviewNoun, reviewStateLabel, stateLabel, timeAgo, STALE_AFTER_MS,
   type PullRequestDetail,
 } from "./pullRequests";
@@ -78,6 +78,20 @@ it("words states, decisions and reviews", () => {
     .toEqual(["Approved", "Changes requested", "Review required", "No review decision"]);
   expect((["approved", "changes-requested", "commented", "dismissed", "pending"] as const).map(reviewStateLabel))
     .toEqual(["Approved", "Requested changes", "Commented", "Dismissed", "Pending"]);
+});
+
+it("says a check's state only when its bucket does not already say it", () => {
+  expect(checkStateDetail("fail", "FAILURE")).toBeNull();
+  expect(checkStateDetail("fail", "failed")).toBeNull();
+  expect(checkStateDetail("fail", "TIMED_OUT")).toBe("timed out");
+  expect(checkStateDetail("fail", "action_required")).toBe("action required");
+  expect(checkStateDetail("pass", "SUCCESS")).toBeNull();
+  expect(checkStateDetail("pending", "IN_PROGRESS")).toBeNull();
+  expect(checkStateDetail("pending", "QUEUED")).toBe("queued");
+  expect(checkStateDetail("skipping", "SKIPPED")).toBeNull();
+  expect(checkStateDetail("skipping", "NEUTRAL")).toBe("neutral");
+  expect(checkStateDetail("cancel", "CANCELLED")).toBeNull();
+  expect(checkStateDetail("cancel", "")).toBeNull();
 });
 
 it("says about merging only what the provider said", () => {

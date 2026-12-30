@@ -39,7 +39,7 @@ import type { GitFile, RepositorySnapshot } from "./client";
 import { setNamedBranch } from "./publishGuard";
 import { resetOpenedRepositories } from "./openedRepository";
 import { resetRepositorySearch } from "./workspaceRepositories";
-import { getAccountStore, recordAccountCheck, resetAccountStore, setAccountLabel } from "../connections/accountAssignments";
+import { forgetAccount, getAccountStore, recordAccountCheck, resetAccountStore, setAccountLabel } from "../connections/accountAssignments";
 import { summarizeRemote, type RemoteAddress } from "./commitIdentity";
 import type { PushMismatch, RepositoryIdentities } from "./repositoryIdentities";
 const file = (path: string, index = " ", work = "M"): GitFile => ({ path, index, work, staged: index !== " " && index !== "?" && index !== "U", unstaged: work !== " ", conflicted: index === "U" || work === "U" });
@@ -270,6 +270,26 @@ it("opens the pull request workspace for a GitHub repository, and this branch's 
   expect(host.textContent).toContain("Review workflow: provider");
   await click("Open in Glyph");
   expect(open).toHaveBeenLastCalledWith({ number: 42, root: "/repo" });
+});
+it("reads the provider again when Glyph learns or forgets the hosts of its accounts, and not for a label", async () => {
+  const open = vi.fn();
+  mock.provider.mockResolvedValue({ kind: "unsupported", supportsIssues: false });
+  await render({ onOpenPullRequests: open });
+  expect(button("Pull requests…")).toBeUndefined();
+  const reads = mock.provider.mock.calls.length;
+  // A check in Settings finds an account on this Enterprise Server host: it is GitHub now.
+  mock.provider.mockResolvedValue({ kind: "github", supportsIssues: true });
+  await act(async () => recordAccountCheck([{ host: "ghe.example.test", login: "fixture-ops", active: true, state: "ok", storage: "keyring" }], 1));
+  expect(mock.provider).toHaveBeenCalledTimes(reads + 1);
+  expect(button("Pull requests…")).toBeDefined();
+  // A label changes no host, so nothing is read again.
+  await act(async () => setAccountLabel({ host: "ghe.example.test", login: "fixture-ops" }, "Ops"));
+  expect(mock.provider).toHaveBeenCalledTimes(reads + 1);
+  // Removed from Glyph: the host is no longer known as GitHub.
+  mock.provider.mockResolvedValue({ kind: "unsupported", supportsIssues: false });
+  await act(async () => forgetAccount({ host: "ghe.example.test", login: "fixture-ops" }));
+  expect(mock.provider).toHaveBeenCalledTimes(reads + 2);
+  expect(button("Pull requests…")).toBeUndefined();
 });
 it("opens the reviewed local file and stages only the chosen hunk through preflight", async () => {
   const onOpenFile = vi.fn(); mock.canStage.mockReturnValue(true); await render({ onOpenFile });

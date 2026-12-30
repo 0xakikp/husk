@@ -257,6 +257,7 @@ function detail(raw: unknown, sections: unknown, partial: string | null, context
     baseOid: objectName(core.baseRefOid),
     additions: count(core.additions),
     deletions: count(core.deletions),
+    changedFiles: count(core.changedFiles),
     mergedAt: isoTime(core.mergedAt),
     closedAt: isoTime(core.closedAt),
     mergedBy: person(core.mergedBy),
@@ -322,9 +323,12 @@ async function loadPullRequest(context: PullRequestContext, number: number, sign
   const core = await view(CORE_FIELDS);
   if (core.exit_code !== 0) throw failure(core, context, what);
   if (core.truncated) throw new Error("GitHub returned more than Glyph reads at once for this pull request. Open it on GitHub instead.");
+  // The page itself was readable, so this is not about access to it: a
+  // provider limit, a timeout or a field this server lacks. gh's own words
+  // say which; Glyph does not guess.
   const partial = whole.truncated
-    ? "This pull request’s files, commits, reviews and comments are more than Glyph reads at once."
-    : "GitHub did not return this pull request’s files, commits, reviews and comments to this account.";
+    ? "This pull request’s files, commits, reviews and comments are more than Glyph reads at once, so they are shown as unavailable."
+    : `GitHub did not return this pull request’s files, commits, reviews and comments, so they are shown as unavailable.${ghSaid(whole)}`;
   return checked(detail(parse(core.stdout, what), null, partial, context, Date.now()), number);
 }
 

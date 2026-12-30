@@ -13,6 +13,7 @@ import type { AiReviewRequest } from "./aiReviewRequests";
 import "./GitReviewPanel.css";
 import { headLabel } from "./repositoryWording";
 import { GitHubRequestAccount } from "./GitHubRequestAccount";
+import { checkStateDetail } from "./pullRequests";
 
 export type GitReviewPanelProps = {
   snapshot: RepositorySnapshot;
@@ -123,7 +124,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, r
             {onAiReview && provider.remote && <button type="button" onClick={() => onAiReview({ kind: "branch", base: `refs/remotes/${provider.remote}/${pr.base}` })}>Review with AI…</button>}
             {pr.body && <details><summary>Description</summary><p className="git-review-description">{pr.body}{pr.body.length === 8000 ? "\n… Description preview limited." : ""}</p></details>}
             <h3>Checks</h3>
-            {pr.checksError ? <p role="alert">{pr.checksError}</p> : pr.checks?.length ? <ul className="git-review-checks">{pr.checks.map((check, index) => <li key={`${index}:${check.name}`}><span className={`git-check-state git-check-${check.bucket}`}>{check.bucket}</span><span>{check.name}<small>{check.state.toLowerCase().replace(/_/g, " ")}</small></span></li>)}</ul> : <p>No checks reported. This is not a passing-checks guarantee.</p>}
+            {pr.checksError ? <p role="alert">{pr.checksError}</p> : pr.checks?.length ? <ul className="git-review-checks">{pr.checks.map((check, index) => <li key={`${index}:${check.name}`}><span className={`git-check-state git-check-${check.bucket}`}>{check.bucket}</span><span>{check.name}{checkStateDetail(check.bucket, check.state) && <small>{checkStateDetail(check.bucket, check.state)}</small>}</span></li>)}</ul> : <p>No checks reported. This is not a passing-checks guarantee.</p>}
           </article>}
           {provider.webUrl && <div className="git-review-browser-actions">
             <button type="button" onClick={() => { void browse(reviewListUrl(provider)); }}>Open {provider.kind === "gitlab" ? "merge" : "pull"} requests ↗</button>
