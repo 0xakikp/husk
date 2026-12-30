@@ -38,7 +38,7 @@ import {
   type TargetComponent,
 } from "./policy";
 
-export type ReviewPath = "ask" | "suggest" | "pilot" | "workflow";
+export type ReviewPath = "ask" | "suggest" | "pilot" | "workflow" | "retry";
 
 export type FactStatus = "verified" | "unverified" | "unknown";
 
