@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local fixture · index</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- A local HTML preview fixture (PHASE10D_BROWSER.md, native steps). Its
+       colours are its own: they must look the same in every Glyph appearance. -->
+  <header>
+    <img src="logo.svg" alt="Fixture logo" width="56" height="56">
+    <div>
+      <h1>Local fixture</h1>
+      <p>Stylesheet, image and links in this folder load. Anything outside it does not.</p>
+    </div>
+  </header>
+
+  <section aria-labelledby="inside">
+    <h2 id="inside">Inside this folder (should work)</h2>
+    <ul>
+      <li><a id="relative" href="about.html">About, a relative link</a></li>
+      <li><a id="relative-blank" href="about.html" target="_blank">About in a new window</a> (blocked as a window, offered as a new preview)</li>
+      <li><button id="open-window" type="button">window.open("about.html")</button> (blocked as a window, offered as a new preview)</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="outside">
+    <h2 id="outside">Leaving this folder (each should be refused)</h2>
+    <ul>
+      <li><a id="parent" href="../outside.html">A file one folder up</a> (outside the folder)</li>
+      <li><a id="parent-blank" href="../outside.html" target="_blank">The same file in a new window</a> (a notice, but no new preview)</li>
+      <li><a id="hidden" href=".env">A hidden file</a> (hidden files are never shown)</li>
+      <li><a id="symlink" href="escape.html">A symbolic link to the file one folder up</a> (create it first, see the README; refused as outside the folder)</li>
+      <li><a id="web" href="https://example.com/">A web address</a> (opens in a web preview of its own, never this one)</li>
+      <li><a id="mail" href="mailto:fixture@example.invalid">An e-mail link</a> (not a web address)</li>
+      <li><a id="download" href="logo.svg" download="fixture-logo.svg">Download the logo</a> (previews never save files)</li>
+      <li><button id="read" type="button">fetch("../outside.html")</button> <output id="read-result">not tried</output></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="looks">
+    <h2 id="looks">The page’s own look</h2>
+    <div class="swatches" aria-label="Colour swatches">
+      <span class="swatch ink">ink</span>
+      <span class="swatch paper">paper</span>
+      <span class="swatch accent">accent</span>
+    </div>
+    <p>This page reports a <strong class="scheme">colour scheme of</strong>. That follows macOS, as in Safari, not Glyph’s appearance.</p>
+    <p>Viewport: <output id="size">unknown</output></p>
+  </section>
+
+  <iframe title="A data: frame, which the preview refuses quietly" src="data:text/html,%3Cp%3Edata%20frame%3C%2Fp%3E"></iframe>
+
+  <script>
+    console.log("local fixture loaded");
+    console.warn("local fixture: a warning for the console panel");
+    document.getElementById("open-window").addEventListener("click", function () {
+      window.open("about.html");
+    });
+    document.getElementById("read").addEventListener("click", function () {
+      var out = document.getElementById("read-result");
+      fetch("../outside.html")
+        .then(function (response) { return response.text(); })
+        .then(function (text) { out.textContent = "read " + text.length + " characters (should not happen)"; })
+        .catch(function (error) { out.textContent = "refused: " + error; console.error("fetch outside the folder: " + error); });
+    });
+    function size() {
+      document.getElementById("size").textContent = window.innerWidth + " × " + window.innerHeight + " CSS px at " + window.devicePixelRatio + "×";
+    }
+    window.addEventListener("resize", size);
+    size();
+  </script>
+</body>
+</html>

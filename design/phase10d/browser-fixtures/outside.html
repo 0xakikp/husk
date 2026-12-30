@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Outside the local fixture</title>
+</head>
+<body>
+  <!-- Exists on purpose, one folder above local-site/: a preview of
+       local-site/index.html must refuse it because it is outside the folder,
+       not because it is missing. If this page ever shows in that preview,
+       the folder scope failed. -->
+  <h1>Outside the folder</h1>
+  <p>A local preview of local-site/index.html must never show this page.</p>
+</body>
+</html>

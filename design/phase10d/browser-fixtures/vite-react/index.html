@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vite fixture</title>
+  <style>
+    /* The page's own look, kept in every Glyph appearance. */
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 24px 32px; color: #10223a; background: #e9f3ff; font: 15px/1.5 -apple-system, "Helvetica Neue", sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 26px; }
+    h2 { margin: 24px 0 8px; font-size: 16px; color: #0b5cad; }
+    a { color: #0b5cad; }
+    button { margin: 0 8px 8px 0; font: inherit; }
+    .scheme::after { content: " light"; }
+    @media (prefers-color-scheme: dark) { .scheme::after { content: " dark"; } }
+    .wide { display: none; }
+    @media (min-width: 1024px) { .wide { display: inline; } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

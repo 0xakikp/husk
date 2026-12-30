@@ -1,0 +1,42 @@
+/* The fixture page's own colours, on purpose: a preview must show them the
+   same in Carbon, Graphite, Pitch Black and Light. */
+:root {
+  --ink: #1d2433;
+  --paper: #fbf7ef;
+  --accent: #d9480f;
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  padding: 24px 32px 48px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 15px/1.5 Georgia, "Times New Roman", serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 3px solid var(--accent);
+  padding-bottom: 12px;
+}
+
+h1 { margin: 0; font-size: 28px; }
+h2 { margin-top: 28px; font-size: 18px; color: var(--accent); }
+a { color: var(--accent); }
+button { font: inherit; }
+
+.swatches { display: flex; gap: 8px; }
+.swatch { display: inline-block; min-width: 72px; border: 1px solid var(--ink); padding: 18px 8px 4px; font: 12px/1 ui-monospace, monospace; }
+.swatch.ink { color: var(--paper); background: var(--ink); }
+.swatch.paper { color: var(--ink); background: var(--paper); }
+.swatch.accent { color: var(--paper); background: var(--accent); }
+
+.scheme::after { content: " light"; }
+@media (prefers-color-scheme: dark) {
+  .scheme::after { content: " dark"; }
+}
+
+iframe { width: 240px; height: 60px; margin-top: 24px; border: 1px dashed var(--ink); }
