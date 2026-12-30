@@ -88,6 +88,25 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
     try { await stageScreenCommand(target.leafId, target.scope, review.command); onClose(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   };
+  /* Production protected, a workflow: no Run, but each step can be typed at
+     the prompt, in the reviewed session only, for the person to run in their
+     own shell (the lead's decision, PHASE10C §16). Typing never runs it. */
+  const [typed, setTyped] = useState<ReadonlySet<number>>(() => new Set());
+  useEffect(() => { setTyped(new Set()); }, [reviewKey]);
+  const stepStaging = !isCommand && Boolean(compiled) && review?.decision.kind === "blocked" && review.decision.canStage;
+  const stageStep = async (index: number) => {
+    const step = compiled?.steps[index];
+    if (!review || !target || step === undefined || review.decision.kind !== "blocked" || !review.decision.canStage) return;
+    if (review.binding.scopeToken !== target.scope.scopeToken) {
+      setError("The terminal changed. Nothing was typed; refresh the target and review again.");
+      return;
+    }
+    try {
+      await stageScreenCommand(target.leafId, target.scope, step);
+      setTyped((current) => new Set(current).add(index));
+      setError("");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+  };
   const copyReviewed = () => {
     if (!review) return;
     void navigator.clipboard.writeText(review.command).then(
@@ -142,8 +161,11 @@ export function WorkflowRunner({ workflow, onClose, scriptPath, onOpenScript }: 
           {displaySteps.map((step, index) => <li className="wf-run-step" key={index}>
             <span className="wf-run-step-number" aria-hidden="true">{index + 1}</span>
             <div className="wf-run-step-content">{workflow.stepTitles?.[index] && <strong>{workflow.stepTitles[index]}</strong>}<pre>{step}</pre></div>
+            {stepStaging && <CompactButton type="button" variant="ghost" compact disabled={busy} aria-label={`Type step ${index + 1} at the prompt without running it`}
+              onClick={() => void stageStep(index)}>{typed.has(index) ? "Typed" : "Type at prompt"}</CompactButton>}
           </li>)}
         </ol>
+        {stepStaging && <p className="compact-help">Glyph does not run workflows in Production protected. Type a step at the prompt and run it yourself there; a cd or export in it then stays in your shell.</p>}
       </section>
       {shownReview && (shownReview.decision.kind !== "run" || changes?.length) ? (
         <ExecutionReviewCard

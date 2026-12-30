@@ -391,3 +391,54 @@ it("puts a Production protected workflow at the prompt only in the reviewed sess
   expect(stageScreenCommand).not.toHaveBeenCalled();
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("Nothing was inserted");
 });
+
+/* Production protected (the lead's decision, PHASE10C §16): a workflow gets
+   no Run, but each step can be typed at the prompt for the person to run. */
+const protectedDecision = { kind: "blocked" as const, reason: "Folder /project is Production protected: Glyph does not run commands here.", canStage: true };
+const stepButton = (index: number) => container.querySelector<HTMLButtonElement>(`button[aria-label="Type step ${index} at the prompt without running it"]`);
+
+it("types one step of a Production protected workflow at the prompt, and runs nothing", async () => {
+  fixture.decision = protectedDecision;
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  expect([...container.querySelectorAll("button")].some((node) => /run workflow/i.test(node.textContent ?? ""))).toBe(false);
+  expect(container.textContent).toContain("Type a step at the prompt and run it yourself there");
+  await act(async () => stepButton(2)!.click());
+  expect(stageScreenCommand).toHaveBeenCalledExactlyOnceWith(1, fixture.target!.scope, "printf ready");
+  expect(stepButton(2)!.textContent).toBe("Typed");
+  expect(stepButton(1)!.textContent).toBe("Type at prompt");
+  expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("types a step only in the session it was reviewed in", async () => {
+  fixture.decision = protectedDecision;
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  const { reviewWorkflow } = await import("./execution");
+  vi.mocked(reviewWorkflow).mockImplementationOnce(async (compiled) => ({ ...guardReview(compiled.command), binding: { command: compiled.command, leafId: 1, scopeToken: "session:8" } }) as never);
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  await act(async () => stepButton(1)!.click());
+  expect(stageScreenCommand).not.toHaveBeenCalled();
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Nothing was typed");
+});
+
+it("says why a step could not be typed, and does not mark it", async () => {
+  fixture.decision = protectedDecision;
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  vi.mocked(stageScreenCommand).mockRejectedValueOnce(new Error("Terminal prompt is unavailable."));
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  await act(async () => stepButton(1)!.click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Terminal prompt is unavailable.");
+  expect(stepButton(1)!.textContent).toBe("Type at prompt");
+});
+
+it("offers no step typing where a workflow can run, or for a saved command", async () => {
+  const workflow: Workflow = { id: "steps", name: "Deploy", steps: ["git status", "printf ready"] };
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow, onClose: vi.fn() })));
+  expect(stepButton(1)).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  fixture.decision = protectedDecision;
+  await act(async () => root.render(createElement(WorkflowRunner, { workflow: { id: "cmd", name: "Status", kind: "command", steps: ["git status"] }, onClose: vi.fn() })));
+  expect(stepButton(1)).toBeNull();
+  expect(button("Insert at prompt")).toBeDefined();
+});
