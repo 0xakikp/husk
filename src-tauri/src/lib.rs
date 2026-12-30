@@ -10,6 +10,7 @@ mod fs;
 mod workspace_search;
 mod git_checkpoint;
 mod git_patch;
+mod guard_paths;
 mod jobs;
 mod kubeconfig;
 mod mcp;
@@ -232,6 +233,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             terminal_context::terminal_resolve_contexts,
+            guard_paths::guard_canonical_paths,
             fs::read_dir,
             fs::file_properties,
             fs::read_file,

@@ -133,6 +133,48 @@ export function resetLocalHomeForTests(): void {
   home = null;
 }
 
+/** At most this many paths go to guard_canonical_paths at once, and this
+ *  many in one review; the rest count as paths Glyph cannot resolve. */
+const CANONICAL_BATCH = 64;
+export const CANONICAL_LIMIT = 256;
+
+/** The canonical form of each absolute path from the native, read-only
+ *  guard_canonical_paths (symbolic links, a `..` after one, macOS
+ *  firmlinks): null where the system cannot resolve one, or the request
+ *  fails. Only names are resolved; no file is opened. */
+export async function canonicalLocalPaths(paths: readonly string[]): Promise<(string | null)[]> {
+  const result: (string | null)[] = paths.map(() => null);
+  const requests: Promise<void>[] = [];
+  for (let start = 0; start < Math.min(paths.length, CANONICAL_LIMIT); start += CANONICAL_BATCH) {
+    const batch = paths.slice(start, Math.min(start + CANONICAL_BATCH, CANONICAL_LIMIT));
+    requests.push(invoke<unknown>("guard_canonical_paths", { paths: batch }).then((value) => {
+      if (!Array.isArray(value) || value.length !== batch.length) return;
+      value.forEach((item, index) => { if (typeof item === "string" && item.startsWith("/")) result[start + index] = item; });
+    }, () => undefined));
+  }
+  await Promise.all(requests);
+  return result;
+}
+
+/** The absolute path the system resolves, before any `..` is collapsed: a
+ *  `..` after a link leaves the folder the link names, so the canonical form
+ *  starts from this spelling. Null as for resolveLocalPath. */
+export function rawLocalPath(base: string | null, path: string, homeFolder: string | null): string | null {
+  let absolute: string;
+  if (path === "~" || path.startsWith("~/")) {
+    if (!homeFolder) return null;
+    absolute = homeFolder + path.slice(1);
+  } else if (path.startsWith("~")) {
+    return null;
+  } else if (path.startsWith("/")) {
+    absolute = path;
+  } else {
+    if (!base || !base.startsWith("/")) return null;
+    absolute = `${base}/${path}`;
+  }
+  return absolute.replace(/\/{2,}/g, "/");
+}
+
 /** An absolute, normalized local path, or null when it cannot be known:
  *  `~user`, a relative path without a base, or a home path without a home. */
 export function resolveLocalPath(base: string | null, path: string, homeFolder: string | null): string | null {

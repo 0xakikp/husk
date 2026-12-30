@@ -13,7 +13,13 @@ type FakeTerminal = {
   snapshot: Record<string, unknown>;
 };
 
-const fake = vi.hoisted(() => ({ terminal: null as unknown as FakeTerminal, contexts: null as unknown, afterInvoke: null as null | (() => void) }));
+const fake = vi.hoisted(() => ({
+  terminal: null as unknown as FakeTerminal, contexts: null as unknown, afterInvoke: null as null | (() => void),
+  /** Mocked guard_canonical_paths: fixture links (a folder and the folder it
+   *  names) and paths the system cannot resolve; any other path is its own
+   *  canonical form. */
+  links: new Map<string, string>(), unresolvable: new Set<string>(), canonicalFails: false,
+}));
 
 vi.mock("../terminal/registry", () => ({
   getActiveTerminalLeafId: () => fake.terminal.active ? fake.terminal.leafId : null,
@@ -27,7 +33,17 @@ vi.mock("../terminal/statusBarState", () => ({
   getTerminalStatus: (leafId: number) => leafId === fake.terminal.leafId && fake.terminal.status ? { leafId, ...fake.terminal.status } : null,
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command: string) => {
+  invoke: vi.fn(async (command: string, args?: { paths?: string[] }) => {
+    if (command === "guard_canonical_paths") {
+      if (fake.canonicalFails) throw new Error("native failure");
+      return (args?.paths ?? []).map((path) => {
+        if (fake.unresolvable.has(path)) return null;
+        for (const [link, target] of [...fake.links].sort((a, b) => b[0].length - a[0].length)) {
+          if (path === link || path.startsWith(`${link}/`)) return target + path.slice(link.length);
+        }
+        return path;
+      });
+    }
     if (command !== "terminal_resolve_contexts") throw new Error(`unexpected ${command}`);
     const result = fake.contexts;
     fake.afterInvoke?.();
@@ -70,6 +86,9 @@ beforeEach(() => {
   fake.terminal = localTerminal();
   fake.contexts = { kubernetes: null, docker: null, kubernetesReason: "No context", dockerReason: null };
   fake.afterInvoke = null;
+  fake.links = new Map();
+  fake.unresolvable = new Set();
+  fake.canonicalFails = false;
   resetLocalHomeForTests();
   vi.mocked(invoke).mockClear();
 });
@@ -714,5 +733,79 @@ describe("second review M4: a copy read in the same command", () => {
     "gzip -c ~/.ssh/id_rsa | base64",
   ])("%s asks", async (command) => {
     expect((await review(command)).decision.kind).toBe("approve");
+  });
+});
+
+/* Second review (lead decision): a symbolic link, a `..` after one or a
+ * macOS firmlink gives a folder a second spelling, so paths, the terminal's
+ * folder and the folders assigned above Trusted development are compared in
+ * their canonical form too. guard_canonical_paths is mocked (fake.links). */
+describe("second review: other spellings of an assigned folder", () => {
+  const prod = [ws("/srv/prod", "protected")];
+
+  it("a link into a protected folder blocks", async () => {
+    fake.links.set("/srv/app/deploy", "/srv/prod");
+    const result = await review("cat deploy/app.conf", prod);
+    expect(result.decision.kind).toBe("blocked");
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("guard_canonical_paths", { paths: expect.arrayContaining(["/srv/app", "/srv/app/deploy/app.conf", "/srv/prod"]) });
+  });
+
+  it("a .. after a link is resolved where the link leads, not lexically", async () => {
+    fake.links.set("/srv/app/sub", "/srv/prod/sub");
+    expect((await review("cat sub/../secret.txt", prod)).decision.kind).toBe("blocked");
+  });
+
+  it("a pattern under a link is compared where the link leads", async () => {
+    fake.links.set("/srv/app/deploy", "/srv/prod");
+    expect((await review("cat deploy/*.conf", prod)).decision.kind).toBe("blocked");
+  });
+
+  it("a terminal folder that is a link into a protected folder blocks", async () => {
+    fake.terminal = localTerminal("/home/dev/deploy");
+    fake.links.set("/home/dev/deploy", "/srv/prod");
+    expect((await review("ls", prod)).decision.kind).toBe("blocked");
+  });
+
+  it("an assigned folder spelled through a link matches its canonical form", async () => {
+    fake.links.set("/var", "/private/var");
+    expect((await review("cat /private/var/www/index.html", [ws("/var/www", "protected")])).decision.kind).toBe("blocked");
+  });
+
+  it("a firmlink spelling of an assigned folder matches", async () => {
+    fake.links.set("/System/Volumes/Data", "");
+    expect((await review("cat /System/Volumes/Data/srv/prod/app.conf", prod)).decision.kind).toBe("blocked");
+  });
+
+  it("a trusted folder gets no second spelling, so it never lowers a canonical path", async () => {
+    fake.terminal = localTerminal("/home/dev");
+    fake.links.set("/home/dev/sandbox", "/srv/prod/area");
+    const result = await review("cat sandbox/x.txt", [...prod, ws("/home/dev/sandbox", "trusted")]);
+    expect(result.decision.kind).toBe("blocked");
+  });
+
+  it("a path the system cannot resolve counts as one Glyph cannot know", async () => {
+    fake.unresolvable.add("/srv/app/loop/x");
+    const result = await review("cat loop/x", prod);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+  });
+
+  it("a failed native request leaves every folder unknown, never unprotected", async () => {
+    fake.canonicalFails = true;
+    const result = await review("ls", prod);
+    expect(result.protection.level).toBe("reviewed");
+    expect(result.decision.kind).toBe("approve");
+  });
+
+  it("asks nothing native while no folder is assigned above Trusted development", async () => {
+    fake.links.set("/srv/app/deploy", "/srv/prod");
+    expect((await review("cat deploy/app.conf", [ws("/srv/app", "trusted")])).decision).toEqual({ kind: "run" });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("an SSH terminal resolves nothing on this computer", async () => {
+    fake.terminal = sshTerminal();
+    await review("cat /srv/prod/app.conf", [...prod, { kind: "ssh-host", value: "build.example.invalid", level: "trusted" }]);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

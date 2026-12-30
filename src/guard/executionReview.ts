@@ -25,11 +25,13 @@ import { scanForSecrets } from "../ai/contextItems";
 import { environmentRunReview } from "../terminal/envSignals";
 import { classifyCommand, classifySteps, RISK_LABEL, type CommandClassification, type InfraTarget, type SensitiveKind } from "./classify";
 import { getProtectionAssignments } from "./assignments";
-import { captureTerminalEvidence, localHome, observeTerminalContexts, resolveLocalPath, type ObservedContexts, type TerminalEvidence } from "./executionTarget";
+import { canonicalLocalPaths, CANONICAL_LIMIT, captureTerminalEvidence, localHome, observeTerminalContexts, rawLocalPath, resolveLocalPath, type ObservedContexts, type TerminalEvidence } from "./executionTarget";
+import { hasGlob } from "./glob";
 import { getActiveTerminalLeafId } from "../terminal/registry";
 import { hasHiddenCharacters } from "./hiddenCharacters";
 import {
   componentLabel,
+  normalizeFolder,
   PROTECTION_LEVEL_LABEL,
   resolveProtection,
   type ProtectionAssignment,
@@ -154,7 +156,8 @@ function componentFor(target: InfraTarget, elsewhere: boolean, observed: Observe
 
 /* ── Folders and paths ───────────────────────────────────────────────────── */
 
-type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: (string | null)[] };
+/** raw: each path as the system resolves it, before `..` is collapsed. */
+type FolderPlan = { moves: (string | null)[]; actsIn: (string | null)[]; paths: (string | null)[]; raw: string[] };
 
 /** Resolve folder changes in order. A relative folder or path is resolved
  *  against every folder the shell may be in at that point, so a cd inside a
@@ -180,17 +183,70 @@ function planFolders(classification: CommandClassification, start: string | null
   // A path Glyph cannot resolve (built at run time, ~user, no home folder)
   // stays in the plan as null, which the policy treats as at least Reviewed.
   const paths = new Set<string | null>();
+  const raw = new Set<string>();
+  const add = (base: string | null, path: string) => {
+    paths.add(resolveLocalPath(base, path, home));
+    const spelled = rawLocalPath(base, path, home);
+    if (spelled) raw.add(spelled);
+  };
   for (const path of classification.paths) {
     if (path === null) { paths.add(null); continue; }
-    for (const base of current) paths.add(resolveLocalPath(base, path, home));
+    for (const base of current) add(base, path);
   }
   for (const name of classification.names) {
     for (const base of current) {
-      if (base) paths.add(resolveLocalPath(base, name, home));
+      if (base) add(base, name);
       else if (assigned) paths.add(null);
     }
   }
-  return { moves, actsIn, paths: [...paths] };
+  return { moves, actsIn, paths: [...paths], raw: [...raw] };
+}
+
+type CanonicalForms = { folders: (string | null)[]; paths: (string | null)[]; assignments: ProtectionAssignment[] };
+
+/** The literal folders a pattern starts with, and the rest: only those can
+ *  be resolved. */
+function literalStart(path: string): { start: string; rest: string } {
+  const parts = path.split("/");
+  const at = parts.findIndex((part) => hasGlob(part) || /[{}]/.test(part));
+  if (at < 0) return { start: path, rest: "" };
+  return { start: parts.slice(0, at).join("/") || "/", rest: `/${parts.slice(at).join("/")}` };
+}
+
+/** Symbolic links, a `..` after one and macOS firmlinks give a folder more
+ *  than one spelling, so the folders and paths of a command, and the folders
+ *  assigned above Trusted development, are compared in their canonical form
+ *  too (guard_canonical_paths). A target counts as protected when either
+ *  form is; one the system cannot resolve counts as a path Glyph cannot know,
+ *  never as an unprotected one. A trusted assignment gets no second spelling,
+ *  so it can never lower what a canonical path is. */
+async function canonicalForms(plan: FolderPlan, folder: string | null, assignments: readonly ProtectionAssignment[]): Promise<CanonicalForms> {
+  const folders = [...new Set([folder, ...plan.moves, ...plan.actsIn].filter((value): value is string => value !== null && value.startsWith("/")))];
+  const paths = plan.raw.map(literalStart);
+  const stricter = assignments.filter((assignment) => assignment.kind === "workspace" && assignment.level !== "trusted" && assignment.value.startsWith("/"));
+  const requests = [...folders, ...paths.map((path) => path.start), ...stricter.map((assignment) => assignment.value)];
+  const unique = [...new Set(requests)];
+  const answers = await canonicalLocalPaths(unique);
+  const byPath = new Map(unique.map((path, index) => [path, answers[index]]));
+  const resolved = requests.map((path) => byPath.get(path) ?? null);
+  const result: CanonicalForms = { folders: [], paths: [], assignments: [] };
+  folders.forEach((value, index) => {
+    const canonical = resolved[index];
+    if (canonical === null) result.folders.push(null);
+    else if (normalizeFolder(canonical) !== normalizeFolder(value)) result.folders.push(canonical);
+  });
+  paths.forEach((path, index) => {
+    const canonical = resolved[folders.length + index];
+    result.paths.push(canonical === null ? null : `${canonical === "/" && path.rest ? "" : canonical}${path.rest}`);
+  });
+  stricter.forEach((assignment, index) => {
+    const canonical = resolved[folders.length + paths.length + index];
+    if (canonical !== null && normalizeFolder(canonical) !== normalizeFolder(assignment.value)) result.assignments.push({ ...assignment, value: normalizeFolder(canonical) });
+  });
+  // Past the limit, an assigned folder may have a spelling Glyph did not
+  // read, so the command counts as naming a path it cannot know.
+  if (unique.length > CANONICAL_LIMIT) result.paths.push(null);
+  return result;
 }
 
 /* ── Facts ───────────────────────────────────────────────────────────────── */
@@ -405,11 +461,17 @@ export async function prepareExecutionReview(command: string, options: Execution
   const assignments = options.assignments ?? getProtectionAssignments();
   const assigned = assignments.some((assignment) => assignment.kind === "workspace" && assignment.level !== "trusted");
   const plan = evidence.location.kind === "local" ? planFolders(classification, evidence.folder, home, assigned) : null;
+  // With nothing assigned above Trusted development, no spelling can matter.
+  const canonical = plan && assigned ? await canonicalForms(plan, evidence.folder, assignments) : null;
   const protection = resolveProtection({
     location: evidence.location,
     components,
-    ...(plan ? { folders: [...plan.moves, ...plan.actsIn], paths: plan.paths, reachesBelow: classification.risk !== "read-only" } : {}),
-  }, assignments);
+    ...(plan ? {
+      folders: [...plan.moves, ...plan.actsIn, ...(canonical?.folders ?? [])],
+      paths: [...plan.paths, ...(canonical?.paths ?? [])],
+      reachesBelow: classification.risk !== "read-only",
+    } : {}),
+  }, canonical?.assignments.length ? [...assignments, ...canonical.assignments] : assignments);
   const credentialText = scanForSecrets("command", exact);
   const decision = decide(exact, classification, evidence, components, protection, credentialText, options);
   const facts = buildFacts(exact, { classification, evidence, components, observed, plan }, options);

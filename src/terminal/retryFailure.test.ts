@@ -75,9 +75,16 @@ beforeEach(() => {
     target: { ptyId: 11, cwd: "/project", isRemote: false, host: null },
   });
   fixtures.focus.mockClear();
-  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+  // Mocked native calls: a write acknowledges, and guard_canonical_paths
+  // (asked while a folder is assigned above Trusted development) gives each
+  // path as its own canonical form.
+  vi.mocked(invoke).mockReset().mockImplementation(async (command: string, args?: unknown) =>
+    command === "guard_canonical_paths" ? (args as { paths: string[] }).paths : undefined);
   vi.mocked(prepareExecutionReview).mockClear();
 });
+
+/** The terminal writes, without the Guard's path resolution. */
+const writes = () => vi.mocked(invoke).mock.calls.filter(([command]) => command !== "guard_canonical_paths");
 afterEach(() => clearFailure(10));
 
 it("submits exactly the failed command plus one Enter to its own PTY, only after an explicit call", async () => {
@@ -106,7 +113,7 @@ it.each([
   fixtures.assignments = assignments;
   const record = fail(command);
   expect(await retryFailure(10, record)).toBe("staged");
-  expect(invoke).toHaveBeenCalledExactlyOnceWith("pty_write", { id: 11, data: command });
+  expect(writes()).toEqual([["pty_write", { id: 11, data: command }]]);
   expect(getFailure(10)).toBeNull();
   expect(fixtures.focus).toHaveBeenCalledOnce();
 });
