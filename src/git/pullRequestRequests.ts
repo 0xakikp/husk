@@ -9,9 +9,11 @@ import type { PullRequestFilter } from "./pullRequests";
    `number`: open that pull request. `root`: the repository it was asked
    about (its top folder, as Git prints it). The workspace opens a numbered
    pull request only for the repository it shows, so a number never lands
-   on another repository. */
+   on another repository. `create`: start a new pull request from the
+   branch checked out there (PHASE10B §15); nothing is created until the
+   person confirms it in the workspace. */
 
-export type PullRequestRequest = { filter?: PullRequestFilter; number?: number; root?: string | null };
+export type PullRequestRequest = { filter?: PullRequestFilter; number?: number; create?: boolean; root?: string | null };
 
 let pending: PullRequestRequest | null = null;
 const listeners = new Set<() => void>();

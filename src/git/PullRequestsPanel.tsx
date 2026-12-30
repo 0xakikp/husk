@@ -20,6 +20,7 @@ import { MAX_LIST } from "./githubPullRequests";
 import { onPullRequestRequest, takePullRequestRequest } from "./pullRequestRequests";
 import { useProviderRead } from "./useProviderRead";
 import { PullRequestView, StateMark } from "./PullRequestView";
+import { PullRequestCreator } from "./PullRequestCreator";
 import "./PullRequests.css";
 
 /* The review workspace (PHASE10B §13): a repository's pull requests, and
@@ -83,12 +84,15 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
   const [search, setSearch] = useState("");
   const [openError, setOpenError] = useState<string | null>(null);
   const [requestNote, setRequestNote] = useState<string | null>(null);
+  // A new pull request being written (PHASE10B §15), in the detail pane.
+  const [creating, setCreating] = useState(false);
+  const [createdNote, setCreatedNote] = useState<string | null>(null);
   const [shownRoot, setShownRoot] = useState(root);
   if (shownRoot !== root) {
     // Another repository: its own filter, and no pull request of the last one.
     setShownRoot(root);
     setFilterState(lastFilter.get(root) ?? DEFAULT_PULL_REQUEST_FILTER);
-    setLimit(PAGE); setSelected(null); setSearch(""); setOpenError(null); setRequestNote(null);
+    setLimit(PAGE); setSelected(null); setSearch(""); setOpenError(null); setRequestNote(null); setCreating(false); setCreatedNote(null);
   }
   const setFilter = useCallback((next: PullRequestFilter) => {
     lastFilter.set(root, next);
@@ -112,7 +116,9 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
       if (request.filter) setFilter(request.filter);
       // A numbered pull request is opened only for the repository shown.
       if (request.number && request.root && request.root !== repoRoot) setRequestNote(`Pull request #${request.number} belongs to another repository than the one shown here, so it was not opened.`);
-      else if (request.number) setSelected(request.number);
+      else if (request.create && request.root && request.root !== repoRoot) setRequestNote("That branch belongs to another repository than the one shown here, so no pull request was started.");
+      else if (request.create) { setCreatedNote(null); setCreating(true); }
+      else if (request.number) { setCreating(false); setSelected(request.number); }
       else if (request.filter) setSelected(null);
     };
     take();
@@ -153,7 +159,7 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
   };
 
   return (
-    <section className="pr-workspace" aria-label={title} data-detail={selected !== null}>
+    <section className="pr-workspace" aria-label={title} data-detail={selected !== null || creating}>
       <header className="pr-header">
         <div className="pr-heading">
           <HugeiconsIcon icon={GitPullRequestIcon} size={15} aria-hidden="true" />
@@ -161,6 +167,7 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
           {repository && <span className="pr-repository" title={`${shown!.provider.host} / ${repository}`}>{displayEntryName(repository)}<span> · {shown!.provider.host}</span></span>}
         </div>
         <div className="pr-header-actions">
+          {context && adapter?.create && <button type="button" className="pr-button pr-new" disabled={creating} onClick={() => { local.refresh(); setCreatedNote(null); setCreating(true); }} title="Propose this folder’s branch: you read what will be created before it is">New pull request</button>}
           <button type="button" className="pr-icon-button" onClick={() => { local.refresh(); list.refresh(); }} disabled={local.loading || list.loading} aria-label={`Refresh ${title.toLowerCase()}`} title={`Read the ${noun}s again`}><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
           <button type="button" className="pr-icon-button" onClick={onClose} aria-label={`Close ${title.toLowerCase()}`} title="Close"><HugeiconsIcon icon={Cancel01Icon} size={15} /></button>
         </div>
@@ -199,13 +206,14 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
               </div>}
               {openError && <p className="pr-problem" role="alert">{openError}</p>}
               {requestNote && <p className="pr-problem" role="status">{requestNote}</p>}
+              {createdNote && <p className="pr-note pr-created" role="status">{createdNote}</p>}
               {!list.loading && !list.error && list.data && items.length === 0 && <p className="pr-note">
                 No {stateWord === "all" ? "" : `${stateWord} `}{noun}s{filter.involvement === "all" ? "" : ` (${involvement.label.toLowerCase()})`} in {displayEntryName(repository ?? "this repository")}.
               </p>}
               {items.length > 0 && filtered.length === 0 && <p className="pr-note">Nothing loaded matches “{search.trim()}”. The filter looks only at what is loaded.</p>}
               <ul className="pr-list" ref={listFocus} onKeyDown={moveFocus}>
                 {filtered.map((item) => <li key={item.number}>
-                  <button type="button" className="pr-row" aria-current={selected === item.number ? "true" : undefined} onClick={() => setSelected(item.number)}>
+                  <button type="button" className="pr-row" aria-current={selected === item.number ? "true" : undefined} onClick={() => { setCreating(false); setSelected(item.number); }}>
                     <span className="pr-row-title"><span className="pr-number">#{item.number}</span> {item.title || "(no title)"}</span>
                     <span className="pr-row-branches"><span title={item.crossRepository && item.headOwner ? `${item.headOwner}:${item.head}` : item.head}>{item.crossRepository && item.headOwner ? `${item.headOwner}:` : ""}{item.head}</span><span aria-hidden="true"> → </span><span className="sr-only"> into </span><span>{item.base}</span></span>
                     <span className="pr-row-meta">
@@ -226,7 +234,18 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
               </div>}
             </div>
             <div className="pr-detail-pane">
-              {selected === null
+              {creating && adapter.create
+                ? <PullRequestCreator key={`${repositoryKey}\0${shown.branch}`} adapter={adapter} context={context} snapshot={shown.snapshot} branch={shown.branch} draftKey={`${repositoryKey}\0${shown.branch}`}
+                    onClose={() => setCreating(false)}
+                    onFolderChanged={local.refresh}
+                    onCreated={(created) => {
+                      list.refresh();
+                      if (!created) return;
+                      setCreating(false);
+                      setCreatedNote(created.note);
+                      if (created.number) setSelected(created.number);
+                    }} />
+                : selected === null
                 ? <div className="pr-placeholder"><HugeiconsIcon icon={GitPullRequestIcon} size={22} aria-hidden="true" /><p>Choose a {noun} to read its description, changes, checks and reviews.</p><p>Glyph reads GitHub only when you ask, and publishes only what you confirm.</p></div>
                 : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} onChanged={list.refresh} />}
             </div>

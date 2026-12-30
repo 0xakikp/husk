@@ -98,6 +98,11 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Your own pull request cannot be approved here. *Merge…* appears only when GitHub says it can merge now, and offers only the methods the repository allows.
   - Push to the pull request's branch after reading it, then try to approve or merge: Glyph refuses and says the head changed. Nothing is published until you read it again.
   - Evidence: `phase10b/98–99` (mocked provider). Source: PHASE10B §14.
+- [ ] **Pull requests, creating.** Use a test repository and an account you may publish with, and a branch already pushed there.
+  - *New pull request* (or *Create in Glyph…* in Source Control's branch review): the base is the repository's default branch, and the title is your last commit's subject. The account that will create it is named. *Continue…* creates nothing.
+  - The confirmation shows the account, both branches, your head commit and the exact title and description. Only *Create pull request* creates it, and the new pull request opens.
+  - Commit without pushing, then try again: Glyph offers nothing and says to push first. Do the same after confirming: *Create pull request* refuses, and nothing is created.
+  - Evidence: `phase10b/100–102` (mocked provider). Source: PHASE10B §15.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

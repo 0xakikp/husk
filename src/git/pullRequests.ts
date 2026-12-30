@@ -178,6 +178,8 @@ export type RepositoryRules = {
   /** The account's usual method, when the repository allows it. */
   defaultMethod: MergeMethod | null;
   archived: boolean;
+  /** The repository's default branch, where a new pull request usually goes. */
+  defaultBranch: string | null;
   readAt: number;
 };
 
@@ -188,6 +190,12 @@ export type PullRequestActionTarget = { account: AccountRef; number: number; hea
  *  published, so the workspace reads the pull request again before the
  *  person tries again. `said`: the provider's own words, if any. */
 export type PullRequestActionResult = { outcome: "published" | "unknown"; said: string };
+
+/** A new pull request as the person confirmed it (PHASE10B §15): `head` is a
+ *  branch already on the provider, in the same repository. */
+export type PullRequestProposal = { base: string; head: string; title: string; body: string; draft: boolean };
+/** `number`: the new pull request's, when the provider said it. */
+export type PullRequestCreated = PullRequestActionResult & { number: number | null };
 
 /** What a provider must supply. The reads publish, approve, merge, check out
  *  and run nothing. `rules` and `act` are optional: without them the
@@ -204,6 +212,9 @@ export type PullRequestAdapter = {
   diff(context: PullRequestContext, number: number, headOid: string | null, signal?: AbortSignal): Promise<PullRequestDiff>;
   rules?(context: PullRequestContext, account: AccountRef, signal?: AbortSignal): Promise<RepositoryRules>;
   act?(context: PullRequestContext, target: PullRequestActionTarget, action: PullRequestAction): Promise<PullRequestActionResult>;
+  /** Creates one pull request the person confirmed, as `account`; throws
+   *  when nothing was created. */
+  create?(context: PullRequestContext, account: AccountRef, proposal: PullRequestProposal): Promise<PullRequestCreated>;
 };
 
 /** GitHub takes up to 65,536 characters in a comment; the native command
@@ -219,6 +230,28 @@ export function bodyProblem(body: string, required: boolean): string | null {
   if (characters > BODY_MAX_CHARS || new TextEncoder().encode(body).length > BODY_MAX_BYTES) return `The text is longer than GitHub takes in one comment: ${characters.toLocaleString("en-US")} characters of ${BODY_MAX_CHARS.toLocaleString("en-US")}.`;
   if (required && !body.trim()) return "Write something to continue.";
   return null;
+}
+
+export const TITLE_MAX_CHARS = 256;
+
+/** Why `title` cannot be a pull request's title, or null. */
+export function titleProblem(title: string): string | null {
+  const trimmed = title.trim();
+  if (!trimmed) return "Give it a title to continue.";
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(trimmed)) return "A title is one line, without control characters.";
+  const characters = [...trimmed].length;
+  return characters > TITLE_MAX_CHARS ? `A title takes up to ${TITLE_MAX_CHARS} characters; this one has ${characters.toLocaleString("en-US")}.` : null;
+}
+
+/** A branch name as Git allows one, which can never read as an option; the
+ *  native command checks the same. */
+export function validBranchName(name: string): boolean {
+  return name.length > 0 && name.length <= 255 && !name.startsWith("-") && name !== "@" && !name.endsWith(".")
+    && !name.includes("..") && !name.includes("@{")
+    && name.split("/").every((part) => part.length > 0 && !part.startsWith(".") && !part.endsWith(".lock"))
+    // eslint-disable-next-line no-control-regex
+    && !/[\u0000-\u0020\u007f~^:?*[\\]/.test(name);
 }
 
 /** The same names the native command takes: a login, or a team as

@@ -1,4 +1,4 @@
-# Live handoff · 2026-12-30 · Final sprint (feature freeze, P0/P1/P2); pull request review actions verified natively; WS-B fixing its review findings; WS-C paused
+# Live handoff · 2026-12-30 · Final sprint (feature freeze, P0/P1/P2); creating pull requests verified natively; WS-B fixing its review findings; WS-C paused
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
@@ -10,7 +10,7 @@
   2. Developer browser security (WS-C, `ws/browser`, paused). Today, browser commands take any webview label. Pages navigate anywhere. Remote pages load inside the main webview's Preview iframe. Terminal output opens Preview without a click (PHASE11 §6–§7). Resume after WS-B.
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
-  - the rest of the pull request brief: inline review comments and conversations, creating pull requests, and checking one out in an isolated worktree (PHASE10B §14, *Not built*);
+  - the rest of the pull request brief: inline review comments and conversations, and checking one out in an isolated worktree (PHASE10B §14, *Not built*). Creating pull requests is done (§15);
   - 10C: task provenance and the repository check; MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
   - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
   - Phase 11's acceptance projects, on synthetic fixtures;
@@ -34,6 +34,7 @@
 - 10D's local cloud, Terraform and Python context is integrated from `ws/context`, and the Context Bar shows it: AWS, Google Cloud, Terraform, Azure, Oracle Cloud, virtualenvs and Conda, each with where it came from and never as signed in. Verified natively in four appearances with synthetic configuration ([PHASE10D.md](PHASE10D.md) §1, `b915b08`, `fbf017f`).
 - The Git Identity Manager (WS-A) is integrated and verified natively in four appearances: several gh accounts, labels, one per repository, and the account each push and request uses ([PHASE10B.md](PHASE10B.md) §12).
 - Pull request review actions (stage 2, 2026-12-30) are built and verified natively against a mocked provider. Comment, approve, request changes, request reviewers and merge each go through a confirmation that names the account, the repository, the head commit and the exact text. One typed native command, `connection_gh_pr_act`, runs as a named account from `/`. It reads the head again first, and a merge carries `--match-head-commit`. Real-remote verification needs an authorized test account ([PHASE10B.md](PHASE10B.md) §14).
+- Creating regular and draft pull requests (2026-12-30) is built and verified natively against a mocked provider. It is offered only for a branch GitHub has, in the same repository, with nothing to push or pull. The folder is read again just before one typed native command, `connection_gh_pr_create`, runs `gh pr create` as a named account from `/`. gh cannot bind the head commit; [PHASE10B.md](PHASE10B.md) §15 states that limit.
 - The native pull request experience's first stage is built and verified natively in four appearances, against a fake gh with synthetic pull requests. It is a read-only workspace, opened from the Command Center or Source Control and read as the repository's account, with filters, the page, checks, changes side by side, and untrusted text kept inert. Seven problems found natively are fixed ([PHASE10B.md](PHASE10B.md) §13, `5169d79` and its verification commit). Stage 2, the review actions, waits for the operator's choice between mocks and a test account.
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 - Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), §5 conflict actions (use one side for a file; abort a stopped merge, rebase, cherry-pick or revert; each after a checkpoint), §6 AI review of the staged, uncommitted or outgoing change (only findings that quote the change are shown; fixes go to Ask Glyph unsent) with AI-drafted commit subjects, §7 the same review of one commit, this branch against another, a loaded pull request's branch and code selected in the editor, §8 asking before Push or Publish sends commits to a remote's recorded default branch or a branch named for the repository, §9 one wording for branch, detached HEAD, changes and upstream on every surface, with a linked-worktree mark, §10 the commit author Git would record, with where it comes from, signing, remotes and the problems Git would hit, and corrections asked for (Source Control, Connections and the Command Center), and §11 the repositories in a workspace folder that is not one, listed from folder reads alone, with every Git view reading the one opened. §3–§11 were verified natively; §2 by tests, one of them against a real repository. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
@@ -225,16 +226,16 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - P0 item 3 is done (shell report keys, PHASE11 §7). WS-C must know that a `preview` from output now arrives as an offer through `dispatchBridge(cmd, "output")`.
 - WS-B finishes its second review's findings. The lead then reviews and integrates them, with PHASE10C §13's native steps, and Retry goes through the Guard.
 - WS-C (P0 item 2) resumes after WS-B, one worker at a time.
-- Then P1, in the order listed.
+- Then P1, in the order listed. Creating pull requests is done (PHASE10B §15); checking a pull request out in an isolated worktree is next, then inline review comments and conversations.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 
 **Parallel development** below is the live record.
 
-Last full regression (shell report keys, 2026-12-30):
-- Vitest: 420 files (419 passed, 1 skipped) / 5,228 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 291.
-- Coverage: 68 rows / 149 refs / 156 commands (four dead commands removed).
+Last full regression (creating pull requests, 2026-12-30):
+- Vitest: 421 files (420 passed, 1 skipped) / 5,239 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 294.
+- Coverage: 68 rows / 149 refs / 157 commands (`connection_gh_pr_create` added).
 - round02, updater, updates.test and the diff check pass.
 
 **Parallel development** (operator brief 2026-12-24; this is the live record):

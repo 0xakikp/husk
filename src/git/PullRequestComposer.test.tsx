@@ -37,7 +37,7 @@ const detail = (more: Partial<PullRequestDetail> = {}): PullRequestDetail => ({
   mergeable: "mergeable", mergeStatus: "clean", autoMerge: null, maintainerCanModify: false, partial: null,
   account: ASSIGNED, readAt: Date.now(), ...more,
 });
-const rules = (more: Partial<RepositoryRules> = {}): RepositoryRules => ({ permission: "write", methods: ["merge", "squash", "rebase"], defaultMethod: null, archived: false, readAt: Date.now(), ...more });
+const rules = (more: Partial<RepositoryRules> = {}): RepositoryRules => ({ permission: "write", methods: ["merge", "squash", "rebase"], defaultMethod: null, archived: false, defaultBranch: "main", readAt: Date.now(), ...more });
 
 let page: PullRequestDetail;
 let adapter: PullRequestAdapter & { load: ReturnType<typeof vi.fn>; act: ReturnType<typeof vi.fn>; rules: ReturnType<typeof vi.fn>; diff: ReturnType<typeof vi.fn> };

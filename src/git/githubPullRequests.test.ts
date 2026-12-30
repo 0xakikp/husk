@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 import { githubPullRequests, listArguments, MAX_LIST } from "./githubPullRequests";
@@ -356,18 +356,19 @@ it("reads the changes as one diff and says when it was cut short", async () => {
 const WORK = { host: "github.com", login: "fixture-work" };
 
 it("reads what the publishing account may do in the repository, as that account", async () => {
-  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "WRITE", mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "REBASE", isArchived: false })));
+  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "WRITE", mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "REBASE", isArchived: false, defaultBranchRef: { name: "main" } })));
   const rules = await githubPullRequests.rules!(context(), WORK);
   expect(mock.invoke).toHaveBeenCalledTimes(1);
   const [name, request] = mock.invoke.mock.calls[0];
   expect(name).toBe("connection_gh_run");
   // Named account even when the workspace reads as gh's active one.
-  expect(request).toMatchObject({ args: ["repo", "view", "github.com/team/app", "--json", "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived"], cwd: "/project", account: WORK });
-  expect(rules).toMatchObject({ permission: "write", methods: ["squash", "rebase"], defaultMethod: "rebase", archived: false });
+  expect(request).toMatchObject({ args: ["repo", "view", "github.com/team/app", "--json", "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived,defaultBranchRef"], cwd: "/project", account: WORK });
+  expect(rules).toMatchObject({ permission: "write", methods: ["squash", "rebase"], defaultMethod: "rebase", archived: false, defaultBranch: "main" });
 
-  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "constructor", mergeCommitAllowed: "yes", squashMergeAllowed: true, rebaseMergeAllowed: false, viewerDefaultMergeMethod: "MERGE", isArchived: true })));
+  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "constructor", mergeCommitAllowed: "yes", squashMergeAllowed: true, rebaseMergeAllowed: false, viewerDefaultMergeMethod: "MERGE", isArchived: true, defaultBranchRef: { name: "--force" } })));
   // Unknown words are unknown; a default the repository refuses is dropped.
-  expect(await githubPullRequests.rules!(context(), WORK)).toMatchObject({ permission: null, methods: ["squash"], defaultMethod: null, archived: true });
+  // A default branch that could read as an option is not one.
+  expect(await githubPullRequests.rules!(context(), WORK)).toMatchObject({ permission: null, methods: ["squash"], defaultMethod: null, archived: true, defaultBranch: null });
 
   mock.invoke.mockReset().mockResolvedValue(out("", 4, "HTTP 401: Bad credentials"));
   await expect(githubPullRequests.rules!(context(), WORK)).rejects.toThrow("GitHub did not accept fixture-work for this repository.");
@@ -407,4 +408,41 @@ it("refuses before the native command when it cannot name the target exactly", a
   await expect(act({ account: WORK, number: 0, headOid: HEAD })).rejects.toThrow("not a pull request number");
   await expect(act({ account: WORK, number: 42, headOid: "abc" })).rejects.toThrow("head commit");
   expect(mock.invoke).not.toHaveBeenCalled();
+});
+
+describe("creating a pull request (PHASE10B §15)", () => {
+  const proposal = { base: "main", head: "feature/cache", title: "  Cache the index  ", body: "--draft\n$(no)", draft: true };
+
+  it("asks the native command with typed fields only, as the named account, and opens the number gh printed", async () => {
+    mock.invoke.mockReset().mockResolvedValue(out("https://github.com/team/app/pull/43\n"));
+    const created = await githubPullRequests.create!(context(), WORK, proposal);
+    expect(mock.invoke.mock.calls).toEqual([["connection_gh_pr_create", { request: { account: WORK, repository: "team/app", base: "main", head: "feature/cache", title: "Cache the index", body: "--draft\n$(no)", draft: true } }]]);
+    expect(created).toEqual({ outcome: "published", said: "", number: 43 });
+    // An address for another repository is no number of this one.
+    mock.invoke.mockReset().mockResolvedValue(out("https://github.com/elsewhere/app/pull/9\n"));
+    expect((await githubPullRequests.create!(context(), WORK, proposal)).number).toBeNull();
+    // Nor is anything after the number.
+    for (const tail of ["9/files", "9#top", "9x", ""]) {
+      mock.invoke.mockReset().mockResolvedValue(out(`https://github.com/team/app/pull/${tail}\n`));
+      expect((await githubPullRequests.create!(context(), WORK, proposal)).number).toBeNull();
+    }
+  });
+
+  it("says it cannot tell when GitHub may have created it, and throws when GitHub refused", async () => {
+    mock.invoke.mockReset().mockResolvedValue(out("", null, "", { timed_out: true }));
+    expect(await githubPullRequests.create!(context(), WORK, proposal)).toMatchObject({ outcome: "unknown", number: null });
+    mock.invoke.mockReset().mockResolvedValue(out("", 1, "HTTP 502: Bad Gateway"));
+    expect((await githubPullRequests.create!(context(), WORK, proposal)).outcome).toBe("unknown");
+    mock.invoke.mockReset().mockResolvedValue(out("", 1, "a pull request for branch \"feature/cache\" into branch \"main\" already exists"));
+    await expect(githubPullRequests.create!(context(), WORK, proposal)).rejects.toThrow("GitHub did not accept it, so nothing was created. The GitHub CLI said:");
+  });
+
+  it("sends nothing for another host, unnameable branches or a title GitHub would not take", async () => {
+    mock.invoke.mockReset();
+    await expect(githubPullRequests.create!(context(), { host: "github.example.test", login: "fixture-work" }, proposal)).rejects.toThrow("Nothing was created");
+    for (const bad of [{ head: "-draft" }, { head: "main" }, { base: "a..b" }, { title: " " }, { title: "two\nlines" }, { title: "t".repeat(257) }, { body: "\u0000" }]) {
+      await expect(githubPullRequests.create!(context(), WORK, { ...proposal, ...bad })).rejects.toThrow("Nothing was created");
+    }
+    expect(mock.invoke).not.toHaveBeenCalled();
+  });
 });

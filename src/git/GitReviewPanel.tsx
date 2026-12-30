@@ -23,6 +23,8 @@ export type GitReviewPanelProps = {
   onAiReview?: (request: AiReviewRequest) => void;
   /** Opens the pull request in the review workspace (PHASE10B §13). */
   onOpenPullRequest?: (number: number) => void;
+  /** Start a pull request for this branch in the review workspace (PHASE10B §15). */
+  onCreatePullRequest?: () => void;
 };
 type LocalReview = { provider: ReviewProvider } | { directional: DirectionalReview };
 
@@ -33,7 +35,7 @@ export function GitReviewPanel(props: GitReviewPanelProps) {
   return <ReviewPanel key={scope} {...props} root={root} />;
 }
 
-function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, root }: GitReviewPanelProps & { root: string }) {
+function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, onCreatePullRequest, root }: GitReviewPanelProps & { root: string }) {
   // Freeze the reviewed branch/repository until this keyed panel is replaced.
   // Parent status polling does not itself repeat authenticated provider reads.
   const initial = useRef(snapshot).current;
@@ -113,6 +115,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, r
           </>}
           {hostedError && <p role="alert">{hostedError}</p>}
           {hosted?.kind === "none" && <p className="git-review-empty">No pull request was found for this branch in the selected repository.</p>}
+          {hosted?.kind === "none" && provider.kind === "github" && onCreatePullRequest && <button type="button" className="git-review-primary" onClick={onCreatePullRequest} title="Write it in the Pull requests workspace: you read what will be created before it is">Create in Glyph…</button>}
           {pr && <article className="git-review-card">
             <div className="git-review-provider-meta"><strong>#{pr.number} {pr.title}</strong><span>{pr.draft ? "Draft · " : ""}{pr.state.toLowerCase()}</span></div>
             <p>{pr.head} → {pr.base}</p>
@@ -129,7 +132,7 @@ function ReviewPanel({ snapshot, mode, onClose, onAiReview, onOpenPullRequest, r
           {provider.webUrl && <div className="git-review-browser-actions">
             <button type="button" onClick={() => { void browse(reviewListUrl(provider)); }}>Open {provider.kind === "gitlab" ? "merge" : "pull"} requests ↗</button>
             {createUrl && <button type="button" onClick={() => { void browse(createUrl); }}>Prepare {provider.kind === "gitlab" ? "merge" : "pull"} request ↗</button>}
-            <p className="git-review-note">Opens a browser form for branch {branch}. Publish the branch first, then choose and verify the target there. Glyph does not create the request.</p>
+            <p className="git-review-note">Opens a browser form for branch {branch}. Publish the branch first, then choose and verify the target there.{provider.kind === "github" && onCreatePullRequest ? "" : " Glyph does not create the request."}</p>
           </div>}
           {browserError && <p role="alert">{browserError}</p>}
         </div>}

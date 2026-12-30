@@ -501,7 +501,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
         : workflow === "ai-review"
         ? <AiReviewPanel key={`${snapshot.repoRoot}:${aiRequest.id}`} snapshot={snapshot} request={aiRequest.request} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
         : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} onAiReview={aiEnabled ? openAiReview : undefined}
-            onOpenPullRequest={onOpenPullRequests ? (number) => onOpenPullRequests({ number, root: snapshot.repoRoot }) : undefined} />}
+            onOpenPullRequest={onOpenPullRequests ? (number) => onOpenPullRequests({ number, root: snapshot.repoRoot }) : undefined}
+            onCreatePullRequest={onOpenPullRequests ? () => onOpenPullRequests({ create: true, root: snapshot.repoRoot }) : undefined} />}
     </Suspense>;
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;
   }

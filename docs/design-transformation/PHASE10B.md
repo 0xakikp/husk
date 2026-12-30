@@ -1227,7 +1227,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 | Direct access from Source Control and the Command Center | Source Control's *Pull / merge request…* only | Done: Source Control's *Pull requests…*; *Open in Glyph* in the branch review; four Command Center rows |
 | The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Inline review comments and review conversations are not built (see *Not built*) |
 | Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
-| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Inline comments, replies, resolving conversations and creating pull requests: not built (§14) |
+| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Creating regular and draft pull requests: done (§15), against a mocked provider. Inline comments, replies and resolving conversations: not built (§14) |
 | AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Unchanged: binding findings to the pull request's head commit is wave 3 |
 | Check out and test a pull request in an isolated worktree | Worktrees (§4) | Not built: stage 2 |
 | Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
@@ -1312,7 +1312,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 - a side-by-side diff whose hunk could be staged.
 
 **Not built, and why:**
-- *Review actions, requesting reviewers and merging:* built in §14, with the plan made here. Creating pull requests is not built (§14).
+- *Review actions, requesting reviewers and merging:* built in §14, with the plan made here. Creating pull requests is built in §15.
 - *Real-remote verification* needs an authorized test account, which is not available. Stage 2 was built and verified against a mocked provider and a fake gh, as the roadmap allows ("Mocked-provider tests and local fixture repositories stand in, and are labelled as such"); real-remote verification stays open (§14).
 - *Inline review comments and conversations.* `gh pr view --json` has no review threads. They need GitHub's `reviewThreads` query through `gh api graphql`, and the runner refuses `api`, which can also call any mutation. The plan is a native read-only command with a fixed query.
 - *Checking out a pull request in an isolated worktree (stage 2).* §4's worktrees, with the head fetched from `pull/N/head`. It never runs the pull request's code. Opening the worktree follows workspace trust, so language servers do not start there on their own.
@@ -1456,7 +1456,7 @@ Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelle
 
 **Not built:**
 - inline review comments and conversations (replies, resolving), which need review threads read first (§13);
-- creating regular and draft pull requests: *Prepare pull request ↗* still opens GitHub's form;
+- creating regular and draft pull requests: built since, in §15;
 - checking out a pull request in an isolated worktree;
 - dismissing reviews;
 - auto-merge.
@@ -1466,3 +1466,56 @@ Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelle
 - the assigned-account path natively (covered by tests; the native command is the same);
 - `viewerPermission` on GitHub Enterprise Server;
 - merge queues: GitHub may queue a merge rather than merge it. So the note says GitHub *accepted* it, and the page, read again, shows the state.
+
+## 15. Pull requests: creating regular and draft pull requests (stage 2, publishing)
+
+Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelled as such, like §14. It changes GitHub, so §14's rules hold.
+
+**What a person can do.** *New pull request* in the Pull requests workspace, or *Create in Glyph…* in Source Control's branch review when the branch has no pull request. Either opens the creator in the detail pane, for the branch checked out in that folder:
+- *Into*: the base, filled with the default branch GitHub reports (`defaultBranchRef`), and editable.
+- *From*: the branch and its last commit, read only.
+- *Title*, filled with that commit's subject; *Description*, optional, in Markdown; *Create as a draft*.
+- What was written is kept per repository and branch for the session.
+
+**When Glyph offers nothing** it says why, in place of the form:
+- no branch is checked out, or it has no commits;
+- the branch is not on GitHub, tracks another remote's branch (a fork), or its upstream is gone;
+- commits are not pushed yet, or GitHub has commits this folder has not pulled. Either way, the pull request would not hold what the person sees. The counts are as of the last fetch.
+
+It also offers no *Continue…* for an archived repository, a base that is not a branch name Git allows or is the branch itself, a title that is empty, more than one line, contains control characters or exceeds 256 characters, or a description over GitHub's limit.
+
+**How it creates** (`connection_gh_pr_create` in `connections.rs`; `PullRequestCreator.tsx`; the adapter's `create`):
+- **Three steps.** The confirmation names the account and host, the repository, both branches, the head commit and its subject, draft or ready, and the exact title and description. *Continue…* creates nothing; only *Create pull request* does.
+- **The folder is read again first.** If the branch moved, gained unpushed commits or stopped tracking GitHub since the confirmation, nothing is created, and the workspace reads the folder again so the form shows what is there now.
+- **One native command, with typed fields.** It takes the account, repository, base, head, title, body and draft flag, and builds `gh pr create --repo HOST/OWNER/NAME --base=B --head=H --title=T --body=… [--draft]` itself. Each value is joined to its flag with `=`, so none can read as an option. It refuses branch names Git would not allow or that start with `-`, identical branches, and titles or bodies GitHub would not take. It runs as the named account with that account's token, from a neutral folder, so no repository configuration or hook runs.
+- **A named account only**, chosen as §14's composer chooses it. A token from the environment that Glyph cannot name blocks it.
+- **Outcomes.** Glyph reads the new number only from a line that is exactly this repository's pull request address. The list is read again and the new pull request opens. A timeout, a server error or a broken connection leaves the outcome *unknown*: Glyph says so, reads the list again, and asks the person to check before trying again. A refusal shows gh's words and "nothing was created". GitHub itself refuses a second open pull request for the same branches.
+- Only the main window can reach the command: Settings cannot, and the payload is the typed request (`windowCommands`, `window_access`, `invokeArguments` tests).
+
+**Limits** (for the audit):
+- gh takes no head commit. GitHub creates the pull request from the branch as GitHub has it when the request arrives. Glyph checks the folder just before, and the new page shows the real head, but a push from another machine in between is not caught.
+- Same-repository branches only. Forks still use GitHub's form (*Prepare pull request ↗* remains).
+- No reviewers, labels, assignees, milestones or templates when creating. Reviews can be requested on the new page (§14).
+- GitLab merge requests are not built. `create` is optional in the adapter, so the workspace offers nothing there.
+
+**Tests:** connections (3: exact arguments and account; refusals; unknown when gh could not be followed); the adapter (3, including the number taken only from this repository's address); the creator (6); the workspace and the branch review (1 each); window access and payload pins. Mutations: 14 of 14 caught. They covered removing the re-read; proposing unpushed or unpulled commits or another remote's branch; *Continue…* creating at once; dropping the draft choice; allowing a base equal to the branch; offering an archived repository; reading unknown as refused; opening another repository's request; not opening the new pull request; and the adapter's unknown, identical-branch and number checks.
+
+**Native verification** (lead, 2026-12-30, mocked provider; Carbon). The setup:
+- the Glyph Dev sandbox, with §14's fake gh first on the login shell's PATH (checked with `command -v gh`);
+- the fake extended to answer `pr create` as GitHub would: it creates from the remote-tracking branch and refuses a second open pull request for the same branches;
+- a fixture repository `app` whose `feature/cache` matched its remote-tracking branch, made with the fixture's identity;
+- fixture-personal (gh's active account, not assigned) restored in Glyph for the run.
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Compose | *New pull request*: "Into main" (from `repo view … defaultBranchRef`), "From feature/cache at 76df12c", the title "Cache the index", "Creates as fixture-personal, gh’s active account, not assigned." Opening ran `auth token --user fixture-personal` and `repo view` as fixture-personal. *Continue…* ran nothing | — |
+| 2 Confirm | "Create this draft pull request on team/app?" with the account and host, both branches, the head and its subject, "As a draft…", the title and the two-line description exactly | `100-pull-request-create-confirmation.png` |
+| 3 Branch moved | A commit added outside Glyph after confirming. *Create pull request*: "1 commit on feature/cache is not on origin yet. Push first… Nothing was created." No gh call. This build kept showing the old form; the fix since reads the folder again, and is covered by tests rather than a native rerun | `101-pull-request-create-refused-branch-moved.png` |
+| 4 Create | After the commit was undone: `auth token`, then one `pr create --repo github.example.invalid/team/app --base=main --head=feature/cache --title=Cache the index --body=<the two lines> --draft`, as fixture-personal from `/`, with `GH_ENTERPRISE_TOKEN` and `GH_HOST` set. Then the list, and #49 opened: draft, feature/cache → main, head 76df12c9, the description as written. "Pull request #49 was created as fixture-personal." | `102-pull-request-created-draft-opened.png` |
+| 5 Twice | Again for the same branch: "GitHub did not accept it, so nothing was created. The GitHub CLI said: “a pull request for branch "feature/cache" into branch "main" already exists:”" | — |
+| Cleanup | fixture-personal removed from Glyph again (*Keep it in gh*; no gh call); the terminal back in relay; the app quit; `.zshrc` and `config.toml` restored, their hashes matching; the fake gh, its data and log, and the fixture repository deleted | — |
+
+**Not verified:**
+- a real GitHub remote, since there is no authorized test account;
+- *Create in Glyph…* from the branch review natively (covered by tests; it opens the same creator);
+- GitHub Enterprise Server's wording of the duplicate refusal.

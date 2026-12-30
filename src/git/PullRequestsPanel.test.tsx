@@ -18,6 +18,11 @@ vi.mock("./client", () => ({
 }));
 vi.mock("./githubCli", async (importOriginal) => ({ ...await importOriginal<typeof import("./githubCli")>(), repositoryRequestAccount: mock.account }));
 vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, title, layout }: { text: string; title: string; layout?: string }) => <pre aria-label={title} data-layout={layout ?? "unified"}>{text}</pre> }));
+// The creator has its own tests; here it stands in, to check the workspace's wiring.
+vi.mock("./PullRequestCreator", () => ({
+  PullRequestCreator: ({ branch, onCreated }: { branch: string; onCreated: (created: { number: number | null; note: string } | null) => void }) =>
+    <section aria-label="New pull request" data-branch={branch}><button type="button" onClick={() => onCreated({ number: 42, note: "Pull request #42 was created as fixture-work." })}>Stand-in create</button></section>,
+}));
 import { PullRequestsPanel, resetPullRequestFilters } from "./PullRequestsPanel";
 import { requestPullRequests, takePullRequestRequest } from "./pullRequestRequests";
 
@@ -342,4 +347,24 @@ it("says when the folder is not a repository", async () => {
   await render();
   expect(text()).toContain("This folder is not a Git repository, so it has no pull requests.");
   expect(mock.invoke).not.toHaveBeenCalled();
+});
+
+it("starts a pull request when asked for the repository shown, never for another, and opens it once created", async () => {
+  requestPullRequests({ create: true, root: "/elsewhere" });
+  await render();
+  expect(container.querySelector("section[aria-label='New pull request']")).toBeNull();
+  expect(text()).toContain("That branch belongs to another repository than the one shown here, so no pull request was started.");
+  await act(async () => requestPullRequests({ create: true, root: "/project" }));
+  await settle();
+  expect(container.querySelector("section[aria-label='New pull request']")!.getAttribute("data-branch")).toBe("feature/42");
+  expect(container.querySelector(".pr-workspace")!.getAttribute("data-detail")).toBe("true");
+  const lists = kinds().filter((kind) => kind === "list").length;
+  await press("Stand-in create");
+  expect(container.querySelector("section[aria-label='New pull request']")).toBeNull();
+  expect(text()).toContain("Pull request #42 was created as fixture-work.");
+  expect(kinds().filter((kind) => kind === "list").length).toBe(lists + 1);
+  expect(kinds()).toContain("view");
+  await press("New pull request");
+  expect(container.querySelector("section[aria-label='New pull request']")).not.toBeNull();
+  expect(text()).not.toContain("was created as");
 });

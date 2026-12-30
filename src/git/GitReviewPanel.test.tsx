@@ -63,6 +63,18 @@ it("renders review bodies as plain text and opens only explicit reviewed links",
   await click("Prepare pull request ↗"); expect(mock.openUrl).toHaveBeenLastCalledWith("https://github.com/team/project/compare/feature%2Freview");
 });
 
+it("offers to create the branch's pull request in Glyph only when none was found, and creates nothing itself", async () => {
+  mock.hosted.mockResolvedValue({ kind: "none", account: null });
+  const create = vi.fn();
+  await render(); await click("Load review status");
+  expect(button("Create in Glyph…")).toBeUndefined();
+  expect(container.textContent).toContain("Glyph does not create the request.");
+  await render(<GitReviewPanel snapshot={snapshot} mode="provider" onClose={() => {}} onCreatePullRequest={create} />); await click("Refresh review status");
+  expect(container.textContent).not.toContain("Glyph does not create the request.");
+  await click("Create in Glyph…");
+  expect(create).toHaveBeenCalledTimes(1); expect(mock.openUrl).not.toHaveBeenCalled();
+});
+
 it("reports provider failures without showing a false no-review or passing result", async () => {
   mock.hosted.mockRejectedValueOnce(new Error("Authentication required")); await render(); await click("Load review status");
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("Authentication required"); expect(container.textContent).not.toContain("No pull request was found"); expect(container.textContent).not.toContain("CI build");

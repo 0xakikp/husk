@@ -2,9 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AccountRef } from "../connections/connectionModel";
 import { runGitHubCli, type GitHubCliOutput } from "./githubCli";
 import {
-  blockText, count, externalLink, isoTime, lineText, objectName, personLogin, registerPullRequestAdapter,
+  blockText, bodyProblem, count, externalLink, isoTime, lineText, objectName, personLogin, registerPullRequestAdapter, titleProblem, validBranchName,
   type CheckBucket, type FileChange, type Limited, type MergeMethod, type MergeStatus, type Mergeable, type PullRequestAction,
-  type PullRequestActionResult, type PullRequestActionTarget, type PullRequestAdapter,
+  type PullRequestActionResult, type PullRequestActionTarget, type PullRequestAdapter, type PullRequestCreated, type PullRequestProposal,
   type PullRequestCheck, type PullRequestChecks, type PullRequestComment, type PullRequestCommit,
   type PullRequestContext, type PullRequestDetail, type PullRequestDiff, type PullRequestFile,
   type PullRequestFilter, type PullRequestLabel, type PullRequestList, type PullRequestPerson,
@@ -409,7 +409,7 @@ async function loadDiff(context: PullRequestContext, number: number, headOid: st
 
 // ── Acting (PHASE10B §14) ──────────────────────────────────────────────────
 
-const RULE_FIELDS = "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived";
+const RULE_FIELDS = "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived,defaultBranchRef";
 
 function permission(value: unknown): RepositoryPermission | null {
   return value === "ADMIN" ? "admin" : value === "MAINTAIN" ? "maintain" : value === "WRITE" ? "write" : value === "TRIAGE" ? "triage" : value === "READ" ? "read" : null;
@@ -438,7 +438,8 @@ async function loadRules(context: PullRequestContext, account: AccountRef, signa
   const methods = ([["merge", data.mergeCommitAllowed], ["squash", data.squashMergeAllowed], ["rebase", data.rebaseMergeAllowed]] as const)
     .filter(([, allowed]) => allowed === true).map(([method]) => method);
   const usual = mergeMethod(data.viewerDefaultMergeMethod);
-  return { permission: permission(data.viewerPermission), methods, defaultMethod: usual && methods.includes(usual) ? usual : null, archived: data.isArchived === true, readAt: Date.now() };
+  const defaultBranch = object(data.defaultBranchRef) && typeof data.defaultBranchRef.name === "string" && validBranchName(data.defaultBranchRef.name) ? data.defaultBranchRef.name : null;
+  return { permission: permission(data.viewerPermission), methods, defaultMethod: usual && methods.includes(usual) ? usual : null, archived: data.isArchived === true, defaultBranch, readAt: Date.now() };
 }
 
 /** One action as the native command takes it: typed fields, never gh
@@ -472,6 +473,37 @@ async function act(context: PullRequestContext, target: PullRequestActionTarget,
   return { outcome: "published", said };
 }
 
+// ── Creating (PHASE10B §15) ────────────────────────────────────────────────
+
+/** Called only from here, as `connection_gh_pr_act` is. */
+async function createOnGitHub(request: { account: AccountRef; repository: string } & PullRequestProposal): Promise<GitHubCliOutput> {
+  try {
+    return await invoke<GitHubCliOutput>("connection_gh_pr_create", { request: { ...request, account: { host: request.account.host, login: request.account.login } } });
+  } catch (error) {
+    throw new Error(typeof error === "string" && error ? error : error instanceof Error && error.message ? error.message : "Glyph could not run the GitHub CLI. Nothing was created.");
+  }
+}
+
+async function create(context: PullRequestContext, account: AccountRef, proposal: PullRequestProposal): Promise<PullRequestCreated> {
+  const { kind, host, repository: name } = context.provider;
+  if (kind !== "github" || !host || !name || account.host !== host) throw new Error("Glyph creates pull requests only in this repository on its own GitHub host. Nothing was created.");
+  if (!validBranchName(proposal.base) || !validBranchName(proposal.head) || proposal.base === proposal.head) throw new Error("Glyph cannot name those branches exactly. Nothing was created.");
+  const problem = titleProblem(proposal.title) ?? bodyProblem(proposal.body, false);
+  if (problem) throw new Error(`${problem} Nothing was created.`);
+  const output = await createOnGitHub({ account, repository: name, ...proposal, title: proposal.title.trim() });
+  const said = ghSaid(output).trim();
+  if (output.timed_out || output.exit_code == null) return { outcome: "unknown", said, number: null };
+  if (output.exit_code !== 0) {
+    if (UNCERTAIN.test(output.stderr)) return { outcome: "unknown", said, number: null };
+    throw new Error(`GitHub did not accept it, so nothing was created.${ghSaid(output)}`);
+  }
+  // gh prints the new pull request's address; its number is the last part.
+  const prefix = `https://${host}/${name}/pull/`.toLowerCase();
+  const address = output.stdout.split("\n").map((line) => line.trim()).find((line) => line.toLowerCase().startsWith(prefix));
+  const tail = address?.slice(prefix.length) ?? "";
+  return { outcome: "published", said, number: /^\d{1,10}$/.test(tail) ? Number(tail) : null };
+}
+
 export const githubPullRequests: PullRequestAdapter = {
   noun: "pull request",
   list: listPullRequests,
@@ -480,6 +512,7 @@ export const githubPullRequests: PullRequestAdapter = {
   diff: loadDiff,
   rules: loadRules,
   act,
+  create,
 };
 
 registerPullRequestAdapter("github", githubPullRequests);

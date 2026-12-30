@@ -659,6 +659,7 @@ const PR_BODY_MAX_CHARS: usize = 65_536;
 const PR_BODY_MAX_BYTES: usize = 120_000;
 const PR_REVIEWERS_MAX: usize = 15;
 const NOTHING_PUBLISHED: &str = "Nothing was published.";
+const NOTHING_CREATED: &str = "Nothing was created.";
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -859,6 +860,109 @@ pub async fn connection_gh_pr_act(request: PullRequestActionRequest) -> Result<G
     run_blocking_command(move || {
         let gh = validate_program("gh").map_err(|_| format!("The GitHub CLI is not installed. {NOTHING_PUBLISHED}"))?;
         act_on_pull_request(&SystemGh, &gh, &environment_names(), request)
+    })
+    .await
+}
+
+// ── Creating a pull request (PHASE10B §15) ────────────────────────────────
+//
+// `gh pr create` for a branch already on GitHub in the same repository, as
+// the named account, from outside any repository: gh neither pushes nor
+// reads the local checkout, so no Git hook runs with the token. The title
+// and description are single arguments, and the person confirmed each.
+
+const PR_TITLE_MAX_CHARS: usize = 256;
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestCreateRequest {
+    pub account: GhAccountRef,
+    /// OWNER/NAME, on the account's host.
+    pub repository: String,
+    /// The branch the changes go into.
+    pub base: String,
+    /// The branch with the changes, as it is on GitHub, in the same repository.
+    pub head: String,
+    pub title: String,
+    pub body: String,
+    pub draft: bool,
+}
+
+/// A branch name as Git allows one (`git check-ref-format --branch`). It can
+/// never read as an option.
+fn valid_branch_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && !name.starts_with('-')
+        && name != "@"
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && name.split('/').all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
+        && name.bytes().all(|b| b > b' ' && b != 0x7f && !matches!(b, b'~' | b'^' | b':' | b'?' | b'*' | b'[' | b'\\'))
+}
+
+pub(crate) fn pull_request_create_args(request: &PullRequestCreateRequest) -> Result<Vec<String>, String> {
+    let account = &request.account;
+    if !valid_gh_host(&account.host) || !valid_gh_login(&account.login) {
+        return Err(format!("That GitHub account is not one Glyph can name. {NOTHING_CREATED}"));
+    }
+    if !valid_repository_name(&request.repository) {
+        return Err(format!("Glyph cannot name that repository exactly. {NOTHING_CREATED}"));
+    }
+    if !valid_branch_name(&request.base) || !valid_branch_name(&request.head) {
+        return Err(format!("Glyph cannot name those branches exactly. {NOTHING_CREATED}"));
+    }
+    if request.base == request.head {
+        return Err(format!("A pull request needs two different branches. {NOTHING_CREATED}"));
+    }
+    let title = request.title.trim();
+    if title.is_empty() || title.chars().count() > PR_TITLE_MAX_CHARS || title.chars().any(char::is_control) {
+        return Err(format!("A title is one line of up to {PR_TITLE_MAX_CHARS} characters. {NOTHING_CREATED}"));
+    }
+    check_body(&request.body, false).map_err(|error| error.replace(NOTHING_PUBLISHED, NOTHING_CREATED))?;
+    let mut args: Vec<String> = vec![
+        "pr".into(),
+        "create".into(),
+        "--repo".into(),
+        format!("{}/{}", account.host, request.repository),
+        format!("--base={}", request.base),
+        format!("--head={}", request.head),
+        format!("--title={title}"),
+        format!("--body={}", request.body),
+    ];
+    if request.draft {
+        args.push("--draft".into());
+    }
+    Ok(args)
+}
+
+pub(crate) fn create_pull_request(runner: &dyn GhProcess, gh: &Path, env_names: &[String], request: PullRequestCreateRequest) -> Result<GhRunOutput, String> {
+    let args = pull_request_create_args(&request)?;
+    let token = read_account_token(runner, gh, &request.account, env_names).map_err(|error| error.replace(NOTHING_PUBLISHED, NOTHING_CREATED))?;
+    let run = GhRunRequest { args, cwd: Some(neutral_folder()), account: Some(request.account.clone()), timeout_secs: None };
+    let invocation = plan_gh_run(gh, &run, env_names, Some(&token));
+    // As with an action: once gh may have started, a failure leaves the
+    // outcome unknown rather than refused.
+    let output = runner
+        .run(&invocation, Duration::from_secs(PR_ACTION_TIMEOUT_SECS))
+        .unwrap_or_else(|error| ShellOutput { stdout: String::new(), stderr: error, exit_code: None, timed_out: false, truncated: false });
+    Ok(GhRunOutput {
+        stdout: scrub_tokens(&output.stdout, Some(&token)),
+        stderr: scrub_tokens(&output.stderr, Some(&token)),
+        exit_code: output.exit_code,
+        timed_out: output.timed_out,
+        truncated: output.truncated,
+        account: Some(request.account),
+    })
+}
+
+/// Create one pull request the person confirmed.
+#[tauri::command]
+pub async fn connection_gh_pr_create(request: PullRequestCreateRequest) -> Result<GhRunOutput, String> {
+    run_blocking_command(move || {
+        let gh = validate_program("gh").map_err(|_| format!("The GitHub CLI is not installed. {NOTHING_CREATED}"))?;
+        create_pull_request(&SystemGh, &gh, &environment_names(), request)
     })
     .await
 }
@@ -1404,6 +1508,91 @@ mod tests {
         assert_eq!(output.exit_code, None);
         assert!(!output.timed_out);
         assert!(!output.stderr.contains(FAKE_TOKEN), "{}", output.stderr);
+    }
+
+    fn create_request(base: &str, head: &str, title: &str, body: &str, draft: bool) -> PullRequestCreateRequest {
+        PullRequestCreateRequest {
+            account: GhAccountRef { host: "github.example.test".into(), login: "fixture-work".into() },
+            repository: "team/app".into(),
+            base: base.into(),
+            head: head.into(),
+            title: title.into(),
+            body: body.into(),
+            draft,
+        }
+    }
+
+    #[test]
+    fn creates_a_pull_request_as_the_named_account_outside_the_repository() {
+        let gh = FakeGh::replying(vec![
+            reply(&format!("{FAKE_TOKEN}\n"), "", 0),
+            reply(&format!("https://github.example.test/team/app/pull/43 {FAKE_TOKEN}\n"), "", 0),
+        ]);
+        let request = create_request("main", "feature/cache", "  Cache the index  ", "Why:\n--draft is text here", true);
+        let output = create_pull_request(&gh, Path::new("/fixture/bin/gh"), &strings(ENV), request).unwrap();
+        assert_eq!(gh.count(), 2);
+        assert_eq!(gh.call(0).0.args, strings(&["auth", "token", "--hostname", "github.example.test", "--user", "fixture-work"]));
+        let (run, timeout) = gh.call(1);
+        assert_eq!(
+            run.args,
+            strings(&[
+                "pr", "create", "--repo", "github.example.test/team/app", "--base=main", "--head=feature/cache",
+                "--title=Cache the index", "--body=Why:\n--draft is text here", "--draft",
+            ])
+        );
+        assert_eq!(run.cwd.as_deref(), Some("/"));
+        assert_eq!(timeout, Duration::from_secs(60));
+        assert_eq!(env_value(&run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
+        for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_REPO", "GIT_DIR"] {
+            assert!(run.remove_env.iter().any(|removed| removed == name), "{name}");
+        }
+        assert!(!output.stdout.contains(FAKE_TOKEN));
+        assert_eq!(output.exit_code, Some(0));
+        // A ready pull request: no --draft.
+        let ready = pull_request_create_args(&create_request("main", "fix", "Fix", "", false)).unwrap();
+        assert_eq!(ready.last().map(String::as_str), Some("--body="));
+    }
+
+    #[test]
+    fn creates_nothing_from_a_request_it_cannot_name_exactly() {
+        let refused = [
+            create_request("main", "-draft", "Title", "", false),
+            create_request("main", "feature..x", "Title", "", false),
+            create_request("main", "has space", "Title", "", false),
+            create_request("main", "ends.lock", "Title", "", false),
+            create_request("main", "a/.hidden", "Title", "", false),
+            create_request("main", "colon:branch", "Title", "", false),
+            create_request("main", "main", "Title", "", false),
+            create_request("", "feature", "Title", "", false),
+            create_request("main", "feature", "   ", "", false),
+            create_request("main", "feature", "two\nlines", "", false),
+            create_request("main", "feature", &"t".repeat(PR_TITLE_MAX_CHARS + 1), "", false),
+            create_request("main", "feature", "Title", &"x".repeat(PR_BODY_MAX_CHARS + 1), false),
+            create_request("main", "feature", "Title", "nul\0", false),
+        ];
+        for request in refused {
+            let gh = FakeGh::replying(vec![]);
+            let error = create_pull_request(&gh, Path::new("gh"), &[], request.clone()).unwrap_err();
+            assert!(error.contains("Nothing was created"), "{request:?}: {error}");
+            assert_eq!(gh.count(), 0, "{request:?}");
+        }
+        let mut stranger = create_request("main", "feature", "Title", "", false);
+        stranger.repository = "team/app;rm".into();
+        assert!(pull_request_create_args(&stranger).is_err());
+        assert!(valid_branch_name("release/2026.12") && valid_branch_name("user/fix-42") && valid_branch_name("UPPER_case"));
+    }
+
+    #[test]
+    fn leaves_a_creation_unknown_when_gh_could_not_be_followed() {
+        let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), Err(format!("pipe closed {FAKE_TOKEN}"))]);
+        let output = create_pull_request(&gh, Path::new("gh"), &[], create_request("main", "feature", "Title", "", false)).unwrap();
+        assert_eq!(output.exit_code, None);
+        assert!(!output.stderr.contains(FAKE_TOKEN));
+        let request: PullRequestCreateRequest = serde_json::from_str(
+            "{\"account\":{\"host\":\"github.com\",\"login\":\"octo\"},\"repository\":\"team/app\",\"base\":\"main\",\"head\":\"fix\",\"title\":\"Fix\",\"body\":\"\",\"draft\":false}",
+        )
+        .unwrap();
+        assert_eq!(request.head, "fix");
     }
 
     #[test]

@@ -222,3 +222,18 @@ html[data-motion="off"] .pr-composer { animation: none; }
 .pr-confirm:focus-visible .pr-composer-title { text-decoration: underline; text-decoration-color: var(--pr-accent); text-underline-offset: 3px; }
 .pr-confirm-text { max-height: 140px; overflow-y: auto; padding: 8px 10px; border-radius: 7px; background: var(--glyph-field, color-mix(in srgb, var(--pr-text) 4%, transparent)); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; scrollbar-width: thin; }
 .pr-done { flex-shrink: 0; margin: 0; padding: 7px var(--glyph-pad, 20px); border-top: 1px solid var(--pr-line); color: var(--pr-text); font-size: 11.5px; box-shadow: inset 2px 0 0 var(--pr-accent); }
+
+/* Creating a pull request (PHASE10B §15): the composer's fields, its
+   confirmation and its buttons, filling the detail pane. */
+.pr-new { margin-right: 4px; }
+.pr-created { color: var(--pr-text); box-shadow: inset 2px 0 0 var(--pr-accent); padding-left: 8px; }
+.pr-creator { flex: 1 1 auto; max-height: none; gap: 10px; padding: 16px var(--glyph-pad, 20px); border-top: 0; background: transparent; }
+.pr-creator code { padding: 1px 6px; border-radius: 5px; background: var(--glyph-chip, var(--pr-hover)); color: var(--pr-text); font-family: var(--pr-mono); }
+.pr-creator-branches { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 8px 14px; }
+.pr-creator-label { color: var(--pr-quiet); font-size: 11.5px; }
+.pr-creator-base { max-width: 320px; font-family: var(--pr-mono); }
+.pr-creator-head { min-width: 0; color: var(--pr-quiet); overflow-wrap: anywhere; }
+.pr-creator-title { height: 32px; font-size: 13px; }
+.pr-creator .pr-composer-text { min-height: 128px; }
+.pr-creator-draft { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; font-size: 11.5px; }
+.pr-creator-draft input { margin: 0; accent-color: var(--pr-accent); }
