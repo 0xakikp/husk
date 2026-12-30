@@ -46,3 +46,14 @@ export function stepWorkspaceTab(order: readonly WorkspaceTabRef[], current: Wor
   if (index < 0) return delta === 1 ? order[0] : order[order.length - 1];
   return order[(index + delta + order.length) % order.length];
 }
+
+/** The tab visited most recently, other than the preview `leaving`: where
+ *  the workspace goes when that preview's tab closes or moves beside it. */
+export function tabBefore(order: readonly WorkspaceTabRef[], leaving: string, rank: (key: string) => number): WorkspaceTabRef | null {
+  let best: WorkspaceTabRef | null = null;
+  for (const ref of order) {
+    if (ref.kind === "preview" && ref.id === leaving) continue;
+    if (!best || rank(workspaceTabKey(ref)) > rank(workspaceTabKey(best))) best = ref;
+  }
+  return best;
+}

@@ -28,7 +28,7 @@ const preview = (id: string, presentation: Preview["presentation"] = "tab"): Pre
   id, source: { kind: "web", url: `http://localhost:${id === "a" ? 5173 : 3000}/` }, sourceVersion: 0, title: id, quick: false, presentation, viewport: FILL,
 });
 
-function Harness({ previews, activeId, focusMode = false }: { previews: Preview[]; activeId: string | null; focusMode?: boolean }) {
+function Harness({ previews, activeId, focusMode = false, onSideShowing }: { previews: Preview[]; activeId: string | null; focusMode?: boolean; onSideShowing?: (showing: boolean) => void }) {
   const tab = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLDivElement>(null);
   const parking = useRef<HTMLDivElement>(null);
@@ -38,7 +38,7 @@ function Harness({ previews, activeId, focusMode = false }: { previews: Preview[
       <div ref={side} data-slot="side" />
       <div ref={parking} data-slot="parking" />
       <PreviewWorkspace previews={previews} activeId={activeId} tabSlotRef={tab} sideSlotRef={side} parkingRef={parking}
-        occluded={false} focusMode={focusMode} onOpenPreview={vi.fn()} onClosePreview={vi.fn()} />
+        occluded={false} focusMode={focusMode} onOpenPreview={vi.fn()} onClosePreview={vi.fn()} onSideShowing={onSideShowing} />
     </div>
   );
 }
@@ -77,7 +77,8 @@ it("keeps the side column between a minimum and room for the workspace", () => {
 
 it("shows the active preview in its tab, one beside the workspace, and parks the rest without reloading them", async () => {
   const previews = [preview("a"), preview("b", "side"), preview("c")];
-  await render({ previews, activeId: "a" });
+  const onSideShowing = vi.fn();
+  await render({ previews, activeId: "a", onSideShowing });
   expect(slotOf("a")?.getAttribute("data-slot")).toBe("tab");
   expect(surface("a").dataset.placement).toBe("tab");
   expect(slotOf("b")?.className).toBe("preview-side-host");
@@ -85,13 +86,15 @@ it("shows the active preview in its tab, one beside the workspace, and parks the
   expect(slotOf("c")?.getAttribute("data-slot")).toBe("parking");
   expect(surface("c").dataset.placement).toBe("parked");
   expect(isSidePreviewShowing()).toBe(true);
+  expect(onSideShowing).toHaveBeenLastCalledWith(true);
 
   // Focus Mode keeps the workspace to itself: the side preview waits parked.
-  await render({ previews, activeId: "a", focusMode: true });
+  await render({ previews, activeId: "a", focusMode: true, onSideShowing });
   expect(host.querySelector(".preview-side")).toBeNull();
   expect(slotOf("b")?.getAttribute("data-slot")).toBe("parking");
   expect(surface("b").dataset.placement).toBe("parked");
   expect(isSidePreviewShowing()).toBe(false);
+  expect(onSideShowing).toHaveBeenLastCalledWith(false);
 
   // Choosing another tab moves surfaces; none of them mounts again.
   await render({ previews, activeId: "c" });

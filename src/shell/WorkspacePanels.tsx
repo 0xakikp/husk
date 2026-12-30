@@ -69,6 +69,7 @@ export function WorkspacePanels({
   activePreviewId = null,
   onOpenPreview,
   onClosePreview,
+  onSidePreviewShowing,
   onOpenSourceControl,
   onDockChat,
   onOpenAi,
@@ -103,6 +104,8 @@ export function WorkspacePanels({
   activePreviewId?: string | null;
   onOpenPreview?: (source: PreviewSource, options?: { quick?: boolean }) => void;
   onClosePreview?: (id: string) => void;
+  /** Whether a preview stands beside the workspace now (wide enough, not Focus Mode). */
+  onSidePreviewShowing?: (showing: boolean) => void;
   onOpenSourceControl: () => void;
   onDockChat?: (route: string, kind: "term" | "file") => void;
   onOpenAi: () => void;
@@ -504,6 +507,7 @@ export function WorkspacePanels({
           uiZoom={prefs.zoomLevel}
           onOpenPreview={(source, options) => onOpenPreview?.(source, options)}
           onClosePreview={(id) => onClosePreview?.(id)}
+          onSideShowing={onSidePreviewShowing}
         />
       </Suspense>}
       {hasDock && <PersistentEditor targetRef={dockTargetRef} layout="contents">

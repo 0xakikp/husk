@@ -78,7 +78,7 @@ import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
 import { stripFiles } from "./shell/tabOrder";
-import { stepWorkspaceTab, workspaceActiveRef, workspaceTabKey, workspaceTabOrder, type WorkspaceTabRef } from "./browser/previewTabs";
+import { stepWorkspaceTab, tabBefore, workspaceActiveRef, workspaceTabKey, workspaceTabOrder, type WorkspaceTabRef } from "./browser/previewTabs";
 import { closePreview, getPreviews, isSidePreviewShowing, openPreview, requestPreviewAttention, usePreviews, type OpenPreviewOptions, type PreviewSource } from "./browser/previewStore";
 import { classifyPreviewRequest } from "./preview/previewRequests";
 import { browserLocalCheck } from "./browser/client";
@@ -351,6 +351,7 @@ function App() {
   /* Previews: one workspace tab each (src/browser/previewStore.ts). */
   const previews = usePreviews();
   const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
+  const [sidePreviewShowing, setSidePreviewShowing] = useState(false);
   useEffect(() => {
     // Pages a previous copy of this interface left open (a reload or a
     // renderer crash) would float over the new one: close them first.
@@ -1024,17 +1025,17 @@ function App() {
     const start = getPreviews().find((preview) => preview.source.kind === "start");
     showPreview(start ? start.id : openPreview({ kind: "start" }));
   };
-  /* Closing the tab that shows returns to the tab visited last. */
+  /* Leaving a preview's tab (closed, or moved beside the workspace) shows
+     the tab visited last. */
+  const leavePreviewTab = (id: string) => {
+    const recent = tabBefore(tabNavRef.current.order, id, tabVisitRank);
+    if (recent) tabNavRef.current.activate(recent);
+    else setActiveKind("term");
+  };
   const closePreviewTab = (id: string) => {
     const showing = activeKind === "web" && activePreviewId === id;
     closePreview(id);
-    if (!showing) return;
-    const rest = tabNavRef.current.order.filter((ref) => !(ref.kind === "preview" && ref.id === id));
-    const recent = rest.reduce<WorkspaceTabRef | null>((best, ref) => (
-      !best || tabVisitRank(workspaceTabKey(ref)) > tabVisitRank(workspaceTabKey(best)) ? ref : best
-    ), null);
-    if (recent) tabNavRef.current.activate(recent);
-    else setActiveKind("term");
+    if (showing) leavePreviewTab(id);
   };
   /* A local page: checked natively first (a regular, previewable file that
      is not hidden, outside Library and not the home folder itself). */
@@ -1486,6 +1487,14 @@ function App() {
   const activePreview = activeKind === "web" && activePreviewId && previews.some((preview) => preview.id === activePreviewId) ? activePreviewId : null;
   // A preview tab that closed while it showed hands the view back.
   useEffect(() => { if (activeKind === "web" && !activePreview) setActiveKind("term"); }, [activeKind, activePreview]);
+  // The showing preview moved beside the workspace: the workspace shows the
+  // tab visited before it, with the preview beside it.
+  const activeBeside = !!activePreview && sidePreviewShowing && previews.some((preview) => preview.id === activePreview && preview.presentation === "side");
+  useEffect(() => {
+    if (activeBeside && activePreview) leavePreviewTab(activePreview);
+    // leavePreviewTab reads the current tab order through tabNavRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBeside]);
   const active: ActiveTab =
     activeKind === "settings"
       ? { kind: "settings" }
@@ -1710,6 +1719,7 @@ function App() {
             activePreviewId={activePreview}
             onOpenPreview={openPreviewSource}
             onClosePreview={closePreviewTab}
+            onSidePreviewShowing={setSidePreviewShowing}
             onOpenSourceControl={() => showSidebarView("source-control")}
             onDockChat={(route, kind) => {
               const original = term.tabs.find(tab => tabSessionId(tab.id) === route);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stepWorkspaceTab, workspaceActiveRef, workspaceTabKey, workspaceTabOrder } from "./previewTabs";
+import { stepWorkspaceTab, tabBefore, workspaceActiveRef, workspaceTabKey, workspaceTabOrder } from "./previewTabs";
 
 const state = (aiPinned: boolean) => ({
   termTabs: [{ id: 1 }, { id: 2 }], openFiles: [{ path: "/a.ts" }, { path: "/b.ts", pinned: true }],
@@ -23,4 +23,15 @@ it("steps through previews with the other tabs, wrapping at either end", () => {
   expect(stepWorkspaceTab(order, null, -1)).toEqual({ kind: "ai" });
   expect(workspaceActiveRef({ kind: "preview", id: "p1" })).toEqual({ kind: "preview", id: "p1" });
   expect(workspaceActiveRef({ kind: "issues" })).toBeNull();
+});
+
+it("returns to the tab visited last when a preview's tab closes or moves beside the workspace", () => {
+  const order = workspaceTabOrder(state(false));
+  const visits: Record<string, number> = { "term:2": 3, "preview:p1": 9, "file:/a.ts": 5 };
+  const rank = (key: string) => visits[key] ?? 0;
+  expect(tabBefore(order, "p1", rank)).toEqual({ kind: "file", path: "/a.ts" });
+  expect(tabBefore(order, "p2", rank)).toEqual({ kind: "preview", id: "p1" });
+  // Never visited: the first tab in the strip.
+  expect(tabBefore(order, "p1", () => 0)).toEqual({ kind: "file", path: "/b.ts" });
+  expect(tabBefore([{ kind: "preview", id: "p1" }], "p1", rank)).toBeNull();
 });

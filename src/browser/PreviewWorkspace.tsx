@@ -112,6 +112,7 @@ export function PreviewWorkspace({
   uiZoom = 1,
   onOpenPreview,
   onClosePreview,
+  onSideShowing,
 }: {
   previews: readonly Preview[];
   /** The preview whose tab is active, when the workspace shows one. */
@@ -125,6 +126,8 @@ export function PreviewWorkspace({
   uiZoom?: number;
   onOpenPreview: (source: PreviewSource, options?: { quick?: boolean }) => void;
   onClosePreview: (id: string) => void;
+  /** Told whether a preview stands beside the workspace now. */
+  onSideShowing?: (showing: boolean) => void;
 }) {
   const sideSlot = useElement(sideSlotRef);
   const sideHostRef = useRef<HTMLDivElement>(null);
@@ -134,9 +137,15 @@ export function PreviewWorkspace({
   const sideShowing = !!side && !focusMode && sideFits(row);
   const overlays = useOverlayRects(!occluded && (activeId !== null || sideShowing));
 
+  const sideShowingRef = useRef(onSideShowing);
+  sideShowingRef.current = onSideShowing;
   useEffect(() => {
     setSidePreviewShowing(sideShowing);
-    return () => setSidePreviewShowing(false);
+    sideShowingRef.current?.(sideShowing);
+    return () => {
+      setSidePreviewShowing(false);
+      sideShowingRef.current?.(false);
+    };
   }, [sideShowing]);
 
   // The row beside which the side column sits.
