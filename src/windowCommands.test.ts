@@ -135,6 +135,8 @@ describe("Content Security Policy", () => {
     expect(csp["base-uri"]).toBe("'none'");
     expect(csp["form-action"]).toBe("'none'");
     expect(csp["frame-ancestors"]).toBe("'none'");
+    // Pages are shown in the browser's own webviews, never framed in Glyph's.
+    expect(csp["frame-src"]).toBe("'none'");
   });
   it("connects only to the app, its IPC and crash reporting", () => {
     expect(csp["connect-src"].split(" ")).toEqual(["'self'", "ipc:", "http://ipc.localhost", "https://o4511596996067328.ingest.de.sentry.io"]);

@@ -63,7 +63,10 @@ pub const CAPTURE_SCRIPT: &str = r#"(function () {
 
 /// Evaluated by Glyph to read the list. Always returns a string, even if the
 /// page replaced or broke the function, because wry serializes the result.
-pub const DRAIN_SCRIPT: &str = "(function(){try{var f=window.__glyphPreviewConsole;if(typeof f!=='function')return '';var r=f();return typeof r==='string'?r:'';}catch(_){return '';}})()";
+/// The page can still change what the list's methods return, so a result
+/// longer than MAX_RESULT_BYTES characters is dropped in the page, before it
+/// is copied to Glyph.
+pub const DRAIN_SCRIPT: &str = "(function(){try{var f=window.__glyphPreviewConsole;if(typeof f!=='function')return '';var r=f();return typeof r==='string'&&r.length<=1000000?r:'';}catch(_){return '';}})()";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ConsoleEntry {
@@ -158,6 +161,7 @@ mod tests {
             assert_eq!(parse_drain(raw), ConsoleDrain::default(), "{raw}");
         }
         assert_eq!(parse_drain(&"x".repeat(MAX_RESULT_BYTES + 1)), ConsoleDrain::default());
+        assert!(DRAIN_SCRIPT.contains(&format!("r.length<={MAX_RESULT_BYTES}?r:''")), "the page drops an oversized result");
         let odd = wrap(r#"{"e":[[1,2,3],"x",["log",{"t":1},0],["log","ok","soon"]],"d":-4}"#);
         let drain = parse_drain(&odd);
         assert_eq!(drain.entries.len(), 1);
@@ -184,7 +188,7 @@ mod tests {
         assert!(CAPTURE_SCRIPT.contains("configurable: false, enumerable: false, writable: false"));
         assert!(CAPTURE_SCRIPT.contains("window.top !== window"));
         assert!(CAPTURE_SCRIPT.contains("MAX = 200, TEXT = 2000"));
-        assert!(DRAIN_SCRIPT.contains("typeof r==='string'?r:''"));
+        assert!(DRAIN_SCRIPT.contains("typeof r==='string'&&r.length<=1000000?r:''"));
         assert!(DRAIN_SCRIPT.contains("catch(_){return '';}"));
         // No route back into Glyph from the page.
         for forbidden in ["__TAURI", "ipc", "postMessage", "webkit.messageHandlers", "fetch(", "XMLHttpRequest"] {

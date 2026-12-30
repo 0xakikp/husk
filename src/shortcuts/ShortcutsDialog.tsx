@@ -21,6 +21,10 @@ const SHORTCUTS = [
   { keys: "Ctrl Tab", desc: "Next tab, in the order the tab bar shows" },
   { keys: "Ctrl Shift Tab", desc: "Previous tab" },
   { keys: "⌘/Ctrl 1–9", desc: "Go to the first to ninth tab in the tab bar" },
+  { keys: "⌘/Ctrl L", desc: "Preview: address field (not while the page has the keyboard)" },
+  { keys: "⌘/Ctrl R · F5", desc: "Preview: reload (not while the page has the keyboard)" },
+  { keys: "⌘ . (macOS)", desc: "Preview: stop loading (not while the page has the keyboard)" },
+  { keys: "⌘ [  ⌘ ] (macOS) · Alt ←  Alt →", desc: "Preview: back / forward (not while the page has the keyboard)" },
   { keys: "Enter / Shift+Enter", desc: "Next / previous terminal match" },
   { keys: "Esc", desc: "Close dialogs / search" },
 ];

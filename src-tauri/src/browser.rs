@@ -689,10 +689,7 @@ pub async fn browser_detach(
         .find(|slot| !taken.contains(slot) && app.get_window(slot).is_none())
         .ok_or("Glyph keeps at most eight preview windows. Restore one to its tab first.")?;
     let (width, height) = clamp_window(width, height);
-    let title = match policy::clean_title(&title) {
-        title if title.is_empty() => "Preview".to_string(),
-        title => title,
-    };
+    let title = policy::window_title(&title);
     let window = tauri::window::WindowBuilder::new(&app, &slot)
         .title(title)
         .inner_size(width, height)

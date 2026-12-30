@@ -252,7 +252,14 @@ pub fn check_navigation(url: &Url, mode: &Mode, dev: Option<&Url>) -> Result<(),
     if super::local::is_scheme(url) {
         return match mode {
             Mode::Web => Err(Refusal::NeedsLocal),
-            Mode::Local { root } => super::local::scheme_file(url, root).map(|_| ()),
+            // An address cannot climb above the folder, so `../page.html`
+            // from the top page names a file inside it that is not there.
+            // A missing file is refused as not in the folder, rather than
+            // shown as an empty page.
+            Mode::Local { root } => match super::local::scheme_file(url, root)? {
+                path if path.exists() => Ok(()),
+                _ => Err(Refusal::OutsideFolder),
+            },
         };
     }
     match url.scheme() {
@@ -320,17 +327,39 @@ pub fn for_webkit(url: &Url) -> Result<Url, String> {
     out.parse().map_err(|_| "That is not a complete web address.".to_string())
 }
 
-/// A page-supplied title, made safe to show: no control characters, one
-/// line, at most 200 characters.
+/// How much of a page-supplied title is looked at, however long the page
+/// made it.
+const TITLE_SCAN: usize = 1000;
+
+/// Bidirectional controls and invisible separators, which can make a title
+/// read differently from what it holds ("invoice\u{202E}fdp.exe"). Joiners
+/// that scripts and emoji need are kept.
+fn is_invisible_format(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// A page-supplied title, made safe to show: no control characters or
+/// invisible formatting, one line, at most 200 characters.
 pub fn clean_title(title: &str) -> String {
     let flat: String = title
         .chars()
+        .take(TITLE_SCAN)
+        .filter(|c| !is_invisible_format(*c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
     flat.chars().take(200).collect()
+}
+
+/// A detached preview's window title. It always starts with Preview, so a
+/// page cannot title its window as one of Glyph's own.
+pub fn window_title(page_title: &str) -> String {
+    match clean_title(page_title) {
+        title if title.is_empty() => "Preview".to_string(),
+        title => format!("Preview \u{2014} {title}"),
+    }
 }
 
 /// The file name a blocked download suggested, for the notice only.
@@ -516,6 +545,14 @@ mod tests {
     fn titles_are_one_bounded_line() {
         assert_eq!(clean_title("  Hello\n\tworld\u{0007} "), "Hello world");
         assert_eq!(clean_title(&"x".repeat(500)).chars().count(), 200);
+        assert_eq!(clean_title("invoice\u{202E}fdp.exe"), "invoicefdp.exe");
+        assert_eq!(clean_title("a\u{200B}b\u{2066}c\u{2069}\u{FEFF}"), "abc");
+        assert_eq!(clean_title("\u{1F468}\u{200D}\u{1F469}"), "\u{1F468}\u{200D}\u{1F469}", "joiners stay");
+        // Only the start of a huge title is looked at.
+        assert_eq!(clean_title(&format!("{}tail", " ".repeat(TITLE_SCAN))), "");
+        assert_eq!(window_title(""), "Preview");
+        assert_eq!(window_title("\u{202E} "), "Preview");
+        assert_eq!(window_title("Glyph Settings"), "Preview \u{2014} Glyph Settings");
         assert_eq!(download_name(Path::new("Downloads/report\n.pdf")), "report .pdf");
     }
 }

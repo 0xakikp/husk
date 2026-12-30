@@ -97,7 +97,7 @@ describe("preview tabs", () => {
     const stored = localStorage.getItem(PREVIEW_CONTINUATION_KEY)!;
     expect(stored).not.toContain("abc123");
     resetPreviewStoreForTests();
-    expect(getPreviews()[0]).toMatchObject({ id, presentation: "tab", source: web("http://localhost:5173/?page=2") });
+    expect(getPreviews()[0]).toMatchObject({ id, presentation: "tab", source: web("http://localhost:5173/") });
   });
 
   it("close", () => {

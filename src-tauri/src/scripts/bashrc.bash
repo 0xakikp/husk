@@ -304,6 +304,8 @@ husk() {
       if [ -z "$2" ]; then echo "Usage: husk preview <path|url>"; return 1; fi
       local p="${2#file://}"
       p="${p/#\~/$HOME}"
+      # Glyph takes local pages by full path; complete an existing relative one.
+      [[ "$p" != /* && -e "$p" ]] && p="$PWD/$p"
       _husk_emit "preview;${p}"
       ;;
     notify)

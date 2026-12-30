@@ -23,6 +23,7 @@
       <li><a id="relative" href="about.html">About, a relative link</a></li>
       <li><a id="relative-blank" href="about.html" target="_blank">About in a new window</a> (blocked as a window, offered as a new preview)</li>
       <li><button id="open-window" type="button">window.open("about.html")</button> (blocked as a window, offered as a new preview)</li>
+      <li><button id="read-own" type="button">fetch("style.css")</button> <output id="read-own-result">not tried</output></li>
     </ul>
   </section>
 
@@ -37,6 +38,8 @@
       <li><a id="mail" href="mailto:fixture@example.invalid">An e-mail link</a> (not a web address)</li>
       <li><a id="download" href="logo.svg" download="fixture-logo.svg">Download the logo</a> (previews never save files)</li>
       <li><button id="read" type="button">fetch("../outside.html")</button> <output id="read-result">not tried</output></li>
+      <li><button id="read-hidden" type="button">fetch(".env")</button> <output id="read-hidden-result">not tried</output> (create it first, see the README)</li>
+      <li><button id="network" type="button">fetch and an image from 127.0.0.1:5199</button> <output id="network-result">not tried</output> (with the Vite fixture running; the page’s content policy blocks both)</li>
     </ul>
   </section>
 
@@ -59,12 +62,32 @@
     document.getElementById("open-window").addEventListener("click", function () {
       window.open("about.html");
     });
-    document.getElementById("read").addEventListener("click", function () {
-      var out = document.getElementById("read-result");
-      fetch("../outside.html")
-        .then(function (response) { return response.text(); })
-        .then(function (text) { out.textContent = "read " + text.length + " characters (should not happen)"; })
-        .catch(function (error) { out.textContent = "refused: " + error; console.error("fetch outside the folder: " + error); });
+    function attempt(button, address) {
+      document.getElementById(button).addEventListener("click", function () {
+        var out = document.getElementById(button + "-result");
+        fetch(address)
+          .then(function (response) {
+            if (!response.ok) { out.textContent = "refused: " + response.status; return; }
+            return response.text().then(function (text) { out.textContent = "read " + text.length + " characters"; });
+          })
+          .catch(function (error) { out.textContent = "refused: " + error; console.error("fetch " + address + ": " + error); });
+      });
+    }
+    attempt("read-own", "style.css");
+    attempt("read", "../outside.html");
+    attempt("read-hidden", ".env");
+    var blocked = [];
+    document.addEventListener("securitypolicyviolation", function (event) {
+      blocked.push(event.violatedDirective.split(" ")[0]);
+      document.getElementById("network-result").textContent = "blocked by the content policy: " + blocked.join(", ");
+    });
+    document.getElementById("network").addEventListener("click", function () {
+      var out = document.getElementById("network-result");
+      out.textContent = "trying";
+      fetch("http://127.0.0.1:5199/").then(function () { out.textContent = "fetch reached the network (should not happen)"; }, function () {});
+      var image = new Image();
+      image.onload = function () { out.textContent = "an image loaded from the network (should not happen)"; };
+      image.src = "http://127.0.0.1:5199/favicon.ico?fixture=" + Date.now();
     });
     function size() {
       document.getElementById("size").textContent = window.innerWidth + " × " + window.innerHeight + " CSS px at " + window.devicePixelRatio + "×";

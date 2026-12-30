@@ -486,6 +486,22 @@ mod tests {
     }
 
     #[test]
+    fn a_local_preview_navigates_only_to_files_in_its_folder() {
+        use super::super::policy::{check_navigation, Mode};
+        let fx = Fixture::new("scheme-nav");
+        let local = Mode::Local { root: fx.path("site") };
+        let at = |path: &str| Url::parse(&format!("{SCHEME_BASE}{path}")).unwrap();
+        assert_eq!(check_navigation(&at("index.html"), &local, None), Ok(()));
+        assert_eq!(check_navigation(&at("pages/about.html"), &local, None), Ok(()));
+        // `../outside/secret.html` from the top page names site/outside/…
+        assert_eq!(check_navigation(&at("../outside/secret.html"), &local, None), Err(Refusal::OutsideFolder));
+        assert_eq!(check_navigation(&at("pages/missing.html"), &local, None), Err(Refusal::OutsideFolder));
+        assert_eq!(check_navigation(&at(".env"), &local, None), Err(Refusal::HiddenFile));
+        assert_eq!(check_navigation(&at("link.html"), &local, None), Err(Refusal::OutsideFolder));
+        assert_eq!(check_navigation(&at("index.html"), &Mode::Web, None), Err(Refusal::NeedsLocal));
+    }
+
+    #[test]
     fn the_scheme_serves_only_a_local_preview_its_folder() {
         let fx = Fixture::new("serve");
         let root = fx.path("site");

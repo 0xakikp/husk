@@ -22,7 +22,7 @@ export function blockedNoticeText(notice: BlockedNotice): string {
     case "needs-local":
       return "This page tried to open a local file. A web page never opens local files: type the file’s path in the address field, or choose Preview an HTML File.";
     case "outside-folder":
-      return "This page tried to open a file outside the folder this preview was opened from.";
+      return "This page tried to open a file that is not in the folder this preview was opened from.";
     case "hidden-file":
       return "This page tried to open a hidden file (such as .env or .git). Previews never show hidden files.";
     case "scheme":

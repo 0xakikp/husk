@@ -7,7 +7,7 @@ beforeEach(() => localStorage.clear());
 const store = (value: unknown) => localStorage.setItem(PREVIEW_CONTINUATION_KEY, JSON.stringify(value));
 
 it("reopens only http, https and visible local paths, without credentials or secret values", () => {
-  expect(cleanSource({ kind: "web", url: "https://user:pass@example.com/a?token=abc&x=1#access_token=y" })).toEqual({ kind: "web", url: "https://example.com/a?x=1" });
+  expect(cleanSource({ kind: "web", url: "https://user:pass@example.com/a?token=abc&x=1#access_token=y" })).toEqual({ kind: "web", url: "https://example.com/a" });
   for (const url of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "tauri://localhost/", "not a url"]) {
     expect(cleanSource({ kind: "web", url }), url).toBeNull();
   }

@@ -34,38 +34,44 @@ export function externalTarget(value: string | null | undefined): string | null 
   return url.toString();
 }
 
-/** Query and fragment keys that usually carry a secret. */
-const SECRET_KEY = /(^|[_.-])(token|secret|password|passwd|pwd|pass|auth|authorization|key|apikey|code|session|sid|sig|signature|jwt|access|refresh|credential|otp|nonce)s?($|[_.-])/i;
-
-export function looksSecretKey(key: string): boolean {
-  return SECRET_KEY.test(key) || /^(apikey|accesstoken|idtoken|authtoken|sessionid|xsrf|csrf)$/i.test(key.replace(/[_.-]/g, ""));
+/**
+ * A path or route segment that may be a token or an identifier rather than
+ * a name: long, or long enough and mixing letters with digits (a reset
+ * code, a UUID, a JWT).
+ */
+export function looksSecretSegment(segment: string): boolean {
+  let text = segment;
+  try {
+    text = decodeURIComponent(segment);
+  } catch {
+    // Kept as written.
+  }
+  return text.length >= 32 || (text.length >= 16 && /[a-z]/i.test(text) && /\d/.test(text));
 }
 
 /**
  * The address a restored preview reopens: http, https or a local file,
- * without credentials, and without query or fragment values whose names
- * look like secrets (`?token=`, `#access_token=`, Jupyter's `?token=`, …).
- * Returns null for anything a preview would not reopen.
+ * kept only as far as it cannot carry a secret. Credentials and the query
+ * are always dropped, whatever their names (`?token=`, `?refreshToken=`,
+ * Jupyter's `?token=`). A fragment stays only as a plain route
+ * (`#/settings`). A path or route segment that looks like a token keeps
+ * the origin alone. Returns null for anything a preview would not reopen.
  */
 export function persistableAddress(value: string | null | undefined): string | null {
   const url = value ? parse(value.trim()) : null;
   if (!url) return null;
+  url.search = "";
   if (url.protocol === "file:") {
-    url.search = "";
     url.hash = "";
     return url.toString();
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   url.username = "";
   url.password = "";
-  for (const key of [...url.searchParams.keys()]) {
-    if (looksSecretKey(key)) url.searchParams.delete(key);
-  }
-  const hash = url.hash.slice(1);
-  if (hash.includes("=")) {
-    const params = new URLSearchParams(hash);
-    if ([...params.keys()].some(looksSecretKey)) url.hash = "";
-  }
+  const route = /^#\/[^?&=]*$/.test(url.hash) ? url.hash.slice(1) : "";
+  url.hash = "";
+  if (url.pathname.split("/").some(looksSecretSegment)) return `${url.origin}/`;
+  if (route && !route.split("/").some(looksSecretSegment)) url.hash = route;
   return url.toString();
 }
 

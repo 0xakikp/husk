@@ -249,6 +249,10 @@ function husk
             end
             set -l p (string replace "file://" "" "$argv[2]")
             set -l p (string replace -r "^~" "$HOME" "$p")
+            # Glyph takes local pages by full path; complete an existing relative one.
+            if not string match -q -- "/*" "$p"; and test -e "$p"
+                set p "$PWD/$p"
+            end
             _husk_emit "preview;$p"
         case "notify"
             if test -z "$argv[2]"

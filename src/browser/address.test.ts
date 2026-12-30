@@ -5,7 +5,7 @@ import {
   addressTitle,
   externalTarget,
   isLoopbackHost,
-  looksSecretKey,
+  looksSecretSegment,
   persistableAddress,
   withoutCredentials,
 } from "./address";
@@ -36,14 +36,22 @@ describe("externalTarget", () => {
 });
 
 describe("persistableAddress", () => {
-  it("keeps web addresses without credentials or secret-looking values", () => {
+  it("keeps web addresses without credentials, query or anything that may be a token", () => {
     expect(persistableAddress("http://user:pw@localhost:3000/a")).toBe("http://localhost:3000/a");
-    expect(persistableAddress("http://localhost:8888/lab?token=fixture-not-a-real-token&tab=2")).toBe("http://localhost:8888/lab?tab=2");
-    expect(persistableAddress("https://example.com/cb?code=abc&state=x")).toBe("https://example.com/cb?state=x");
-    expect(persistableAddress("https://example.com/?api_key=1&apiKey=2&X-Amz-Signature=3&page=4")).toBe("https://example.com/?page=4");
+    expect(persistableAddress("http://localhost:8888/lab?token=fixture-not-a-real-token&tab=2")).toBe("http://localhost:8888/lab");
+    expect(persistableAddress("https://example.com/cb?code=abc&state=x")).toBe("https://example.com/cb");
+    // Names a list of secret-looking keys would miss.
+    expect(persistableAddress("https://example.com/?refreshToken=fixture&clientSecret=fixture&u=fixture")).toBe("https://example.com/");
     expect(persistableAddress("https://example.com/app#access_token=fixture&type=bearer")).toBe("https://example.com/app");
-    expect(persistableAddress("http://localhost:5173/#/settings")).toBe("http://localhost:5173/#/settings");
-    expect(persistableAddress("http://localhost:5173/?keyboard=on&monkey=1")).toBe("http://localhost:5173/?keyboard=on&monkey=1");
+    expect(persistableAddress("https://example.com/app#eyJhbGciOiJIUzI1NiJ9.e30.fixture")).toBe("https://example.com/app");
+    expect(persistableAddress("http://localhost:5173/#/settings/profile")).toBe("http://localhost:5173/#/settings/profile");
+    expect(persistableAddress("http://localhost:5173/#/reset?token=fixture")).toBe("http://localhost:5173/");
+    expect(persistableAddress("http://localhost:5173/#/reset/fixture0token0value0")).toBe("http://localhost:5173/");
+    expect(persistableAddress("http://localhost:5173/docs/getting-started/install")).toBe("http://localhost:5173/docs/getting-started/install");
+    // A token or identifier in the path keeps the origin only.
+    expect(persistableAddress("https://example.com/reset/fixture0token0value0/confirm")).toBe("https://example.com/");
+    expect(persistableAddress("https://example.com/items/3f2b1c9e-8d7a-4b6c-9e5f-1a2b3c4d5e6f")).toBe("https://example.com/");
+    expect(persistableAddress("https://example.com/a/fixture%30token%30value%30x")).toBe("https://example.com/");
   });
 
   it("keeps local file paths without query or fragment, and nothing else", () => {
@@ -53,12 +61,12 @@ describe("persistableAddress", () => {
     }
   });
 
-  it("recognises secret-looking keys only by name", () => {
-    for (const key of ["token", "access_token", "id_token", "apiKey", "api-key", "password", "session", "sessionId", "sig", "X-Amz-Signature", "csrf", "otp", "refresh_token"]) {
-      expect(looksSecretKey(key), key).toBe(true);
+  it("treats long segments, and shorter ones mixing letters and digits, as possible tokens", () => {
+    for (const segment of ["3f2b1c9e-8d7a-4b6c-9e5f-1a2b3c4d5e6f", "fixture0token0value0", "abcdefghijklmnopqrstuvwxyzabcdefgh", "eyJhbGciOiJIUzI1NiJ9"]) {
+      expect(looksSecretSegment(segment), segment).toBe(true);
     }
-    for (const key of ["tab", "page", "keyboard", "monkey", "q", "lang", "theme", "view"]) {
-      expect(looksSecretKey(key), key).toBe(false);
+    for (const segment of ["", "docs", "getting-started", "v2", "2024", "main.tsx", "chunk-abc123.js", "settings"]) {
+      expect(looksSecretSegment(segment), segment).toBe(false);
     }
   });
 });
