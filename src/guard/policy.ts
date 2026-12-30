@@ -293,9 +293,15 @@ export function componentAssignment(component: TargetComponent, assignments: rea
   return best;
 }
 
+/** A label the table itself holds: a scope such as constructor is a name
+ *  like any other, never a property of Object. */
+function ownLabel(table: Readonly<Record<string, string>>, key: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
 export function componentLabel(component: Pick<TargetComponent, "kind" | "scope">): string {
-  if (component.kind === "cloud-profile" && component.scope) return CLOUD_PROVIDER_LABEL[component.scope as CloudProvider] ?? "Cloud profile";
-  if (component.kind === "other" && component.scope) return OTHER_TARGET_CATEGORIES[component.scope] ?? `${component.scope} target`;
+  if (component.kind === "cloud-profile" && component.scope) return ownLabel(CLOUD_PROVIDER_LABEL, component.scope) ?? "Cloud profile";
+  if (component.kind === "other" && component.scope) return ownLabel(OTHER_TARGET_CATEGORIES, component.scope) ?? `${component.scope} target`;
   return PROTECTION_TARGET_LABEL[component.kind];
 }
 

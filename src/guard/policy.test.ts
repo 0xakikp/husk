@@ -136,6 +136,13 @@ describe("component assignments", () => {
     expect(componentLabel({ kind: "other", scope: "doctl" })).toBe("doctl target");
     expect(componentLabel({ kind: "kubernetes-context" })).toBe("Kubernetes context");
   });
+
+  it("second review, low: a scope named like an Object property is an ordinary name", () => {
+    expect(componentLabel({ kind: "other", scope: "constructor" })).toBe("constructor target");
+    expect(componentLabel({ kind: "other", scope: "__proto__" })).toBe("__proto__ target");
+    expect(componentLabel({ kind: "cloud-profile", scope: "toString" })).toBe("Cloud profile");
+    expect(componentLabel({ kind: "cloud-profile", scope: "hasOwnProperty" })).toBe("Cloud profile");
+  });
 });
 
 describe("resolution", () => {
