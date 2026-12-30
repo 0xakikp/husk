@@ -92,8 +92,12 @@ For trying Glyph by hand after the autonomous run. Each item says what to do, wh
   - Choose one: Overview shows its merge state, reviews, checks and changes. *Files* reads the changes only when opened; try *Side by side*, then narrow the window until one pane shows with *Back*.
   - A title or description with `<script>` or hidden characters stays plain text, with the hidden characters shown as �.
   - From Source Control, *This branch's pull request…* › *Load review status* › *Open in Glyph* opens the same pull request in the workspace.
-  - Nothing here publishes: comments, reviews and merging happen on GitHub.
   - Evidence: `phase10b/91–97`. Source: PHASE10B §13.
+- [ ] **Pull requests, review actions.** Use a test repository and an account you may publish with.
+  - On an open pull request, *Review…*: the composer names the account that will publish. *Continue…* publishes nothing. The confirmation shows the account, the repository, the head commit and your exact text; only the button that names the action publishes.
+  - Your own pull request cannot be approved here. *Merge…* appears only when GitHub says it can merge now, and offers only the methods the repository allows.
+  - Push to the pull request's branch after reading it, then try to approve or merge: Glyph refuses and says the head changed. Nothing is published until you read it again.
+  - Evidence: `phase10b/98–99` (mocked provider). Source: PHASE10B §14.
 - [ ] **Commit draft** (*AI*). Stage a file and press *Draft with AI* with the message empty. A subject appears with a note; with text already there, the draft is only offered beside it. Evidence: `phase10b/19–20`.
 
 ## Workspace, Context Bar, Logs, Settings

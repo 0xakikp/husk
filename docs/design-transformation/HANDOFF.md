@@ -1,8 +1,31 @@
-# Live handoff · 2026-12-25 · Failure notification and 10D local context verified natively; WS-B fixing its review findings; WS-C paused (autonomous run)
+# Live handoff · 2026-12-30 · Final sprint (feature freeze, P0/P1/P2); pull request review actions verified natively; WS-B fixing its review findings; WS-C paused
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Extended authorization (operator, 2026-12-24, while away):** continue autonomously from the actual state through Phase 11: the rest of 10A, 10B (including repository awareness and multi-account identity), 10C, 10D, the outstanding design requirements (CORE fidelity in all four appearances, tab sizing and overflow, Ask Glyph library and parity, Context Bar, Beautiful Logs, Task Mode and approvals, quit protection) and Phase 11 validation on isolated representative projects. Make reasonable, reversible decisions within the roadmap, document blockers and continue. Keep committing and pushing verified checkpoints to `origin/design/transformation`, updating this handoff before each push. Maintain a consolidated return-review package and a hands-on acceptance checklist by feature throughout. The same boundaries apply, plus: no change to repository visibility or licensing. Stop at the Phase 12 gate without declaring the audit complete; no Phase 13, merge, rename or publishing without explicit approval.
+
+**Final sprint (operator brief 2026-12-30): feature freeze.** Only the approved roadmap is finished; nothing new is added. One worker runs beside the lead (swap 20.8 of 21.5 GB in use, 37 GB of disk free). The integrated worktrees `context`, `harden` and `identity` were removed; their branches stay.
+- **P0, security and release blockers:**
+  1. The Production Guard core (WS-B, `ws/guard`): the second review's two critical bypass families, seven high and four medium findings (below). Then the lead integrates it and runs PHASE10C §13's native steps 8–13. After that, the failure note's Retry goes through the Guard.
+  2. Developer browser security (WS-C, `ws/browser`, paused). Today, browser commands take any webview label. Pages navigate anywhere. Remote pages load inside the main webview's Preview iframe. Terminal output opens Preview without a click (PHASE11 §6–§7). Resume after WS-B.
+  3. Bridge requests from output: `open`, `notify` and `diff` still act without a click (PHASE11 §7); `preview` goes with item 2. Four dead commands, `pty_capture`, `config_location`, `sftp_forget_host_keys` and `delete_file`, leave the command surface.
+- **P1, approved functionality:**
+  - the rest of the pull request brief: inline review comments and conversations, creating pull requests, and checking one out in an isolated worktree (PHASE10B §14, *Not built*);
+  - 10C: task provenance and the repository check; MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
+  - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
+  - Phase 11's acceptance projects, on synthetic fixtures;
+  - the real-pointer native checks listed below.
+- **Phase 10E** (local model management, installation, integrity verification, benchmarking) is named in the sprint brief, but no scope or approval for it is recorded in this repository: not in the roadmap, the phase documents or the history. It has not started. Model installation downloads and runs third-party code, so it needs the operator's 10E brief.
+- **P2, proposed deferrals for the operator's review:**
+  - tab grouping (already deferred);
+  - running the fish and PowerShell emitters natively;
+  - the second "Check again" button;
+  - LFS clean filters during Glyph's status read;
+  - earlier tools reappearing after SSH only when used or pinned;
+  - the Pilot giving the local folder over SSH;
+  - remote Diagnose in an interactive SSH session.
+
+  Each SSH Pilot step already waits for approval on a card that names the host.
 
 **Now:**
 - Phase 11 hardening is done: per-window command access and a strict content security policy, verified natively in the main, Settings and Ask windows ([PHASE11.md](PHASE11.md) §1–§4, `31e68a0`, `de80a3d`). The acceptance projects have not started.
@@ -10,6 +33,7 @@
 - The command failure notification is refined in the CORE material (operator brief 2026-12-25): a floating note in one line or two, stacked in narrow panes and keyed by its failure. It is verified natively in four appearances, in split panes, narrow windows, beside the docked chat and in a remote session ([PHASE11.md](PHASE11.md) §9, `2ec97d3`).
 - 10D's local cloud, Terraform and Python context is integrated from `ws/context`, and the Context Bar shows it: AWS, Google Cloud, Terraform, Azure, Oracle Cloud, virtualenvs and Conda, each with where it came from and never as signed in. Verified natively in four appearances with synthetic configuration ([PHASE10D.md](PHASE10D.md) §1, `b915b08`, `fbf017f`).
 - The Git Identity Manager (WS-A) is integrated and verified natively in four appearances: several gh accounts, labels, one per repository, and the account each push and request uses ([PHASE10B.md](PHASE10B.md) §12).
+- Pull request review actions (stage 2, 2026-12-30) are built and verified natively against a mocked provider. Comment, approve, request changes, request reviewers and merge each go through a confirmation that names the account, the repository, the head commit and the exact text. One typed native command, `connection_gh_pr_act`, runs as a named account from `/`. It reads the head again first, and a merge carries `--match-head-commit`. Real-remote verification needs an authorized test account ([PHASE10B.md](PHASE10B.md) §14).
 - The native pull request experience's first stage is built and verified natively in four appearances, against a fake gh with synthetic pull requests. It is a read-only workspace, opened from the Command Center or Source Control and read as the repository's account, with filters, the page, checks, changes side by side, and untrusted text kept inert. Seven problems found natively are fixed ([PHASE10B.md](PHASE10B.md) §13, `5169d79` and its verification commit). Stage 2, the review actions, waits for the operator's choice between mocks and a test account.
 - Writer: Claude Code. A fresh session took over on 2026-12-23 after the previous one stopped at its spending limit partway through the language-server work. It recovered that work from the uncommitted tree, audited it and finished it (PHASE10A §17). Branch `design/transformation` in the `design-lab.local` worktree inside the parent checkout (`$HOME/husk/design-lab.local` on the operator's machine). Open this folder directly, not its parent. Read the [shared rules](../../AGENTS.md) first.
 - Phase 10A is complete ([PHASE10A.md](PHASE10A.md) §1–20). Phase 10B is in progress ([PHASE10B.md](PHASE10B.md)): §1 audit, §2 Glyph's Git no longer inherits another repository's environment, §3 checkpoints with selective restore and undo, §4 worktrees (list, add, open in a terminal, remove after reviewing the ignored files Git deletes, clean up), §5 conflict actions (use one side for a file; abort a stopped merge, rebase, cherry-pick or revert; each after a checkpoint), §6 AI review of the staged, uncommitted or outgoing change (only findings that quote the change are shown; fixes go to Ask Glyph unsent) with AI-drafted commit subjects, §7 the same review of one commit, this branch against another, a loaded pull request's branch and code selected in the editor, §8 asking before Push or Publish sends commits to a remote's recorded default branch or a branch named for the repository, §9 one wording for branch, detached HEAD, changes and upstream on every surface, with a linked-worktree mark, §10 the commit author Git would record, with where it comes from, signing, remotes and the problems Git would hit, and corrections asked for (Source Control, Connections and the Command Center), and §11 the repositories in a workspace folder that is not one, listed from folder reads alone, with every Git view reading the one opened. §3–§11 were verified natively; §2 by tests, one of them against a real repository. 08B, 08C and 09 are complete; operator refinements landed in 08C during 10A (below).
@@ -197,12 +221,20 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Parent work:** main 821c07c keeps uncommitted Home, jobs, settings, header, vitals/storage and work/ changes, untouched. Expect merges in lib.rs (08B adds `clipboard_guard`, `clipboard_vault`, `connections`), App.tsx, GeneralFile.tsx, AppHeader.
 
-**Next action:** The pull request workspace's first stage is verified natively and pushed (PHASE10B §13). WS-B is fixing the findings of its second review (below); then the lead reviews and integrates it, with the native steps in PHASE10C §13, and the failure note's Retry goes through the Guard. WS-C, the integrated developer browser (10D), resumes after WS-B. Pull request stage 2 waits for the operator's choice (PHASE10B §13, *Decision for the operator*). Wave 2 continues with 10C task provenance and the Guard's boundary work. Wave 3 brings 10D's verified facts, agent orchestration and AI pull request review. The Phase 11 acceptance projects and the Phase 12 evidence come last, stopping at the gate. **Parallel development** below is the live record.
+**Next action** (final sprint, P0 first; classification at the top):
+- The lead takes P0 item 3: bridge requests from output need a click, and the dead commands go.
+- WS-B finishes its second review's findings. The lead then reviews and integrates them, with PHASE10C §13's native steps, and Retry goes through the Guard.
+- WS-C (P0 item 2) resumes after WS-B, one worker at a time.
+- Then P1, in the order listed.
+- Phase 10E waits for the operator's brief.
+- Stop at the Phase 12 gate.
 
-Last full regression (the pull request workspace's native fixes, 2026-12-30):
-- Vitest: 417 files (416 passed, 1 skipped) / 5,197 tests passed / 10 skipped, with four workers because other programs keep the load high. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 285.
-- Coverage: 68 rows / 149 refs / 159 commands.
+**Parallel development** below is the live record.
+
+Last full regression (pull request review actions, 2026-12-30):
+- Vitest: 418 files (417 passed, 1 skipped) / 5,211 tests passed / 10 skipped, with four workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 291.
+- Coverage: 68 rows / 149 refs / 160 commands.
 - round02, updater, updates.test and the diff check pass.
 
 **Parallel development** (operator brief 2026-12-24; this is the live record):

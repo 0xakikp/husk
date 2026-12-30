@@ -11,7 +11,7 @@ Each roadmap item was checked against the code, not against the matrix alone. Wh
 | Selective hunk staging | `git_stage_diff_hunk` (`git_patch.rs`) stages one hunk through a private index; Source Control offers it per hunk | Exists |
 | Unified and side-by-side diffs | `GitDiffView` (unified, in Source Control); `DiffDialog` (Monaco diff editor, side by side) | Exists |
 | AI commit messages that need review | `assist.ts` has `suggestCommitMessage`, but nothing has called it since f230098 (2026-08-05) removed the status-bar action that used it. This row said "Exists" until §6 checked the call sites | Missing → done (§6) |
-| PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) → a native review workspace that reads a repository's pull requests (§13); review actions wait for stage 2 |
+| PR and CI status | `GitReviewPanel` reads the pull request and its checks through the signed-in `gh`, on request only | Exists (GitHub) → a native review workspace that reads a repository's pull requests (§13), and comments, reviews, requests reviews and merges after a confirmation (§14) |
 | Branch and commit graph, file history, blame | `GitGraphPanel`, `GitHistoryDialog`, `blame` in `client.ts` | Exists |
 | Conflict resolution | `ConflictReview` shows ours, theirs and base, and *Mark resolved* stages the saved file after an explicit confirmation. The matrix's "read-only" is out of date. Taking one side, aborting a merge and starting a merge or rebase are missing | Partial → take a side and abort done (§5); merges and rebases are still started in the terminal |
 | Worktree management | Only detection: a branch checked out in another worktree cannot be switched to. No list, create or remove | Missing → done (§4) |
@@ -1227,7 +1227,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 | Direct access from Source Control and the Command Center | Source Control's *Pull / merge request…* only | Done: Source Control's *Pull requests…*; *Open in Glyph* in the branch review; four Command Center rows |
 | The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Inline review comments and review conversations are not built (see *Not built*) |
 | Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
-| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Not built: stage 2 (see *Not built*) |
+| Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Inline comments, replies, resolving conversations and creating pull requests: not built (§14) |
 | AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Unchanged: binding findings to the pull request's head commit is wave 3 |
 | Check out and test a pull request in an isolated worktree | Worktrees (§4) | Not built: stage 2 |
 | Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
@@ -1312,12 +1312,8 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 - a side-by-side diff whose hunk could be staged.
 
 **Not built, and why:**
-- *Review actions, creating pull requests, requesting reviewers and merging (stage 2).* Each is a remote mutation, and the runner allows only reads (§12). The plan:
-  - one typed native command per action, never gh's generic `api`;
-  - a confirmation that names the effective account, the repository, the pull request, its head commit and the exact text;
-  - nothing automatic;
-  - an approval or merge refused when the head moved since the page was read.
-- *Real-remote verification* needs an authorized test account, which is not available. Until then every action can be verified only against a mocked provider, labelled as such. **Decision for the operator:** build stage 2 against mocks now, or wait for a test account.
+- *Review actions, requesting reviewers and merging:* built in §14, with the plan made here. Creating pull requests is not built (§14).
+- *Real-remote verification* needs an authorized test account, which is not available. Stage 2 was built and verified against a mocked provider and a fake gh, as the roadmap allows ("Mocked-provider tests and local fixture repositories stand in, and are labelled as such"); real-remote verification stays open (§14).
 - *Inline review comments and conversations.* `gh pr view --json` has no review threads. They need GitHub's `reviewThreads` query through `gh api graphql`, and the runner refuses `api`, which can also call any mutation. The plan is a native read-only command with a fixed query.
 - *Checking out a pull request in an isolated worktree (stage 2).* §4's worktrees, with the head fetched from `pull/N/head`. It never runs the pull request's code. Opening the worktree follows workspace trust, so language servers do not start there on their own.
 - *AI review of a pull request's head commit:* wave 3, with 10C.
@@ -1366,3 +1362,107 @@ Also found: the Settings alert read "Unsaved changes in Appearance Studio change
 - The review panel's `gh --version` runs with the token variable set, because §12's runner gives every command the account. `--version` makes no request.
 - Links in comments are read but not shown; *Open on GitHub* opens the page.
 - Opening Settings activates the app, which moves its window to the main display.
+
+## 14. Pull requests: review actions (stage 2, publishing)
+
+Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelled as such. No authorized test account exists, and the roadmap allows mocks in that case. It is security-sensitive: it is Glyph's first way to change GitHub.
+
+**What a person can do** on an open pull request's page:
+- *Review…* in the header, or *Comment…* in Discussion: comment; approve, with an optional comment; or request changes, with a comment.
+- *Merge…* in the Merge row. It is offered only when GitHub reports the pull request can merge now: clean, unstable or with hooks. Never when it is blocked, behind, conflicting or a draft. Only the methods the repository allows are offered, with the account's usual method chosen first.
+- *Request…* in the Requested row: reviews from up to 15 logins or org/team names.
+
+**How it publishes** (`connection_gh_pr_act` in `connections.rs`; `PullRequestComposer.tsx`):
+- **Three steps, every time.** The person writes or chooses. Then they read a confirmation: the account and its host, the repository, the number and title, the head commit, and the exact text. Then they press the button that names the action (*Publish comment*, *Approve*, *Squash and merge*…).
+  - *Continue…* publishes nothing.
+  - Focus lands on the confirmation, not on the button, so a second Return publishes nothing.
+  - Escape goes back one step.
+- **A named account.** It is the account assigned to the repository or its workspace, or else gh's active account, by its login. When gh would use a token from the environment Glyph started in, Glyph cannot say whose it is, so it offers nothing.
+- **Typed fields, never gh arguments.** The command takes the account, `OWNER/NAME`, the number, the head commit and one action: comment, approve, request changes, merge with a method, or reviewers. From these it builds one of:
+  - `pr comment`;
+  - `pr review --approve|--request-changes`;
+  - `pr merge --merge|--squash|--rebase --match-head-commit HEAD`;
+  - `pr edit --add-reviewer`.
+
+  Each names the repository with `--repo HOST/OWNER/NAME`. The text is one `--body=` argument, so no part of it reads as an option. The command never passes `--admin`, `--auto` or `--delete-branch`, and gh's generic `api` stays refused.
+- **The token.** It is read from gh's store, as for §12's reads, and goes only to the two gh processes the command runs. Both start in `/` (the temporary folder on Windows), outside any repository. So gh neither reads nor changes the local checkout, and no Git hook runs with the token.
+- **The head commit.** The command first reads the pull request again, as the same account. It publishes nothing, and says why, when:
+  - the pull request is merged or closed;
+  - its head is no longer the commit the person confirmed;
+  - it cannot be read.
+
+  A merge also asks GitHub itself to refuse any other head. The confirmed head is the one at which the person read the changes in *Files*, or else the page's.
+- **Outcomes.**
+  - Accepted: a note says so, and the page, its checks and the list are read again.
+  - Refused: an exit other than 0 shows gh's words and says nothing was published.
+  - Unknown: a timeout, no exit code, a server error (HTTP 5xx) or a broken connection. Glyph says it cannot tell whether GitHub published it and to check before trying again, so nothing is published twice. Then it reads the page again.
+- **Only the main window can call it.** Only the pull request adapter calls the command, and Settings does not load the adapter, so only the main window's grant includes it (`windowCommands.test.ts`).
+- **What is offered.** The repository's rules are read as the account that would publish (`repo view --json viewerPermission,…,isArchived`).
+  - Merging needs write, maintain or admin access.
+  - Requesting reviews needs triage access or more.
+  - An archived repository is offered nothing.
+  - An account cannot approve its own pull request, or request changes on it.
+
+  GitHub still decides; this only avoids offering what it would refuse.
+- **Drafts.** They are kept for the session, per pull request. Closing the composer or opening another pull request loses nothing. A published draft is cleared.
+- **AI writes nothing here.** When AI review comes (wave 3), its drafts will arrive in this composer as text, to be confirmed like any other.
+
+**Tests (mocked provider):**
+- Rust, `connections` (22):
+  - each action's arguments come from typed fields only;
+  - refusals run nothing: a bad account, repository, number or head, empty or oversized text, bad reviewer names;
+  - the read again, then the action, run as the named account from `/`, with the token in those processes only;
+  - nothing is published when the pull request moved, closed or could not be read again;
+  - the outcome is unknown when the action's own process could not be followed;
+  - the request deserializes as the renderer sends it.
+- `githubPullRequests.test.ts`: the rules read and its parsing; the exact payload sent; each outcome.
+- `PullRequestComposer.test.tsx` (8):
+  - the three steps, and exactly what is published;
+  - one's own pull request, and an environment token;
+  - merge methods, permissions and blocked states;
+  - the head of the changes read;
+  - reviewer names;
+  - an unknown outcome;
+  - nothing is offered when the pull request is not open.
+- `pullRequests.test.ts`: reviewer names and the text limits, which are the native command's.
+- `invokeArguments.test.ts` (the payload is `request` only), `windowCommands.test.ts`, and the coverage table (160 commands).
+- **Mutation checks: 18, all caught.** Rust: no head check; a merge without `--match-head-commit`; acting inside the repository; the text as a separate argument; a runner failure taken as a refusal. Renderer:
+  - *Continue* publishing;
+  - approving one's own pull request;
+  - an environment token publishing;
+  - logins compared case-sensitively;
+  - read access merging, and a blocked pull request merging;
+  - the draft dropped on a refusal;
+  - the page's head used instead of the changes' head;
+  - an exit other than 0, and a timeout, taken as published;
+  - a server error taken as a refusal;
+  - the rules read as the workspace's account;
+  - reviewer names that take paths.
+
+**Native verification** (lead, 2026-12-30, mocked provider). The setup:
+- the Glyph Dev sandbox, with §13's fake gh;
+- the fake extended for this section. It answers `pr comment|review|merge|edit` and `repo view` for `github.example.invalid/team/app`. Like GitHub, it refuses a merge whose head does not match `--match-head-commit` or whose state is not mergeable, and an account approving its own pull request. Its tokens name their account, so its log shows whom each call ran as;
+- publishing as gh's active account, fixture-personal, which is not assigned;
+- Carbon unless noted.
+
+| Step | Result | Evidence |
+|---|---|---|
+| 1 Compose | #41 → *Review…*: "Publishes as fixture-personal, gh’s active account, not assigned." Opening ran `config get` for the account, and `repo view … --json viewerPermission,…` as fixture-personal. *Continue…* ran nothing | — |
+| 2 Confirm | Shows the account and host, the repository, the number and title, the head `6c0039ed` "as the page was read", and the two lines exactly. It stayed open while the workspace was closed and reopened around three appearance changes, with no gh call | `98-pull-request-confirmation-four-appearances.png` |
+| 3 Publish | `auth token --user fixture-personal`, then `pr view 41 --json headRefOid,state` and `pr comment 41 --body=<the two lines>`, both as fixture-personal from `/`, with `GH_ENTERPRISE_TOKEN` and `GH_HOST` set. Then the page, its checks and the list were read again. "Your comment on #41 was published as fixture-personal." | — |
+| 4 Head moved | #41's head changed in the fake, behind Glyph's back. *Merge…* offered *Squash and merge* (the account's usual) and *Rebase and merge*, but not *Merge commit*, which the repository disallows. Publishing read the head again and stopped: "Pull request #41 changed since you read it: its head is now 0123456, not 6c0039e. Nothing was published…" No `pr merge` ran | `99-pull-request-head-changed-then-merged.png`, left |
+| 5 Merge | After *Read again*: `pr merge 41 --squash --match-head-commit 0123456789…`, as fixture-personal from `/`. The page shows "Merged by fixture-personal" and offers no actions, and the list no longer has #41 | `99-…`, right |
+| Cleanup | fixture-personal removed in Glyph (no gh call); the terminal back in relay; the app quit; `.zshrc` and `config.toml` restored, their hashes matching; the fake gh, its data and log, and the fixture repository deleted | — |
+
+**Not built:**
+- inline review comments and conversations (replies, resolving), which need review threads read first (§13);
+- creating regular and draft pull requests: *Prepare pull request ↗* still opens GitHub's form;
+- checking out a pull request in an isolated worktree;
+- dismissing reviews;
+- auto-merge.
+
+**Not verified:**
+- a real GitHub remote, since there is no authorized test account;
+- the assigned-account path natively (covered by tests; the native command is the same);
+- `viewerPermission` on GitHub Enterprise Server;
+- merge queues: GitHub may queue a merge rather than merge it. So the note says GitHub *accepted* it, and the page, read again, shows the state.

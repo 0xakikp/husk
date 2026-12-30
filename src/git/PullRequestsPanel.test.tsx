@@ -189,7 +189,7 @@ it("opens a pull request with its page and checks, and leaves its changes until 
   expect(view.querySelector("script")).toBeNull();
   expect(view.querySelector(".pr-body-text")?.textContent).toBe("<script>alert(1)</script>\nPlain text.");
   expect(view.textContent).toContain("Read as gh’s active account, not assigned.");
-  expect(view.textContent).toContain("Glyph reads this pull request and publishes nothing");
+  expect(view.textContent).toContain("Glyph publishes only what you confirm, as the account it names before you do.");
   expect(mock.openUrl).not.toHaveBeenCalled();
   await press("Open on GitHub ↗");
   expect(mock.openUrl).toHaveBeenCalledWith("https://github.com/team/app/pull/42");

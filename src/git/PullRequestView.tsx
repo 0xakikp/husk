@@ -11,11 +11,14 @@ import {
 } from "./pullRequests";
 import { requestAccountText } from "./githubCli";
 import { useProviderRead } from "./useProviderRead";
+import { MERGEABLE_STATES, PullRequestComposer, type ComposerIntent } from "./PullRequestComposer";
 
 /* One pull request (PHASE10B §13). Its page is read when it is opened; its
    checks and its changes are read when their tab is first shown, and each
    part says when it was read. If a later read finds another head commit,
-   the views read before it say they are out of date. */
+   the views read before it say they are out of date. Comments, reviews,
+   review requests and merging go through the composer (§14), which
+   publishes only what the person confirmed. */
 
 type Tab = "overview" | "files" | "commits" | "checks" | "discussion";
 const TABS: readonly { value: Tab; label: string }[] = [
@@ -41,6 +44,9 @@ export type PullRequestViewProps = {
   listed?: PullRequestSummary | null;
   now: number;
   onBack: () => void;
+  /** Something was published, or may have been: rows in the list may have
+   *  changed. */
+  onChanged?: () => void;
 };
 
 const short = (oid: string | null) => oid ? oid.slice(0, 8) : "unknown";
@@ -67,11 +73,13 @@ function Problem({ error, hasData, what, retry }: { error: string; hasData: bool
   </div>;
 }
 
-export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, listed = null, now, onBack }: PullRequestViewProps) {
+export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, listed = null, now, onBack, onChanged }: PullRequestViewProps) {
   const [tab, setTab] = useState<Tab>("overview");
   const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set(["overview"]));
   const [layout, setLayout] = useState<"unified" | "split">("unified");
   const [openError, setOpenError] = useState<string | null>(null);
+  const [intent, setIntent] = useState<ComposerIntent | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const key = `${repositoryKey}\0${number}`;
   const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
   const detail = page.data;
@@ -104,6 +112,12 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
     try { await openUrl(url); }
     catch { setOpenError("Could not open your browser. Try again."); }
   };
+  // Actions are offered on an open pull request, by a provider that has them.
+  const canAct = !!(adapter.act && adapter.rules) && detail?.state === "open";
+  const compose = (next: ComposerIntent) => { setNotice(null); setIntent(next); };
+  // What the person reviewed: the changes, at the head they were read at,
+  // or else the page as it was read.
+  const reviewedHead = diff.data?.headOid ?? detail?.headOid ?? null;
 
   const files = useMemo(() => diff.data ? splitDiffFiles(diff.data.text, MAX_SHOWN_DIFF_FILES) : null, [diff.data]);
   // The changes were read at another head than the page now shows.
@@ -133,6 +147,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
       </div>
       <div className="pr-header-actions">
         <button type="button" className="pr-icon-button" onClick={refresh} disabled={page.loading} aria-label="Read this pull request again" title="Read again"><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
+        {canAct && <button type="button" className="pr-button" aria-expanded={intent?.mode === "write"} onClick={() => compose({ mode: "write" })} title="Comment, approve or request changes: you confirm before anything is published">Review…</button>}
         {heading?.url && <button type="button" className="pr-button" onClick={() => { void browse(heading.url); }} title={heading.url}>Open on GitHub ↗</button>}
       </div>
     </header>
@@ -146,7 +161,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
         </button>)}
       </div>
       <div className="pr-panel" role="tabpanel" id={`pr-panel-${tab}`} aria-labelledby={`pr-tab-${tab}`} tabIndex={0}>
-        {tab === "overview" && <Overview detail={detail} now={now} loading={page.loading} checks={checks.data?.checks ?? null} checksError={checks.error} counts={counts} onChecks={() => choose("checks")} />}
+        {tab === "overview" && <Overview detail={detail} now={now} loading={page.loading} checks={checks.data?.checks ?? null} checksError={checks.error} counts={counts} onChecks={() => choose("checks")} onCompose={canAct ? compose : null} />}
         {tab === "files" && <div className="pr-files">
           {diffBehind && <p className="pr-problem" role="status">These changes were read at {short(diff.data!.headOid)}; the pull request is now at {short(detail.headOid)}. Read them again to see its latest changes.</p>}
           {diff.error && <Problem error={diff.error} hasData={!!diff.data} what="the changes" retry={diff.refresh} />}
@@ -195,11 +210,15 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
               : <ul className="pr-check-list">{sortedChecks.map((check, index) => <CheckRow key={`${index}:${check.workflow}:${check.name}`} check={check} now={now} onOpen={browse} />)}</ul>}
           </>}
         </div>}
-        {tab === "discussion" && <Discussion detail={detail} now={now} />}
+        {tab === "discussion" && <Discussion detail={detail} now={now} onCompose={canAct ? compose : null} />}
       </div>
+      {notice && <p className="pr-done" role="status">{notice}</p>}
+      <PullRequestComposer adapter={adapter} context={context} detail={detail} draftKey={`${context.repoRoot}\0${context.provider.host}/${context.provider.repository}\0${number}`}
+        headOid={reviewedHead} changesRead={!!diff.data?.headOid} intent={canAct ? intent : null} onIntent={setIntent}
+        onDone={(note) => { setNotice(note); refresh(); onChanged?.(); }} />
       <footer className="pr-view-footer">
         <span>Read as {requestAccountText(detail.account)}.</span>
-        <span>Glyph reads this pull request and publishes nothing: comments, reviews and merging happen on GitHub.</span>
+        <span>{adapter.act ? "Glyph publishes only what you confirm, as the account it names before you do." : "Glyph reads this pull request and publishes nothing: comments, reviews and merging happen on GitHub."}</span>
       </footer>
     </>}
   </article>;
@@ -215,7 +234,7 @@ function FileSummary({ detail }: { detail: PullRequestDetail }) {
   </section>;
 }
 
-function Overview({ detail, now, loading, checks, checksError, counts, onChecks }: { detail: PullRequestDetail; now: number; loading: boolean; checks: PullRequestCheck[] | null; checksError: string | null; counts: Partial<Record<CheckBucket, number>> | null; onChecks: () => void }) {
+function Overview({ detail, now, loading, checks, checksError, counts, onChecks, onCompose }: { detail: PullRequestDetail; now: number; loading: boolean; checks: PullRequestCheck[] | null; checksError: string | null; counts: Partial<Record<CheckBucket, number>> | null; onChecks: () => void; onCompose: ((intent: ComposerIntent) => void) | null }) {
   const merge = mergeText(detail);
   const latest = detail.latestReviews?.filter((review) => review.state !== "pending" && review.state !== "commented") ?? null;
   const requiredFailing = checks?.filter((check) => check.required && check.bucket === "fail").length ?? 0;
@@ -223,9 +242,11 @@ function Overview({ detail, now, loading, checks, checksError, counts, onChecks 
     <ReadLine readAt={detail.readAt} now={now} loading={loading} what="Pull request" />
     {detail.partial && <p className="pr-problem" role="status">{detail.partial}</p>}
     <dl className="pr-facts">
-      <div><dt>Merge</dt><dd data-tone={merge.tone}>{merge.text}{detail.autoMerge ? ` Auto-merge is on (${detail.autoMerge}).` : ""}</dd></div>
+      <div><dt>Merge</dt><dd data-tone={merge.tone}>{merge.text}{detail.autoMerge ? ` Auto-merge is on (${detail.autoMerge}).` : ""}
+        {onCompose && !detail.draft && detail.mergeStatus && MERGEABLE_STATES.has(detail.mergeStatus) && <button type="button" className="pr-link-button pr-act" onClick={() => onCompose({ mode: "merge" })}>Merge…</button>}</dd></div>
       <div><dt>Review</dt><dd>{decisionLabel(detail.decision)}{latest && latest.length ? ` · ${latest.map((review) => `${review.author ?? "someone"}: ${reviewStateLabel(review.state).toLowerCase()}`).join(", ")}` : ""}</dd></div>
-      <div><dt>Requested</dt><dd>{detail.reviewRequests === null ? "Unavailable" : detail.reviewRequests.length ? detail.reviewRequests.map((request) => request.kind === "team" ? `team ${request.name}` : request.login).join(", ") : "No review requested"}</dd></div>
+      <div><dt>Requested</dt><dd>{detail.reviewRequests === null ? "Unavailable" : detail.reviewRequests.length ? detail.reviewRequests.map((request) => request.kind === "team" ? `team ${request.name}` : request.login).join(", ") : "No review requested"}
+        {onCompose && <button type="button" className="pr-link-button pr-act" onClick={() => onCompose({ mode: "reviewers" })}>Request…</button>}</dd></div>
       <div><dt>Checks</dt><dd>{checksError && !checks ? "Unavailable: could not be read." : !checks ? "Reading…" : !checks.length ? "None reported" : <button type="button" className="pr-link-button" onClick={onChecks}>
         {[counts?.fail && `${counts.fail} failed`, counts?.pending && `${counts.pending} running`, counts?.pass && `${counts.pass} passed`, counts?.skipping && `${counts.skipping} skipped`, counts?.cancel && `${counts.cancel} cancelled`].filter(Boolean).join(" · ")}{requiredFailing ? ` · ${requiredFailing} required failing` : ""}
       </button>}</dd></div>
@@ -257,7 +278,7 @@ function CheckRow({ check, now, onOpen }: { check: PullRequestCheck; now: number
   </li>;
 }
 
-function Discussion({ detail, now }: { detail: PullRequestDetail; now: number }) {
+function Discussion({ detail, now, onCompose }: { detail: PullRequestDetail; now: number; onCompose: ((intent: ComposerIntent) => void) | null }) {
   type Entry = { kind: "comment" | "review"; author: string | null; body: string; at: string | null; label: string; minimized: boolean };
   const entries: Entry[] | null = detail.comments && detail.reviews ? [
     ...detail.comments.items.map((comment): Entry => ({ kind: "comment", author: comment.author, body: comment.body, at: comment.createdAt, label: "commented", minimized: comment.minimized })),
@@ -273,5 +294,6 @@ function Discussion({ detail, now }: { detail: PullRequestDetail; now: number })
         </li>)}</ol>}
     {(detail.comments?.limited || detail.reviews?.limited) && <p className="pr-note">GitHub returned the first 100 of each. Open the pull request on GitHub for the rest.</p>}
     <p className="pr-note">Inline review comments on lines of code are on GitHub; Glyph does not read them yet.</p>
+    {onCompose && <div><button type="button" className="pr-button" onClick={() => onCompose({ mode: "write", kind: "comment" })}>Comment…</button></div>}
   </div>;
 }

@@ -8,7 +8,9 @@ import { readRepositoryKey } from "./repositoryIdentities";
    (connection_gh_run) runs only read-only commands. With an account it reads
    that account's token from gh's own store and gives it to that one gh
    process; the token never comes back here. Without one, gh makes its own
-   choice, as in a terminal. */
+   choice, as in a terminal. The one command that publishes,
+   connection_gh_pr_act, is called only by the pull request adapter
+   (githubPullRequests.ts), so only the main window can reach it. */
 
 export type GitHubCliOutput = {
   stdout: string;

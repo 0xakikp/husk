@@ -207,6 +207,7 @@ pub fn run() {
             connections::connection_github_accounts,
             connections::connection_github_active_account,
             connections::connection_gh_run,
+            connections::connection_gh_pr_act,
             diagnostics::diagnostics_set_reporting_enabled,
             diagnostics::diagnostics_snapshot,
             ai_cli::ai_cli_available,

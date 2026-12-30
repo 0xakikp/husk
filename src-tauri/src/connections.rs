@@ -642,6 +642,227 @@ pub async fn connection_gh_run(
     .await
 }
 
+// Pull request actions (PHASE10B §14). Each action the person confirmed in
+// the review workspace becomes one gh command built here from typed fields,
+// never from arguments the renderer sends. It runs as the account the
+// confirmation named, whose token goes to that process only, from a folder
+// outside any repository, with `--repo HOST/OWNER/NAME`: gh neither reads
+// nor changes the local repository, so no Git hook runs with the token.
+// Before acting, the pull request is read again. A head other than the one
+// the person reviewed, or a pull request no longer open, stops it; a merge
+// also asks GitHub to refuse any other head (`--match-head-commit`).
+
+const PR_ACTION_TIMEOUT_SECS: u64 = 60;
+/// GitHub's limit for a comment, in characters; the byte limit keeps one
+/// argument under every platform's limit for a single argument.
+const PR_BODY_MAX_CHARS: usize = 65_536;
+const PR_BODY_MAX_BYTES: usize = 120_000;
+const PR_REVIEWERS_MAX: usize = 15;
+const NOTHING_PUBLISHED: &str = "Nothing was published.";
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum PullRequestAction {
+    Comment { body: String },
+    Approve { body: String },
+    RequestChanges { body: String },
+    Merge { method: MergeMethod },
+    RequestReviewers { reviewers: Vec<String> },
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestActionRequest {
+    pub account: GhAccountRef,
+    /// OWNER/NAME, on the account's host.
+    pub repository: String,
+    pub number: u64,
+    /// The head commit the person reviewed.
+    pub head_oid: String,
+    pub action: PullRequestAction,
+}
+
+fn valid_repository_name(repository: &str) -> bool {
+    let Some((owner, name)) = repository.split_once('/') else { return false };
+    valid_gh_login(owner)
+        && !name.is_empty()
+        && name.len() <= 100
+        && name != "."
+        && name != ".."
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn valid_commit(oid: &str) -> bool {
+    (oid.len() == 40 || oid.len() == 64) && oid.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A login, or a team as ORG/TEAM-SLUG.
+fn valid_reviewer(name: &str) -> bool {
+    match name.split_once('/') {
+        Some((org, team)) => {
+            valid_gh_login(org)
+                && !team.is_empty()
+                && team.len() <= 100
+                && team.as_bytes()[0].is_ascii_alphanumeric()
+                && team.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        }
+        None => valid_gh_login(name),
+    }
+}
+
+fn check_body(body: &str, required: bool) -> Result<(), String> {
+    if body.contains('\0') || body.len() > PR_BODY_MAX_BYTES || body.chars().count() > PR_BODY_MAX_CHARS {
+        return Err(format!("The text is longer than GitHub takes in one comment. {NOTHING_PUBLISHED}"));
+    }
+    if required && body.trim().is_empty() {
+        return Err(format!("This needs some text. {NOTHING_PUBLISHED}"));
+    }
+    Ok(())
+}
+
+/// The gh arguments for one confirmed action: typed fields only, with the
+/// text as one `--body=` argument so no part of it reads as an option.
+pub(crate) fn pull_request_action_args(request: &PullRequestActionRequest) -> Result<Vec<String>, String> {
+    let account = &request.account;
+    if !valid_gh_host(&account.host) || !valid_gh_login(&account.login) {
+        return Err(format!("That GitHub account is not one Glyph can name. {NOTHING_PUBLISHED}"));
+    }
+    if !valid_repository_name(&request.repository) || request.number == 0 || request.number > 1_000_000_000 || !valid_commit(&request.head_oid) {
+        return Err(format!("Glyph cannot name that pull request exactly. {NOTHING_PUBLISHED}"));
+    }
+    let target = |command: &str| -> Vec<String> {
+        vec!["pr".into(), command.into(), request.number.to_string(), "--repo".into(), format!("{}/{}", account.host, request.repository)]
+    };
+    let args = match &request.action {
+        PullRequestAction::Comment { body } => {
+            check_body(body, true)?;
+            [target("comment"), vec![format!("--body={body}")]].concat()
+        }
+        PullRequestAction::Approve { body } => {
+            check_body(body, false)?;
+            let mut args = [target("review"), vec!["--approve".into()]].concat();
+            if !body.trim().is_empty() {
+                args.push(format!("--body={body}"));
+            }
+            args
+        }
+        PullRequestAction::RequestChanges { body } => {
+            check_body(body, true)?;
+            [target("review"), vec!["--request-changes".into(), format!("--body={body}")]].concat()
+        }
+        PullRequestAction::Merge { method } => {
+            let flag = match method {
+                MergeMethod::Merge => "--merge",
+                MergeMethod::Squash => "--squash",
+                MergeMethod::Rebase => "--rebase",
+            };
+            [target("merge"), vec![flag.into(), "--match-head-commit".into(), request.head_oid.to_ascii_lowercase()]].concat()
+        }
+        PullRequestAction::RequestReviewers { reviewers } => {
+            if reviewers.is_empty() || reviewers.len() > PR_REVIEWERS_MAX || !reviewers.iter().all(|name| valid_reviewer(name)) {
+                return Err(format!("Glyph can request reviews only from up to {PR_REVIEWERS_MAX} accounts or teams named exactly (login, or org/team). {NOTHING_PUBLISHED}"));
+            }
+            [target("edit"), vec!["--add-reviewer".into(), reviewers.join(",")]].concat()
+        }
+    };
+    Ok(args)
+}
+
+/// gh's own first line, quoted, after Glyph's words.
+fn gh_said(stderr: &str) -> String {
+    match stderr.lines().map(str::trim).find(|line| !line.is_empty()) {
+        Some(line) => format!(" The GitHub CLI said: “{}”", line.chars().take(300).collect::<String>()),
+        None => String::new(),
+    }
+}
+
+/// The folder gh starts in for an action: outside any repository.
+fn neutral_folder() -> String {
+    if cfg!(windows) { std::env::temp_dir().to_string_lossy().into_owned() } else { "/".into() }
+}
+
+/// Read the pull request again, as the same account, and stop unless it is
+/// still open at the head the person reviewed.
+fn check_still_reviewed(output: &ShellOutput, request: &PullRequestActionRequest, token: &str) -> Result<(), String> {
+    let number = request.number;
+    if output.timed_out || output.exit_code.is_none() {
+        return Err(format!("GitHub did not answer in time when Glyph read pull request #{number} again. {NOTHING_PUBLISHED}"));
+    }
+    if output.exit_code != Some(0) {
+        return Err(format!("Glyph could not read pull request #{number} again before publishing. {NOTHING_PUBLISHED}{}", gh_said(&scrub_tokens(&output.stderr, Some(token)))));
+    }
+    let page: serde_json::Value = serde_json::from_str(output.stdout.trim()).map_err(|_| format!("GitHub returned pull request #{number} in a form Glyph cannot read. {NOTHING_PUBLISHED}"))?;
+    let head = page.get("headRefOid").and_then(|value| value.as_str()).unwrap_or("");
+    let state = page.get("state").and_then(|value| value.as_str()).unwrap_or("");
+    if state != "OPEN" {
+        let word = match state {
+            "MERGED" => "merged",
+            "CLOSED" => "closed",
+            _ => "not open",
+        };
+        return Err(format!("Pull request #{number} is {word} now. {NOTHING_PUBLISHED} Read it again to see what changed."));
+    }
+    if !valid_commit(head) || !head.eq_ignore_ascii_case(&request.head_oid) {
+        let short = |oid: &str| oid.chars().take(7).collect::<String>();
+        return Err(format!(
+            "Pull request #{number} changed since you read it: its head is now {}, not {}. {NOTHING_PUBLISHED} Read it again, then review the new changes.",
+            if valid_commit(head) { short(head) } else { "unknown".into() },
+            short(&request.head_oid)
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn act_on_pull_request(runner: &dyn GhProcess, gh: &Path, env_names: &[String], request: PullRequestActionRequest) -> Result<GhRunOutput, String> {
+    let args = pull_request_action_args(&request)?;
+    let token = read_account_token(runner, gh, &request.account, env_names)?;
+    let invocation = |args: Vec<String>| {
+        let run = GhRunRequest { args, cwd: Some(neutral_folder()), account: Some(request.account.clone()), timeout_secs: None };
+        plan_gh_run(gh, &run, env_names, Some(&token))
+    };
+    let timeout = Duration::from_secs(PR_ACTION_TIMEOUT_SECS);
+    let view = vec![
+        "pr".into(),
+        "view".into(),
+        request.number.to_string(),
+        "--repo".into(),
+        format!("{}/{}", request.account.host, request.repository),
+        "--json".into(),
+        "headRefOid,state".into(),
+    ];
+    let current = runner.run(&invocation(view), timeout).map_err(|error| format!("{} {NOTHING_PUBLISHED}", scrub_tokens(&error, Some(&token))))?;
+    check_still_reviewed(&current, &request, &token)?;
+    // A failure once gh may have started leaves the outcome unknown (no exit
+    // code), never "refused": the renderer then says to read it again first.
+    let output = runner.run(&invocation(args), timeout).unwrap_or_else(|error| ShellOutput { stdout: String::new(), stderr: error, exit_code: None, timed_out: false, truncated: false });
+    Ok(GhRunOutput {
+        stdout: scrub_tokens(&output.stdout, Some(&token)),
+        stderr: scrub_tokens(&output.stderr, Some(&token)),
+        exit_code: output.exit_code,
+        timed_out: output.timed_out,
+        truncated: output.truncated,
+        account: Some(request.account),
+    })
+}
+
+/// Publish one action the person confirmed on a pull request.
+#[tauri::command]
+pub async fn connection_gh_pr_act(request: PullRequestActionRequest) -> Result<GhRunOutput, String> {
+    run_blocking_command(move || {
+        let gh = validate_program("gh").map_err(|_| format!("The GitHub CLI is not installed. {NOTHING_PUBLISHED}"))?;
+        act_on_pull_request(&SystemGh, &gh, &environment_names(), request)
+    })
+    .await
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GitHubActiveAccount {
@@ -1045,6 +1266,158 @@ mod tests {
         assert_eq!(sign_in_state("gh", Some(&dir), Some(&dir.join("gh"))), "not-found");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    const HEAD: &str = "2103795b0c6e4f8a9d1e2f3a4b5c6d7e8f9a0b1c";
+
+    fn action_request(action: PullRequestAction) -> PullRequestActionRequest {
+        PullRequestActionRequest {
+            account: GhAccountRef { host: "github.example.test".into(), login: "fixture-work".into() },
+            repository: "team/app".into(),
+            number: 42,
+            head_oid: HEAD.into(),
+            action,
+        }
+    }
+
+    fn still_open(head: &str, state: &str) -> Result<ShellOutput, String> {
+        reply(&format!("{{\"headRefOid\":\"{head}\",\"state\":\"{state}\"}}\n"), "", 0)
+    }
+
+    #[test]
+    fn builds_each_pull_request_action_from_typed_fields_only() {
+        let target = ["pr", "X", "42", "--repo", "github.example.test/team/app"];
+        let with = |command: &str, rest: &[&str]| {
+            let mut args = strings(&target);
+            args[1] = command.into();
+            args.extend(strings(rest));
+            args
+        };
+        let args = |action| pull_request_action_args(&action_request(action)).unwrap();
+        // The text is one argument, whatever it holds: an option, a newline, a script.
+        assert_eq!(args(PullRequestAction::Comment { body: "--web\n<script>x</script>".into() }), with("comment", &["--body=--web\n<script>x</script>"]));
+        assert_eq!(args(PullRequestAction::Approve { body: "".into() }), with("review", &["--approve"]));
+        assert_eq!(args(PullRequestAction::Approve { body: "Looks right.".into() }), with("review", &["--approve", "--body=Looks right."]));
+        assert_eq!(args(PullRequestAction::RequestChanges { body: "Please add a test.".into() }), with("review", &["--request-changes", "--body=Please add a test."]));
+        for (method, flag) in [(MergeMethod::Merge, "--merge"), (MergeMethod::Squash, "--squash"), (MergeMethod::Rebase, "--rebase")] {
+            assert_eq!(args(PullRequestAction::Merge { method }), with("merge", &[flag, "--match-head-commit", HEAD]));
+        }
+        let reviewers = PullRequestAction::RequestReviewers { reviewers: strings(&["reviewer-a", "team/reviewers"]) };
+        assert_eq!(args(reviewers), with("edit", &["--add-reviewer", "reviewer-a,team/reviewers"]));
+        // An upper-case head is GitHub's commit all the same.
+        let mut upper = action_request(PullRequestAction::Merge { method: MergeMethod::Squash });
+        upper.head_oid = HEAD.to_ascii_uppercase();
+        assert_eq!(pull_request_action_args(&upper).unwrap().last().unwrap(), HEAD);
+    }
+
+    #[test]
+    fn refuses_actions_it_cannot_name_exactly_and_runs_nothing() {
+        let comment = || PullRequestAction::Comment { body: "Fine.".into() };
+        let mut cases: Vec<PullRequestActionRequest> = Vec::new();
+        for repository in ["team", "team/app/extra", "-team/app", "team/..", "team/a b", "../app", "team/app --web"] {
+            cases.push(PullRequestActionRequest { repository: repository.into(), ..action_request(comment()) });
+        }
+        for head in ["", "2103795", "z".repeat(40).as_str(), &format!("{HEAD} ")] {
+            cases.push(PullRequestActionRequest { head_oid: head.into(), ..action_request(comment()) });
+        }
+        cases.push(PullRequestActionRequest { number: 0, ..action_request(comment()) });
+        cases.push(PullRequestActionRequest { account: GhAccountRef { host: "Bad_Host".into(), login: "fixture-work".into() }, ..action_request(comment()) });
+        cases.push(PullRequestActionRequest { account: GhAccountRef { host: "github.example.test".into(), login: "-x".into() }, ..action_request(comment()) });
+        cases.push(action_request(PullRequestAction::Comment { body: "  \n".into() }));
+        cases.push(action_request(PullRequestAction::RequestChanges { body: "".into() }));
+        cases.push(action_request(PullRequestAction::Comment { body: "a\0b".into() }));
+        cases.push(action_request(PullRequestAction::Comment { body: "x".repeat(PR_BODY_MAX_CHARS + 1) }));
+        cases.push(action_request(PullRequestAction::Approve { body: "é".repeat(PR_BODY_MAX_BYTES / 2 + 1) }));
+        cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: vec![] }));
+        cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: strings(&["--web"]) }));
+        cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: strings(&["a,b"]) }));
+        cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: strings(&["team/"]) }));
+        cases.push(action_request(PullRequestAction::RequestReviewers { reviewers: (0..16).map(|index| format!("reviewer-{index}")).collect() }));
+        for case in cases {
+            let gh = FakeGh::replying(vec![]);
+            let error = act_on_pull_request(&gh, Path::new("gh"), &[], case.clone()).unwrap_err();
+            assert!(error.contains("Nothing was published"), "{case:?}: {error}");
+            assert_eq!(gh.count(), 0, "{case:?}");
+        }
+    }
+
+    #[test]
+    fn reads_the_head_again_then_acts_as_the_named_account_outside_the_repository() {
+        let gh = FakeGh::replying(vec![
+            reply(&format!("{FAKE_TOKEN}\n"), "", 0),
+            still_open(HEAD, "OPEN"),
+            reply(&format!("https://github.example.test/team/app/pull/42#issuecomment-1 {FAKE_TOKEN}"), "", 0),
+        ]);
+        let request = action_request(PullRequestAction::Comment { body: "Fine.".into() });
+        let output = act_on_pull_request(&gh, Path::new("/fixture/bin/gh"), &strings(ENV), request).unwrap();
+        assert_eq!(gh.count(), 3);
+        assert_eq!(gh.call(0).0.args, strings(&["auth", "token", "--hostname", "github.example.test", "--user", "fixture-work"]));
+        let (view, view_timeout) = gh.call(1);
+        assert_eq!(view.args, strings(&["pr", "view", "42", "--repo", "github.example.test/team/app", "--json", "headRefOid,state"]));
+        let (act, act_timeout) = gh.call(2);
+        assert_eq!(act.args, strings(&["pr", "comment", "42", "--repo", "github.example.test/team/app", "--body=Fine."]));
+        for (run, timeout) in [(&view, view_timeout), (&act, act_timeout)] {
+            // Outside any repository, as the named account only.
+            assert_eq!(run.cwd.as_deref(), Some("/"));
+            assert_eq!(timeout, Duration::from_secs(60));
+            assert_eq!(env_value(run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
+            assert_eq!(env_value(run, "GH_HOST"), Some("github.example.test"));
+            for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_REPO", "GIT_DIR", "GIT_CONFIG_KEY_0"] {
+                assert!(run.remove_env.iter().any(|removed| removed == name), "{name}");
+            }
+        }
+        assert!(!output.stdout.contains(FAKE_TOKEN));
+        assert_eq!(output.exit_code, Some(0));
+        assert_eq!(output.account, account("github.example.test", "fixture-work"));
+    }
+
+    #[test]
+    fn publishes_nothing_when_the_pull_request_moved_closed_or_could_not_be_read_again() {
+        let moved = "ffffffffffffffffffffffffffffffffffffffff";
+        let cases: Vec<(Result<ShellOutput, String>, &str)> = vec![
+            (still_open(moved, "OPEN"), "changed since you read it: its head is now fffffff, not 2103795"),
+            (still_open(HEAD, "MERGED"), "is merged now"),
+            (still_open(HEAD, "CLOSED"), "is closed now"),
+            (reply("", &format!("HTTP 502: Bad Gateway {FAKE_TOKEN}"), 1), "The GitHub CLI said: “HTTP 502: Bad Gateway [token hidden]”"),
+            (reply("not json", "", 0), "in a form Glyph cannot read"),
+            (Ok(ShellOutput { stdout: String::new(), stderr: String::new(), exit_code: None, timed_out: true, truncated: false }), "did not answer in time"),
+        ];
+        for (reread, expected) in cases {
+            let gh = FakeGh::replying(vec![reply(&format!("{FAKE_TOKEN}\n"), "", 0), reread]);
+            let error = act_on_pull_request(&gh, Path::new("gh"), &[], action_request(PullRequestAction::Merge { method: MergeMethod::Squash })).unwrap_err();
+            assert!(error.contains(expected) && error.contains("Nothing was published"), "{error}");
+            assert!(!error.contains(FAKE_TOKEN));
+            // The token read and the read again; never the merge.
+            assert_eq!(gh.count(), 2);
+        }
+    }
+
+    #[test]
+    fn leaves_the_outcome_unknown_when_the_action_itself_could_not_be_followed() {
+        let gh = FakeGh::replying(vec![
+            reply(&format!("{FAKE_TOKEN}\n"), "", 0),
+            still_open(HEAD, "OPEN"),
+            Err(format!("pipe closed while reading {FAKE_TOKEN}")),
+        ]);
+        let output = act_on_pull_request(&gh, Path::new("gh"), &[], action_request(PullRequestAction::Approve { body: String::new() })).unwrap();
+        assert_eq!(gh.count(), 3);
+        // No exit code: the renderer says it may have been published.
+        assert_eq!(output.exit_code, None);
+        assert!(!output.timed_out);
+        assert!(!output.stderr.contains(FAKE_TOKEN), "{}", output.stderr);
+    }
+
+    #[test]
+    fn deserializes_actions_as_the_renderer_sends_them() {
+        let request: PullRequestActionRequest = serde_json::from_str(&format!(
+            "{{\"account\":{{\"host\":\"github.com\",\"login\":\"octo\"}},\"repository\":\"team/app\",\"number\":7,\"headOid\":\"{HEAD}\",\"action\":{{\"kind\":\"request-changes\",\"body\":\"Why?\"}}}}"
+        ))
+        .unwrap();
+        assert_eq!(request.action, PullRequestAction::RequestChanges { body: "Why?".into() });
+        let merge: PullRequestAction = serde_json::from_str("{\"kind\":\"merge\",\"method\":\"squash\"}").unwrap();
+        assert_eq!(merge, PullRequestAction::Merge { method: MergeMethod::Squash });
+        assert!(serde_json::from_str::<PullRequestAction>("{\"kind\":\"merge\",\"method\":\"admin\"}").is_err());
+        assert!(serde_json::from_str::<PullRequestAction>("{\"kind\":\"api\",\"args\":[\"x\"]}").is_err());
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -1065,4 +1438,5 @@ mod bounded_output_tests {
         assert_eq!(bounded_output(hang, Duration::from_millis(200)), None);
         assert!(started.elapsed() < Duration::from_secs(5));
     }
+
 }

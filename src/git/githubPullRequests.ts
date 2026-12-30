@@ -1,19 +1,25 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { AccountRef } from "../connections/connectionModel";
 import { runGitHubCli, type GitHubCliOutput } from "./githubCli";
 import {
   blockText, count, externalLink, isoTime, lineText, objectName, personLogin, registerPullRequestAdapter,
-  type CheckBucket, type FileChange, type Limited, type MergeStatus, type Mergeable, type PullRequestAdapter,
+  type CheckBucket, type FileChange, type Limited, type MergeMethod, type MergeStatus, type Mergeable, type PullRequestAction,
+  type PullRequestActionResult, type PullRequestActionTarget, type PullRequestAdapter,
   type PullRequestCheck, type PullRequestChecks, type PullRequestComment, type PullRequestCommit,
   type PullRequestContext, type PullRequestDetail, type PullRequestDiff, type PullRequestFile,
   type PullRequestFilter, type PullRequestLabel, type PullRequestList, type PullRequestPerson,
-  type PullRequestReviewEntry, type PullRequestSummary, type ReviewDecision, type ReviewRequest, type ReviewState,
+  type PullRequestReviewEntry, type PullRequestSummary, type RepositoryPermission, type RepositoryRules,
+  type ReviewDecision, type ReviewRequest, type ReviewState,
 } from "./pullRequests";
 
-/* GitHub pull requests, read through the GitHub CLI (PHASE10B §13).
+/* GitHub pull requests, through the GitHub CLI (PHASE10B §13, §14).
 
-   Every request is one of the read-only commands Glyph's runner allows (pr
-   list, view, checks and diff; PHASE10B §12), names the repository with
-   --repo, and runs as the account the workspace shows. Nothing here
-   publishes, approves, merges, checks out or runs anything.
+   Every read is one of the read-only commands Glyph's runner allows (pr
+   list, view, checks and diff, repo view; PHASE10B §12), names the
+   repository with --repo, and runs as the account the workspace shows.
+   The one way to publish is `act`: one action the person confirmed, sent
+   to the native command as typed fields, as the account they confirmed.
+   Nothing here checks out or runs anything.
 
    The JSON shapes are those of gh 2.92.0 (its --help and its source). Each
    field is checked on its own: one that is missing or malformed becomes
@@ -401,12 +407,79 @@ async function loadDiff(context: PullRequestContext, number: number, headOid: st
   return { text: text.slice(0, DIFF_MAX), limited: output.truncated || text.length > DIFF_MAX, headOid, readAt: Date.now() };
 }
 
+// ── Acting (PHASE10B §14) ──────────────────────────────────────────────────
+
+const RULE_FIELDS = "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived";
+
+function permission(value: unknown): RepositoryPermission | null {
+  return value === "ADMIN" ? "admin" : value === "MAINTAIN" ? "maintain" : value === "WRITE" ? "write" : value === "TRIAGE" ? "triage" : value === "READ" ? "read" : null;
+}
+
+function mergeMethod(value: unknown): MergeMethod | null {
+  return value === "MERGE" ? "merge" : value === "SQUASH" ? "squash" : value === "REBASE" ? "rebase" : null;
+}
+
+/** What `account` may do in the repository: read as that account, so the
+ *  permission is its own. */
+async function loadRules(context: PullRequestContext, account: AccountRef, signal?: AbortSignal): Promise<RepositoryRules> {
+  const name = repository(context);
+  if (account.host !== context.provider.host) throw new Error("That account is on another host than this repository.");
+  notAborted(signal);
+  const output = await runGitHubCli(["repo", "view", name, "--json", RULE_FIELDS], { cwd: context.repoRoot, account, timeoutSecs: 45 });
+  notAborted(signal);
+  if (output.timed_out || output.exit_code == null) throw new Error("GitHub did not answer in time. Nothing was assumed; try again.");
+  if (output.exit_code !== 0) {
+    throw new Error(output.exit_code === 4 || /HTTP 401|bad credentials|auth login/i.test(output.stderr)
+      ? `GitHub did not accept ${account.login} for this repository. Check that account in Settings → Connections, or choose another in Source Control.`
+      : `Glyph could not read what ${account.login} may do in this repository.${ghSaid(output)}`);
+  }
+  const data = parse(output.stdout, "this repository");
+  if (!object(data)) throw new Error("GitHub returned this repository in a form Glyph cannot read. Nothing was assumed.");
+  const methods = ([["merge", data.mergeCommitAllowed], ["squash", data.squashMergeAllowed], ["rebase", data.rebaseMergeAllowed]] as const)
+    .filter(([, allowed]) => allowed === true).map(([method]) => method);
+  const usual = mergeMethod(data.viewerDefaultMergeMethod);
+  return { permission: permission(data.viewerPermission), methods, defaultMethod: usual && methods.includes(usual) ? usual : null, archived: data.isArchived === true, readAt: Date.now() };
+}
+
+/** One action as the native command takes it: typed fields, never gh
+ *  arguments. It reads the pull request again as the same account and
+ *  publishes nothing unless it is still open at `headOid`; its refusals
+ *  come back as errors in Glyph's words. Called only from here, so only the
+ *  main window's grant includes it (windowCommands.test.ts). */
+async function actOnPullRequest(request: { account: AccountRef; repository: string; number: number; headOid: string; action: PullRequestAction }): Promise<GitHubCliOutput> {
+  try {
+    return await invoke<GitHubCliOutput>("connection_gh_pr_act", { request: { ...request, account: { host: request.account.host, login: request.account.login } } });
+  } catch (error) {
+    throw new Error(typeof error === "string" && error ? error : error instanceof Error && error.message ? error.message : "Glyph could not run the GitHub CLI. Nothing was published.");
+  }
+}
+
+/** A server error or a broken connection can come after GitHub acted. */
+const UNCERTAIN = /HTTP 5\d\d|timed? ?out|connection reset|unexpected EOF|broken pipe/i;
+
+async function act(context: PullRequestContext, target: PullRequestActionTarget, action: PullRequestAction): Promise<PullRequestActionResult> {
+  const { kind, host, repository: name } = context.provider;
+  if (kind !== "github" || !host || !name || target.account.host !== host) throw new Error("Glyph publishes only to this repository on its own GitHub host. Nothing was published.");
+  pullNumber(target.number);
+  if (!objectName(target.headOid)) throw new Error("Glyph did not read this pull request’s head commit, so it cannot make sure it publishes on what you reviewed. Nothing was published.");
+  const output = await actOnPullRequest({ account: target.account, repository: name, number: target.number, headOid: target.headOid, action });
+  const said = ghSaid(output).trim();
+  if (output.timed_out || output.exit_code == null) return { outcome: "unknown", said };
+  if (output.exit_code !== 0) {
+    if (UNCERTAIN.test(output.stderr)) return { outcome: "unknown", said };
+    throw new Error(`GitHub did not accept it, so nothing was published.${ghSaid(output)}`);
+  }
+  return { outcome: "published", said };
+}
+
 export const githubPullRequests: PullRequestAdapter = {
   noun: "pull request",
   list: listPullRequests,
   load: loadPullRequest,
   checks: loadChecks,
   diff: loadDiff,
+  rules: loadRules,
+  act,
 };
 
 registerPullRequestAdapter("github", githubPullRequests);

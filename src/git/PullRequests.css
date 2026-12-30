@@ -195,3 +195,30 @@
 .pr-thread > li[data-kind="review"] { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--pr-accent) 55%, transparent); }
 .pr-thread-meta { color: var(--pr-quiet); font-size: 11.5px; }
 .pr-thread-meta strong { color: var(--pr-text); font-weight: 500; }
+
+/* Publishing (PHASE10B §14): docked under the panel, above the footer, on
+   the raised surface so it reads as the place where something leaves Glyph.
+   The confirmation repeats the facts in the Overview's own two columns. */
+.pr-act { margin-left: 10px; color: var(--pr-text) !important; }
+.pr-composer { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; max-height: min(60%, 460px); overflow-y: auto; padding: 12px var(--glyph-pad, 20px); border-top: 1px solid var(--pr-line); background: var(--glyph-surface, var(--glyph-canvas, transparent)); scrollbar-width: thin; animation: pr-composer-in var(--glyph-change, 160ms) var(--glyph-ease, ease) both; }
+@keyframes pr-composer-in { from { opacity: 0; transform: translateY(4px); } }
+html[data-motion="off"] .pr-composer { animation: none; }
+.pr-composer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.pr-composer-head .pr-segments { align-self: center; }
+.pr-composer-title { min-width: 0; font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; }
+.pr-composer-title code { padding: 1px 6px; border-radius: 5px; background: var(--glyph-chip, var(--pr-hover)); }
+.pr-composer-text { box-sizing: border-box; width: 100%; min-height: 76px; max-height: 240px; resize: vertical; padding: 8px 10px; border: 0; border-radius: 7px; background: var(--glyph-field, transparent); box-shadow: var(--glyph-field-edge, inset 0 0 0 1px var(--pr-line)); color: var(--pr-text); font: inherit; line-height: 1.55; outline: none; }
+.pr-composer-text::placeholder { color: var(--glyph-placeholder, var(--pr-quiet)); }
+.pr-composer-text:focus-visible { box-shadow: inset 0 0 0 1px var(--glyph-field-ring, var(--pr-accent)); outline: none !important; }
+.pr-composer .pr-note[data-tone="ok"] { color: var(--pr-pass); }
+.pr-composer .pr-note[data-tone="warn"] { color: var(--pr-warn); }
+.pr-composer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.pr-composer-bar > .pr-account { flex: 1 1 220px; min-width: 0; }
+.pr-composer-bar strong { color: var(--pr-text); font-weight: 500; }
+.pr-composer-actions { display: flex; gap: 6px; margin-left: auto; }
+.pr-button[data-primary="true"] { background: var(--glyph-accent, var(--primary)); color: var(--glyph-ink, var(--primary-foreground)) !important; font-weight: 500; }
+.pr-button[data-primary="true"]:hover:not(:disabled) { background: var(--glyph-accent-hover, var(--glyph-accent, var(--primary))); }
+.pr-confirm { display: flex; flex-direction: column; gap: 8px; outline: none; }
+.pr-confirm:focus-visible .pr-composer-title { text-decoration: underline; text-decoration-color: var(--pr-accent); text-underline-offset: 3px; }
+.pr-confirm-text { max-height: 140px; overflow-y: auto; padding: 8px 10px; border-radius: 7px; background: var(--glyph-field, color-mix(in srgb, var(--pr-text) 4%, transparent)); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; scrollbar-width: thin; }
+.pr-done { flex-shrink: 0; margin: 0; padding: 7px var(--glyph-pad, 20px); border-top: 1px solid var(--pr-line); color: var(--pr-text); font-size: 11.5px; box-shadow: inset 2px 0 0 var(--pr-accent); }

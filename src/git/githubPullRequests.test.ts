@@ -350,3 +350,61 @@ it("reads the changes as one diff and says when it was cut short", async () => {
   answer(() => out("", 1, "HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)"));
   await expect(githubPullRequests.diff(context(), 42, null)).rejects.toThrow(/^Glyph could not read the changes of pull request #42 from GitHub\..*The GitHub CLI said: “HTTP 406: Sorry, the diff exceeded the maximum number of lines \(20000\)”$/);
 });
+
+// ── Acting (PHASE10B §14) ──────────────────────────────────────────────────
+
+const WORK = { host: "github.com", login: "fixture-work" };
+
+it("reads what the publishing account may do in the repository, as that account", async () => {
+  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "WRITE", mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "REBASE", isArchived: false })));
+  const rules = await githubPullRequests.rules!(context(), WORK);
+  expect(mock.invoke).toHaveBeenCalledTimes(1);
+  const [name, request] = mock.invoke.mock.calls[0];
+  expect(name).toBe("connection_gh_run");
+  // Named account even when the workspace reads as gh's active one.
+  expect(request).toMatchObject({ args: ["repo", "view", "github.com/team/app", "--json", "viewerPermission,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,isArchived"], cwd: "/project", account: WORK });
+  expect(rules).toMatchObject({ permission: "write", methods: ["squash", "rebase"], defaultMethod: "rebase", archived: false });
+
+  mock.invoke.mockReset().mockResolvedValue(out(JSON.stringify({ viewerPermission: "constructor", mergeCommitAllowed: "yes", squashMergeAllowed: true, rebaseMergeAllowed: false, viewerDefaultMergeMethod: "MERGE", isArchived: true })));
+  // Unknown words are unknown; a default the repository refuses is dropped.
+  expect(await githubPullRequests.rules!(context(), WORK)).toMatchObject({ permission: null, methods: ["squash"], defaultMethod: null, archived: true });
+
+  mock.invoke.mockReset().mockResolvedValue(out("", 4, "HTTP 401: Bad credentials"));
+  await expect(githubPullRequests.rules!(context(), WORK)).rejects.toThrow("GitHub did not accept fixture-work for this repository.");
+  mock.invoke.mockReset().mockResolvedValue(out("", 1, "HTTP 404: Not Found"));
+  await expect(githubPullRequests.rules!(context(), WORK)).rejects.toThrow("Glyph could not read what fixture-work may do in this repository. The GitHub CLI said: “HTTP 404: Not Found”");
+  mock.invoke.mockReset();
+  await expect(githubPullRequests.rules!(context(), { host: "github.example.invalid", login: "fixture-work" })).rejects.toThrow("another host");
+  expect(mock.invoke).not.toHaveBeenCalled();
+});
+
+it("sends one confirmed action as typed fields, as the named account, at the reviewed head", async () => {
+  mock.invoke.mockReset().mockResolvedValue({ ...out("https://github.com/team/app/pull/42#issuecomment-1"), account: WORK });
+  const result = await githubPullRequests.act!(context(ASSIGNED), { account: WORK, number: 42, headOid: HEAD }, { kind: "comment", body: "--approve\n$(no)" });
+  expect(result).toEqual({ outcome: "published", said: "" });
+  expect(mock.invoke).toHaveBeenCalledTimes(1);
+  expect(mock.invoke.mock.calls[0]).toEqual(["connection_gh_pr_act", { request: { account: WORK, repository: "team/app", number: 42, headOid: HEAD, action: { kind: "comment", body: "--approve\n$(no)" } } }]);
+});
+
+it("says when GitHub may have published it, and throws only when nothing was", async () => {
+  const send = (reply: unknown) => {
+    mock.invoke.mockReset().mockImplementation(async () => { if (reply instanceof Error || typeof reply === "string") throw reply; return reply; });
+    return githubPullRequests.act!(context(ASSIGNED), { account: WORK, number: 42, headOid: HEAD }, { kind: "merge", method: "squash" });
+  };
+  expect(await send(out("", null, "", { timed_out: true }))).toEqual({ outcome: "unknown", said: "" });
+  expect(await send(out("", null, "pipe closed"))).toEqual({ outcome: "unknown", said: "The GitHub CLI said: “pipe closed”" });
+  expect(await send(out("", 1, "HTTP 502: Bad Gateway"))).toEqual({ outcome: "unknown", said: "The GitHub CLI said: “HTTP 502: Bad Gateway”" });
+  await expect(send(out("", 1, "GraphQL: Head branch was modified. Review and try the merge again."))).rejects.toThrow("GitHub did not accept it, so nothing was published. The GitHub CLI said: “GraphQL: Head branch was modified. Review and try the merge again.”");
+  // The native side's refusals are its own words.
+  await expect(send("Pull request #42 changed since you read it: its head is now fffffff, not aaaaaaa. Nothing was published. Read it again, then review the new changes.")).rejects.toThrow("changed since you read it");
+  await expect(send(new Error(""))).rejects.toThrow("Glyph could not run the GitHub CLI. Nothing was published.");
+});
+
+it("refuses before the native command when it cannot name the target exactly", async () => {
+  mock.invoke.mockReset();
+  const act = (target: { account: { host: string; login: string }; number: number; headOid: string }) => githubPullRequests.act!(context(ASSIGNED), target, { kind: "approve", body: "" });
+  await expect(act({ account: { host: "github.example.invalid", login: "fixture-work" }, number: 42, headOid: HEAD })).rejects.toThrow("Nothing was published.");
+  await expect(act({ account: WORK, number: 0, headOid: HEAD })).rejects.toThrow("not a pull request number");
+  await expect(act({ account: WORK, number: 42, headOid: "abc" })).rejects.toThrow("head commit");
+  expect(mock.invoke).not.toHaveBeenCalled();
+});

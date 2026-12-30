@@ -144,6 +144,9 @@ it("reads the commands and the payloads it checks", () => {
   const sent = payloads().filter((payload) => commands.has(payload.command));
   expect(sent.length).toBeGreaterThan(100);
   expect(sent.find((payload) => payload.command === "connection_gh_run")?.keys).toEqual(["args", "cwd", "account", "timeoutSecs"]);
+  // The one publishing command takes typed fields only, never gh arguments.
+  expect(commands.get("connection_gh_pr_act")).toEqual(new Set(["request"]));
+  expect(sent.find((payload) => payload.command === "connection_gh_pr_act")?.keys).toEqual(["request"]);
 });
 
 it("names only arguments each command has, as Tauri spells them", () => {

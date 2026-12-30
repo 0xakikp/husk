@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  BODY_MAX_CHARS, bodyProblem, parseReviewers,
   blockText, checkStateDetail, count, decisionLabel, externalLink, isStale, isoTime, lineText, mergeText, objectName, personLogin,
   pullRequestAdapter, readAge, reviewNoun, reviewStateLabel, stateLabel, timeAgo, STALE_AFTER_MS,
   type PullRequestDetail,
@@ -128,4 +129,23 @@ it("gives GitHub its adapter and other providers none", () => {
   expect(pullRequestAdapter(providerFromRemote("git@code.example.test:team/app.git", "origin", isGitHub))).toBeNull();
   expect(pullRequestAdapter(null)).toBeNull();
   expect(reviewNoun(null)).toBe("pull request");
+});
+
+it("takes reviewers only as logins or org/team names, each once", () => {
+  expect(parseReviewers("octo, @team/core\nOcto  fixture-lead,")).toEqual({ names: ["octo", "team/core", "fixture-lead"], invalid: null });
+  for (const word of ["--add-assignee", "a/b/c", "team/", "/core", "octo;", "$(id)", "ø"]) expect(parseReviewers(`octo ${word}`)).toEqual({ names: ["octo"], invalid: word });
+  expect(parseReviewers("  ")).toEqual({ names: [], invalid: null });
+});
+
+it("says why a text cannot be published, by the same limits as the native command", () => {
+  expect(bodyProblem("Fine.", true)).toBeNull();
+  expect(bodyProblem("", false)).toBeNull();
+  expect(bodyProblem("  \n", true)).toBe("Write something to continue.");
+  expect(bodyProblem("a\u0000b", false)).toContain("U+0000");
+  expect(bodyProblem("x".repeat(BODY_MAX_CHARS), true)).toBeNull();
+  expect(bodyProblem("x".repeat(BODY_MAX_CHARS + 1), true)).toContain("65,537 characters of 65,536");
+  // Characters, not UTF-16 units; and the byte limit for one argument.
+  expect(bodyProblem("😀".repeat(30_000), true)).toBeNull();
+  expect(bodyProblem("😀".repeat(30_001), true)).toContain("longer than GitHub takes");
+  expect(bodyProblem("é".repeat(50_000), true)).toBeNull();
 });

@@ -25,7 +25,8 @@ import "./PullRequests.css";
 /* The review workspace (PHASE10B §13): a repository's pull requests, and
    one of them at a time. It reads the provider only when it is opened,
    when a filter or a pull request is chosen, and on Refresh; never on a
-   timer. It publishes nothing. */
+   timer. It publishes only what the person confirms in a pull request's
+   composer (PHASE10B §14). */
 
 const PAGE = 30;
 type Local = { snapshot: RepositorySnapshot; provider: ReviewProvider; branch: string; account: EffectiveAccount | null };
@@ -226,8 +227,8 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
             </div>
             <div className="pr-detail-pane">
               {selected === null
-                ? <div className="pr-placeholder"><HugeiconsIcon icon={GitPullRequestIcon} size={22} aria-hidden="true" /><p>Choose a {noun} to read its description, changes, checks and reviews.</p><p>Glyph reads GitHub only when you ask, and publishes nothing from here.</p></div>
-                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} />}
+                ? <div className="pr-placeholder"><HugeiconsIcon icon={GitPullRequestIcon} size={22} aria-hidden="true" /><p>Choose a {noun} to read its description, changes, checks and reviews.</p><p>Glyph reads GitHub only when you ask, and publishes only what you confirm.</p></div>
+                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} onChanged={list.refresh} />}
             </div>
           </div>}
     </section>

@@ -1,9 +1,11 @@
 import type { EffectiveAccount } from "../connections/accountAssignments";
+import type { AccountRef } from "../connections/connectionModel";
 import type { ReviewProvider } from "./review";
 
-/* The hosted code review model (PHASE10B §13): a pull request on GitHub, a
-   merge request on GitLab. The review workspace reads this model through an
-   adapter, so a second provider adds an adapter, never a second workspace.
+/* The hosted code review model (PHASE10B §13, §14): a pull request on
+   GitHub, a merge request on GitLab. The review workspace reads this model
+   and acts on it through an adapter, so a second provider adds an adapter,
+   never a second workspace.
 
    Everything here was read from the provider, so it is untrusted text and
    may be out of date:
@@ -149,8 +151,50 @@ export type PullRequestDiff = { text: string; limited: boolean; headOid: string 
 
 export type PullRequestContext = { repoRoot: string; provider: ReviewProvider; account: EffectiveAccount };
 
-/** What a provider must supply. Reads only: nothing here publishes,
- *  approves, merges, checks out or runs anything. */
+// ── Acting on a pull request (PHASE10B §14) ────────────────────────────────
+
+export type MergeMethod = "merge" | "squash" | "rebase";
+export const MERGE_METHODS: readonly { value: MergeMethod; label: string; detail: string }[] = [
+  { value: "merge", label: "Merge commit", detail: "Its commits join the base branch through a merge commit." },
+  { value: "squash", label: "Squash and merge", detail: "Its changes become one commit on the base branch." },
+  { value: "rebase", label: "Rebase and merge", detail: "Its commits are added one by one on top of the base branch." },
+];
+
+/** One action the person confirmed. Text is published exactly as written. */
+export type PullRequestAction =
+  | { kind: "comment"; body: string }
+  | { kind: "approve"; body: string }
+  | { kind: "request-changes"; body: string }
+  | { kind: "merge"; method: MergeMethod }
+  | { kind: "request-reviewers"; reviewers: string[] };
+
+export type RepositoryPermission = "admin" | "maintain" | "write" | "triage" | "read";
+/** What an account may do in the repository, as the provider says. */
+export type RepositoryRules = {
+  /** Null: not reported. */
+  permission: RepositoryPermission | null;
+  /** The merge methods the repository allows. */
+  methods: MergeMethod[];
+  /** The account's usual method, when the repository allows it. */
+  defaultMethod: MergeMethod | null;
+  archived: boolean;
+  readAt: number;
+};
+
+/** Who publishes, on which pull request, at which head commit. */
+export type PullRequestActionTarget = { account: AccountRef; number: number; headOid: string };
+
+/** "published": the provider accepted it. "unknown": it may have been
+ *  published, so the workspace reads the pull request again before the
+ *  person tries again. `said`: the provider's own words, if any. */
+export type PullRequestActionResult = { outcome: "published" | "unknown"; said: string };
+
+/** What a provider must supply. The reads publish, approve, merge, check out
+ *  and run nothing. `rules` and `act` are optional: without them the
+ *  workspace offers no actions. `act` publishes one action the person
+ *  confirmed, as the account the confirmation named, and only while the
+ *  pull request is open at the head commit they reviewed; it throws when
+ *  nothing was published. */
 export type PullRequestAdapter = {
   /** "pull request" or "merge request", for the workspace's wording. */
   noun: string;
@@ -158,7 +202,41 @@ export type PullRequestAdapter = {
   load(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestDetail>;
   checks(context: PullRequestContext, number: number, signal?: AbortSignal): Promise<PullRequestChecks>;
   diff(context: PullRequestContext, number: number, headOid: string | null, signal?: AbortSignal): Promise<PullRequestDiff>;
+  rules?(context: PullRequestContext, account: AccountRef, signal?: AbortSignal): Promise<RepositoryRules>;
+  act?(context: PullRequestContext, target: PullRequestActionTarget, action: PullRequestAction): Promise<PullRequestActionResult>;
 };
+
+/** GitHub takes up to 65,536 characters in a comment; the native command
+ *  checks the same limits. */
+export const BODY_MAX_CHARS = 65_536;
+const BODY_MAX_BYTES = 120_000;
+export const REVIEWERS_MAX = 15;
+
+/** Why `body` cannot be published, or null. */
+export function bodyProblem(body: string, required: boolean): string | null {
+  if (body.includes("\u0000")) return "The text has a character GitHub does not take (U+0000). Remove it to continue.";
+  const characters = [...body].length;
+  if (characters > BODY_MAX_CHARS || new TextEncoder().encode(body).length > BODY_MAX_BYTES) return `The text is longer than GitHub takes in one comment: ${characters.toLocaleString("en-US")} characters of ${BODY_MAX_CHARS.toLocaleString("en-US")}.`;
+  if (required && !body.trim()) return "Write something to continue.";
+  return null;
+}
+
+/** The same names the native command takes: a login, or a team as
+ *  org/team-slug. */
+const REVIEWER = /^[A-Za-z\d][A-Za-z\d._-]{0,99}(?:\/[A-Za-z\d][A-Za-z\d._-]{0,99})?$/;
+
+/** "octo, @team/core" → ["octo", "team/core"], each once; `invalid` is the
+ *  first word that is neither, as written. */
+export function parseReviewers(text: string): { names: string[]; invalid: string | null } {
+  const names: string[] = [];
+  for (const word of text.split(/[\s,]+/)) {
+    if (!word) continue;
+    const name = word.replace(/^@/, "");
+    if (!REVIEWER.test(name)) return { names, invalid: word };
+    if (!names.some((known) => known.toLowerCase() === name.toLowerCase())) names.push(name);
+  }
+  return { names, invalid: null };
+}
 
 const adapters = new Map<ReviewProvider["kind"], PullRequestAdapter>();
 /** Called once by each provider's module. */
