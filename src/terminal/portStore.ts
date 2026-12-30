@@ -95,3 +95,73 @@ export function usePorts(leafId: number | null): PortRecord | null {
     () => (leafId == null ? null : getPorts(leafId)),
   );
 }
+
+let allSnapshot: readonly PortRecord[] = [];
+let allSnapshotStale = true;
+subscribers.add(() => { allSnapshotStale = true; });
+
+/** Every terminal's detected servers, newest first (for the preview start page). */
+export function allPortRecords(): readonly PortRecord[] {
+  if (allSnapshotStale) {
+    allSnapshot = [...ports.values()].sort((a, b) => b.at - a.at);
+    allSnapshotStale = false;
+  }
+  return allSnapshot;
+}
+
+export function useAllPorts(): readonly PortRecord[] {
+  return useSyncExternalStore(subscribePorts, allPortRecords);
+}
+
+/** Known development servers, by the command that started them. */
+const SERVER_NAMES: [RegExp, string][] = [
+  [/\bvite\b/i, "Vite"],
+  [/\bnext\s+(?:dev|start)\b/i, "Next.js"],
+  [/\bnuxt\b/i, "Nuxt"],
+  [/\bastro\b/i, "Astro"],
+  [/\bremix\b/i, "Remix"],
+  [/\bsvelte-?kit\b/i, "SvelteKit"],
+  [/\bng\s+serve\b/i, "Angular"],
+  [/\bwebpack(?:-dev-server|\s+serve)\b/i, "webpack"],
+  [/\bparcel\b/i, "Parcel"],
+  [/\bstorybook\b/i, "Storybook"],
+  [/\bpython(?:3)?\s+-m\s+http\.server\b/i, "Python http.server"],
+  [/\b(?:rails\s+s(?:erver)?|bin\/dev)\b/i, "Rails"],
+  [/\b(?:manage\.py\s+runserver)\b/i, "Django"],
+  [/\bflask\s+run\b/i, "Flask"],
+  [/\b(?:uvicorn|fastapi\s+dev)\b/i, "Uvicorn"],
+  [/\bphp\s+-S\b/i, "PHP"],
+  [/\bhugo\s+server\b/i, "Hugo"],
+  [/\bjekyll\s+serve\b/i, "Jekyll"],
+  [/\bdocker\s+compose\s+up\b/i, "Docker Compose"],
+  [/\bgo\s+run\b/i, "Go"],
+  [/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)\b/i, "dev script"],
+];
+
+/** The development server a command started, named for people, or null. */
+export function serverName(command: string): string | null {
+  for (const [pattern, name] of SERVER_NAMES) if (pattern.test(command)) return name;
+  return null;
+}
+
+/** The detected server that printed this address's port, if any. */
+export function serverForAddress(address: string, records: readonly PortRecord[] = allPortRecords()): PortRecord | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  const port = url.port || (url.protocol === "https:" ? "443" : "80");
+  for (const record of records) {
+    for (const candidate of record.urls) {
+      try {
+        const known = new URL(candidate);
+        if ((known.port || (known.protocol === "https:" ? "443" : "80")) === port) return record;
+      } catch {
+        /* recorded URLs are parsed when recorded; skip anything odd */
+      }
+    }
+  }
+  return null;
+}

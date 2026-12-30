@@ -20,7 +20,7 @@ export function blockedNoticeText(notice: BlockedNotice): string {
     case "leaves-local":
       return `This local preview tried to open ${where || "a web address"}. Web pages open in a web preview of their own, so this folder stays private.`;
     case "needs-local":
-      return "This page tried to open a local file. Local files open only through Open HTML File in Preview.";
+      return "This page tried to open a local file. A web page never opens local files: type the file’s path in the address field, or choose Preview an HTML File.";
     case "outside-folder":
       return "This page tried to open a file outside the folder this preview was opened from.";
     case "hidden-file":

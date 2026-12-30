@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { act, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mounts = vi.hoisted(() => new Map<string, number>());
+vi.mock("./BrowserPanel", async () => {
+  const { useEffect } = await import("react");
+  return {
+    BrowserPanel: ({ preview, placement }: { preview: { id: string }; placement: string }) => {
+      useEffect(() => { mounts.set(preview.id, (mounts.get(preview.id) ?? 0) + 1); }, [preview.id]);
+      return <div data-preview={preview.id} data-placement={placement} />;
+    },
+  };
+});
+
+import { MAIN_MIN, PreviewWorkspace, SIDE_MIN, SIDE_WIDTH_KEY, clampSideWidth, sideFits } from "./PreviewWorkspace";
+import { isSidePreviewShowing, type Preview } from "./previewStore";
+import { FILL } from "./viewport";
+
+let host: HTMLDivElement;
+let root: Root;
+let rowWidth = 1200;
+
+const preview = (id: string, presentation: Preview["presentation"] = "tab"): Preview => ({
+  id, source: { kind: "web", url: `http://localhost:${id === "a" ? 5173 : 3000}/` }, sourceVersion: 0, title: id, quick: false, presentation, viewport: FILL,
+});
+
+function Harness({ previews, activeId, focusMode = false }: { previews: Preview[]; activeId: string | null; focusMode?: boolean }) {
+  const tab = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLDivElement>(null);
+  const parking = useRef<HTMLDivElement>(null);
+  return (
+    <div data-row>
+      <div ref={tab} data-slot="tab" />
+      <div ref={side} data-slot="side" />
+      <div ref={parking} data-slot="parking" />
+      <PreviewWorkspace previews={previews} activeId={activeId} tabSlotRef={tab} sideSlotRef={side} parkingRef={parking}
+        occluded={false} focusMode={focusMode} onOpenPreview={vi.fn()} onClosePreview={vi.fn()} />
+    </div>
+  );
+}
+
+const render = (props: Parameters<typeof Harness>[0]) => act(async () => root.render(<Harness {...props} />));
+const surface = (id: string) => host.querySelector<HTMLElement>(`[data-preview="${id}"]`)!;
+const slotOf = (id: string) => surface(id).closest("[data-slot], .preview-side-host");
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  localStorage.clear();
+  mounts.clear();
+  rowWidth = 1200;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const width = this.hasAttribute("data-row") ? rowWidth : 0;
+    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) };
+  });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+});
+
+it("keeps the side column between a minimum and room for the workspace", () => {
+  expect(clampSideWidth(100, 1200)).toBe(SIDE_MIN);
+  expect(clampSideWidth(5000, 1200)).toBe(1200 - MAIN_MIN);
+  expect(clampSideWidth(Number.NaN, 1200)).toBe(480);
+  expect(sideFits(SIDE_MIN + MAIN_MIN - 1)).toBe(false);
+  expect(sideFits(SIDE_MIN + MAIN_MIN)).toBe(true);
+});
+
+it("shows the active preview in its tab, one beside the workspace, and parks the rest without reloading them", async () => {
+  const previews = [preview("a"), preview("b", "side"), preview("c")];
+  await render({ previews, activeId: "a" });
+  expect(slotOf("a")?.getAttribute("data-slot")).toBe("tab");
+  expect(surface("a").dataset.placement).toBe("tab");
+  expect(slotOf("b")?.className).toBe("preview-side-host");
+  expect(surface("b").dataset.placement).toBe("side");
+  expect(slotOf("c")?.getAttribute("data-slot")).toBe("parking");
+  expect(surface("c").dataset.placement).toBe("parked");
+  expect(isSidePreviewShowing()).toBe(true);
+
+  // Focus Mode keeps the workspace to itself: the side preview waits parked.
+  await render({ previews, activeId: "a", focusMode: true });
+  expect(host.querySelector(".preview-side")).toBeNull();
+  expect(slotOf("b")?.getAttribute("data-slot")).toBe("parking");
+  expect(surface("b").dataset.placement).toBe("parked");
+  expect(isSidePreviewShowing()).toBe(false);
+
+  // Choosing another tab moves surfaces; none of them mounts again.
+  await render({ previews, activeId: "c" });
+  expect(slotOf("c")?.getAttribute("data-slot")).toBe("tab");
+  expect(slotOf("a")?.getAttribute("data-slot")).toBe("parking");
+  expect(slotOf("b")?.className).toBe("preview-side-host");
+  expect([...mounts.values()]).toEqual([1, 1, 1]);
+});
+
+it("shows a side preview in its tab when the window is too narrow for both", async () => {
+  rowWidth = SIDE_MIN + MAIN_MIN - 1;
+  await render({ previews: [preview("a"), preview("b", "side")], activeId: "b" });
+  expect(host.querySelector(".preview-side")).toBeNull();
+  expect(slotOf("b")?.getAttribute("data-slot")).toBe("tab");
+  rowWidth = 1200;
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(slotOf("b")?.className).toBe("preview-side-host");
+});
+
+it("resizes the side column from the keyboard and remembers its width", async () => {
+  await render({ previews: [preview("b", "side")], activeId: null });
+  const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+  expect(seam.getAttribute("aria-valuenow")).toBe("480");
+  const press = (key: string) => act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  await press("ArrowLeft");
+  expect(seam.getAttribute("aria-valuenow")).toBe("504");
+  expect(localStorage.getItem(SIDE_WIDTH_KEY)).toBe("504");
+  await press("Home");
+  expect(seam.getAttribute("aria-valuenow")).toBe(String(1200 - MAIN_MIN));
+  await press("End");
+  expect(seam.getAttribute("aria-valuenow")).toBe(String(SIDE_MIN));
+  await press("ArrowRight");
+  expect(seam.getAttribute("aria-valuenow")).toBe(String(SIDE_MIN));
+});

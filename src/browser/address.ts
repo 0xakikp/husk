@@ -119,3 +119,43 @@ export function addressForField(value: string | null | undefined): string {
   const shown = withoutCredentials(value).replace(/^https:\/\//, "");
   return shown.endsWith("/") && url.pathname === "/" && !url.search && !url.hash ? shown.slice(0, -1) : shown;
 }
+
+/**
+ * What someone typed, as the address the preview asks the native side for:
+ * a local server gets http, a host name https. The native side decides what
+ * actually loads (policy.rs normalize_address) and may still refuse it; this
+ * only gives the preview a stable address to show and keep meanwhile.
+ */
+export function typedAddress(text: string): string {
+  const value = text.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value)) return value;
+  const host = value.split(/[/?#]/)[0].replace(/:\d+$/, "");
+  // A local server, or a numeric address on this network, is plain http.
+  if (isLoopbackHost(host) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return `http://${value}`;
+  if (/\s/.test(value) || (!host.includes(".") && !/:\d+/.test(value))) return value;
+  return `https://${value}`;
+}
+
+/** A typed or requested local path: absolute, `~/…` or a `file:` address. */
+export function looksLocalPath(text: string): boolean {
+  const value = text.trim();
+  return value.startsWith("/") || value === "~" || value.startsWith("~/") || /^file:/i.test(value);
+}
+
+/** The path a `file:` address names, decoded; null for anything else. */
+export function fileUrlPath(value: string): string | null {
+  const url = parse(value.trim());
+  if (!url || url.protocol !== "file:" || (url.hostname && url.hostname !== "localhost")) return null;
+  try {
+    return decodeURIComponent(url.pathname) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A local path as the `file:` address the native side opens. */
+export function localFileUrl(path: string): string {
+  const url = new URL("file:///");
+  url.pathname = path;
+  return url.href;
+}

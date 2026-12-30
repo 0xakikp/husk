@@ -1,0 +1,5 @@
+/* Preview tabs in the workspace strip (TabBar.tsx). A quick preview is
+   italic until it is kept; one beside the workspace or in its own window
+   says so with a small mark after its title. */
+.husk-tab-chip[data-quick="true"] .husk-tab-label-text { font-style: italic; }
+.husk-tab-chip .preview-tab-place { flex: 0 0 auto; color: var(--muted-foreground); opacity: .8; }

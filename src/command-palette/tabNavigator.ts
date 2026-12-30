@@ -5,7 +5,7 @@ import type { UnsavedKind } from "../editor/dirtyStore";
 import { findLeaf, leafIds } from "../terminal/paneUtils";
 import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { isCodingAgent } from "../shell/quitGuard";
-import { tabRefKey, type TabRef } from "../shell/tabOrder";
+import { workspaceTabKey, type WorkspaceTabRef } from "../browser/previewTabs";
 import { BRAND } from "../brand/brand";
 
 /** The Tab Navigator is the Command Center scoped to open tabs (tabs:).
@@ -15,8 +15,8 @@ import { BRAND } from "../brand/brand";
  *  (observedHeads). Building the rows runs nothing and asks nothing. */
 export type TabNavigatorSource = {
   /** Every tab, in the strip's order. */
-  order: readonly TabRef[];
-  current: TabRef | null;
+  order: readonly WorkspaceTabRef[];
+  current: WorkspaceTabRef | null;
   terminals: ReadonlyMap<number, { title: string; pinned?: boolean; root: Pane; focused: number }>;
   files: ReadonlyMap<string, { name: string; remoteHost?: string | null; pinned?: boolean }>;
   home: string;
@@ -27,7 +27,9 @@ export type TabNavigatorSource = {
   head: (path: string) => { root: string; label: string } | null;
   /** When the tab was last active in this run; larger is more recent, 0 never. */
   visit: (key: string) => number;
-  activate: (ref: TabRef) => void;
+  activate: (ref: WorkspaceTabRef) => void;
+  /** Open previews by id: title, address as shown, and where it shows. */
+  previews?: ReadonlyMap<string, { title: string; address: string | null; local: boolean; quick: boolean; presentation: "tab" | "side" | "window" }>;
 };
 
 const UNSAVED_HINT: Record<UnsavedKind, string> = {
@@ -90,10 +92,10 @@ const joined = (...parts: (string | false | null | undefined)[]) => parts.filter
 /** Rows for every open tab: the most recently active first and the current tab
  *  last, so Enter on the first row returns to the previous tab. */
 export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
-  const currentKey = source.current ? tabRefKey(source.current) : null;
+  const currentKey = source.current ? workspaceTabKey(source.current) : null;
   const ranked = source.order
     .map((ref, position) => {
-      const key = tabRefKey(ref);
+      const key = workspaceTabKey(ref);
       return { ref, key, position, visit: source.visit(key), current: key === currentKey };
     })
     .sort((a, b) => Number(a.current) - Number(b.current) || b.visit - a.visit || a.position - b.position);
@@ -170,6 +172,27 @@ export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
           unsaved && "unsaved modified changes",
           head && `branch ${head.label} repository ${baseName(head.root)} git`,
           file.pinned && "pinned",
+        ),
+      });
+    } else if (ref.kind === "preview") {
+      const preview = source.previews?.get(ref.id);
+      if (!preview) continue;
+      items.push({
+        ...base,
+        label: preview.title,
+        hint: joined(
+          preview.quick && "quick preview",
+          preview.presentation === "side" && "beside",
+          preview.presentation === "window" && "own window",
+          current && "current",
+        ) || undefined,
+        detail: joined(preview.local ? "Local preview" : "Preview", preview.address),
+        keywords: words(
+          "preview browser web page",
+          preview.address,
+          preview.local ? "local file html" : "url localhost server",
+          preview.presentation === "side" && "beside side by side split",
+          preview.presentation === "window" && "window detached",
         ),
       });
     } else if (ref.kind === "settings") {

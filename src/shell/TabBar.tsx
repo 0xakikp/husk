@@ -8,19 +8,27 @@ import {
   ArrowDown01Icon,
   Cancel01Icon,
   ComputerTerminal02Icon,
+  Globe02Icon,
+  LayoutTwoColumnIcon,
   PencilEdit02Icon,
+  PictureInPictureOnIcon,
   PinIcon,
   PlusSignIcon,
   Settings01Icon,
   TimelineListIcon,
 } from "@hugeicons/core-free-icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { leafIds } from "../terminal/paneUtils";
 import { fileIconUrl } from "../explorer/iconResolver";
 import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TermTab } from "../useTerminalTabs";
 import type { ActiveTab } from "./types";
-import { activeTabRef, stripFiles, tabRefKey, visualTabOrder } from "./tabOrder";
+import { stripFiles } from "./tabOrder";
+import { workspaceActiveRef, workspaceTabKey, workspaceTabOrder } from "../browser/previewTabs";
+import { keepPreview, setPresentation, type Preview } from "../browser/previewStore";
+import { externalTarget, withoutCredentials } from "../browser/address";
+import "../browser/previewTabs.css";
 import { TAB_INDICATOR_WORDS, useTabIndicators, type TabIndicator, type TabIndicators } from "./tabIndicators";
 import { bulkCloseTargets, type BulkCloseMode } from "./bulkClose";
 import {
@@ -122,10 +130,12 @@ type TabChipProps = {
   /** Keep the dot's room even without one, so a content-sized (pinned) tab
    *  never changes width when a command starts or a file is edited. */
   reserveIndicator?: boolean;
+  /** A quick preview, replaced by the next one until it is kept (italic). */
+  quick?: boolean;
   children: React.ReactNode;
 };
 
-function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, indicator, reserveIndicator, children }: TabChipProps) {
+function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, indicator, reserveIndicator, quick, children }: TabChipProps) {
   const chipRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const mouseDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -192,6 +202,7 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       data-closable={onClose ? "true" : undefined}
       data-indicator={indicator}
       data-reserve-indicator={reserveIndicator ? "true" : undefined}
+      data-quick={quick ? "true" : undefined}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
       // The chip's padding still selects, as before; only the tab is focusable.
       onClick={(e) => { if (e.target === e.currentTarget) onClick(); }}
@@ -364,6 +375,9 @@ export function TabBar({
   onExitFocus,
   focusReviewCount = 0,
   onFocusReview,
+  previews = NO_PREVIEWS,
+  onSelectPreview,
+  onClosePreview,
 }: {
   termTabs: TermTab[];
   openFiles: OpenFile[];
@@ -413,13 +427,18 @@ export function TabBar({
   /** Ask Glyph reviews waiting while Focus hides the docked composer. */
   focusReviewCount?: number;
   onFocusReview?: () => void;
+  /** Open previews, one tab each (src/browser/previewStore.ts). */
+  previews?: readonly Preview[];
+  onSelectPreview?: (id: string) => void;
+  onClosePreview?: (id: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai" | "settings" | "strip"; id: number; path?: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; kind: "term" | "file" | "ai" | "settings" | "strip" | "preview"; id: number; path?: string; preview?: string } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const menuRef = useMenuPosition(menu);
   const menuFile = menu?.kind === "file" ? openFiles.find(f => f.path === menu.path) : undefined;
   const menuTerm = menu?.kind === "term" ? termTabs.find(t => t.id === menu.id) : undefined;
+  const menuPreview = menu?.kind === "preview" ? previews.find((preview) => preview.id === menu.preview) : undefined;
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {
@@ -481,7 +500,7 @@ export function TabBar({
      pointer leaves the bar, so compressed tabs do not widen under it and the
      next tab's close button arrives where the last one was. */
   const [heldWidth, setHeldWidth] = useState<number | null>(null);
-  const tabCount = termTabs.length + openFiles.length + (settingsOpen ? 1 : 0) + (aiOpen ? 1 : 0);
+  const tabCount = termTabs.length + openFiles.length + previews.length + (settingsOpen ? 1 : 0) + (aiOpen ? 1 : 0);
   const tabCountRef = useRef(tabCount);
   useEffect(() => {
     // Opening a tab ends the hold: it may need the room to compress into.
@@ -571,16 +590,16 @@ export function TabBar({
     const tabs = Array.from(tabBarRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
     const focusedTab = tabs.find((tab) => tab.dataset.activeTab === "true") ?? tabs[0];
     for (const tab of tabs) tab.tabIndex = tab === focusedTab ? 0 : -1;
-  }, [active, termTabs, openFiles, settingsOpen, aiOpen, aiPinned]);
+  }, [active, termTabs, openFiles, previews, settingsOpen, aiOpen, aiPinned]);
 
   /* Reveal the active tab when it changes, moves, or the strip's width
      changes. Not when a background terminal retitles itself or a command
      finishes: those update the tabs too, and revealing then would snap the
      strip back while someone scrolls it to look at other tabs. */
-  const order = visualTabOrder({ termTabs, openFiles, settingsOpen, aiOpen, aiPinned });
-  const activeRef = activeTabRef(active);
-  const activeKey = activeRef ? tabRefKey(activeRef) : "";
-  const activePosition = activeRef ? order.findIndex((ref) => tabRefKey(ref) === activeKey) : -1;
+  const order = workspaceTabOrder({ termTabs, openFiles, settingsOpen, aiOpen, aiPinned, previews });
+  const activeRef = workspaceActiveRef(active);
+  const activeKey = activeRef ? workspaceTabKey(activeRef) : "";
+  const activePosition = activeRef ? order.findIndex((ref) => workspaceTabKey(ref) === activeKey) : -1;
   useEffect(() => {
     const bar = tabBarRef.current;
     const strip = scrollRef.current;
@@ -904,6 +923,31 @@ export function TabBar({
             </TabChip>
           );
         })}
+        {/* Previews, one tab each, after the files (previewTabs.ts) */}
+        {previews.map((preview) => {
+          const place = preview.presentation === "side" ? "beside the workspace" : preview.presentation === "window" ? "in its own window" : null;
+          return (
+            <TabChip
+              key={`p${preview.id}`}
+              label={[preview.title, preview.quick ? "quick preview" : null, place].filter(Boolean).join(", ")}
+              title={previewAddress(preview) ?? undefined}
+              active={active.kind === "preview" && active.id === preview.id}
+              onClick={() => onSelectPreview?.(preview.id)}
+              onClose={() => onClosePreview?.(preview.id)}
+              onDoubleClick={() => keepPreview(preview.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ x: event.clientX, y: event.clientY, kind: "preview", id: -1, preview: preview.id });
+              }}
+              animate={animationsEnabled}
+              quick={preview.quick}
+            >
+              <HugeiconsIcon icon={Globe02Icon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
+              <TabLabel text={preview.title} />
+              {place ? <HugeiconsIcon icon={preview.presentation === "side" ? LayoutTwoColumnIcon : PictureInPictureOnIcon} size={11} strokeWidth={1.75} className="preview-tab-place" aria-hidden="true" /> : null}
+            </TabChip>
+          );
+        })}
         {settingsOpen ? (
           <TabChip
             label="Settings"
@@ -973,7 +1017,7 @@ export function TabBar({
             mounted, hidden, so nothing in it is lost (FocusBar.css). */}
         {focusMode && (
           <FocusBar
-            target={focusBarTarget(active, termTabs, openFiles, indicators)}
+            target={focusBarTarget(active, termTabs, openFiles, indicators, previews)}
             navigatorOpen={focusNavigatorOpen}
             onOpenNavigator={onShowAllTabs}
             onExit={onExitFocus}
@@ -998,11 +1042,11 @@ export function TabBar({
                   className={cn(huskContextMenuContentClass, "fixed z-50 min-w-[160px]", menuFile && "file-entry-menu")}
                   ref={menuRef}
                   role="menu"
-                  aria-label={menuFile?.name ?? menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}
+                  aria-label={menuFile?.name ?? menuTerm?.title ?? menuPreview?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}
                   onKeyDown={menuKeys}
                 >
                   {menuFile ? <FileMenuInfo key={menuFile.path} entry={menuFile} /> :
-                    <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}</div>}
+                    <div className="husk-context-menu-label truncate max-w-56">{menuTerm?.title ?? menuPreview?.title ?? (menu.kind === "settings" ? "Settings" : menu.kind === "ai" ? "Ask Glyph" : "Workspace tabs")}</div>}
                   <button type="button" role="menuitem" className={huskContextMenuItemClass}
                     onClick={() => { setMenu(null); onNewTerm(); }}>
                     <HugeiconsIcon icon={PlusSignIcon} size={14} />New terminal
@@ -1024,11 +1068,17 @@ export function TabBar({
                       </button>)}
                       {openFiles.map(file => <button key={file.path} type="button" role="menuitem" title={file.path} className={huskContextMenuItemClass}
                         onClick={() => { setMenu(null); onSelectFile(file.path); }}><span className="max-w-56 truncate">{file.name}</span></button>)}
+                      {previews.map((preview) => <button key={preview.id} type="button" role="menuitem" title={previewAddress(preview) ?? undefined} className={huskContextMenuItemClass}
+                        onClick={() => { setMenu(null); onSelectPreview?.(preview.id); }}>
+                        <HugeiconsIcon icon={Globe02Icon} size={14} /><span className="max-w-56 truncate">{preview.title}</span>
+                      </button>)}
                       {settingsOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
                         onClick={() => { setMenu(null); onSelectSettings(); }}>Settings</button>}
                       {aiOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
                         onClick={() => { setMenu(null); onSelectAi(); }}>Ask Glyph</button>}
                     </>
+                  ) : menu.kind === "preview" && menuPreview ? (
+                    <PreviewMenuItems preview={menuPreview} close={() => setMenu(null)} onClosePreview={onClosePreview} />
                   ) : menu.kind === "settings" ? (
                     <button type="button" role="menuitem" className={huskContextMenuItemClass}
                       onClick={() => { setMenu(null); onCloseSettings(); }}>Close Settings</button>
@@ -1212,7 +1262,7 @@ function TrailingActions({ controls }: { controls: PaneControls | null }) {
 
 /* What the Focus Capsule names: the active tab, a terminal's pane count, and
    the state dot the tab's chip would show. */
-function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenFile[], indicators: TabIndicators): FocusBarTarget {
+function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenFile[], indicators: TabIndicators, previews: readonly Preview[] = NO_PREVIEWS): FocusBarTarget {
   switch (active.kind) {
     case "term": {
       const tab = termTabs.find((t) => t.id === active.id);
@@ -1229,6 +1279,7 @@ function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenF
     }
     case "ai": return { kind: "ai", title: BRAND.ask };
     case "settings": return { kind: "settings", title: "Settings" };
+    case "preview": return { kind: "other", title: previews.find((preview) => preview.id === active.id)?.title ?? "Preview" };
     default: return { kind: "other", title: active.kind === "issues" ? "Issues" : "Git graph" };
   }
 }
@@ -1268,5 +1319,49 @@ function PaneActions({ controls }: { controls: PaneControls }) {
         <HugeiconsIcon icon={TimelineListIcon} size={17} strokeWidth={1.65} />
       </button>
     </div>
+  );
+}
+
+const NO_PREVIEWS: readonly Preview[] = [];
+
+/** A preview tab's address, for hover text and Copy address. */
+function previewAddress(preview: Preview): string | null {
+  if (preview.source.kind === "web") return withoutCredentials(preview.source.url);
+  if (preview.source.kind === "local") return preview.source.path;
+  return null;
+}
+
+/* A preview tab's menu: keep a quick preview, show it beside the workspace or
+   in its own window, copy its address, open a web address in the system
+   browser (http and https only), or close it. */
+function PreviewMenuItems({ preview, close, onClosePreview }: { preview: Preview; close: () => void; onClosePreview?: (id: string) => void }) {
+  const address = previewAddress(preview);
+  const external = preview.source.kind === "web" ? externalTarget(preview.source.url) : null;
+  const item = huskContextMenuItemClass;
+  return (
+    <>
+      {preview.quick && <button type="button" role="menuitem" className={item}
+        onClick={() => { close(); keepPreview(preview.id); }}>Keep open</button>}
+      <button type="button" role="menuitem" className={item}
+        onClick={() => { close(); setPresentation(preview.id, preview.presentation === "side" ? "tab" : "side"); }}>
+        <HugeiconsIcon icon={LayoutTwoColumnIcon} size={14} strokeWidth={1.75} />
+        <span className="flex-1 text-left">{preview.presentation === "side" ? "Back to its tab" : "Show beside the workspace"}</span>
+      </button>
+      {address && <button type="button" role="menuitem" className={item}
+        onClick={() => { close(); setPresentation(preview.id, preview.presentation === "window" ? "tab" : "window"); }}>
+        <HugeiconsIcon icon={PictureInPictureOnIcon} size={14} strokeWidth={1.75} />
+        <span className="flex-1 text-left">{preview.presentation === "window" ? "Return to its tab" : "Open in its own window"}</span>
+      </button>}
+      {address && <button type="button" role="menuitem" className={item}
+        onClick={() => { close(); void copyMenuText(address, "Address"); }}>Copy address</button>}
+      {external && <button type="button" role="menuitem" className={item}
+        onClick={() => { close(); void openUrl(external).catch(() => undefined); }}>Open in system browser</button>}
+      <div className="husk-context-menu-separator" />
+      <button type="button" role="menuitem" className={cn(item, huskContextMenuDangerClass)}
+        onClick={() => { close(); onClosePreview?.(preview.id); }}>
+        <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} />
+        <span className="flex-1 text-left">Close preview</span>
+      </button>
+    </>
   );
 }

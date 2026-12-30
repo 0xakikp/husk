@@ -31,6 +31,7 @@ import type { OpenPanelKind } from "../git/types";
 import type { K8sResourceSelection } from "../kubernetes/KubernetesView";
 import type { DockerResourceSelection } from "../docker/DockerDetailPanel";
 import type { ActiveKind } from "./types";
+import type { Preview, PreviewSource } from "../browser/previewStore";
 
 const EditorArea = lazy(() => import("../editor/EditorArea").then((m) => ({ default: m.EditorArea })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
@@ -41,7 +42,7 @@ const IssuesPanel = lazy(() => import("../git/IssuesPanel").then((m) => ({ defau
 const PullRequestsPanel = lazy(() => import("../git/PullRequestsPanel").then((m) => ({ default: m.PullRequestsPanel })));
 const SftpView = lazy(() => import("../remotes/SftpView").then((m) => ({ default: m.SftpView })));
 const AiTabPanel = lazy(() => import("../ai/AiTabPanel").then((m) => ({ default: m.AiTabPanel })));
-const BrowserPanel = lazy(() => import("../browser/BrowserPanel").then((m) => ({ default: m.BrowserPanel })));
+const PreviewWorkspace = lazy(() => import("../browser/PreviewWorkspace").then((m) => ({ default: m.PreviewWorkspace })));
 const TerminalAiComposer = lazy(() => import("../terminal/TerminalAiComposer").then((m) => ({ default: m.TerminalAiComposer })));
 
 export function WorkspacePanels({
@@ -63,8 +64,11 @@ export function WorkspacePanels({
   closeIssues,
   closePullRequests,
   closeSftp,
-  closeBrowser,
   onOpenBrowser,
+  previews = NO_PREVIEWS,
+  activePreviewId = null,
+  onOpenPreview,
+  onClosePreview,
   onOpenSourceControl,
   onDockChat,
   onOpenAi,
@@ -93,8 +97,12 @@ export function WorkspacePanels({
   closeIssues: () => void;
   closePullRequests: () => void;
   closeSftp: () => void;
-  closeBrowser: () => void;
   onOpenBrowser: (url: string) => void;
+  /** Open previews (src/browser/previewStore.ts) and the one whose tab is active. */
+  previews?: readonly Preview[];
+  activePreviewId?: string | null;
+  onOpenPreview?: (source: PreviewSource, options?: { quick?: boolean }) => void;
+  onClosePreview?: (id: string) => void;
   onOpenSourceControl: () => void;
   onDockChat?: (route: string, kind: "term" | "file") => void;
   onOpenAi: () => void;
@@ -157,6 +165,8 @@ export function WorkspacePanels({
   const fileDockRef = useRef<HTMLDivElement>(null);
   const otherDockRef = useRef<HTMLDivElement>(null);
   const parkingRef = useRef<HTMLDivElement>(null);
+  const previewTabRef = useRef<HTMLDivElement>(null);
+  const previewSideRef = useRef<HTMLDivElement>(null);
   const noteEditorRef = useRef<HTMLDivElement>(null);
   const fullEditorRef = useRef<HTMLDivElement>(null);
   const activeRoot = term.tabs.find((tab) => tab.id === term.activeId)?.root;
@@ -271,6 +281,8 @@ export function WorkspacePanels({
       ref={workspaceRef}
       className="precision-panels flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
+      {/* The layers, and a preview beside them (PreviewWorkspace). */}
+      <div className="flex min-h-0 min-w-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1">
         {/* Terminal layer */}
         <div
@@ -442,33 +454,18 @@ export function WorkspacePanels({
           </div>
         )}
 
-        {/* Browser layer — native child webview parked over the placeholder.
-            The panel itself decides visibility: active tab AND nothing
-            covering it (settings, palette, detail panels). */}
-        {openPanel === "web" && (
+        {/* Preview layer: the active preview tab's surface moves in here
+            (PreviewWorkspace). Its native page is shown only while this
+            layer is active and nothing covers it. */}
+        {previews.length > 0 && (
           <div
+            ref={previewTabRef}
             className={cn(
-              "absolute inset-0",
-              activeKind !== "web" && "invisible pointer-events-none",
+              "absolute inset-0 flex",
+              (activeKind !== "web" || !activePreviewId) && "invisible pointer-events-none",
             )}
-            aria-hidden={activeKind !== "web"}
-          >
-            <ErrorBoundary>
-              {lazyPanel(
-                <BrowserPanel
-                  visible={
-                    activeKind === "web" &&
-                    !chromeOccluded &&
-                    !settingsOpen &&
-                    !selectedK8sResource &&
-                    !selectedDockerResource
-                  }
-                  onClose={closeBrowser}
-                />,
-                "Browser",
-              )}
-            </ErrorBoundary>
-          </div>
+            data-workspace-layer aria-hidden={activeKind !== "web" || !activePreviewId}
+          />
         )}
 
         {/* SFTP layers — one per tab, only active one visible */}
@@ -490,8 +487,25 @@ export function WorkspacePanels({
         )}
       </div>
 
+      <div ref={previewSideRef} style={{ display: "contents" }} />
+      </div>
+
       <div ref={otherDockRef} style={{ display: "contents" }} />
       <div ref={parkingRef} hidden inert />
+      {previews.length > 0 && <Suspense fallback={null}>
+        <PreviewWorkspace
+          previews={previews}
+          activeId={activeKind === "web" ? activePreviewId : null}
+          tabSlotRef={previewTabRef}
+          sideSlotRef={previewSideRef}
+          parkingRef={parkingRef}
+          occluded={chromeOccluded}
+          focusMode={focusMode}
+          uiZoom={prefs.zoomLevel}
+          onOpenPreview={(source, options) => onOpenPreview?.(source, options)}
+          onClosePreview={(id) => onClosePreview?.(id)}
+        />
+      </Suspense>}
       {hasDock && <PersistentEditor targetRef={dockTargetRef} layout="contents">
         <WorkspaceDock containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped }) => <>
           <div className="workspace-tool-tabs" data-with-note={activeDockTab === "notes"} role="group" aria-label="Workspace tools">
@@ -520,3 +534,5 @@ export function WorkspacePanels({
     </div>
   );
 }
+
+const NO_PREVIEWS: readonly Preview[] = [];

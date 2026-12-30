@@ -95,3 +95,22 @@ describe("addresses as shown", () => {
     expect(addressForField("https://u:p@example.com/")).toBe("example.com");
   });
 });
+
+describe("typed addresses", () => {
+  it("give local servers http and host names https, and leave the rest to the native side", async () => {
+    const { typedAddress, looksLocalPath, fileUrlPath, localFileUrl } = await import("./address");
+    expect(typedAddress("localhost:5173")).toBe("http://localhost:5173");
+    expect(typedAddress("[::1]:3000/x")).toBe("http://[::1]:3000/x");
+    expect(typedAddress("192.168.1.20:8080")).toBe("http://192.168.1.20:8080");
+    expect(typedAddress("example.com/docs")).toBe("https://example.com/docs");
+    expect(typedAddress("http://example.com")).toBe("http://example.com");
+    for (const text of ["javascript:alert(1)", "word", "two words", "mailto:x@example.invalid"]) expect(typedAddress(text)).toBe(text);
+    expect(looksLocalPath("~/site/index.html")).toBe(true);
+    expect(looksLocalPath("file:///site/index.html")).toBe(true);
+    expect(looksLocalPath("localhost:5173")).toBe(false);
+    expect(fileUrlPath("file:///site/about%20us.html")).toBe("/site/about us.html");
+    expect(fileUrlPath("file://server.example.invalid/share/x.html")).toBeNull();
+    expect(fileUrlPath("https://example.com/")).toBeNull();
+    expect(localFileUrl("/site/a b#1?.html")).toBe("file:///site/a%20b%231%3F.html");
+  });
+});

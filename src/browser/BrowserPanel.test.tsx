@@ -4,44 +4,58 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
-  create: vi.fn(), close: vi.fn(), bounds: vi.fn(), visible: vi.fn(), openUrl: vi.fn(),
+  create: vi.fn(), close: vi.fn(), closeAll: vi.fn(), bounds: vi.fn(), visible: vi.fn(), zoom: vi.fn(), navigate: vi.fn(),
+  go: vi.fn(), state: vi.fn(), console: vi.fn(), openUrl: vi.fn(), localCheck: vi.fn(),
+  listeners: { load: [] as ((label: string, url: string, phase: string) => void)[], blocked: [] as ((notice: unknown) => void)[] },
 }));
 vi.mock("./client", () => ({
   browserCreate: native.create,
   browserClose: native.close,
+  browserCloseAll: native.closeAll,
   browserSetBounds: native.bounds,
   browserSetVisible: native.visible,
-  browserNavigate: vi.fn(), browserGo: vi.fn(),
-  onBrowserLoad: vi.fn(async () => () => {}),
-  onBrowserBlocked: vi.fn(async () => () => {}),
+  browserSetZoom: native.zoom,
+  browserNavigate: native.navigate,
+  browserGo: native.go,
+  browserState: native.state,
+  browserConsole: native.console,
+  browserLocalCheck: native.localCheck,
+  browserDetach: vi.fn(), browserRestore: vi.fn(), browserFocusWindow: vi.fn(), browserResizeWindow: vi.fn(),
+  onBrowserLoad: vi.fn(async (cb: (label: string, url: string, phase: string) => void) => { native.listeners.load.push(cb); return () => {}; }),
+  onBrowserTitle: vi.fn(async () => () => {}),
+  onBrowserBlocked: vi.fn(async (cb: (notice: unknown) => void) => { native.listeners.blocked.push(cb); return () => {}; }),
+  onBrowserRestored: vi.fn(async () => () => {}),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: native.openUrl }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("../ports/api", () => ({ listPorts: vi.fn(async () => []) }));
+vi.mock("../fs", () => ({ homeDir: vi.fn(async () => "/home/fixture") }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 
-import { BrowserPanel, isBrowserLocationShortcut } from "./BrowserPanel";
+import { BrowserPanel, overlapsAny, type SurfacePlacement } from "./BrowserPanel";
+import { getPreviews, openPreview, resetPreviewStoreForTests, type Preview } from "./previewStore";
+import { resetPreviewNativeForTests } from "./previewNative";
 
 let host: HTMLDivElement;
 let root: Root;
-let frames: FrameRequestCallback[];
-let rectWidth = 500;
+
+const opened = (url: string) => ({ url, local: null, removedCredentials: false });
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  native.create.mockReset(); native.close.mockReset(); native.bounds.mockReset(); native.visible.mockReset(); native.openUrl.mockReset();
-  localStorage.setItem("husk.browser.url", "http://localhost:5173/");
-  native.close.mockResolvedValue(undefined);
-  native.bounds.mockResolvedValue(undefined);
-  native.visible.mockResolvedValue(undefined);
-  rectWidth = 500;
-  frames = [];
-  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-    frames.push(callback);
-    return frames.length;
-  });
-  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  localStorage.clear();
+  resetPreviewStoreForTests();
+  resetPreviewNativeForTests();
+  native.listeners.load = [];
+  native.listeners.blocked = [];
+  for (const fn of [native.create, native.close, native.closeAll, native.bounds, native.visible, native.zoom, native.navigate, native.go, native.state, native.console, native.openUrl, native.localCheck]) fn.mockReset();
+  native.create.mockImplementation(async (_label: string, url: string) => opened(url));
+  native.navigate.mockImplementation(async (_label: string, url: string) => opened(url));
+  native.state.mockResolvedValue({ url: null, canGoBack: false, canGoForward: false, loading: true, known: true });
+  native.console.mockResolvedValue({ entries: [], dropped: 0 });
+  for (const fn of [native.close, native.closeAll, native.bounds, native.visible, native.zoom, native.go, native.openUrl]) fn.mockResolvedValue(undefined);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
-    x: 10, y: 20, width: rectWidth, height: 300,
-    top: 20, left: 10, right: 10 + rectWidth, bottom: 320, toJSON: () => ({}),
+    x: 10, y: 20, width: 800, height: 600, top: 20, left: 10, right: 810, bottom: 620, toJSON: () => ({}),
   }));
   host = document.createElement("div");
   document.body.append(host);
@@ -51,106 +65,157 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  localStorage.clear();
   vi.restoreAllMocks();
 });
 
-async function flushFrame() {
-  await act(async () => { frames.shift()?.(0); await Promise.resolve(); });
+function preview(id: string): Preview {
+  return getPreviews().find((item) => item.id === id)!;
 }
 
-it("closes a late native create after its panel has been removed without closing the replacement", async () => {
-  let finishFirst!: () => void;
-  native.create.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
-  native.create.mockResolvedValue(undefined);
-  await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-  await flushFrame();
-  const firstLabel = native.create.mock.calls[0][0] as string;
+async function render(id: string, placement: SurfacePlacement = "tab", extra: Partial<Parameters<typeof BrowserPanel>[0]> = {}) {
+  await act(async () => root.render(
+    <BrowserPanel preview={preview(id)} placement={placement} occluded={false} onOpenPreview={extra.onOpenPreview ?? vi.fn()} onClose={vi.fn()} {...extra} />,
+  ));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
 
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-  await flushFrame();
-  const secondLabel = native.create.mock.calls[1][0] as string;
-  expect(secondLabel).not.toBe(firstLabel);
-
-  await act(async () => { finishFirst(); await Promise.resolve(); });
-  expect(native.close).toHaveBeenCalledWith(firstLabel);
-  expect(native.close).not.toHaveBeenCalledWith(secondLabel);
-});
-
-it("does not schedule another animation frame every time a zero-sized panel is checked", async () => {
-  rectWidth = 0;
-  await act(async () => root.render(<BrowserPanel visible={false} onClose={() => {}} />));
-  await flushFrame();
-  expect(frames).toHaveLength(0);
-  expect(native.create).not.toHaveBeenCalled();
-});
-
-describe("opening with no address", () => {
-  it("shows a local start state and creates no native page, so nothing contacts the network", async () => {
-    localStorage.clear();
-    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-    await flushFrame();
+describe("a preview surface", () => {
+  it("loads nothing for a new preview until an address is chosen", async () => {
+    const id = openPreview({ kind: "start" })!;
+    await render(id);
     expect(native.create).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("Nothing loads until you do");
+    expect(host.textContent).toContain("Nothing loads until you do.");
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Address"]')!.value).toBe("");
   });
 
-  it("never reopens a stored address that is not http or https", async () => {
-    for (const stored of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "not an address"]) {
-      localStorage.setItem("husk.browser.url", stored);
-      await act(async () => root.render(<BrowserPanel key={stored} visible onClose={() => {}} />));
-      await flushFrame();
-      expect(native.create, stored).not.toHaveBeenCalled();
-    }
+  it("loads a restored preview only once it is shown", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id, "parked");
+    expect(native.create).not.toHaveBeenCalled();
+    await render(id, "tab");
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalledTimes(1));
+    const [label, url, rect] = native.create.mock.calls[0];
+    expect(label).toMatch(new RegExp(`^husk-browser-${id}-\\d+$`));
+    expect(url).toBe("http://localhost:5173/");
+    expect(rect).toEqual({ x: 10, y: 20, width: 800, height: 600 });
   });
 
-  it("reopens a stored web address without credentials or secret-looking query values", async () => {
-    localStorage.setItem("husk.browser.url", "http://user:pw@localhost:8888/lab?token=fixture-not-a-real-token&tab=1");
-    native.create.mockResolvedValue({ url: "http://localhost:8888/lab?tab=1", local: null, removedCredentials: false });
-    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-    await flushFrame();
-    expect(native.create.mock.calls[0][1]).toBe("http://localhost:8888/lab?tab=1");
+  it("places the page in native points at Glyph's own zoom, and the page at its own size", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id, "tab", { uiZoom: 1.5 });
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    expect(native.create.mock.calls[0][2]).toEqual({ x: 15, y: 30, width: 1200, height: 900 });
+    expect(native.zoom).not.toHaveBeenCalled();
   });
-});
 
-describe("open in system browser", () => {
-  it("hands only http and https addresses to the system", async () => {
-    native.create.mockResolvedValue({ url: "http://localhost:5173/", local: null, removedCredentials: false });
-    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-    await flushFrame();
-    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!;
-    await act(async () => { button.click(); await Promise.resolve(); });
+  it("hides the page while a menu or dialog overlaps it, and only then", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const label = native.create.mock.calls[0][0];
+    await render(id, "tab", { overlays: [{ left: 0, top: 0, right: 100, bottom: 100 }] });
+    await vi.waitFor(() => expect(native.visible).toHaveBeenLastCalledWith(label, false));
+    await render(id, "tab", { overlays: [{ left: 900, top: 0, right: 1000, bottom: 100 }] });
+    await vi.waitFor(() => expect(native.visible).toHaveBeenLastCalledWith(label, true));
+    expect(overlapsAny({ left: 0, top: 0, right: 10, bottom: 10 }, [{ left: 10, top: 0, right: 20, bottom: 10 }])).toBe(false);
+  });
+
+  it("ignores native events from any other page", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    await act(async () => {
+      for (const cb of native.listeners.load) cb("husk-browser-other-1", "https://example.invalid/phish", "started");
+      for (const cb of native.listeners.blocked) cb({ label: "husk-browser-other-1", reason: "popup", url: "https://example.invalid/", name: null });
+    });
+    expect(preview(id).source).toEqual({ kind: "web", url: "http://localhost:5173/" });
+    expect(host.textContent).not.toContain("example.invalid");
+  });
+
+  it("says when nothing answered, instead of showing a blank page", async () => {
+    native.state.mockResolvedValue({ url: null, canGoBack: false, canGoForward: false, loading: false, known: true });
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const id = openPreview({ kind: "web", url: "http://127.0.0.1:9/" })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    vi.spyOn(Date, "now").mockReturnValue(5_000);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)); });
+    expect(host.textContent).toContain("Nothing loaded from 127.0.0.1:9.");
+    expect(native.visible).toHaveBeenLastCalledWith(native.create.mock.calls[0][0], false);
+  });
+
+  it("offers a blocked popup as a new preview, never a window", async () => {
+    const onOpenPreview = vi.fn();
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id, "tab", { onOpenPreview });
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const label = native.create.mock.calls[0][0];
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "popup", url: "https://example.com/docs", name: null }); });
+    const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "open as new preview")!;
+    await act(async () => button.click());
+    expect(onOpenPreview).toHaveBeenCalledWith({ kind: "web", url: "https://example.com/docs" });
+  });
+
+  it("offers a local page's blocked window only for a file in its own folder", async () => {
+    const onOpenPreview = vi.fn();
+    const id = openPreview({ kind: "local", path: "/site/index.html" })!;
+    native.create.mockResolvedValueOnce({ url: "file:///site/index.html", local: { name: "index.html", folder: "/site" }, removedCredentials: false });
+    await render(id, "tab", { onOpenPreview });
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const label = native.create.mock.calls[0][0];
+    const offer = () => [...host.querySelectorAll("button")].find((item) => item.textContent === "open as new preview");
+    const blocked = (url: string) => act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "popup", url, name: null }); });
+    await blocked("file:///elsewhere/notes.html");
+    expect(host.textContent).toContain("Blocked window");
+    expect(offer()).toBeUndefined();
+    await blocked("file:///site-copy/page.html");
+    expect(offer()).toBeUndefined();
+    await blocked("file:///site/about.html");
+    await act(async () => offer()!.click());
+    expect(onOpenPreview).toHaveBeenCalledExactlyOnceWith({ kind: "local", path: "/site/about.html" });
+  });
+
+  it("hands only web addresses, without credentials, to the system browser", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    native.create.mockResolvedValueOnce(opened("http://user:pw@localhost:5173/"));
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const external = host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!;
+    await act(async () => external.click());
     expect(native.openUrl).toHaveBeenCalledWith("http://localhost:5173/");
+    const local = openPreview({ kind: "local", path: "/site/index.html" })!;
+    native.create.mockResolvedValueOnce({ url: "file:///site/index.html", local: { name: "index.html", folder: "/site" }, removedCredentials: false });
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render(local);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalledTimes(2));
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!.disabled).toBe(true);
+    expect(host.textContent).toContain("Reads only the files in /site.");
   });
 
-  it("checks the address again at the moment it is handed over", async () => {
-    native.create.mockResolvedValue({ url: "https://user:pw@example.com/x", local: null, removedCredentials: false });
-    await act(async () => root.render(<BrowserPanel visible onClose={() => {}} />));
-    await flushFrame();
-    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Open in system browser"]')!;
-    await act(async () => { button.click(); await Promise.resolve(); });
-    expect(native.openUrl).toHaveBeenCalledWith("https://example.com/x");
+  it("opens a typed address in this preview and keeps a quick preview", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" }, { quick: true })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "localhost:3000");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.form!.requestSubmit());
+    expect(preview(id)).toMatchObject({ quick: false, source: { kind: "web", url: "http://localhost:3000" }, sourceVersion: 1 });
+    await render(id);
+    await vi.waitFor(() => expect(native.navigate).toHaveBeenCalledWith(native.create.mock.calls[0][0], "http://localhost:3000"));
   });
-});
 
-describe("address-bar shortcut", () => {
-  const ev = (over: Partial<KeyboardEvent> & { target?: EventTarget | null } = {}) =>
-    ({ key: "l", code: "KeyL", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, target: null, ...over }) as KeyboardEvent;
-  it("uses ⌘L on macOS and leaves Ctrl+L to the shell", () => {
-    expect(isBrowserLocationShortcut(ev({ metaKey: true }), true)).toBe(true);
-    expect(isBrowserLocationShortcut(ev({ ctrlKey: true }), true)).toBe(false);
-  });
-  it("never claims ⌘⇧L (Ask Glyph) or Alt variants", () => {
-    expect(isBrowserLocationShortcut(ev({ metaKey: true, shiftKey: true, key: "L" }), true)).toBe(false);
-    expect(isBrowserLocationShortcut(ev({ ctrlKey: true, shiftKey: true, key: "L" }), false)).toBe(false);
-    expect(isBrowserLocationShortcut(ev({ metaKey: true, altKey: true }), true)).toBe(false);
-  });
-  it("uses Ctrl+L elsewhere, except from a focused terminal", () => {
-    const xterm = document.createElement("div"); xterm.className = "xterm";
-    const textarea = document.createElement("textarea"); xterm.append(textarea); document.body.append(xterm);
-    expect(isBrowserLocationShortcut(ev({ ctrlKey: true }), false)).toBe(true);
-    expect(isBrowserLocationShortcut(ev({ ctrlKey: true, target: textarea }), false)).toBe(false);
-    xterm.remove();
+  it("closes its page when the preview closes", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    await render(id);
+    await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
+    const label = native.create.mock.calls[0][0];
+    await act(async () => root.unmount());
+    await vi.waitFor(() => expect(native.close).toHaveBeenCalledWith(label));
+    root = createRoot(host);
   });
 });

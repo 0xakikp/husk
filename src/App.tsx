@@ -77,7 +77,13 @@ import type { SidebarViewId } from "./sidebar/SidebarRail";
 import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
-import { activeTabRef, stepTab, stripFiles, tabRefKey, visualTabOrder, type TabRef } from "./shell/tabOrder";
+import { stripFiles } from "./shell/tabOrder";
+import { stepWorkspaceTab, workspaceActiveRef, workspaceTabKey, workspaceTabOrder, type WorkspaceTabRef } from "./browser/previewTabs";
+import { closePreview, getPreviews, isSidePreviewShowing, openPreview, requestPreviewAttention, usePreviews, type OpenPreviewOptions, type PreviewSource } from "./browser/previewStore";
+import { classifyPreviewRequest } from "./preview/previewRequests";
+import { browserLocalCheck } from "./browser/client";
+import { closeStalePreviews } from "./browser/previewNative";
+import { fileUrlPath, withoutCredentials } from "./browser/address";
 import { useTabIndicators } from "./shell/tabIndicators";
 import { noteTabVisit, tabVisitRank } from "./shell/tabHistory";
 import { tabNavigatorItems } from "./command-palette/tabNavigator";
@@ -342,8 +348,18 @@ function App() {
   const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [gitHistoryOpen, setGitHistoryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewPath, setPreviewPath] = useState<string | undefined>(undefined);
+  /* Previews: one workspace tab each (src/browser/previewStore.ts). */
+  const previews = usePreviews();
+  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
+  useEffect(() => {
+    // Pages a previous copy of this interface left open (a reload or a
+    // renderer crash) would float over the new one: close them first.
+    void closeStalePreviews();
+    // The old single browser kept its last address here, unfiltered.
+    try { localStorage.removeItem("husk.browser.url"); } catch { /* nothing kept */ }
+  }, []);
+  /* Handlers the bridge and shortcuts reach through a ref, set each render. */
+  const previewNavRef = useRef<{ request: (raw: string) => void; close: (id: string) => void; activeId: string | null }>({ request: () => {}, close: () => {}, activeId: null });
   const [openPanel, setOpenPanel] = useState<OpenPanelKind>(null);
 
   /* One inspector slot, so opening a container replaces the pod you were reading
@@ -407,8 +423,9 @@ function App() {
           openFile(cmd.path, cmd.path.split("/").pop() || cmd.path);
           break;
         case "preview":
-          setPreviewPath(cmd.path);
-          setPreviewOpen(true);
+          // Reached only from this terminal's own shell, or after someone
+          // chose Preview on the offer for a request in its output (bridge.ts).
+          previewNavRef.current.request(cmd.path);
           break;
         case "notify":
           toast({ title: cmd.message, variant: "info" });
@@ -571,10 +588,10 @@ function App() {
   terminalTabsApiRef.current = term;
   /* The strip's tabs in visual order, the active one, and how to select one;
      set each render, so shortcuts and palette commands act on what is shown. */
-  const tabNavRef = useRef<{ order: TabRef[]; current: TabRef | null; activate: (ref: TabRef) => void }>({ order: [], current: null, activate: () => {} });
+  const tabNavRef = useRef<{ order: WorkspaceTabRef[]; current: WorkspaceTabRef | null; activate: (ref: WorkspaceTabRef) => void }>({ order: [], current: null, activate: () => {} });
   const stepTabs = (delta: 1 | -1) => {
     const { order, current, activate } = tabNavRef.current;
-    const next = stepTab(order, current, delta);
+    const next = stepWorkspaceTab(order, current, delta);
     if (next) activate(next);
   };
   const [activeKind, setActiveKind] = useState<ActiveKind>("term");
@@ -733,7 +750,8 @@ function App() {
         keywords: "background image shuffle",
         run: async () => { reportWallpaper(await randomWallpaper()); },
       },
-      { id: "browser", label: "Open browser", keywords: "web internet page url chrome", run: () => openBrowser() },
+      { id: "browser", label: "New preview tab", keywords: "browser web internet page url localhost server preview open browser", run: () => openBrowser() },
+      { id: "preview-file", label: "Preview an HTML file…", keywords: "local html file page open preview browser", run: () => pickLocalPreview() },
       { id: "open-folder", label: "Open folder…", run: async () => { await pickWorkspaceFolder(); } },
       { id: "welcome", label: `Welcome to ${BRAND.name}`, keywords: "getting started onboarding first launch startup help", run: showWelcome },
       { id: "settings", label: "Open settings", run: () => { setSettingsOpen(true); setActiveKind("settings"); } },
@@ -811,7 +829,6 @@ function App() {
       { id: "git-history", label: "Open git history", run: () => setGitHistoryOpen(true) },
       { id: "shortcuts", label: "Keyboard shortcuts", run: () => setShortcutsOpen(true) },
       { id: "check-updates", label: "Check for updates", run: async () => { await checkForUpdates(true); } },
-      { id: "preview", label: "Open preview", run: () => { setPreviewPath(undefined); setPreviewOpen(true); } },
       {
         id: "theme",
         label: "Toggle light / dark theme",
@@ -881,6 +898,9 @@ function App() {
         if (activeKind === "term" || activeKind === "git-graph" || activeKind === "issues" || activeKind === "sftp") {
           e.preventDefault();
           term.closeTab(term.activeId);
+        } else if (activeKind === "web" && previewNavRef.current.activeId) {
+          e.preventDefault();
+          previewNavRef.current.close(previewNavRef.current.activeId);
         }
       } else if (key === "tab") {
         // Every tab in the strip, in the order it shows them.
@@ -978,17 +998,76 @@ function App() {
     setOpenPanel((p) => (p === "pull-requests" ? null : p));
     setActiveKind((k) => (k === "pull-requests" ? "term" : k));
   };
+  /* A preview's tab shows it; one beside the workspace takes the keyboard. */
+  const activatePreview = (id: string) => {
+    const preview = getPreviews().find((item) => item.id === id);
+    if (!preview) return;
+    if (preview.presentation === "side" && isSidePreviewShowing()) {
+      requestPreviewAttention(id);
+      return;
+    }
+    setActivePreviewId(id);
+    setActiveKind("web");
+  };
+  const showPreview = (id: string | null) => {
+    if (id) activatePreview(id);
+    else toast({ title: "Too many previews", message: "Glyph keeps at most 12 previews open. Close one, then try again.", variant: "info" });
+  };
+  const openPreviewSource = (source: PreviewSource, options?: OpenPreviewOptions) => showPreview(openPreview(source, options));
+  /* Utilities (a detected server, Ports) open a quick preview; with no
+     address, a start page that loads nothing until an address is chosen. */
   const openBrowser = (target?: string) => {
     if (target) {
-      localStorage.setItem("husk.browser.url", target);
-      window.dispatchEvent(new CustomEvent("husk-browser-navigate", { detail: { url: target } }));
+      openPreviewSource({ kind: "web", url: target }, { quick: true });
+      return;
     }
-    setActiveKind("web");
-    setOpenPanel("web");
+    const start = getPreviews().find((preview) => preview.source.kind === "start");
+    showPreview(start ? start.id : openPreview({ kind: "start" }));
   };
-  const closeBrowser = () => {
-    setOpenPanel((p) => (p === "web" ? null : p));
-    setActiveKind((k) => (k === "web" ? "term" : k));
+  /* Closing the tab that shows returns to the tab visited last. */
+  const closePreviewTab = (id: string) => {
+    const showing = activeKind === "web" && activePreviewId === id;
+    closePreview(id);
+    if (!showing) return;
+    const rest = tabNavRef.current.order.filter((ref) => !(ref.kind === "preview" && ref.id === id));
+    const recent = rest.reduce<WorkspaceTabRef | null>((best, ref) => (
+      !best || tabVisitRank(workspaceTabKey(ref)) > tabVisitRank(workspaceTabKey(best)) ? ref : best
+    ), null);
+    if (recent) tabNavRef.current.activate(recent);
+    else setActiveKind("term");
+  };
+  /* A local page: checked natively first (a regular, previewable file that
+     is not hidden, outside Library and not the home folder itself). */
+  const openLocalPreview = async (path: string, options?: OpenPreviewOptions) => {
+    try {
+      const opened = await browserLocalCheck(path);
+      const checked = fileUrlPath(opened.url);
+      if (checked) openPreviewSource({ kind: "local", path: checked }, options);
+    } catch (error) {
+      toast({ title: "Glyph did not preview that file", message: String(error).replace(/^Error:\s*/, ""), variant: "warning" });
+    }
+  };
+  const pickLocalPreview = async () => {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const chosen = await open({
+      multiple: false,
+      directory: false,
+      title: "Choose a page to preview",
+      filters: [{ name: "Web pages and images", extensions: ["html", "htm", "xhtml", "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "pdf", "txt"] }],
+    });
+    if (typeof chosen === "string") await openLocalPreview(chosen);
+  };
+  /* `husk preview <path|url>`: a web address or a local page opens as a
+     quick preview; anything else is explained, never guessed at. */
+  const requestPreview = (raw: string) => {
+    const request = classifyPreviewRequest(raw, term.home || null);
+    if (request.kind === "web") openPreviewSource(request.source, { quick: true });
+    else if (request.kind === "local") void openLocalPreview(request.source.path, { quick: true });
+    else if (request.kind === "relative") {
+      toast({ title: "Use the file’s full path", message: `Glyph cannot tell which folder ${request.shown} is in. Try husk preview "$PWD/${request.shown}".`, variant: "info", duration: 8000 });
+    } else {
+      toast({ title: "Nothing to preview", message: `Glyph previews web addresses (http and https) and local web pages, not ${request.shown || "that"}.`, variant: "info", duration: 8000 });
+    }
   };
   const closeIssues = () => {
     setOpenPanel(null);
@@ -1404,6 +1483,9 @@ function App() {
     setOpenFiles(next);
   };
 
+  const activePreview = activeKind === "web" && activePreviewId && previews.some((preview) => preview.id === activePreviewId) ? activePreviewId : null;
+  // A preview tab that closed while it showed hands the view back.
+  useEffect(() => { if (activeKind === "web" && !activePreview) setActiveKind("term"); }, [activeKind, activePreview]);
   const active: ActiveTab =
     activeKind === "settings"
       ? { kind: "settings" }
@@ -1411,20 +1493,24 @@ function App() {
         ? { kind: "file", path: activeFile }
         : activeKind === "ai"
           ? { kind: "ai" }
-          : { kind: "term", id: term.activeId };
-  const activateTab = (ref: TabRef) => {
+          : activePreview
+            ? { kind: "preview", id: activePreview }
+            : { kind: "term", id: term.activeId };
+  const activateTab = (ref: WorkspaceTabRef) => {
     if (ref.kind === "term") selectTerm(ref.id);
     else if (ref.kind === "file") selectFile(ref.path);
     else if (ref.kind === "settings") setActiveKind("settings");
+    else if (ref.kind === "preview") activatePreview(ref.id);
     else openAi();
   };
-  const currentTab = activeTabRef(active);
-  const currentTabKey = currentTab ? tabRefKey(currentTab) : null;
+  const currentTab = workspaceActiveRef(active);
+  const currentTabKey = currentTab ? workspaceTabKey(currentTab) : null;
   tabNavRef.current = {
-    order: visualTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned }),
+    order: workspaceTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned, previews }),
     current: currentTab,
     activate: activateTab,
   };
+  previewNavRef.current = { request: requestPreview, close: closePreviewTab, activeId: activePreview };
   // The Tab Navigator's recent-tab order. In memory, for this run only.
   useEffect(() => { if (currentTabKey) noteTabVisit(currentTabKey); }, [currentTabKey]);
 
@@ -1452,7 +1538,7 @@ function App() {
     paletteOpen ? openFiles.map((file) => file.path) : NO_PATHS,
   );
   const tabNavigatorRows = useMemo(() => paletteOpen ? tabNavigatorItems({
-    order: visualTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned }),
+    order: workspaceTabOrder({ termTabs: term.tabs, openFiles, settingsOpen, aiOpen, aiPinned: prefs.aiTabPinned, previews }),
     current: currentTab,
     terminals: new Map(term.tabs.map((tab) => [tab.id, tab])),
     files: new Map(openFiles.map((file) => [file.path, file])),
@@ -1463,10 +1549,17 @@ function App() {
     head: observedHeadFor,
     visit: tabVisitRank,
     activate: (ref) => tabNavRef.current.activate(ref),
+    previews: new Map(previews.map((preview) => [preview.id, {
+      title: preview.title,
+      address: preview.source.kind === "web" ? withoutCredentials(preview.source.url) : preview.source.kind === "local" ? preview.source.path : null,
+      local: preview.source.kind === "local",
+      quick: preview.quick,
+      presentation: preview.presentation,
+    }])),
   }) : [],
   // currentTab is derived from currentTabKey, which is listed.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [paletteOpen, term.tabs, term.home, openFiles, settingsOpen, aiOpen, prefs.aiTabPinned, currentTabKey, welcomeWorkspacePath, navigatorIndicators]);
+  [paletteOpen, term.tabs, term.home, openFiles, previews, settingsOpen, aiOpen, prefs.aiTabPinned, currentTabKey, welcomeWorkspacePath, navigatorIndicators]);
   const paletteRows = useMemo(
     () => tabNavigatorRows.length ? [...launcherItems, ...tabNavigatorRows] : launcherItems,
     [launcherItems, tabNavigatorRows],
@@ -1583,6 +1676,9 @@ function App() {
               onExitFocus={toggleFocusMode}
               focusReviewCount={pendingReviews}
               onFocusReview={reviewFromFocus}
+              previews={previews}
+              onSelectPreview={activatePreview}
+              onClosePreview={closePreviewTab}
             />
             {activeKind === "file" && activeFile && (
               <div className="precision-file-path">
@@ -1609,8 +1705,11 @@ function App() {
             closeIssues={closeIssues}
             closePullRequests={closePullRequests}
             closeSftp={closeSftp}
-            closeBrowser={closeBrowser}
             onOpenBrowser={openBrowser}
+            previews={previews}
+            activePreviewId={activePreview}
+            onOpenPreview={openPreviewSource}
+            onClosePreview={closePreviewTab}
             onOpenSourceControl={() => showSidebarView("source-control")}
             onDockChat={(route, kind) => {
               const original = term.tabs.find(tab => tabSessionId(tab.id) === route);
@@ -1669,9 +1768,6 @@ function App() {
           diffOpen={diffOpen}
           setDiffOpen={setDiffOpen}
           diffPaths={diffPaths}
-          previewOpen={previewOpen}
-          setPreviewOpen={setPreviewOpen}
-          previewPath={previewPath}
           cloudSyncOpen={cloudSyncOpen}
           setCloudSyncOpen={setCloudSyncOpen}
           paletteOpen={paletteOpen}

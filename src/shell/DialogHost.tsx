@@ -14,7 +14,6 @@ const DockerView = lazy(() => import("../docker/DockerView").then((m) => ({ defa
 const GithubIssuesDialog = lazy(() => import("../github-issues/GithubIssuesDialog").then((m) => ({ default: m.GithubIssuesDialog })));
 const ToolsHubDialog = lazy(() => import("../tools-hub/ToolsHubDialog").then((m) => ({ default: m.ToolsHubDialog })));
 const DiffDialog = lazy(() => import("../diff/DiffDialog").then((m) => ({ default: m.DiffDialog })));
-const PreviewDialog = lazy(() => import("../preview/PreviewDialog").then((m) => ({ default: m.PreviewDialog })));
 const CloudSyncDialog = lazy(() => import("../cloud-sync/CloudSyncDialog").then((m) => ({ default: m.CloudSyncDialog })));
 const GitHistoryDialog = lazy(() => import("../git/GitHistoryDialog").then((m) => ({ default: m.GitHistoryDialog })));
 const ShortcutsDialog = lazy(() => import("../shortcuts/ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
@@ -59,9 +58,6 @@ export function DialogHost({
   diffOpen,
   setDiffOpen,
   diffPaths,
-  previewOpen,
-  setPreviewOpen,
-  previewPath,
   cloudSyncOpen,
   setCloudSyncOpen,
   paletteOpen,
@@ -106,9 +102,6 @@ export function DialogHost({
   diffOpen: boolean;
   setDiffOpen: Setter<boolean>;
   diffPaths: { left: string; right: string } | null;
-  previewOpen: boolean;
-  setPreviewOpen: Setter<boolean>;
-  previewPath?: string;
   cloudSyncOpen: boolean;
   setCloudSyncOpen: Setter<boolean>;
   paletteOpen: boolean;
@@ -173,12 +166,6 @@ export function DialogHost({
             onClose={() => setDiffOpen(false)}
           />,
           "Diff",
-        )}
-      </DialogLayer>
-      <DialogLayer open={previewOpen}>
-        {previewOpen && lazyPanel(
-          <PreviewDialog initialPath={previewPath} onClose={() => setPreviewOpen(false)} />,
-          "Preview",
         )}
       </DialogLayer>
       <DialogLayer open={cloudSyncOpen}>

@@ -8,6 +8,16 @@ import { TabBar } from "./TabBar";
 import { visualTabOrder } from "./tabOrder";
 import { completeTerminalStatusCommand, disposeTerminalStatus, initializeTerminalStatus, startTerminalStatusCommand } from "../terminal/statusBarState";
 import { clearState, markDeleted, markModified, markNew, markSaved } from "../editor/dirtyStore";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { keepPreview, setPresentation, type Preview } from "../browser/previewStore";
+import { FILL } from "../browser/viewport";
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => undefined) }));
+vi.mock("../browser/previewStore", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../browser/previewStore")>(),
+  keepPreview: vi.fn(),
+  setPresentation: vi.fn(),
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -771,4 +781,66 @@ it("gives focus back to the tab once a menu action's question is answered, unles
   await frame();
   expect(document.activeElement).toBe(elsewhere);
   elsewhere.remove();
+});
+
+it("shows each preview as a tab after the files, never with its credentials, with a menu that keeps, moves, copies or closes it", async () => {
+  const web: Preview = {
+    id: "p1", source: { kind: "web", url: "http://fixture-octocat:fixture-not-a-real-token@127.0.0.1:5173/app" }, sourceVersion: 0,
+    title: "127.0.0.1:5173", quick: true, presentation: "tab", viewport: FILL,
+  };
+  const local: Preview = {
+    id: "p2", source: { kind: "local", path: "/w/site/index.html" }, sourceVersion: 0,
+    title: "index.html", quick: false, presentation: "side", viewport: FILL,
+  };
+  const onSelectPreview = vi.fn();
+  const onClosePreview = vi.fn();
+  await act(async () => root.render(createElement(TabBar, tabBarProps({
+    openFiles: [{ path: "/w/a.ts", name: "a.ts" }],
+    settingsOpen: true,
+    previews: [web, local],
+    active: { kind: "preview", id: "p1" },
+    onSelectPreview,
+    onClosePreview,
+  }))));
+  const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+  expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+    "Terminal 1", "a.ts", "127.0.0.1:5173, quick preview", "index.html, beside the workspace", "Settings",
+  ]);
+  const [webTab, localTab] = [tabs[2], tabs[3]];
+  expect(webTab.getAttribute("aria-selected")).toBe("true");
+  expect(webTab.title).toBe("http://127.0.0.1:5173/app");
+  expect(webTab.closest('[data-quick="true"]')).not.toBeNull();
+  expect(localTab.closest("[data-quick]")).toBeNull();
+  expect(container.innerHTML).not.toContain("fixture-not-a-real-token");
+  await act(async () => localTab.click());
+  expect(onSelectPreview).toHaveBeenCalledExactlyOnceWith("p2");
+  await act(async () => webTab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  expect(keepPreview).toHaveBeenCalledExactlyOnceWith("p1");
+
+  const menuItems = async (tab: HTMLElement) => {
+    await act(async () => tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+    return [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
+  };
+  const named = (items: HTMLButtonElement[], label: string) => items.find((item) => item.textContent?.trim() === label);
+  let items = await menuItems(webTab);
+  expect(items.map((item) => item.textContent?.trim())).toEqual([
+    "New terminal", "Keep open", "Show beside the workspace", "Open in its own window", "Copy address", "Open in system browser", "Close preview",
+  ]);
+  await act(async () => named(items, "Open in system browser")!.click());
+  expect(openUrl).toHaveBeenCalledExactlyOnceWith("http://127.0.0.1:5173/app");
+  items = await menuItems(webTab);
+  await act(async () => named(items, "Open in its own window")!.click());
+  expect(setPresentation).toHaveBeenLastCalledWith("p1", "window");
+
+  // A local file is never handed to the system browser, and a preview beside
+  // the workspace offers to go back to its tab.
+  items = await menuItems(localTab);
+  expect(named(items, "Open in system browser")).toBeUndefined();
+  expect(named(items, "Keep open")).toBeUndefined();
+  await act(async () => named(items, "Back to its tab")!.click());
+  expect(setPresentation).toHaveBeenLastCalledWith("p2", "tab");
+  items = await menuItems(localTab);
+  await act(async () => named(items, "Close preview")!.click());
+  expect(onClosePreview).toHaveBeenCalledExactlyOnceWith("p2");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
 });

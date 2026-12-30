@@ -152,3 +152,32 @@ describe("tabNavigatorItems", () => {
     expect(items.map((item) => item.order)).toEqual([0, 1]);
   });
 });
+
+describe("preview tabs", () => {
+  it("are rows like any tab: title, where they show, and their address", () => {
+    const activate = vi.fn();
+    const items = tabNavigatorItems(source({
+      activate,
+      order: [{ kind: "term", id: 1 }, { kind: "preview", id: "p1" }, { kind: "preview", id: "p2" }],
+      current: { kind: "preview", id: "p2" },
+      previews: new Map([
+        ["p1", { title: "Vite App", address: "http://localhost:5173/", local: false, quick: true, presentation: "side" as const }],
+        ["p2", { title: "index.html", address: "/site/index.html", local: true, quick: false, presentation: "window" as const }],
+      ]),
+    }));
+    const vite = byId(items, "tab:preview:p1");
+    expect(vite).toMatchObject({ label: "Vite App", hint: "quick preview · beside", detail: "Preview · http://localhost:5173/" });
+    expect(vite.keywords).toContain("localhost");
+    const local = byId(items, "tab:preview:p2");
+    expect(local).toMatchObject({ hint: "own window · current", detail: "Local preview · /site/index.html" });
+    // The current tab is last, as for every kind.
+    expect(items[items.length - 1].id).toBe("tab:preview:p2");
+    local.run();
+    expect(activate).toHaveBeenCalledWith({ kind: "preview", id: "p2" });
+  });
+
+  it("skip a preview that is no longer open", () => {
+    const items = tabNavigatorItems(source({ order: [{ kind: "preview", id: "gone" }], current: null, previews: new Map() }));
+    expect(items).toEqual([]);
+  });
+});
