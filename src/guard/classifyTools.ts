@@ -309,19 +309,51 @@ const sed: ToolHandler = (input) => {
   return readerVerdict("sed", files);
 };
 
+/** An awk program with its string literals taken out, and those strings:
+ *  a `|` or `>` inside "…" is text, not a pipe or a file. */
+function awkText(text: string): { code: string; strings: string[] } {
+  const strings: string[] = [];
+  const code = text.replace(/"((?:[^"\\\n]|\\.)*)"/g, (_, body: string) => {
+    strings.push(body.replace(/\\(.)/g, "$1"));
+    return `\u0000${strings.length - 1}\u0000`;
+  });
+  return { code, strings };
+}
+
 const awk: ToolHandler = (input) => {
-  const parsed = parseArgs(input.args, flags({ values: ["-F", "-v", "-f", "--file", "-i", "--include", "-E", "--exec", "--field-separator", "--assign"], booleans: ["-b", "-c", "-O", "-P", "--posix", "-S", "--sandbox"] }));
+  const parsed = parseArgs(input.args, flags({ values: ["-F", "-v", "-f", "--file", "-i", "--include", "-E", "--exec", "-e", "--source", "-l", "--load", "--field-separator", "--assign"], booleans: ["-b", "-c", "-O", "-P", "--posix", "-S", "--sandbox"] }));
   if (hasOption(parsed, "-f", "--file", "-E", "--exec")) return unknown(input.program, `It runs an ${input.program} program from a file Glyph cannot read.`);
-  const program = parsed.positionals[0];
-  if (!program || program.dynamic) return unknown(input.program, `The ${input.program} program is built when the command runs.`);
-  const text = program.value;
-  const inPlace = optionValues(parsed, "-i", "--include").some((value) => value === "inplace");
-  if (!hasOption(parsed, "--sandbox", "-S") && (/\bsystem\s*\(/.test(text) || /\|\s*getline|"[^"]*"\s*\|/.test(text) || /\|&/.test(text))) {
-    return unknown(input.program, `The ${input.program} program runs shell commands.`);
+  if (hasOption(parsed, "-l", "--load") || optionValues(parsed, "-i", "--include").some((value) => value !== "inplace")) {
+    return unknown(input.program, `It loads ${input.program} code or an extension from a file Glyph cannot read.`);
   }
-  if (inPlace) return writerVerdict(`${input.program} -i inplace`, parsed.positionals.slice(1));
-  if (/\bprintf?\b[^;{}]*>{1,2}\s*["$a-zA-Z]/.test(text)) return change(input.program, { writes: true, reasons: [`The ${input.program} program writes to a file.`] });
-  return readerVerdict(input.program, parsed.positionals.slice(1));
+  const sources = optionValues(parsed, "-e", "--source");
+  const programs = sources.length ? sources : [lit(parsed.positionals[0])];
+  if (!programs.length || programs.some((value) => value === null)) return unknown(input.program, `The ${input.program} program is built when the command runs.`);
+  const files = parsed.positionals.slice(sources.length ? 0 : 1);
+  const inPlace = optionValues(parsed, "-i", "--include").some((value) => value === "inplace");
+  // Only gawk has a sandbox; the BSD awk on macOS warns about an option it
+  // does not know and runs the program anyway.
+  const sandbox = input.program === "gawk" && hasOption(parsed, "--sandbox", "-S");
+  const targets: ShellWord[] = [];
+  for (const text of programs as string[]) {
+    const { code, strings } = awkText(text);
+    // system(), a pipe to or from a command (print | "sh", "cmd" | getline,
+    // |&) and @load run other programs; || is only a logical or.
+    if (!sandbox && (/\bsystem\s*\(/.test(code) || /(?:^|[^|])\|(?!\|)/.test(code) || /@load\b/.test(code))) {
+      return unknown(input.program, `The ${input.program} program runs shell commands.`);
+    }
+    // print > "file" and printf >> file write the file.
+    for (const match of code.matchAll(/\bprintf?\b[^;{}]*?>{1,2}\s*(?:\u0000(\d+)\u0000|([A-Za-z_][\w]*|\$\w+|\())/g)) {
+      targets.push(match[1] !== undefined ? { value: strings[Number(match[1])], dynamic: false, splittable: false, quoted: true } : { value: "", dynamic: true, splittable: false, quoted: false });
+    }
+  }
+  if (inPlace) return writerVerdict(`${input.program} -i inplace`, files);
+  const written = targets.filter((word) => word.dynamic || !/^\/dev\/(?:null|stdout|stderr|fd\/[0-2])$/.test(word.value));
+  if (written.length && !sandbox) {
+    const verdict = writerVerdict(input.program, written);
+    return { ...verdict, paths: written.map((word) => word.dynamic ? null : word.value), reasons: [`The ${input.program} program writes to a file.`, ...(verdict.reasons ?? [])] };
+  }
+  return readerVerdict(input.program, files);
 };
 
 const jq: ToolHandler = (input) => {
@@ -487,11 +519,38 @@ const permission: ToolHandler = (input) => {
 
 const maker: ToolHandler = (input) => writerVerdict(input.program, nonOptions(input.args));
 
+/** GNU tar and bsdtar options that run another program, and those that
+ *  delete files. GNU tar takes any unambiguous start of a long option. */
+const TAR_RUNS = ["--use-compress-program", "--to-command", "--checkpoint-action", "--rsh-command", "--rmt-command", "--info-script", "--new-volume-script"];
+const TAR_DELETES = ["--delete", "--remove-files", "--recursive-unlink"];
+/** Options whose names start the same way but run nothing. */
+const TAR_EXACT = new Set(["--checkpoint", "--to-stdout", "--totals", "--recursion"]);
+
+function longOption(value: string, names: readonly string[], exact: ReadonlySet<string> = new Set()): string | null {
+  const name = value.split("=", 1)[0];
+  if (!name.startsWith("--") || name.length < 5 || exact.has(name)) return null;
+  return names.find((option) => option.startsWith(name)) ?? null;
+}
+
 const tar: ToolHandler = (input) => {
   const first = input.args[0]?.value ?? "";
   const mode = first.startsWith("-") ? first : `-${first}`;
   const long = values(input.args);
-  if (long.includes("--delete")) return destroy("tar --delete", "It deletes files from an archive.");
+  // Every option is read before the mode decides anything: a listing that
+  // pipes the archive through another program runs that program.
+  for (const value of long) {
+    const runs = longOption(value, TAR_RUNS, TAR_EXACT);
+    if (runs) return unknown(`tar ${runs}`, `tar ${runs} runs another program.`);
+  }
+  const bundles = [mode, ...input.args.slice(1).filter((word) => !word.dynamic && /^-[a-zA-Z]+$/.test(word.value)).map((word) => word.value)];
+  if (bundles.some((bundle) => /^-[a-zA-Z]*[IF]/.test(bundle))) return unknown("tar -I", "tar -I and -F run another program to compress the archive or change volumes.");
+  const deletes = long.map((value) => value === "--delete" ? value : longOption(value, TAR_DELETES, TAR_EXACT)).find((value) => value !== null && value !== undefined);
+  if (deletes === "--delete") return destroy("tar --delete", "It deletes files from an archive.");
+  if (deletes === "--remove-files") return destroy("tar --remove-files", "tar --remove-files deletes the files it puts in the archive.");
+  if (deletes === "--recursive-unlink") return destroy("tar --recursive-unlink", "tar --recursive-unlink removes folders before it extracts over them.");
+  if (/^-[a-zA-Z]*x/.test(mode) && (/^-[a-zA-Z]*P/.test(mode) || long.some((value) => value === "-P" || longOption(value, ["--absolute-names"]) !== null))) {
+    return unknown("tar -xP", "With absolute names, tar extracts files to any path the archive names, such as shell or SSH files.", { writes: true });
+  }
   if (/^-[a-zA-Z]*t/.test(mode) || long.includes("--list")) return read("tar (list)");
   if (/^-[a-zA-Z]*[xcru]/.test(mode) || long.some((value) => ["--extract", "--get", "--create", "--append", "--update"].includes(value))) {
     return change("tar", { writes: true, impact: /^-[a-zA-Z]*x/.test(mode) || long.includes("--extract") ? "Extracts files, replacing any with the same names." : "Writes an archive." });
@@ -500,13 +559,94 @@ const tar: ToolHandler = (input) => {
 };
 
 const archive: ToolHandler = (input) => {
+  if (input.program === "zip" && input.args.some((word) => !word.dynamic && (/^-TT/.test(word.value) || word.value.startsWith("--unzip-command")))) {
+    return unknown("zip -TT", "zip -TT runs another program to test the archive.");
+  }
   const listing = input.args.some((word) => ["-l", "-v", "-t", "-Z", "--list", "--test", "-c", "--stdout", "-k", "--keep"].includes(word.value) && !(input.program === "zip"));
   if (listing && input.args.some((word) => ["-l", "-t", "-Z", "--list", "--test", "-c", "--stdout"].includes(word.value))) return read(`${input.program}`);
   return change(input.program, { writes: true, impact: "Writes or replaces files." });
 };
 
-const EDITORS = new Set(["vi", "vim", "nvim", "nano", "emacs", "micro", "ed", "ex", "pico", "joe", "mcedit", "code", "subl", "hx", "helix", "kak", "gedit", "kate", "zed", "cursor", "windsurf"]);
-const editor: ToolHandler = (input) => change(input.program, { writes: true, impact: "Opens files in an editor where they can be changed.", resources: shown(nonOptions(input.args)) });
+const EDITORS = new Set(["vi", "vim", "nvim", "nano", "emacs", "emacsclient", "micro", "ed", "ex", "view", "gvim", "mvim", "rvim", "vimdiff",
+  "pico", "joe", "mcedit", "code", "codium", "code-insiders", "subl", "hx", "helix", "kak", "gedit", "kate", "zed", "cursor", "windsurf"]);
+const VIM_LIKE = new Set(["vi", "vim", "nvim", "ex", "view", "gvim", "mvim", "rvim", "vimdiff"]);
+const CODE_LIKE = new Set(["code", "codium", "code-insiders", "cursor", "windsurf"]);
+
+/** The shell command an editor command runs: `!cmd`, `r !cmd`, `w !cmd`,
+ *  `%!cmd`, `silent !cmd`. */
+function editorShell(command: string): string | null {
+  return /^\s*:*\s*(?:sil(?:ent)?!?\s+)?[%.$\d,+-]*\s*(?:(?:r|read|w|write)\s*)?!\s*([\s\S]+)$/.exec(command)?.[1] ?? null;
+}
+
+/** Why the editor runs its own commands (and so shell commands), or null. */
+function editorRuns(input: ToolInput): string | null {
+  const name = input.program;
+  const words = input.args;
+  const nested = (text: string) => {
+    const shell = editorShell(text);
+    if (shell) input.nestedText(shell);
+  };
+  let found: string | null = null;
+  if (VIM_LIKE.has(name)) {
+    // -s is silent mode once Ex mode is on (started as ex, or after -e or
+    // -E); before that it reads typed commands from the file that follows.
+    let exSoFar = name === "ex";
+    for (let index = 0; index < words.length; index++) {
+      const word = words[index];
+      if (word.dynamic) continue;
+      const value = word.value;
+      if (value === "--") break;
+      if (/^-[a-zA-Z]*[eE]/.test(value) && !value.startsWith("--") && !value.startsWith("-V")) exSoFar = true;
+      if (value === "-c" || value === "--cmd" || value === "--remote-send" || value === "--remote-expr") {
+        const next = words[index + 1];
+        if (next && !next.dynamic) nested(next.value);
+        found ??= value;
+        index++;
+        continue;
+      }
+      // +N and +/text move the cursor; any other +… is a command.
+      if (value.startsWith("+") && !/^\+(?:\d*|\/[^!|]*)$/.test(value)) { nested(value.slice(1)); found ??= value; continue; }
+      if (value === "-s" && exSoFar) continue;
+      if (/^-[SsWw]$/.test(value)) { found ??= value; if (value !== "-S") index++; continue; }
+      if (/^--(?:remote|listen|startuptime|log|servername)/.test(value) || /^-V\d*[^\d\s]/.test(value)) { found ??= value; continue; }
+      if (value === "-u" || value === "-U" || value === "-i") {
+        if (!/^(?:NONE|NORC|DEFAULTS)$/.test(words[index + 1]?.value ?? "")) found ??= value;
+        index++;
+      }
+    }
+    const exMode = name === "ex" || words.some((word) => !word.dynamic && /^-[a-zA-Z]*[eE]/.test(word.value) && !word.value.startsWith("--"));
+    if (exMode && (input.stdin.piped || input.stdin.script !== null)) {
+      for (const line of (input.stdin.script ?? "").split("\n")) nested(line);
+      found ??= "with commands from its input";
+    }
+    return found;
+  }
+  const option = (pattern: RegExp) => words.find((word) => !word.dynamic && pattern.test(word.value))?.value ?? null;
+  if (name === "emacs") return option(/^--?(?:eval|execute|l|load|f|funcall|script|x|u|user|init-directory)(?:=|$)/);
+  if (name === "emacsclient") return option(/^(?:-e|--eval)(?:=|$)/);
+  if (name === "kak") return option(/^-[eE]$/);
+  if (name === "micro") return option(/^-plugin$/);
+  if (CODE_LIKE.has(name)) {
+    return option(/^--(?:install-extension|extensions-dir|user-data-dir|inspect-extensions|inspect-brk-extensions|remote|folder-uri|file-uri)(?:=|$)/)
+      ?? (["tunnel", "serve-web"].includes(lit(words[0]) ?? "") ? words[0].value : null);
+  }
+  if (name === "ed") {
+    // ed reads a file named !cmd from that command's output.
+    const shellFile = words.find((word) => !word.dynamic && word.value.startsWith("!"));
+    if (shellFile) { input.nestedText(shellFile.value.slice(1)); return shellFile.value; }
+    if (input.stdin.piped || input.stdin.script !== null) {
+      for (const line of (input.stdin.script ?? "").split("\n")) nested(line);
+      return "with commands from its input";
+    }
+  }
+  return null;
+}
+
+const editor: ToolHandler = (input) => {
+  const runs = editorRuns(input);
+  if (runs) return unknown(input.program, `${input.program} ${runs} runs editor commands, which can run shell commands.`, { writes: true, resources: shown(nonOptions(input.args)) });
+  return change(input.program, { writes: true, impact: "Opens files in an editor where they can be changed.", resources: shown(nonOptions(input.args)) });
+};
 
 const processes: ToolHandler = (input) => {
   if (input.args.some((word) => word.value === "-l" || word.value === "-L" || word.value === "--list")) return read(input.program);
@@ -1390,6 +1530,9 @@ function projectScript(tool: string, name: string, extra: Partial<ToolVerdict> =
 const NODE_INSTALL = new Set(["install", "i", "add", "ci", "update", "up", "upgrade", "remove", "rm", "uninstall", "un", "unlink", "link", "ln", "dedupe", "prune", "rebuild", "init", "import", "patch", "patch-commit", "cache", "store", "fetch", "audit-fix", "set-version"]);
 const NODE_READ = new Set(["view", "info", "show", "ls", "list", "outdated", "audit", "why", "explain", "doctor", "whoami", "search", "help", "root", "bin", "prefix", "-v", "--version", "-h", "--help", "licenses", "fund", "ping", "query", "config-list", "pkg-get"]);
 
+/** Programs a package manager can run that run any code they are given. */
+const RUNS_CODE = /^(?:node|nodejs|bun|deno|tsx|ts-node|python[\d.]*|ruby|perl|sh|bash|zsh|npx|bunx|pnpx)$/;
+
 const nodePackage: ToolHandler = (input) => {
   const tool = input.program;
   const words = input.args.filter((word) => !/^--?(?:silent|s|loglevel|quiet|q|frozen-lockfile|offline|prefer-offline|filter|recursive|r|workspace-root|w|if-present|reporter|color|no-color)(?:=.*)?$/.test(word.value));
@@ -1399,6 +1542,13 @@ const nodePackage: ToolHandler = (input) => {
   const verb = first.value;
   const second = lit(words[1]) ?? "";
   if (onlyVersion(words)) return read(`${tool} --version`, { family: "package" });
+  // bun -e and -p run inline code, -r preloads a module.
+  if (tool === "bun" && verb.startsWith("-")) return unknown(`bun ${verb}`, `bun ${verb} is an option Glyph does not read, such as -e, which runs inline code.`, { family: "interpreter" });
+  // yarn node, and yarn, pnpm, bun or npm run of a program that runs code.
+  const runTarget = verb === "run" || verb === "run-script" ? second : verb;
+  if (RUNS_CODE.test(runTarget) && (tool !== "npm" || runTarget !== verb)) {
+    return unknown(`${tool} ${runTarget}`, `It runs ${runTarget} with arguments Glyph does not read.`, { family: "interpreter" });
+  }
   if (NODE_READ.has(verb) || (verb === "config" && /^(?:get|list|ls)$/.test(second))) return read(`${tool} ${verb}`, { family: "package" });
   if (verb === "audit" && second === "fix") return change(`${tool} audit fix`, { family: "package" });
   if (verb === "publish" || verb === "deprecate" || verb === "unpublish" || verb === "dist-tag" || verb === "owner" || verb === "access" || verb === "team") {
@@ -1492,6 +1642,15 @@ const buildTool: ToolHandler = (input) => {
   if (onlyVersion(input.args) || verb === "version" || verb === "help") return read(`${name} ${verb}`.trim(), { family: "package" });
   if (/^(?:publish|deploy|release|push|upload|yank|login|owner)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: verb !== "login", impact: "Publishes to a registry or deploys." });
   if (name === "go" && verb === "generate") return unknown("go generate", "go generate runs commands named in the source files.", { family: "package" });
+  const flag = (pattern: RegExp) => input.args.find((word) => !word.dynamic && pattern.test(word.value))?.value.split("=", 1)[0];
+  const runner = name === "go" ? flag(/^--?(?:toolexec|exec|vettool)(?:=|$)/) : name === "cargo" ? flag(/^--config(?:=|$)/) : name === "gradle" ? flag(/^(?:-I|--init-script)(?:=|$)/) : undefined;
+  if (runner) return unknown(`${name} ${runner}`, `${name} ${runner} makes the build run another program or load code from settings Glyph cannot read.`, { family: "package" });
+  if (name === "go" && verb === "env" && input.args.some((word) => !word.dynamic && /^-[a-z]*w$/.test(word.value))) {
+    return unknown("go env -w", "go env -w changes settings every later go command reads, such as GOFLAGS, the compiler and the toolchain.", { family: "package" });
+  }
+  // Maven plugin goals (exec:exec, antrun:run) run any program they name.
+  const goal = name === "mvn" ? words.find((word) => word.dynamic || word.value.includes(":")) : undefined;
+  if (goal) return unknown(`mvn ${goal.dynamic ? "" : goal.value}`.trim(), `mvn runs the plugin goal ${goal.dynamic ? "chosen when the command runs" : goal.value}, which can run any program.`, { family: "package" });
   if (name === "go" && /^(?:env|list|doc)$/.test(verb)) return read(`go ${verb}`, { family: "package" });
   if (verb && !BUILD_STEPS.test(verb)) {
     if (name === "cargo" || name === "go" || name === "dotnet" || name === "swift") {
@@ -1503,11 +1662,35 @@ const buildTool: ToolHandler = (input) => {
   return change(`${name}${verb ? ` ${verb}` : ""}`, { family: "package", impact: "Builds, tests or runs this project’s code on this machine." });
 };
 
+/** Variables that choose the shell make runs recipes with, its options or
+ *  further makefiles. */
+const MAKE_PROGRAM_VARIABLES = /^(?:SHELL|\.SHELLFLAGS|MAKESHELL|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKEFILES)$/;
+
 const make: ToolHandler = (input) => {
-  const parsed = parseArgs(input.args, flags({ values: ["-C", "--directory", "-f", "--file", "--makefile", "-j", "--jobs", "-l", "--load-average", "-o", "-W", "-I", "--include-dir"], booleans: ["-n", "--dry-run", "--just-print", "-k", "--keep-going", "-s", "--silent", "-B", "--always-make", "-q", "--question", "-i", "-e", "-r", "-R", "-w", "--no-print-directory", "-d", "--debug", "-p", "--print-data-base", "-t", "--touch", "-v", "--version", "-h", "--help"] }));
+  const parsed = parseArgs(input.args, flags({ values: ["-C", "--directory", "-f", "--file", "--makefile", "-j", "--jobs", "-l", "--load-average", "-o", "-W", "-I", "--include-dir", "-E", "--eval", "--what-if", "--new-file", "--assume-new", "--old-file", "--assume-old"], booleans: ["-n", "--dry-run", "--just-print", "-k", "--keep-going", "-s", "--silent", "-B", "--always-make", "-q", "--question", "-i", "-e", "-r", "-R", "-w", "--no-print-directory", "-d", "--debug", "-p", "--print-data-base", "-t", "--touch", "-v", "--version", "-h", "--help"] }));
   const directory = option(parsed, "-C", "--directory");
   const folder = directory !== undefined ? { path: directory, moves: false } : undefined;
-  if (hasOption(parsed, "-n", "--dry-run", "--just-print", "-q", "--question", "-v", "--version", "-h", "--help", "-p", "--print-data-base") && parsed.dynamic.length === 0) return read("make (dry run)", { family: "package", folder });
+  if (hasOption(parsed, "-v", "--version", "-h", "--help") && parsed.positionals.length === 0) return read("make --version", { family: "package", folder });
+  if (hasOption(parsed, "-E", "--eval")) return unknown("make --eval", "make --eval reads makefile text from the command line, which can run shell commands.", { family: "package", folder });
+  if (optionValues(parsed, "-f", "--file", "--makefile").some((value) => value === null || value === "-" || /^\/dev\/(?:stdin|fd\/0)$/.test(value))) {
+    return unknown("make -f -", "It reads a makefile from its input or one chosen when the command runs.", { family: "package", folder });
+  }
+  for (const word of parsed.positionals) {
+    const at = word.value.indexOf("=");
+    if (at < 0) continue;
+    const name = word.value.slice(0, at).replace(/[:+?!]+$/, "").trim();
+    // $(shell …), $(file >…) and backticks in a variable run or write
+    // when make expands it; := expands it at once.
+    if (runtimeWord(word) || /[$`]/.test(word.value.slice(at + 1))) {
+      return unknown("make", `The make variable ${name || "set here"} holds a make function or text built when the command runs, which can run shell commands when make expands it.`, { family: "package", folder });
+    }
+    if (MAKE_PROGRAM_VARIABLES.test(name)) return unknown("make", `It sets ${name}, which changes the shell, options or makefiles make uses.`, { family: "package", folder });
+  }
+  // A dry run still reads the makefiles: $(shell …) in them runs, and so do
+  // recipe lines marked +.
+  if (hasOption(parsed, "-n", "--dry-run", "--just-print", "-q", "--question", "-p", "--print-data-base") && parsed.dynamic.length === 0) {
+    return change("make (dry run)", { family: "package", folder, impact: "Reads the project’s makefiles, which can run commands even in a dry run." });
+  }
   const targets = parsed.positionals.filter((word) => !/=/.test(word.value));
   if (targets.some((word) => word.dynamic)) return unknown("make", "The target is chosen when the command runs.", { family: "package", folder });
   if (!targets.length) return projectScript("make", "the default target", { folder });
@@ -1533,7 +1716,10 @@ const testTool: ToolHandler = (input) => {
 
 const lintOnly: ToolHandler = (input) => read(input.program, { family: "package", sensitive: input.program === "gitleaks" || input.program === "trufflehog" ? "secrets" : null });
 
-const INTERPRETER_MODULES_LOCAL = new Set(["pytest", "unittest", "mypy", "black", "ruff", "flake8", "pylint", "isort", "pip", "venv", "build", "twine-check", "coverage", "tox", "nox", "doctest", "compileall", "py_compile", "timeit", "cProfile", "pydoc", "ensurepip", "virtualenv"]);
+const INTERPRETER_MODULES_LOCAL = new Set(["pytest", "unittest", "mypy", "black", "ruff", "flake8", "pylint", "isort", "pip", "venv", "build", "twine-check", "coverage", "tox", "nox", "doctest", "compileall", "py_compile", "ensurepip", "virtualenv"]);
+/** Modules that run code given on the command line, or another script or
+ *  module: their own verdict says nothing about what runs. */
+const INTERPRETER_MODULES_RUN = new Set(["timeit", "cProfile", "profile", "trace", "pdb", "pydoc", "runpy", "code", "idlelib"]);
 
 const deno: ToolHandler = (input) => {
   const verb = lit(input.args[0]) ?? "";
@@ -1570,6 +1756,10 @@ const interpreter: ToolHandler = (input) => {
     // The same rules as pip itself: installing named packages is unknown.
     if (module === "pip") return pipHandler({ ...input, program: "pip", args: args.slice(moduleIndex + 2) });
     if (module === "json.tool") return read("python -m json.tool", { family: "interpreter" });
+    if (INTERPRETER_MODULES_RUN.has(module)) return unknown(`python -m ${module}`, `python -m ${module} runs code given on the command line, or another script or module.`, { family: "interpreter" });
+    if (module === "coverage" && args.slice(moduleIndex + 2).some((word) => word.value === "run")) {
+      return unknown("python -m coverage run", "coverage run runs another script or module, which Glyph cannot read.", { family: "interpreter" });
+    }
     if (INTERPRETER_MODULES_LOCAL.has(module)) return change(`python -m ${module}`, { family: "package", impact: "Runs this project’s tests or tools on this machine." });
     return unknown(`python -m ${module}`, `It runs the ${module || "chosen"} module, which Glyph cannot read.`, { family: "interpreter" });
   }

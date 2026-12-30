@@ -589,6 +589,35 @@ describe("second review H1 and C1: plain names and braces reach protection", () 
   });
 });
 
+describe("second review C2: commands that programs run reach protection", () => {
+  const protectedFolders = [ws("/home/fixture/project/infra", "protected")];
+
+  it.each([
+    "vim -es -c '!rm -rf infra' -c 'qa!'",
+    "nvim --headless '+!rm -rf infra' +q",
+    "ex -s README.md <<< '!rm -rf infra'",
+    "ed '!rm -rf infra'",
+    "awk 'BEGIN { print \"x\" > \"infra/app.conf\" }'",
+  ])("%s from the project is blocked", async (command) => {
+    fake.terminal = localTerminal("/home/fixture/project");
+    expect((await review(command, protectedFolders)).decision.kind).toBe("blocked");
+  });
+
+  it.each([
+    "tar -tf /dev/null --use-compress-program='sh -c id'",
+    "tar -xf a.tar --to-command='sh -c id'",
+    "zip /tmp/z.zip README.md -T -TT 'sh -c id'",
+    "awk 'BEGIN { print \"id\" | \"sh\" }'",
+    "make 'X:=$(shell id)'",
+    "bun -e 'process.exit()'",
+    "python3 -m timeit 'pass'",
+    "go build -toolexec /tmp/x ./...",
+    "mvn exec:exec",
+  ])("%s asks in a Trusted folder", async (command) => {
+    expect((await review(command)).decision.kind).toBe("approve");
+  });
+});
+
 describe("second review: words that cannot change the verdict stop asking", () => {
   it.each([
     "echo $PATH",
