@@ -439,6 +439,7 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
   let index = 0;
   const assignments: string[] = [];
   const planted: string[] = [];
+  const code: string[] = [];
   while (index < words.length && ASSIGNMENT.test(words[index].value)) {
     const name = ASSIGNMENT.exec(words[index].value)![1];
     const valueText = words[index].value.slice(words[index].value.indexOf("=") + 1);
@@ -446,12 +447,11 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
     collector.path(ctx, { ...words[index], value: valueText });
     assignments.push(name);
     if (plantsSubstitution(valueText)) planted.push(name);
+    if (codeEnvironmentVariable(name, runtimeWord(words[index]) ? null : valueText)) code.push(name);
     index++;
   }
-  for (const name of assignments) {
-    if (codeEnvironmentVariable(name)) {
-      collector.finding(ctx, { risk: "unknown", reason: `It sets ${name}, which changes which program runs or what it loads.` });
-    }
+  for (const name of code) {
+    collector.finding(ctx, { risk: "unknown", reason: `It sets ${name}, which changes which program runs or what it loads.` });
   }
   for (const name of planted) {
     collector.finding(ctx, { risk: "unknown", reason: `It stores a command substitution as text in ${name}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.` });
@@ -742,7 +742,7 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
       const assignment = ASSIGNMENT.exec(value);
       if (assignment) {
         env.set(assignment[1], { ...word, value: value.slice(value.indexOf("=") + 1) });
-        if (codeEnvironmentVariable(assignment[1])) {
+        if (codeEnvironmentVariable(assignment[1], runtimeWord(word) ? null : value.slice(value.indexOf("=") + 1))) {
           return wrapperUnknown("env", `It sets ${assignment[1]}, which changes which program runs or what it loads.`);
         }
         index++;

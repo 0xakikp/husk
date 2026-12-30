@@ -137,13 +137,17 @@ const exportVars: ToolHandler = (input) => {
   let secret = false;
   const code: string[] = [];
   const planted: string[] = [];
+  const subscripts: string[] = [];
   for (const word of words) {
     const match = ASSIGNMENT.exec(word.value);
     const variable = match ? match[1] : word.value;
     const value = match ? (word.dynamic ? null : word.value.slice(word.value.indexOf("=") + 1)) : null;
     if (/(?:SECRET|TOKEN|PASSW(?:OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL)/i.test(variable)) secret = true;
-    if (match && input.program !== "unset" && codeEnvironmentVariable(variable)) code.push(variable);
-    if (match && plantsSubstitution(word.value)) planted.push(variable);
+    if (match && input.program !== "unset" && codeEnvironmentVariable(variable, value)) code.push(variable);
+    // A subscript is arithmetic: declare 'a[$(cmd)]=1' and unset 'a[$(cmd)]'
+    // run cmd at once; a stored value runs when arithmetic reads it later.
+    if (!word.dynamic && /^[A-Za-z_][A-Za-z0-9_]*\[[^\]]*(?:\$\(|`)/.test(word.value)) subscripts.push(variable.replace(/\[[\s\S]*$/, ""));
+    else if (!word.dynamic && plantsSubstitution(word.value)) planted.push(variable);
     const mapping = Object.prototype.hasOwnProperty.call(ENV_TARGETS, variable) ? ENV_TARGETS[variable] : undefined;
     if (!mapping) continue;
     const resolved = mapping(input.program === "unset" ? null : value || null);
@@ -152,6 +156,7 @@ const exportVars: ToolHandler = (input) => {
     switched.push(resolved.what);
   }
   if (code.length) return unknown(name, `It sets ${[...new Set(code)].join(", ")}, which changes which program runs or what it loads.`, { family: "shell" });
+  if (subscripts.length) return unknown(name, `bash evaluates the subscript of ${[...new Set(subscripts)].join(", ")} as arithmetic, which runs the command substitution in it.`, { family: "shell" });
   if (planted.length) return unknown(name, `It stores a command substitution as text in ${[...new Set(planted)].join(", ")}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.`, { family: "shell" });
   const infrastructure = switched.length > 0;
   return {
@@ -461,6 +466,10 @@ const evaluator: ToolHandler = (input) => {
   const name = input.program;
   if (input.args.some((word) => plantsSubstitution(word.value))) {
     return unknown(name, `${name} is given text containing a command substitution, which arithmetic evaluation runs.`, { family: "shell" });
+  }
+  // read x <<< 'a[$(cmd)]' stores text that later arithmetic runs.
+  if (name === "read" && input.stdin.script !== null && plantsSubstitution(input.stdin.script)) {
+    return unknown(name, "read stores text containing a command substitution; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.", { family: "shell" });
   }
   if ((name === "read" || name === "getopts") && input.args.some((word) => !word.dynamic && codeEnvironmentVariable(word.value))) {
     return unknown(name, `${name} sets a variable that changes which program runs or what it loads.`, { family: "shell" });
@@ -1533,9 +1542,40 @@ const NODE_READ = new Set(["view", "info", "show", "ls", "list", "outdated", "au
 /** Programs a package manager can run that run any code they are given. */
 const RUNS_CODE = /^(?:node|nodejs|bun|deno|tsx|ts-node|python[\d.]*|ruby|perl|sh|bash|zsh|npx|bunx|pnpx)$/;
 
+/** Options npm, pnpm, yarn and bun take before the command with a value in
+ *  the next word (npm's -w is --workspace; pnpm's is --workspace-root). */
+const NODE_VALUE_OPTIONS = new Set(["--filter", "-F", "--filter-prod", "--dir", "-C", "--prefix", "--cwd", "--workspace", "--reporter", "--loglevel",
+  "--registry", "--userconfig", "--globalconfig", "--cache", "--cache-folder", "--modules-folder", "--global-folder", "--workspace-concurrency",
+  "--store-dir", "--config", "-c", "--use-yarnrc", "--network-timeout", "--mutex", "--tag", "--otp"]);
+const NODE_FLAG_OPTIONS = new Set(["-r", "--recursive", "-w", "--workspace-root", "-s", "--silent", "-q", "--quiet", "-g", "--global", "--ws", "-ws",
+  "--workspaces", "--include-workspace-root", "--if-present", "--frozen-lockfile", "--offline", "--prefer-offline", "--color", "--no-color",
+  "--parallel", "--stream", "--verbose", "--json", "--aggregate-output", "--no-bail", "--bail", "--sequential", "-D", "--dev", "-P", "--prod",
+  "--production", "--immutable", "--ignore-scripts"]);
+const NODE_ADDS = new Set(["install", "i", "add", "a", "ci", "update", "up", "upgrade"]);
+
+/** The words from the package manager's command on, once the options
+ *  before it are read; a string when an option there is one Glyph does not
+ *  know, since its value could be taken for the command. */
+function nodeCommand(tool: string, args: readonly ShellWord[]): readonly ShellWord[] | string {
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (word.dynamic || !word.value.startsWith("-") || word.value === "-") return args.slice(index);
+    if (word.value === "--") return args.slice(index + 1);
+    const name = word.value.split("=", 1)[0];
+    const takesValue = NODE_VALUE_OPTIONS.has(name) || (tool === "npm" && name === "-w");
+    if (takesValue) { if (!word.value.includes("=")) index++; continue; }
+    if (NODE_FLAG_OPTIONS.has(name) && !word.value.includes("=")) continue;
+    return `${tool} ${word.value} is an option Glyph does not read before the command, so the command is unclear.`;
+  }
+  return [];
+}
+
 const nodePackage: ToolHandler = (input) => {
   const tool = input.program;
-  const words = input.args.filter((word) => !/^--?(?:silent|s|loglevel|quiet|q|frozen-lockfile|offline|prefer-offline|filter|recursive|r|workspace-root|w|if-present|reporter|color|no-color)(?:=.*)?$/.test(word.value));
+  if (onlyVersion(input.args)) return read(`${tool} --version`, { family: "package" });
+  const command = nodeCommand(tool, input.args);
+  if (typeof command === "string") return unknown(tool, command, { family: "package" });
+  const words = command.filter((word) => !/^--?(?:silent|s|loglevel|quiet|q|frozen-lockfile|offline|prefer-offline|filter|recursive|r|workspace-root|w|if-present|reporter|color|no-color)(?:=.*)?$/.test(word.value));
   const first = words[0];
   if (!first) return tool === "yarn" ? change("yarn install", { family: "package", impact: "Installs the project’s dependencies, which can run install scripts." }) : read(tool, { family: "package" });
   if (first.dynamic) return unknown(tool, `The ${tool} command is chosen when it runs.`, { family: "package" });
@@ -1559,6 +1599,43 @@ const nodePackage: ToolHandler = (input) => {
   if (verb === "login" || verb === "logout" || verb === "adduser" || verb === "token") return change(`${tool} ${verb}`, { family: "package", sensitive: verb === "token" ? "secrets" : null, impact: "Changes registry credentials." });
   if (verb === "exec" || verb === "x" || verb === "dlx" || verb === "npx" || verb === "create" || (verb === "init" && words.length > 1)) {
     return unknown(`${tool} ${verb}`, "It downloads or runs a package’s program, which Glyph cannot read.", { family: "package" });
+  }
+  // yarn workspace NAME COMMAND runs COMMAND in that workspace, and yarn
+  // workspaces run (or foreach … COMMAND) in each of them.
+  if (tool === "yarn" && verb === "workspace") {
+    const rest = words.slice(2);
+    return rest.length ? nodePackage({ ...input, args: rest }) : unknown("yarn workspace", "It names no command Glyph can read.", { family: "package" });
+  }
+  if (tool === "yarn" && verb === "workspaces") {
+    if (/^(?:info|list)$/.test(second)) return read(`yarn workspaces ${second}`, { family: "package" });
+    if (second === "run") return words[2] && !words[2].dynamic ? projectScript("yarn workspaces", words[2].value) : unknown("yarn workspaces run", "The script is chosen when it runs.", { family: "package" });
+    if (second === "foreach") {
+      let index = 2;
+      while (index < words.length && !words[index].dynamic && words[index].value.startsWith("-")) {
+        if (/^(?:-j|--jobs|--include|--exclude|--from)$/.test(words[index].value)) index++;
+        index++;
+      }
+      const rest = words.slice(index);
+      return rest.length ? nodePackage({ ...input, args: rest }) : unknown("yarn workspaces foreach", "It names no command Glyph can read.", { family: "package" });
+    }
+    return unknown(`yarn workspaces ${second}`.trim(), second ? `yarn workspaces ${second} is not a command Glyph knows.` : "It names no command Glyph can read.", { family: "package" });
+  }
+  // yarn global add installs packages for every project, from the registry.
+  if (tool === "yarn" && verb === "global") {
+    if (/^(?:list|ls|bin|dir)$/.test(second)) return read(`yarn global ${second}`, { family: "package" });
+    const named = words.slice(2).filter((word) => word.dynamic || !word.value.startsWith("-"));
+    if ((second === "add" || second === "upgrade") && named.length) {
+      return unknown(`yarn global ${second}`, `It installs ${shown(named, 3).join(", ")} from the registry for every project; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
+    }
+    return second === "remove" || second === "upgrade" ? change(`yarn global ${second}`, { family: "package", impact: "Changes globally installed packages." }) : unknown(`yarn global ${second}`.trim(), "It is a yarn global command Glyph does not know.", { family: "package" });
+  }
+  // A yarn plugin, or a yarn release from a URL or file, runs with every
+  // later yarn command.
+  if (tool === "yarn" && ((verb === "plugin" && second === "import") || (verb === "set" && second === "version" && !/^(?:stable|canary|latest|berry|classic|\d+(?:\.\d+){0,2})$/.test(lit(words[2]) ?? "")) || (verb === "policies" && second === "set-version" && words[2] !== undefined && (words[2].dynamic || /[/:]/.test(words[2].value))))) {
+    return unknown(`yarn ${verb} ${second}`, "It installs yarn code that runs with every later yarn command, from a source Glyph cannot read.", { family: "package" });
+  }
+  if (NODE_ADDS.has(verb) && input.args.some((word) => !word.dynamic && /^--registry(?:=|$)/.test(word.value))) {
+    return unknown(`${tool} ${verb}`, "It installs from the registry it names, whose packages and install scripts Glyph cannot read.", { family: "package" });
   }
   // Adding a named package fetches code from the registry whose install
   // scripts run here; installing the project's own lockfile does not add any.
@@ -1587,7 +1664,34 @@ const PACKAGE_DESTRUCTIVE = /^(?:purge|autoremove|autopurge|cleanup|clean|zap)$/
 const PIP_VALUES = new Set(["-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
   "-t", "--target", "--prefix", "--root", "--src", "--upgrade-strategy", "--python-version", "--platform", "--implementation", "--abi", "--only-binary",
   "--no-binary", "--progress-bar", "--log", "--cache-dir", "--trusted-host", "--proxy", "--timeout", "--retries", "--exists-action", "--cert",
-  "--client-cert", "-C", "--config-settings", "--report", "--python", "-p"]);
+  "--client-cert", "-C", "--config-settings", "--report", "--python", "-p", "--index", "--default-index"]);
+
+/** Where pip-style arguments fetch packages from besides the default index:
+ *  another index, a requirements or constraints file at a URL, an editable
+ *  checkout from version control, or find-links at a URL. Values may be
+ *  attached (--index-url=…, -r…). */
+function remoteSources(args: readonly ShellWord[]): string[] {
+  const sources: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const word = args[index];
+    if (word.dynamic || !word.value.startsWith("-") || word.value === "-") continue;
+    let name = word.value;
+    let value: ShellWord | undefined;
+    const equals = name.indexOf("=");
+    if (name.startsWith("--") && equals > 0) { value = { ...word, value: name.slice(equals + 1) }; name = name.slice(0, equals); }
+    else if (!name.startsWith("--") && name.length > 2 && PIP_VALUES.has(name.slice(0, 2))) { value = { ...word, value: name.slice(2) }; name = name.slice(0, 2); }
+    else if (PIP_VALUES.has(name)) { value = args[index + 1]; index++; }
+    if (!value) continue;
+    const remote = value.dynamic || /:\/\/|^(?:git|hg|svn|bzr)\+|@/.test(value.value);
+    if (/^(?:-i|--index-url|--extra-index-url|--index|--default-index)$/.test(name) || (remote && /^(?:-r|--requirement|-c|--constraint|-e|--editable|-f|--find-links)$/.test(name))) {
+      sources.push(value.dynamic ? "a source chosen when the command runs" : value.value);
+    }
+  }
+  return sources;
+}
+
+const installsFrom = (operation: string, sources: readonly string[]): ToolVerdict =>
+  unknown(operation, `It fetches packages from ${sources.slice(0, 3).join(", ")}, which Glyph cannot read; their install and build scripts run on this machine.`, { family: "package" });
 
 /** Packages named on the command line rather than the project's own files. */
 function namedPackages(args: readonly ShellWord[]): ShellWord[] {
@@ -1601,11 +1705,18 @@ function namedPackages(args: readonly ShellWord[]): ShellWord[] {
   return named;
 }
 
-const installsNamed = (tool: string, named: readonly ShellWord[]): ToolVerdict =>
-  unknown(`${tool} install`, `It installs ${shown(named, 3).join(", ")} from a package index; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
+const installsNamed = (operation: string, named: readonly ShellWord[]): ToolVerdict =>
+  unknown(operation, `It installs ${shown(named, 3).join(", ")} from a package index; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
 
-/** Package managers whose `add` or `install` takes package names. */
-const NAMED_INSTALL: Readonly<Record<string, readonly string[]>> = { uv: ["add"], poetry: ["add"], pipenv: ["install"], pipx: ["install", "inject"] };
+/** Package managers whose `add` or `install` takes package names. Gems
+ *  build native extensions, conda packages run link scripts, Homebrew
+ *  formulae and taps are Ruby code, and Composer packages can bring
+ *  plugins: all of it runs here. */
+const NAMED_INSTALL: Readonly<Record<string, readonly string[]>> = {
+  uv: ["add"], poetry: ["add"], pipenv: ["install"], pipx: ["install", "inject"],
+  gem: ["install", "update"], bundle: ["add"], bundler: ["add"], composer: ["require"],
+  brew: ["install", "reinstall", "upgrade", "tap"], port: ["install"], conda: ["install"], mamba: ["install"], micromamba: ["install"],
+};
 
 const systemPackage: ToolHandler = (input) => {
   const name = input.program;
@@ -1616,14 +1727,27 @@ const systemPackage: ToolHandler = (input) => {
   if (/^(?:publish|upload|push|release|deploy|yank)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: true, impact: "Publishes or changes a package in a registry." });
   if (PACKAGE_DESTRUCTIVE.test(verb)) return destroy(`${name} ${verb}`, `${name} ${verb} removes packages, caches or configuration.`, { family: "package", impact: "Removes packages, caches or configuration." });
   const after = input.args.slice(input.args.indexOf(words[0]) + 1);
-  if (name === "uv" && verb === "pip" && lit(words[1]) === "install") {
-    const named = namedPackages(after.slice(after.indexOf(words[1]) + 1));
-    if (named.length) return installsNamed("uv pip", named);
+  // composer global COMMAND is COMMAND for every project.
+  if (name === "composer" && verb === "global" && words.length > 1) return systemPackage({ ...input, args: after });
+  // Another index or a remote requirements file for any uv command.
+  if (name === "uv" || name === "pipenv") {
+    const sources = remoteSources(after);
+    if (sources.length) return installsFrom(`${name} ${verb}`, sources);
   }
+  const sub = lit(words[1]) ?? "";
+  // uv pip install, uv tool install or run, poetry self add: named
+  // packages from the index.
+  if ((name === "uv" && verb === "pip" && sub === "install") || (name === "uv" && verb === "tool" && /^(?:install|upgrade|run)$/.test(sub)) || (name === "poetry" && verb === "self" && /^(?:add|install)$/.test(sub))) {
+    const named = namedPackages(after.slice(after.indexOf(words[1]) + 1));
+    if (named.length) return installsNamed(`${name} ${verb} ${sub}`, named);
+  }
+  if (name === "uv" && verb === "tool" && /^(?:list|dir)$/.test(sub)) return read(`uv tool ${sub}`, { family: "package" });
+  if (name === "poetry" && verb === "self" && /^(?:show)$/.test(sub)) return read("poetry self show", { family: "package" });
   if ((NAMED_INSTALL[name] ?? []).includes(verb)) {
     const named = namedPackages(after);
     if (named.length) return installsNamed(`${name} ${verb}`, named);
   }
+  if (name === "pipx" && verb === "run") return unknown("pipx run", "pipx run downloads a package and runs its program, which Glyph cannot read.", { family: "package" });
   if (/^(?:run|exec|x|shell|script)$/.test(verb)) {
     const rest = words.slice(1);
     if (!rest.length) return unknown(`${name} ${verb}`, `${name} ${verb} opens a shell or runs a project script.`, { family: "package" });
@@ -1632,6 +1756,11 @@ const systemPackage: ToolHandler = (input) => {
   }
   return change(`${name} ${verb}`, { family: "package", impact: "Installs, removes or updates software; install scripts may run." });
 };
+
+/** cargo install and cargo add options that take a value. */
+const CARGO_INSTALL_VALUES = new Set(["--version", "--vers", "--git", "--branch", "--tag", "--rev", "--path", "--root", "--index", "--registry", "--bin",
+  "--example", "--features", "-F", "--target", "--target-dir", "-j", "--jobs", "--profile", "--color", "--message-format", "-Z", "--rename", "--package",
+  "-p", "--manifest-path", "--lockfile-path"]);
 
 const BUILD_STEPS = /^(?:build|test|check|clippy|fmt|doc|bench|run|clean|vet|tidy|generate|lint|compile|verify|package|install|assemble|bundle|tasks|dependencies|validate|sync|get|mod|work|fix|add|remove|update|new|restore|init|tree|metadata|search|vendor|format)$/;
 
@@ -1642,6 +1771,23 @@ const buildTool: ToolHandler = (input) => {
   if (onlyVersion(input.args) || verb === "version" || verb === "help") return read(`${name} ${verb}`.trim(), { family: "package" });
   if (/^(?:publish|deploy|release|push|upload|yank|login|owner)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: verb !== "login", impact: "Publishes to a registry or deploys." });
   if (name === "go" && verb === "generate") return unknown("go generate", "go generate runs commands named in the source files.", { family: "package" });
+  // cargo install CRATE and cargo add CRATE bring in code from crates.io (or
+  // the git repository or registry named); its build scripts run here.
+  if (name === "cargo" && (verb === "install" || verb === "add")) {
+    const crates: ShellWord[] = [];
+    let remote: string | null = null;
+    const after = input.args.slice(input.args.indexOf(words[0]) + 1);
+    for (let index = 0; index < after.length; index++) {
+      const word = after[index];
+      if (word.dynamic || !word.value.startsWith("-")) { crates.push(word); continue; }
+      const option = word.value.split("=", 1)[0];
+      if (/^--(?:git|index|registry)$/.test(option)) remote ??= option;
+      if (!word.value.includes("=") && CARGO_INSTALL_VALUES.has(option)) index++;
+    }
+    if (crates.length || remote) {
+      return unknown(`cargo ${verb}`, `It builds ${crates.length ? shown(crates, 3).join(", ") : "a crate"} from ${remote ? `the source given with ${remote}` : "crates.io"}; build scripts run on this machine and Glyph cannot read them.`, { family: "package" });
+    }
+  }
   const flag = (pattern: RegExp) => input.args.find((word) => !word.dynamic && pattern.test(word.value))?.value.split("=", 1)[0];
   const runner = name === "go" ? flag(/^--?(?:toolexec|exec|vettool)(?:=|$)/) : name === "cargo" ? flag(/^--config(?:=|$)/) : name === "gradle" ? flag(/^(?:-I|--init-script)(?:=|$)/) : undefined;
   if (runner) return unknown(`${name} ${runner}`, `${name} ${runner} makes the build run another program or load code from settings Glyph cannot read.`, { family: "package" });
@@ -1666,6 +1812,19 @@ const buildTool: ToolHandler = (input) => {
  *  further makefiles. */
 const MAKE_PROGRAM_VARIABLES = /^(?:SHELL|\.SHELLFLAGS|MAKESHELL|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKEFILES)$/;
 
+/** Make variables recipes commonly run as the command itself. */
+const MAKE_COMMAND_VARIABLES = /^(?:RM|MKDIR|INSTALL|CP|MV|LN|PYTHON\d*|PERL|RUBY|NODE|NPM|GO|CARGO|DOCKER|SED|AWK|SH|BASH|MAKE|CMAKE|PIP\d*|JAVA|JAVAC|TAR|CURL|WGET|GIT|ECHO|PRINTF)$/;
+
+/** Why a make variable set here could run a command: make puts its value
+ *  into recipe lines the shell runs, so shell punctuation starts another
+ *  command, and a command variable with arguments is another program. */
+function makeVariableRisk(name: string, value: string): string | null {
+  if (/[;|&<>()\n\\'"]/.test(value)) return `The make variable ${name} holds shell punctuation; make puts it into recipe lines the shell runs, where it can start another command.`;
+  if (codeEnvironmentVariable(name, value)) return `It sets ${name}, which make runs as a command or passes to the compiler, to something other than a plain compiler or plain flags.`;
+  if (MAKE_COMMAND_VARIABLES.test(name) && /\s/.test(value.trim())) return `It sets ${name}, which recipes run as a command, to a command with arguments.`;
+  return null;
+}
+
 const make: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, flags({ values: ["-C", "--directory", "-f", "--file", "--makefile", "-j", "--jobs", "-l", "--load-average", "-o", "-W", "-I", "--include-dir", "-E", "--eval", "--what-if", "--new-file", "--assume-new", "--old-file", "--assume-old"], booleans: ["-n", "--dry-run", "--just-print", "-k", "--keep-going", "-s", "--silent", "-B", "--always-make", "-q", "--question", "-i", "-e", "-r", "-R", "-w", "--no-print-directory", "-d", "--debug", "-p", "--print-data-base", "-t", "--touch", "-v", "--version", "-h", "--help"] }));
   const directory = option(parsed, "-C", "--directory");
@@ -1685,6 +1844,13 @@ const make: ToolHandler = (input) => {
       return unknown("make", `The make variable ${name || "set here"} holds a make function or text built when the command runs, which can run shell commands when make expands it.`, { family: "package", folder });
     }
     if (MAKE_PROGRAM_VARIABLES.test(name)) return unknown("make", `It sets ${name}, which changes the shell, options or makefiles make uses.`, { family: "package", folder });
+    const risk = makeVariableRisk(name, word.value.slice(at + 1));
+    if (risk) return unknown("make", risk, { family: "package", folder });
+  }
+  // make reads every environment variable as a make variable too.
+  for (const [name, word] of input.env) {
+    const risk = runtimeWord(word) ? null : makeVariableRisk(name, word.value);
+    if (risk) return unknown("make", risk, { family: "package", folder });
   }
   // A dry run still reads the makefiles: $(shell …) in them runs, and so do
   // recipe lines marked +.
@@ -1771,10 +1937,14 @@ const pipHandler: ToolHandler = (input) => {
   const verbWord = nonOptions(input.args)[0];
   const verb = lit(verbWord) ?? "";
   if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
-  if (PACKAGE_READ.test(verb) || verb === "download" || verb === "hash" || verb === "debug" || verb === "inspect") return read(`${input.program} ${verb}`, { family: "package" });
-  if (verb === "install") {
-    const named = namedPackages(input.args.slice(input.args.indexOf(verbWord) + 1));
-    if (named.length) return installsNamed(input.program, named);
+  if (PACKAGE_READ.test(verb) || verb === "hash" || verb === "debug" || verb === "inspect") return read(`${input.program} ${verb}`, { family: "package" });
+  // download and wheel build source packages, which runs their build code.
+  if (verb === "install" || verb === "download" || verb === "wheel") {
+    const after = input.args.slice(input.args.indexOf(verbWord) + 1);
+    const sources = remoteSources(after);
+    if (sources.length) return installsFrom(`${input.program} ${verb}`, sources);
+    const named = namedPackages(after);
+    if (named.length) return installsNamed(`${input.program} ${verb}`, named);
   }
   return change(`${input.program} ${verb}`.trim(), { family: "package", impact: "Installs or removes Python packages; install scripts may run." });
 };
@@ -1820,6 +1990,11 @@ const printers: ToolHandler = (input) => {
   const variable = input.args[at + 1];
   if (!variable || variable.dynamic || codeEnvironmentVariable(variable.value.replace(/\[.*$/, "")) || plantsSubstitution(variable.value)) {
     return unknown("printf -v", "printf -v sets a variable that changes which program runs, or one chosen when the command runs.", { family: "shell" });
+  }
+  // The stored text: $, a backtick, or an escape that prints one (\044,
+  // \x24, \u0024) can make a command substitution that arithmetic runs.
+  if (input.args.slice(at + 2).some((word) => runtimeWord(word) || /[$`]|\\(?:[0-7]|[xuU])/.test(word.value))) {
+    return unknown("printf -v", `printf -v stores text in ${variable.value} that can hold a command substitution; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.`, { family: "shell" });
   }
   return change("printf -v", { family: "shell" });
 };

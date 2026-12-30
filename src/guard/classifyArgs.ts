@@ -341,12 +341,49 @@ const CODE_ENVIRONMENT = new RegExp(`^(?:${[
   "NODE_OPTIONS", "NODE_PATH", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME", "PERL5OPT", "PERL5LIB", "RUBYOPT", "RUBYLIB",
   "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH", "RUSTC_WRAPPER", "RUSTC", "[Nn][Pp][Mm]_[Cc][Oo][Nn][Ff][Ii][Gg]_[A-Za-z0-9_]+",
   "RIPGREP_CONFIG_PATH", "FZF_DEFAULT_COMMAND", "FZF_DEFAULT_OPTS", "FZF_DEFAULT_OPTS_FILE", "BAT_CONFIG_PATH", "WGETRC", "CURL_HOME",
+  // Options a pager, man, make or a build tool reads on every run: LESS='+!cmd',
+  // GOFLAGS=-toolexec=…, MAKEFLAGS=--eval=…, JVM -javaagent:….
+  "MANOPT", "GOFLAGS", "GOENV", "GOTOOLCHAIN", "MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS", "MAKEFILES", "MAKESHELL",
+  "MAVEN_OPTS", "MAVEN_ARGS", "GRADLE_OPTS", "JAVA_OPTS", "RUSTFLAGS", "RUSTDOCFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_HOME",
+  "CARGO_BUILD_[A-Z_]+", "CARGO_TARGET_[A-Z0-9_]+_(?:LINKER|RUNNER|RUSTFLAGS)", "BUNDLE_GEMFILE", "GEM_HOME", "GEM_PATH", "PYTHONUSERBASE",
+  // Where packages come from.
+  "GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOSUMCHECK", "GOINSECURE", "PIP_(?:INDEX_URL|EXTRA_INDEX_URL|FIND_LINKS|CONFIG_FILE)",
+  "UV_(?:INDEX_URL|EXTRA_INDEX_URL|INDEX|DEFAULT_INDEX|FIND_LINKS|CONFIG_FILE)", "YARN_(?:REGISTRY|NPM_REGISTRY_SERVER|RC_FILENAME|YARN_PATH)",
   // zsh arrays tied to the variables above, and hooks run at every prompt.
   "path", "fpath", "cdpath", "module_path", "(?:precmd|preexec|chpwd|periodic|zshaddhistory|zshexit)_functions",
 ].join("|")})$`);
 
-export function codeEnvironmentVariable(name: string): boolean {
-  return CODE_ENVIRONMENT.test(name);
+/** Variables makefiles and build tools run as a command. */
+const BUILD_COMMAND = /^(?:CC|CXX|CPP|LD|AR|AS|NM|RANLIB|STRIP|OBJCOPY|FC|F77|HOSTCC|HOSTCXX)$/;
+/** Variables they put into a compiler or linker command. */
+const BUILD_FLAGS = /^(?:[A-Z]*FLAGS|LDLIBS|LIBS)$/;
+/** A compiler or binutils program, optionally through ccache. */
+const SAFE_BUILD_TOOL = /^(?:s?ccache )?(?:\/usr(?:\/local)?\/bin\/|\/opt\/homebrew\/bin\/)?(?:[a-z0-9_]+(?:-[a-z0-9_]+)*-)?(?:gcc|g\+\+|cc|c\+\+|cpp|clang|clang\+\+|clang-cpp|ld|ld\.lld|ld\.gold|lld|ar|as|nm|ranlib|strip|objcopy|gfortran|icc|icx|icpx|tcc|emcc|em\+\+|llvm-(?:ar|nm|ranlib|strip|objcopy))(?:-\d+(?:\.\d+)*)?$/;
+/** Compiler options that run another program or load code into the
+ *  compiler: -wrapper, -fplugin, -B, -specs, response files, plugins given
+ *  to the linker or assembler. */
+const RISKY_BUILD_FLAG = /^(?:-wrapper|-fplugin|-B|--?specs|-Xclang|-Xlinker|-Xassembler|-Xpreprocessor|--plugin|-load|@)|^-W[lap],.*(?:plugin|load|wrap|specs)|^-fuse-ld=.*\//;
+const FLAG_VALUE = /^-(?:isystem|framework|arch|isysroot|include|I|L|D|U|x)$/;
+
+function plainBuildFlags(value: string): boolean {
+  if (/[;|&<>()$`\\'"\n]/.test(value)) return false;
+  const tokens = value.trim().split(/\s+/).filter(Boolean);
+  return tokens.every((token, index) => !RISKY_BUILD_FLAG.test(token) && (token.startsWith("-") || FLAG_VALUE.test(tokens[index - 1] ?? "")));
+}
+
+/** A variable that decides which program runs or what it loads. With a
+ *  value, a compiler variable naming a plain compiler, or plain compiler
+ *  flags, does not count; without one (null) Glyph cannot tell. */
+/** less options that only change how it shows text; any other (+cmd,
+ *  -k, -o, --lesskey-src, -T) can run a command or write a file. */
+const PLAIN_LESS_OPTION = /^(?:-[FRXSiIMmNnrQqeEKWwJ~]+|-[xzjy#]\d+|--(?:mouse|use-color|RAW-CONTROL-CHARS|quit-if-one-screen|no-init|chop-long-lines|ignore-case|IGNORE-CASE|LONG-PROMPT|LINE-NUMBERS|quiet|silent|status-column|tabs=\d+|window=-?\d+))$/;
+
+export function codeEnvironmentVariable(name: string, value: string | null = null): boolean {
+  if (CODE_ENVIRONMENT.test(name)) return true;
+  if (name === "LESS") return value === null || !value.trim().split(/\s+/).filter(Boolean).every((token) => PLAIN_LESS_OPTION.test(token));
+  if (BUILD_COMMAND.test(name)) return value === null || !SAFE_BUILD_TOOL.test(value.trim());
+  if (BUILD_FLAGS.test(name)) return value === null || !plainBuildFlags(value);
+  return false;
 }
 
 /** Literal text containing `$(` or a backtick: stored in a variable or
