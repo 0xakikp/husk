@@ -490,9 +490,12 @@ export function BrowserPanel({
      onto the web), or a file inside this local preview's folder (never one
      outside it). Only a click opens it. */
   const popupPath = notice?.reason === "popup" ? fileUrlPath(notice.url) : null;
+  // The folder this local preview may read: its chosen file's, as checked natively
+  // (the folder Glyph shows may be written with ~).
+  const scope = preview.source.kind === "local" ? preview.source.path.replace(/\/[^/]*$/, "") : null;
   const popupTarget: PreviewSource | null = !notice || (notice.reason !== "popup" && notice.reason !== "leaves-local") ? null
     : /^https?:/.test(notice.url) ? { kind: "web", url: notice.url }
-      : popupPath && local && popupPath.startsWith(`${local.folder.replace(/\/+$/, "")}/`) ? { kind: "local", path: popupPath }
+      : popupPath && scope && popupPath.startsWith(`${scope}/`) ? { kind: "local", path: popupPath }
         : null;
   const errors = entries.filter((entry) => !entry.glyph && entry.level === "error").length;
   const warnings = entries.filter((entry) => !entry.glyph && entry.level === "warn").length;

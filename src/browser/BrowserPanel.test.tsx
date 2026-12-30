@@ -165,26 +165,28 @@ describe("a preview surface", () => {
 
   it("offers a local page's blocked window only for a file in its own folder", async () => {
     const onOpenPreview = vi.fn();
-    const id = openPreview({ kind: "local", path: "/site/index.html" })!;
-    native.create.mockResolvedValueOnce({ url: "file:///site/index.html", local: { name: "index.html", folder: "/site" }, removedCredentials: false });
+    // Glyph shows a folder in the home folder with ~; the scope is the real one.
+    const id = openPreview({ kind: "local", path: "/home/fixture/site/index.html" })!;
+    native.create.mockResolvedValueOnce({ url: "file:///home/fixture/site/index.html", local: { name: "index.html", folder: "~/site" }, removedCredentials: false });
     await render(id, "tab", { onOpenPreview });
     await vi.waitFor(() => expect(native.create).toHaveBeenCalled());
     const label = native.create.mock.calls[0][0];
+    expect(host.textContent).toContain("Reads only the files in ~/site.");
     const offer = () => [...host.querySelectorAll("button")].find((item) => item.textContent === "open as new preview");
     const blocked = (url: string) => act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "popup", url, name: null }); });
-    await blocked("file:///elsewhere/notes.html");
+    await blocked("file:///home/fixture/elsewhere/notes.html");
     expect(host.textContent).toContain("Blocked window");
     expect(offer()).toBeUndefined();
-    await blocked("file:///site-copy/page.html");
+    await blocked("file:///home/fixture/site-copy/page.html");
     expect(offer()).toBeUndefined();
-    await blocked("file:///site/about.html");
+    await blocked("file:///home/fixture/site/about.html");
     await act(async () => offer()!.click());
-    expect(onOpenPreview).toHaveBeenCalledExactlyOnceWith({ kind: "local", path: "/site/about.html" });
+    expect(onOpenPreview).toHaveBeenCalledExactlyOnceWith({ kind: "local", path: "/home/fixture/site/about.html" });
     // A link onto the web never loads in the local preview; it can open as a web preview of its own.
     await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "leaves-local", url: "https://example.com/docs", name: null }); });
     await act(async () => offer()!.click());
     expect(onOpenPreview).toHaveBeenLastCalledWith({ kind: "web", url: "https://example.com/docs" });
-    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "outside-folder", url: "file:///elsewhere/notes.html", name: null }); });
+    await act(async () => { for (const cb of native.listeners.blocked) cb({ label, reason: "outside-folder", url: "file:///home/fixture/elsewhere/notes.html", name: null }); });
     expect(offer()).toBeUndefined();
   });
 
