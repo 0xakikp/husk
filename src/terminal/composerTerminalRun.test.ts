@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAiTask } from "../ai/taskMode";
 import { setActiveTerminalCwd, setActiveTerminalPtyId, setActiveTerminalRunner, type TerminalRunFailureReason } from "../ai/terminalContext";
-import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
+import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyNoTerminalInView, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { toast } from "../toast";
 import { isBindingActive, type ExecutionReview } from "../guard/executionReview";
 
@@ -81,6 +81,14 @@ it("distinguishes unknown working directory from absence of a terminal", () => {
   setActiveTerminalPtyId(null);
   notifyTerminalFolderUnavailable();
   expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: "No active terminal" }));
+});
+
+it("says how to run from the full view, which shows no terminal, whatever terminal was used last", () => {
+  const runner = vi.fn(() => ({ ok: true as const }));
+  setActiveTerminalRunner(runner);
+  notifyNoTerminalInView();
+  expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: "No terminal in view", message: expect.stringContaining("Side by side") }));
+  expect(runner).not.toHaveBeenCalled();
 });
 
 /* Production Guard (Phase 10C) · A1 decisions after the review. */

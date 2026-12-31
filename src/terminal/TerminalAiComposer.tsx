@@ -131,7 +131,7 @@ import { toast as showToast } from "../toast";
 import { detachedChat, useDetachedChat } from "../ai/popout";
 import { useChatWindow } from "../ai/useChatWindow";
 import { getWorkspaceRunDecision } from "./commandRun";
-import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
+import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyNoTerminalInView, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { CommandResultShare } from "./CommandResultShare";
 import { ComposerResponse } from "./ComposerResponse";
 import { ComposerTip } from "./composerTip";
@@ -2863,6 +2863,8 @@ export function TerminalAiComposer({
     setPilotRequest(null);
     setPendingWorkspaceRun(null);
     setPendingRun(null);
+    // No review here: an approval for a terminal out of view could never run.
+    if (variant === "full") { notifyNoTerminalInView(); return; }
     const planned = planCommandRun(cmd);
     if (planned.kind === "ready") void reviewAndRun(planned.plan);
   };

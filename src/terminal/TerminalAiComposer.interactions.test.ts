@@ -207,9 +207,12 @@ it("attaches no scrollback from a terminal that shows held output, and offers to
   expect(source).toContain("{(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (");
 });
 
-it("names no terminal beside Run in the full view, where none is in view", () => {
+it("names no terminal beside Run in the full view, where none is in view, and reviews nothing there", () => {
   expect(source).toContain('const runTarget = useMemo(() => variant === "full" ? FULL_VIEW_RUN_TARGET : runTargetSummary(protectionAssignments, activeLeafId),');
   expect(source).toContain('text: "No terminal in view",');
+  const run = source.slice(source.indexOf("const runCommand = (command: string) => {"), source.indexOf("const validateApprovalTarget"));
+  expect(run).toContain('if (variant === "full") { notifyNoTerminalInView(); return; }');
+  expect(run.indexOf("notifyNoTerminalInView()")).toBeLessThan(run.indexOf("planCommandRun(cmd)"));
 });
 
 it("names the workspace switches for assistive technology, not by their on/off text", () => {

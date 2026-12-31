@@ -43,6 +43,16 @@ const TERMINAL_RUN_FAILURES: Record<TerminalRunFailureReason, { title: string; m
   },
 };
 
+/** The full Ask Glyph view covers every terminal, and Glyph writes only to the
+ *  terminal in view, so Run there stops before any review. */
+export function notifyNoTerminalInView(): void {
+  toast({
+    title: "No terminal in view",
+    message: "Glyph runs a command only in a terminal you can see. Use Side by side to keep this conversation beside its terminal, then run the command there.",
+    variant: "info",
+  });
+}
+
 export function notifyTerminalFolderUnavailable(): void {
   toast(getActiveTerminalPtyId() === null
     ? TERMINAL_RUN_FAILURES["no-terminal"]
