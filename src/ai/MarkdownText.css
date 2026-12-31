@@ -11,3 +11,30 @@
 .wb-md-task.is-done .wb-md-task-mark { color: var(--primary); }
 .wb-md-task.is-done .wb-md-li-text { color: color-mix(in srgb, var(--muted-foreground) 90%, transparent); }
 :root[data-glyph] .wb-md-task.is-done .wb-md-task-mark { color: var(--glyph-accent); }
+
+/* Reply text in every appearance, docked and detached alike (this sheet loads
+   with MarkdownText in both windows): list markers sit on the text's
+   baseline, headings get a little air, and inline code and file references
+   are chips on the field material, without an outline. */
+:root[data-glyph] .wb-md-li { align-items: baseline; }
+:root[data-glyph] .wb-md-marker { padding-top: 0; color: var(--glyph-accent); }
+:root[data-glyph] .wb-md-heading { color: var(--glyph-text); }
+:root[data-glyph] .wb-md-heading:not(:first-child) { margin-top: var(--glyph-space-1); }
+:root[data-glyph] .wb-md-bold { color: var(--glyph-text); }
+:root[data-glyph] .wb-inline-code {
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--glyph-radius-xs);
+  background: var(--glyph-chip);
+  color: var(--glyph-chip-text);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+:root[data-glyph] .wb-file-ref {
+  color: var(--glyph-accent);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] .wb-file-ref:hover {
+  background: color-mix(in srgb, var(--glyph-accent) 16%, var(--glyph-chip));
+  color: var(--glyph-accent);
+}

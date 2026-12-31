@@ -4,6 +4,8 @@
 .composer-ordered-code-block > .composer-code-header { border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0; }
 .composer-ordered-code-block > .composer-code-pre { border-radius: 0 0 var(--glyph-radius-md) var(--glyph-radius-md); }
 .composer-save-menu { position: relative; }
+/* A floating card like the other menus: rows inset so their corners are
+   concentric with it. */
 .composer-save-options {
   position: absolute;
   top: calc(100% + 4px);
@@ -12,22 +14,64 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 2px;
   min-width: 168px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-sm);
-  background: var(--background);
+  padding: var(--glyph-float-inset);
+  border: var(--glyph-border-width) solid var(--glyph-edge, var(--border));
+  border-radius: var(--glyph-radius-lg);
+  background: var(--popover, var(--background));
+  box-shadow: var(--elev-2);
 }
-.composer-save-options .composer-code-header-btn { justify-content: flex-start; white-space: nowrap; padding: 6px 8px; }
+.composer-save-options .composer-code-header-btn { justify-content: flex-start; white-space: nowrap; min-height: var(--glyph-control-md); padding: 0 8px; }
 
-/* Production Guard: where Run sends a command, in the header's quiet text. */
-.composer-run-target {
+/* Header layout: wraps as whole groups, never button by button. */
+.composer-ordered-code-block > .composer-code-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 2px;
+}
+.composer-ordered-code-block > .composer-code-header > .lang {
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+}
+.composer-code-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+/* The language takes the spare width, so on one row the actions sit
+   together at the right; wrapped, the run group's auto margin keeps it
+   right-aligned on its own row. */
+.composer-code-run {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  align-items: center;
+  gap: 8px;
+}
+.composer-code-run > .composer-run-btn { flex: none; white-space: nowrap; }
+.composer-ordered-code-block > .composer-code-header > .composer-code-manual {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* Production Guard: where Run sends a command, in the header's quiet text. */
+.composer-run-target {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
   color: var(--glyph-secondary, var(--muted-foreground));
 }

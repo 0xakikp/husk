@@ -48,15 +48,19 @@
 }
 .popout-thread article, .chat-popout footer { max-width: 760px; margin-inline: auto; }
 .popout-thread article { margin-bottom: 22px; }
-.popout-thread article[data-user="true"] {
-  background: var(--bg-2);
-  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-  padding: 10px 14px;
-  border-radius: var(--glyph-radius-md);
-}
-.popout-author { margin-bottom: 5px; color: var(--primary); font-size: 12px; font-weight: 600; }
+/* The reading column of the docked chat (CORE .reading): the question is
+   emphasised text under a small "YOU", not a bubble; replies carry the
+   accent author line. */
+.popout-thread { line-height: 1.64; }
+.popout-author { margin-bottom: 8px; color: var(--glyph-accent, var(--primary)); font: 560 13px/1.2 var(--glyph-ui, var(--font-sans)); }
 .popout-question, .popout-thread .wb-md { white-space: pre-wrap; }
-.popout-thread [data-user="true"] .popout-author { color: var(--text-muted); }
+.popout-question { font-weight: 520; color: var(--glyph-text, var(--text)); }
+.popout-thread [data-user="true"] .popout-author {
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 590 11px/1 var(--glyph-ui, var(--font-sans));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
 .popout-thread .wb-md-gap { height: 10px; }
 .popout-thread .wb-md-heading { color: var(--text-strong); font-size: 14px; margin-bottom: 5px; }
 .popout-thread .wb-md-li { display: flex; gap: 8px; margin: 3px 0; }
@@ -72,13 +76,27 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.popout-snippet { margin: 12px 0; overflow: hidden; border-radius: var(--glyph-radius-md); border: 1px solid var(--border-2); }
-.popout-snippet-bar { background: var(--bg-2); justify-content: space-between; padding: 2px 5px 2px 12px; border-bottom: 1px solid var(--border); }
-.popout-snippet-bar > span { color: var(--text-muted); font: 11px/1.4 var(--font-mono); }
+/* Code as in the docked chat: the code tone, its quiet left rule and one
+   label row, with no outline. */
+.popout-snippet {
+  margin: 12px 0;
+  overflow: hidden;
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-ask-code, var(--bg-2));
+  box-shadow: inset 2px 0 0 var(--glyph-ask-rule, var(--border-2));
+}
+.popout-snippet-bar { justify-content: space-between; padding: 4px 6px 0 12px; }
+.popout-snippet-bar > span {
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 560 11px/1.4 var(--glyph-ui, var(--font-sans));
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.chat-popout .popout-snippet-bar button { min-height: var(--glyph-control-sm); padding: 0 7px; }
 .popout-snippet pre {
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: 12px;
+  padding: 2px 12px 11px;
   margin: 0;
   font: 13px/1.6 var(--font-mono);
   white-space: pre;
@@ -123,7 +141,6 @@
 .chat-popout .popout-input button:disabled { background: var(--bg-elev); color: var(--text-muted); }
 @media (width < 420px) {
   .chat-popout header button span { display: none; }
-  .popout-thread article[data-user="true"] { padding: 8px 10px; }
 }
 
 /* Detached parity (Phase 08B): scope, model, task and review. */
