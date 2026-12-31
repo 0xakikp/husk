@@ -339,10 +339,17 @@ it("tells no checks from checks it could not read, and never guesses what is req
 
 it("reads the changes as one diff and says when it was cut short", async () => {
   const text = "diff --git a/src/app.ts b/src/app.ts\r\n--- a/src/app.ts\r\n+++ b/src/app.ts\r\n@@ -1 +1 @@\r\n-old\r\n+new\r\n";
-  answer(() => out(text));
+  answer((args) => args[1] === "view" ? out(JSON.stringify({ headRefOid: HEAD })) : out(text));
   const result = await githubPullRequests.diff(context(ASSIGNED), 42, HEAD);
   expect(requests()[0]).toMatchObject({ args: ["pr", "diff", "42", "--repo", "github.com/team/app", "--color", "never"], account: { login: "fixture-work" } });
+  // The head is read again after, as the same account (Phase 12 audit).
+  expect(requests()[1]).toMatchObject({ args: ["pr", "view", "42", "--repo", "github.com/team/app", "--json", "headRefOid"], account: { login: "fixture-work" } });
   expect(result).toMatchObject({ text: text.replace(/\r\n/g, "\n"), limited: false, headOid: HEAD });
+  // Pushed to while it was read: not shown as the head that was read.
+  answer((args) => args[1] === "view" ? out(JSON.stringify({ headRefOid: "b".repeat(40) })) : out(text));
+  await expect(githubPullRequests.diff(context(ASSIGNED), 42, HEAD)).rejects.toThrow(/changed while Glyph read its changes/);
+  answer((args) => args[1] === "view" ? out("", 1, "HTTP 502") : out(text));
+  await expect(githubPullRequests.diff(context(ASSIGNED), 42, HEAD)).rejects.toThrow(/could not read the head of pull request #42/);
   answer(() => out(text, 0, "", { truncated: true }));
   expect((await githubPullRequests.diff(context(), 42, null)).limited).toBe(true);
   answer(() => out("x".repeat(1_000_050)));
@@ -457,6 +464,11 @@ it("says when GitHub may have published it, and throws only when nothing was", a
   expect(await send(out("", null, "", { timed_out: true }))).toEqual({ outcome: "unknown", said: "" });
   expect(await send(out("", null, "pipe closed"))).toEqual({ outcome: "unknown", said: "The GitHub CLI said: “pipe closed”" });
   expect(await send(out("", 1, "HTTP 502: Bad Gateway"))).toEqual({ outcome: "unknown", said: "The GitHub CLI said: “HTTP 502: Bad Gateway”" });
+  // Go's HTTP client after the request went out (Phase 12 audit).
+  for (const said of ['Post "https://api.github.com/graphql": EOF', "http2: client connection lost", "http2: server sent GOAWAY and closed the connection",
+    "context deadline exceeded (Client.Timeout exceeded while awaiting headers)", "net/http: request canceled", "read tcp: use of closed network connection"]) {
+    expect((await send(out("", 1, said))).outcome).toBe("unknown");
+  }
   await expect(send(out("", 1, "GraphQL: Head branch was modified. Review and try the merge again."))).rejects.toThrow("GitHub did not accept it, so nothing was published. The GitHub CLI said: “GraphQL: Head branch was modified. Review and try the merge again.”");
   // The native side's refusals are its own words.
   await expect(send("Pull request #42 changed since you read it: its head is now fffffff, not aaaaaaa. Nothing was published. Read it again, then review the new changes.")).rejects.toThrow("changed since you read it");

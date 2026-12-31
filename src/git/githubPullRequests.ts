@@ -405,6 +405,17 @@ async function loadDiff(context: PullRequestContext, number: number, headOid: st
   const target = pullNumber(number);
   const output = await gh(["pr", "diff", target, "--repo", repo, "--color", "never"], context, signal);
   if (output.exit_code !== 0) throw failure(output, context, `the changes of pull request #${target}`);
+  // gh pr diff reads the head as it is now, and the page was read at
+  // headOid: the head is read again afterwards, so a newer head's changes are
+  // never shown as headOid's (Phase 12 audit).
+  if (headOid) {
+    const now = await gh(["pr", "view", target, "--repo", repo, "--json", "headRefOid"], context, signal);
+    if (now.exit_code !== 0) throw failure(now, context, `the head of pull request #${target}`);
+    const after = parse(now.stdout, "the pull request");
+    if (!object(after) || objectName(after.headRefOid) !== headOid) {
+      throw new Error(`Pull request #${target} changed while Glyph read its changes, so they are not shown as the ones you read. Refresh to read it again.`);
+    }
+  }
   const text = output.stdout.replace(/\r\n/g, "\n");
   return { text: text.slice(0, DIFF_MAX), limited: output.truncated || text.length > DIFF_MAX, headOid, readAt: Date.now() };
 }
@@ -532,8 +543,10 @@ async function actOnPullRequest(request: { account: AccountRef; repository: stri
   }
 }
 
-/** A server error or a broken connection can come after GitHub acted. */
-const UNCERTAIN = /HTTP 5\d\d|timed? ?out|connection reset|unexpected EOF|broken pipe/i;
+/** A server error or a broken connection can come after GitHub acted: Go's
+ *  HTTP client (gh) reports a dropped connection as EOF, an HTTP/2 GOAWAY or
+ *  lost connection, or a deadline exceeded (Phase 12 audit). */
+const UNCERTAIN = /HTTP 5\d\d|timed? ?out|connection reset|\bEOF\b|broken pipe|http2:|GOAWAY|stream error|deadline exceeded|request canceled|closed network connection|server closed|connection (?:lost|aborted|closed)/i;
 
 async function act(context: PullRequestContext, target: PullRequestActionTarget, action: PullRequestAction): Promise<PullRequestActionResult> {
   const { kind, host, repository: name } = context.provider;

@@ -1803,3 +1803,12 @@ describe("what lands in the home folder, hooks and package sources (Phase 12 aud
     expect(classifyCommand(command).reasons.join(" ")).toMatch(/downloads and runs/);
   });
 });
+
+describe("programs gh runs later (Phase 12 audit)", () => {
+  it.each(["gh config set editor vim", "gh config set pager 'less -R'", "gh config set browser firefox", "gh alias set co 'pr checkout'", "gh alias set --shell x 'echo hi'", "gh alias import aliases.yml"])("%s asks first", (command) => {
+    expect(risk(command)).toBe("unknown");
+  });
+  it.each([["gh config set git_protocol ssh", "mutating"], ["gh config get editor", "read-only"], ["gh alias list", "read-only"]] as const)("%s is %s", (command, expected) => {
+    expect(risk(command)).toBe(expected);
+  });
+});

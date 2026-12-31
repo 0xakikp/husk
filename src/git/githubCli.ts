@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { accountName, type AccountRef } from "../connections/connectionModel";
+import { accountName, readActiveGitHubAccount, type AccountRef } from "../connections/connectionModel";
 import { accountSourceText, effectiveAccount, getAccountStore, type EffectiveAccount } from "../connections/accountAssignments";
 import { readRepositoryKey } from "./repositoryIdentities";
 
@@ -30,7 +30,14 @@ export type GitHubCliOutput = {
  *  because it could not be looked up. */
 export async function repositoryRequestAccount(cwd: string, host?: string | null): Promise<EffectiveAccount> {
   const key = await readRepositoryKey(cwd);
-  return effectiveAccount(key, host ?? key?.remote.host ?? "github.com", null, getAccountStore());
+  const on = host ?? key?.remote.host ?? "github.com";
+  const effective = effectiveAccount(key, on, null, getAccountStore());
+  if (effective.account) return effective;
+  // Unassigned, gh chooses, and a token in the environment Glyph started in
+  // comes before gh's active account (the runner passes it on only then), so
+  // the line names it (Phase 12 audit). gh still chooses.
+  const active = await readActiveGitHubAccount(on).catch(() => null);
+  return active?.envToken ? { ...effective, envToken: active.envToken } : effective;
 }
 
 /** Runs one gh command as `account`, or as gh chooses. Arguments are a

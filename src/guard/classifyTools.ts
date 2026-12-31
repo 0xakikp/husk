@@ -1706,6 +1706,12 @@ const gh: ToolHandler = (input) => {
   if (group === "pr" && verb === "checkout") return change(operation, { ...base, family: "git", infrastructure: false });
   if (group === "release" && verb === "download" || group === "run" && verb === "download") return change(operation, { ...base, family: "git", infrastructure: false, writes: true });
   if (!verb) return unknown(operation, `gh ${group} is an alias or a command Glyph does not know.`, base);
+  // Programs gh runs later, as GH_EDITOR, GH_PAGER and GH_BROWSER do, and gh
+  // aliases, which --shell makes shell commands (Phase 12 audit).
+  if (group === "config" && verb === "set" && (positionals[2]?.dynamic || /^(?:editor|pager|browser)$/.test(positionals[2]?.value ?? ""))) {
+    return unknown(operation, "It sets the program gh runs later to edit, page or open links.", { ...base, infrastructure: false });
+  }
+  if (group === "alias" && (verb === "set" || verb === "import")) return unknown(operation, "It defines a gh alias, which can run a shell command whenever it is used.", { ...base, infrastructure: false });
   const known = new Set(["pr", "issue", "repo", "release", "run", "workflow", "cache", "gist", "label", "codespace", "cs", "secret", "variable", "config", "ssh-key", "gpg-key", "project", "ruleset", "org", "attestation", "alias"]);
   if (!known.has(group)) return unknown(operation, `gh ${group} is an alias or an extension Glyph cannot read.`, base);
   if (/^(?:list|ls|view|status|diff|checks|watch|get|field-list|item-list|check)$/.test(verb)) return read(operation, { ...base, infrastructure: group !== "config" && group !== "alias" });

@@ -42,6 +42,22 @@ it("uses the repository's assignment, else its workspace default, else gh's own 
   expect(mock.key).toHaveBeenCalledWith("/work/app/src");
 });
 
+it("names a token in Glyph's environment when gh would use it for an unassigned repository", async () => {
+  mock.invoke.mockImplementation(async (command: string) => command === "connection_github_active_account" ? { host: "github.com", login: null, envToken: "GH_TOKEN" } : output);
+  const effective = await repositoryRequestAccount("/work/app");
+  expect(effective).toEqual({ host: "github.com", account: null, source: "gh-active", envToken: "GH_TOKEN" });
+  expect(requestAccountText(effective)).toBe("gh uses GH_TOKEN from the environment Glyph started in");
+  // An assignment wins, and the active account is not asked about.
+  mock.invoke.mockClear();
+  assignAccount(KEY, WORK, 3);
+  expect(await repositoryRequestAccount("/work/app")).toMatchObject({ account: WORK, source: "repository" });
+  expect(mock.invoke).not.toHaveBeenCalled();
+  // When it cannot be read, the line says what it said before.
+  resetAccountStore();
+  mock.invoke.mockRejectedValue(new Error("gh is missing"));
+  expect(requestAccountText(await repositoryRequestAccount("/work/app"))).toBe("gh’s active account, not assigned");
+});
+
 it("fails, rather than falling back, when the repository cannot be read", async () => {
   assignAccount(KEY, WORK, 3);
   mock.key.mockRejectedValue(new Error("fatal: not a git repository"));

@@ -236,8 +236,11 @@ it("reads the changes once, lays them out either way, and says when the pull req
   mock.invoke.mockClear();
   const tab = (name: string) => container.querySelector<HTMLButtonElement>(`[role="tab"][data-tab="${name}"]`)!;
   await act(async () => tab("files").click()); await settle();
-  expect(kinds()).toEqual(["diff"]);
+  // The changes, then the head again, so they are shown as that head's only
+  // if it did not move meanwhile (Phase 12 audit).
+  expect(kinds()).toEqual(["diff", "view"]);
   expect(calls()[0]).toEqual(["pr", "diff", "42", "--repo", "github.com/team/app", "--color", "never"]);
+  expect(calls()[1]).toEqual(["pr", "view", "42", "--repo", "github.com/team/app", "--json", "headRefOid"]);
   // And the conversations, to place them on their lines.
   expect(threadReads()).toBe(1);
   expect(tab("files").getAttribute("aria-selected")).toBe("true");
@@ -248,7 +251,7 @@ it("reads the changes once, lays them out either way, and says when the pull req
   await act(async () => tab("commits").click()); await settle();
   expect(text()).toContain("Fix it");
   await act(async () => tab("files").click()); await settle();
-  expect(kinds()).toEqual(["diff"]);
+  expect(kinds()).toEqual(["diff", "view"]);
   // A push since: the page now names another head, and the changes say so.
   respond = (args) => args[1] === "view" ? out(JSON.stringify(page({ headRefOid: NEXT }))) : args[1] === "diff" ? new Promise(() => {}) : fakeGh(args);
   await press("Read this pull request again");
