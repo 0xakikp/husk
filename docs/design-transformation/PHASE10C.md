@@ -444,3 +444,31 @@ The terminal's location comes from `src/guard/terminalEvidence.ts`, split out of
 - A Codex model provider whose key variable (`env_key`) has another name, or a CLI that needs another variable, must take it from that CLI's own settings.
 - The check uses the active terminal. A feature that works for another terminal, such as the follow-up to a command in a background pane, is checked against the active one and the workspace.
 - **Native: not run.** All four real CLIs are installed on this Mac, and the sandbox's search path cannot be made to prefer a stand-in reliably, so a mistake would send a real request. This is verified by tests, including a real process, and is on the Astra list (HANDOFF).
+
+## 20. Agent orchestration: what each engine can do, and tasks across worktrees (2026-12-31)
+
+Built by the lead as a scoped core of roadmap §6–7, in the final sprint's feature freeze. Tests only.
+
+**What already ran tasks apart** (audited first, not rebuilt):
+- Each terminal has its own conversation, and each conversation its own engine and model.
+- Task Mode runs a task in its terminal's conversation, pinned to that terminal's folder, with the repository, worktree and HEAD it started in (§17).
+- A worktree (PHASE10B §4) gives a task a folder and branch of its own: *Add worktree*, *Open in terminal*, then Task in that terminal's composer.
+- Conversations and their tasks are kept and restored with their terminals, and *Stop* ends a task (for a CLI, its process).
+- The AI review of a branch (PHASE10B §7) and Source Control's merge with its conflict actions (PHASE10B §5) review and integrate a task's branch. The person runs each.
+
+**Built:**
+- **What each engine can do in Glyph** (§6, `engineCapabilities.ts`). Settings → Models → a provider now ends with `[in_glyph]`: the engine, its actions, tasks, streaming, images, the conversation, Production protected, and Stop. Each comes from how Glyph runs it (`client.ts` and the CLI runners), not from what the engine can do elsewhere.
+  - A signed-in CLI: "proposals only"; its own tools "turned off with the CLI's flags, which Glyph cannot enforce"; images not sent; Glyph's own conversation sent each turn, the CLI's sessions unused; and where the work is Production protected it "does not start there" (§19).
+  - An API or local model: "the Glyph tools that are on; commands and changes go through the Production Guard", and "analysis and reviewed suggestions only" where protected.
+- **Tasks in the Tab Navigator** (§7, `taskOverview.ts`). A terminal's row says when its conversation has a task: "task running" (or paused, completed, stopped), and "Task: <objective> (<engine>)" beside the folder and branch it already shows. Tasks in different worktrees can be told apart and reached from `tabs:`, and typing "task" finds them. The rows read only the session store.
+
+**Proposed deferrals, for the operator's review:**
+- one action that adds a worktree and starts a task there (today, the three steps above);
+- handoffs with a summary, and comparing two tasks' implementations;
+- review agents that start on their own;
+- usage and cost per task;
+- a workspace of its own for tasks.
+
+**Tests:** the capability record for every provider (3); Settings → Models for a CLI and an API provider (2 extended); the Tab Navigator (1); a terminal's task (1). Mutations: 4 of 4 caught: a CLI said to run where protected; the wrong engine kind; tasks not found by their words; the conversation's own engine ignored.
+
+**Native: not run.** Starting a task needs an engine; only the fixture provider may be used.

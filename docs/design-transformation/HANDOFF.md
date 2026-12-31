@@ -11,9 +11,9 @@
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
   - ~~the rest of the pull request brief~~ done: creating (PHASE10B §15), checking out in an isolated worktree (§16), and conversations on the code (§17: a comment on a line, replies, resolving), each verified natively against a mocked provider. Real-remote verification stays open: there is no authorized test account;
-  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); ~~MCP on demand with bound approvals~~ done 2026-12-31 (PHASE10C §18, tests only); ~~external agents refused in protected environments~~ done 2026-12-31 (§19, tests only); agent orchestration; ~~AI pull request review~~ done 2026-12-31 (PHASE10B §18, tests only): the head that was read, and findings drafted as line comments, published only through the usual confirmation;
+  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); ~~MCP on demand with bound approvals~~ done 2026-12-31 (PHASE10C §18, tests only); ~~external agents refused in protected environments~~ done 2026-12-31 (§19, tests only); ~~agent orchestration~~ done 2026-12-31 as a scoped core (§20, tests only): what each engine can do, and tasks across worktrees in the Tab Navigator, with the rest proposed below as deferrals; ~~AI pull request review~~ done 2026-12-31 (PHASE10B §18, tests only): the head that was read, and findings drafted as line comments, published only through the usual confirmation;
   - 10D: the developer browser (WS-C), and ~~verified Kubernetes, cloud and Terraform facts~~ done 2026-12-31 for the terminal's cloud and Terraform selections (PHASE10D §2, tests only); checking the names with a provider is proposed below as a deferral;
-  - Phase 11's acceptance projects, on synthetic fixtures;
+  - Phase 11's acceptance projects, on synthetic fixtures: **not run**, because their AI steps need an engine authorized for the run (PHASE11 §10; a pending decision below);
   - the real-pointer native checks listed below.
 - **Phase 10E** (local model management, installation, integrity verification, benchmarking) is named in the sprint brief, but no scope or approval for it is recorded in this repository: not in the roadmap, the phase documents or the history. It has not started. Model installation downloads and runs third-party code, so it needs the operator's 10E brief.
 - **P2, proposed deferrals for the operator's review:**
@@ -26,7 +26,8 @@
   - remote Diagnose in an interactive SSH session;
   - Escape in the keyboard shortcuts, Diff and Cloud Sync dialogs, which close only with × or the backdrop and leave the keyboard behind them;
   - a Pilot card stating its review reason three times (the step, a line and the card);
-  - checking a cloud profile's account with its provider in the review (PHASE10D §2): it needs network use behind an explicit action, which Settings → Connections owns.
+  - checking a cloud profile's account with its provider in the review (PHASE10D §2): it needs network use behind an explicit action, which Settings → Connections owns;
+  - agent orchestration beyond its core (PHASE10C §20): one action for a task in a new worktree, handoffs and comparisons, review agents that start on their own, usage and cost per task, and a workspace for tasks. Each is a new surface or a new automatic AI path, which the feature freeze holds back.
 
   Each SSH Pilot step already waits for approval on a card that names the host.
 
@@ -200,9 +201,11 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - MCP approvals (PHASE10C §18): queue a fixture server's call, change an argument in Settings, then approve. Expect a refusal, with no process started. The AI fixture makes no tool calls, so this was verified by tests only.
 - Signed-in CLIs (PHASE10C §19): with a stand-in CLI that is certain to be the one found, send in a Production protected workspace (expect the refusal and no process), then elsewhere, and read the environment the stand-in received. Not run, because all four real CLIs are installed.
 - AI review of a pull request's head (PHASE10B §18): with §16's fixture, *Review with AI…* opens Source Control's review at the head read; after a push behind Glyph's back it refuses with nothing sent. Press *Review with AI* only with the fixture provider, then *Draft a comment on #N…*: the comment opens on its line with the finding's text, and publishes only to the fake gh. Tests only so far.
+- Engines and tasks (PHASE10C §20): Settings → Models for Codex and for an API provider shows `[in_glyph]`; with terminals in two worktrees and a task started in one with the fixture provider, `tabs:` then "task" finds it with its engine. Tests only.
 - Cloud and Terraform selections in the review (PHASE10D §2): with a synthetic profile selected in the terminal and assigned Production protected, a proposed plain `aws` command is blocked, and unassigned it asks. Run nothing.
 
 **Pending decisions (operator):**
+- An engine for Phase 11's acceptance projects (PHASE11 §10): an API key with a spending limit, a signed-in CLI approved for synthetic projects, or a local model server. The fixture provider cannot do their AI steps.
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
 - A synthetic legacy saved fix (`fixture-fix-1`) remains in the sandbox wrapper's WebKit storage as evidence; remove it with the sandbox profile when no longer needed.
 - Linux saved clipboard history and Linux secrets: Secret Service support is blocked on crates and a Linux build (PHASE09 §9); Saved behaves like This launch there, and secrets stay in the 0600 file.
@@ -235,7 +238,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is integrated and its native checks are done (PHASE10D_BROWSER §10, 2026-12-31). The sandbox's browser fixtures are deleted, and the integrated `browser` and `guard` worktrees are removed; their branches stay.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19), and 10D's cloud and Terraform selections in the review (PHASE10D §2), and the AI review of a pull request's head with its findings drafted as line comments (PHASE10B §18). Agent orchestration is next.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19), and 10D's cloud and Terraform selections in the review (PHASE10D §2), and the AI review of a pull request's head with its findings drafted as line comments (PHASE10B §18), and agent orchestration's core (PHASE10C §20). Phase 11's acceptance projects wait for an authorized engine (PHASE11 §10). The real-pointer native checks are next.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 

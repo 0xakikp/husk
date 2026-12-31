@@ -181,3 +181,19 @@ describe("preview tabs", () => {
     expect(items).toEqual([]);
   });
 });
+
+describe("AI tasks in their terminals (10C, roadmap §7)", () => {
+  it("names a terminal's task, its state and its engine, beside its folder and branch, and finds it by them", () => {
+    const task = vi.fn((tabId: number) => tabId === 2 ? { objective: "Fix the flaky login test", status: "running" as const, engine: "Codex (my subscription)" } : null);
+    const items = tabNavigatorItems(source({ task }));
+    const row = byId(items, "tab:term:2");
+    expect(row.hint?.split(" · ")[0]).toBe("task running");
+    expect(row.detail).toContain("Task: Fix the flaky login test (Codex (my subscription))");
+    expect(row.keywords).toContain("task ai running Fix the flaky login test Codex (my subscription)");
+    // Terminals without one say nothing about tasks.
+    expect(byId(items, "tab:term:1").detail).not.toContain("Task:");
+    expect(byId(items, "tab:term:1").keywords).not.toContain("task ai");
+    const long = tabNavigatorItems(source({ task: () => ({ objective: "x".repeat(200), status: "paused", engine: "Local model" }) }));
+    expect(byId(long, "tab:term:1").detail).toContain(`Task: ${"x".repeat(79)}… (Local model)`);
+  });
+});

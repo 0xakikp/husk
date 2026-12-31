@@ -106,6 +106,10 @@ it("opens the selected subscription connection and returns without changing the 
   expect(host.querySelector('[data-setting-key="login"]')?.textContent).toContain("codex CLI not on PATH");
   expect(host.querySelector('[data-setting-key="apiKey"]')).toBeNull();
   expect(host.querySelector('[role="note"]')).toBeNull();
+  // What the engine can do here: a CLI gets no Glyph tools and never starts where the work is protected.
+  expect(host.querySelector('[data-setting-key="actions"]')?.textContent).toContain("proposals only");
+  expect(host.querySelector('[data-setting-key="production_protected"]')?.textContent).toContain("does not start there");
+  expect(host.querySelector('[data-setting-key="images"]')?.textContent).toContain("not sent");
   await click(button("← all providers"));
   expect(host.querySelector('[role="note"][aria-label="Codex subscription"]')).not.toBeNull();
   expect(fixture.update).not.toHaveBeenCalled();
@@ -143,6 +147,9 @@ it("keeps API connection management available from the provider directory", asyn
   await click(provider);
   expect(host.querySelector('[aria-label="OpenAI (GPT) provider settings"]')).not.toBeNull();
   expect(host.querySelector('[data-setting-key="apiKey"]')).not.toBeNull();
+  expect(host.querySelector('[data-setting-key="actions"]')?.textContent).toContain("the Glyph tools that are on");
+  expect(host.querySelector('[data-setting-key="production_protected"]')?.textContent).toContain("analysis and reviewed suggestions only");
+  expect(host.querySelector('[data-setting-key="its_own_tools"]')).toBeNull();
   await click(button("← all providers"));
   expect(host.querySelector('[aria-label="AI providers"]')).not.toBeNull();
   expect(fixture.update).not.toHaveBeenCalled();

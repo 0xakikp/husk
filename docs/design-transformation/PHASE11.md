@@ -10,7 +10,7 @@ Phase 11 hardens what earlier phases left open and runs the acceptance projects.
 | §7 Terminal output acting through the bridge | `husk cp` removed (`844ec56`), confirmed natively before and after; the other bridge requests still come from output |
 | §8 Command arguments Tauri never received | Fixed (`072c8c6`) and guarded by a test |
 | §9 Command failure notification (CORE refinement) | Built (`2ec97d3`) and verified natively in four appearances; its Retry goes through Production Guard when WS-B is integrated |
-| Acceptance projects | Not started |
+| §10 Acceptance projects | Not run: the AI steps need an authorized engine (operator decision); each step's Glyph side is mapped to its evidence |
 
 Source of the plan: PHASE09 §8 item 2 and PRODUCTION_GUARD gap 10. Native checks ran in the Glyph Dev sandbox build at `de80a3d`, with synthetic fixtures only.
 
@@ -249,3 +249,35 @@ Operator brief, 2026-12-25. It refines the notification PHASE08C introduced (*Co
 - A remote shell without Glyph's shell integration reports no failures, so only the `ssh` process's own exit gives a note.
 - Retry still writes the command with Enter once its checks pass, outside Production Guard. WS-B's review moves it there: `retryFailure` will return "ran", "staged" or false. Only trusted development with a run decision presses Enter; anything else is staged at the verified empty prompt, and the note says so.
 - The sandbox came forward by itself a few times during the run, and once macOS moved its window on screen. The cause is not established; nothing in the note calls a window API. The driver returned focus each time, and the motion figures leave those frames out.
+
+## 10. Acceptance projects: what waits for an engine (2026-12-31)
+
+The roadmap's acceptance asks whether essential work gets done without returning to another IDE. It runs five synthetic projects through eleven steps each. Five of those steps are the AI's own work:
+- understanding the architecture (2);
+- implementing a feature (3) across several files (5);
+- resolving the review's findings (9);
+- resuming with another coding agent (11).
+
+The only engine this run may use is the sandbox's fixture provider. It replies with fixed text, makes no tool calls and proposes no edits. The engines on this Mac are the operator's own: their signed-in CLIs and keys, whose requests are billable and not authorized for this run. A local model server would be another of the operator's running programs.
+
+**So the projects have not run.** They need one of these, which is the operator's decision:
+- an engine authorized for the run, such as an API key with a spending limit, or one signed-in CLI approved for synthetic projects;
+- a local model server provided for it.
+
+Until then, this is each step's Glyph side and where it was checked:
+
+| Step | Glyph side | Evidence |
+|---|---|---|
+| 1 Open the project | Workspace folder, explorer, language servers in trusted folders | PHASE10A §17; partial: clangd in the app, the others through the real-server run |
+| 2 Understand its architecture | Code search, symbols and project understanding | PHASE10A §2, §15; needs an engine |
+| 3 Request a feature | Task Mode, with provenance | PHASE10A §19; PHASE10C §17 |
+| 4 Review the plan | The task's plan, "N of M done" | PHASE10A §19; native with the fixture |
+| 5 Modify several files | AI edits as one change, with a checkpoint | PHASE10A §18; tests only, as the fixture proposes no edits |
+| 6 Run builds and tests | Terminal commands through the Production Guard | PHASE10C §13; native |
+| 7 Investigate failures | The failure notification and attaching output | §9; native |
+| 8 Review the changes | Source Control's diff and the AI review | PHASE10B §6–§7 |
+| 9 Resolve the findings | *Ask Glyph to fix*, back for review | PHASE10B §6; needs an engine |
+| 10 Create a reviewed commit | Commit identity, checkpoints | PHASE10B §3, §10 |
+| 11 Resume with another agent | Another engine for the same conversation | PHASE10C §20; needs an engine |
+
+The infrastructure-automation project's guard steps ran natively on synthetic fixtures (PHASE10C §13, steps 1–16).

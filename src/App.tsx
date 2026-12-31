@@ -87,6 +87,8 @@ import { fileUrlPath, withoutCredentials } from "./browser/address";
 import { useTabIndicators } from "./shell/tabIndicators";
 import { noteTabVisit, tabVisitRank } from "./shell/tabHistory";
 import { tabNavigatorItems } from "./command-palette/tabNavigator";
+import { terminalTask } from "./ai/taskOverview";
+import { loadConfig } from "./ai/store";
 import { parseQuery, scopeQuery } from "./command-palette/query";
 import { observedHeadFor } from "./git/observedHeads";
 import { getTerminalStatus } from "./terminal/statusBarState";
@@ -1558,6 +1560,7 @@ function App() {
     head: observedHeadFor,
     visit: tabVisitRank,
     activate: (ref) => tabNavRef.current.activate(ref),
+    task: (tabId) => terminalTask(tabId, loadConfig().providerId),
     previews: new Map(previews.map((preview) => [preview.id, {
       title: preview.title,
       address: preview.source.kind === "web" ? withoutCredentials(preview.source.url) : preview.source.kind === "local" ? preview.source.path : null,

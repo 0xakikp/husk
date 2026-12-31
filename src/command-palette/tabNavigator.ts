@@ -7,6 +7,7 @@ import { safeTimelineCommand } from "../timeline/commandMetadata";
 import { isCodingAgent } from "../shell/quitGuard";
 import { workspaceTabKey, type WorkspaceTabRef } from "../browser/previewTabs";
 import { BRAND } from "../brand/brand";
+import type { TerminalTask } from "../ai/taskOverview";
 
 /** The Tab Navigator is the Command Center scoped to open tabs (tabs:).
  *  Every row comes from state Glyph has already observed: titles, the folder
@@ -28,6 +29,8 @@ export type TabNavigatorSource = {
   /** When the tab was last active in this run; larger is more recent, 0 never. */
   visit: (key: string) => number;
   activate: (ref: WorkspaceTabRef) => void;
+  /** A terminal's AI task, if its conversation has one (10C, roadmap §7). */
+  task?: (tabId: number) => TerminalTask | null;
   /** Open previews by id: title, address as shown, and where it shows. */
   previews?: ReadonlyMap<string, { title: string; address: string | null; local: boolean; quick: boolean; presentation: "tab" | "side" | "window" }>;
 };
@@ -124,10 +127,13 @@ export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
       const agent = running.map((run) => run.executable).find(isCodingAgent) ?? null;
       const shown = focused.scope === "remote" ? focused.folder : homeRelative(focused.folder, source.home);
       const head = focused.scope !== "remote" && focused.folder ? source.head(focused.folder) : null;
+      const task = source.task?.(ref.id) ?? null;
+      const objective = task && (task.objective.length > 80 ? `${task.objective.slice(0, 79)}…` : task.objective);
       items.push({
         ...base,
         label: tab.title,
         hint: joined(
+          task && `task ${task.status}`,
           running.length > 0 && (agent ? `${agent} running` : "running"),
           remote.length > 0 && (hosts.length ? `ssh ${hosts.join(", ")}` : "remote"),
           leaves.length > 1 && `${leaves.length} panes`,
@@ -139,6 +145,7 @@ export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
           shown,
           head?.label,
           running.length > 0 && `running ${running.map((run) => run.display).join(", ")}`,
+          task && `Task: ${objective} (${task.engine})`,
         ),
         keywords: words(
           "terminal shell",
@@ -150,6 +157,7 @@ export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
           head && `branch ${head.label} repository ${baseName(head.root)} git`,
           running.length > 0 && words("running", ...running.map((run) => `${run.display} ${run.executable}`)),
           agent && "agent ai",
+          task && words("task ai", task.status, task.objective, task.engine),
           tab.pinned && "pinned",
           leaves.length > 1 && "split panes",
         ),

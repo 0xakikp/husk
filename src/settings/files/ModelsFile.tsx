@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MODELS } from "../../ai/models";
 import { CLI_SUBSCRIPTION_MODE, PROVIDERS, type Provider } from "../../ai/providers";
+import { engineCapabilities } from "../../ai/engineCapabilities";
 import { loadConfig, updateConfig, useConfig, useKey, useKeyError, setKey, providerBaseURL } from "../../ai/store";
 import { codexCliModels, type CodexCliModel } from "../../ai/codexCli";
 import { codexModelOptions } from "../../ai/codexModels";
@@ -336,6 +337,11 @@ function ModelProviderInspector({
       ) : (
         <ProviderBlock provider={provider} />
       )}
+      <CfgBlank />
+      {/* What it can do here (10C, roadmap §6): how Glyph runs it. */}
+      <CfgSection name="in_glyph" />
+      <CfgComment>What this engine can do in Glyph, from how Glyph runs it.</CfgComment>
+      {engineCapabilities(provider).map((row) => <CfgRow key={row.name} name={row.name}><CfgStr>{row.value}</CfgStr></CfgRow>)}
     </section>
   );
 }
