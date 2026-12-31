@@ -12,7 +12,10 @@ const TASK_ITEM = /^\[([ xX])\]\s+(.*)$/;
 
 function renderInline(text: string, workspaceRoot?: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g;
+  // _emphasis_ opens and closes only at a word's edge, as in CommonMark, so
+  // snake_case, __init__ and file_names stay literal. Glyph's own status
+  // line ("_Glyph status: …_", "_Husk status: …_" in saved chats) uses it.
+  const regex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|(?<![\p{L}\p{N}_])_(?![\s_])[^_\n]*?(?<![\s_])_(?![\p{L}\p{N}_]))/gu;
   let last = 0;
   let key = 0;
   for (const m of text.matchAll(regex)) {

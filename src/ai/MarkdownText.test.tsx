@@ -41,3 +41,17 @@ it("draws checklist items with a mark instead of literal brackets", () => {
   expect(container.textContent).not.toContain("[x]");
   expect(container.querySelector(".wb-md-task-mark")?.getAttribute("aria-hidden")).toBe("true");
 });
+
+it("reads _emphasis_ at a word's edge and leaves underscores inside words alone", () => {
+  const ems = () => [...container.querySelectorAll("em")].map((em) => em.textContent);
+  render("_Glyph status: Edit to src/ledger.js is ready for review._");
+  expect(ems()).toEqual(["Glyph status: Edit to src/ledger.js is ready for review."]);
+  expect(container.textContent).not.toContain("_");
+  render("Saved before: _Husk status: Run queued._ (see _note_)");
+  expect(ems()).toEqual(["Husk status: Run queued.", "note"]);
+  for (const literal of ["snake_case_name", "call __init__ first", "open my_file_v2.txt", "a _ b _ c", "_ spaced_", "_spaced _", "rename tmp_file_ later", "use _private_var here"]) {
+    render(literal);
+    expect(ems()).toEqual([]);
+    expect(container.textContent).toBe(literal);
+  }
+});
