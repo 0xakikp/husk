@@ -68,7 +68,7 @@ While the page has keyboard focus, WebKit receives every key natively and Glyph 
 
 ## 5. Viewport sizes
 
-Fill (the default), Desktop 1440 × 900, Tablet 768 × 1024, Mobile 390 × 844 and Custom (200–7680 × 200–4320), from the Viewport size button (`viewport.ts`). A size that fits is centred at actual size; one that does not is scaled down with WebKit's page zoom, never below 25%, so the page still lays out at the chosen width. The bar says "Viewport size only: the user agent, touch and pixel ratio stay this Mac's." It is not device emulation. In a preview's own window, a chosen size resizes the window and the page stays at 100%.
+Fill (the default), Desktop 1440 × 900, Tablet 768 × 1024, Mobile 390 × 844 and Custom (200–7680 × 200–4320), from the Viewport size button (`viewport.ts`). A size that fits is centred at actual size; one that does not is scaled down with WebKit's page zoom, never below 25%, so the page still lays out at the chosen width and height: the frame is a whole number of points across and down, and the zoom never rounds up (§10, 2026-12-31). Below 25% the frame is cropped and the bar says the page lays out smaller. A custom size applies on Enter or when its field loses focus. The bar says "Viewport size only: the user agent, touch and pixel ratio stay this Mac's." It is not device emulation. In a preview's own window, a chosen size resizes the window and the page stays at 100%.
 
 ## 6. Beside the workspace (B) and its own window (C)
 
@@ -175,12 +175,39 @@ Run in Carbon with the fixtures above. The four-appearance repeats of the ◆ ro
 
 Found and fixed in this round (`4b23324`): the opener plugin's link script, injected into every webview, cancelled a preview's `target=_blank` clicks and then failed its call; WebKit cannot download from the local scheme, so the download failed before Glyph was asked; and a fractional frame with a rounded zoom laid pages out a CSS pixel narrow.
 
+### Native results (lead, sandbox builds of `12f1b43` and this round's fixes, 2026-12-31)
+
+Rows 5, 6, 9 and 10 again, then 14–18, in Carbon; then one composite per appearance for the ◆ rows. Evidence: `design/review/phase10d/` 07–10.
+
+| # | Result |
+|---|---|
+| 5 | Pass: the local page's download says "This page started a download of logo.svg. Previews never save files."; no file was written |
+| 6 | Pass: "About in a new window" offers "open as new preview", which opens a second local preview on About; "The same file in a new window" says only that the file is not in the preview's folder |
+| 9 | Pass: `target=_blank` says "This page asked to open example.com in a new window. Previews never open windows by themselves.", with open here, open as new preview and open in system browser (none followed) |
+| 10 | Pass after a fix (below): Desktop 1440 × 900, Tablet 768 × 1024 and Mobile 390 × 844 scaled, Custom 1000 × 640 at actual size, Custom 333 × 777, 333 × 1777, 1333 × 1777 and 1333 × 777 scaled, and Fill; Touch points stays 0 |
+| 14 | Pass: the tab menu, the palette and the keyboard shortcuts dialog each hide the page, which returns when they close |
+| 15 | Pass: the page and its history move to “Preview — Vite fixture · other page”; Show window; Tablet makes the window 768 × 1024; closing it returns the page to its tab with its history, at Tablet (768 × 1024 CSS px). ⌘W acts on the key window and this session never makes Glyph active, so the window's close button was pressed: both send the same close request |
+| 16 | Pass: from the chrome, ⌘L focuses the address field, ⌘R reloads (the page's counter resets), ⌘[ and ⌘] go back and forward; in the address field ⌘[ leaves the address alone; with the page focused, ⌘L stays with the page; Ctrl+L clears a terminal, which keeps the keyboard. ⌘. could not be seen: the local page loads at once |
+| 17 | Pass: the credentials notice, and the address field shows `http://127.0.0.1:5199/?token=…&page=2`. After quitting with four previews open and relaunching, the tabs return and that tab's address is `http://127.0.0.1:5199`. Neither the user name nor the token is anywhere in the sandbox home, Glyph's state included. Found on the first relaunch and fixed in `12f1b43`: a restored side preview whose first load had failed aborted Glyph, because wry reads a WebKit address that does not exist yet (§11) |
+| 18 | Pass: editing the headline in `src/main.jsx` updates the page. Vite reloads it, because the entry module changed, so the page's counter resets. The file was restored and `git diff` is clean |
+| ◆ | Graphite (07), Pitch Black (08) and Light (09): the Vite badge and dot, Mobile scaled, a blocked-window notice and the console, each legible and consistent; the side column in Light (10). Rows 1, 4, 7, 12 and 13 were not repeated in each appearance: their surfaces are the ones in these captures |
+
+Found and fixed in this round, each with a test that fails without the fix:
+
+- **A page a CSS pixel short** (`viewport.ts`). wry rounds a native view's bounds to whole points and WebKit truncates the page's size, so Mobile at 86% (729.3 points) laid out 843 tall. The frame is now a whole number of points across and down, the zoom is the single-precision value never above the exact ratio, and when no whole height lands within a CSS pixel, one point less across is tried, down to 5% smaller. Where none fits (near 25%), the height rounds down, so the page is never taller than chosen. The test models WebKit's measurement over presets, custom sizes, areas and interface zooms.
+- **Custom sizes ignored Enter** (`BrowserPanel.tsx`). A form of two fields and no submit button is never submitted by Enter, so a typed size applied only when the field lost focus. Each field now applies it on Enter.
+- **Too large even at 25%** (`viewport.ts`, `BrowserPanel.tsx`). The frame is cropped and the page lays out smaller, but the bar still said "shown at 25%". It now says, for example, "7680 × 777 does not fit here even at 25%, so the page lays out smaller than that."
+- **Another terminal's command** (`terminal/registry.ts`, `ai/terminalContext.ts`, outside this stream). "A command is running" belongs to the active terminal, but switching terminals never reset it. With Vite running in one tab, Task Mode's Terminal steps in another said "Terminal is busy", and a command that finished in a tab left behind stayed running. A terminal that becomes active now brings its own state, without a "command finished" notification.
+
+Found, not fixed (P2, outside this stream): the keyboard shortcuts, Diff and Cloud Sync dialogs ignore Escape and leave the keyboard behind them; only × and the backdrop close them.
+
 ## 11. Limits
 
 - **Keys inside the page stay the page's.** While the page has keyboard focus, none of Glyph's shortcuts reach Glyph (menu accelerators still do). Click the chrome to give the keyboard back. Forwarding chosen keys would need a native key monitor on preview webviews.
 - **A plain confirmation notice can sit under a page.** Notices that ask for a decision or report an error hide the page; a brief "Copied" does not, rather than blank the page for a few seconds.
 - **Failures are inferred.** wry reports no failed load, so "nothing loaded" is decided in the interface: no commit, loading stopped and the address unchanged after a second.
 - **A page that never finishes** keeps its loading state until Stop.
+- **WebKit's address can be empty.** On macOS wry unwraps it, which aborts the app before a page's first load commits or after it fails. Glyph reads a preview's address itself (`browser/native.rs`, `12f1b43`, test-guarded); Tauri asks wry only when it resolves a command's scope, which a preview page never reaches (§2).
 - **Sign-ins do not carry over.** Each preview's website data lives in memory only (§2), so signing in to a development app in one preview does not sign in another, and nothing survives a relaunch.
 - **Local pages share one origin** (`glyph-preview://localhost`). Each preview's storage is its own, so two local previews still cannot see each other's.
 - **Detached windows' positions** may be remembered per slot by the window-state plugin.

@@ -7,11 +7,11 @@
 **Final sprint (operator brief 2026-12-30): feature freeze.** Only the approved roadmap is finished; nothing new is added. One worker runs beside the lead (swap 20.3 of 21.5 GB in use, 30 GB of disk free). The integrated worktrees `context`, `harden` and `identity` were removed; their branches stay.
 - **P0, security and release blockers:**
   1. ~~The Production Guard core (WS-B, `ws/guard`)~~ **integrated 2026-12-30**: fast-forwarded to `804c52d` (34 commits) after the lead's review, with its coverage row (`f0e456c`), and pushed. Both review rounds' findings are fixed, except M3 (write-then-run), a documented limit (PHASE10C §15–§16). PHASE10C §13's native steps 1–16 were run by the lead on the sandbox build (2026-12-30): all pass, three after fixes found there (a workflow approval after a new prompt, typed steps in Production protected, and *Attach anyway* reaching other chats), with the limits listed there. The failure note's Retry goes through the Guard, and says when it only typed the command at the prompt (`0abe1a0`).
-  2. ~~Developer browser security (WS-C, `ws/browser`)~~ **integrated 2026-12-30**: fast-forwarded to `6d5ce9a` after the lead's review and a security review of the stream. Fixed from that review: channel messages delivered only to their own webview (Tauri 2.11.5's channel fetch has no permission check), each preview's data kept in memory, local pages served through a checked `glyph-preview` scheme under a content policy that keeps them off the network, restored addresses without query or tokens, and `frame-src 'none'`. The native checks (PHASE10D_BROWSER §10) are partly run: three more problems found there are fixed in `4b23324`; rows 5, 6, 9 and 10 need a second run, and rows 14–18 and the four appearances remain, because the screen locked.
+  2. ~~Developer browser security (WS-C, `ws/browser`)~~ **integrated 2026-12-30**: fast-forwarded to `6d5ce9a` after the lead's review and a security review of the stream. Its native checks were completed on 2026-12-31 (PHASE10D_BROWSER §10), with four fixes found on the way. Fixed from that review: channel messages delivered only to their own webview (Tauri 2.11.5's channel fetch has no permission check), each preview's data kept in memory, local pages served through a checked `glyph-preview` scheme under a content policy that keeps them off the network, restored addresses without query or tokens, and `frame-src 'none'`. The native checks (PHASE10D_BROWSER §10) are partly run: three more problems found there are fixed in `4b23324`; rows 5, 6, 9 and 10 need a second run, and rows 14–18 and the four appearances remain, because the screen locked.
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
   - ~~the rest of the pull request brief~~ done: creating (PHASE10B §15), checking out in an isolated worktree (§16), and conversations on the code (§17: a comment on a line, replies, resolving), each verified natively against a mocked provider. Real-remote verification stays open: there is no authorized test account;
-  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; native check pending); MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
+  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
   - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
   - Phase 11's acceptance projects, on synthetic fixtures;
   - the real-pointer native checks listed below.
@@ -23,7 +23,9 @@
   - LFS clean filters during Glyph's status read;
   - earlier tools reappearing after SSH only when used or pinned;
   - the Pilot giving the local folder over SSH;
-  - remote Diagnose in an interactive SSH session.
+  - remote Diagnose in an interactive SSH session;
+  - Escape in the keyboard shortcuts, Diff and Cloud Sync dialogs, which close only with × or the backdrop and leave the keyboard behind them;
+  - a Pilot card stating its review reason three times (the step, a line and the card).
 
   Each SSH Pilot step already waits for approval on a card that names the host.
 
@@ -193,6 +195,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Context Bar pin reordering: Move left and Move right in a pinned entry's popover, and Alt+↑/↓ in the menu. The Radix menu and submenus did not open from synthetic keys, so this was verified by tests only.
 - AI edits as one change (PHASE10A §18): *apply all* with a provider that proposes edits to several files, and Undo of the set. The sandbox fixture proposes no edits, so this was verified by tests only.
 - Command picker Copy (PHASE10A §20): not pressed natively, so as not to replace the operator's clipboard.
+- Developer browser (PHASE10D_BROWSER §10): ⌘W in a preview's own window (the session never makes Glyph active, so the close button was pressed), ⌘. on a page slow enough to stop, a drag of the side column's seam, and rows 1, 4, 7, 12 and 13 in each appearance.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
@@ -226,16 +229,16 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
-- WS-C (P0 item 2) is integrated. When the screen is unlocked: rebuild the sandbox, run PHASE10D_BROWSER §10 rows 5, 6, 9 and 10 again for `4b23324`, then rows 14–18 and the ◆ rows in four appearances. The fixtures are already in the sandbox home (`browser-fixtures`, with `.env` and the symbolic link); delete them afterwards.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17; its native check waits for the screen). MCP on demand with bound approvals is next.
+- WS-C (P0 item 2) is integrated and its native checks are done (PHASE10D_BROWSER §10, 2026-12-31). The sandbox's browser fixtures are deleted, and the integrated `browser` and `guard` worktrees are removed; their branches stay.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively). MCP on demand with bound approvals is next.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 
 **Parallel development** below is the live record.
 
-Last full regression (10C task provenance, 2026-12-31):
-- Vitest: 447 files (446 passed, 1 skipped) / 7,103 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 355.
+Last full regression (the browser's native fixes, 2026-12-31):
+- Vitest: 447 files (446 passed, 1 skipped) / 7,107 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 356.
 - Coverage: 68 rows / 149 refs / 169 commands.
 - round02, updater, updates.test and the diff check pass.
 
@@ -277,7 +280,7 @@ Last full regression (10C task provenance, 2026-12-31):
   - seven high: bare relative names never reach protection (`mv infra infra-old`); named installs through yarn, pnpm `-F`, pip `-r`, `-e` and `--index-url`, gem, cargo, uv tool, poetry and brew; planted code (bash arithmetic, `LESS`, `MANOPT`, `GOFLAGS`); expansions kept literal (`$"…"`, zsh `$=X`, `$~X`, `$^X`); persistence writes (sed `w`, awk `>`, LaunchAgents, `git init --template`); `rsync --del`; curl reading local files into a request;
   - four medium: the composer's terminal attachment leaks held output, write-then-run, copy-then-read, and `cp --target-directory=`.
   - The lead's decisions sent with them. A native, read-only `guard_canonical_paths`: it canonicalizes the nearest existing ancestor, takes at most 64 paths of 4,096 bytes, and calls a path protected when its written or its canonical form matches; `/System/Volumes/Data` reads as `/`, and a failure is unknown. In Production protected, workflows offer no Run, only typing a step at the prompt, unrun. An unknown expansion is accepted only after `--`, as an option value that is never executed, or for a program on an explicit table without dangerous options (`echo`, `wc`; not `printf`). WS-B records them in PHASE10C §16.
-- **WS-C, the integrated developer browser** (operator brief 2026-12-25, part of 10D; ENGINEERING_ROADMAP §9): worktree `design-lab.browser.local`, branch `ws/browser` from `92bd089`, so that it builds on the Guard. **Integrated** on 2026-12-30 (`6d5ce9a`) after the lead's review and fixes; the lead continues on `design/transformation`, and the worktree can be removed once its native checks are done.
+- **WS-C, the integrated developer browser** (operator brief 2026-12-25, part of 10D; ENGINEERING_ROADMAP §9): worktree `design-lab.browser.local`, branch `ws/browser` from `92bd089`, so that it builds on the Guard. **Integrated** on 2026-12-30 (`6d5ce9a`) after the lead's review and fixes; the lead continues on `design/transformation`. Its native checks are done, and the worktree was removed on 2026-12-31 (the branch stays).
   - Owns: `src/browser/*`, `src/preview/*`, `src-tauri/src/browser.rs` with additive command registration and grants, port discovery (`PortDetectedStrip`, `portStore`), and the browser and preview parts of `App.tsx`, `src/shell/{WorkspacePanels,DialogHost,TabBar,AppHeader,types}` and the Tab Navigator. It persists previews additively in `src/workspace/*` and records its work in a new PHASE10D_BROWSER.md.
   - Must fix first: the browser commands' free label, navigation to any scheme or to Glyph's own origins, remote pages inside the main webview's Preview iframe, and terminal output opening Preview without a click (PHASE11 §6–§7).
   - Lead's decisions: one workspace tab per preview by default, side by side and a detached window as options, and the modal replaced by a quick preview. Viewport sizes are not device emulation. Screenshots and console output are built only if they are genuinely native. Nothing is sent to AI without an explicit attachment.

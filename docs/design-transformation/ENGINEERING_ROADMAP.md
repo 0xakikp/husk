@@ -159,7 +159,7 @@ The existing Git tool is a production capability and is evolved, not replaced: `
   - commit author and authentication identity (the commit author, signing and remotes: PHASE10B §10);
   - local or remote execution scope.
 - **Consistency:** the same names, states and wording in the status bar, Source Control, editor, workspace navigation, Ask Glyph, Task Mode and multi-agent views.
-- **Task provenance (10C; built 2026-12-31, PHASE10C §17):**
+- **Task provenance (10C; built and verified natively 2026-12-31, PHASE10C §17):**
   - Each AI task records repository, branch and worktree at start, kept in its history.
   - A branch or worktree change during an active task is detected. Approvals granted against the old state are invalidated and asked for again.
 - **Safeguards:**

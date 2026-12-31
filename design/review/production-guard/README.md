@@ -33,3 +33,4 @@ The same sandbox build, on synthetic folders under the sandbox home (`guard-fixt
 | 20-npm-test-runs-docker-privileged-asks.png | `npm test` (its script is `echo ok`) ran at once; `docker run --privileged fixture-image` asks |
 | 21-link-into-protected-blocked.png | `cat deploy/app.conf` in the unassigned folder: blocked, because the link resolves into the protected folder |
 | 22-protected-workflow-steps-typed.png | A two-step workflow in the protected folder: no Run; step 2 typed at the prompt stays marked Typed; typing step 1 while step 2 waits there is refused with the reason (fixed in this round) |
+| 23-task-branch-changed-asks.png | Task provenance (PHASE10C §17): the branch changed from `main` to `fixture-feature` while the task ran, so Terminal steps' `pwd` asks, at Trusted development |
