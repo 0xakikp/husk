@@ -175,9 +175,10 @@
   height: var(--glyph-control-md);
   margin: var(--glyph-space-1) 0 var(--glyph-space-2);
   padding: 0 var(--glyph-space-2);
+  box-sizing: border-box;
+  border: var(--glyph-border-width) solid var(--glyph-edge, var(--chrome-border));
   border-radius: var(--glyph-radius-sm);
   background: var(--glyph-field, var(--bg));
-  box-shadow: var(--glyph-field-edge, none);
   color: var(--text-muted);
 }
 .session-outline-search:focus-within {
