@@ -20,6 +20,8 @@ import {
   CfgText,
 } from "../config/controls";
 import { BANNERS } from "../config/banners";
+import { LocalModelsBlock } from "./LocalModelsBlock";
+import { lastLocalCheck, useLocalCatalog } from "../../ai/localRuntime";
 import { setPrefs, usePrefs } from "../preferences";
 
 type ModelsView = { kind: "overview" } | { kind: "provider"; id: string };
@@ -174,6 +176,8 @@ function ProviderBlock({ provider }: { provider: Provider }) {
 
 function useProviderAvailability(provider: Provider) {
   const apiKey = useKey(provider.id);
+  const config = useConfig();
+  useLocalCatalog();
   const isCli = provider.kind === "cli";
   const cli = provider.cli;
   const command = cli ? cliCommand(cli) : "cli";
@@ -190,7 +194,13 @@ function useProviderAvailability(provider: Provider) {
       state: cliReady ? `${command} CLI detected` : `${command} CLI not found`,
     };
   }
-  if (provider.id === "local") return { ready: true, state: "local endpoint" };
+  if (provider.id === "local") {
+    // Readiness is what the server said when last checked, never assumed.
+    const check = lastLocalCheck(providerBaseURL(config, "local"))?.check;
+    if (!check) return { ready: false, state: "not checked" };
+    if (check.state !== "ready") return { ready: false, state: check.state === "absent" ? "not running" : "not usable" };
+    return { ready: check.models.length > 0, state: check.models.length ? `${check.runtime} · ${check.models.length} model${check.models.length === 1 ? "" : "s"}` : "serves no models" };
+  }
   if (provider.keyless) return { ready: true, state: "ready" };
   return { ready: !!apiKey, state: apiKey ? "API key configured" : "API key needed" };
 }
@@ -281,36 +291,6 @@ function ProviderDirectory({
   );
 }
 
-function LocalProviderBlock({
-  config,
-  onUpdate,
-}: {
-  config: ReturnType<typeof loadConfig>;
-  onUpdate: (patch: Partial<ReturnType<typeof loadConfig>>) => void;
-}) {
-  return (
-    <>
-      <CfgComment>LM Studio, Ollama, or any OpenAI-compatible server. No key needed.</CfgComment>
-      <CfgRow name="baseURL" comment="Endpoint for the local server, e.g. http://localhost:11434 for Ollama.">
-        <CfgText
-          value={providerBaseURL(config, "local")}
-          onChange={(baseURL) => onUpdate({ baseURL, providerId: "local" })}
-          placeholder="http://localhost:1234/v1"
-          widthCh={30}
-        />
-      </CfgRow>
-      <CfgRow name="model" comment="Model sent with each request. Must match a model the provider actually serves.">
-        <CfgText
-          value={config.providerId === "local" ? config.model : ""}
-          onChange={(model) => onUpdate({ model, providerId: "local" })}
-          placeholder="model id"
-          widthCh={22}
-        />
-      </CfgRow>
-    </>
-  );
-}
-
 function ModelProviderInspector({
   provider,
   config,
@@ -333,7 +313,7 @@ function ModelProviderInspector({
       </header>
       <CfgSection name="connection" />
       {provider.id === "local" ? (
-        <LocalProviderBlock config={config} onUpdate={onUpdate} />
+        <LocalModelsBlock config={config} onUpdate={onUpdate} />
       ) : (
         <ProviderBlock provider={provider} />
       )}

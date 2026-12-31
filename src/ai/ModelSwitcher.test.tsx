@@ -10,13 +10,14 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("./store", () => ({
   useConfig: () => state.config,
+  loadConfig: () => state.config,
   getKey: (id: string) => state.keys[id] ?? "",
   subscribeKeys: (listener: () => void) => {
     state.keyListeners.add(listener);
     return () => state.keyListeners.delete(listener);
   },
   updateConfig: vi.fn((value) => { state.config = { ...state.config, ...value }; }),
-  providerBaseURL: () => "",
+  providerBaseURL: (_config: unknown, id: string) => id === "local" ? "http://localhost:11434/v1" : "",
 }));
 vi.mock("./codexCli", () => ({ codexCliModels: vi.fn(async () => []) }));
 vi.mock("./cliProvider", async (load) => ({
@@ -28,6 +29,7 @@ import { ModelSwitcher } from "./ModelSwitcher";
 import { cliAvailable } from "./cliProvider";
 import { updateConfig } from "./store";
 import { appendSessionMessage, createSession, getSession } from "./sessionStore";
+import { rememberLocalChecks, resetLocalCatalogForTests } from "./localRuntime";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -40,6 +42,8 @@ beforeEach(() => {
   sessionId = createSession({ name: "Picker test" }).id;
   vi.mocked(updateConfig).mockClear();
   vi.mocked(cliAvailable).mockReset().mockResolvedValue(false);
+  localStorage.removeItem("glyph.ai.localModels.v1");
+  resetLocalCatalogForTests();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -89,6 +93,22 @@ it("does not report a keyless local endpoint as connected", async () => {
   await render();
   expect(label()).toContain("my-local-model · selected");
   expect(trigger().title).toContain("Endpoint availability is not verified");
+});
+
+it("offers the models the local server served when it was last checked", async () => {
+  state.config = { providerId: "local", model: "llama3.2:3b" };
+  await render();
+  await click(trigger());
+  const localOptions = () => [...container.querySelectorAll<HTMLButtonElement>(".model-switcher-option")]
+    .filter((button) => button.parentElement?.textContent?.includes("Local / OpenAI-compatible"));
+  // Never checked: the configured model only.
+  expect(localOptions().map((button) => button.textContent)).toEqual(["llama3.2:3b"]);
+  await act(async () => rememberLocalChecks([{ state: "ready", runtime: "Ollama", baseURL: "http://localhost:11434/v1", models: [{ id: "qwen2.5-coder:7b" }, { id: "llama3.2:3b" }] }]));
+  expect(localOptions().map((button) => button.textContent)).toEqual(["qwen2.5-coder:7b", "llama3.2:3b"]);
+  expect(localOptions()[1].getAttribute("aria-current")).toBe("true");
+  await click(localOptions()[0]);
+  expect(getSession(sessionId).model).toMatchObject({ providerId: "local", model: "qwen2.5-coder:7b", source: "chosen" });
+  expect(updateConfig).not.toHaveBeenCalled();
 });
 
 it("reports an installed CLI as available, not authenticated or connected", async () => {

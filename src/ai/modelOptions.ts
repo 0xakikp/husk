@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { PROVIDERS, type Provider } from "./providers";
 import { MODELS } from "./models";
-import { getKey } from "./store";
+import { getKey, loadConfig, providerBaseURL } from "./store";
 import { codexCliModels, type CodexCliModel } from "./codexCli";
 import { codexModelOptions } from "./codexModels";
 import { CLI_PROVIDER_IDS, EMPTY_CLI_AVAILABILITY, cliAvailable, type CliAvailability } from "./cliProvider";
 import { connectionEnabled } from "./connections";
+import { localModelOptions, useLocalCatalog } from "./localRuntime";
 
 /** The models a conversation can choose, shared by the footer picker and
  *  the detached window so both offer exactly the same list. */
@@ -26,6 +27,12 @@ export function providerUsable(provider: Provider, availability: CliAvailability
 }
 
 export function modelsFor(provider: Provider, codexModels: CodexCliModel[], currentModel?: string): { id: string; label: string }[] {
+  // The local server's models are whatever it served when last checked
+  // (Settings → Models → Local), with the default and current models kept.
+  if (provider.id === "local") {
+    const config = loadConfig();
+    return localModelOptions(providerBaseURL(config, "local"), [config.providerId === "local" ? config.model : undefined, currentModel], provider.defaultModel);
+  }
   const models = provider.cli === "codex"
     ? codexModelOptions(codexModels, currentModel)
     : MODELS.filter((model) => model.provider.id === provider.id);
@@ -50,6 +57,8 @@ export function useCliAvailability(): { availability: CliAvailability; checked: 
   const [availability, setAvailability] = useState<CliAvailability>(EMPTY_CLI_AVAILABILITY);
   const [checked, setChecked] = useState(false);
   const [codexModels, setCodexModels] = useState<CodexCliModel[]>([]);
+  // Re-render when a check of the local server changes the models on offer.
+  useLocalCatalog();
   useEffect(() => {
     let active = true;
     let revision = 0;

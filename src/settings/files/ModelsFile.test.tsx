@@ -154,3 +154,25 @@ it("keeps API connection management available from the provider directory", asyn
   expect(host.querySelector('[aria-label="AI providers"]')).not.toBeNull();
   expect(fixture.update).not.toHaveBeenCalled();
 });
+
+it("calls the local connection ready only when its server last answered with models", async () => {
+  const { rememberLocalChecks, resetLocalCatalogForTests } = await import("../../ai/localRuntime");
+  localStorage.removeItem("glyph.ai.localModels.v1");
+  resetLocalCatalogForTests();
+  fixture.config = { providerId: "codex", model: "codex", baseURL: "http://localhost:11434/v1" };
+  await render();
+  const card = () => [...host.querySelectorAll<HTMLElement>(".model-provider-card")].find((node) => node.textContent?.includes("Local / OpenAI-compatible"))!;
+  expect(card().textContent).toContain("not checked");
+  expect(card().querySelector(".model-provider-dot.is-ready")).toBeNull();
+  await act(async () => rememberLocalChecks([{ state: "absent", runtime: "Ollama", baseURL: "http://localhost:11434/v1", detail: "Nothing answered." }]));
+  expect(card().textContent).toContain("not running");
+  expect(card().querySelector(".model-provider-dot.is-ready")).toBeNull();
+  await act(async () => rememberLocalChecks([{ state: "ready", runtime: "Ollama", baseURL: "http://localhost:11434/v1", models: [] }]));
+  expect(card().textContent).toContain("serves no models");
+  expect(card().querySelector(".model-provider-dot.is-ready")).toBeNull();
+  await act(async () => rememberLocalChecks([{ state: "ready", runtime: "Ollama", baseURL: "http://localhost:11434/v1", models: [{ id: "a" }, { id: "b" }] }]));
+  expect(card().textContent).toContain("Ollama · 2 models");
+  expect(card().querySelector(".model-provider-dot.is-ready")).not.toBeNull();
+  localStorage.removeItem("glyph.ai.localModels.v1");
+  resetLocalCatalogForTests();
+});

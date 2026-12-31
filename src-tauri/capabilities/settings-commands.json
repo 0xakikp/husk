@@ -98,6 +98,7 @@
     "allow-ssh-rename-path",
     "allow-ssh-write-file",
     "allow-ssh-write-file-scoped",
+    "allow-system-vitals",
     "allow-timeline-clear",
     "allow-timeline-query",
     "allow-timeline-record",

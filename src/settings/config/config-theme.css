@@ -240,6 +240,22 @@
 .model-provider-inspector-head p { margin: 3px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.35; }
 .settings-native-form .model-provider-inspector > .cfg-section { margin-top: 18px; }
 
+/* Local models: each server found on this Mac, the models it serves, and the
+   result of an explicit test. */
+.local-server { max-width: 640px; margin: 8px 0 12px; border: 1px solid color-mix(in srgb, var(--border) 88%, transparent); border-radius: 7px; padding: 10px 12px; background: color-mix(in srgb, var(--background) 88%, transparent); }
+.local-server-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 13px; line-height: 1.35; }
+.local-server-head strong { color: var(--foreground); font-weight: 550; }
+.local-server-note { margin: 6px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.45; }
+.local-model-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.local-model { display: flex; align-items: center; gap: 8px; min-height: 32px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); padding-top: 6px; }
+.local-model:first-child { border-top: 0; padding-top: 0; }
+.local-model-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.local-model-copy small { color: var(--muted-foreground); font-size: 12px; line-height: 1.35; }
+.local-model-default { border-radius: 999px; padding: 2px 6px; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); font-size: 11px; font-weight: 650; line-height: 1.25; }
+.local-model-test { max-width: 640px; margin: 4px 0 10px; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.5; }
+.local-model-test[data-ok="true"] { color: color-mix(in srgb, var(--primary) 78%, var(--foreground)); }
+.local-model-test[data-ok="false"] { color: var(--destructive, #ef4444); }
+
 /* Agents and prompt templates are repeatable user-authored items. A shared
    compact directory keeps their main settings pages readable, while the full
    prompt remains available in a focused inspector. */
