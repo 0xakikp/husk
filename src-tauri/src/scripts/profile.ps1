@@ -63,7 +63,11 @@ function global:__husk_report_context {
         if (-not $kube) { $defaultKube = $exportedHome.TrimEnd('/','\') + '/.kube/config' }
         if (-not $docker) { $docker = $exportedHome.TrimEnd('/','\') + '/.docker' }
     }
-    $awsProfile = if ($env:AWS_PROFILE) { [string]$env:AWS_PROFILE } else { [string]$env:AWS_DEFAULT_PROFILE }
+    # AWS tools disagree on whether AWS_PROFILE or AWS_DEFAULT_PROFILE wins, so
+    # both are reported: the second joins the first's field after a comma,
+    # which encoding never produces, only when it is set.
+    $awsProfile = [string]$env:AWS_PROFILE
+    $awsDefaultProfile = [string]$env:AWS_DEFAULT_PROFILE
     $awsRegion = if ($env:AWS_REGION) { [string]$env:AWS_REGION } else { [string]$env:AWS_DEFAULT_REGION }
     $awsKeys = if ($env:AWS_ACCESS_KEY_ID) { '1' } else { '0' }
     # gcloud's own default on Windows is %APPDATA%\gcloud, not a folder in HOME.
@@ -83,8 +87,12 @@ function global:__husk_report_context {
         if ($length -gt $maximums[$index]) { return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\" }
         $total += $length
     }
+    $length = [System.Text.Encoding]::UTF8.GetByteCount($awsDefaultProfile)
+    if ($length -gt 1024) { return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\" }
+    $total += $length
     if ($total -gt 24576) { return "$esc]781;$($global:__HUSK_TAG);context;2;unavailable$esc\" }
     $encoded = @($values | ForEach-Object { __husk_urlencode $_ })
+    if ($awsDefaultProfile) { $encoded[5] = $encoded[5] + ',' + (__husk_urlencode $awsDefaultProfile) }
     # The two flags sit at their wire positions: Docker host after the first
     # four fields, AWS keys after the AWS region.
     $wire = @($encoded[0..3]) + @($dockerHostSet) + @($encoded[4..7]) + @($awsKeys) + @($encoded[8..17])

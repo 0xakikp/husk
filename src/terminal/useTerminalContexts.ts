@@ -164,7 +164,7 @@ export function useTerminalContexts(
           cwd: capture.cwd, kubeconfig: capture.kubeconfig, defaultKubeconfigPath: capture.defaultKubeconfigPath,
           dockerConfig: capture.dockerConfig, dockerContext: capture.dockerContext, dockerHost: capture.dockerHost,
           kubernetes: enabled.kubernetes, docker: enabled.docker,
-          home: capture.home, awsProfile: capture.awsProfile, awsConfigFile: capture.awsConfigFile, awsRegion: capture.awsRegion,
+          home: capture.home, awsProfile: capture.awsProfile, awsDefaultProfile: capture.awsDefaultProfile, awsConfigFile: capture.awsConfigFile, awsRegion: capture.awsRegion,
           awsEnvironmentCredentials: capture.awsEnvironmentCredentials, gcloudConfig: capture.gcloudConfig,
           gcloudConfiguration: capture.gcloudConfiguration, gcloudProject: capture.gcloudProject,
           terraformWorkspace: capture.terraformWorkspace, terraformDataDir: capture.terraformDataDir,

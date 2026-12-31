@@ -17,7 +17,8 @@ The Context Bar read only Kubernetes and Docker configuration at the prompt ([PH
 Each shell integration (zsh, bash, fish, PowerShell) now reports `husk;context;2;…` with 20 fields. The first five are version 1's (kubeconfig, default kubeconfig path, Docker config, Docker context, whether `DOCKER_HOST` is set). The rest are:
 
 - the exported, absolute `HOME`;
-- the AWS profile (`AWS_PROFILE`, else `AWS_DEFAULT_PROFILE`), `AWS_CONFIG_FILE` and region (`AWS_REGION`, else `AWS_DEFAULT_REGION`);
+- the AWS profile: `AWS_PROFILE`, then, after a bare comma and only when it is exported, `AWS_DEFAULT_PROFILE`. AWS tools disagree on which of the two wins: the AWS CLI prefers `AWS_DEFAULT_PROFILE`, most SDKs `AWS_PROFILE`. Encoding never produces a bare comma, and a field without one parses as before (Phase 12);
+- `AWS_CONFIG_FILE` and the region (`AWS_REGION`, else `AWS_DEFAULT_REGION`);
 - one flag for whether `AWS_ACCESS_KEY_ID` is exported, never its value;
 - `CLOUDSDK_CONFIG`, `CLOUDSDK_ACTIVE_CONFIG_NAME` and `CLOUDSDK_CORE_PROJECT`;
 - `TF_WORKSPACE` and `TF_DATA_DIR`;
@@ -57,6 +58,7 @@ How the files are read:
 - **Defaults need the exported home.** A default location is used only when the shell exported an absolute `HOME`. Glyph's own home is never used. A relative explicit path resolves against the terminal's reported cwd.
 - **gcloud configuration names** must look like gcloud's (lowercase letter first, then lowercase letters, digits and hyphens, at most 64). The name becomes part of a path, so `../` and anything else cannot leave the configurations folder. This holds for a name from the shell and from `active_config`.
 - **Environment keys.** When AWS access keys are exported, the CLI uses them instead of the profile. No account is claimed, and the bar says "Environment keys".
+- **Two AWS profiles.** When `AWS_PROFILE` and `AWS_DEFAULT_PROFILE` are both exported and differ, no profile is named. The reason says that AWS tools disagree on which one wins, and the Production Guard treats the profile as unidentified (Phase 12).
 - **Not configured is not a target.** An AWS default profile that no config file names is not shown. A profile named by the shell but missing from config is shown with the note that it may live only in the credentials file, which Glyph never reads.
 
 ### Renderer

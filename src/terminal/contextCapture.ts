@@ -21,7 +21,10 @@ export type TerminalContextMetadata = {
      none of them. Values are what the shell exported, never a credential:
      for AWS only whether access keys are set in the environment. */
   home: string | null;
+  /** AWS_PROFILE and AWS_DEFAULT_PROFILE as exported, each on its own: AWS
+   *  tools disagree on which one wins when both are set. */
   awsProfile: string | null;
+  awsDefaultProfile: string | null;
   awsConfigFile: string | null;
   awsRegion: string | null;
   awsEnvironmentCredentials: boolean;
@@ -42,13 +45,14 @@ export type TerminalContextSnapshot =
   | { available: false; reason: string };
 
 /* Field kinds in wire order. "path" fields may be up to 8 KiB, "name" fields
-   up to 1 KiB, and "flag" fields are 0 or 1. */
-type FieldKind = "path" | "name" | "flag";
+   up to 1 KiB, and "flag" fields are 0 or 1. A "names" field is a name and,
+   after a comma, which encoding never produces, a second one. */
+type FieldKind = "path" | "name" | "names" | "flag";
 const V1_FIELDS: FieldKind[] = ["path", "path", "path", "name", "flag"];
 const V2_FIELDS: FieldKind[] = [
   ...V1_FIELDS,
   "path", // home
-  "name", "path", "name", "flag", // AWS profile, config file, region, environment credentials
+  "names", "path", "name", "flag", // AWS_PROFILE[,AWS_DEFAULT_PROFILE], config file, region, environment credentials
   "path", "name", "name", // gcloud config folder, configuration, project
   "name", "path", // Terraform workspace, data folder
   "name", "path", // Conda environment, virtualenv folder
@@ -57,7 +61,7 @@ const V2_FIELDS: FieldKind[] = [
 ];
 
 const NO_V2: Omit<TerminalContextMetadata, "kubeconfig" | "defaultKubeconfigPath" | "dockerConfig" | "dockerContext" | "dockerHost"> = {
-  home: null, awsProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
+  home: null, awsProfile: null, awsDefaultProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
   gcloudConfig: null, gcloudConfiguration: null, gcloudProject: null,
   terraformWorkspace: null, terraformDataDir: null, condaEnvironment: null, virtualEnvironment: null,
   azureConfigDir: null, ociProfile: null, ociConfigFile: null,
@@ -72,6 +76,7 @@ export function parseContextOsc(data: string): TerminalContextMetadata | null {
   try {
     const encoder = new TextEncoder();
     const values: (string | null)[] = [];
+    let second: string | null = null;
     let total = 0;
     for (const [index, kind] of kinds.entries()) {
       if (kind === "flag") {
@@ -80,11 +85,16 @@ export function parseContextOsc(data: string): TerminalContextMetadata | null {
         total += 1;
         continue;
       }
-      const value = decodeURIComponent(fields[index]);
-      const size = encoder.encode(value).byteLength;
-      if (CONTROL.test(value) || size > (kind === "name" ? MAX_CONTEXT_BYTES : MAX_PATH_BYTES)) return null;
-      total += size;
-      values.push(value || null);
+      const parts = kind === "names" ? fields[index].split(",") : [fields[index]];
+      if (parts.length > 2) return null;
+      const decoded = parts.map((part) => decodeURIComponent(part));
+      for (const value of decoded) {
+        const size = encoder.encode(value).byteLength;
+        if (CONTROL.test(value) || size > (kind === "path" ? MAX_PATH_BYTES : MAX_CONTEXT_BYTES)) return null;
+        total += size;
+      }
+      values.push(decoded[0] || null);
+      if (kind === "names") second = decoded[1] || null;
     }
     if (total + kinds.length > MAX_TERMINAL_CONTEXT_BYTES) return null;
     const [kubeconfig, defaultKubeconfigPath, dockerConfig, dockerContext, dockerHost] = values;
@@ -99,7 +109,7 @@ export function parseContextOsc(data: string): TerminalContextMetadata | null {
     // Glyph derives cloud defaults from HOME, so it must be the exported, absolute one.
     if (home && !ABSOLUTE.test(home)) return null;
     return {
-      ...base, home, awsProfile, awsConfigFile, awsRegion, awsEnvironmentCredentials: awsCredentials === "1",
+      ...base, home, awsProfile, awsDefaultProfile: second, awsConfigFile, awsRegion, awsEnvironmentCredentials: awsCredentials === "1",
       gcloudConfig, gcloudConfiguration, gcloudProject, terraformWorkspace, terraformDataDir,
       condaEnvironment, virtualEnvironment, azureConfigDir, ociProfile, ociConfigFile,
     };

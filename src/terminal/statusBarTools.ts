@@ -279,6 +279,10 @@ function commandOverride(
       }
     }
   }
+  // The AWS CLI prefers AWS_DEFAULT_PROFILE and most SDKs AWS_PROFILE, so two
+  // different names in one command say nothing about which one is used.
+  if (value === null && executable === "aws" && env.has("AWS_PROFILE") && env.has("AWS_DEFAULT_PROFILE")
+    && literalValue(env.get("AWS_PROFILE")) !== literalValue(env.get("AWS_DEFAULT_PROFILE"))) return null;
   const envName = executable === "aws"
     ? (env.has("AWS_PROFILE") ? "AWS_PROFILE" : "AWS_DEFAULT_PROFILE")
     : executable === "docker" ? "DOCKER_CONTEXT"

@@ -159,6 +159,14 @@ function componentFor(target: InfraTarget, elsewhere: boolean, observed: Observe
     return [{ ...base, value: target.value, ...(target.ambiguous || elsewhere ? { ambiguous: true } : {}) }];
   }
   if (elsewhere || target.ambiguous) return [{ ...base, value: null }];
+  if (target.fromShell) {
+    // The terminal's value of the AWS variable the command leaves alone. Access
+    // keys it exports win over both variables, and their account is unknown.
+    const shell = observed?.awsShell;
+    if (!shell || shell.keys) return [{ ...base, value: null }];
+    const value = target.fromShell === "AWS_PROFILE" ? shell.profile : shell.defaultProfile;
+    return value ? [{ ...base, value }] : [];
+  }
   if (target.kind === "kubernetes-context") return [{ ...base, value: observed?.kubernetes?.context ?? null }];
   if (target.kind === "other" && target.scope === "docker-context") {
     // The default context is this computer’s own engine.

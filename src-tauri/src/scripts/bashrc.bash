@@ -165,21 +165,26 @@ unset _husk_key
     # the AWS flag in the loop below.
     __husk_total=$(( ${#__husk_kube} + ${#__husk_default} + ${#__husk_docker} + ${#__husk_context} + 21 ))
     # Each field is kind:value. n is a name (1 KiB), p a path (8 KiB), f a flag.
+    # d is a second name that joins the field before it after a comma, only
+    # when set: AWS tools disagree on whether AWS_PROFILE or AWS_DEFAULT_PROFILE
+    # wins, so both are reported.
     for __husk_field in "p:$__husk_home" \
-        "n:${__husk_v_AWS_PROFILE:-$__husk_v_AWS_DEFAULT_PROFILE}" "p:$__husk_v_AWS_CONFIG_FILE" \
+        "n:$__husk_v_AWS_PROFILE" "d:$__husk_v_AWS_DEFAULT_PROFILE" "p:$__husk_v_AWS_CONFIG_FILE" \
         "n:${__husk_v_AWS_REGION:-$__husk_v_AWS_DEFAULT_REGION}" "f:$__husk_aws_keys" \
         "p:$__husk_v_CLOUDSDK_CONFIG" "n:$__husk_v_CLOUDSDK_ACTIVE_CONFIG_NAME" "n:$__husk_v_CLOUDSDK_CORE_PROJECT" \
         "n:$__husk_v_TF_WORKSPACE" "p:$__husk_v_TF_DATA_DIR" \
         "n:$__husk_v_CONDA_DEFAULT_ENV" "p:$__husk_v_VIRTUAL_ENV" \
         "p:$__husk_v_AZURE_CONFIG_DIR" "n:$__husk_v_OCI_CLI_PROFILE" "p:$__husk_v_OCI_CLI_CONFIG_FILE"; do
       __husk_value="${__husk_field:2}"
-      if { [[ "${__husk_field:0:1}" == n ]] && (( ${#__husk_value} > 1024 )); } || (( ${#__husk_value} > 8192 )); then
+      if { [[ "${__husk_field:0:1}" != p ]] && (( ${#__husk_value} > 1024 )); } || (( ${#__husk_value} > 8192 )); then
         printf '\e]781;%s;context;2;unavailable\e\\' "$_husk_tag"
         return "$__husk_previous"
       fi
       __husk_total=$(( __husk_total + ${#__husk_value} ))
       # Encode only what is set: most selectors are unset, and each encoding forks.
-      if [[ "${__husk_field:0:1}" == f || -z "$__husk_value" ]]; then
+      if [[ "${__husk_field:0:1}" == d ]]; then
+        [[ -z "$__husk_value" ]] || __husk_out="$__husk_out,$(_husk_urlencode "$__husk_value")"
+      elif [[ "${__husk_field:0:1}" == f || -z "$__husk_value" ]]; then
         __husk_out="$__husk_out;$__husk_value"
       else
         __husk_out="$__husk_out;$(_husk_urlencode "$__husk_value")"

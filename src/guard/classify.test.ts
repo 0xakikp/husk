@@ -382,6 +382,25 @@ describe("infrastructure targets", () => {
     expect(targets("aws s3 ls")[0]).toMatchObject({ scope: "aws", value: null, source: "default" });
   });
 
+  it("counts every AWS profile variable that could win, since AWS tools disagree on which does", () => {
+    const profile = (value: string | null) => expect.objectContaining({ kind: "cloud-profile", scope: "aws", value, source: "command" });
+    const awsTargets = (command: string) => classifyCommand(command).targets;
+    const shell = (fromShell: string) => expect.objectContaining({ kind: "cloud-profile", scope: "aws", value: null, source: "default", fromShell });
+    // The terminal may export the variable the command leaves alone.
+    expect(awsTargets("AWS_PROFILE=dev aws s3 ls")).toEqual([profile("dev"), shell("AWS_DEFAULT_PROFILE")]);
+    expect(awsTargets("AWS_DEFAULT_PROFILE=dev aws s3 ls")).toEqual([profile("dev"), shell("AWS_PROFILE")]);
+    expect(awsTargets("env AWS_PROFILE=dev aws s3 ls")).toEqual([profile("dev"), shell("AWS_DEFAULT_PROFILE")]);
+    // Both set: the terminal's say nothing, and two names both count.
+    expect(awsTargets("AWS_PROFILE=dev AWS_DEFAULT_PROFILE=prod aws s3 ls")).toEqual([profile("dev"), profile("prod")]);
+    expect(awsTargets("AWS_PROFILE=dev AWS_DEFAULT_PROFILE=dev aws s3 ls")).toEqual([profile("dev")]);
+    expect(awsTargets("AWS_PROFILE=dev AWS_DEFAULT_PROFILE=$P aws s3 ls")).toEqual([profile("dev"), profile(null)]);
+    // --profile decides alone.
+    expect(awsTargets("AWS_DEFAULT_PROFILE=prod aws --profile dev s3 ls")).toEqual([profile("dev")]);
+    // A named endpoint keeps every name ambiguous.
+    expect(awsTargets("AWS_PROFILE=dev aws --endpoint-url http://localhost:4566 s3 ls")).toEqual([
+      expect.objectContaining({ value: "dev", ambiguous: true }), expect.objectContaining({ fromShell: "AWS_DEFAULT_PROFILE", ambiguous: true })]);
+  });
+
   it("reads Terraform workspaces, Docker contexts, SSH hosts and databases", () => {
     expect(targets("TF_WORKSPACE=prod terraform plan")[0]).toMatchObject({ kind: "terraform-workspace", value: "prod", source: "command" });
     expect(targets("terraform workspace select prod")[0]).toMatchObject({ kind: "terraform-workspace", value: "prod" });

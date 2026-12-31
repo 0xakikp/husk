@@ -111,7 +111,10 @@ describe("terminal-local status tools", () => {
   it("gives explicit flags priority and keeps only the last literal flag", () => {
     expect(onlySignal("AWS_PROFILE=dev aws --profile staging sts get-caller-identity --profile prod").override?.value)
       .toBe("prod");
-    expect(onlySignal("AWS_DEFAULT_PROFILE=prod AWS_PROFILE=dev aws sts get-caller-identity").override?.value).toBe("dev");
+    // The AWS CLI would use prod and most SDKs dev, so neither is shown.
+    expect(onlySignal("AWS_DEFAULT_PROFILE=prod AWS_PROFILE=dev aws sts get-caller-identity").override).toBeNull();
+    expect(onlySignal("AWS_DEFAULT_PROFILE=dev AWS_PROFILE=dev aws sts get-caller-identity").override?.value).toBe("dev");
+    expect(onlySignal("AWS_DEFAULT_PROFILE=prod AWS_PROFILE=dev aws --profile ops sts get-caller-identity").override?.value).toBe("ops");
     expect(onlySignal("DOCKER_CONTEXT=prod docker --context dev ps").override?.value).toBe("dev");
   });
 

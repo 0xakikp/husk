@@ -115,10 +115,13 @@ function __husk_report_context
     end
     # Version 2 fields, in wire order: kinds (n: name, p: path, f: flag) and
     # values in parallel lists, so a value is never split or rejoined. A spec
-    # lists the variables to try in order: AWS_PROFILE, then AWS_DEFAULT_PROFILE.
+    # lists the variables to try in order: AWS_REGION, then AWS_DEFAULT_REGION.
+    # d is a second name that joins the field before it after a comma, only
+    # when set: AWS tools disagree on whether AWS_PROFILE or AWS_DEFAULT_PROFILE
+    # wins, so both are reported.
     set -l __husk_kinds p
     set -l __husk_values "$__husk_home"
-    for __husk_spec in n:AWS_PROFILE:AWS_DEFAULT_PROFILE p:AWS_CONFIG_FILE n:AWS_REGION:AWS_DEFAULT_REGION f:keys \
+    for __husk_spec in n:AWS_PROFILE d:AWS_DEFAULT_PROFILE p:AWS_CONFIG_FILE n:AWS_REGION:AWS_DEFAULT_REGION f:keys \
             p:CLOUDSDK_CONFIG n:CLOUDSDK_ACTIVE_CONFIG_NAME n:CLOUDSDK_CORE_PROJECT n:TF_WORKSPACE p:TF_DATA_DIR \
             n:CONDA_DEFAULT_ENV p:VIRTUAL_ENV p:AZURE_CONFIG_DIR n:OCI_CLI_PROFILE p:OCI_CLI_CONFIG_FILE
         set -l __husk_parts (string split ':' -- $__husk_spec)
@@ -172,11 +175,14 @@ function __husk_report_context
                 set __husk_total (math $__husk_total + 1)
                 continue
             end
+            if test "$__husk_kind" = d; and test -z "$__husk_value"
+                continue
+            end
             set -l __husk_part (string escape --style=url -- "$__husk_value")
             set -l __husk_byte_markers (string replace -ar '%[0-9A-Fa-f]{2}' 'x' -- "$__husk_part")
             set -l __husk_bytes (string length -- "$__husk_byte_markers")
             set -l __husk_max 8192
-            if test "$__husk_kind" = n
+            if test "$__husk_kind" != p
                 set __husk_max 1024
             end
             set __husk_total (math $__husk_total + $__husk_bytes)
@@ -184,7 +190,11 @@ function __husk_report_context
                 printf '\e]781;%s;context;2;unavailable\e\\' "$__husk_tag"
                 return $__husk_previous
             end
-            set __husk_tail "$__husk_tail;$__husk_part"
+            if test "$__husk_kind" = d
+                set __husk_tail "$__husk_tail,$__husk_part"
+            else
+                set __husk_tail "$__husk_tail;$__husk_part"
+            end
         end
         printf '\e]781;%s;context;2;%s;%s;%s;%s;%s%s\e\\' "$__husk_tag" "$__husk_encoded[1]" "$__husk_encoded[2]" "$__husk_encoded[3]" "$__husk_encoded[4]" "$__husk_host" "$__husk_tail"
     end

@@ -358,6 +358,54 @@ describe("the terminal's cloud and Terraform selections (10D)", () => {
     expect(fact(result, "cloud")).toMatchObject({ status: "unknown", note: expect.stringContaining("credentials in this terminal’s environment override the profile") });
   });
 
+  it("names no AWS profile when the terminal's two variables disagree", async () => {
+    fake.terminal.snapshot = { ...fake.terminal.snapshot, awsProfile: "current", awsDefaultProfile: "legacy", awsEnvironmentCredentials: false };
+    const reason = "AWS_PROFILE and AWS_DEFAULT_PROFILE name different profiles in this terminal, and AWS tools disagree on which one wins.";
+    fake.contexts = { ...none, aws: null, awsReason: reason };
+    const result = await review("aws s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "current", level: "trusted" }]);
+    expect(invoke).toHaveBeenCalledWith("terminal_resolve_contexts", { request: expect.objectContaining({ awsProfile: "current", awsDefaultProfile: "legacy" }) });
+    expect(result.components).toEqual([{ kind: "cloud-profile", scope: "aws", value: null }]);
+    expect(result.protection.level).toBe("reviewed");
+    expect(fact(result, "cloud")).toMatchObject({ status: "unknown", note: expect.stringContaining(reason) });
+  });
+
+  it("a command that sets one AWS profile variable also counts the terminal's other one, which may win", async () => {
+    const dev = { kind: "cloud-profile" as const, scope: "aws", value: "dev" };
+    const prod = { kind: "cloud-profile" as const, scope: "aws", value: "prod" };
+    const assigned = [{ ...dev, level: "trusted" as const }, { ...prod, level: "protected" as const }];
+    const terminal = (awsProfile: string | null, awsDefaultProfile: string | null, awsEnvironmentCredentials = false) => {
+      fake.terminal.snapshot = { ...fake.terminal.snapshot, awsProfile, awsDefaultProfile, awsEnvironmentCredentials };
+    };
+    fake.contexts = { ...none, aws: aws("prod") };
+    // The AWS CLI prefers the terminal's AWS_DEFAULT_PROFILE to the command's AWS_PROFILE.
+    terminal(null, "prod");
+    const legacy = await review("AWS_PROFILE=dev aws s3 ls", assigned);
+    expect(legacy.components).toEqual([dev, prod]);
+    expect(legacy.decision.kind).toBe("blocked");
+    // The terminal's AWS_PROFILE is the variable the command replaces.
+    terminal("prod", null);
+    const replaced = await review("AWS_PROFILE=dev aws s3 ls", assigned);
+    expect(replaced.components).toEqual([dev]);
+    expect(replaced.decision).toEqual({ kind: "run" });
+    // Most SDKs prefer the terminal's AWS_PROFILE to the command's AWS_DEFAULT_PROFILE.
+    expect((await review("AWS_DEFAULT_PROFILE=dev aws s3 ls", assigned)).decision.kind).toBe("blocked");
+    // Access keys the terminal exports win over both variables.
+    terminal(null, null, true);
+    const keys = await review("AWS_PROFILE=dev aws s3 ls", assigned);
+    expect(keys.components).toEqual([dev, { kind: "cloud-profile", scope: "aws", value: null }]);
+    expect(keys.protection.level).toBe("reviewed");
+    // When the command sets both, the terminal's are not read, and both names count.
+    vi.mocked(invoke).mockClear();
+    terminal("dev", "dev");
+    const both = await review("AWS_PROFILE=dev AWS_DEFAULT_PROFILE=prod aws s3 ls", assigned);
+    expect(invoke).not.toHaveBeenCalledWith("terminal_resolve_contexts", expect.anything());
+    expect(both.components).toEqual([dev, prod]);
+    expect(both.decision.kind).toBe("blocked");
+    // Unread terminal: the other variable is unknown.
+    fake.terminal.snapshot = { available: false, reason: "Terminal context is unavailable." };
+    expect((await review("AWS_PROFILE=dev aws s3 ls", assigned)).components).toEqual([dev, { kind: "cloud-profile", scope: "aws", value: null }]);
+  });
+
   it("a Google Cloud configuration and its project both count, and the strictest wins", async () => {
     fake.contexts = { ...none, gcloud: { configuration: "default", configurationSource: "default", project: "acme-prod", projectSource: "config", region: null } };
     const configuration = { kind: "cloud-profile" as const, scope: "gcloud", value: "default", level: "trusted" as const };

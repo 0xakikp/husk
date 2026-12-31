@@ -36,6 +36,10 @@ pub struct ContextRequest {
     home: Option<String>,
     #[serde(default)]
     aws_profile: Option<String>,
+    /// AWS_DEFAULT_PROFILE, reported apart from AWS_PROFILE: the AWS CLI
+    /// prefers it and most SDKs prefer AWS_PROFILE.
+    #[serde(default)]
+    aws_default_profile: Option<String>,
     #[serde(default)]
     aws_config_file: Option<String>,
     #[serde(default)]
@@ -580,7 +584,16 @@ fn aws_account(value: &str) -> bool {
 }
 
 fn resolve_aws(request: &ContextRequest, cwd: &Path) -> Result<AwsContext, &'static str> {
-    let selected = selected_label(request.aws_profile.as_deref(), "The terminal reported an unsupported AWS profile name.")?;
+    const UNSUPPORTED: &str = "The terminal reported an unsupported AWS profile name.";
+    let selected = match (
+        selected_label(request.aws_profile.as_deref(), UNSUPPORTED)?,
+        selected_label(request.aws_default_profile.as_deref(), UNSUPPORTED)?,
+    ) {
+        (Some(profile), Some(legacy)) if profile != legacy => {
+            return Err("AWS_PROFILE and AWS_DEFAULT_PROFILE name different profiles in this terminal, and AWS tools disagree on which one wins.");
+        }
+        (profile, legacy) => profile.or(legacy),
+    };
     let (profile, profile_source) = match selected {
         Some(name) => (name, "shell"),
         None => ("default".to_owned(), "default"),
@@ -1313,6 +1326,28 @@ mod tests {
         request.aws_profile = Some("credentials-only".into());
         let only = resolve(request).aws.unwrap();
         assert!(!only.profile_found && only.region.is_none() && only.account.is_none());
+    }
+
+    #[test]
+    fn aws_default_profile_counts_alone_or_in_agreement_and_never_picks_a_side() {
+        let fixture = Fixture::new();
+        fixture.file("aws-config", "[profile legacy]\nregion = eu-west-1\n[profile current]\nregion = us-east-2\n");
+        let request = |profile: Option<&str>, legacy: Option<&str>| {
+            let mut request = fixture.cloud();
+            request.aws_config_file = Some("aws-config".into());
+            request.aws_profile = profile.map(Into::into);
+            request.aws_default_profile = legacy.map(Into::into);
+            resolve(request)
+        };
+        let alone = request(None, Some("legacy")).aws.unwrap();
+        assert_eq!((alone.profile.as_str(), alone.profile_source, alone.region.as_deref()), ("legacy", "shell", Some("eu-west-1")));
+        let agreed = request(Some("current"), Some("current")).aws.unwrap();
+        assert_eq!((agreed.profile.as_str(), agreed.profile_source), ("current", "shell"));
+        // The AWS CLI would use legacy and most SDKs current: no profile is named.
+        let split = request(Some("current"), Some("legacy"));
+        assert!(split.aws.is_none());
+        assert_eq!(split.aws_reason.as_deref(), Some("AWS_PROFILE and AWS_DEFAULT_PROFILE name different profiles in this terminal, and AWS tools disagree on which one wins."));
+        assert_eq!(request(None, Some("bad\u{0007}")).aws_reason.as_deref(), Some("The terminal reported an unsupported AWS profile name."));
     }
 
     #[test]

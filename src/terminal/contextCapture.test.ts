@@ -6,7 +6,7 @@ import { KubeconfigOutputFilter } from "./kubeconfigCapture";
 
 const prefix = "husk;context;2;";
 const noSelectors = {
-  awsProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
+  awsProfile: null, awsDefaultProfile: null, awsConfigFile: null, awsRegion: null, awsEnvironmentCredentials: false,
   gcloudConfig: null, gcloudConfiguration: null, gcloudProject: null, terraformWorkspace: null, terraformDataDir: null,
   condaEnvironment: null, virtualEnvironment: null, azureConfigDir: null, ociProfile: null, ociConfigFile: null,
 };
@@ -89,6 +89,25 @@ describe("bounded terminal context metadata", () => {
     expect(parseContextOsc(record(crowded))).toBeNull();
     expect(parseContextOsc(prefix + "x".repeat(MAX_TERMINAL_CONTEXT_BYTES * 3 + 6))).toBeNull();
   });
+  it("reads AWS_DEFAULT_PROFILE after a bare comma in the AWS profile field, within the same limits", () => {
+    const withProfile = (field: string) => {
+      const values = blank().map(encodeURIComponent);
+      values[6] = field;
+      return parseContextOsc(prefix + values.join(";"));
+    };
+    expect(withProfile("current,legacy")).toMatchObject({ awsProfile: "current", awsDefaultProfile: "legacy" });
+    expect(withProfile(",legacy")).toMatchObject({ awsProfile: null, awsDefaultProfile: "legacy" });
+    expect(withProfile("a%2Cb,c%3Bd")).toMatchObject({ awsProfile: "a,b", awsDefaultProfile: "c;d" });
+    expect(withProfile("current")).toMatchObject({ awsProfile: "current", awsDefaultProfile: null });
+    expect(withProfile("a,b,c")).toBeNull();
+    expect(withProfile("current,bad%07")).toBeNull();
+    expect(withProfile("current," + "x".repeat(1025))).toBeNull();
+    expect(withProfile("x".repeat(1024) + "," + "y".repeat(1024))).toMatchObject({ awsDefaultProfile: "y".repeat(1024) });
+    // A bare comma anywhere else is only ever part of a value.
+    const values = blank().map(encodeURIComponent);
+    values[8] = "eu,west";
+    expect(parseContextOsc(prefix + values.join(";"))).toMatchObject({ awsRegion: "eu,west", awsDefaultProfile: null });
+  });
   it("requires complete prompt and pins terminal, cwd, generation and capture time", () => {
     const capture = new TerminalContextCapture();
     capture.observe(record(), scope.generation, scope.cwd, 123);
@@ -157,10 +176,14 @@ describe.each([{ shell: "/bin/zsh", file: "zshrc.zsh", args: ["-f"] }, { shell: 
       terraformDataDir: "./.tf-data", condaEnvironment: "fixture-env", virtualEnvironment: "/fixture/app/.venv", azureConfigDir: "/fixture/azure",
       ociProfile: "FIXTURE", ociConfigFile: "/fixture/oci/日本" });
   });
-  it.skipIf(!existsSync(shell))("falls back to AWS_DEFAULT_PROFILE and AWS_DEFAULT_REGION only when the newer names are unset or empty", () => {
-    expect(report("export AWS_DEFAULT_PROFILE=legacy AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: "legacy", awsRegion: "us-east-2" });
-    expect(report("export AWS_PROFILE='' AWS_DEFAULT_PROFILE=legacy")).toMatchObject({ awsProfile: "legacy" });
-    expect(report("export AWS_PROFILE=current AWS_DEFAULT_PROFILE=legacy AWS_REGION=eu-north-1 AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: "current", awsRegion: "eu-north-1" });
+  it.skipIf(!existsSync(shell))("reports AWS_PROFILE and AWS_DEFAULT_PROFILE apart, and falls back to AWS_DEFAULT_REGION only when AWS_REGION is unset or empty", () => {
+    expect(report("export AWS_DEFAULT_PROFILE=legacy AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: null, awsDefaultProfile: "legacy", awsRegion: "us-east-2" });
+    expect(report("export AWS_PROFILE='' AWS_DEFAULT_PROFILE=legacy")).toMatchObject({ awsProfile: null, awsDefaultProfile: "legacy" });
+    expect(report("export AWS_PROFILE=current AWS_DEFAULT_PROFILE=legacy AWS_REGION=eu-north-1 AWS_DEFAULT_REGION=us-east-2")).toMatchObject({ awsProfile: "current", awsDefaultProfile: "legacy", awsRegion: "eu-north-1" });
+    // A comma in a value is encoded, so only the separator is a bare comma.
+    expect(report("export AWS_PROFILE='a,b;c' AWS_DEFAULT_PROFILE='d,e'")).toMatchObject({ awsProfile: "a,b;c", awsDefaultProfile: "d,e" });
+    expect(report("AWS_DEFAULT_PROFILE=local-only; export AWS_PROFILE=current")).toMatchObject({ awsProfile: "current", awsDefaultProfile: null });
+    expect(report("export AWS_DEFAULT_PROFILE=" + "x".repeat(1025))).toBeNull();
   });
   it.skipIf(!existsSync(shell))("ignores cloud selectors that are set but not exported", () => {
     expect(report("AWS_PROFILE=local-only; TF_WORKSPACE=local-only; VIRTUAL_ENV=/local/only; AWS_ACCESS_KEY_ID=local-only")).toEqual(defaults);

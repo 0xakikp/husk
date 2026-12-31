@@ -89,6 +89,11 @@ export type TargetDraft = {
   /** Another configuration file or server is named, so the name may mean a
    *  different target. Can raise protection, never lower it. */
   ambiguous?: boolean;
+  /** The command sets one of AWS_PROFILE and AWS_DEFAULT_PROFILE, and AWS
+   *  tools disagree on which wins: this target is the terminal's own value
+   *  of the other one, when it exports it. Access keys the terminal exports
+   *  win over both, and then the account is unknown. */
+  fromShell?: "AWS_PROFILE" | "AWS_DEFAULT_PROFILE";
 };
 
 export type InfraTarget = TargetDraft & {

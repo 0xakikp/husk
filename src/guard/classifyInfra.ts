@@ -681,17 +681,32 @@ const AWS_MUTATING_PREFIX = [
 const AWS_SECRET_OPERATION = /secret-value|get-parameters?(?:-by-path|-history)?$|^decrypt$|generate-data-key|assume-role|get-session-token|get-federation-token|get-login-password|get-authorization-token|^get-token$|generate-db-auth-token|create-access-key|create-login-profile|get-role-credentials|initiate-auth|get-random-password|export-credentials|get-credentials-for-identity|get-open-id-token/;
 const AWS_DATA_OPERATION = /^(?:get-log-events|filter-log-events|tail|get-query-results|scan|query|get-item|batch-get-item|get-object|get-records|lookup-events|receive-message|select-object-content)$/;
 
+/** --profile decides the AWS CLI's profile. Without it AWS_PROFILE and
+ *  AWS_DEFAULT_PROFILE do, and AWS tools disagree on which wins: the AWS CLI
+ *  prefers AWS_DEFAULT_PROFILE, most SDKs AWS_PROFILE. So each one the
+ *  command sets counts, and the terminal's own value of one it leaves alone
+ *  counts too. With neither, the terminal's selection applies. */
+function awsProfileTargets(input: ToolInput, parsed: ParsedArgs, ambiguous: boolean): TargetDraft[] {
+  const flag = option(parsed, "--profile");
+  if (flag !== undefined) return [cloudTarget("aws", flag, parsed, ambiguous)];
+  const names = (["AWS_PROFILE", "AWS_DEFAULT_PROFILE"] as const).filter((name) => input.env.has(name));
+  if (!names.length) return [cloudTarget("aws", undefined, parsed, ambiguous)];
+  const targets = [...new Set(names.map((name) => lit(input.env.get(name))))].map((value) => cloudTarget("aws", value, parsed, ambiguous));
+  if (names.length === 1) {
+    targets.push({ kind: "cloud-profile", scope: "aws", value: null, source: "default", fromShell: names[0] === "AWS_PROFILE" ? "AWS_DEFAULT_PROFILE" : "AWS_PROFILE", ...(ambiguous ? { ambiguous } : {}) });
+  }
+  return targets;
+}
+
 const aws: ToolHandler = (input) => {
   const parsed = parseArgs(input.args, AWS_GLOBAL);
-  const profile = option(parsed, "--profile") ?? envValue(input, "AWS_PROFILE", "AWS_DEFAULT_PROFILE");
   const endpoint = option(parsed, "--endpoint-url");
-  const target = cloudTarget("aws", profile, parsed, endpoint !== undefined);
-  const selectors: Selector[] = [];
-  if (target.source === "command") selectors.push({ kind: "cloud-profile", scope: "aws", value: target.value });
+  const targets = awsProfileTargets(input, parsed, endpoint !== undefined);
+  const selectors: Selector[] = targets.filter((target) => target.source === "command").map((target) => ({ kind: "cloud-profile", scope: "aws", value: target.value }));
   const region = option(parsed, "--region") ?? envValue(input, "AWS_REGION", "AWS_DEFAULT_REGION");
   if (region !== undefined) selectors.push({ kind: "cloud-region", scope: "aws", value: region || null });
   if (endpoint !== undefined) selectors.push({ kind: "other", label: "Endpoint", value: endpoint || null });
-  const base = { family: "aws" as const, infrastructure: true, targets: [target], selectors };
+  const base = { family: "aws" as const, infrastructure: true, targets, selectors };
   const [serviceWord, operationWord] = parsed.positionals;
   if (!serviceWord) return { ...base, risk: "read-only", operation: "aws", infrastructure: false, targets: [] };
   if (serviceWord.dynamic || dynamicBefore(parsed, 1) || (operationWord?.dynamic ?? false)) return unknownVerdict("aws", "aws", "The AWS service or operation is chosen when the command runs.", base);
