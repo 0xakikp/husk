@@ -35,10 +35,17 @@ describe("live prompt tracking in actual xterm buffers", () => {
     expect(tracker.readiness()).toMatchObject({ ready: false, code: "input-present" });
   });
 
-  it.each(["draft\x1b[5D", "    \x1b[4D", "\x1b[50G99:99\x1b[3G", "\x1b[50G     \x1b[3G", "\r\ncontinuation\x1b[1A\x1b[3G"])("does not mask actual input or changed right-prompt cells: %j", async text => {
+  it.each(["draft\x1b[5D", "\x1b[50G99:99\x1b[3G", "\x1b[50G 1   \x1b[3G", "\r\ncontinuation\x1b[1A\x1b[3G"])("does not mask actual input or changed right-prompt cells: %j", async text => {
     const { tracker, write } = setup();
     await write("❯ " + B + rightPrompt + text);
     expect(tracker.readiness().ready).toBe(false);
+  });
+
+  // zsh erases with spaces, including a right prompt the input ran into.
+  it.each(["    \x1b[4D", "\x1b[50G     \x1b[3G"])("accepts spaces left where text or a right prompt was erased: %j", async text => {
+    const { tracker, write } = setup();
+    await write("❯ " + B + rightPrompt + text);
+    expect(tracker.readiness()).toEqual({ ready: true });
   });
 
   it("retires right-prompt evidence on manual input until a fresh prompt is rendered", async () => {
@@ -127,12 +134,25 @@ describe("live prompt tracking in actual xterm buffers", () => {
     expect(inspectPromptReadiness(term.buffer.active, tracker.position()).ready).toBe(true);
   });
 
-  it("rejects drafts to the right of Home, including literal spaces and suggestions", async () => {
+  it("rejects drafts to the right of Home, suggestions and Unicode spaces", async () => {
     const { term, tracker, write } = setup();
-    for (const text of ["typed command", "    ", "ghost suggestion"]) {
-      await write("\r\n❯ " + B + text + `\x1b[${text.length}D`);
+    // [text, the cells it takes]: U+3000 is a wide character.
+    for (const [text, width] of [["typed command", 13], ["ghost suggestion", 16], ["  \u00a0 ", 4], ["\u3000", 2], ["    x", 5]] as const) {
+      await write("\r\n❯ " + B + text + `\x1b[${width}D`);
       expect(absolutePromptPosition(term.buffer.active)).toEqual(tracker.position());
       expect(inspectPromptReadiness(term.buffer.active, tracker.position()).ready).toBe(false);
+    }
+  });
+
+  it("accepts a line zsh emptied, which it erases by writing spaces", async () => {
+    // Bytes zsh 5.9 sent through Glyph's integration (captured in a pty):
+    // Backspace after one character, and Ctrl+U after "echo pending".
+    const { term, tracker, write } = setup();
+    for (const [draft, erase] of [["x", "\b \b"], ["echo pending", "\x1b[12D            \x1b[12D"]]) {
+      await write("\r\n❯ " + B + draft);
+      expect(inspectPromptReadiness(term.buffer.active, tracker.position()).ready).toBe(false);
+      await write(erase);
+      expect(inspectPromptReadiness(term.buffer.active, tracker.position())).toEqual({ ready: true });
     }
   });
 

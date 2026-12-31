@@ -86,9 +86,13 @@ export function inspectPromptReadiness(buffer: PromptBuffer, prompt: PromptPosit
     characters += text.length;
     if (characters > 32 * 1024) return unknown;
     if (text.trim()) return input;
-    // Home before a spaces-only draft is still input. xterm's string view
-    // trims both untouched null cells and literal spaces, so distinguish them
-    // using cells when available. Erased/padded cells contain no characters.
+    // xterm's string view trims both untouched null cells and spaces, and
+    // JavaScript's trim also drops no-break and other Unicode spaces, so read
+    // cells when available. Plain spaces are allowed: zsh erases with them
+    // (Backspace writes "\b \b"; Ctrl+U moves back, writes spaces, moves
+    // back), so they are what an emptied line leaves. A spaces-only draft
+    // before Home looks the same, and a command placed before trailing spaces
+    // runs exactly as written. Any other character is input.
     if (line.getCell && line.length != null) {
       cells += line.length - start;
       if (cells > 256 * 1024) return unknown;
@@ -96,7 +100,8 @@ export function inspectPromptReadiness(buffer: PromptBuffer, prompt: PromptPosit
         if (ignored && column >= ignored.start && column < decorationEnd) continue;
         const cell = line.getCell(column);
         if (!cell) return unknown;
-        if (cell.getChars()) return input;
+        const chars = cell.getChars();
+        if (chars && chars !== " ") return input;
       }
     }
   }
