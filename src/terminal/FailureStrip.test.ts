@@ -238,6 +238,47 @@ it("measures the failed pane's bottom-right corner relative to its anchor", () =
   expect(measurePlace(rect(0, 600, 1000, 0), rect(0, 0, 0, 0))).toBeNull();
 });
 
+it("keeps clear of Ask Glyph drawn over the pane, and waits while it hides the pane", () => {
+  const anchor = rect(0, 600, 1000, 0);
+  const screen = rect(0, 0, 1000, 600);
+  // The narrow-workspace dock over the pane's right side: the note moves left of it.
+  expect(measurePlace(anchor, screen, [rect(640, 0, 360, 600)])).toEqual({ right: 368, bottom: 8, room: 624 });
+  // Docked left over the pane: the note stays right, in the room that is left.
+  expect(measurePlace(anchor, screen, [rect(0, 0, 360, 600)])).toEqual({ right: 8, bottom: 8, room: 624 });
+  // The full overlay hides the pane: nothing may be drawn over its composer.
+  expect(measurePlace(anchor, screen, [rect(0, 0, 1000, 600)])).toEqual({ right: 8, bottom: 8, room: 0, covered: true });
+  // Too little pane left beside it is the same.
+  expect(measurePlace(anchor, screen, [rect(200, 0, 800, 600)])?.covered).toBe(true);
+  // A dock beside the pane, or above its bottom edge, changes nothing.
+  expect(measurePlace(anchor, rect(0, 0, 640, 600), [rect(640, 0, 360, 600)])).toEqual({ right: 368, bottom: 8, room: 624 });
+  expect(measurePlace(anchor, screen, [rect(640, 0, 360, 300)])).toEqual({ right: 8, bottom: 8, room: 984 });
+});
+
+it("draws nothing over Ask Glyph's overlay and keeps the failure for when the pane returns", async () => {
+  const screen = document.createElement("div");
+  fixtures.screen = screen;
+  let dockBox = rect(0, 0, 1000, 600);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === screen) return rect(0, 0, 1000, 600);
+    if (this.classList.contains("failure-anchor")) return rect(0, 600, 1000, 0);
+    if (this.classList.contains("composer-dock-side")) return dockBox;
+    return rect(0, 0, 0, 0);
+  });
+  const layer = () => createElement("div", null,
+    createElement("div", { className: "precision-surface-row" }, createElement("div", { className: "composer-dock-side composer-dock-overlay" })),
+    createElement(FailureStrip, { leafId: 10 }));
+  const record = fail();
+  await act(async () => root.render(layer()));
+  expect(note()).toBeNull();
+  expect(container.querySelector(".failure-anchor")?.getAttribute("data-covered")).toBe("true");
+  expect(getFailure(10)?.record).toBe(record);
+  // The narrow dock leaves the pane's left part: the note sits there instead.
+  dockBox = rect(640, 0, 360, 600);
+  await act(async () => { root.unmount(); root = createRoot(container); root.render(layer()); });
+  expect(note()).not.toBeNull();
+  expect(container.querySelector<HTMLElement>(".failure-anchor")!.style.getPropertyValue("--failure-right")).toBe("368px");
+});
+
 it("follows the failed pane: the note's corner and width come from its screen", async () => {
   const screen = document.createElement("div");
   fixtures.screen = screen;

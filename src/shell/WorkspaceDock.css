@@ -7,7 +7,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg);
   color: var(--text);
   /* Height must never animate: every intermediate frame would refit xterm. */
@@ -47,7 +47,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;

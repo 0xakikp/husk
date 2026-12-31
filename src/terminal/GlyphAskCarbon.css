@@ -17,7 +17,7 @@
 }
 :root[data-glyph] .composer-dock-side {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--glyph-radius-lg);
   box-shadow: var(--glyph-panel-edge);
 }
 /* The reveal starts after the dock's first painted frame (data-reveal). */
@@ -79,7 +79,7 @@
 /* Code sits on the canvas tone with one quiet label row. */
 :root[data-glyph] .composer-code-block {
   border: 0;
-  border-radius: 4px 9px 9px 4px;
+  border-radius: var(--glyph-radius-md);
   background: var(--glyph-ask-code);
   box-shadow: inset 2px 0 0 var(--glyph-ask-rule); /* CORE's quiet left rule */
 }
@@ -98,7 +98,7 @@
   min-height: 24px;
   padding: 0 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: none;
   font: 12px var(--glyph-ui);
   color: var(--glyph-secondary);
@@ -120,7 +120,7 @@
   gap: 5px;
   min-height: 26px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   font: 12px var(--glyph-ui);
   color: var(--glyph-secondary);
   transition: background var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
@@ -150,7 +150,7 @@
   min-height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   background: var(--glyph-raised);
   color: var(--glyph-text);
   font: 13px var(--glyph-ui);
@@ -183,7 +183,7 @@
 :root[data-glyph] .wb-composer {
   padding: 10px 12px 8px;
   border: 0;
-  border-radius: 15px 15px 15px 4px;
+  border-radius: var(--glyph-radius-xl);
   background: var(--glyph-field);
   box-shadow: var(--glyph-field-edge);
   overflow: visible;
@@ -205,7 +205,7 @@
   min-height: 26px;
   padding: 0 4px 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
   font: 12px var(--glyph-ui);
@@ -217,7 +217,7 @@
 :root[data-glyph] .wb-chip-x {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .wb-chip-x:hover {
@@ -256,7 +256,7 @@
 :root[data-glyph] :is(.wb-icon-btn, .wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle) {
   min-height: 28px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: none;
   color: var(--glyph-secondary);
   font: 12px var(--glyph-ui);
@@ -286,7 +286,7 @@
   height: 30px;
   min-width: 64px;
   padding: 0 11px;
-  border-radius: 8px !important;
+  border-radius: var(--glyph-radius-md) !important;
   background: var(--glyph-accent);
   color: var(--glyph-ink);
   font: 580 13px var(--glyph-ui);
@@ -317,7 +317,7 @@
   margin: 0 12px 8px;
   border: 0;
   border-left: 2px solid var(--glyph-warn);
-  border-radius: 4px 10px 10px 4px;
+  border-radius: var(--glyph-radius-md);
   background: var(--glyph-warn-surface);
   font-family: var(--glyph-ui);
 }
@@ -328,7 +328,7 @@
    actions with ink. Structure and states are unchanged. */
 :root[data-glyph] .task-mode-card {
   border: 0;
-  border-radius: 4px 12px 12px 4px;
+  border-radius: var(--glyph-radius-md);
   background: var(--glyph-field);
   box-shadow: var(--glyph-field-edge), inset 2px 0 0 var(--glyph-accent);
   font-family: var(--glyph-ui);
@@ -346,7 +346,7 @@
 :root[data-glyph] .task-mode-progress > span { background: var(--glyph-accent); }
 :root[data-glyph] .task-mode-actions button {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
   font-family: var(--glyph-ui);

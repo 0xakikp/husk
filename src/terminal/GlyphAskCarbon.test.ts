@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { carbonTokens } from "../styles/carbonTokens.fixture";
 
 const css = readFileSync(new URL("./GlyphAskCarbon.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const geometry = readFileSync(new URL("../styles/geometry.css", import.meta.url), "utf8");
 const body = css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
 const rules = [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, block]) => ({ selector: selector.trim(), block }));
 
@@ -34,7 +35,10 @@ describe("Ask Glyph Carbon treatment", () => {
 
   it("follows the CORE composer reference", () => {
     const field = rules.find((rule) => rule.selector.endsWith(" .wb-composer"))!.block;
-    expect(field).toContain("border-radius: 15px 15px 15px 4px");
+    // Symmetric since the geometry brief (2026-12-31): the composer is the
+    // one prominent field, on the scale's largest corner.
+    expect(field).toContain("border-radius: var(--glyph-radius-xl)");
+    expect(geometry).toMatch(/--glyph-radius-xl: 16px;/);
     expect(field).toContain("background: var(--glyph-field)");
     expect(rules.find((rule) => rule.selector.endsWith(".wb-composer:focus-within"))!.block).toContain("inset 0 0 0 1px var(--glyph-field-ring)");
     // Carbon keeps the CORE reference values through its tokens.

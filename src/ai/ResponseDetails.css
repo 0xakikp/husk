@@ -6,7 +6,7 @@
   gap: 6px;
   margin: 6px 0 2px;
   border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--muted) 22%, transparent);
   padding: 8px 10px;
   user-select: text;

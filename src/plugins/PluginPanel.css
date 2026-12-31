@@ -1,5 +1,5 @@
 .plugin-panel { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; color: var(--foreground); font: 12px/1.5 var(--font-sans); }
-.plugin-panel button { min-height: 28px; cursor: pointer; color: var(--muted-foreground); border-radius: 4px; font: inherit; transition: background var(--motion-fast), color var(--motion-fast); }
+.plugin-panel button { min-height: 28px; cursor: pointer; color: var(--muted-foreground); border-radius: var(--glyph-radius-xs); font: inherit; transition: background var(--motion-fast), color var(--motion-fast); }
 .plugin-panel button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
 .plugin-panel button:disabled { opacity: .45; cursor: default; }
 .plugin-panel button:focus-visible, .plugin-panel input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
@@ -12,7 +12,7 @@
 .plugin-panel__scope > span, .plugin-panel__source > span { color: var(--muted-foreground); font-size: 11px; }
 .plugin-panel code, .plugin-panel pre { font-family: var(--font-mono, monospace); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plugin-panel pre { margin: 0; }
-.plugin-panel__source pre, .plugin-panel__preview > pre { padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--background); max-height: 180px; overflow: auto; scrollbar-width: thin; }
+.plugin-panel__source pre, .plugin-panel__preview > pre { padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); background: var(--background); max-height: 180px; overflow: auto; scrollbar-width: thin; }
 .plugin-panel__notice, .plugin-panel__warning { margin: 8px 0; line-height: 1.5; overflow-wrap: anywhere; color: var(--muted-foreground); font-size: 11px; }
 .plugin-panel__warning { color: var(--destructive); }
 .plugin-panel__controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
@@ -33,5 +33,5 @@
 .plugin-panel__row-details dt { color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
 .plugin-panel__row-details dd { margin: 0; font-family: var(--font-mono, monospace); font-size: 11px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .plugin-panel__row-details > button { margin: 2px 4px 2px 0; padding: 4px 7px; border: 1px solid var(--border); font-size: 11px; }
-.plugin-panel__preview { margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: 5px; }
+.plugin-panel__preview { margin: 12px 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); }
 .plugin-panel__preview > strong { font-size: 12px; font-weight: 500; }

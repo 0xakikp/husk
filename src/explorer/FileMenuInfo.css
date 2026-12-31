@@ -12,7 +12,7 @@
 .file-menu-summary button {
   background: transparent;
   border: 1px solid var(--border-2);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 4px 6px;
   color: var(--text);
   font: inherit;

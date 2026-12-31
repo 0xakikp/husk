@@ -1,6 +1,8 @@
+/* The block leaves overflow visible for its Save menu, so its first and last
+   parts carry the block's own corners (concentric: no gap between them). */
 .composer-code-block.composer-ordered-code-block { overflow: visible; }
-.composer-ordered-code-block > .composer-code-header { border-radius: 6px 6px 0 0; }
-.composer-ordered-code-block > .composer-code-pre { border-radius: 0 0 6px 6px; }
+.composer-ordered-code-block > .composer-code-header { border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0; }
+.composer-ordered-code-block > .composer-code-pre { border-radius: 0 0 var(--glyph-radius-md) var(--glyph-radius-md); }
 .composer-save-menu { position: relative; }
 .composer-save-options {
   position: absolute;
@@ -14,7 +16,7 @@
   min-width: 168px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--background);
 }
 .composer-save-options .composer-code-header-btn { justify-content: flex-start; white-space: nowrap; padding: 6px 8px; }

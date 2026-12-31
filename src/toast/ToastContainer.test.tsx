@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
-import { ToastContainer } from "./ToastContainer";
+import { afterEach, expect, it, vi } from "vitest";
+import { ToastContainer, keepClearBottom } from "./ToastContainer";
+import { dismissToast } from "./store";
 import { toast } from "./index";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,4 +22,39 @@ it("keeps a polite live region mounted and announces errors as alerts", async ()
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Upload failed");
   expect(host.querySelector('[role="status"]')?.textContent).toContain("Saved");
   await act(async () => root.unmount());
+});
+
+it("lifts the stack above a composer in its column, and only then", () => {
+  const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width });
+  // Ask Glyph docked at the right: its composer spans the stack's column.
+  expect(keepClearBottom({ left: 924, right: 1264 }, 800, [box(880, 640, 380, 140)])).toBe(168);
+  // A composer in another column, or high in the window, leaves the stack alone.
+  expect(keepClearBottom({ left: 924, right: 1264 }, 800, [box(100, 640, 500, 140)])).toBe(16);
+  expect(keepClearBottom({ left: 924, right: 1264 }, 800, [box(900, 100, 300, 140)])).toBe(16);
+  expect(keepClearBottom({ left: 924, right: 1264 }, 800, [])).toBe(16);
+});
+
+it("measures the marked composers when a toast arrives", async () => {
+  host = document.createElement("div");
+  document.body.append(host);
+  const composer = document.createElement("div");
+  composer.setAttribute("data-keep-clear", "");
+  document.body.append(composer);
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const box = this === composer ? { left: width - 424, top: height - 168, width: 424, height: 160 } : { left: 0, top: 0, width: 0, height: 0 };
+    return { ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect;
+  });
+  const root = createRoot(host);
+  let id = "";
+  try {
+    await act(async () => root.render(<ToastContainer />));
+    await act(async () => { id = toast({ variant: "info", title: "Saved" }); });
+    expect(host.querySelector<HTMLElement>(".toast-container")!.style.getPropertyValue("--toast-bottom")).toBe("176px");
+  } finally {
+    await act(async () => dismissToast(id));
+    await act(async () => root.unmount());
+    composer.remove();
+  }
 });

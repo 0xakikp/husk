@@ -29,7 +29,11 @@ const SINGLE_LINE_FIXED = 392;
 const MONO_ADVANCE = 7.25;
 const SANS_ADVANCE = 6.6;
 
-export type FailurePlace = { right: number; bottom: number; room: number };
+/** Below this much visible pane, a cover such as Ask Glyph's overlay leaves
+ *  no honest room for the note: it waits, kept in the failure store. */
+const MIN_ROOM = 220;
+
+export type FailurePlace = { right: number; bottom: number; room: number; covered?: boolean };
 export type FailureLayout = "single" | "two-line";
 export type FailureRoom = "wide" | "compact" | "narrow";
 
@@ -41,15 +45,40 @@ export function visibleCommand(command: string, keepNewlines = false): string {
   return keepNewlines ? marked : marked.replace(/\s*\n\s*/g, " ").trim();
 }
 
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width" | "height">;
+
 /** The failed pane's bottom-right corner, relative to the note's anchor: the
- *  note floats there and takes no layout space, so the terminal keeps its size. */
-export function measurePlace(anchor: DOMRect, screen: DOMRect | null): FailurePlace | null {
+ *  note floats there and takes no layout space, so the terminal keeps its size.
+ *  Covers are surfaces drawn over the pane, such as Ask Glyph docked as an
+ *  overlay: the note keeps to the part of the pane they leave visible, so it
+ *  never sits on the composer, and waits while they hide the pane. */
+export function measurePlace(anchor: Box, screen: Box | null, covers: readonly Box[] = []): FailurePlace | null {
   if (!screen || screen.width < 2 || screen.height < 2) return null;
+  let left = screen.left;
+  let right = screen.right;
+  for (const cover of covers) {
+    if (cover.width < 2 || cover.height < 2) continue;
+    // Only a cover over the pane's bottom edge, where the note sits, matters.
+    if (cover.top >= screen.bottom - INSET || cover.bottom <= screen.bottom - INSET) continue;
+    if (cover.right <= left || cover.left >= right) continue;
+    if (cover.left <= left + INSET && cover.right >= right - INSET) { left = right; break; }
+    if (cover.left > left && cover.right >= right - INSET) right = cover.left;
+    else if (cover.right < right && cover.left <= left + INSET) left = cover.right;
+  }
+  const room = Math.round(Math.max(0, right - left - INSET * 2));
   return {
-    right: Math.round(Math.max(0, anchor.right - screen.right) + INSET),
+    right: Math.round(Math.max(0, anchor.right - right) + INSET),
     bottom: Math.round(Math.max(0, anchor.top - screen.bottom) + INSET),
-    room: Math.round(Math.max(0, screen.width - INSET * 2)),
+    room,
+    ...(room < MIN_ROOM ? { covered: true } : {}),
   };
+}
+
+/** Surfaces that can be drawn over a pane in this workspace layer: Ask Glyph's
+ *  side dock (an overlay when the terminal is too narrow beside it). */
+function coversNear(anchor: HTMLElement): HTMLElement[] {
+  const layer = anchor.parentElement;
+  return layer ? [...layer.querySelectorAll<HTMLElement>(":scope > .precision-surface-row > .composer-dock-side")] : [];
 }
 
 export function roomFor(width: number): FailureRoom {
@@ -89,9 +118,10 @@ function useFailurePlace(leafId: number | null, active: boolean) {
     const anchor = anchorRef.current;
     if (!active || leafId == null || !anchor) return;
     const screen = getSessionHandle(leafId)?.getScreenElement() ?? null;
+    let covers = coversNear(anchor);
     const read = () => setPlace((previous) => {
-      const next = measurePlace(anchor.getBoundingClientRect(), screen?.getBoundingClientRect() ?? null);
-      return previous && next && previous.right === next.right && previous.bottom === next.bottom && previous.room === next.room ? previous : next;
+      const next = measurePlace(anchor.getBoundingClientRect(), screen?.getBoundingClientRect() ?? null, covers.map((cover) => cover.getBoundingClientRect()));
+      return previous && next && previous.right === next.right && previous.bottom === next.bottom && previous.room === next.room && previous.covered === next.covered ? previous : next;
     });
     read();
     let frame = 0;
@@ -103,10 +133,27 @@ function useFailurePlace(leafId: number | null, active: boolean) {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(later) : null;
     if (screen) observer?.observe(screen);
     if (anchor.parentElement) observer?.observe(anchor.parentElement);
+    for (const cover of covers) observer?.observe(cover);
+    // The dock opening, closing or becoming an overlay changes the row's
+    // children or the dock's class; neither always resizes what is observed.
+    const row = anchor.parentElement?.querySelector(":scope > .precision-surface-row");
+    const watcher = row && typeof MutationObserver === "function" ? new MutationObserver(() => {
+      const next = coversNear(anchor);
+      for (const cover of next) {
+        if (covers.includes(cover)) continue;
+        observer?.observe(cover);
+        watcher?.observe(cover, { attributes: true, attributeFilter: ["class", "style"] });
+      }
+      covers = next;
+      later();
+    }) : null;
+    if (row) watcher?.observe(row, { childList: true });
+    for (const cover of covers) watcher?.observe(cover, { attributes: true, attributeFilter: ["class", "style"] });
     window.addEventListener("resize", later);
     return () => {
       if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
       observer?.disconnect();
+      watcher?.disconnect();
       window.removeEventListener("resize", later);
     };
   }, [leafId, active]);
@@ -147,6 +194,9 @@ export function FailureStrip({ leafId }: { leafId: number | null }) {
   const recordKey = entry ? keyFor(entry.record) : 0;
   useEffect(() => { setLeaving(false); setShowFull(false); }, [recordKey]);
   if (!entry || leafId == null) return null;
+  // Covered by Ask Glyph: keep the anchor to measure from, show nothing over
+  // the composer. The failure stays in the store and returns with the pane.
+  if (place?.covered) return <div ref={anchorRef} className="failure-anchor" data-covered="true" />;
   const { record, collapsed } = entry;
   const kindLabel = sentence(FAILURE_KIND_LABEL[record.kind]);
   const exit = record.exitCode == null ? null : `exit ${record.exitCode}`;

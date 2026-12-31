@@ -151,9 +151,13 @@ html[data-glyph] {
   --glyph-capsule-size: 30px;
   --glyph-capsule-inset: 6px;
 }
-[data-glyph] :is(button, input, textarea, select, a):focus-visible {
-  outline: 2px solid var(--glyph-accent);
-  outline-offset: -2px;
+/* One focus ring (geometry.css): drawn inside the control, so clipped lists
+   and nested surfaces never cut it off. Rows that take focus by role get the
+   same ring without raising the rule's specificity. */
+[data-glyph] :is(button, input, textarea, select, a):focus-visible,
+[data-glyph] :where([role="option"], [role="menuitem"], [role="tab"], [role="treeitem"]):focus-visible {
+  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
+  outline-offset: calc(var(--glyph-focus-width) * -1);
 }
 [data-glyph] .xterm textarea:focus-visible {
   outline: none;

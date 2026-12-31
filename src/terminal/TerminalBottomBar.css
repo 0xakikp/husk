@@ -22,7 +22,7 @@
 .terminal-status__main { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
 .terminal-status button {
   display: inline-flex; align-items: center; gap: 5px; min-width: 0;
-  padding: 3px 4px; border: 0; border-radius: 4px;
+  padding: 3px 4px; border: 0; border-radius: var(--glyph-radius-xs);
   background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap;
 }
 .terminal-status button:hover { background: var(--hover); color: var(--text); }
@@ -34,7 +34,7 @@
 .terminal-status__state[data-state="running"] .terminal-status__dot { background: var(--status-accent); }
 /* The shell's readiness keeps its own neutral dot; only the previous
    command's result segment carries the failure colour. */
-.terminal-status__result { flex: 0 0 auto; padding: 0 5px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.terminal-status__result { flex: 0 0 auto; padding: 0 5px; border-radius: var(--glyph-radius-xs); font-variant-numeric: tabular-nums; }
 .terminal-status__result[data-result="failed"] { color: var(--destructive, #f87171); background: color-mix(in srgb, var(--destructive, #f87171) 12%, transparent); }
 .terminal-status__result[data-result="unknown"] { color: var(--text-muted); border: 1px solid var(--border); }
 .terminal-status__state[data-state="unavailable"] .terminal-status__dot { background: #d9a83f; }
@@ -53,13 +53,13 @@
 .terminal-status__tool svg, .terminal-status__tool-measure svg { width: 12px; height: 12px; flex: 0 0 12px; color: var(--text-muted); }
 .terminal-status__override { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; }
 .terminal-status__tool-overflow, .terminal-status__tool-overflow-measure { flex-shrink: 0; white-space: nowrap; font-size: 11px; cursor: default; }
-.terminal-status__tool-overflow { padding: 1px 4px; border-radius: 3px; cursor: pointer; }
+.terminal-status__tool-overflow { padding: 1px 4px; border-radius: var(--glyph-radius-xs); cursor: pointer; }
 .terminal-status__tool-overflow:hover { background: var(--hover); color: var(--text); }
 .terminal-status__tool:focus-visible, .terminal-status__tool-overflow:focus-visible { outline: 1px solid var(--status-accent); outline-offset: 2px; border-radius: 2px; }
 /* Exact same typography and maximum entry width as the visible bar, but outside
    flex layout. Fitting never depends on which entries are currently displayed. */
 .terminal-status__tool-measurer { position: fixed; top: 0; left: -10000px; display: flex; align-items: center; gap: 12px; width: max-content; visibility: hidden; pointer-events: none; }
-.terminal-status-tooltip[data-slot="tooltip-content"] { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: min(360px, calc(100vw - 24px)); padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 7px; background: var(--bg-elev); color: var(--text-muted); box-shadow: var(--elev-2); font: 11px/1.5 var(--font-sans, system-ui, sans-serif); overflow-wrap: anywhere; }
+.terminal-status-tooltip[data-slot="tooltip-content"] { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: min(360px, calc(100vw - 24px)); padding: 10px 12px; border: 1px solid var(--border-2); border-radius: var(--glyph-radius-md); background: var(--bg-elev); color: var(--text-muted); box-shadow: var(--elev-2); font: 11px/1.5 var(--font-sans, system-ui, sans-serif); overflow-wrap: anywhere; }
 .terminal-status-tooltip__name { color: var(--text); font-weight: 600; }
 .terminal-status-tooltip__hint { margin-top: 3px; font-size: 11.5px; }
 .terminal-status__machine { flex-shrink: 0; margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -69,7 +69,7 @@
   max-height: min(600px, var(--radix-dropdown-menu-content-available-height, calc(100dvh - 24px)));
   display: flex; flex-direction: column; overflow: hidden;
   padding: 14px;
-  border: 1px solid var(--chrome-border, var(--border-2)); border-radius: 10px;
+  border: 1px solid var(--chrome-border, var(--border-2)); border-radius: var(--glyph-radius-lg);
   background: var(--bg-elev); color: var(--text); box-shadow: var(--elev-2);
   font: 12px/1.4 var(--font-sans, system-ui, sans-serif);
 }
@@ -93,7 +93,7 @@
 .terminal-status-menu [data-slot="dropdown-menu-item"],
 .terminal-status-menu [data-slot="dropdown-menu-checkbox-item"] {
   box-sizing: border-box; min-height: 30px; padding: 6px 8px; gap: 8px;
-  border-radius: 5px; background: transparent; color: var(--text);
+  border-radius: var(--glyph-radius-sm); background: transparent; color: var(--text);
   font: inherit; cursor: pointer;
 }
 .terminal-status-menu [data-slot="dropdown-menu-checkbox-item"] { padding-right: 27px; }
@@ -114,16 +114,16 @@
 .terminal-status-menu__identity { padding: 2px 2px 14px; }
 .terminal-status-menu__heading { display: flex; align-items: center; gap: 8px; color: var(--text-strong); }
 .terminal-status-menu__title { min-width: 0; font-size: 13px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
-.terminal-status-menu__emblem { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--status-accent) 9%, transparent); color: var(--status-accent); }
+.terminal-status-menu__emblem { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: var(--glyph-radius-sm); background: color-mix(in srgb, var(--status-accent) 9%, transparent); color: var(--status-accent); }
 .terminal-status-menu__emblem svg { width: 13px; height: 13px; }
-.terminal-status-menu__scope { margin-left: auto; flex-shrink: 0; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
+.terminal-status-menu__scope { margin-left: auto; flex-shrink: 0; padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
 .terminal-status-menu__scope[data-scope="remote"] { color: #38bdf8; }
 .terminal-status-menu__scope[data-scope="unknown"] { color: var(--text-muted); border-color: var(--border); }
 .terminal-status-menu__label-hint { margin-left: auto; color: var(--text-muted); font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: right; }
 .terminal-status-menu__detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 9px 0 12px; color: var(--text-muted); font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; }
 .terminal-status-menu__host { margin: 8px 0 -3px; color: #38bdf8; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-status-menu__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.terminal-status-menu .terminal-status-menu__quick-action { justify-content: center; min-height: 28px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; }
+.terminal-status-menu .terminal-status-menu__quick-action { justify-content: center; min-height: 28px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 11px; }
 .terminal-status-menu .terminal-status-menu__quick-action svg { color: var(--text-muted); }
 .terminal-status-menu .terminal-status-menu__quick-action:only-child { grid-column: 1 / -1; }
 .terminal-status-menu .terminal-status-menu__git { min-width: 0; min-height: 28px; margin-top: 5px; padding-inline: 3px; gap: 5px; font-size: 11px; }
@@ -138,7 +138,7 @@
 .terminal-status-menu__github-name, .terminal-status-menu__github-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-status-menu__github-source { color: var(--text-muted); font-size: 10.5px; }
 .terminal-status-menu__github-push { color: var(--glyph-warn, var(--text-muted)); }
-.terminal-status-menu__integrations { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 3px; border: 1px solid var(--border); border-radius: 8px; }
+.terminal-status-menu__integrations { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; padding: 3px; border: 1px solid var(--border); border-radius: var(--glyph-radius-md); }
 .terminal-status-menu__tool-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .terminal-status-menu__help { margin: 6px 8px 3px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
 .terminal-status-menu__integrations > .terminal-status-menu__add { flex-shrink: 0; }
@@ -169,13 +169,13 @@
 .terminal-status-menu__search-wrap { padding: 4px 8px 8px; }
 .terminal-status-menu input.terminal-status-menu__search {
   box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 5px 8px;
-  border: 1px solid var(--border-2); border-radius: 5px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border-2); border-radius: var(--glyph-radius-sm); background: var(--bg); color: var(--text);
   font: 12px/1.4 var(--font-sans, system-ui, sans-serif); outline: none;
 }
 .terminal-status-menu input.terminal-status-menu__search:focus { border-color: var(--status-accent); }
 .terminal-status-menu__search::placeholder { color: var(--text-muted); opacity: 1; }
 .terminal-status-menu__catalog { flex: 0 1 auto; min-height: 0; max-height: 330px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.terminal-status-menu .terminal-status-menu__add { margin: 6px 4px 4px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border-2); border-radius: 6px; background: transparent; color: var(--text); font-size: 12px; font-weight: 500; }
+.terminal-status-menu .terminal-status-menu__add { margin: 6px 4px 4px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border-2); border-radius: var(--glyph-radius-sm); background: transparent; color: var(--text); font-size: 12px; font-weight: 500; }
 .terminal-status-menu .terminal-status-menu__add > span { color: var(--status-accent); }
 .terminal-status-menu__add-arrow { margin-left: auto; font-size: 17px; font-weight: 400; line-height: 1; }
 .terminal-status-menu .terminal-status-menu__back { font-size: 11px; }
@@ -251,7 +251,7 @@
 /* Provenance (contextProvenance.ts): each state reads differently, never as an
    equivalent "connected" claim. Text plus border, not colour alone. */
 .terminal-status-provenance {
-  flex-shrink: 0; margin-left: auto; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
+  flex-shrink: 0; margin-left: auto; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs);
   color: var(--text-muted); font: 500 11px/16px var(--font-sans, system-ui, sans-serif); letter-spacing: 0; white-space: nowrap;
 }
 .terminal-status-provenance[data-provenance="local-config"] { color: var(--text); border-color: color-mix(in srgb, var(--status-accent) 45%, var(--border)); }
@@ -265,17 +265,17 @@
 
 /* Per-entry popover (opened from a bar entry; runs nothing). */
 .terminal-status-entry {
-  width: 260px; padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+  width: 260px; padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-lg);
   background: var(--popover); color: var(--text); font: 12px/1.45 var(--font-sans, system-ui, sans-serif);
   box-shadow: 0 10px 30px rgb(0 0 0 / .35);
 }
 .terminal-status-entry__head { display: flex; align-items: center; gap: 6px; }
 .terminal-status-entry__head strong { font-weight: 600; color: var(--text-strong, var(--text)); }
-.terminal-status-entry__value { display: block; margin-top: 8px; padding: 4px 6px; border-radius: 4px; background: var(--hover); font: 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.terminal-status-entry__value { display: block; margin-top: 8px; padding: 4px 6px; border-radius: var(--glyph-radius-xs); background: var(--hover); font: 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
 .terminal-status-entry__detail { margin: 8px 0 0; color: var(--text-muted); font-size: 11.5px; }
 .terminal-status-entry__actions { display: flex; gap: 4px; margin-top: 10px; }
 .terminal-status-entry__actions button {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 5px;
+  display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm);
   background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer;
 }
 .terminal-status-entry__actions button:hover { background: var(--hover); }

@@ -27,6 +27,7 @@ import {
   ArrowDataTransferHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "../lib/utils";
+import { compactSessionAge } from "../ai/conversationAge";
 import { getPrefs, resolveAiConversationFontSize, usePrefs, setPrefs } from "../settings/preferences";
 import { loadConfig, getKey, useConfig } from "../ai/store";
 import { resolveConversationModel, switchNeedsReview } from "../ai/conversationModel";
@@ -228,15 +229,6 @@ function taskWhereTitle(task: AiTaskState): string {
 
 function taskEventId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function compactSessionAge(timestamp: number): string {
-  const elapsed = Math.max(0, Date.now() - timestamp);
-  if (elapsed < 60_000) return "now";
-  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m`;
-  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h`;
-  if (elapsed < 604_800_000) return `${Math.floor(elapsed / 86_400_000)}d`;
-  return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function latestSessionPreview(session: AiSession): string {
@@ -3550,7 +3542,7 @@ export function TerminalAiComposer({
                             title={`${item.name}${itemRoot ? ` · ${itemRoot}` : " · no workspace"}`}
                           >
                             <span className="composer-session-option-mark" aria-hidden="true">
-                              <HugeiconsIcon icon={isTabSessionId(item.id) ? ComputerTerminal02Icon : BubbleChatIcon} size={12} strokeWidth={1.75} />
+                              <HugeiconsIcon icon={isTabSessionId(item.id) ? ComputerTerminal02Icon : BubbleChatIcon} size={16} strokeWidth={1.6} />
                             </span>
                             <span className="composer-session-option-copy">
                               <strong>{item.name}</strong>
@@ -4182,7 +4174,7 @@ export function TerminalAiComposer({
         <div className="ask-activity" role="status" aria-live="polite" data-state={activity.state}>
           {activity.state !== "idle" && <><GlyphActivity state={activity.state} size={15} /><span>{activity.label}</span></>}
         </div>
-        <div className="wb-composer">
+        <div className="wb-composer" data-keep-clear="">
           {(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (
             <div className="wb-composer-head">
               {chipItems.map((item) => (

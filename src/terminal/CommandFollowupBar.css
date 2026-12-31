@@ -12,7 +12,7 @@
 .composer-followup button {
   padding: 3px 7px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--background);
   color: var(--foreground);
   cursor: pointer;
@@ -21,7 +21,7 @@
 .composer-followup button:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 .composer-interrupt-review { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 5px; }
 .composer-interrupt-review button + button { margin-left: 6px; }
-.composer-command-result { margin: 10px 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--muted-foreground); }
+.composer-command-result { margin: 10px 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 11px; color: var(--muted-foreground); }
 .composer-command-result summary { cursor: pointer; }
 .composer-command-result pre { margin-top: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
 /* Production Guard: a held result's output joins the chat only from here. */
@@ -29,7 +29,7 @@
   margin-top: 8px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--background);
   color: var(--foreground);
   font: inherit;

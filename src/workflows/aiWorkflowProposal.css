@@ -3,7 +3,7 @@
   margin: 10px 0;
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   background: color-mix(in srgb, var(--primary) 3%, transparent);
   color: var(--foreground);
   font-size: 11px;
@@ -26,7 +26,7 @@
 .ai-workflow-proposal-shell { margin: 8px 0 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .ai-workflow-proposal-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
 .ai-workflow-proposal-footer > span { flex: 1 1 160px; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
-.ai-workflow-proposal-review { flex-shrink: 0; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); font: inherit; cursor: pointer; }
+.ai-workflow-proposal-review { flex-shrink: 0; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent); border-radius: var(--glyph-radius-sm); background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); font: inherit; cursor: pointer; }
 .ai-workflow-proposal-review:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: var(--primary); }
 .ai-workflow-proposal-review:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 .ai-workflow-proposal-review:disabled { opacity: .45; cursor: default; }

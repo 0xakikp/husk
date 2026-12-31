@@ -1,11 +1,11 @@
 /* One opt-in panel and form skin. Docked/sheet/dialog placement stays with the feature. */
-.compact-panel, .sidebar-sheet-panel.compact-panel { box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); }
+.compact-panel, .sidebar-sheet-panel.compact-panel { box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--glyph-radius-md); background: var(--background); color: var(--foreground); }
 .sidebar-sheet-panel.compact-panel { border: 0; border-radius: 0; box-shadow: none; }
 .compact-form { display: flex; flex-direction: column; min-width: 0; gap: 12px; font-size: 12px; line-height: 1.5; color: var(--foreground); }
 .compact-field { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
 .compact-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 500; line-height: 1.4; color: var(--muted-foreground); }
 .compact-label.compact-field { align-items: stretch; }
-.compact-control { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; height: 32px; margin: 0; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--muted) 55%, var(--background)); color: var(--foreground); font-family: inherit; font-size: 12px; font-weight: 400; line-height: 20px; outline: none; box-shadow: none; }
+.compact-control { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; height: 32px; margin: 0; padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: color-mix(in srgb, var(--muted) 55%, var(--background)); color: var(--foreground); font-family: inherit; font-size: 12px; font-weight: 400; line-height: 20px; outline: none; box-shadow: none; }
 .compact-control::placeholder { color: var(--muted-foreground); opacity: .75; }
 .compact-control:focus-visible, .compact-button:focus-visible { border-color: var(--ring, var(--primary)); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring, var(--primary)) 20%, transparent); }
 .compact-control[aria-invalid="true"] { border-color: var(--destructive); }
@@ -17,9 +17,9 @@
 .compact-select { appearance: none; padding-right: 30px; cursor: pointer; }
 .compact-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
 .compact-select-trigger > svg { width: 13px; height: 13px; }
-.compact-select-content { z-index: 120; border: 1px solid var(--border); border-radius: 6px; background: var(--popover); color: var(--popover-foreground); padding: 3px; }
-.compact-select-item { min-height: 28px; padding: 4px 26px 4px 8px; border-radius: 4px; font-size: 12px; line-height: 20px; }
-.compact-button { height: 28px; min-height: 28px; max-width: 100%; gap: 5px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--foreground); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 18px; cursor: pointer; box-shadow: none; }
+.compact-select-content { z-index: 120; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--popover); color: var(--popover-foreground); padding: 3px; }
+.compact-select-item { min-height: 28px; padding: 4px 26px 4px 8px; border-radius: var(--glyph-radius-xs); font-size: 12px; line-height: 20px; }
+.compact-button { height: 28px; min-height: 28px; max-width: 100%; gap: 5px; padding: 4px 9px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: transparent; color: var(--foreground); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 18px; cursor: pointer; box-shadow: none; }
 .compact-button:hover:not(:disabled) { background: var(--muted); }
 .compact-button[data-compact-size="small"] { height: 24px; min-height: 24px; padding: 2px 6px; font-size: 11.5px; }
 .compact-button.compact-icon-button { box-sizing: border-box; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; flex-shrink: 0; font-size: 16px; line-height: 1; }

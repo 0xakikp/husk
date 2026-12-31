@@ -56,6 +56,20 @@ it("renders readable 16px glyphs for compact chat header and row actions", async
 });
 async function click(label: string) {
   const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.getAttribute("aria-label") === label || item.textContent === label);
+  // Rename, Archive, Unarchive and Delete live in each row's More menu: open
+  // it from the keyboard, choose the item, and return the menu's trigger (the
+  // control focus goes back to).
+  const menuAction = !button && /^(Rename|Archive|Unarchive|Delete) (.+)$/.exec(label);
+  if (menuAction) {
+    const trigger = container.querySelector<HTMLButtonElement>(`button[aria-label="More actions for ${menuAction[2]}"]`);
+    expect(trigger, `More actions for ${menuAction[2]}`).not.toBeNull();
+    await act(async () => { trigger!.focus(); trigger!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((element) => element.getAttribute("aria-label") === label);
+    expect(item, label).toBeDefined(); await act(async () => item!.click()); await frame();
+    // The menu hands focus back on a timer as it closes: let that run too.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    return trigger!;
+  }
   expect(button, label).toBeDefined(); await act(async () => button!.click()); return button!;
 }
 async function type(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
@@ -193,7 +207,10 @@ it("saves a non-empty rename on blur without stealing the next control's focus",
 it("keeps an archived active chat visible and disconnects its observer on unmount", async () => {
   const session = sample(); setActiveSessionId(session.id); await render(); await click(`Archive ${session.name}`);
   expect(container.querySelector(`[data-session-id="${session.id}"] [aria-current="true"]`)).not.toBeNull();
-  await act(async () => root.render(null)); expect(disconnect).toHaveBeenCalledOnce();
+  // The row's menu observes its own size while open; the panel's observer is
+  // the one disconnected when the panel unmounts.
+  const before = disconnect.mock.calls.length;
+  await act(async () => root.render(null)); expect(disconnect).toHaveBeenCalledTimes(before + 1);
 });
 
 it("pins a conversation above the date groups without changing its recency", async () => {

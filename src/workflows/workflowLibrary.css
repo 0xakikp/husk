@@ -1,7 +1,7 @@
 /* Not a compact-form: that column layout placed Clear below the field. */
 .wf-library-search { position: relative; min-width: 0; margin-bottom: 10px; }
 .wf-library-search .compact-control { min-width: 0; padding-right: 36px; }
-.wf-library-search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border-radius: 5px; color: var(--muted-foreground); cursor: pointer; }
+.wf-library-search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); cursor: pointer; }
 .wf-library-search-clear > svg { width: 16px; height: 16px; flex-shrink: 0; }
 .wf-library-search-clear:hover { background: var(--muted); color: var(--foreground); }
 .wf-library-body { padding: 3px; }
@@ -13,12 +13,12 @@
 /* Keep the card independent of legacy .rb-* and .ai-icon geometry. A fixed
    action track and a shrinkable text track prevent controls being clipped in
    the 220px rail, including when the UI font is enlarged. */
-.wf-library-item { display: grid; grid-template-columns: 28px minmax(0,1fr) 58px; align-items: center; gap: 5px 6px; box-sizing: border-box; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: transparent; }
+.wf-library-item { display: grid; grid-template-columns: 28px minmax(0,1fr) 58px; align-items: center; gap: 5px 6px; box-sizing: border-box; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: transparent; }
 .wf-library-meta { display: flex; flex-direction: column; min-width: 0; }
 .wf-library-name { overflow-wrap: anywhere; color: var(--text-strong); font-size: 12px; line-height: 1.4; }
 .wf-library-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 11.5px; line-height: 1.6; }
 .wf-library-item-actions { display: flex; align-items: center; gap: 2px; }
-.wf-library-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 28px; width: 28px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.wf-library-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 28px; width: 28px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; }
 .wf-library-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .wf-library-action, .wf-library-create > button {
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
@@ -47,7 +47,7 @@
   min-height: 32px;
   padding: 5px 10px;
   border: 1px solid var(--border-2);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg-elev);
   color: var(--text);
   font: 500 12px/1.4 var(--font-sans);
@@ -66,7 +66,7 @@
 .wf-library-empty strong { color: var(--foreground); font-size: 12px; }
 .wf-library-empty p { margin: 0; }
 .wf-library-suggestions { margin-bottom: 14px; }
-.wf-library-suggestion { margin-bottom: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; font-size: 11px; }
+.wf-library-suggestion { margin-bottom: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 11px; }
 .wf-library-suggestion strong { font-weight: 500; }
 .wf-library-suggestion p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); margin: 4px 0; }
 .wf-library-suggestion small { color: var(--muted-foreground); }
@@ -75,5 +75,5 @@
 .wf-run-output { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .wf-run-output p { margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .wf-run-output code, .wf-script-source code { font-size: 11px; overflow-wrap: anywhere; }
-.wf-run-output pre { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
-.wf-library-body button:focus-visible, .wf-library-search button:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.wf-run-output pre { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.wf-library-body button:focus-visible, .wf-library-search button:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; border-radius: var(--glyph-radius-xs); }

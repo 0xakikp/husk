@@ -20,7 +20,7 @@
 .sidebar-rail-button {
   width: 36px;
   height: 36px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   transition: color 120ms ease, background 120ms ease;

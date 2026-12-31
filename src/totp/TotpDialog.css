@@ -17,18 +17,18 @@
 .totp-dialog .totp-item button { min-height: 24px; }
 .totp-dialog .totp-item button:hover { color: var(--primary); }
 .totp-dialog .totp-remaining { color: var(--muted-foreground); font-size: 11px; }
-.totp-label-input { box-sizing: border-box; height: 28px; width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); background: var(--background); font-size: 12px; }
+.totp-label-input { box-sizing: border-box; height: 28px; width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); color: var(--foreground); background: var(--background); font-size: 12px; }
 .totp-countdown { height: 100%; border-radius: inherit; transition: width 1s linear; }
 .totp-dialog .totp-error { color: var(--destructive); font-size: 12px; }
 .totp-dialog .totp-add { padding: 10px 8px; }
 .totp-dialog .totp-add .rb-field > span { color: var(--muted-foreground); font: 12px var(--font-sans); }
 .totp-context-menu { z-index: 103; }
 .totp-qr-backdrop { position: fixed; inset: 0; z-index: 104; background: color-mix(in srgb, var(--background) 70%, transparent); }
-.totp-qr-dialog { box-sizing: border-box; position: fixed; z-index: 105; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); box-shadow: var(--elev-2); font: 12px/1.5 var(--font-sans); }
+.totp-qr-dialog { box-sizing: border-box; position: fixed; z-index: 105; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px; border: 1px solid var(--border); border-radius: var(--glyph-radius-lg); background: var(--background); color: var(--foreground); box-shadow: var(--elev-2); font: 12px/1.5 var(--font-sans); }
 .totp-qr-dialog h2 { margin: 0; font-size: 14px; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
 .totp-qr-note { margin: 0; color: var(--muted-foreground); text-align: center; }
-.totp-qr-dialog img { max-width: 100%; height: auto; border-radius: 4px; }
-.totp-quiet-button { min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); }
+.totp-qr-dialog img { max-width: 100%; height: auto; border-radius: var(--glyph-radius-xs); }
+.totp-quiet-button { min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); color: var(--foreground); }
 .totp-quiet-button:hover { background: var(--muted); }
-.totp-dialog .totp-icon-action { box-sizing: border-box; display: inline-flex; flex: 0 0 28px; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 4px; }
+.totp-dialog .totp-icon-action { box-sizing: border-box; display: inline-flex; flex: 0 0 28px; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-xs); }
 .totp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }

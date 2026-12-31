@@ -8,7 +8,7 @@
   gap: 8px;
   padding: 9px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg-input);
 }
 .port-forward-summary { flex: 1 1 160px; min-width: 0; }
@@ -16,4 +16,4 @@
 .port-forward-type { margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
 .port-forward-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
 .port-forward-remove:hover:not(:disabled) { color: var(--destructive); }
-.port-forward-add { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); }
+.port-forward-add { padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--background); }

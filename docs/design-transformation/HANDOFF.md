@@ -4,6 +4,21 @@
 
 **Extended authorization (operator, 2026-12-24, while away):** continue autonomously from the actual state through Phase 11: the rest of 10A, 10B (including repository awareness and multi-account identity), 10C, 10D, the outstanding design requirements (CORE fidelity in all four appearances, tab sizing and overflow, Ask Glyph library and parity, Context Bar, Beautiful Logs, Task Mode and approvals, quit protection) and Phase 11 validation on isolated representative projects. Make reasonable, reversible decisions within the roadmap, document blockers and continue. Keep committing and pushing verified checkpoints to `origin/design/transformation`, updating this handoff before each push. Maintain a consolidated return-review package and a hands-on acceptance checklist by feature throughout. The same boundaries apply, plus: no change to repository visibility or licensing. Stop at the Phase 12 gate without declaring the audit complete; no Phase 13, merge, rename or publishing without explicit approval.
 
+**Phase 12 audit in progress (operator briefs, 2026-12-31).** The lead runs the audit and its corrections ([PHASE12_AUDIT.md](PHASE12_AUDIT.md)). The operator added four refinements: shared geometry, the Session Outline, Home with first-run onboarding, and the conversation sidebar. Then *Accelerated Parallel Completion* split the work across parallel agents. With swap nearly full (18.9 of 20.5 GB), but half of the memory free, three source-only workers run with `--maxWorkers=1`. Builds, the full regression and native checks stay with the lead, once, after integration.
+- **Lead, `design/transformation`:**
+  - geometry tokens (`src/styles/geometry.css`, `52807fe`);
+  - the app-wide sweep, notification placement and the conversation lists (`2ad23cc`);
+  - the model picker fix (`88ac288`).
+
+  None of it is pushed yet: it waits for the consolidated native pass.
+- **Workers:**
+  - Agent 1, Home and onboarding: worktree `design-lab.home.local`, branch `ws/home`;
+  - Agent 2, Ask Glyph polish: worktree `design-lab.ask.local`, branch `ws/ask`;
+  - Agent 3, the Session Outline, then the inspector, browser UI and panel alignment: worktree `design-lab.outline.local`, branch `ws/outline`.
+
+  Workers commit on their own branches and never push; the lead merges them.
+- **Paused:** the §4 acceptance run on the sandbox ledger project (Claude Code via CLI, the conversation kept), at the failed `npm test` and its follow-up. It resumes in the consolidated native pass.
+
 **Phase 12 gate (2026-12-31).** Development stops here for the independent Astra audit. The audit is not declared complete: it is Astra's.
 - **Done:** P0 items 1–3; the pull request brief (PHASE10B §13–§18, against a mocked provider); 10C (PHASE10C §13–§20); 10D (PHASE10D §1–§2, PHASE10D_BROWSER); Phase 11's hardening (PHASE11 §1–§9).
 - **Not done, and why:** Phase 11's acceptance projects need an engine authorized for the run (PHASE11 §10). The native checks under *Outstanding native interaction checks* need a real pointer, an unlocked screen, or an engine beyond the fixture. Phase 10E has no brief. Real-remote GitHub verification has no authorized test account.

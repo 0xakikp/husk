@@ -2,7 +2,7 @@
    verification badge, paths and the details grid. */
 .lsp-settings-row .cfg-setting-copy { min-width: 0; }
 .lsp-settings-path { font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
-.lsp-settings-badge { margin-left: 8px; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 16px; color: var(--muted-foreground); white-space: nowrap; }
+.lsp-settings-badge { margin-left: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); padding: 0 5px; font-size: 10px; line-height: 16px; color: var(--muted-foreground); white-space: nowrap; }
 .lsp-settings-badge[data-level="verified"] { border-color: color-mix(in srgb, var(--primary) 55%, transparent); color: var(--primary); }
 .lsp-settings-badge[data-level="experimental"] { border-color: color-mix(in srgb, var(--warning, #e5b567) 55%, transparent); color: var(--warning, #e5b567); }
 .lsp-settings-state { margin-left: 8px; font-size: 11px; color: var(--muted-foreground); }
@@ -11,7 +11,7 @@
 .lsp-settings-details { margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
 .lsp-settings-details summary { cursor: pointer; width: fit-content; }
 .lsp-settings-details summary:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
-.lsp-settings-details pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font: 11px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lsp-settings-details pre { max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font: 11px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lsp-settings-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin-top: 8px; align-items: baseline; }
 .lsp-settings-grid > span:nth-child(odd) { color: var(--muted-foreground); }
 .lsp-settings-grid code { font: 11px/1.4 var(--font-mono); color: var(--foreground); overflow-wrap: anywhere; }
