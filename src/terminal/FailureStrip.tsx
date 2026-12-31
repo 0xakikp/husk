@@ -75,10 +75,11 @@ export function measurePlace(anchor: Box, screen: Box | null, covers: readonly B
 }
 
 /** Surfaces that can be drawn over a pane in this workspace layer: Ask Glyph's
- *  side dock (an overlay when the terminal is too narrow beside it). */
+ *  side dock (an overlay when the terminal is too narrow beside it). Looked
+ *  for anywhere in the layer: the row sits inside the Session outline's frame. */
 function coversNear(anchor: HTMLElement): HTMLElement[] {
   const layer = anchor.parentElement;
-  return layer ? [...layer.querySelectorAll<HTMLElement>(":scope > .precision-surface-row > .composer-dock-side")] : [];
+  return layer ? [...layer.querySelectorAll<HTMLElement>(".precision-surface-row > .composer-dock-side")] : [];
 }
 
 export function roomFor(width: number): FailureRoom {
@@ -136,7 +137,7 @@ function useFailurePlace(leafId: number | null, active: boolean) {
     for (const cover of covers) observer?.observe(cover);
     // The dock opening, closing or becoming an overlay changes the row's
     // children or the dock's class; neither always resizes what is observed.
-    const row = anchor.parentElement?.querySelector(":scope > .precision-surface-row");
+    const row = anchor.parentElement?.querySelector(".precision-surface-row");
     const watcher = row && typeof MutationObserver === "function" ? new MutationObserver(() => {
       const next = coversNear(anchor);
       for (const cover of next) {
