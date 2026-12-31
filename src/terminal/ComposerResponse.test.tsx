@@ -87,3 +87,12 @@ it("shows where Run will send a command before it is selected", async () => {
   await render(props(block("pwd")));
   expect(container.querySelector(".composer-run-target")).toBeNull();
 });
+it("groups the code header so a narrow dock wraps whole groups, the target beside Run", async () => {
+  await render(props(block("pwd"), { runTarget: { text: "This computer · /project · Trusted development", title: "Runs in this computer." } }));
+  const header = container.querySelector(".composer-code-header")!;
+  expect([...header.children].map((child) => child.className)).toEqual(["lang", "composer-code-tools", "composer-code-run"]);
+  expect([...header.querySelectorAll(".composer-code-tools button")].map((button) => button.textContent)).toEqual(["Copy", "Save…"]);
+  const run = header.querySelector(".composer-code-run")!;
+  expect(run.firstElementChild?.className).toBe("composer-run-target");
+  expect(run.lastElementChild?.textContent).toBe("Run command");
+});

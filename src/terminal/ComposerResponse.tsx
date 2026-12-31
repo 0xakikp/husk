@@ -73,17 +73,20 @@ export function ComposerResponse({ text, messageKey, streaming = false, incomple
     const key = `${messageKey}:${index}`;
     const copied = copiedKey === key;
     return <div key={index} className="composer-code-block composer-ordered-code-block">
+      {/* One row while it fits: the language, then Copy and Save, then where
+          Run goes and Run itself. Narrower, the run group takes a row of its
+          own, right-aligned, and only the target text shortens. */}
       <div className="composer-code-header">
         <span className="lang">{part.lang || "code"}</span>
-        <div className="composer-code-actions">
+        <div className="composer-code-tools">
           <button type="button" className="composer-code-header-btn" title={copied ? "Copied" : "Copy code"} onClick={() => onCopy(part.code, key)}>{copied ? "Copied" : "Copy"}</button>
           {enabled && shell && <CodeSaveMenu block={part} blocks={blocks as Code[]} blockIndex={blocks.indexOf(part)} />}
-          {enabled && run.runnable ? <>
-            {runTarget && <span className="composer-run-target" title={runTarget.title}>{runTarget.text}</span>}
-            <button type="button" className="composer-run-btn" title={runTarget ? `Run this one command · ${runTarget.text}` : "Run this one command in the active terminal"} onClick={() => onRun(run.command)}>Run command</button>
-          </>
-            : enabled && shell && <span className="composer-code-manual" title={run.runnable ? undefined : run.reason}>review before running</span>}
         </div>
+        {enabled && run.runnable ? <div className="composer-code-run">
+          {runTarget && <span className="composer-run-target" title={runTarget.title}>{runTarget.text}</span>}
+          <button type="button" className="composer-run-btn" title={runTarget ? `Run this one command · ${runTarget.text}` : "Run this one command in the active terminal"} onClick={() => onRun(run.command)}>Run command</button>
+        </div>
+          : enabled && shell && <span className="composer-code-manual" title={run.runnable ? undefined : run.reason}>review before running</span>}
       </div>
       <pre className="composer-code-pre"><code>{part.lang === "diff" ? part.code.split("\n").map((line, lineIndex, lines) => <span key={lineIndex} className={line.startsWith("+") ? "composer-diff-line-add" : line.startsWith("-") ? "composer-diff-line-del" : undefined}>{line}{lineIndex < lines.length - 1 ? "\n" : ""}</span>) : part.code}</code></pre>
     </div>;

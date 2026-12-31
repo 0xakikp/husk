@@ -94,16 +94,39 @@
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .composer-code-pre { padding: 0 12px 11px; }
-:root[data-glyph] .composer-code-header-btn {
-  min-height: 24px;
+/* Header controls share the small control height and the press timing. Run
+   is the one accent action; the target and the manual note stay quiet text
+   that shortens before any control does. */
+:root[data-glyph] :is(.composer-code-header-btn, .composer-run-btn) {
+  min-height: var(--glyph-control-sm);
   padding: 0 7px;
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: none;
   font: 12px var(--glyph-ui);
   color: var(--glyph-secondary);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
 :root[data-glyph] .composer-code-header-btn:hover { background: var(--glyph-raised); color: var(--glyph-text); }
+:root[data-glyph] .composer-run-btn {
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--glyph-accent) 14%, transparent);
+  color: var(--glyph-accent);
+  font-weight: 560;
+}
+:root[data-glyph] .composer-run-btn:hover { background: color-mix(in srgb, var(--glyph-accent) 22%, transparent); }
+:root[data-glyph] :is(.composer-code-header-btn, .composer-run-btn):active { background: color-mix(in srgb, var(--glyph-text) 8%, var(--glyph-raised)); }
+:root[data-glyph] :is(.composer-run-target, .composer-code-manual) {
+  font: 11px/1.3 var(--glyph-ui);
+  color: var(--glyph-secondary);
+}
+/* Save menu rows: the menu height, inset in the card so corners nest. */
+:root[data-glyph] .composer-save-options .composer-code-header-btn {
+  justify-content: flex-start;
+  min-height: var(--glyph-control-md);
+  padding: 0 8px;
+  color: var(--glyph-text);
+}
 /* Author line (N .author): the mark and the agent in accent. */
 :root[data-glyph] .msg-role-ai {
   font: 560 13px/1.2 var(--glyph-ui);
@@ -118,7 +141,7 @@
 }
 :root[data-glyph] .msg-act {
   gap: 5px;
-  min-height: 26px;
+  min-height: var(--glyph-control-sm);
   padding: 0 7px;
   border-radius: var(--glyph-radius-sm);
   font: 12px var(--glyph-ui);
@@ -128,6 +151,51 @@
 :root[data-glyph] .msg-act:hover {
   background: var(--glyph-raised);
   color: var(--glyph-text);
+}
+/* "show full answer" reads like the reply's other actions: quiet text on the
+   small control height, raised on hover. */
+:root[data-glyph] .msg-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--glyph-control-sm);
+  margin-top: var(--glyph-space-2);
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: none;
+  font: 12px var(--glyph-ui);
+  color: var(--glyph-secondary);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] .msg-details-toggle:hover { background: var(--glyph-raised); color: var(--glyph-text); }
+
+/* Auto follow-up row: the same small controls as the reply actions. */
+:root[data-glyph] .composer-followup {
+  font: 12px/1.5 var(--glyph-ui);
+  color: var(--glyph-secondary);
+}
+:root[data-glyph] .composer-followup label { gap: var(--glyph-icon-gap); color: var(--glyph-text); }
+:root[data-glyph] .composer-followup input { accent-color: var(--glyph-accent); }
+:root[data-glyph] .composer-followup button {
+  min-height: var(--glyph-control-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: var(--glyph-chip);
+  color: var(--glyph-chip-text);
+  font: 12px var(--glyph-ui);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] .composer-followup button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--glyph-text) 7%, var(--glyph-chip));
+  color: var(--glyph-text);
+}
+/* One focus ring in Ask Glyph: the shared inset ring, in place of the older
+   1 px outline the panel and the follow-up row set for their buttons. */
+:root[data-glyph] .composer-panel :is(button, select, summary):focus-visible,
+:root[data-glyph] .composer-followup button:focus-visible {
+  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
+  outline-offset: calc(var(--glyph-focus-width) * -1);
 }
 
 /* Empty conversation: the mark, one question, no ornament. */
@@ -199,30 +267,77 @@
   background: none;
   font-family: var(--glyph-ui);
 }
-/* Chips · N .chips: 12 px, min-height 26, Carbon #2c3232. */
+/* Chips · N .chips: the chip material, 12 px, on the small control height.
+   The icon and label are the chip's main part: it carries the left padding
+   and, when the chip can show what will be sent, it is the button. Remove
+   sits 2 px inside the right edge, so its corner is the chip's less that
+   gap (sm to xs). No underline, no outline. */
 :root[data-glyph] .wb-chip {
-  gap: 5px;
-  min-height: 26px;
-  padding: 0 4px 0 8px;
+  gap: 2px;
+  min-height: var(--glyph-control-sm);
+  padding: 0 2px 0 0;
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
   font: 12px var(--glyph-ui);
+  text-decoration: none;
   animation: glyph-ask-enter var(--glyph-change) var(--glyph-ease);
 }
+:root[data-glyph] .wb-chip svg { flex: none; width: var(--glyph-icon-sm); height: var(--glyph-icon-sm); }
+:root[data-glyph] .wb-chip-main {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--glyph-icon-gap);
+  min-width: 0;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+:root[data-glyph] button.wb-chip-main {
+  cursor: pointer;
+  transition: color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] button.wb-chip-main:hover,
+:root[data-glyph] button.wb-chip-main[aria-expanded="true"] { color: var(--glyph-text); }
 :root[data-glyph] .wb-chip-evidence {
   background: color-mix(in srgb, var(--glyph-accent) 12%, var(--glyph-chip));
 }
+/* Possibly sensitive: the warning tone on the chip itself, and its mark. */
+:root[data-glyph] .wb-chip-sensitive {
+  background: color-mix(in srgb, var(--glyph-warn) 12%, var(--glyph-chip));
+}
+:root[data-glyph] .wb-chip-warn { display: inline-flex; color: var(--glyph-warn); }
 :root[data-glyph] .wb-chip-x {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--glyph-radius-sm);
+  flex: none;
+  width: calc(var(--glyph-control-sm) - 4px);
+  height: calc(var(--glyph-control-sm) - 4px);
+  border-radius: var(--glyph-radius-xs);
   color: var(--glyph-secondary);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
 :root[data-glyph] .wb-chip-x:hover {
-  background: var(--glyph-raised);
+  background: color-mix(in srgb, var(--glyph-text) 10%, transparent);
   color: var(--glyph-text);
+}
+/* Action chips (attach anyway, attach this terminal) are whole buttons. */
+:root[data-glyph] .wb-chip-action {
+  gap: var(--glyph-icon-gap);
+  padding: 0 8px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--glyph-accent) 12%, var(--glyph-chip));
+  color: var(--glyph-accent);
+  transition: background-color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] .wb-chip-action:hover { background: color-mix(in srgb, var(--glyph-accent) 20%, var(--glyph-chip)); }
+:root[data-glyph] .wb-chip-action.is-blocked {
+  background: color-mix(in srgb, var(--glyph-warn) 12%, var(--glyph-chip));
+  color: var(--glyph-warn);
 }
 :root[data-glyph] .wb-composer-body { padding: 0; }
 
@@ -254,14 +369,23 @@
   padding: 2px 0 0;
 }
 :root[data-glyph] :is(.wb-icon-btn, .wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle) {
-  min-height: 28px;
+  min-height: var(--glyph-control-md);
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: none;
   color: var(--glyph-secondary);
   font: 12px var(--glyph-ui);
-  transition: background var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
+  transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
+/* Icons on the scale: the toolbar's icon button at md, a chevron or a Send
+   glyph beside text at sm. */
+:root[data-glyph] .wb-composer-toolbar > .wb-icon-btn {
+  width: var(--glyph-control-md);
+  height: var(--glyph-control-md);
+}
+:root[data-glyph] .wb-composer-toolbar > .wb-icon-btn svg { width: var(--glyph-icon-md); height: var(--glyph-icon-md); }
+:root[data-glyph] :is(.composer-agent-picker, .composer-send-btn) svg { flex: none; width: var(--glyph-icon-sm); height: var(--glyph-icon-sm); }
+:root[data-glyph] .composer-agent-picker { gap: 2px; }
 :root[data-glyph] :is(.wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle) {
   padding: 0 7px;
   margin: 0;
@@ -269,6 +393,15 @@
 :root[data-glyph] :is(.wb-icon-btn, .wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle):hover:not(:disabled) {
   background: var(--glyph-raised);
   color: var(--glyph-text);
+}
+:root[data-glyph] :is(.wb-icon-btn, .wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle):active:not(:disabled) {
+  background: color-mix(in srgb, var(--glyph-text) 8%, var(--glyph-raised));
+}
+:root[data-glyph] :is(.wb-icon-btn, .wb-ctx-inspect, .composer-agent-picker, .model-switcher-select, .wb-mode-toggle):disabled {
+  opacity: 1;
+  background: none;
+  color: var(--glyph-placeholder);
+  cursor: not-allowed;
 }
 :root[data-glyph] .model-switcher { flex: 0 1 auto; min-width: 0; max-width: 38%; }
 /* Selectors yield width before the mode and Send ever wrap. */
@@ -279,11 +412,16 @@
   background: var(--glyph-selection);
   color: var(--glyph-accent);
 }
+/* Hovering the pressed mode keeps it reading as pressed. */
+:root[data-glyph] .wb-mode-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--glyph-accent) 8%, var(--glyph-selection));
+  color: var(--glyph-accent);
+}
 /* Send · N .send: accent fill, ink text, 580. Stop stays neutral: stopping is
    ordinary, not destructive. Only colours change between the two. */
 :root[data-glyph] .composer-send-btn {
   gap: 5px;
-  height: 30px;
+  height: var(--glyph-control-md);
   min-width: 64px;
   padding: 0 11px;
   border-radius: var(--glyph-radius-md) !important;
@@ -293,6 +431,7 @@
   transition: background var(--glyph-change) var(--glyph-ease), color var(--glyph-change) var(--glyph-ease);
 }
 :root[data-glyph] .composer-send-btn:hover:not(:disabled) { background: var(--glyph-accent-hover); }
+:root[data-glyph] .composer-send-btn:active:not(:disabled) { background: color-mix(in srgb, var(--glyph-ink) 8%, var(--glyph-accent-hover)); }
 :root[data-glyph] .composer-send-btn:disabled {
   opacity: 1;
   background: var(--glyph-raised);
@@ -304,6 +443,7 @@
   color: var(--glyph-text);
 }
 :root[data-glyph] .composer-send-btn.is-stop:hover:not(:disabled) { background: var(--glyph-stop-hover); }
+:root[data-glyph] .composer-send-btn.is-stop:active:not(:disabled) { background: color-mix(in srgb, var(--glyph-text) 8%, var(--glyph-stop-hover)); }
 
 /* Reading indicator inside a pending reply. */
 :root[data-glyph] .composer-loading {

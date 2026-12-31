@@ -134,6 +134,7 @@ import { getWorkspaceRunDecision } from "./commandRun";
 import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyTerminalFolderUnavailable, runComposerTerminalCommand, supervisedWriteAllowed } from "./composerTerminalRun";
 import { CommandResultShare } from "./CommandResultShare";
 import { ComposerResponse } from "./ComposerResponse";
+import { ComposerTip } from "./composerTip";
 import { parseComposerResponseParts } from "./composerResponseParts";
 import { shq } from "../lib/shellQuote";
 import { useWorkspaceRoot } from "../workspace/store";
@@ -4186,30 +4187,40 @@ export function TerminalAiComposer({
                     item.sensitive && "wb-chip-sensitive",
                   )}
                 >
-                  <AskIcon data={contextIcon(item.kind, item.icon)} size={12} />
+                  {/* One chip: the icon and label (a button when the chip can
+                      show exactly what will be sent), any sensitivity mark,
+                      then its own remove button. */}
                   {item.preview ? (
-                    <button
-                      type="button"
-                      onClick={() => setPreviewChipId((id) => (id === item.id ? null : item.id))}
-                      className="truncate max-w-[220px] underline decoration-dotted underline-offset-2"
-                      title={`${item.label} · ${formatKb(item.bytes)} — show exactly what will be sent`}
-                    >
-                      {item.label}
-                    </button>
+                    <ComposerTip label={`${item.label} · ${formatKb(item.bytes)} — show exactly what will be sent`}>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewChipId((id) => (id === item.id ? null : item.id))}
+                        className="wb-chip-main"
+                        aria-expanded={previewChipId === item.id}
+                      >
+                        <AskIcon data={contextIcon(item.kind, item.icon)} size={14} />
+                        <span className="wb-chip-label">{item.label}</span>
+                      </button>
+                    </ComposerTip>
                   ) : (
-                    <span className="truncate max-w-[140px]" title={`${item.label} · ${formatKb(item.bytes)}`}>{item.label}</span>
+                    <span className="wb-chip-main" title={`${item.label} · ${formatKb(item.bytes)}`}>
+                      <AskIcon data={contextIcon(item.kind, item.icon)} size={14} />
+                      <span className="wb-chip-label">{item.label}</span>
+                    </span>
                   )}
                   {item.sensitive && (
                     <span
                       className="wb-chip-warn"
                       title={`May contain ${item.sensitiveReasons.join(", ")} — review before sending`}
                     >
-                      <HugeiconsIcon icon={Alert02Icon} size={12} strokeWidth={1.7} aria-label="Possibly sensitive" />
+                      <HugeiconsIcon icon={Alert02Icon} size={14} strokeWidth={1.7} aria-label="Possibly sensitive" />
                     </span>
                   )}
-                  <button type="button" onClick={() => removeContextItem(item.id)} className="wb-chip-x" aria-label={`Remove ${item.label}`} title={`Remove ${item.label}`}>
-                    <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={1.8} aria-hidden="true" />
-                  </button>
+                  <ComposerTip label={`Remove ${item.label}`}>
+                    <button type="button" onClick={() => removeContextItem(item.id)} className="wb-chip-x" aria-label={`Remove ${item.label}`}>
+                      <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.8} aria-hidden="true" />
+                    </button>
+                  </ComposerTip>
                 </span>
               ))}
               {terminalHeldChip && (
@@ -4223,7 +4234,7 @@ export function TerminalAiComposer({
                   title={`This terminal shows command output kept out of the chat, because ${terminalHold} Attaching it sends that output with your next message.`}
                   aria-label="Terminal output held. Attach anyway, including the held output"
                 >
-                  <HugeiconsIcon icon={ComputerTerminal02Icon} size={10} strokeWidth={1.75} />
+                  <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
                   <span>terminal output held · attach anyway</span>
                 </button>
               )}
@@ -4236,7 +4247,7 @@ export function TerminalAiComposer({
                     ? "Explicitly attach output from the current terminal to this resumed chat"
                     : "The current terminal is outside this chat's workspace"}
                 >
-                  <HugeiconsIcon icon={ComputerTerminal02Icon} size={10} strokeWidth={1.75} />
+                  <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
                   <span>{resumedChatTerminalMatches ? "attach this terminal" : "terminal outside workspace"}</span>
                 </button>
               )}
@@ -4317,15 +4328,16 @@ export function TerminalAiComposer({
             />
           </div>
           <div className="wb-composer-toolbar">
-            <button
-              type="button"
-              onClick={handleFileUpload}
-              className="wb-icon-btn"
-              title="Attach file"
-              aria-label="Attach file"
-            >
-              <HugeiconsIcon icon={AttachmentSquareIcon} size={12} strokeWidth={1.75} />
-            </button>
+            <ComposerTip label="Attach file">
+              <button
+                type="button"
+                onClick={handleFileUpload}
+                className="wb-icon-btn"
+                aria-label="Attach file"
+              >
+                <HugeiconsIcon icon={AttachmentSquareIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </ComposerTip>
             <button
               type="button"
               onClick={() => setInspectorOpen(true)}
@@ -4350,7 +4362,7 @@ export function TerminalAiComposer({
                 aria-expanded={agentDropdownOpen}
               >
                 <span className="composer-agent-picker-label truncate">{activeAgentName}</span>
-                <HugeiconsIcon icon={ArrowDown01Icon} size={10} strokeWidth={1.75} aria-hidden="true" />
+                <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
               </button>
               {agentDropdownOpen && (
                 <div className="composer-agent-menu" role="group" aria-label="Choose an assistant"
@@ -4396,8 +4408,8 @@ export function TerminalAiComposer({
               aria-label={busy || automaticBusy && !input.trim() ? "Stop generating" : automaticBusy ? "Send feedback and stop automatic analysis" : sendLabel.title}
             >
               {busy || automaticBusy && !input.trim()
-                ? <><HugeiconsIcon icon={StopIcon} size={11} strokeWidth={2} aria-hidden="true" /><span>Stop</span></>
-                : <><span>{sendLabel.text}</span><HugeiconsIcon icon={ArrowUp02Icon} size={12} strokeWidth={2} aria-hidden="true" /></>}
+                ? <><HugeiconsIcon icon={StopIcon} size={14} strokeWidth={2} aria-hidden="true" /><span>Stop</span></>
+                : <><span>{sendLabel.text}</span><HugeiconsIcon icon={ArrowUp02Icon} size={14} strokeWidth={2} aria-hidden="true" /></>}
             </button>
           </div>
         </div>

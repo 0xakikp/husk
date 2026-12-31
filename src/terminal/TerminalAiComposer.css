@@ -2395,6 +2395,22 @@
   padding: 3px 8px;
 }
 
+/* The chip's icon and label; a button when the chip can preview what will be
+   sent. The label shortens, never the remove button. */
+.wb-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.wb-chip-label {
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Terminal output carries more risk and context than a file chip. A restrained
    evidence treatment makes it recognisable without turning the Composer into
    another panel. */
