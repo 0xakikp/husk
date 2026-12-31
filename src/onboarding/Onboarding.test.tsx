@@ -165,6 +165,28 @@ it("opens the folder picker only from Finish, stays on cancel, guards repeats an
   expect(dialog().textContent).not.toContain("native failure");
 });
 
+it("closes before a failed picker answers without touching the next screen", async () => {
+  let fail!: (error: Error) => void;
+  props.onOpenFolder.mockImplementationOnce(() => new Promise<boolean>((_, reject) => { fail = reject; }));
+  setPrefs({ onboardingStep: 6 });
+  await render();
+  await click(radio("A folder…"));
+  await click(button("Finish"));
+  await act(async () => root.unmount());
+  await act(async () => fail(new Error("/Users/private: native failure")));
+  expect(props.onFinish).not.toHaveBeenCalled();
+  expect(props.onSkip).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain("native failure");
+  root = createRoot(host);
+});
+
+it("tolerates a malformed legacy display name", async () => {
+  hydratePrefsFromNative({ userName: 42, onboardingCompleted: false, onboardingStep: 1 } as never, originalPrefs.aiAgents);
+  await render();
+  expect(heading().textContent).toBeTruthy();
+  expect(dialog().querySelector<HTMLInputElement>('input[autocomplete="given-name"]')!.value).toBe("");
+});
+
 it("applies personal choices through the ordinary preferences, with a live preview", async () => {
   setPrefs({ onboardingStep: 1 });
   await render();
