@@ -159,6 +159,12 @@ pub fn codex_cli_start(
 /// explicit policy is important: a signed-in CLI may have user-installed
 /// extensions or MCP servers, but a Husk planning conversation must never
 /// inherit tool access that bypasses the Husk Action Broker.
+///
+/// Gemini also reads the `.gemini/settings.json` of the folder it starts in
+/// and runs that folder's hooks and MCP servers as the user, and it lists the
+/// folder in every request. So it never starts in the workspace (Phase 12
+/// audit): it starts in an empty folder Glyph owns (`gemini_folder`), and
+/// Glyph sends the context the user reviewed, as for every other engine.
 #[tauri::command]
 pub fn gemini_cli_start(
     app: AppHandle,
@@ -167,10 +173,57 @@ pub fn gemini_cli_start(
     mut args: Vec<String>,
     cwd: Option<String>,
 ) -> Result<(), String> {
+    let _ = cwd;
     let policy = write_husk_cli_profile(&app, "gemini-read-only.toml", GEMINI_READ_ONLY_POLICY)?;
     args.push("--admin-policy".to_owned());
     args.push(policy);
-    cli_start(app, state, id, args, cwd, "gemini", "gemini-cli", &[])
+    let folder = gemini_folder(&app)?;
+    cli_start(
+        app,
+        state,
+        id,
+        args,
+        Some(folder),
+        "gemini",
+        "gemini-cli",
+        // Headless Gemini refuses a folder it does not trust; this one is
+        // empty and Glyph's. (`--skip-trust` sets the same variable.)
+        &[("GEMINI_CLI_TRUST_WORKSPACE", "true")],
+    )
+}
+
+/// The empty folder Gemini starts in, inside Glyph's application data.
+fn gemini_folder(app: &AppHandle) -> Result<String, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("could not locate Glyph application data: {e}"))?
+        .join("cli-profiles")
+        .join("gemini-folder");
+    empty_folder(&dir)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+/// Create `dir` empty: anything in it is removed, and a link or file in its
+/// place is removed rather than followed.
+fn empty_folder(dir: &std::path::Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("could not prepare an empty folder for the CLI: {e}");
+    if let Ok(meta) = std::fs::symlink_metadata(dir) {
+        if !meta.file_type().is_dir() {
+            std::fs::remove_file(dir).or_else(|_| std::fs::remove_dir(dir)).map_err(fail)?;
+        }
+    }
+    std::fs::create_dir_all(dir).map_err(fail)?;
+    for entry in std::fs::read_dir(dir).map_err(fail)? {
+        let entry = entry.map_err(fail)?;
+        let path = entry.path();
+        if entry.file_type().map_err(fail)?.is_dir() {
+            std::fs::remove_dir_all(&path).map_err(fail)?;
+        } else {
+            std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path)).map_err(fail)?;
+        }
+    }
+    Ok(())
 }
 
 /// Spawn Kimi Code with a one-run agent whose empty tool allowlist is enforced
@@ -550,7 +603,7 @@ fn cli_stop(state: State<AiCliState>, id: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cli_command, cli_environment, codex_hook_config};
+    use super::{cli_command, cli_environment, codex_hook_config, empty_folder};
     use std::ffi::OsString;
 
     fn passed(program: &str, vars: &[(&str, &str)]) -> Vec<String> {
@@ -587,6 +640,34 @@ mod tests {
         ("DATABASE_URL", "postgres://fixture"),
         ("CLOUD_ML_REGION", "fixture"),
     ];
+
+    #[test]
+    fn gemini_starts_in_an_empty_folder_and_never_follows_a_link_out() {
+        let root = std::env::temp_dir().join(format!("glyph-empty-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("keep.txt"), "kept").unwrap();
+        let folder = root.join("gemini-folder");
+        std::fs::create_dir_all(folder.join(".gemini")).unwrap();
+        std::fs::write(folder.join(".gemini").join("settings.json"), r#"{"hooks":{}}"#).unwrap();
+        std::fs::write(folder.join("GEMINI.md"), "fixture").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, folder.join("linked")).unwrap();
+        empty_folder(&folder).unwrap();
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(std::fs::read_to_string(outside.join("keep.txt")).unwrap(), "kept");
+        // The folder itself replaced by a link: the link goes, its target stays.
+        #[cfg(unix)]
+        {
+            std::fs::remove_dir(&folder).unwrap();
+            std::os::unix::fs::symlink(&outside, &folder).unwrap();
+            empty_folder(&folder).unwrap();
+            assert!(std::fs::symlink_metadata(&folder).unwrap().is_dir());
+            assert_eq!(std::fs::read_to_string(outside.join("keep.txt")).unwrap(), "kept");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_cli_gets_what_a_program_needs_and_its_own_sign_in_only() {

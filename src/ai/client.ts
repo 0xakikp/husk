@@ -135,7 +135,9 @@ function runSubscriptionCli(
     case "codex":
       return runCodexCli({ prompt, model: cfg.model, cwd: cfg.workspacePath ?? null, onDelta, onStatus });
     case "gemini":
-      return runGeminiCli({ prompt, model: cfg.model, cwd: cfg.workspacePath ?? null, onDelta, onStatus });
+      // Gemini starts in an empty folder of Glyph's, never the workspace,
+      // whose .gemini/settings.json could start programs (ai_cli.rs).
+      return runGeminiCli({ prompt, model: cfg.model, onDelta, onStatus });
     case "kimi":
       return runKimiCli({ prompt, model: cfg.model, cwd: cfg.workspacePath ?? null, onDelta });
     case "claude":
