@@ -11,6 +11,9 @@ import { GitActivityStrip } from "../terminal/GitActivityStrip";
 import { SensitiveOutputStrip } from "../terminal/SensitiveOutputStrip";
 import { EnvironmentWarningStrip } from "../terminal/EnvironmentWarningStrip";
 import { WorkflowSuggestionStrip } from "../workflows/WorkflowSuggestionStrip";
+import { SessionOutline } from "../outline/SessionOutline";
+import { useSessionOutlineOpen } from "../outline/outlineStore";
+import { leafIds } from "../terminal/paneUtils";
 import { tabSessionId, type AiSession } from "../ai/sessionStore";
 import { focusActiveTerminal } from "../ai/terminalContext";
 import { SETTINGS_FOCUS_EVENT } from "../settings/settingsNavigation";
@@ -246,7 +249,12 @@ export function WorkspacePanels({
     notesDock.deletePath(path); // Removes the panel tab only; never deletes a file.
   };
 
-  const activeLeafId = term.tabs.find((tab) => tab.id === term.activeId)?.focused ?? null;
+  const activeTermTab = term.tabs.find((tab) => tab.id === term.activeId);
+  const activeLeafId = activeTermTab?.focused ?? null;
+  /* Session outline (src/outline): beside the terminal row, not in it, so the
+     row the Ask Glyph chat measures for its width never includes it. */
+  const outlineOpen = useSessionOutlineOpen();
+  const outlinePanes = activeTermTab ? leafIds(activeTermTab.root) : [];
 
   /* Single inspector slot. The two selections used to render as two independent
      overlays at the same z-index, so both could stack on top of each other; one
@@ -299,7 +307,8 @@ export function WorkspacePanels({
           )}
           data-workspace-layer aria-hidden={activeKind !== "term"}
         >
-          <div className="precision-surface-row relative flex min-h-0 flex-1 flex-row">
+          <div className="session-outline-frame flex min-h-0 min-w-0 flex-1 flex-row">
+          <div className="precision-surface-row relative flex min-h-0 min-w-0 flex-1 flex-row">
             <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <ErrorBoundary
@@ -329,6 +338,20 @@ export function WorkspacePanels({
                 dock={aiLeft ? "left" : "right"}
               />
             </Suspense>
+          </div>
+          {outlineOpen && activeTermTab && activeLeafId !== null ? (
+            <SessionOutline
+              leafId={activeLeafId}
+              tabTitle={activeTermTab.title || "Terminal"}
+              paneIndex={Math.max(1, outlinePanes.indexOf(activeLeafId) + 1)}
+              paneCount={outlinePanes.length}
+              focusMode={focusMode}
+              viewActive={activeKind === "term"}
+              dock={aiLeft ? "left" : "right"}
+              onExitFocus={endFocus}
+              onOpenSourceControl={onOpenSourceControl}
+            />
+          ) : null}
           </div>
           <FailureStrip
             leafId={activeLeafId}

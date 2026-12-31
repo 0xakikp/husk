@@ -7,6 +7,7 @@ import { AppHeader, headerContext } from "./shell/AppHeader";
 import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
 import { focusShortcutAllowed, isFocusModeShortcut, settleFocusAfterFocusMode } from "./shell/focusMode";
+import { toggleSessionOutline, useSessionOutlineShown } from "./outline/outlineStore";
 import "./shell/FocusMode.css";
 import { usePendingReviewCount } from "./ai/pendingReviewCount";
 import { appModifier, globalTabShortcutAllowed, isReopenClosedShortcut } from "./shell/shortcutScope";
@@ -718,9 +719,10 @@ function App() {
   sidebarYieldRef.current = yieldingSidebar;
   useEffect(() => { if (!yieldingSidebar) setSidebarOverride(false); }, [yieldingSidebar]);
   const sidebarShown = sidebarVisible({ open: explorerOpen, override: sidebarOverride }, yieldingSidebar);
+  const sessionOutlineShown = useSessionOutlineShown();
   const paneControls: PaneControls | null = activeKind === "term" && activeTermTab ? {
     panes: leafIds(activeTermTab.root).length,
-    outlineOpen: sidebarShown && sidebarView === "timeline",
+    outlineOpen: sessionOutlineShown,
     onSplit: () => term.splitLeaf(activeTermTab.id, activeTermTab.focused, "row"),
     onSwitchPane: () => {
       const ids = leafIds(activeTermTab.root);
@@ -728,7 +730,7 @@ function App() {
       term.focusLeaf(activeTermTab.id, next);
     },
     onToggleFocus: toggleFocusMode,
-    onToggleOutline: () => cycleSidebarView("timeline"),
+    onToggleOutline: toggleSessionOutline,
   } : null;
 
   const commands: Command[] = useMemo(
@@ -800,6 +802,7 @@ function App() {
       { id: "jobs", label: "Open background jobs", run: () => setJobsOpen(true) },
       { id: "open-clipboard", label: "Open clipboard history", hint: "Ctrl/Cmd+Shift+V", run: () => setClipboardOpen(true) },
       { id: "context-inspector", label: "Show context", keywords: "inspector details pane project conversation focus", run: () => toggleContextInspector() },
+      { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session", run: () => { setActiveKind("term"); toggleSessionOutline(); } },
       ...(prefs.aiEnabled
         ? [
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
