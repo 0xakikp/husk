@@ -1,13 +1,17 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import type * as React from "react";
 import { DialogLayer } from "../components/DialogLayer";
 import { SuggestDialog, ExplainDialog } from "../ai/AssistDialogs";
-import { WelcomeDialog } from "../welcome/WelcomeDialog";
+import type { SettingsAreaId } from "../settings/settingsSearch";
+import type { WalkthroughDestination } from "../onboarding/walkthrough";
 import { lazyPanel } from "./lazy";
 import { CommandPalette, type Command } from "../command-palette/CommandPalette";
-import type { TerminalTabsApi } from "../useTerminalTabs";
 import { useExitPresence } from "../styles/useExitPresence";
 
+/* The walkthrough loads with its first showing; the canvas behind it covers
+   the window meanwhile, so a new profile never glimpses the workspace first. */
+const Onboarding = lazy(() => import("../onboarding/Onboarding").then((m) => ({ default: m.Onboarding })));
+const ONBOARDING_LOADING = <div aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--glyph-canvas, var(--bg))" }} />;
 const TotpDialog = lazy(() => import("../totp/TotpDialog").then((m) => ({ default: m.TotpDialog })));
 const JobsDialog = lazy(() => import("../jobs/JobsDialog").then((m) => ({ default: m.JobsDialog })));
 const DockerView = lazy(() => import("../docker/DockerView").then((m) => ({ default: m.DockerView })));
@@ -32,10 +36,9 @@ export function DialogHost({
   welcomeOpen,
   welcomeWorkspacePath,
   onWelcomeOpenFolder,
-  onWelcomeOpenTerminal,
-  onWelcomeAskHusk,
+  onWelcomeFinish,
+  onWelcomeSkip,
   onWelcomeOpenSettings,
-  onWelcomeDismiss,
   gitHistoryOpen,
   setGitHistoryOpen,
   shortcutsOpen,
@@ -69,16 +72,15 @@ export function DialogHost({
   commands,
   clipboardOpen,
   setClipboardOpen,
-  term,
 }: {
   aiEnabled: boolean;
   welcomeOpen: boolean;
   welcomeWorkspacePath?: string;
-  onWelcomeOpenFolder: () => void | Promise<void>;
-  onWelcomeOpenTerminal: () => void;
-  onWelcomeAskHusk: () => void;
-  onWelcomeOpenSettings: () => void;
-  onWelcomeDismiss: () => void;
+  /** The native folder picker; resolves true when a folder was chosen. */
+  onWelcomeOpenFolder: () => Promise<boolean>;
+  onWelcomeFinish: (destination: WalkthroughDestination) => void;
+  onWelcomeSkip: () => void;
+  onWelcomeOpenSettings: (area: SettingsAreaId) => void;
   gitHistoryOpen: boolean;
   setGitHistoryOpen: Setter<boolean>;
   shortcutsOpen: boolean;
@@ -115,7 +117,6 @@ export function DialogHost({
   commands: Command[];
   clipboardOpen: boolean;
   setClipboardOpen: Setter<boolean>;
-  term: TerminalTabsApi;
 }) {
   const palettePresent = useExitPresence(paletteOpen);
   return (
@@ -175,15 +176,15 @@ export function DialogHost({
         )}
       </DialogLayer>
       {welcomeOpen ? (
-        <WelcomeDialog
-          workspacePath={welcomeWorkspacePath}
-          terminalCount={term.tabs.length}
-          onOpenFolder={onWelcomeOpenFolder}
-          onOpenTerminal={onWelcomeOpenTerminal}
-          onAskHusk={onWelcomeAskHusk}
-          onOpenSettings={onWelcomeOpenSettings}
-          onDismiss={onWelcomeDismiss}
-        />
+        <Suspense fallback={ONBOARDING_LOADING}>
+          <Onboarding
+            workspacePath={welcomeWorkspacePath}
+            onOpenFolder={onWelcomeOpenFolder}
+            onFinish={onWelcomeFinish}
+            onSkip={onWelcomeSkip}
+            onOpenSettings={onWelcomeOpenSettings}
+          />
+        </Suspense>
       ) : null}
       {palettePresent && (
         <CommandPalette

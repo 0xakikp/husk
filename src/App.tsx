@@ -1,5 +1,4 @@
 import { toggleContextInspector } from "./workspace/contextInspector";
-import { BRAND } from "./brand/brand";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -56,6 +55,8 @@ import { useClipboardListener } from "./clipboard/useClipboardListener";
 import { getWorkspaceRoot, pickWorkspaceFolder, setWorkspaceRoot, useWorkspaceRoot } from "./workspace/store";
 import { useStartupWelcome } from "./welcome/useStartupWelcome";
 import { HomeView } from "./home/HomeView";
+import { SHOW_WALKTHROUGH_EVENT, type WalkthroughDestination } from "./onboarding/walkthrough";
+import type { SettingsAreaId } from "./settings/settingsSearch";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScope";
 import { useActiveSshHost, setActiveSshHost } from "./remote/store";
 import type { OpenPanelKind } from "./git/types";
@@ -308,7 +309,7 @@ function App() {
   /* ── Dialog state (unchanged from huskv2) ── */
   const [totpOpen, setTotpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { isOpen: welcomeOpen, show: showWelcome, dismiss: dismissWelcome, startsAtHome } = useStartupWelcome();
+  const { isOpen: welcomeOpen, show: showWelcome, dismiss: dismissWelcome, pause: pauseWelcome, startsAtHome } = useStartupWelcome();
   const welcomeWorkspacePath = useWorkspaceRoot();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteInput, setPaletteInput] = useState("");
@@ -787,7 +788,7 @@ function App() {
       { id: "browser", label: "New preview tab", keywords: "browser web internet page url localhost server preview open browser", run: () => openBrowser() },
       { id: "preview-file", label: "Preview an HTML file…", keywords: "local html file page open preview browser", run: () => pickLocalPreview() },
       { id: "open-folder", label: "Open folder…", run: async () => { await pickWorkspaceFolder(); } },
-      { id: "welcome", label: `Welcome to ${BRAND.name}`, keywords: "getting started onboarding first launch startup help", run: showWelcome },
+      { id: "welcome", label: "Show the walkthrough", keywords: "welcome getting started onboarding tour first launch startup help introduction", run: showWelcome },
       { id: "home", label: "Open Home", keywords: "dashboard start overview continue recent workspaces sessions pick up", run: openHome },
       { id: "settings", label: "Open settings", run: () => { setSettingsOpen(true); setActiveKind("settings"); } },
       { id: "settings-window", label: "Open settings (new window)", run: () => openSettingsWindow() },
@@ -987,30 +988,30 @@ function App() {
       closingSettings.current = false;
     }
   };
-  const continueWelcomeWorkspace = useCallback(() => {
+  /* The walkthrough: finishing or skipping completes it; leaving it for
+     Settings pauses it, so the next launch resumes at the same stage. */
+  const finishWalkthrough = useCallback((destination: WalkthroughDestination) => {
     dismissWelcome();
-    // On startup there may be no previous focused element for the dialog to
-    // restore. Resume typing in the existing terminal, without creating one.
-    if (activeKind === "term") requestAnimationFrame(() => focusActiveTerminal());
-  }, [activeKind, dismissWelcome]);
-  const openWelcomeFolder = useCallback(async () => {
-    const path = await pickWorkspaceFolder();
-    if (path) dismissWelcome();
+    if (destination === "home") openHome();
+    else {
+      setActiveKind("term");
+      requestAnimationFrame(() => focusActiveTerminal());
+    }
+  }, [dismissWelcome, openHome]);
+  const skipWalkthrough = useCallback(() => {
+    dismissWelcome();
+    // At launch nothing else holds focus: resume typing in the terminal.
+    if (activeKindRef.current === "term") requestAnimationFrame(() => focusActiveTerminal());
   }, [dismissWelcome]);
-  const openWelcomeTerminal = useCallback(() => {
-    dismissWelcome();
-    setActiveKind("term");
-    requestAnimationFrame(() => focusActiveTerminal());
-  }, [dismissWelcome]);
-  const openWelcomeAskHusk = useCallback(() => {
-    dismissWelcome();
-    if (prefs.aiEnabled) openBubble();
-    else openSettings();
-  }, [dismissWelcome, prefs.aiEnabled]);
-  const openWelcomeSettings = useCallback(() => {
-    dismissWelcome();
-    openSettings();
-  }, [dismissWelcome]);
+  const openWalkthroughFolder = useCallback(async () => !!(await pickWorkspaceFolder()), []);
+  const leaveWalkthroughForSettings = useCallback((area: SettingsAreaId) => {
+    pauseWelcome();
+    openSettingsTo(area);
+  }, [pauseWelcome]);
+  useEffect(() => {
+    window.addEventListener(SHOW_WALKTHROUGH_EVENT, showWelcome);
+    return () => window.removeEventListener(SHOW_WALKTHROUGH_EVENT, showWelcome);
+  }, [showWelcome]);
   const openGitGraph = () => {
     setActiveKind("git-graph");
     setOpenPanel("git-graph");
@@ -1818,11 +1819,10 @@ function App() {
           aiEnabled={prefs.aiEnabled}
           welcomeOpen={welcomeOpen}
           welcomeWorkspacePath={welcomeWorkspacePath || undefined}
-          onWelcomeOpenFolder={openWelcomeFolder}
-          onWelcomeOpenTerminal={openWelcomeTerminal}
-          onWelcomeAskHusk={openWelcomeAskHusk}
-          onWelcomeOpenSettings={openWelcomeSettings}
-          onWelcomeDismiss={continueWelcomeWorkspace}
+          onWelcomeOpenFolder={openWalkthroughFolder}
+          onWelcomeFinish={finishWalkthrough}
+          onWelcomeSkip={skipWalkthrough}
+          onWelcomeOpenSettings={leaveWalkthroughForSettings}
           gitHistoryOpen={gitHistoryOpen}
           setGitHistoryOpen={setGitHistoryOpen}
           shortcutsOpen={shortcutsOpen}
@@ -1856,7 +1856,6 @@ function App() {
           commands={paletteRows}
           clipboardOpen={clipboardOpen}
           setClipboardOpen={setClipboardOpen}
-          term={term}
         />
         <ToastContainer />
       </div>
