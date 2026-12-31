@@ -347,16 +347,6 @@
   color: var(--chrome-accent);
 }
 
-/* First-run welcome · Glyph material and Glyph type instead of the terminal
-   accent and monospace; the accent is re-pointed for this subtree only. */
-:root[data-glyph] .welcome-start {
-  --accent: var(--chrome-accent);
-  border-color: var(--glyph-line);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--glyph-raised) 55%, var(--glyph-surface));
-  font-family: var(--font-sans);
-}
-
 /* Motion · CORE panel arrival and pane reveal on Glyph tokens. The tokens are
    0s under prefers-reduced-motion (styles/glyph.css), which disables both. */
 @keyframes glyph-enter {

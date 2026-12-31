@@ -13,6 +13,7 @@ import type {
   TerminalWelcomeScope,
 } from "../preferences";
 import { openSettingsArea } from "../settingsNavigation";
+import { requestWalkthrough } from "../../onboarding/walkthrough";
 import { FONT_FAMILIES, isFamilyInstalled, type FontFamilyId } from "../../styles/fonts";
 import {
   ConfigEditor,
@@ -70,6 +71,9 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       </CfgRow>
       <CfgRow name="restoreSession" comment="Remember tabs, pane splits, and working directories between launches. Shells restart fresh; commands are never replayed.">
         <CfgBool value={p.sessionRestoreEnabled} onChange={(v) => setPrefs({ sessionRestoreEnabled: v })} />
+      </CfgRow>
+      <CfgRow name="walkthrough" comment={`A short tour of ${BRAND.name} and your setup: appearance, terminal, Ask Glyph and workflows. It changes nothing until you choose something.`}>
+        <CfgAct onClick={requestWalkthrough}>Show again</CfgAct>
       </CfgRow>
       <CfgBlank />
       </>}
