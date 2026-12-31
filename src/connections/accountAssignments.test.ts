@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  ACCOUNT_STORE_KEY, accountSourceText, assignAccount, assignmentsUsing, cleanLabel, effectiveAccount, forgetAccount, getAccountStore,
+  ACCOUNT_STORE_KEY, accountSourceText, assignAccount, assignmentsFull, assignmentsUsing, MAX_ASSIGNMENTS, cleanLabel, effectiveAccount, forgetAccount, getAccountStore,
   notePendingSignIn, clearPendingSignIn, parseAccountStore, recordAccountCheck, remoteKey, resetAccountStore, restoreAccount,
   setAccountLabel, setWorkspaceDefault, workspaceDefaultFor, type RepositoryKey,
 } from "./accountAssignments";
@@ -86,6 +86,22 @@ describe("assignments", () => {
     expect(getAccountStore().assignments).toEqual([]);
     expect(assignAccount(APP, WORK, 5)).toBe(true);
     expect(getAccountStore().assignments).toEqual([{ repository: "/work/app/.git", remote: "github.com/team/app", account: WORK, at: 5 }]);
+  });
+
+  it("refuses a new repository when every slot is taken, instead of dropping the oldest", () => {
+    const repo = (index: number) => key(`/work/r${index}/.git`, `/work/r${index}`, "team", `r${index}`);
+    for (let index = 0; index < MAX_ASSIGNMENTS; index++) expect(assignAccount(repo(index), WORK, index)).toBe(true);
+    expect(assignmentsFull(repo(MAX_ASSIGNMENTS))).toBe(true);
+    expect(assignAccount(repo(MAX_ASSIGNMENTS), WORK)).toBe(false);
+    const store = getAccountStore();
+    expect(store.assignments).toHaveLength(MAX_ASSIGNMENTS);
+    expect(store.assignments[0].repository).toBe("/work/r0/.git");
+    // A repository that has one can still change it, and removing one frees a slot.
+    expect(assignmentsFull(repo(0))).toBe(false);
+    expect(assignAccount(repo(0), PERSONAL)).toBe(true);
+    expect(assignAccount(repo(1), null)).toBe(true);
+    expect(assignAccount(repo(MAX_ASSIGNMENTS), WORK)).toBe(true);
+    expect(getAccountStore().assignments).toHaveLength(MAX_ASSIGNMENTS);
   });
 
   it("changes one repository without touching another", () => {

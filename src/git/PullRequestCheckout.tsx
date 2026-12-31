@@ -81,7 +81,7 @@ export function PullRequestCheckout({ adapter, context, number, headOid, onClose
           </dl>
           <p className="pr-note">
             {step === "done"
-              ? "Glyph ran nothing from it, and language servers stay off in that folder. Opening a terminal there starts your shell as any folder does; tests and builds run only when you start them."
+              ? "Glyph ran nothing from it, and language servers stay off in that folder. What you start there can run its code: tests, builds, and Git commands, Source Control’s included, when the repository keeps its hooks in its files, as husky does."
               : "Git fetches it and checks it out there with its hooks off, so nothing from the pull request runs. Language servers stay off in that folder even if you trust one above it. If GitHub has another head now, nothing is checked out."}
           </p>
         </>}

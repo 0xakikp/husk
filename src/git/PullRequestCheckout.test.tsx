@@ -48,6 +48,8 @@ it("says what it fetches, which head and where, and checks out only on Check out
   await press("Check out");
   expect(mock.checkout).toHaveBeenCalledWith(PLAN);
   expect(text()).toContain("#42 is checked out");
+  // Later Git commands there run with hooks on, so the note does not promise otherwise.
+  expect(text()).toContain("Git commands, Source Control’s included, when the repository keeps its hooks in its files");
   expect(mock.terminal).not.toHaveBeenCalled();
   await press("Open in new terminal");
   expect(mock.terminal).toHaveBeenCalledWith(PLAN.path);

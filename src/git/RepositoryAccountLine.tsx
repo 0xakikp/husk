@@ -3,7 +3,7 @@ import { displayEntryName } from "../explorer/entryNames";
 import { openSettingsTo } from "../settings/settingsNavigation";
 import { accountName, cliInfo, ghVersion, sameAccount, supportsChosenAccounts, type AccountRef, type CliInfo, type GitHubAccount } from "../connections/connectionModel";
 import {
-  assignAccount, effectiveAccount, setWorkspaceDefault, useAccountStore, workspaceDefault, workspaceDefaultFor,
+  assignAccount, assignmentsFull, effectiveAccount, MAX_ASSIGNMENTS, setWorkspaceDefault, useAccountStore, workspaceDefault, workspaceDefaultFor,
   type AccountStore, type EffectiveAccount,
 } from "../connections/accountAssignments";
 import {
@@ -137,7 +137,12 @@ export function RepositoryAccountLine({ repoRoot, read, workspace, request, onRe
   };
   const choose = (account: AccountRef | null) => {
     if (!key || !host) return;
-    if (!assignAccount(key, account)) { setStatus("Glyph could not use that account here. Check it again in Settings → Connections."); return; }
+    if (!assignAccount(key, account)) {
+      setStatus(account && assignmentsFull(key)
+        ? `Glyph keeps an account for at most ${MAX_ASSIGNMENTS} repositories, and none was changed. Set one you no longer use to no assignment first.`
+        : "Glyph could not use that account here. Check it again in Settings → Connections.");
+      return;
+    }
     setStatus(account
       ? `Glyph’s GitHub requests for ${repository} now use ${accountName(account, store.accounts)}.`
       : `${repository} has no assignment now. ${fallbackText(key.root, host, active, store).replace(/^Use /, "Glyph’s requests use ")}.`);

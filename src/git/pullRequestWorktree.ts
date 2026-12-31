@@ -18,7 +18,8 @@ import type { PullRequestAdapter, PullRequestContext } from "./pullRequests";
      files exist, so a trusted folder above it does not let a server (which
      can run build scripts) start there.
    Opening a terminal there is the person's choice, and starts their shell
-   as any folder does. */
+   as any folder does. Later Git commands there, Source Control's included,
+   run with hooks on, so the done note says so. */
 
 /** Options for every Git step here: Git runs nothing from the pull request. */
 export const ISOLATED = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false"] as const;

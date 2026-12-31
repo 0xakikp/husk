@@ -49,7 +49,7 @@ export type AccountStore = {
 
 export const ACCOUNT_STORE_KEY = "glyph.github.identity.v1";
 const MAX_ACCOUNTS = 32;
-const MAX_ASSIGNMENTS = 256;
+export const MAX_ASSIGNMENTS = 256;
 const MAX_DEFAULTS = 64;
 const MAX_LABEL = 40;
 const EMPTY: AccountStore = { accounts: [], removed: [], listed: [], checkedAt: null, assignments: [], defaults: [], pendingSignIn: null };
@@ -211,13 +211,20 @@ export function restoreAccount(account: AccountRef): void {
 
 const usable = (account: AccountRef) => current.accounts.some((known) => sameAccount(known, account));
 
+/** Every assignment slot is taken and none is this repository's: a new one
+ *  is refused rather than dropping the oldest without a word. */
+export function assignmentsFull(key: RepositoryKey, store: AccountStore = current): boolean {
+  const repository = folder(key.repository);
+  return store.assignments.length >= MAX_ASSIGNMENTS && !store.assignments.some((assignment) => assignment.repository === repository);
+}
+
 /** Use `account` for this repository, or no assignment (null). Only an
  *  account Glyph knows, on the repository's GitHub host. Replaces any record
  *  for the repository's directory, including one for an earlier remote. */
 export function assignAccount(key: RepositoryKey, account: AccountRef | null, at = Date.now()): boolean {
   const repository = folder(key.repository);
   if (!repository) return false;
-  if (account && (account.host !== key.remote.host || !usable(account))) return false;
+  if (account && (account.host !== key.remote.host || !usable(account) || assignmentsFull(key))) return false;
   const others = current.assignments.filter((assignment) => assignment.repository !== repository);
   const known = account && current.accounts.find((candidate) => sameAccount(candidate, account));
   commit({ ...current, assignments: (known ? [...others, { repository, remote: remoteKey(key.remote), account: { host: known.host, login: known.login }, at }] : others).slice(-MAX_ASSIGNMENTS) });
