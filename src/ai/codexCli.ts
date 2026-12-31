@@ -90,6 +90,14 @@ export function buildCodexCliArgs(prompt: string, model?: string): string[] {
     "apps._default.enabled=false",
     "--config",
     'web_search="disabled"',
+    // No project AGENTS.md: Codex would send it verbatim, outside the context
+    // the user reviewed. It starts in an empty folder anyway (ai_cli.rs), but
+    // one inside a Git repository (a home folder that is one) would reach the
+    // files above it. Codex still sends its user-level AGENTS.md: that is the
+    // person's own instruction to Codex, and only a separate CODEX_HOME,
+    // which loses the sign-in, would leave it out.
+    "--config",
+    "project_doc_max_bytes=0",
   ];
   // Defend non-settings callers too (for example an already-open chat or a
   // one-shot screen action holding a pre-migration configuration).

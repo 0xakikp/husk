@@ -38,6 +38,8 @@ describe("subscription CLI isolation", () => {
     expect(config).toEqual(expect.arrayContaining([
       "apps._default.enabled=false",
       'web_search="disabled"',
+      // A project's AGENTS.md would go to OpenAI unreviewed.
+      "project_doc_max_bytes=0",
     ]));
     /* `agents` is a map of named AgentRoleToml entries in current Codex.
        Writing agents.enabled=false creates an invalid boolean role. The

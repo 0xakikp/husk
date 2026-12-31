@@ -121,6 +121,14 @@ fn cli_available(program: &str) -> bool {
 ///   `ai-cli://line/{id}`  one line of stdout (NDJSON when --output-format is set)
 ///   `ai-cli://err/{id}`   stderr, forwarded so failures are reportable
 ///   `ai-cli://exit/{id}`  exit code, or null if it could not be determined
+///
+/// No signed-in CLI starts in the workspace (Phase 12 audit). Each one adds
+/// what it finds in the folder it starts in to every request, outside the
+/// context the user reviewed: Claude Code the folder's path, its Git status
+/// and recent commit subjects; Codex the folder's AGENTS.md; Gemini a listing
+/// of the folder. Glyph's conversations give a CLI no tools, so the folder is
+/// used for nothing else. Each CLI starts in an empty folder of Glyph's
+/// (`cli_folder`), and `cwd` is ignored.
 #[tauri::command]
 pub fn ai_cli_start(
     app: AppHandle,
@@ -129,7 +137,9 @@ pub fn ai_cli_start(
     args: Vec<String>,
     cwd: Option<String>,
 ) -> Result<(), String> {
-    cli_start(app, state, id, args, cwd, "claude", "ai-cli", &[])
+    let _ = cwd;
+    let folder = cli_folder(&app, "claude")?;
+    cli_start(app, state, id, args, Some(folder), "claude", "ai-cli", &[])
 }
 
 /// Spawn `codex exec --json` and stream its JSONL output to the front end.
@@ -152,7 +162,11 @@ pub fn codex_cli_start(
     args.push("--config".to_owned());
     args.push(hook_config);
     args.push(prompt);
-    cli_start(app, state, id, args, cwd, "codex", "codex-cli", &[])
+    // Never the workspace: see `ai_cli_start`. `--skip-git-repo-check` lets it
+    // start in a folder that is not a repository.
+    let _ = cwd;
+    let folder = cli_folder(&app, "codex")?;
+    cli_start(app, state, id, args, Some(folder), "codex", "codex-cli", &[])
 }
 
 /// Spawn Gemini CLI with a per-run, deny-all admin policy. Passing this
@@ -163,8 +177,8 @@ pub fn codex_cli_start(
 /// Gemini also reads the `.gemini/settings.json` of the folder it starts in
 /// and runs that folder's hooks and MCP servers as the user, and it lists the
 /// folder in every request. So it never starts in the workspace (Phase 12
-/// audit): it starts in an empty folder Glyph owns (`gemini_folder`), and
-/// Glyph sends the context the user reviewed, as for every other engine.
+/// audit, and see `ai_cli_start`): it starts in an empty folder Glyph owns,
+/// and Glyph sends the context the user reviewed, as for every other engine.
 #[tauri::command]
 pub fn gemini_cli_start(
     app: AppHandle,
@@ -177,7 +191,7 @@ pub fn gemini_cli_start(
     let policy = write_husk_cli_profile(&app, "gemini-read-only.toml", GEMINI_READ_ONLY_POLICY)?;
     args.push("--admin-policy".to_owned());
     args.push(policy);
-    let folder = gemini_folder(&app)?;
+    let folder = cli_folder(&app, "gemini")?;
     cli_start(
         app,
         state,
@@ -192,14 +206,15 @@ pub fn gemini_cli_start(
     )
 }
 
-/// The empty folder Gemini starts in, inside Glyph's application data.
-fn gemini_folder(app: &AppHandle) -> Result<String, String> {
+/// The empty folder a signed-in CLI starts in, inside Glyph's application
+/// data: `cli-profiles/<name>-folder`, emptied before every start.
+fn cli_folder(app: &AppHandle, name: &str) -> Result<String, String> {
     let dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("could not locate Glyph application data: {e}"))?
         .join("cli-profiles")
-        .join("gemini-folder");
+        .join(format!("{name}-folder"));
     empty_folder(&dir)?;
     Ok(dir.to_string_lossy().into_owned())
 }
@@ -240,12 +255,15 @@ pub fn kimi_cli_start(
     let agent = write_husk_cli_profile(&app, "kimi-read-only.md", KIMI_READ_ONLY_AGENT)?;
     args.push("--agent-file".to_owned());
     args.push(agent);
+    // Never the workspace: see `ai_cli_start`.
+    let _ = cwd;
+    let folder = cli_folder(&app, "kimi")?;
     cli_start(
         app,
         state,
         id,
         args,
-        cwd,
+        Some(folder),
         "kimi",
         "kimi-cli",
         &[

@@ -131,20 +131,21 @@ function runSubscriptionCli(
   onDelta: (text: string) => void,
   onStatus?: (status: string) => void,
 ) {
+  // Every CLI starts in an empty folder of Glyph's, never the workspace: each
+  // adds what it finds where it starts to the request, outside the context the
+  // user reviewed, and Gemini's .gemini/settings.json could start programs
+  // (ai_cli.rs).
   switch (cfg.provider.cli) {
     case "codex":
-      return runCodexCli({ prompt, model: cfg.model, cwd: cfg.workspacePath ?? null, onDelta, onStatus });
+      return runCodexCli({ prompt, model: cfg.model, onDelta, onStatus });
     case "gemini":
-      // Gemini starts in an empty folder of Glyph's, never the workspace,
-      // whose .gemini/settings.json could start programs (ai_cli.rs).
       return runGeminiCli({ prompt, model: cfg.model, onDelta, onStatus });
     case "kimi":
-      return runKimiCli({ prompt, model: cfg.model, cwd: cfg.workspacePath ?? null, onDelta });
+      return runKimiCli({ prompt, model: cfg.model, onDelta });
     case "claude":
       return runClaudeCli({
         prompt,
         model: cfg.model,
-        cwd: cfg.workspacePath ?? null,
         onDelta,
         onStatus: (name) => onStatus?.(`tool · ${name}`),
         onNotice: (text) => onStatus?.(`⚠️ ${text}`),

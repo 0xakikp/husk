@@ -121,6 +121,17 @@ describe("request cancellation", () => {
     expect(runCodexCli).toHaveBeenCalledOnce();
   });
 
+  it("never starts a signed-in CLI in the workspace, which each would add to the request unreviewed", async () => {
+    const runs = [runClaudeCli, runCodexCli, runGeminiCli, runKimiCli];
+    for (const id of ["claude-code", "codex", "gemini-cli", "kimi-code"]) {
+      await streamChat({ ...config(id), workspacePath: "/work/app" }, "", [{ role: "user", content: "hello" }], vi.fn()).catch(() => undefined);
+    }
+    for (const run of runs) {
+      expect(run).toHaveBeenCalledOnce();
+      expect(vi.mocked(run).mock.calls[0][0]).not.toHaveProperty("cwd");
+    }
+  });
+
   it("reports a cancelled subscription as aborted even if its process promise later resolves", async () => {
     let finish!: () => void;
     const stop = vi.fn();

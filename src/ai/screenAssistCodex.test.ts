@@ -24,5 +24,6 @@ it("runs AI Peek through a supported subscription model even with a stale saved 
   expect(launch.args[launch.args.indexOf("--model") + 1]).toBe("gpt-5.6-luna");
   expect(launch.args).not.toContain("gpt-5.4-mini");
   expect(launch.args).toContain("--ignore-user-config");
-  expect(launch.cwd).toBeNull();
+  // No workspace folder: the CLI starts in an empty folder of Glyph's (ai_cli.rs).
+  expect(launch.cwd ?? null).toBeNull();
 });
