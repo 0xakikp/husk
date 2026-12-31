@@ -276,8 +276,10 @@
   color: var(--glyph-secondary);
   font-size: 12.5px;
 }
+/* No side padding: a link that wraps (the empty Connections note) starts on
+   the text's own edge. The footer spaces its links with the row's gap. */
 .glyph-home__link {
-  padding: 2px 4px;
+  padding: 2px 0;
   border: 0;
   border-radius: var(--glyph-radius-xs);
   background: none;
