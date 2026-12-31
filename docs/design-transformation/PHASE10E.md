@@ -55,4 +55,4 @@ Glyph uses whatever runtime the person already runs on this Mac: Ollama, LM Stud
   - Choosing a model: *Make default* without the address, the page not checking on open, a model shown as the default at the wrong server, and the picker ignoring the server's list.
   - The test: Stop not stopping, the prompt changed, and a cut-off answer counted as a failure.
   - Card and memory: the card ready with nothing checked, or ready with no models, and the memory thresholds.
-- **Native:** not yet run. It needs one sandbox build after the Phase 12 corrections, checked against the OpenAI-compatible fixture on port 1234. The fixture is a stand-in, labelled "LM Studio" by its port. No Ollama or LM Studio is installed on this Mac, so neither runtime has been verified.
+- **Native:** run on a sandbox build in the Phase 12 native pass, against the OpenAI-compatible fixture on port 1234. Discovery found it, *Make default* chose it, *Test* got an answer, and *Stop* stopped a test. The fixture is a stand-in, labelled "LM Studio" by its port. No Ollama or LM Studio is installed on this Mac, so neither runtime has been verified.
