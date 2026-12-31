@@ -462,7 +462,7 @@ Built by the lead as a scoped core of roadmap §6–7, in the final sprint's fea
   - An API or local model: "the Glyph tools that are on; commands and changes go through the Production Guard", and "analysis and reviewed suggestions only" where protected.
 - **Tasks in the Tab Navigator** (§7, `taskOverview.ts`). A terminal's row says when its conversation has a task: "task running" (or paused, completed, stopped), and "Task: <objective> (<engine>)" beside the folder and branch it already shows. Tasks in different worktrees can be told apart and reached from `tabs:`, and typing "task" finds them. The rows read only the session store.
 
-**Proposed deferrals, for the operator's review:**
+**Deferred to a later release (operator approval, 2026-12-31, Phase 12 brief §6).** The requirements are kept in the roadmap (ENGINEERING_ROADMAP §7):
 - one action that adds a worktree and starts a task there (today, the three steps above);
 - handoffs with a summary, and comparing two tasks' implementations;
 - review agents that start on their own;

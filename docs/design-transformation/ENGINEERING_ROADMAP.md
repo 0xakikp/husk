@@ -183,6 +183,14 @@ The existing Git tool is a production capability and is evolved, not replaced: `
 - **Running tasks:** independent tasks in isolated Git worktrees, per-task agent and context, session restoration, cancellation, resource and usage visibility.
 - **Collaboration:** handoffs, implementation comparison, independent review agents.
 - **Integration:** reviewed merges with conflict detection. The user keeps control of execution and integration.
+- **Built for the first release** (PHASE10C §20): what each engine can do in Glyph, tasks pinned to their terminal's folder, repository, worktree and HEAD, tasks shown in the Tab Navigator, Stop, and restored conversations. Existing agent functionality is kept.
+- **Deferred to a later release (operator approval, 2026-12-31, Phase 12 brief §6).** Requirements kept for that release:
+  - **Tasks in new worktrees, created automatically:** one action that adds a worktree and branch, opens its terminal and starts the task there. Today it is three steps: *Add worktree*, *Open in terminal*, then Task.
+  - **Handoffs and comparisons:** hand a task to another engine with a summary of what is done, and compare two tasks' implementations side by side before choosing one.
+  - **Independent review agents, launched automatically:** a second engine reviews a task's diff when it finishes. Today the person starts the AI review (PHASE10B §7, §18).
+  - **Usage and cost per task:** tokens, time and, for API models, cost for each task, with a dashboard across tasks.
+  - **A workspace for tasks:** one place to see, start, stop and integrate several agents' tasks. Today tasks are found from the Tab Navigator.
+  - Each keeps the rules above: the Production Guard on every execution path, explicit approval of every commit, push and merge, and nothing automatic that changes GitHub state.
 
 ### 8. Project knowledge and continuity (10C)
 

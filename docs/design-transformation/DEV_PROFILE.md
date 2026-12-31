@@ -138,6 +138,7 @@ A marker file `glyph-sandbox` in the profile decides the kind. The script refuse
 | Keychain | `glyph-dev.S` | `glyph-dev-sandbox.S` (debug + sandbox only, `dev_profile::current_credential_service`). The synthetic HOME has no login keychain, so keychain calls fail there; `GLYPH_DEV_SANDBOX_KEYSTORE=1` gives the clipboard vault a stand-in key directory at `<profile>/sandbox-keystore` (outside HOME and the app data dir) for native verification |
 | Clipboard | System | Profile-local, seeded with "glyph sandbox clipboard" (`GLYPH_DEV_SANDBOX_CLIPBOARD`) |
 | Workspace | Real folders | `projects/relay` fixture from `design/phase06/tools/fixture.sh` |
+| Signed-in AI CLIs | Linked with `GLYPH_DEV_AI_CLI=1` | None by default. With `GLYPH_DEV_AI_CLI=1` at launch, `prepare-profile` writes `home/.glyph-cli-bin/claude` and `codex` and the launcher puts that folder first on PATH. Each wrapper runs the installed CLI with its own sign-in: Claude Code with the real HOME (its Keychain item follows HOME), Codex with the real `CODEX_HOME` (its tokens rotate when refreshed, so they are never copied). Nothing else in the sandbox changes. A `claude` or `codex` typed in a sandbox terminal is then the real CLI with its real configuration; Glyph's own runs pass the flags that turn its tools, settings, MCP servers and sessions off (`src/ai/claudeCli.ts`, `src/ai/codexCli.ts`). Launching without the opt-in removes the wrappers |
 
 Clipboard isolation has three layers, all inactive in production builds:
 

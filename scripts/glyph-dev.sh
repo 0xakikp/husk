@@ -168,7 +168,36 @@ TOML
   fi
   [ -d "$h/projects/relay/.git" ] || HOME="$h" GIT_CONFIG_GLOBAL="$h/.gitconfig" GIT_CONFIG_NOSYSTEM=1 \
     "$ROOT/design/phase06/tools/fixture.sh" "$h/projects" >/dev/null
+  sandbox_cli_wrappers "$h/.glyph-cli-bin"
 }
+
+# Signed-in Claude Code and Codex in the sandbox, only when asked
+# (GLYPH_DEV_AI_CLI=1 at launch). One wrapper per CLI hands that program alone
+# its own sign-in: Claude Code finds its Keychain item through HOME, and
+# Codex's tokens live in CODEX_HOME and rotate when refreshed, so both are used
+# in place and never copied. Everything else in the sandbox stays synthetic;
+# without the opt-in the wrappers are removed.
+sandbox_cli_wrappers() {
+  local bin="$1" cli dir target
+  rm -rf "$bin"
+  [ "${GLYPH_DEV_AI_CLI:-0}" = "1" ] || return 0
+  mkdir -p "$bin"
+  chmod 700 "$bin"
+  for cli in claude codex; do
+    target=""
+    for dir in "$REAL_HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+      [ -x "$dir/$cli" ] && { target="$dir/$cli"; break; }
+    done
+    [ -n "$target" ] || { say "sandbox: no $cli CLI found; not wrapped"; continue; }
+    case "$cli" in
+      claude) printf '#!/bin/sh\n# Glyph sandbox (GLYPH_DEV_AI_CLI=1): Claude Code with its own sign-in.\nHOME=%s exec %s "$@"\n' "$(sh_quote "$REAL_HOME")" "$(sh_quote "$target")" ;;
+      codex) printf '#!/bin/sh\n# Glyph sandbox (GLYPH_DEV_AI_CLI=1): Codex with its own sign-in.\nCODEX_HOME=%s exec %s "$@"\n' "$(sh_quote "${CODEX_HOME:-$REAL_HOME/.codex}")" "$(sh_quote "$target")" ;;
+    esac > "$bin/$cli"
+    chmod 700 "$bin/$cli"
+  done
+}
+
+sh_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 is_library_store() {
   case "$1" in
@@ -254,7 +283,10 @@ export HOME="\$GLYPH_DEV_PROFILE_DIR/home"
 if [ -f "\$GLYPH_DEV_PROFILE_DIR/glyph-sandbox" ]; then
   # Sandbox: rebuild the environment from an allowlist so no inherited agent
   # socket, cloud profile or context reaches the app or its shells.
-  exec env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin USER="\$USER" LOGNAME="\$USER" SHELL=/bin/zsh \
+  # GLYPH_DEV_AI_CLI=1: the wrappers prepare-profile wrote for the signed-in CLIs.
+  cli_path=""
+  if [ "\${GLYPH_DEV_AI_CLI:-0}" = 1 ] && [ -d "\$HOME/.glyph-cli-bin" ]; then cli_path="\$HOME/.glyph-cli-bin:"; fi
+  exec env -i PATH="\${cli_path}/usr/bin:/bin:/usr/sbin:/sbin" USER="\$USER" LOGNAME="\$USER" SHELL=/bin/zsh \
     TMPDIR="\${TMPDIR:-/tmp}" LANG=en_US.UTF-8 HOME="\$HOME" \
     GLYPH_DEV_PROFILE=1 GLYPH_DEV_SANDBOX=1 GLYPH_DEV_PROFILE_DIR="\$GLYPH_DEV_PROFILE_DIR" \
     GLYPH_DEV_SANDBOX_CLIPBOARD="\${GLYPH_DEV_SANDBOX_CLIPBOARD:-glyph sandbox clipboard}" \
