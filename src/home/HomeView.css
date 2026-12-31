@@ -1,0 +1,306 @@
+/* Home (Phase 12) · the CORE Home composition on the Glyph materials and the
+   shared geometry scale (geometry.css). Calm typography, rules between
+   sections, one accent action; no cards for their own sake. */
+.glyph-home {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container: glyph-home / inline-size;
+  background: var(--glyph-canvas, var(--bg));
+  color: var(--glyph-text, var(--text-strong));
+  font-family: var(--glyph-ui, var(--font-sans));
+  animation: husk-fade-in var(--glyph-panel, 220ms) var(--glyph-ease, ease) both;
+}
+.glyph-home button { font-family: inherit; }
+.glyph-home__page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: clamp(26px, 6vw, 72px) clamp(20px, 5vw, 72px) 40px;
+}
+
+.glyph-home__hello {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--glyph-space-3);
+  margin-bottom: 22px;
+  color: var(--glyph-text);
+}
+.glyph-home__hello time { color: var(--glyph-secondary); font-size: 12.5px; }
+.glyph-home__greeting {
+  margin: 0;
+  font-size: clamp(23px, 2.3vw, 32px);
+  font-weight: 500;
+  letter-spacing: -0.042em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.glyph-home__label {
+  margin: 0;
+  color: var(--glyph-secondary);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* Continue working: what you were doing, and the shells it left running. */
+.glyph-home__resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 28px;
+  align-items: center;
+  margin: 30px 0 0;
+  padding: 28px 0;
+  border-block: var(--glyph-border-width) solid var(--glyph-edge);
+}
+.glyph-home__resume-copy { min-width: 0; }
+.glyph-home__workspace {
+  margin: 10px 0 2px;
+  overflow: hidden;
+  color: var(--glyph-text);
+  font-size: 24px;
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glyph-home__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  color: var(--glyph-secondary);
+  font-size: 13px;
+}
+.glyph-home__changes {
+  display: grid;
+  gap: 3px;
+  max-width: 100%;
+  margin: -8px 0 18px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--glyph-radius-xs);
+  background: none;
+  color: var(--glyph-secondary);
+  font: 12px/1.5 var(--glyph-literal, monospace);
+  text-align: left;
+  cursor: pointer;
+}
+.glyph-home__changes span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glyph-home__changes b { display: inline-block; width: 1.6ch; color: var(--glyph-warn); font-weight: 500; }
+.glyph-home__changes:hover { color: var(--glyph-text); }
+.glyph-home__changes-more { font-family: var(--glyph-ui); }
+.glyph-home__primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--glyph-control-lg);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: var(--glyph-accent);
+  color: var(--glyph-ink);
+  font-size: 13px;
+  font-weight: 590;
+  cursor: pointer;
+  transition: background var(--glyph-change) var(--glyph-ease), transform var(--glyph-press) var(--glyph-ease);
+}
+.glyph-home__primary:hover { background: var(--glyph-accent-hover); }
+.glyph-home__primary:active { transform: scale(0.98); }
+.glyph-home__primary:disabled { opacity: 0.6; cursor: default; }
+
+/* Two shells side by side inside one hairline ring; inner corners stay
+   concentric with the ring (lg − 1px) and the seam between them square. */
+.glyph-home__shells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--glyph-border-width);
+  padding: var(--glyph-border-width);
+  overflow: hidden;
+  border-radius: var(--glyph-radius-lg);
+  background: var(--glyph-edge);
+}
+.glyph-home__shells[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.glyph-home__shell {
+  --inner: calc(var(--glyph-radius-lg) - var(--glyph-border-width));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 150px;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--glyph-surface);
+  color: var(--glyph-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--glyph-change) var(--glyph-ease);
+}
+.glyph-home__shell:first-child { border-top-left-radius: var(--inner); border-bottom-left-radius: var(--inner); }
+.glyph-home__shell:last-child { border-top-right-radius: var(--inner); border-bottom-right-radius: var(--inner); }
+.glyph-home__shell:hover:not(.glyph-home__shell--empty) { background: color-mix(in srgb, var(--glyph-text) 4%, var(--glyph-surface)); }
+.glyph-home__shell:focus-visible {
+  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
+  outline-offset: calc(-1 * var(--glyph-focus-width));
+}
+.glyph-home__shell--empty { cursor: default; justify-content: center; }
+.glyph-home__shell-head {
+  display: flex;
+  align-items: center;
+  gap: var(--glyph-icon-gap);
+  min-width: 0;
+  color: var(--glyph-secondary);
+  font-size: 13px;
+}
+.glyph-home__shell-head svg { flex: none; }
+.glyph-home__shell-title { overflow: hidden; color: var(--glyph-text); text-overflow: ellipsis; white-space: nowrap; }
+.glyph-home__shell-place {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--glyph-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glyph-home__shell-line {
+  margin-top: auto;
+  overflow: hidden;
+  color: var(--glyph-text);
+  font: 12.5px/1.5 var(--glyph-literal, monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glyph-home__shell-line > span { color: var(--glyph-accent); }
+.glyph-home__shell-line em { color: var(--glyph-secondary); font-family: var(--glyph-ui); font-style: normal; }
+.glyph-home__shell-status { color: var(--glyph-secondary); font-size: 12px; }
+.glyph-home__shell-status[data-tone="live"] { color: var(--glyph-accent); }
+.glyph-home__shell-status[data-tone="failed"] { color: var(--glyph-warn); }
+
+/* Quick actions: quiet buttons in one row, like the CORE shelf. */
+.glyph-home__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--glyph-space-1);
+  padding: 14px 0;
+  border-bottom: var(--glyph-border-width) solid var(--glyph-edge);
+}
+.glyph-home__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--glyph-icon-gap);
+  height: var(--glyph-control-lg);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-secondary);
+  font-size: 13px;
+  font-weight: 470;
+  cursor: pointer;
+  transition: background var(--glyph-change) var(--glyph-ease), color var(--glyph-change) var(--glyph-ease);
+}
+.glyph-home__actions button:hover:not(:disabled) { background: color-mix(in srgb, var(--glyph-text) 6%, transparent); color: var(--glyph-text); }
+.glyph-home__actions button:disabled { opacity: 0.6; cursor: default; }
+.glyph-home__actions kbd {
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: var(--glyph-radius-xs);
+  background: var(--glyph-raised);
+  color: var(--glyph-secondary);
+  font: 11.5px var(--glyph-ui);
+}
+.glyph-home__error { margin: 8px 0 0; color: var(--glyph-warn); font-size: 12.5px; }
+
+/* Lists: rows on the canvas, hover and focus on one compact shape. */
+.glyph-home__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 7%;
+  margin-top: 30px;
+}
+.glyph-home__columns--three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 5%; }
+.glyph-home__section { min-width: 0; }
+.glyph-home__rows { display: grid; margin: 9px 0 0; padding: 0; list-style: none; }
+.glyph-home__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 2 * var(--glyph-space-2));
+  min-height: 40px;
+  margin: 0 calc(-1 * var(--glyph-space-2));
+  padding: 0 var(--glyph-space-2);
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--glyph-change) var(--glyph-ease);
+}
+.glyph-home__row:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); }
+.glyph-home__row-icon { display: inline-flex; flex: none; color: var(--glyph-secondary); }
+.glyph-home__row-title { min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.glyph-home__row-detail {
+  flex: none;
+  max-width: 48%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--glyph-secondary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glyph-home__row-detail[data-tone="live"] { color: var(--glyph-accent); }
+.glyph-home__row-detail[data-tone="failed"] { color: var(--glyph-warn); }
+.glyph-home__row-detail[data-tone="ended"] { opacity: 0.75; }
+.glyph-home__empty { margin: 9px 0 0; color: var(--glyph-secondary); font-size: 13px; line-height: 1.6; }
+
+.glyph-home__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 44px;
+  padding-top: 16px;
+  border-top: var(--glyph-border-width) solid var(--glyph-edge);
+  color: var(--glyph-secondary);
+  font-size: 12.5px;
+}
+.glyph-home__link {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--glyph-radius-xs);
+  background: none;
+  color: var(--glyph-accent);
+  font-size: inherit;
+  cursor: pointer;
+}
+.glyph-home__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.glyph-home :is(button, a):focus-visible {
+  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
+  outline-offset: var(--glyph-focus-offset);
+}
+.glyph-home .glyph-home__row:focus-visible,
+.glyph-home .glyph-home__shell:focus-visible { outline-offset: calc(-1 * var(--glyph-focus-width)); }
+
+@container glyph-home (max-width: 760px) {
+  .glyph-home__resume { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .glyph-home__columns,
+  .glyph-home__columns--three { grid-template-columns: minmax(0, 1fr); }
+}
+@container glyph-home (max-width: 520px) {
+  .glyph-home__shells { grid-template-columns: minmax(0, 1fr); }
+  .glyph-home__shell { min-height: 110px; }
+  .glyph-home__shell:first-child { border-radius: var(--inner) var(--inner) 0 0; }
+  .glyph-home__shell:last-child { border-radius: 0 0 var(--inner) var(--inner); }
+  .glyph-home__shell:only-child { border-radius: var(--inner); }
+}

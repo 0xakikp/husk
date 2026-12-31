@@ -187,7 +187,8 @@ export function useTerminalTabs() {
   useEffect(() => {
     if (restoredRef.current) return;
     const prefs = getPrefs();
-    if (prefs.sessionRestoreEnabled) {
+    // "A fresh terminal" at startup starts one new shell instead of the saved layout.
+    if (prefs.sessionRestoreEnabled && prefs.startupView !== "terminal") {
       const saved = loadSession();
       if (saved && saved.tabs.length > 0) {
         const out: TermTab[] = [];

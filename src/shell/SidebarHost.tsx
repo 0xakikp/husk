@@ -40,6 +40,8 @@ const VIEW_IDS: SidebarViewId[] = [
 export function SidebarHost({
   onOpenSettings,
   settingsActive = false,
+  onOpenHome,
+  homeActive = false,
   explorerOpen,
   explorerWidth,
   sidebarView,
@@ -105,6 +107,8 @@ export function SidebarHost({
   typeInActiveTerminal: (text: string) => boolean;
   onOpenSettings?: () => void;
   settingsActive?: boolean;
+  onOpenHome?: () => void;
+  homeActive?: boolean;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -178,7 +182,8 @@ export function SidebarHost({
         closeSidebar();
       }}>
       <SidebarRail view={sidebarView} panelOpen={explorerOpen} onSelectView={cycleSidebarView}
-        onOpenSettings={onOpenSettings} settingsActive={settingsActive} />
+        onOpenSettings={onOpenSettings} settingsActive={settingsActive}
+        onOpenHome={onOpenHome} homeActive={homeActive} />
       {compact && explorerOpen && <button
         type="button"
         className="precision-sidebar-backdrop"

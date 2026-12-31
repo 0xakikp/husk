@@ -28,27 +28,44 @@ afterEach(async () => {
   hydratePrefsFromNative(originalPrefs, originalPrefs.aiAgents);
 });
 
-it("shows first-run setup even when a migrated onboarding preference disables recurring welcome", async () => {
-  setPrefs({ hasSeenWelcome: false, showWelcomeOnStartup: false });
+it("walks a new profile through first-run setup once, whatever its startup view says", async () => {
+  setPrefs({ startupView: "workspace" });
   await render();
   expect(welcome.isOpen).toBe(true);
+  expect(welcome.startsAtHome).toBe(false);
   await act(async () => welcome.dismiss());
-  expect(getPrefs().hasSeenWelcome).toBe(true);
-  expect(getPrefs().showWelcomeOnStartup).toBe(false);
+  expect(getPrefs()).toMatchObject({ hasSeenWelcome: true, onboardingCompleted: true, startupView: "workspace" });
   expect(welcome.isOpen).toBe(false);
   await render("next launch");
   expect(welcome.isOpen).toBe(false);
 });
 
-it("shows once on every main-app launch without disabling the preference when dismissed", async () => {
-  setPrefs({ hasSeenWelcome: true, showWelcomeOnStartup: true });
+it("never sends an upgraded profile through the walkthrough", async () => {
+  hydratePrefsFromNative({ hasSeenWelcome: true, terminalFontSize: 15 }, originalPrefs.aiAgents);
+  await render();
+  expect(welcome.isOpen).toBe(false);
+  // Its welcome on every launch became Home.
+  expect(welcome.startsAtHome).toBe(true);
+  expect(getPrefs()).toMatchObject({ onboardingCompleted: true, startupView: "home", terminalFontSize: 15 });
+});
+
+it("opens Home at every launch for the Home startup view without changing it", async () => {
+  setPrefs({ onboardingCompleted: true, startupView: "home" });
+  await render();
+  expect(welcome.isOpen).toBe(false);
+  expect(welcome.startsAtHome).toBe(true);
+  await render("next launch");
+  expect(welcome.startsAtHome).toBe(true);
+  expect(getPrefs().startupView).toBe("home");
+});
+
+it("resumes an unfinished walkthrough at the next launch after it was set aside", async () => {
+  setPrefs({ onboardingStep: 3 });
   await render();
   expect(welcome.isOpen).toBe(true);
-  await act(async () => welcome.dismiss());
+  await act(async () => welcome.pause());
   expect(welcome.isOpen).toBe(false);
-  expect(getPrefs().showWelcomeOnStartup).toBe(true);
-  await render();
-  expect(welcome.isOpen).toBe(false);
+  expect(getPrefs()).toMatchObject({ onboardingCompleted: false, onboardingStep: 3 });
   await render("next launch");
   expect(welcome.isOpen).toBe(true);
 });
@@ -66,27 +83,27 @@ it("does not reopen on wake, focus, rerenders, or unrelated preference updates",
   expect(welcome.isOpen).toBe(false);
 });
 
-it("honors an opt-out, and changing the preference only takes effect on the next launch", async () => {
-  setPrefs({ hasSeenWelcome: true, showWelcomeOnStartup: false });
+it("honors another startup view, and a change only takes effect on the next launch", async () => {
+  setPrefs({ onboardingCompleted: true, startupView: "terminal" });
   await render();
-  expect(welcome.isOpen).toBe(false);
-  await act(async () => setPrefs({ showWelcomeOnStartup: true }));
-  expect(welcome.isOpen).toBe(false);
+  expect(welcome.startsAtHome).toBe(false);
+  await act(async () => setPrefs({ startupView: "home" }));
+  expect(welcome.startsAtHome).toBe(false);
   await render("next launch");
-  expect(welcome.isOpen).toBe(true);
-  await act(async () => setPrefs({ showWelcomeOnStartup: false }));
-  expect(welcome.isOpen).toBe(true);
-  await act(async () => welcome.dismiss());
+  expect(welcome.startsAtHome).toBe(true);
+  await act(async () => setPrefs({ startupView: "workspace" }));
+  expect(welcome.startsAtHome).toBe(true);
   await render("third launch");
-  expect(welcome.isOpen).toBe(false);
+  expect(welcome.startsAtHome).toBe(false);
 });
 
-it("can still open manually from the palette after opting out", async () => {
-  setPrefs({ hasSeenWelcome: true, showWelcomeOnStartup: false });
+it("can show the walkthrough again on request without changing startup", async () => {
+  setPrefs({ onboardingCompleted: true, startupView: "workspace" });
   await render();
   await act(async () => welcome.show());
   expect(welcome.isOpen).toBe(true);
-  expect(getPrefs().showWelcomeOnStartup).toBe(false);
+  expect(getPrefs()).toMatchObject({ startupView: "workspace", onboardingCompleted: true });
   await act(async () => welcome.dismiss());
   expect(welcome.isOpen).toBe(false);
+  expect(getPrefs().startupView).toBe("workspace");
 });

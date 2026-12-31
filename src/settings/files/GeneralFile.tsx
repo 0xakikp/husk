@@ -8,6 +8,7 @@ import type {
   LineHighlight,
   LineNumbers,
   RenderWhitespace,
+  StartupView,
   TerminalSuggestions,
   TerminalWelcomeScope,
 } from "../preferences";
@@ -29,6 +30,11 @@ import { BANNERS } from "../config/banners";
 import { useNativeConfigStatus } from "../nativeConfig";
 
 const px = (a: number[]) => a.map((n) => ({ value: n, label: `${n}px` }));
+const STARTUP_VIEWS: { value: StartupView; label: string }[] = [
+  { value: "home", label: "Home" },
+  { value: "workspace", label: "Previous workspace" },
+  { value: "terminal", label: "Fresh terminal" },
+];
 
 export function GeneralFile({ section = "general" }: { section?: "general" | "terminal" | "editor" }) {
   const p = usePrefs();
@@ -59,8 +65,8 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       <CfgBlank />
 
       <CfgSection name="startup" />
-      <CfgRow name="showWelcomeOnStartup" comment="Show the workspace welcome once when you launch the main app—not when opening tabs or waking your laptop. Independent of session restore and the terminal greeting.">
-        <CfgBool value={p.showWelcomeOnStartup} onChange={(showWelcomeOnStartup) => setPrefs({ showWelcomeOnStartup })} />
+      <CfgRow name="openAtStartup" comment="What is in front when the app launches—not when opening tabs or waking your laptop. Home shows your workspace, sessions and recent work; Previous workspace returns to your tabs as you left them; Fresh terminal starts one new shell instead of the saved layout.">
+        <CfgEnum value={p.startupView} options={STARTUP_VIEWS} onChange={(startupView) => setPrefs({ startupView })} />
       </CfgRow>
       <CfgRow name="restoreSession" comment="Remember tabs, pane splits, and working directories between launches. Shells restart fresh; commands are never replayed.">
         <CfgBool value={p.sessionRestoreEnabled} onChange={(v) => setPrefs({ sessionRestoreEnabled: v })} />

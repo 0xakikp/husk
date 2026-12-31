@@ -27,6 +27,9 @@ export type TerminalSuggestions = "glyph" | "off";
 export type ClipboardHistoryMode = "saved" | "session" | "off";
 /** The dark surface is remembered independently of light/dark switching. */
 export type DarkTheme = "graphite" | "pitch-black" | "carbon";
+/** What is in front when the main app starts: Home, the previous workspace
+ *  (as session restore leaves it), or one fresh terminal. */
+export type StartupView = "home" | "workspace" | "terminal";
 
 export type BackgroundSettings = {
   enabled: boolean;
@@ -63,9 +66,17 @@ export type Prefs = {
   darkTheme: DarkTheme;
   zoomLevel: number;
   hasSeenWelcome: boolean;
-  /** Show the workspace welcome once per main-app launch, independently of
-   * onboarding completion, session restore, and the terminal greeting. */
+  /** Legacy mirror of startupView === "home", kept so older builds reading
+   * the same config stay coherent. They showed a welcome on every launch. */
   showWelcomeOnStartup: boolean;
+  /** What opens in front at launch: Home, the previous workspace or a fresh
+   * terminal. Never replays commands; session restore still decides layouts. */
+  startupView: StartupView;
+  /** The first-run walkthrough was finished or skipped. Profiles saved before
+   * it existed count as finished, so an upgrade never sends anyone through it. */
+  onboardingCompleted: boolean;
+  /** The walkthrough stage to resume at, counted from 0. */
+  onboardingStep: number;
   /** Optional local name used sparingly by Husk AI. */
   userName: string;
   /** Monospace family shared by the terminal and editor. */
@@ -246,6 +257,9 @@ const DEFAULT: Prefs = {
   zoomLevel: 1,
   hasSeenWelcome: false,
   showWelcomeOnStartup: true,
+  startupView: "home",
+  onboardingCompleted: false,
+  onboardingStep: 0,
   userName: "",
   fontFamily: "iosevka",
 
@@ -420,6 +434,7 @@ const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   panelGapStyle: ["none", "dots", "grid", "cross", "gradient"],
   aiComposerBgStyle: ["default", "gradient", "solid"], aiPanelDock: ["left", "right"],
   terminalWelcomeScope: ["first", "every", "off"], interfaceFont: ["theme", "geist", "inter", "system"],
+  startupView: ["home", "workspace", "terminal"],
   interfaceDensity: ["comfortable", "compact"], terminalSuggestions: ["glyph", "off"], closedTerminalRetention: ["off", "30s", "2m", "10m"], aiSidebarGrouping: ["date", "workspace"], aiReplyLength: ["concise", "adaptive", "extended"], aiComposerSideWidthMode: ["auto", "manual"], clipboardHistory: ["saved", "session", "off"], terminalPaddingMode: ["auto", "custom"],
   aiTabColor: ["border-l-red-500", "border-l-blue-500", "border-l-emerald-500", "border-l-violet-500", "border-l-amber-500", "border-l-cyan-500", "border-l-pink-500", "border-l-slate-500"],
 };
@@ -431,6 +446,7 @@ const PREF_RANGES: Partial<Record<keyof Prefs, readonly [number, number, boolean
   aiMiniFontSize: [9, 18, true], aiMiniBgBlur: [0, 20], aiMiniBgDim: [0, 90],
   aiSidebarWidth: [160, 380, true], aiComposerSideWidth: [280, 620, true],
   terminalLetterSpacing: [0, 4], terminalPadding: [0, 32, true],
+  onboardingStep: [0, 6, true],
 };
 const PREF_STRING_LIMITS: Partial<Record<keyof Prefs, number>> = {
   userName: 80, activeAgentId: 80, pluginsDir: 8192, notesDirectory: 8192,
@@ -543,6 +559,23 @@ export function validatePreferences(value: unknown): Prefs {
     merged.terminalWelcomeScope = current.terminalWelcomeEnabled ? "every" : "off";
   }
   merged.terminalWelcomeEnabled = merged.terminalWelcomeScope !== "off";
+  // Startup view (Phase 12): the welcome a profile saw on every launch is now
+  // Home; a profile that turned it off keeps opening straight into its
+  // workspace, restored or fresh as session restore decides.
+  if (!PREF_ENUMS.startupView!.includes(current.startupView)) {
+    merged.startupView = current.showWelcomeOnStartup === false ? "workspace" : "home";
+  } else if (typeof current.showWelcomeOnStartup === "boolean" && current.showWelcomeOnStartup !== (merged.startupView === "home")) {
+    // This build always writes the two in agreement, so a disagreement means
+    // the boolean was changed later (an older build or a legacy caller).
+    merged.startupView = current.showWelcomeOnStartup ? "home" : "workspace";
+  }
+  merged.showWelcomeOnStartup = merged.startupView === "home";
+  // First-run walkthrough: only a profile without saved preferences is new.
+  // Everyone who used an earlier build keeps working as before.
+  if (typeof current.onboardingCompleted !== "boolean") {
+    const existingProfile = Object.keys(current).some((key) => key !== "aiAgents" && key in DEFAULT);
+    merged.onboardingCompleted = existingProfile || current.hasSeenWelcome === true;
+  }
   if (current.aiFontSizeMode !== "terminal" && current.aiFontSizeMode !== "custom") {
     merged.aiFontSizeMode = finiteRange(current.aiMiniFontSize, 9, 18, true) && current.aiMiniFontSize !== 11 ? "custom" : "terminal";
   }
@@ -601,6 +634,7 @@ export function setPrefs(patch: Partial<Prefs>): void {
   const previous = preferencesForNativeConfig(state);
   const input: Partial<Prefs> = { ...state, ...patch };
   if (patch.terminalWelcomeScope) input.terminalWelcomeEnabled = patch.terminalWelcomeScope !== "off";
+  if (patch.startupView) input.showWelcomeOnStartup = patch.startupView === "home";
   state = validatePreferences(input);
   try {
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(state));
