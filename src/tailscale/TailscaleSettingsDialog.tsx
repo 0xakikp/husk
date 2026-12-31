@@ -5,6 +5,7 @@ import {
   ArrowRight01Icon,
   CloudIcon,
 } from "@hugeicons/core-free-icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Modal } from "@/components/Modal";
 import { CompactButton, CompactForm, CompactInput, CompactLabel } from "@/components/compact-form";
 import { getPrefs, setPrefs, testConnection } from "./api";
@@ -115,9 +116,12 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
             Generate at{" "}
             <a
               href="https://login.tailscale.com/admin/settings/keys"
-              target="_blank"
               rel="noopener noreferrer"
               className="text-primary hover:underline"
+              onClick={(event) => {
+                event.preventDefault();
+                openUrl(event.currentTarget.href).catch(() => toast({ title: "Could not open the Tailscale admin console", variant: "error" }));
+              }}
             >
               Tailscale admin console
             </a>

@@ -206,6 +206,7 @@ fn build(app: &AppHandle, label: &str, initial: WebviewUrl) -> tauri::WebviewBui
     let (load_app, load_label) = (app.clone(), label.to_string());
     let (title_app, title_label) = (app.clone(), label.to_string());
     let (download_app, download_label) = (app.clone(), label.to_string());
+    let download_seen = Mutex::new(None::<String>);
     let builder = tauri::WebviewBuilder::new(label, initial)
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_label, url))
         .on_new_window(move |url, _| {
@@ -232,9 +233,22 @@ fn build(app: &AppHandle, label: &str, initial: WebviewUrl) -> tauri::WebviewBui
             );
         })
         .on_download(move |_, event| {
-            if let DownloadEvent::Requested { url, destination } = event {
-                let name = policy::download_name(destination);
-                notify_blocked(&download_app, &download_label, Blocked::Download, &url, Some(name));
+            match event {
+                DownloadEvent::Requested { url, destination } => {
+                    *download_seen.lock().unwrap_or_else(|e| e.into_inner()) = Some(url.to_string());
+                    let name = policy::download_name(destination);
+                    notify_blocked(&download_app, &download_label, Blocked::Download, &url, Some(name));
+                }
+                // WebKit cannot download from the local scheme: the download
+                // fails before Glyph is asked about it. Say so all the same.
+                DownloadEvent::Finished { url, success: false, .. } if local::is_scheme(&url) => {
+                    let seen = download_seen.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    if seen.as_deref() != Some(url.as_str()) {
+                        let name = local::download_name(&url);
+                        notify_blocked(&download_app, &download_label, Blocked::Download, &url, Some(name));
+                    }
+                }
+                _ => {}
             }
             // Never start a download: no file is written anywhere.
             false
@@ -945,6 +959,16 @@ mod tests {
         for command in ["browser_create", "browser_console", "browser_detach", "browser_close_all"] {
             assert!(authority.resolve_access(command, "main", "main", &Origin::Local).is_some(), "{command}");
         }
+    }
+
+    #[test]
+    fn no_plugin_script_takes_a_previews_link_clicks() {
+        // Plugin init scripts run in every webview. The opener's would cancel
+        // a preview's target=_blank clicks and then fail its call, so the
+        // offer never came.
+        let lib = include_str!("lib.rs");
+        assert!(lib.contains(".plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())"));
+        assert!(!lib.contains("tauri_plugin_opener::init()"));
     }
 
     #[test]

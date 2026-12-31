@@ -196,6 +196,16 @@ pub fn scheme_file(url: &Url, root: &Path) -> Result<PathBuf, Refusal> {
     Ok(path)
 }
 
+/// The name of a file a page tried to download from the scheme, for the
+/// notice only.
+pub fn download_name(url: &Url) -> String {
+    url.path_segments()
+        .and_then(|segments| segments.last())
+        .and_then(decode_segment)
+        .map(|name| super::policy::clean_title(&name))
+        .unwrap_or_default()
+}
+
 /// The file URL the interface shows and keeps for a scheme address.
 pub fn file_url_for(url: &Url, root: &Path) -> Option<Url> {
     scheme_file(url, root).ok().and_then(|path| Url::from_file_path(path).ok())
@@ -459,6 +469,9 @@ mod tests {
         assert_eq!(scheme_file(&odd, &root).unwrap(), fx.path("site/50% off.html"));
         assert!(scheme_url(&fx.path("outside/secret.html"), &root).is_err());
         assert!(scheme_url(&fx.path("site/.env"), &root).is_err());
+        assert_eq!(download_name(&odd), "50% off.html");
+        assert_eq!(download_name(&Url::parse(&format!("{SCHEME_BASE}img/a%E2%80%AEgvs.exe")).unwrap()), "agvs.exe");
+        assert_eq!(download_name(&Url::parse(SCHEME_BASE).unwrap()), "");
     }
 
     #[test]

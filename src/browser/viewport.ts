@@ -65,15 +65,20 @@ export function fitViewport(available: { width: number; height: number }, viewpo
   // The area in native points; a page at zoom 1 draws one CSS pixel per point.
   const points = { width: available.width * zoom, height: available.height * zoom };
   const fit = Math.min(1, points.width / size.width, points.height / size.height);
-  const scale = Math.max(MIN_SCALE, fit);
-  const width = Math.min(available.width, (size.width * scale) / zoom);
+  // A whole number of points across, and a page zoom of exactly that over the
+  // chosen width, so WebKit lays the page out at that width. A fractional
+  // frame or a rounded zoom cost a CSS pixel (767 for Tablet's 768), enough
+  // to cross a media query's breakpoint.
+  const across = fit >= 1 ? size.width : Math.max(Math.ceil(MIN_SCALE * size.width), Math.floor(fit * size.width));
+  const scale = across / size.width;
+  const width = Math.min(available.width, across / zoom);
   const height = Math.min(available.height, (size.height * scale) / zoom);
   return {
     x: Math.max(0, (available.width - width) / 2),
     y: Math.max(0, (available.height - height) / 2),
     width,
     height,
-    zoom: Math.round(scale * 1000) / 1000,
+    zoom: scale,
     scaled: fit < 1,
   };
 }

@@ -159,7 +159,11 @@ pub fn run() {
                 request_quit(app);
             }
         })
-        .plugin(tauri_plugin_opener::init())
+        // Without its link script: a plugin's script runs in every webview,
+        // previews included, where it cancelled target=_blank clicks and
+        // then failed its call (PHASE10D_BROWSER §2). Glyph opens its own
+        // external links with openUrl.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())

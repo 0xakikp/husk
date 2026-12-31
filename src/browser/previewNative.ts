@@ -273,7 +273,8 @@ export class PreviewNative {
       }
     }
     const zoom = Number.isFinite(want.zoom) && want.zoom > 0 ? want.zoom : 1;
-    if (Math.abs(zoom - this.zoom) > 0.0005) {
+    // Exact: the frame and the zoom together set the page's width.
+    if (zoom !== this.zoom) {
       try {
         await browserSetZoom(label, zoom);
         this.zoom = zoom;

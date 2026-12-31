@@ -6,9 +6,11 @@ vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 vi.mock("@/components/Modal", () => ({ Modal: ({ children }: { children: ReactNode }) => createElement("div", {}, children) }));
 vi.mock("./api", () => ({ getPrefs: vi.fn(), setPrefs: vi.fn(), testConnection: vi.fn() }));
 vi.mock("@/toast", () => ({ toast: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 import { getPrefs, setPrefs, testConnection } from "./api";
 import { TailscaleSettingsDialog } from "./TailscaleSettingsDialog";
 import { toast } from "@/toast";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 let host: HTMLDivElement; let root: Root;
 const close = vi.fn(); const saved = vi.fn();
@@ -28,6 +30,20 @@ it("uses shared theme controls and makes the test persistence explicit", async (
   expect(host.querySelector<HTMLInputElement>('[type="password"]')?.value).toBe("fixture-key");
   expect(button("Save & test")).toBeDefined();
   expect(host.textContent).toContain("stores these settings before checking API access");
+});
+
+it("opens the admin console in the system browser itself, never in Glyph's window", async () => {
+  vi.mocked(openUrl).mockResolvedValue();
+  await render();
+  const link = host.querySelector<HTMLAnchorElement>("a")!;
+  expect(link.target).toBe("");
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+  await act(async () => { link.dispatchEvent(click); });
+  expect(click.defaultPrevented).toBe(true);
+  expect(openUrl).toHaveBeenCalledWith("https://login.tailscale.com/admin/settings/keys");
+  vi.mocked(openUrl).mockRejectedValueOnce(new Error("refused"));
+  await act(async () => { link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+  expect(toast).toHaveBeenCalledWith({ title: "Could not open the Tailscale admin console", variant: "error" });
 });
 
 it("disables simultaneous save and test operations", async () => {
