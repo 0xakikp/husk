@@ -7,7 +7,7 @@
   max-width: min(560px, calc(100vw - 16px));
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-lg);
   background: var(--popover);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   padding: 4px;
@@ -21,7 +21,7 @@
   min-height: 26px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: none;
   color: var(--foreground);
   text-align: left;

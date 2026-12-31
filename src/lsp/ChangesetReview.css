@@ -12,6 +12,6 @@
 .lsp-review-counts { flex: 0 0 auto; font-family: var(--font-mono); font-size: 10px; }
 .lsp-review-counts span:first-child { color: var(--lsp-addition); }
 .lsp-review-counts span:last-child { margin-left: 4px; color: var(--lsp-deletion); }
-.lsp-review-tag { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
+.lsp-review-tag { flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); padding: 0 4px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
 .lsp-review-error { color: var(--lsp-deletion); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lsp-review-note { color: var(--lsp-caution); overflow-wrap: anywhere; }

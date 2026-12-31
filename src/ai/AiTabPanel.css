@@ -20,90 +20,196 @@
   letter-spacing: 0;
 }
 
-.ai-session-heading button,
-.ai-session-row-actions button {
+.ai-session-heading button {
   box-sizing: border-box;
   flex-shrink: 0;
   width: 28px;
   height: 28px;
   padding: 0;
+  border-radius: var(--glyph-radius-sm);
 }
 .ai-session-heading button svg,
 .ai-session-row-actions svg { width: 16px; height: 16px; flex-shrink: 0; }
 
-.ai-session-search { padding-top: 0; padding-bottom: 6px; }
+.ai-session-search { padding: 0 8px 8px; }
+.ai-session-search svg { left: 10px; width: 14px; height: 14px; color: var(--muted-foreground); opacity: .7; }
 .ai-session-search input {
-  height: 32px;
-  font: 12px/1.4 var(--font-sans);
-  padding-right: 8px;
+  height: var(--glyph-control-lg);
+  padding: 0 10px 0 31px;
+  border-radius: var(--glyph-radius-sm);
+  font: 12.5px/1.4 var(--font-sans);
 }
 
+/* Conversation rows (sidebar refinement, 2026-12-31): an 18px glyph, a 13px
+   title on its own line, a quiet line of what the chat is attached to, and a
+   time slot that Pin and More take over on hover or keyboard focus, so the
+   actions never squeeze or cover the title. Comfortable rows are about 46px;
+   compact density keeps one 36px line. Corners, states and the focus ring
+   come from the shared geometry (geometry.css). */
+.ai-tab-panel {
+  --ai-row-height: 46px;
+  --ai-row-icon: 18px;
+  --ai-row-hover: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5.5%, transparent);
+  --ai-row-selected: color-mix(in srgb, var(--glyph-accent, var(--primary)) 14%, transparent);
+}
+[data-density="compact"] .ai-tab-panel {
+  --ai-row-height: 36px;
+  --ai-row-icon: 16px;
+}
 .ai-session-row {
-  padding: 6px 8px;
-  gap: 4px;
-  border-color: transparent;
-  border-radius: 5px;
-  font: 12px/1.4 var(--font-sans);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: var(--ai-row-height);
+  align-items: center;
+  border-radius: var(--glyph-radius-md);
+  color: var(--muted-foreground);
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-
-
-
-.ai-session-row-title { min-height: 18px; }
-.ai-session-preview {
-  max-width: 100%;
-  font: 11px/1.5 var(--font-sans);
-  color: var(--muted-foreground);
-  opacity: .8;
-}
-
-.ai-session-state-badge, .ai-session-terminal-badge {
-  max-width: 72px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: 10px/1.4 var(--font-sans);
-  text-transform: none;
+.ai-session-row:not(.is-active):hover { background: var(--ai-row-hover); color: var(--foreground); }
+.ai-session-row.is-active { background: var(--ai-row-selected); color: var(--foreground); }
+.ai-session-row-main {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
   border: 0;
-  padding: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
-
-/* Titles use the full row. Rename, archive and delete overlay the end of the
-   row on hover or keyboard focus, over a fade so text never collides with
-   them; they stay in the tab order with their names. */
-.ai-session-row { position: relative; min-height: 32px; }
-.ai-session-row.is-active { background: var(--hover); color: var(--foreground); }
-.ai-session-row:not(.is-active):hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
-/* Up to two lines, so a long title reads in full more often; the rest is
-   in the row's tooltip. */
+.ai-session-row-icon {
+  display: inline-flex;
+  flex: none;
+  width: var(--ai-row-icon);
+  height: var(--ai-row-icon);
+  color: color-mix(in srgb, var(--muted-foreground) 88%, transparent);
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+.ai-session-row-icon svg { width: 100%; height: 100%; }
+.ai-session-row:hover .ai-session-row-icon { color: var(--foreground); }
+.ai-session-row.is-active .ai-session-row-icon { color: var(--glyph-accent, var(--primary)); }
+.ai-session-row-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-session-row-title { display: flex; min-width: 0; }
 .ai-session-row-name {
-  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  font-weight: 500;
+  color: var(--foreground);
+  font: 500 13px/1.35 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.ai-session-heading button[aria-pressed="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
-.ai-session-row-main > span:first-child { width: 100%; min-width: 0; }
+.ai-session-row.is-active .ai-session-row-name { font-weight: 560; }
+.ai-session-row-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font: 11.5px/1.35 var(--font-sans);
+}
+.ai-session-row-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-session-state-badge { flex: none; font-weight: 500; }
+.ai-session-state-badge.is-thinking { color: var(--glyph-secondary, var(--muted-foreground)); }
+.ai-session-state-badge.is-edits { color: var(--glyph-accent, var(--primary)); }
+.ai-session-state-badge.is-failure { color: var(--glyph-warn, #d9a23a); }
+[data-density="compact"] .ai-session-row-meta { display: none; }
+/* The time slot is as wide as the two actions that replace it. */
+.ai-session-row-time {
+  flex: none;
+  width: 52px;
+  align-self: flex-start;
+  padding-top: 1px;
+  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  font: 11px/1.35 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+[data-density="compact"] .ai-session-row-time { align-self: center; padding-top: 0; }
 .ai-session-row-actions {
   position: absolute;
   top: 50%;
-  right: 4px;
-  gap: 0;
-  padding-left: 18px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
   transform: translateY(-50%);
-  background: linear-gradient(to right, transparent, var(--row-bg, var(--panel, var(--bg))) 16px);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-fast) var(--motion-ease);
 }
-.ai-session-row.is-active { --row-bg: var(--hover); }
 .ai-session-row:hover .ai-session-row-actions,
-.ai-session-row:focus-within .ai-session-row-actions { opacity: 1; pointer-events: auto; }
-.ai-session-row:not(.is-active):hover { --row-bg: color-mix(in srgb, var(--hover) 60%, var(--panel, var(--bg))); }
+.ai-session-row:focus-within .ai-session-row-actions,
+.ai-session-row:has(.ai-session-more[data-state="open"]) .ai-session-row-actions { opacity: 1; pointer-events: auto; }
+.ai-session-row:hover .ai-session-row-time,
+.ai-session-row:focus-within .ai-session-row-time,
+.ai-session-row:has(.ai-session-more[data-state="open"]) .ai-session-row-time { opacity: 0; }
+.ai-session-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.ai-session-action:hover,
+.ai-session-action[data-state="open"] { background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent); color: var(--foreground); }
+.ai-session-action[aria-pressed="true"] { color: var(--glyph-accent, var(--primary)); }
+.ai-session-rename {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--glyph-control-lg);
+  margin: 0 4px;
+  padding: 0 9px;
+  border: var(--glyph-border-width) solid var(--glyph-focus-color);
+  border-radius: var(--glyph-radius-sm);
+  background: var(--glyph-field, var(--muted));
+  color: var(--foreground);
+  font: 500 13px/1.35 var(--font-sans);
+  outline: none;
+}
+/* Hover tooltip: the full title and the latest line, on the popover material. */
+.ai-session-tooltip[data-slot="tooltip-content"] {
+  max-width: 300px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: var(--glyph-border-width) solid var(--glyph-edge);
+  border-radius: var(--glyph-radius-md);
+  background: var(--popover, var(--bg-elev));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: var(--elev-1);
+}
+.ai-session-tooltip strong { font: 600 12px/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.ai-session-tooltip span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--muted-foreground);
+  font: 11.5px/1.45 var(--font-sans);
+}
 
 .ai-session-section-toggle {
   display: flex;
@@ -113,7 +219,7 @@
   margin-top: 10px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   font: 500 11.5px/1.4 var(--font-sans);
@@ -121,20 +227,29 @@
 .ai-session-section-toggle:hover { color: var(--foreground); background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .ai-session-section-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 
+/* Group headings: small capitals over the rows, as CORE's section labels. */
 .ai-session-date {
-  margin: 5px 0;
-  font: 500 10px/1.4 var(--font-sans);
-  letter-spacing: .06em;
-  color: var(--muted-foreground);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
+  font: 600 10.5px/1.4 var(--font-sans);
+  letter-spacing: .07em;
+  text-transform: uppercase;
 }
+.ai-session-date svg { width: 12px; height: 12px; flex: none; }
 
 .ai-session-empty { font-size: 12px; color: var(--muted-foreground); }
 .ai-session-list > div > button { font: 12px/1.5 var(--font-sans); }
+/* The shared ring, drawn inside: rows, actions and the search field are
+   traced on their own corners and never clipped by the scrolling list. */
 .ai-session-sidebar button:focus-visible,
 .ai-session-sidebar input:focus-visible,
 .ai-session-sidebar [role="separator"]:focus-visible {
-  outline: 1px solid var(--primary);
-  outline-offset: 2px;
+  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
+  outline-offset: calc(var(--glyph-focus-width) * -1);
 }
 
 .ai-session-delete-confirm {
@@ -142,7 +257,7 @@
   padding: 12px;
   margin: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg);
   font: 12px/1.5 var(--font-sans);
   overflow-wrap: anywhere;
@@ -154,7 +269,7 @@
   min-height: 30px;
   padding: 4px 9px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
 }
 .ai-session-delete-confirm button:hover:not(:disabled) { background: var(--hover); }
 .ai-session-delete-confirm .ai-session-delete-accept { color: var(--destructive); }
@@ -175,16 +290,11 @@
   box-shadow: 8px 0 24px rgb(0 0 0 / 12%);
   animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
 }
-.ai-tab-panel[data-compact] .ai-session-row { min-height: 44px; }
+.ai-tab-panel[data-compact] .ai-session-row { min-height: max(44px, var(--ai-row-height)); }
 
 @media (hover: none) {
   .ai-session-row .ai-session-row-actions { opacity: 1; pointer-events: auto; }
+  .ai-session-row .ai-session-row-time { opacity: 0; }
   .ai-session-heading button { width: 36px; height: 36px; }
   .ai-session-row-actions button { min-width: 28px; min-height: 36px; }
-}
-
-/* Terminal-linked chat badge: the appearance's chip material, sentence case. */
-.ai-session-terminal-badge {
-  background: var(--glyph-chip, var(--muted));
-  color: var(--glyph-chip-text, var(--muted-foreground));
 }

@@ -31,7 +31,7 @@
 :root[data-glyph] .husk-header-sidebar {
   width: 35px;
   height: 34px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
@@ -54,7 +54,7 @@
 :root[data-glyph] .husk-header-actions button {
   height: 34px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   font-size: 13px;
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
@@ -69,7 +69,7 @@
 :root[data-glyph] .husk-header-search kbd {
   margin-left: auto;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: color-mix(in srgb, var(--text) 6%, transparent);
   font-size: 11px;
 }
@@ -90,7 +90,7 @@
   border-right: 0;
 }
 :root[data-glyph] .sidebar-rail-button {
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   transition:
     color var(--glyph-change) var(--glyph-ease),
     background var(--glyph-change) var(--glyph-ease);
@@ -109,7 +109,7 @@
 :root[data-glyph] .precision-content {
   margin: 0 9px 0 0;
   overflow: hidden;
-  border-radius: 16px 5px 12px 12px;
+  border-radius: var(--glyph-radius-lg);
   background: var(--bg);
 }
 
@@ -133,7 +133,7 @@
   position: relative;
   /* The bar less its top padding, in either density. */
   height: calc(var(--glyph-tab) - 5px);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
   font-size: 13px;
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
@@ -164,12 +164,12 @@
 }
 :root[data-glyph] .husk-tab-rename {
   height: calc(var(--glyph-tab) - 5px);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
 }
 :root[data-glyph] .husk-tab-bar .husk-tab-new,
 :root[data-glyph] .husk-tab-action {
   height: 29px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   font-size: 13px;
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
@@ -182,7 +182,7 @@
 :root[data-glyph] .husk-tab-bar .husk-tab-overflow {
   height: 29px;
   margin-bottom: 5px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   font-size: 12px;
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
@@ -292,7 +292,7 @@
 }
 :root[data-glyph] .precision-sidebar-panel .enode {
   min-height: var(--glyph-node);
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   color: color-mix(in srgb, var(--text) 86%, var(--chrome-surface));
   font-family: var(--font-sans);
   font-size: 13px;
@@ -308,7 +308,7 @@
   max-width: 560px;
   max-height: 70vh;
   border-color: var(--glyph-line);
-  border-radius: 14px !important;
+  border-radius: var(--glyph-radius-lg) !important;
   background: color-mix(in srgb, var(--glyph-raised) 55%, var(--glyph-surface));
 }
 :root[data-glyph] .launcher-palette [data-slot="command-input"] {
@@ -339,7 +339,7 @@
 }
 :root[data-glyph] .launcher-palette [cmdk-item] {
   min-height: 38px;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   font-size: 14px;
 }
 :root[data-glyph] .launcher-palette [cmdk-item][data-selected="true"] {

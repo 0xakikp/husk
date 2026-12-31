@@ -20,7 +20,7 @@
 .wf-run-form .wf-run-command-heading h3 { margin: 0; }
 .wf-run-count { margin-left: 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
 .wf-run-policy { color: var(--muted-foreground); font-size: 11.5px; }
-.wf-run-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: 6px; }
+.wf-run-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); }
 .wf-run-step { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; }
 .wf-run-step + .wf-run-step { border-top: 1px solid var(--border); }
 .wf-run-step-number { flex-shrink: 0; min-width: 12px; color: var(--muted-foreground); font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -29,7 +29,7 @@
 .wf-run-form .wf-run-step pre { margin: 0; color: var(--foreground); font-size: 12px; line-height: 1.6; }
 .wf-run-form .wf-run-details[open] > summary { margin-bottom: 10px; }
 .wf-run-details .compact-help { margin: 0 0 10px; }
-.wf-run-details pre { margin: 0; padding: 8px; border-radius: 5px; background: var(--muted); }
+.wf-run-details pre { margin: 0; padding: 8px; border-radius: var(--glyph-radius-sm); background: var(--muted); }
 .wf-run-actions { margin: 0; padding: 0; border: 0; }
 .wf-run-footer-note { min-width: 0; flex: 1 1 150px; color: var(--muted-foreground); font-size: 11.5px; }
 /* Workflow-specific structure only. Controls/surfaces live in compact-form.css. */
@@ -37,12 +37,12 @@
 .wf-field { margin: 0; }
 .wf-form textarea { font-family: var(--font-mono, monospace); }
 .wf-input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.wf-step, .wf-input-card { padding: 10px; border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
+.wf-step, .wf-input-card { padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); margin: 8px 0; }
 .wf-step > :is(.compact-control,.compact-native-select) { margin-top: 8px; }
 .wf-step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .wf-step-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .wf-help, .wf-warning { margin: 5px 0; }
-.wf-scope { padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+.wf-scope { padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: color-mix(in srgb, var(--foreground) 3%, transparent); }
 .wf-scope p { margin: 5px 0; }
 .wf-scope code { display: block; margin: 7px 0; overflow-wrap: anywhere; }
 .wf-check { margin-top: 8px; }
@@ -60,7 +60,7 @@
 .workflow-draft-bar-label { flex-shrink: 0; font-size: 11.5px; }
 .workflow-draft-bar-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
 .workflow-draft-bar .workflow-draft-resume { flex-shrink: 0; margin-left: auto; }
-.workflow-sidebar-draft { display: flex; width: 100%; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); color: var(--foreground); font-size: 11.5px; text-align: left; cursor: pointer; }
+.workflow-sidebar-draft { display: flex; width: 100%; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 7px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--muted); color: var(--foreground); font-size: 11.5px; text-align: left; cursor: pointer; }
 .workflow-sidebar-draft span { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflow-sidebar-draft:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 .wf-form .wf-disclosure { padding: 0; }
@@ -69,7 +69,7 @@
 .wf-capture-heading, .wf-capture-step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wf-capture-heading h3 { margin: 0; overflow-wrap: anywhere; }
 .wf-capture-heading > span { flex-shrink: 0; color: var(--muted-foreground); font-size: 11.5px; }
-.wf-capture-steps { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(260px, 32dvh); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 6px; }
+.wf-capture-steps { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(260px, 32dvh); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); }
 .wf-capture-step { padding: 8px 10px; }
 .wf-capture-step + .wf-capture-step { border-top: 1px solid var(--border); }
 .wf-capture-step[data-selected="true"] { background: color-mix(in srgb, var(--primary) 5%, transparent); }

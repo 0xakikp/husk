@@ -34,7 +34,10 @@
   --glyph-float-pad: 12px;  /* content padding of a floating card */
   --glyph-surface-gap: 8px; /* between neighbouring surfaces, and from the window edge */
 
-  /* Lift: only floating surfaces cast a shadow; panels and cards do not. */
+  /* Lift: only floating surfaces cast a shadow; panels and cards do not.
+     Three steps, which App.css's --elev-1/2/3 names now resolve to: small
+     floating notes and suggestions, menus and popovers, dialogs and palettes. */
+  --glyph-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 18px -6px rgb(0 0 0 / 0.45);
   --glyph-shadow-float: 0 1px 2px rgb(0 0 0 / 0.22), 0 12px 32px -8px rgb(0 0 0 / 0.55);
   --glyph-shadow-dialog: 0 2px 6px rgb(0 0 0 / 0.28), 0 28px 64px -16px rgb(0 0 0 / 0.62);
 
@@ -60,6 +63,7 @@
 }
 /* On paper a shadow carries the lift alone, so it stays soft and short. */
 [data-glyph="light"] {
+  --glyph-shadow-sm: 0 1px 2px rgb(16 24 32 / 0.07), 0 6px 16px -8px rgb(16 24 32 / 0.16);
   --glyph-shadow-float: 0 1px 2px rgb(16 24 32 / 0.08), 0 10px 28px -10px rgb(16 24 32 / 0.2);
   --glyph-shadow-dialog: 0 2px 6px rgb(16 24 32 / 0.1), 0 24px 56px -18px rgb(16 24 32 / 0.26);
 }

@@ -10,7 +10,7 @@
   font: 11px/1.5 var(--font-mono);
 }
 .output-explore p { margin: 4px 0; color: var(--text-muted); font-size: 11.5px; }
-.output-explore button, .output-explore input, .output-explore select { font: inherit; color: var(--text-muted); background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; }
+.output-explore button, .output-explore input, .output-explore select { font: inherit; color: var(--text-muted); background: transparent; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); padding: 2px 5px; }
 .output-explore button { cursor: pointer; }
 .output-explore button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .output-explore :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }

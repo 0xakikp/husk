@@ -7,6 +7,6 @@
 .cli-tool-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--foreground); }
 .cli-tool-status { color: var(--muted-foreground); font-size: 11.5px; }
 .cli-tool-description { display: block; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
-.cli-tool-action { min-height: 28px; padding: 4px 6px; border-radius: 4px; font-size: 11px; color: var(--muted-foreground); }
+.cli-tool-action { min-height: 28px; padding: 4px 6px; border-radius: var(--glyph-radius-xs); font-size: 11px; color: var(--muted-foreground); }
 .cli-tool-action:hover { color: var(--foreground); background: var(--muted); }
 .cli-tool-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }

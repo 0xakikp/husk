@@ -28,7 +28,7 @@
   box-shadow: none;
   backdrop-filter: blur(var(--composer-bg-blur, 0px));
   -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--glyph-radius-sm) var(--glyph-radius-sm) 0 0;
   /* Dock resizing must stay immediate: interpolating its height repeatedly
      refits the terminal and makes output and cursor positions jump. */
   font-family: var(--font-sans);
@@ -127,7 +127,7 @@
      have only a left border and left-side corners because it sat inside the
      terminal's own bordered, clipped box. */
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   box-shadow: none;
   /* Sized by stretch, NOT by percentage. `height: 100%` measured 236px in a
      216px row: a percentage height needs a definite containing block, and the
@@ -180,7 +180,7 @@
   width: 2px;
   height: 42px;
   transform: translateY(-50%);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--border) 90%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 45%, transparent);
   transition: height var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
@@ -252,7 +252,7 @@
   min-width: 0;
   min-height: 24px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 2px 4px;
   background: transparent;
   color: var(--foreground);
@@ -280,7 +280,7 @@
   align-items: center;
   gap: 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   padding: 2px 3px;
   font-family: var(--font-sans);
@@ -349,10 +349,10 @@
   max-height: min(320px, 62vh);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 9px;
+  border: var(--glyph-border-width) solid var(--glyph-edge);
+  border-radius: var(--glyph-radius-lg);
   background: var(--popover, var(--bg-elev));
-  box-shadow: 0 16px 38px rgba(0, 0, 0, .42);
+  box-shadow: var(--elev-2);
   backdrop-filter: blur(var(--composer-bg-blur, 0px));
   -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
   font-family: inherit;
@@ -386,22 +386,21 @@
 .composer-session-menu-list {
   min-height: 0;
   overflow-y: auto;
-  padding: 4px;
+  padding: var(--glyph-float-inset);
   scrollbar-width: thin;
 }
 
 .composer-session-group + .composer-session-group {
   margin-top: 4px;
-  padding-top: 3px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 56%, transparent);
 }
 
 .composer-session-group > p {
   margin: 0;
-  padding: 1px 4px 3px;
-  color: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
-  font-size: 11px;
-  font-weight: 500;
+  padding: 6px 8px 3px;
+  color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
+  font: 600 10.5px/1.4 var(--font-sans);
+  letter-spacing: .07em;
+  text-transform: uppercase;
 }
 
 .composer-session-option {
@@ -409,27 +408,27 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  align-items: flex-start;
-  gap: 5px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 4px 5px;
-  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  min-height: 42px;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  padding: 5px 8px;
+  color: var(--muted-foreground);
   text-align: left;
-  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
-.composer-session-option:hover,
-.composer-session-option:focus-visible {
-  border-color: color-mix(in srgb, var(--primary) 24%, transparent);
-  background: color-mix(in srgb, var(--primary) 7%, transparent);
+/* The same states as Ask Glyph's chat list (AiTabPanel.css): a quiet hover,
+   an accent-tinted selection, and the shared inset focus ring. */
+.composer-session-option:hover {
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5.5%, transparent);
   color: var(--foreground);
-  outline: none;
 }
 
 .composer-session-option.is-active {
-  border-color: color-mix(in srgb, var(--primary) 34%, transparent);
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 14%, transparent);
+  color: var(--foreground);
 }
 
 .composer-session-option:disabled {
@@ -438,11 +437,13 @@
 }
 
 .composer-session-option-mark {
+  display: inline-flex;
   flex: 0 0 auto;
-  padding-top: 1px;
-  color: var(--primary);
-  font-size: 12px;
+  width: 16px;
+  height: 16px;
+  color: color-mix(in srgb, var(--muted-foreground) 88%, transparent);
 }
+.composer-session-option.is-active .composer-session-option-mark { color: var(--glyph-accent, var(--primary)); }
 
 .composer-session-option-copy {
   display: flex;
@@ -460,8 +461,8 @@
 }
 
 .composer-session-option-copy strong {
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--foreground);
+  font: 500 13px/1.35 var(--font-sans);
 }
 
 .composer-session-option-copy small {
@@ -470,10 +471,11 @@
 }
 
 .composer-session-option time {
-  color: color-mix(in srgb, var(--muted-foreground) 52%, transparent);
+  align-self: flex-start;
+  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
   font-size: 11px;
   flex: 0 0 auto;
-  padding-top: 1px;
+  padding-top: 2px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -489,7 +491,7 @@
   align-items: center;
   gap: 4px;
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 4px 6px;
   color: color-mix(in srgb, var(--foreground) 80%, transparent);
   font-size: 11.5px;
@@ -513,7 +515,7 @@
   flex: 0 0 auto;
   overflow: hidden;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   padding: 3px 2px;
   color: var(--muted-foreground);
@@ -540,7 +542,7 @@
   align-items: center;
   gap: 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   padding: 3px 0;
   color: var(--muted-foreground);
@@ -581,12 +583,12 @@
   width: min(272px, calc(100vw - 32px));
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-lg);
   background: var(--popover, var(--bg-elev));
   box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
   backdrop-filter: blur(var(--composer-bg-blur, 0px));
   -webkit-backdrop-filter: blur(var(--composer-bg-blur, 0px));
-  padding: 7px;
+  padding: var(--glyph-float-inset);
   font-family: inherit;
 }
 
@@ -606,7 +608,7 @@
   gap: 2px;
   margin: 0 0 5px;
   border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 6px 7px;
 }
@@ -667,7 +669,7 @@
   gap: 8px;
   margin: 0 0 5px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 6px 7px;
 }
 
@@ -696,7 +698,7 @@
   flex: 0 0 auto;
   min-width: 30px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 2px 5px;
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
   font-family: inherit;
@@ -726,7 +728,7 @@
   width: 100%;
   align-items: center;
   gap: 6px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 5px 6px;
   color: color-mix(in srgb, var(--foreground) 90%, transparent);
   font-size: 11.5px;
@@ -753,7 +755,7 @@
   gap: 5px;
   margin-top: 3px;
   border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 5%, transparent);
   padding: 7px;
 }
@@ -773,7 +775,7 @@
   min-width: 0;
   width: 100%;
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   outline: none;
   background: color-mix(in srgb, var(--background) 90%, transparent);
   padding: 5px 6px;
@@ -801,7 +803,7 @@
 
 .composer-remote-path-form button {
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 3px 6px;
   color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
   font-size: 11px;
@@ -829,7 +831,7 @@
   justify-content: space-between;
   gap: 8px;
   border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 35%, var(--border));
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--amber, #f59e0b) 7%, transparent);
   padding: 5px 7px;
   color: color-mix(in srgb, var(--foreground) 88%, transparent);
@@ -852,7 +854,7 @@
 
 .composer-workspace-moved button {
   border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 30%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 2px 4px;
   color: color-mix(in srgb, var(--amber, #f59e0b) 88%, var(--foreground));
   font-family: inherit;
@@ -882,7 +884,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   font-size: 10px;
@@ -895,7 +897,7 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--glyph-radius-md);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
   font-size: 18px;
@@ -937,7 +939,7 @@
   box-sizing: border-box;
   flex: 0 0 28px;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
   transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
@@ -959,7 +961,7 @@
   gap: 4px;
   height: 24px;
   border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   padding: 0 7px;
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
   font-family: inherit;
@@ -979,7 +981,7 @@
 .composer-return-terminal-btn {
   height: 22px;
   border-color: transparent;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding-inline: 5px;
   background: transparent;
   color: color-mix(in srgb, var(--muted-foreground) 74%, transparent);
@@ -1137,7 +1139,7 @@
   max-width: 92%;
   min-width: 0;
   padding: 8px 11px;
-  border-radius: 8px 8px 2px 8px;
+  border-radius: var(--glyph-radius-md);
   background: color-mix(in srgb, var(--muted) 68%, transparent);
 }
 
@@ -1254,7 +1256,7 @@
 .msg-act:focus-visible {
   outline: 1px solid var(--primary);
   outline-offset: 1px;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
 }
 
 /* Progressive disclosure for message actions. The newest reply keeps them in
@@ -1288,7 +1290,7 @@
   color: color-mix(in srgb, var(--muted-foreground) 82%, transparent);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 3px 6px;
   transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
@@ -1316,7 +1318,7 @@
 .msg-details-toggle {
   margin-top: 7px;
   border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--muted) 35%, transparent);
   padding: 3px 6px;
   font-family: inherit;
@@ -1391,7 +1393,7 @@
   display: flex;
   gap: 4px;
   flex-shrink: 0;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--popover, var(--bg-elev));
   opacity: 0;
   transform: translateY(-50%);
@@ -1563,7 +1565,7 @@
   min-height: 30px;
   padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   color: var(--foreground);
   font-size: 12.5px;
   transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
@@ -1645,7 +1647,7 @@
   overflow: hidden;
   padding: 12px 14px 12px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 12px;
+  border-radius: var(--glyph-radius-md);
   background: color-mix(in srgb, var(--foreground) 3%, var(--background));
   /* The one semantic accent: a quiet primary edge marks supervised work. */
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
@@ -1675,7 +1677,7 @@
 .task-mode-icon-btn {
   flex-shrink: 0;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
   font-size: 12px;
 }
@@ -1751,7 +1753,7 @@
 .task-mode-plan-head { display: flex; align-items: baseline; gap: 6px; color: var(--foreground); font-size: 12px; font-weight: 500; }
 .task-mode-plan-head span { color: color-mix(in srgb, var(--muted-foreground) 75%, transparent); font-size: 11.5px; font-weight: 400; }
 .task-mode-plan ol { position: relative; display: grid; gap: 3px; max-height: 108px; margin: 6px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; }
-.task-mode-plan ol:focus-visible { border-radius: 3px; outline: 1px solid var(--primary); outline-offset: 2px; }
+.task-mode-plan ol:focus-visible { border-radius: var(--glyph-radius-xs); outline: 1px solid var(--primary); outline-offset: 2px; }
 .task-mode-plan-step { display: flex; align-items: flex-start; gap: 6px; min-width: 0; color: color-mix(in srgb, var(--foreground) 88%, transparent); font-size: 12px; line-height: 1.4; }
 .task-mode-plan-mark { display: inline-flex; flex-shrink: 0; margin-top: 2px; color: color-mix(in srgb, var(--muted-foreground) 50%, transparent); }
 .task-mode-plan-text { min-width: 0; overflow-wrap: anywhere; }
@@ -1770,7 +1772,7 @@
   min-height: 26px;
   padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   color: var(--foreground);
   font-size: 12px;
 }
@@ -1836,7 +1838,7 @@
   font-size: 0.9em;
   background: color-mix(in srgb, var(--muted) 70%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 0 4px;
 }
 
@@ -1916,7 +1918,7 @@
 .composer-code-block {
   margin-top: 12px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-md);
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
   background: color-mix(in srgb, var(--muted) 30%, var(--background));
 }
@@ -2020,7 +2022,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   padding: 2px 6px;
@@ -2039,7 +2041,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   background: transparent;
   border: 1px solid transparent;
   padding: 2px 6px;
@@ -2079,7 +2081,7 @@
 .composer-diff-block {
   margin-top: 8px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
   background: rgba(0, 0, 0, 0.45);
   font-family: var(--wb-mono);
@@ -2122,7 +2124,7 @@
 
 .composer-filetree {
   margin-top: 8px;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
   background: color-mix(in srgb, var(--muted) 40%, transparent);
   padding: 8px 10px;
@@ -2158,7 +2160,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
   background: color-mix(in srgb, var(--muted) 45%, transparent);
   color: color-mix(in srgb, var(--foreground) 88%, transparent);
@@ -2180,7 +2182,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   border: 1px solid #f59e0b4d;
   background: #f59e0b14;
   padding: 8px 10px;
@@ -2241,7 +2243,7 @@
 }
 
 .composer-approve-btn {
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 85%, transparent);
   padding: 4px 10px;
   font-family: inherit;
@@ -2256,7 +2258,7 @@
 }
 
 .composer-cancel-btn {
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--muted) 50%, transparent);
   padding: 4px 10px;
   font-family: inherit;
@@ -2294,11 +2296,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-lg);
   border: 1px solid color-mix(in srgb, var(--border) 100%, transparent);
   background: var(--card);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
-  padding: 4px;
+  padding: var(--glyph-float-inset);
 }
 
 /* A scroll recovery action, not another toolbar row. It never changes the
@@ -2312,7 +2314,7 @@
   max-width: calc(100% - 16px);
   white-space: nowrap;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-md);
   padding: 6px 10px;
   background: var(--background);
   color: var(--foreground);
@@ -2329,7 +2331,7 @@
   gap: 8px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   text-align: left;
   font-size: 11px;
   color: color-mix(in srgb, var(--foreground) 92%, transparent);
@@ -2356,7 +2358,7 @@
 
 .wb-composer {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-xl);
   background: color-mix(in srgb, var(--muted) 40%, transparent);
   overflow: hidden;
   transition: border-color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
@@ -2389,7 +2391,7 @@
   color: color-mix(in srgb, var(--foreground) 88%, transparent);
   background: color-mix(in srgb, var(--background) 80%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 3px 8px;
 }
 
@@ -2467,7 +2469,7 @@
   overflow-y: auto;
   padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-lg);
   background: var(--background);
 }
 .composer-agent-option {
@@ -2476,7 +2478,7 @@
   gap: 7px;
   width: 100%;
   padding: 6px 7px;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   text-align: left;
   font: 11px var(--font-sans);
 }
@@ -2508,7 +2510,7 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   flex-shrink: 0;
   color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
   border: 1px solid transparent;
@@ -2576,7 +2578,7 @@
   min-width: 28px;
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px !important;
+  border-radius: var(--glyph-radius-sm) !important;
   background: color-mix(in srgb, var(--primary) 90%, transparent);
   color: var(--primary-foreground);
   font-family: inherit;
@@ -2649,7 +2651,7 @@
   overflow: hidden;
   margin: 0 8px 6px;
   border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--primary) 4%, var(--bg-input));
   font-family: inherit;
 }
@@ -2675,7 +2677,7 @@
 .terminal-pilot-state {
   padding: 1px 4px;
   border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  border-radius: 3px;
+  border-radius: var(--glyph-radius-xs);
   color: var(--text-faint);
   font-size: 11px;
   text-transform: uppercase;
@@ -2771,7 +2773,7 @@
   margin: 5px 0 0;
   padding: 4px 5px;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: color-mix(in srgb, var(--background) 65%, transparent);
   color: var(--text-muted);
   font: inherit;
@@ -2824,7 +2826,7 @@
 
 .terminal-pilot-btn {
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 2px 6px;
   color: var(--text-muted);
   font: inherit;
@@ -2860,7 +2862,7 @@
   display: grid;
   place-items: center;
   border: 1px dashed color-mix(in srgb, var(--primary) 72%, transparent);
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   color: var(--primary);
   background: color-mix(in srgb, var(--background) 78%, transparent);
   font-family: inherit;
@@ -2987,7 +2989,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   gap: 8px;
   margin: 1px 4px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 4px 8px 4px 10px;
   color: color-mix(in srgb, var(--foreground) 78%, transparent);
   cursor: pointer;
@@ -3067,7 +3069,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
     gap: 1px;
     padding: 1px 2px;
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--glyph-radius-sm);
     background: transparent;
     opacity: 1;
     transform: none;
@@ -3122,7 +3124,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
     margin-left: 2px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--glyph-radius-xs);
     color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
     transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
   }
@@ -3640,7 +3642,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .wb-ctx-preview {
   margin: 0 8px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg-input);
   overflow: hidden;
 }
@@ -3695,7 +3697,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .pe-wrap {
   margin: 0 8px 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg-input);
   overflow: hidden;
 }
@@ -3710,7 +3712,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   min-height: 26px;
   padding: 3px 7px;
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--accent) 5%, var(--bg-input));
   color: var(--text-muted);
   font-size: 11.5px;
@@ -3728,7 +3730,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .pe-applied-wrap {
   margin: 0 8px 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   background: var(--bg-input);
   overflow: hidden;
 }
@@ -3778,7 +3780,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 
 .pe-btn {
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -3907,7 +3909,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   font-size: 11.5px;
   color: var(--muted-foreground);
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
   white-space: nowrap;
   /* Truncate rather than vanish in narrow docks; the tooltip carries the
@@ -3997,7 +3999,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   align-items: center;
   gap: 7px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   font-size: 12px;
 }
 
@@ -4030,7 +4032,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   font-size: 11px;
   color: #fbbf24;
   border: 1px solid color-mix(in srgb, #fbbf24 40%, transparent);
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   padding: 1px 5px;
 }
 
@@ -4047,7 +4049,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   font-size: 11px;
   color: color-mix(in srgb, var(--primary) 80%, transparent);
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: var(--glyph-radius-xs);
   transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
@@ -4080,7 +4082,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   word-break: break-word;
   background: color-mix(in srgb, var(--muted) 55%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   color: color-mix(in srgb, var(--foreground) 85%, transparent);
 }
 
@@ -4132,7 +4134,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .ctx-inspector-foot-btn {
   font-size: 11.5px;
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   color: color-mix(in srgb, var(--foreground) 85%, transparent);
   transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
@@ -4172,7 +4174,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .model-switcher-review {
   margin: 2px 6px 6px;
   padding: 10px;
-  border-radius: 7px;
+  border-radius: var(--glyph-radius-sm);
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
   font-size: 11px;
   line-height: 1.45;
@@ -4193,7 +4195,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 }
 .model-switcher-review-actions button,
 .model-switcher-default button {
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 3px 9px;
   font-size: 11px;
   color: var(--foreground);
@@ -4251,7 +4253,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 .ctx-inspector-withheld {
   margin: 0 6px 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -4291,7 +4293,7 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   flex-direction: column;
   gap: 1px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--glyph-radius-md);
   text-align: left;
   transition: background var(--motion-fast) var(--motion-ease);
 }

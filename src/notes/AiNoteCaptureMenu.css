@@ -8,8 +8,8 @@
   position: fixed;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
-  border-radius: 8px;
-  padding: 4px;
+  border-radius: var(--glyph-radius-lg);
+  padding: var(--glyph-float-inset);
   background: var(--popover);
   box-shadow: var(--elev-2);
   font-family: var(--font-sans);
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   padding: 6px 7px;
   color: color-mix(in srgb, var(--foreground) 84%, transparent);
   text-align: left;
@@ -92,7 +92,7 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--glyph-radius-sm);
   color: var(--muted-foreground);
 }
 
@@ -113,7 +113,7 @@
   gap: 6px;
   margin: 1px 3px 4px;
   border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 6px;
+  border-radius: var(--glyph-radius-sm);
   padding: 0 8px;
   color: var(--muted-foreground);
   background: color-mix(in srgb, var(--muted) 24%, transparent);

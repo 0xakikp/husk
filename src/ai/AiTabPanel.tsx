@@ -16,9 +16,14 @@ import {
   PinIcon,
   PinOffIcon,
   Folder01Icon,
+  MoreHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { GlyphMark } from "../brand/GlyphLogo";
 import { cn } from "../lib/utils";
+import { compactSessionAge } from "./conversationAge";
+import { huskContextMenuContentClass, huskContextMenuItemClass, huskContextMenuDangerClass } from "../components/HuskContextMenu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { TerminalAiComposer } from "../terminal/TerminalAiComposer";
 import { usePrefs, setPrefs } from "../settings/preferences";
 import {
@@ -140,6 +145,9 @@ export function AiTabPanel({
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const sidebarOpenerRef = useRef<HTMLElement | null>(null);
   const renameCancelledRef = useRef(false);
+  /* Rename and Delete move focus on purpose (to the name field, to Cancel):
+     the More menu then must not hand it back to its trigger as it closes. */
+  const menuKeepsFocusRef = useRef(false);
   const sidebarId = useId();
   const deleteDescriptionId = useId();
 
@@ -317,30 +325,29 @@ export function AiTabPanel({
       message.trace?.context.some((item) => /\bexit\s+[1-9]\d*\b/i.test(item.label)),
     );
     const state = streaming
-      ? { label: "thinking", className: "border-sky-400/25 text-sky-400/75" }
+      ? { label: "Thinking", tone: "thinking", title: "A response is streaming" }
       : proposedEdits > 0
-        ? { label: `${proposedEdits} edit${proposedEdits > 1 ? "s" : ""}`, className: "border-primary/25 text-primary/80" }
+        ? { label: `${proposedEdits} edit${proposedEdits > 1 ? "s" : ""}`, tone: "edits", title: "Proposed edits waiting for review" }
         : hasFailureEvidence
-          ? { label: "failure context", className: "border-amber-400/25 text-amber-400/75" }
+          ? { label: "Failure", tone: "failure", title: "This chat included failed terminal output as context" }
           : null;
-    /* The active row permanently reserves room for three actions. Derive the
-       session chrome from the measured sidebar width so a long status label
-       cannot survive into that reserved space while the user drags narrower. */
-    const compactSessionStatus = compact || visibleSidebarWidth < 360;
-    const showTerminalBadge = !compact && visibleSidebarWidth >= 320;
-    const statusLabel = state
-      ? compactSessionStatus
-        ? state.label === "failure context" ? "!" : state.label.replace(/\s+context$/, "")
-        : state.label
-      : "";
+    /* Secondary line: what the chat is attached to and how long it is, from
+       the session alone. The workspace is left out when groups already name it. */
+    const messageCount = s.messages.filter((message) => message.content.trim()).length;
+    const place = workspaceGroup(s);
+    const meta = [
+      isTerminal ? "Terminal" : "",
+      grouping === "workspace" || place.key === "none" ? "" : place.label,
+      messageCount ? `${messageCount} message${messageCount === 1 ? "" : "s"}` : "No messages",
+    ].filter(Boolean).join(" · ");
+    const keepFocus = (event: Event) => { if (menuKeepsFocusRef.current) { event.preventDefault(); menuKeepsFocusRef.current = false; } };
+    const moreTrigger = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>("[data-session-id]") ?? [])
+      .find((row) => row.dataset.sessionId === s.id)?.querySelector<HTMLButtonElement>(".ai-session-more") ?? null;
     return (
       <div
         key={s.id}
         data-session-id={s.id}
-        className={cn(
-          "ai-session-row group relative flex min-w-0 items-center gap-2 rounded-md px-2 transition-colors",
-          isActive ? "is-active text-foreground" : "text-muted-foreground hover:text-foreground"
-        )}
+        className={cn("ai-session-row group", isActive && "is-active", s.pinned && !isArchived && "is-pinned")}
       >
         {editingId === s.id ? (
           <input
@@ -355,100 +362,94 @@ export function AiTabPanel({
               if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(true); }
               if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); renameCancelledRef.current = true; setEditingId(null); focusSessionRow(s.id); }
             }}
-            className="flex-1 min-w-0 bg-transparent text-foreground outline-none"
+            className="ai-session-rename"
           />
         ) : (
           <>
-            <button
-              type="button"
-              onClick={() => selectSession(s.id)}
-              aria-current={isActive ? "true" : undefined}
-              aria-label={`${s.name}${s.pinned ? ", pinned" : ""}${isArchived ? ", archived" : ""}`}
-              title={preview && preview !== "No messages yet" ? `${s.name}\n${preview}` : s.name}
-              className="ai-session-row-main flex flex-1 min-w-0 flex-col items-start text-left"
-            >
-              <span className="ai-session-row-title flex min-w-0 w-full items-start gap-1.5">
-                <span
-                  className={cn(
-                    "shrink-0 text-[11.5px] transition-colors",
-                    isActive
-                      ? "text-[color:var(--glyph-accent,var(--chrome-accent))]"
-                      : "text-muted-foreground/40 group-hover:text-muted-foreground"
-                  )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => selectSession(s.id)}
+                  aria-current={isActive ? "true" : undefined}
+                  aria-label={`${s.name}${s.pinned ? ", pinned" : ""}${isArchived ? ", archived" : ""}`}
+                  className="ai-session-row-main"
                 >
-                  <HugeiconsIcon icon={isTerminal ? ComputerTerminal02Icon : BubbleChatIcon} size={12} strokeWidth={1.75} />
-                </span>
-                <span className="ai-session-row-name">{s.name}</span>
-                {isTerminal && showTerminalBadge && (
-                  <span className="ai-session-terminal-badge shrink-0 rounded px-1 py-px text-[11px] font-medium">
-                    Terminal
+                  <span className="ai-session-row-icon" aria-hidden="true">
+                    <HugeiconsIcon icon={isTerminal ? ComputerTerminal02Icon : BubbleChatIcon} size={18} strokeWidth={1.6} />
                   </span>
-                )}
-                {state && (
-                  <span
-                    className={cn(
-                      "ai-session-state-badge shrink-0 rounded border px-1 py-px text-[11px] font-medium uppercase tracking-wide",
-                      state.className,
-                    )}
-                    title={state.label === "failure context" ? "This chat included failed terminal output as context" : state.label}
-                  >
-                    {statusLabel}
+                  <span className="ai-session-row-text">
+                    <span className="ai-session-row-title">
+                      <span className="ai-session-row-name">{s.name}</span>
+                    </span>
+                    <span className="ai-session-row-meta">
+                      <span className="ai-session-row-where">{meta}</span>
+                      {state && <span className={cn("ai-session-state-badge", `is-${state.tone}`)} title={state.title}>{state.label}</span>}
+                    </span>
                   </span>
-                )}
-              </span>
-              <span className="ai-session-preview sr-only">{preview}</span>
-            </button>
+                  <time className="ai-session-row-time" dateTime={new Date(s.updatedAt).toISOString()}>{compactSessionAge(s.updatedAt)}</time>
+                  <span className="ai-session-preview sr-only">{preview}</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" align="start" sideOffset={10} className="ai-session-tooltip">
+                <strong>{s.name}</strong>
+                {preview && preview !== "No messages yet" ? <span>{preview}</span> : null}
+              </TooltipContent>
+            </Tooltip>
 
-            {/* actions — hidden until hover/selected */}
-            <div className="ai-session-row-actions flex items-center gap-0.5 shrink-0">
+            {/* Pin stays one click away; the rest share one menu, over the
+                time slot, so the title never moves or is covered. */}
+            <div className="ai-session-row-actions">
               {!isArchived && <button
                 type="button"
                 onClick={() => setSessionPinned(s.id, !s.pinned)}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
+                className="ai-session-action"
                 title={s.pinned ? "Unpin" : "Pin"}
                 aria-label={`${s.pinned ? "Unpin" : "Pin"} ${s.name}`}
+                aria-pressed={Boolean(s.pinned)}
               >
                 <HugeiconsIcon icon={s.pinned ? PinOffIcon : PinIcon} size={16} strokeWidth={1.75} />
               </button>}
-              <button
-                type="button"
-                onClick={() => startRename(s.id, s.name)}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
-                title="Rename"
-                aria-label={`Rename ${s.name}`}
-              >
-                <HugeiconsIcon icon={PencilEdit01Icon} size={16} strokeWidth={1.75} />
-              </button>
-              {isArchived ? (
-                <button
-                  type="button"
-                  onClick={() => unarchiveSession(s.id)}
-                  className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
-                  title="Unarchive"
-                  aria-label={`Unarchive ${s.name}`}
-                >
-                  <HugeiconsIcon icon={Archive02Icon} size={16} strokeWidth={1.75} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => { archiveSession(s.id); if (isActive) setShowArchived(true); }}
-                  className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-muted hover:text-foreground"
-                  title="Archive"
-                  aria-label={`Archive ${s.name}`}
-                >
-                  <HugeiconsIcon icon={Archive02Icon} size={16} strokeWidth={1.75} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setDeleteId(s.id); }}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground/70 hover:bg-destructive/15 hover:text-destructive"
-                title="Delete"
-                aria-label={`Delete ${s.name}`}
-              >
-                <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
-              </button>
+              {/* Not modal: Rename and Delete hand focus to the name field and
+                  to Cancel, which a trapped menu would pull back. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="ai-session-action ai-session-more" title="More" aria-label={`More actions for ${s.name}`}>
+                    <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.75} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={4} className={cn(huskContextMenuContentClass, "ai-session-menu")} onCloseAutoFocus={keepFocus}>
+                  <DropdownMenuItem
+                    className={huskContextMenuItemClass}
+                    aria-label={`Rename ${s.name}`}
+                    onSelect={() => { menuKeepsFocusRef.current = true; startRename(s.id, s.name); }}
+                  >
+                    <HugeiconsIcon icon={PencilEdit01Icon} size={14} strokeWidth={1.7} aria-hidden="true" />Rename
+                  </DropdownMenuItem>
+                  {isArchived ? (
+                    <DropdownMenuItem className={huskContextMenuItemClass} aria-label={`Unarchive ${s.name}`} onSelect={() => unarchiveSession(s.id)}>
+                      <HugeiconsIcon icon={Archive02Icon} size={14} strokeWidth={1.7} aria-hidden="true" />Unarchive
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      className={huskContextMenuItemClass}
+                      aria-label={`Archive ${s.name}`}
+                      onSelect={() => { archiveSession(s.id); if (isActive) setShowArchived(true); }}
+                    >
+                      <HugeiconsIcon icon={Archive02Icon} size={14} strokeWidth={1.7} aria-hidden="true" />Archive
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="husk-context-menu-separator" />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    className={cn(huskContextMenuItemClass, huskContextMenuDangerClass)}
+                    aria-label={`Delete ${s.name}`}
+                    onSelect={() => { menuKeepsFocusRef.current = true; deleteTriggerRef.current = moreTrigger(); setDeleteId(s.id); }}
+                  >
+                    <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.7} aria-hidden="true" />Delete…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </>
         )}
@@ -457,6 +458,7 @@ export function AiTabPanel({
   };
 
   return (
+    <TooltipProvider delayDuration={450} skipDelayDuration={150}>
     <div ref={panelRef} className="ai-tab-panel relative flex h-full w-full overflow-hidden" data-compact={compact || undefined}>
       {compact && sidebarVisible && <button type="button" className="ai-session-backdrop" onClick={closeSidebar} tabIndex={-1} aria-label="Close chats" />}
       {/* Session sidebar */}
@@ -548,7 +550,7 @@ export function AiTabPanel({
         </div>
         <div className="ai-session-search px-2 pt-2">
           <div className="relative">
-            <HugeiconsIcon icon={Search01Icon} size={11} strokeWidth={1.75} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground/40" />
+            <HugeiconsIcon icon={Search01Icon} size={14} strokeWidth={1.75} className="pointer-events-none absolute top-1/2 -translate-y-1/2" />
             <input
               ref={inputRef}
               type="text"
@@ -557,7 +559,7 @@ export function AiTabPanel({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search chats and messages…"
-              className="h-7 w-full box-border rounded-md border border-border/50 bg-muted/20 pl-7 pr-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-primary/50 focus:bg-muted/40 transition-colors"
+              className="w-full box-border border border-border/50 bg-muted/20 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:bg-muted/40 transition-colors"
             />
           </div>
         </div>
@@ -570,13 +572,13 @@ export function AiTabPanel({
             <div className="flex flex-col gap-3">
               {pinnedList.length > 0 && (
                 <div className="flex flex-col gap-0.5" role="group" aria-label="Pinned">
-                  <div className="ai-session-date px-2 pb-0.5">Pinned</div>
+                  <div className="ai-session-date"><HugeiconsIcon icon={PinIcon} size={12} strokeWidth={1.8} aria-hidden="true" />Pinned</div>
                   {pinnedList.map((s) => sessionRow(s))}
                 </div>
               )}
               {groupedActive.map(([key, group]) => (
                 <div key={key} className="flex flex-col gap-0.5" role="group" aria-label={group.label}>
-                  <div className="ai-session-date px-2 pb-0.5" title={group.title}>
+                  <div className="ai-session-date" title={group.title}>
                     {group.label}
                   </div>
                   {group.items.map((s) => sessionRow(s))}
@@ -672,5 +674,6 @@ export function AiTabPanel({
         )}
       </div>
     </div>
+    </TooltipProvider>
   );
 }

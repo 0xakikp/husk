@@ -19,7 +19,7 @@
 .preview-start section { margin-top: 18px; }
 .preview-start h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
 .preview-start ul { margin: 0; padding: 0; list-style: none; }
-.preview-start li button { display: flex; width: 100%; min-height: 30px; align-items: center; gap: 10px; border: 0; border-radius: 6px; padding: 4px 8px; color: var(--foreground); background: transparent; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+.preview-start li button { display: flex; width: 100%; min-height: 30px; align-items: center; gap: 10px; border: 0; border-radius: var(--glyph-radius-sm); padding: 4px 8px; color: var(--foreground); background: transparent; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
 .preview-start li button:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .preview-start li button:focus-visible, .preview-start-link:focus-visible { outline: 1px solid var(--chrome-accent, var(--primary)); outline-offset: 1px; }
 .preview-start-name { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }

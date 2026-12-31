@@ -4,7 +4,7 @@
 .git-diff-counts { display: inline-flex; gap: 7px; margin-right: auto; }
 .git-diff-counts span:first-child { color: var(--git-addition); }
 .git-diff-counts span:last-child { color: var(--git-deletion); }
-.git-diff-toolbar button, .git-diff-stage, .git-diff-expanded-heading button { padding: 3px 7px; border: 1px solid var(--border); border-radius: 5px; color: inherit; background: transparent; font-family: var(--font-sans); font-size:12px; cursor: pointer; }
+.git-diff-toolbar button, .git-diff-stage, .git-diff-expanded-heading button { padding: 3px 7px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); color: inherit; background: transparent; font-family: var(--font-sans); font-size:12px; cursor: pointer; }
 .git-diff-toolbar button:hover, .git-diff-stage:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 9%, transparent); border-color: var(--primary); }
 .git-diff-toolbar button:focus-visible, .git-diff-stage:focus-visible, .git-diff-code:focus-visible { outline: 1px solid var(--primary); outline-offset: -1px; }
 .git-diff-hint, .git-diff-error, .git-diff-empty { margin: 0; padding: 7px 9px; font-size:11px; line-height: 1.5; }
@@ -23,7 +23,7 @@
 .git-diff-line-meta { color: var(--muted-foreground); }
 .git-diff-stage { position: sticky; right: 4px; flex: 0 0 auto; margin: 2px 4px 2px 8px; color: var(--primary); background: var(--card, #080808); }
 .git-diff-stage:disabled { opacity: .4; cursor: default; }
-.git-diff-expanded { position: fixed; z-index: 65; inset: 8vh max(20px, calc((100vw - 1120px) / 2)); display: flex; min-width: 0; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; background: var(--popover); box-shadow: var(--elev-3); overflow: hidden; }
+.git-diff-expanded { position: fixed; z-index: 65; inset: 8vh max(20px, calc((100vw - 1120px) / 2)); display: flex; min-width: 0; flex-direction: column; border: 1px solid var(--border); border-radius: var(--glyph-radius-lg); background: var(--popover); box-shadow: var(--elev-3); overflow: hidden; }
 .git-diff-expanded-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); }
 .git-diff-expanded-heading h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-sans); font-size: 14px; font-weight: 600; }
 .git-diff-expanded-heading button { font-size: 19px; }
@@ -49,7 +49,7 @@
 .git-diff-line-absent { background: color-mix(in srgb, var(--foreground) 3%, transparent); }
 /* Review conversations under their lines, and the button that starts one (PHASE10B §17). */
 .git-diff-line, .git-diff-split-side { position: relative; }
-.git-diff-comment { position: absolute; z-index: 1; top: 50%; left: 2px; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 4px; color: var(--primary-foreground, #fff); background: var(--primary); font: 600 12px/1 var(--font-sans); opacity: 0; cursor: pointer; transition: opacity var(--motion-fast, 120ms) var(--motion-ease, ease); }
+.git-diff-comment { position: absolute; z-index: 1; top: 50%; left: 2px; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; padding: 0; transform: translateY(-50%); border: 0; border-radius: var(--glyph-radius-xs); color: var(--primary-foreground, #fff); background: var(--primary); font: 600 12px/1 var(--font-sans); opacity: 0; cursor: pointer; transition: opacity var(--motion-fast, 120ms) var(--motion-ease, ease); }
 .git-diff-line:hover > .git-diff-comment, .git-diff-split-side:hover > .git-diff-comment, .git-diff-comment:focus-visible { opacity: 1; }
 .git-diff-comment:focus-visible { outline: 1px solid var(--foreground); outline-offset: 1px; }
 .git-diff-notes { display: block; padding: 6px 12px 8px 4.6em; border-block: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); background: color-mix(in srgb, var(--foreground) 3%, transparent); color: var(--foreground); font: 12px/1.5 var(--font-sans); white-space: normal; }

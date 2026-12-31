@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 it.each(["context-menu", "dropdown-menu"])("keeps shared %s surfaces compact, neutral, and viewport bounded", (name) => {
   const source = readFileSync(`src/components/ui/${name}.tsx`, "utf8");
-  expect(source).toContain("rounded-md border border-border bg-popover");
+  // A floating card on the geometry scale (rounded-xl, 12px) whose 6px inset
+  // (p-1.5) keeps the rounded-md rows concentric with it.
+  expect(source).toContain("rounded-xl border border-border bg-popover p-1.5");
+  expect(source).toMatch(/items-center gap-2 rounded-md /);
   expect(source).toContain("font-sans text-popover-foreground shadow-[var(--elev-2)]");
   expect(source).toContain("focus:bg-muted focus:text-foreground");
   expect(source).toContain("text-[12px] font-normal");
