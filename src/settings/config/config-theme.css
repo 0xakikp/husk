@@ -122,6 +122,9 @@
 .settings-native-form .cfg-setting:has(.cfg-block) .cfg-line.cfg-kv { display: block; max-width: none; margin-top: 10px; }
 .settings-native-form .cfg-setting:has(.cfg-block) .cfg-val { display: block; }
 .settings-native-form .cfg-setting:has(:is(.cfg-bool, .cfg-segmented)) .cfg-line.cfg-kv { flex: 0 0 auto; max-width: none; }
+/* A select keeps its natural width (its longest option) beside a long
+   description, which otherwise squeezes it until the value is cut off. */
+.settings-native-form .cfg-setting:has(.cfg-enum) .cfg-line.cfg-kv { flex-shrink: 0; }
 .settings-native-form > .cfg-file > .cfg-line:not(.cfg-kv) { margin: 8px 0; color: var(--muted-foreground); font-size: 13px; }
 
 /* ── Controls ──────────────────────────────────────────────────────────── */
