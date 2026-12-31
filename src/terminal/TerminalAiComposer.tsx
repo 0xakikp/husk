@@ -196,6 +196,11 @@ import "./GlyphAskCarbon.css";
 
 /** Shown in the context inspector when the active terminal holds output
  *  Production Guard kept out of the chat. */
+/** Beside Run in the full Ask Glyph view, which covers every terminal. */
+const FULL_VIEW_RUN_TARGET = {
+  text: "No terminal in view",
+  title: "Glyph runs a command only in a terminal you can see. Use Side by side to keep this conversation beside its terminal, then run the command there.",
+};
 const TERMINAL_HELD_REASON = "Terminal output: it shows command output Production Guard kept out of the chat. Share that result, or choose Attach anyway";
 
 type ComposerAttachment = {
@@ -776,9 +781,11 @@ export function TerminalAiComposer({
   const protectionAssignments = useProtectionAssignments();
   const autoApplyGuard = useMemo(() => autoApplyPolicy(workspacePath, [], protectionAssignments), [workspacePath, protectionAssignments]);
   const activeLeafId = activePane?.leafId ?? null;
-  /* Shown beside Run (gap 1): where a command goes and the level there. */
-  const runTarget = useMemo(() => runTargetSummary(protectionAssignments, activeLeafId),
-    [protectionAssignments, activeLeafId, activeTerminalCwd, activeRemoteTerminal.isRemote, activeRemoteTerminal.host]);
+  /* Shown beside Run (gap 1): where a command goes and the level there. The
+     full view covers every terminal, and Glyph writes only to the terminal in
+     view, so there it names none rather than the last one used. */
+  const runTarget = useMemo(() => variant === "full" ? FULL_VIEW_RUN_TARGET : runTargetSummary(protectionAssignments, activeLeafId),
+    [variant, protectionAssignments, activeLeafId, activeTerminalCwd, activeRemoteTerminal.isRemote, activeRemoteTerminal.host]);
   const currentWorkspacePath = currentTerminalWorkspace(activeTerminalCwd, activeWorkspaceRoot);
   const workspaceChangeKey = workspacePath && currentWorkspacePath
     ? `${workspacePath}\n${currentWorkspacePath}`
@@ -3408,6 +3415,7 @@ export function TerminalAiComposer({
                     <button
                       type="button"
                       role="switch"
+                      aria-label="Reviewable workspace edits"
                       aria-checked={Boolean(session.workspaceEditAccess && workspaceScopePath)}
                       disabled={!workspaceScopePath}
                       className={cn("composer-workspace-edit-toggle", session.workspaceEditAccess && workspaceScopePath && "is-enabled")}
@@ -3428,6 +3436,7 @@ export function TerminalAiComposer({
                     <button
                       type="button"
                       role="switch"
+                      aria-label="Auto-apply safe proposals"
                       aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}
                       disabled={!autoApplyGuard.allowed}
                       className={cn("composer-workspace-edit-toggle", subscriptionAutoApply && autoApplyGuard.allowed && "is-enabled")}

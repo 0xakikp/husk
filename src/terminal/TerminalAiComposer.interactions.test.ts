@@ -206,3 +206,13 @@ it("attaches no scrollback from a terminal that shows held output, and offers to
   expect(chip).toContain('aria-label="Terminal output held. Attach anyway, including the held output"');
   expect(source).toContain("{(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (");
 });
+
+it("names no terminal beside Run in the full view, where none is in view", () => {
+  expect(source).toContain('const runTarget = useMemo(() => variant === "full" ? FULL_VIEW_RUN_TARGET : runTargetSummary(protectionAssignments, activeLeafId),');
+  expect(source).toContain('text: "No terminal in view",');
+});
+
+it("names the workspace switches for assistive technology, not by their on/off text", () => {
+  expect(source).toContain('role="switch"\n                      aria-label="Reviewable workspace edits"');
+  expect(source).toContain('role="switch"\n                      aria-label="Auto-apply safe proposals"');
+});
