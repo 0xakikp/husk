@@ -153,6 +153,7 @@ describe("Focus Mode stylesheet", () => {
       ".precision-file-path",
       ".precision-footer",
       ".precision-surface-row > .composer-panel",
+      ".session-outline",
       ".precision-focus-optional",
       ".workflow-draft-bar",
     ]);

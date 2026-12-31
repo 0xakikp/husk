@@ -1286,7 +1286,7 @@ function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenF
 
 /* CORE tab-row actions for the active terminal: Split becomes Switch pane once
    the tab is split, Focus enters Focus Mode (the bar then shows Exit Focus),
-   and the outline opens the session Timeline. */
+   and the outline shows the Session outline beside the terminal (src/outline). */
 function PaneActions({ controls }: { controls: PaneControls }) {
   const split = controls.panes > 1;
   return (
