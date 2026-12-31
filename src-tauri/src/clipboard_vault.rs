@@ -138,8 +138,13 @@ async fn key_with_timeout(create: bool) -> Result<[u8; 32], String> {
     }
 }
 
+/// Every window can write the vault (Phase 12 audit): writes and the delete
+/// take turns, so two never share the temporary file.
+static VAULT_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
+    let _turn = VAULT_FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
@@ -200,6 +205,7 @@ pub async fn clipboard_vault_write(app: AppHandle, json: String) -> Result<(), S
 #[tauri::command]
 pub async fn clipboard_vault_clear(app: AppHandle) -> Result<(), String> {
     let path = vault_path(&app)?;
+    let _turn = VAULT_FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

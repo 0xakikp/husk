@@ -84,6 +84,51 @@ function merge(...lists: ClipItem[][]): ClipItem[] {
   return out.slice(0, MAX_ITEMS);
 }
 
+/* ── Several windows (Phase 12 audit) ──────────────────────────────────────
+   Each Glyph window runs its own copy of this module: the main window records
+   copies, and Settings can clear or remove them. A removal is kept here as a
+   tombstone (item ids, and a mark for the latest Clear; never text). Every
+   window applies it to what it holds when told (the storage event), and every
+   write applies it and keeps what the file already holds, so no window's
+   older list brings back what another removed or drops what another added. */
+const REMOVED_KEY = "glyph.clipboard.removed.v1";
+const MAX_REMOVED = 1000;
+type Removed = { clear: string | null; ids: string[] };
+
+function readRemoved(): Removed {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(REMOVED_KEY) ?? "null") as Partial<Removed> | null;
+    return {
+      clear: typeof parsed?.clear === "string" ? parsed.clear : null,
+      ids: Array.isArray(parsed?.ids) ? parsed.ids.filter((id): id is string => typeof id === "string") : [],
+    };
+  } catch {
+    return { clear: null, ids: [] };
+  }
+}
+
+/** The Clear this window has applied (it starts with the latest one). */
+let appliedClear = readRemoved().clear;
+
+function recordRemoved(ids: Iterable<string>, clear = false): void {
+  const current = readRemoved();
+  const known = new Set(current.ids);
+  const added = [...new Set(ids)].filter((id) => !known.has(id));
+  if (!added.length && !clear) return;
+  const next: Removed = {
+    clear: clear ? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}` : current.clear,
+    ids: [...added, ...current.ids].slice(0, MAX_REMOVED),
+  };
+  if (clear) appliedClear = next.clear;
+  try { localStorage.setItem(REMOVED_KEY, JSON.stringify(next)); } catch { /* unavailable: this window still applies it */ }
+}
+
+function withoutRemoved(items: ClipItem[], removed: Removed = readRemoved()): ClipItem[] {
+  if (!removed.ids.length) return items;
+  const ids = new Set(removed.ids);
+  return items.filter((item) => !ids.has(item.id));
+}
+
 let history: ClipItem[] = [];
 /** What the encrypted file holds, whatever the current mode. */
 let saved: ClipItem[] = [];
@@ -102,9 +147,11 @@ let writeProblem = false;
 let writing: Promise<void> = Promise.resolve();
 function persist(): Promise<void> {
   if (mode() !== "saved" || vault.phase !== "ready") return writing;
-  const snapshot = history;
   writing = writing.then(async () => {
     try {
+      // What another window wrote stays; what any window removed stays gone.
+      const stored = await backend.read().then(parseItems, () => saved);
+      const snapshot = withoutRemoved(merge(history, stored));
       await backend.write(JSON.stringify(snapshot));
       saved = snapshot;
       if (writeProblem) { writeProblem = false; setVault({ problem: null }); }
@@ -165,15 +212,17 @@ export function hydrateClipVault(): Promise<void> {
       } catch (error) {
         setVault({ problem: `Older clipboard history was not migrated and stays where it was: ${String(error)}` });
       }
-      saved = stored;
+      const kept = withoutRemoved(stored);
+      saved = kept;
       setVault({ phase: "ready", reason: null, locked: false });
       if (mode() === "saved") {
         // Items copied while the vault was opening stay, newest first; the
-        // file is rewritten only when there are such items.
+        // file is rewritten only when there are such items, or when it still
+        // holds one that another window removed.
         const copiedWhileOpening = history.length > 0;
-        history = merge(history, stored);
+        history = withoutRemoved(merge(history, kept));
         emit();
-        if (copiedWhileOpening) await persist();
+        if (copiedWhileOpening || kept.length !== stored.length) await persist();
       }
     } catch (error) {
       setVault({ phase: "unavailable", reason: `Encrypted clipboard history could not be opened: ${String(error)}`, locked: true });
@@ -228,6 +277,7 @@ export function pushClip(text: string, opts: { private?: boolean } = {}): ClipSk
 }
 
 export function deleteClip(id: string): void {
+  recordRemoved([id]);
   history = history.filter((t) => t.id !== id);
   void persist();
   emit();
@@ -236,6 +286,7 @@ export function deleteClip(id: string): void {
 /** Clear everything: this launch's items, the encrypted file and any older
  *  plaintext copy. User action only (the UI confirms first). */
 export async function clearClips(): Promise<void> {
+  recordRemoved([...history, ...saved].map((item) => item.id), true);
   history = [];
   saved = [];
   emit();
@@ -259,6 +310,7 @@ export function sensitiveClips(): ClipItem[] {
  *  plaintext copy. */
 export async function removeClips(ids: Iterable<string>): Promise<void> {
   const remove = new Set(ids);
+  recordRemoved(remove);
   history = history.filter((item) => !remove.has(item.id));
   const keptSaved = saved.filter((item) => !remove.has(item.id));
   try {
@@ -273,11 +325,50 @@ export async function removeClips(ids: Iterable<string>): Promise<void> {
   if (keptSaved.length !== saved.length && vault.phase === "ready") {
     if (mode() === "saved") await persist();
     else {
-      const snapshot = keptSaved;
-      writing = writing.then(() => backend.write(JSON.stringify(snapshot)).then(() => { saved = snapshot; }));
+      writing = writing.then(async () => {
+        try {
+          const stored = withoutRemoved(await backend.read().then(parseItems, () => keptSaved));
+          await backend.write(JSON.stringify(stored));
+          saved = stored;
+        } catch (error) {
+          setVault({ problem: `Could not remove items from the saved history file: ${String(error)}` });
+        }
+      });
       await writing;
     }
   }
+}
+
+/** What another window removed or cleared (its tombstone changed): drop it
+ *  here too, and rewrite the file when this window's list held any of it, in
+ *  case a write from here brought it back meanwhile. */
+function applyRemovedElsewhere(): void {
+  const removed = readRemoved();
+  let changed = false;
+  if (removed.clear !== null && removed.clear !== appliedClear) {
+    appliedClear = removed.clear;
+    // Whatever this window still holds is older than that Clear.
+    recordRemoved([...history, ...saved].map((item) => item.id));
+    changed = history.length > 0 || saved.length > 0;
+    history = [];
+    saved = [];
+  }
+  const keptHistory = withoutRemoved(history);
+  const keptSaved = withoutRemoved(saved);
+  if (keptHistory.length !== history.length || keptSaved.length !== saved.length) changed = true;
+  history = keptHistory;
+  saved = keptSaved;
+  if (!changed) return;
+  emit();
+  void persist();
+}
+
+try {
+  window.addEventListener("storage", (event) => {
+    if (event.key === REMOVED_KEY) applyRemovedElsewhere();
+  });
+} catch {
+  // No window (isolated tests).
 }
 
 /** How many items are stored on disk (encrypted or older plaintext). */

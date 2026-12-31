@@ -180,3 +180,114 @@ describe("encrypted storage and migration", () => {
     expect(vault.items()!.map(c => c.text)).toEqual(["during open", "older"]);
   });
 });
+
+/* Phase 12 audit: every window runs its own copy of the store. Two module
+   instances share localStorage and one vault, as Glyph's main and Settings
+   windows do; the storage event that tells the other window is dispatched by
+   hand (happy-dom does not send it between instances). */
+describe("several windows", () => {
+  const REMOVED = "glyph.clipboard.removed.v1";
+  const file = () => [
+    { id: "a", text: "npm test", createdAt: 3 },
+    { id: "b", text: `token=${FAKE_GITHUB_TOKEN}`, createdAt: 2 },
+    { id: "c", text: "make build", createdAt: 1 },
+  ];
+
+  async function secondWindow(vault: ReturnType<typeof fakeVault>) {
+    vi.resetModules();
+    const store = await import("./store");
+    store.setClipVaultBackendForTests(vault.backend);
+    await store.hydrateClipVault();
+    await store.settleClipVault();
+    return store;
+  }
+  const tell = () => window.dispatchEvent(new StorageEvent("storage", { key: REMOVED }));
+
+  it("a removal in Settings stays removed when the main window saves next", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    const settings = await secondWindow(vault);
+    await settings.removeClips(["b"]);
+    expect(vault.items()!.map(c => c.id)).toEqual(["a", "c"]);
+    // The main window copies before it hears of the removal.
+    main.pushClip("git log");
+    await main.settleClipVault();
+    expect(vault.items()!.map(c => c.text)).toEqual(["git log", "npm test", "make build"]);
+    tell();
+    await main.settleClipVault();
+    expect(main.getClips().map(c => c.id)).not.toContain("b");
+    expect(main.sensitiveClips()).toEqual([]);
+    expect(localStorage.getItem(REMOVED)).not.toContain("token");
+  });
+
+  it("a removal in Settings keeps what the main window copied after Settings opened", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    const settings = await secondWindow(vault);
+    main.pushClip("copied later");
+    await main.settleClipVault();
+    await settings.removeClips(["b"]);
+    expect(vault.items()!.map(c => c.text)).toEqual(["copied later", "npm test", "make build"]);
+  });
+
+  it("a Clear in Settings clears the main window too, and nothing comes back", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    const settings = await secondWindow(vault);
+    main.pushClip("only the main window knows");
+    await main.settleClipVault();
+    await settings.clearClips();
+    expect(vault.items()).toBeNull();
+    // A write from the main window before it hears of the Clear.
+    main.pushClip("in flight");
+    await main.settleClipVault();
+    expect(vault.items()!.length).toBeGreaterThan(0);
+    tell();
+    await main.settleClipVault();
+    expect(main.getClips()).toEqual([]);
+    expect(vault.items()).toEqual([]);
+    // Copying works as before afterwards, in either window's view.
+    main.pushClip("after the clear");
+    await main.settleClipVault();
+    expect(vault.items()!.map(c => c.text)).toEqual(["after the clear"]);
+    tell();
+    await settings.settleClipVault();
+    expect(settings.getClips()).toEqual([]);
+  });
+
+  it("a deletion in the main window reaches Settings' review list", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    const settings = await secondWindow(vault);
+    expect(settings.sensitiveClips().map(c => c.id)).toEqual(["b"]);
+    main.deleteClip("b");
+    await main.settleClipVault();
+    tell();
+    expect(settings.sensitiveClips()).toEqual([]);
+    expect(settings.savedClipCount()).toBe(2);
+  });
+
+  it("a window that opens later does not show, and drops, an item another window removed", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    main.deleteClip("b");
+    await main.settleClipVault();
+    // An older write brought it back before this window opened.
+    vault.state.file = JSON.stringify(file());
+    const settings = await secondWindow(vault);
+    expect(settings.getClips().map(c => c.id)).toEqual(["a", "c"]);
+    expect(vault.items()!.map(c => c.id)).toEqual(["a", "c"]);
+  });
+
+  it("a removal while history is not saved rewrites the file from what it holds", async () => {
+    const vault = fakeVault({ file: file() });
+    const { store: main } = await load("saved", vault);
+    main.pushClip("copied later");
+    await main.settleClipVault();
+    const settings = await secondWindow(vault);
+    (await import("../settings/preferences")).setPrefs({ clipboardHistory: "session" });
+    vault.state.file = JSON.stringify([{ id: "z", text: "written elsewhere", createdAt: 9 }, ...file()]);
+    await settings.removeClips(["b"]);
+    expect(vault.items()!.map(c => c.id)).toEqual(["z", "a", "c"]);
+  });
+});
