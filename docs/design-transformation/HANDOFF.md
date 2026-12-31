@@ -1,8 +1,14 @@
-# Live handoff · 2026-12-31 · Final sprint (feature freeze, P0/P1/P2); Production Guard integrated and verified natively; conversations on the code verified natively; the developer browser integrated, its native checks partly run
+# Live handoff · 2026-12-31 · Stopped at the Phase 12 gate for the independent Astra audit; final sprint (feature freeze, P0/P1/P2) done but for what waits on the operator
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 
 **Extended authorization (operator, 2026-12-24, while away):** continue autonomously from the actual state through Phase 11: the rest of 10A, 10B (including repository awareness and multi-account identity), 10C, 10D, the outstanding design requirements (CORE fidelity in all four appearances, tab sizing and overflow, Ask Glyph library and parity, Context Bar, Beautiful Logs, Task Mode and approvals, quit protection) and Phase 11 validation on isolated representative projects. Make reasonable, reversible decisions within the roadmap, document blockers and continue. Keep committing and pushing verified checkpoints to `origin/design/transformation`, updating this handoff before each push. Maintain a consolidated return-review package and a hands-on acceptance checklist by feature throughout. The same boundaries apply, plus: no change to repository visibility or licensing. Stop at the Phase 12 gate without declaring the audit complete; no Phase 13, merge, rename or publishing without explicit approval.
+
+**Phase 12 gate (2026-12-31).** Development stops here for the independent Astra audit. The audit is not declared complete: it is Astra's.
+- **Done:** P0 items 1–3; the pull request brief (PHASE10B §13–§18, against a mocked provider); 10C (PHASE10C §13–§20); 10D (PHASE10D §1–§2, PHASE10D_BROWSER); Phase 11's hardening (PHASE11 §1–§9).
+- **Not done, and why:** Phase 11's acceptance projects need an engine authorized for the run (PHASE11 §10). The native checks under *Outstanding native interaction checks* need a real pointer, an unlocked screen, or an engine beyond the fixture. Phase 10E has no brief. Real-remote GitHub verification has no authorized test account.
+- **For the operator:** the pending decisions and the P2 deferrals below.
+- **Where:** `design/transformation`, pushed, with the last full regression below. Nothing was merged, released, renamed, versioned or published.
 
 **Final sprint (operator brief 2026-12-30): feature freeze.** Only the approved roadmap is finished; nothing new is added. One worker runs beside the lead (swap 20.3 of 21.5 GB in use, 30 GB of disk free). The integrated worktrees `context`, `harden` and `identity` were removed; their branches stay.
 - **P0, security and release blockers:**
@@ -32,7 +38,7 @@
   Each SSH Pilot step already waits for approval on a card that names the host.
 
 **Now:**
-- Phase 11 hardening is done: per-window command access and a strict content security policy, verified natively in the main, Settings and Ask windows ([PHASE11.md](PHASE11.md) §1–§4, `31e68a0`, `de80a3d`). The acceptance projects have not started.
+- Phase 11 hardening is done: per-window command access and a strict content security policy, verified natively in the main, Settings and Ask windows ([PHASE11.md](PHASE11.md) §1–§4, `31e68a0`, `de80a3d`). The acceptance projects have not run: their AI steps need an authorized engine (§10).
 - **Terminal output could run commands** (critical, found 2026-12-25): the bridge's `husk cp`, triggered by anything a terminal displayed, typed a command line into the shell. Confirmed natively, removed (`844ec56`) and confirmed again; every other report the shell integration prints could be forged by output too; since 2026-12-30 each shell has a key and Glyph believes only keyed reports once it has seen one (PHASE11 §7, PRODUCTION_GUARD A8). Seven call sites sent arguments Tauri ignored, among them Git timeouts; fixed and test-guarded (PHASE11 §8, `072c8c6`).
 - The command failure notification is refined in the CORE material (operator brief 2026-12-25): a floating note in one line or two, stacked in narrow panes and keyed by its failure. It is verified natively in four appearances, in split panes, narrow windows, beside the docked chat and in a remote session ([PHASE11.md](PHASE11.md) §9, `2ec97d3`).
 - 10D's local cloud, Terraform and Python context is integrated from `ws/context`, and the Context Bar shows it: AWS, Google Cloud, Terraform, Azure, Oracle Cloud, virtualenvs and Conda, each with where it came from and never as signed in. Verified natively in four appearances with synthetic configuration ([PHASE10D.md](PHASE10D.md) §1, `b915b08`, `fbf017f`).
@@ -238,14 +244,14 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is integrated and its native checks are done (PHASE10D_BROWSER §10, 2026-12-31). The sandbox's browser fixtures are deleted, and the integrated `browser` and `guard` worktrees are removed; their branches stay.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19), and 10D's cloud and Terraform selections in the review (PHASE10D §2), and the AI review of a pull request's head with its findings drafted as line comments (PHASE10B §18), and agent orchestration's core (PHASE10C §20). Phase 11's acceptance projects wait for an authorized engine (PHASE11 §10). The real-pointer native checks are next.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19), and 10D's cloud and Terraform selections in the review (PHASE10D §2), and the AI review of a pull request's head with its findings drafted as line comments (PHASE10B §18), and agent orchestration's core (PHASE10C §20). Phase 11's acceptance projects wait for an authorized engine (PHASE11 §10). The real-pointer native checks need Glyph in front and the real pointer, which this run does not take from the operator's Mac, so they are carried to the audit.
 - Phase 10E waits for the operator's brief.
-- Stop at the Phase 12 gate.
+- Stopped at the Phase 12 gate (2026-12-31).
 
 **Parallel development** below is the live record.
 
-Last full regression (AI review of a pull request's head, with findings drafted as line comments, 2026-12-31):
-- Vitest: 451 files (450 passed, 1 skipped) / 7,153 tests passed / 10 skipped, with two workers. An earlier run under heavy machine load (load average 23–29, from other programs) timed out 21 tests in four files this work does not touch; they passed once the load fell. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (agent orchestration's core, 2026-12-31, at the Phase 12 gate):
+- Vitest: 453 files (452 passed, 1 skipped) / 7,158 tests passed / 10 skipped, with two workers. Two earlier runs under heavy load from other programs (load average 23–68) timed out tests in files this work does not touch; with longer timeouts they passed, except two shell tests that keep their own 4-second limit, and the run above, at normal load, passed whole. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 359.
 - Coverage: 68 rows / 149 refs / 169 commands.
 - round02, updater, updates.test and the diff check pass.
