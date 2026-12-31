@@ -3,7 +3,7 @@ import { callMcpTool } from "../mcp/client";
 import { mcpCommandLine, mcpServerFingerprint, type McpBinding } from "../mcp/binding";
 import { mcpServerTools } from "../mcp/servers";
 import { loadMcpServers } from "../mcp/store";
-import { addPendingEdit, applyPendingEdit, getPendingEdits, isAutoApplyEligible, removePendingEdit, replaceVerifiedEdit, type PendingEdit } from "./pendingEdits";
+import { addPendingEdit, applyPendingEdit, getPendingEdits, isAutoApplyEligibleChecked, removePendingEdit, replaceVerifiedEdit, type PendingEdit } from "./pendingEdits";
 import {
   buildCodebaseIndex,
   formatSearchResults,
@@ -17,6 +17,8 @@ import { sshReadDirScoped, sshReadFileScoped } from "../remote/remoteFs";
 import { getActiveRemoteTerminal } from "./terminalContext";
 import { loadRemoteProjectLensSnapshot } from "./remoteProjectLens";
 import { scanForSecrets } from "./contextItems";
+import { getAllSessions } from "./sessionStore";
+import { integrationRefusal } from "../guard/externalAgents";
 import {
   normalizeRemoteWorkspace,
   resolveRemoteWorkspacePath,
@@ -183,7 +185,7 @@ async function proposeEdit(
   checkCancellation(context);
   const pending = addPendingEdit(edit);
   const activity = edit.operation === "create" ? "propose file" : edit.operation === "overwrite" ? "propose overwrite" : "propose edit";
-  if (context.autoApply && isAutoApplyEligible(pending)) {
+  if (context.autoApply && await isAutoApplyEligibleChecked(pending)) {
     checkCancellation(context);
     const applied = await applyPendingEdit(pending, { signal: context.signal });
     if (applied.ok) {
@@ -338,6 +340,17 @@ export async function executeHuskAction(
         // GitHub integration, which enforces GITHUB_READ_ONLY itself, may skip
         // the queue.
         const inlineReadOnly = server.readOnly === true && server.integration === "github";
+        // Production Guard (Phase 12 audit): no other integration runs where
+        // the work is Production protected; asked when proposed and again
+        // when an approval runs it.
+        if (!inlineReadOnly) {
+          // A tool call from an API model carries no workspace; the
+          // conversation's own is the one it works in.
+          const workspace = context.workspaceRoot ?? (context.sessionId ? getAllSessions().find((item) => item.id === context.sessionId)?.workspacePath : undefined);
+          const refusal = await integrationRefusal(server.name, workspace);
+          if (refusal) return { state: "refused", summary: `${server.name} does not run where the work is Production protected`, result: `Nothing ran: ${refusal}`, activity: actionLabel };
+          checkCancellation(context);
+        }
         const runsNow = inlineReadOnly || context.confirmMcpCall === true;
         // PRODUCTION_GUARD gap 8: an approval is for the program, arguments,
         // folder and environment shown on its card, and the tool as declared

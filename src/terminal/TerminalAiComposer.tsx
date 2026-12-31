@@ -102,7 +102,7 @@ import { repositoryChange, repositoryKey, repositoryLabel, type RepositoryChange
 import { headLabel } from "../git/repositoryWording";
 import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
 import { useProtectionAssignments } from "../guard/assignments";
-import { autoApplyPolicy } from "../guard/autoApply";
+import { autoApplyPolicy, autoApplyPolicyChecked } from "../guard/autoApply";
 import { captureScreenCommandTarget, stageScreenCommand } from "./stageScreenCommand";
 import { getActiveTerminalLeafId } from "./registry";
 import { recordTimelineEvent } from "../timeline/store";
@@ -2056,7 +2056,7 @@ export function TerminalAiComposer({
       const workspaceEditAccess = Boolean(session.workspaceEditAccess && workspaceScopePath);
       const subscriptionEditAccess = provider.kind === "cli" && workspaceEditAccess && !remoteWorkspace;
       const subscriptionAutoApplyActive = workspaceEditAccess && subscriptionAutoApply && !remoteWorkspace
-        && autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();
+        && (await autoApplyPolicyChecked(workspacePath)).allowed && !await taskEditsHeld();
       pendingSendRef.current = null;
       setBudgetPrompt(null);
       setSensitivePrompt(null);

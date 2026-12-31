@@ -67,6 +67,7 @@ export async function runPendingMcpAction(id: string): Promise<HuskActionResult 
       } else {
         result = await executeHuskAction(action.request, {
           sessionId: action.sessionId,
+          workspaceRoot: session.workspacePath,
           fileToolsEnabled: prefs.aiFileToolsEnabled,
           mcpToolsEnabled: prefs.aiMcpToolsEnabled,
           confirmMcpCall: true,

@@ -440,6 +440,12 @@ fn resolve_kubernetes(
 }
 
 fn resolve_docker(request: &ContextRequest, cwd: &Path) -> Result<DockerContext, &'static str> {
+    // Docker itself puts DOCKER_HOST before DOCKER_CONTEXT and the saved
+    // context: with it set, a command reaches that host, whatever context is
+    // named (Phase 12 audit).
+    if request.docker_host {
+        return Err("DOCKER_HOST overrides the configured Docker context in this terminal.");
+    }
     if let Some(context) = request
         .docker_context
         .as_deref()
@@ -452,9 +458,6 @@ fn resolve_docker(request: &ContextRequest, cwd: &Path) -> Result<DockerContext,
             context: context.to_owned(),
             source: "shell",
         });
-    }
-    if request.docker_host {
-        return Err("DOCKER_HOST overrides the configured Docker context in this terminal.");
     }
     let config_dir = request
         .docker_config
@@ -1042,15 +1045,25 @@ mod tests {
     }
 
     #[test]
-    fn docker_shell_context_beats_host_and_configuration_without_reading_it() {
+    fn docker_shell_context_beats_configuration_without_reading_it() {
         let fixture = Fixture::new();
         let mut request = fixture.request();
         request.docker_context = Some("orbstack".into());
-        request.docker_host = true;
         request.docker_config = Some("missing".into());
         let selected = resolve(request).docker.unwrap();
         assert_eq!(selected.context, "orbstack");
         assert_eq!(selected.source, "shell");
+    }
+
+    #[test]
+    fn docker_host_beats_a_named_shell_context_as_docker_does() {
+        let fixture = Fixture::new();
+        let mut request = fixture.request();
+        request.docker_context = Some("orbstack".into());
+        request.docker_host = true;
+        let result = resolve(request);
+        assert!(result.docker.is_none());
+        assert!(result.docker_reason.unwrap().starts_with("DOCKER_HOST"));
     }
 
     #[test]

@@ -5,8 +5,21 @@ const fixtures = vi.hoisted(() => ({
   events: [] as Record<string, unknown>[],
   beforeEvent: undefined as (() => void) | undefined,
   assignments: [] as Array<{ kind: "workspace"; value: string; level: "protected" | "reviewed" | "trusted" }>,
+  links: new Map<string, string>(),
 }));
 vi.mock("../guard/assignments", () => ({ getProtectionAssignments: () => fixtures.assignments }));
+// guard_canonical_paths: fixture links; every other command fails as it does
+// outside the app.
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(async (command: string, args?: { paths?: string[] }) => {
+    if (command !== "guard_canonical_paths") throw new Error(`unexpected ${command}`);
+    return (args?.paths ?? []).map((path) => {
+      for (const [link, target] of fixtures.links) if (path === link || path.startsWith(`${link}/`)) return target + path.slice(link.length);
+      return path;
+    });
+  }),
+}));
 vi.mock("ai", () => ({
   streamText: vi.fn(() => ({ fullStream: (async function* () {
     for (const event of fixtures.events) { fixtures.beforeEvent?.(); yield event; }
@@ -36,7 +49,7 @@ function config(id = "openai"): ChatConfig {
   const provider = PROVIDERS.find((item) => item.id === id)!;
   return { provider, model: provider.defaultModel, apiKey: "fixture-key", baseURL: provider.baseURL || "" };
 }
-beforeEach(() => { fixtures.events = []; fixtures.beforeEvent = undefined; fixtures.assignments = []; });
+beforeEach(() => { fixtures.events = []; fixtures.beforeEvent = undefined; fixtures.assignments = []; fixtures.links = new Map(); });
 
 describe("AI request images and endpoints", () => {
   it("does not apply Codex subscription retirement rules to API model requests", async () => {
@@ -82,6 +95,14 @@ describe("request cancellation", () => {
     controller.abort();
     await expect(streamChat(config(id), "", [{ role: "user", content: "hello" }], vi.fn(), undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     expect(streamText).not.toHaveBeenCalled();
+    expect(runCodexCli).not.toHaveBeenCalled();
+  });
+
+  it("starts no signed-in CLI through a link to a Production protected folder", async () => {
+    fixtures.assignments = [{ kind: "workspace", value: "/srv/prod", level: "protected" }];
+    fixtures.links.set("/home/me/prod-link", "/srv/prod");
+    await expect(streamChat({ ...config("codex"), workspacePath: "/home/me/prod-link/api" }, "", [{ role: "user", content: "hello" }], vi.fn()))
+      .rejects.toThrow("Codex did not start: the workspace /home/me/prod-link/api is Production protected.");
     expect(runCodexCli).not.toHaveBeenCalled();
   });
 

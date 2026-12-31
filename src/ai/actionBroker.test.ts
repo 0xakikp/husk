@@ -8,7 +8,9 @@ const fixtures = vi.hoisted(() => ({
   mcpIntegration: "github" as "github" | undefined,
   mcpCommand: "fixture-mcp",
   mcpToolFingerprint: "a".repeat(64),
+  assignments: [] as import("../guard/policy").ProtectionAssignment[],
 }));
+vi.mock("../guard/assignments", () => ({ getProtectionAssignments: () => fixtures.assignments }));
 vi.mock("../fs", () => ({
   readDirScoped: vi.fn(async () => []),
   readFileScoped: vi.fn(async (path: string) => {
@@ -73,6 +75,7 @@ beforeEach(() => {
   fixtures.mcpIntegration = "github";
   fixtures.mcpCommand = "fixture-mcp";
   fixtures.mcpToolFingerprint = "a".repeat(64);
+  fixtures.assignments = [];
 });
 
 describe("workspace action permission boundary", () => {
@@ -149,6 +152,54 @@ describe("workspace action permission boundary", () => {
     expect(readFileScoped).toHaveBeenCalledTimes(1);
     expect(getPendingEdits()).toEqual([]);
     expect(writeNewFileScoped).not.toHaveBeenCalled();
+  });
+});
+
+describe("Production Guard: integrations where the work is Production protected", () => {
+  const prod = [{ kind: "workspace" as const, value: "/workspace", level: "protected" as const }];
+
+  it("refuses an integration's tool before anything starts, and again when an approval runs it", async () => {
+    fixtures.readOnlyMcp = false;
+    fixtures.mcpIntegration = undefined;
+    fixtures.assignments = prod;
+    const proposed = await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: { value: "change" } }, context());
+    expect(proposed).toMatchObject({ state: "refused", summary: "Integration does not run where the work is Production protected" });
+    expect(proposed.result).toMatch(/^Nothing ran: Integration did not run: the workspace \/workspace is Production protected\./);
+    expect(getPendingMcpActions()).toHaveLength(0);
+    expect(mcpServerTools).not.toHaveBeenCalled();
+    expect(await executeHuskAction(await approvedCall({ value: "change" }), { ...context(), confirmMcpCall: true })).toMatchObject({ state: "refused" });
+    expect(callMcpTool).not.toHaveBeenCalled();
+  });
+
+  it("takes the conversation's workspace when a tool call carries none", async () => {
+    fixtures.readOnlyMcp = false;
+    fixtures.mcpIntegration = undefined;
+    fixtures.assignments = prod;
+    const result = await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, { sessionId: fixtures.session.id, fileToolsEnabled: false, mcpToolsEnabled: true });
+    expect(result.state).toBe("refused");
+    expect(getPendingMcpActions()).toHaveLength(0);
+  });
+
+  it("asks about the workspace the tool works in, not only the conversation's", async () => {
+    fixtures.readOnlyMcp = false;
+    fixtures.mcpIntegration = undefined;
+    fixtures.assignments = [{ kind: "workspace", value: "/srv/prod", level: "protected" }];
+    const result = await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, { ...context(), workspaceRoot: "/srv/prod/api" });
+    expect(result).toMatchObject({ state: "refused" });
+    expect(result.result).toMatch(/the workspace \/srv\/prod\/api is Production protected/);
+  });
+
+  it("queues it as before where nothing is protected", async () => {
+    fixtures.readOnlyMcp = false;
+    fixtures.mcpIntegration = undefined;
+    fixtures.assignments = [{ kind: "workspace", value: "/elsewhere", level: "protected" }];
+    expect(await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, context())).toMatchObject({ state: "queued" });
+  });
+
+  it("still lets the built-in read-only GitHub integration read there", async () => {
+    fixtures.assignments = prod;
+    vi.mocked(callMcpTool).mockResolvedValueOnce({ content: [{ type: "text", text: "pull request #4" }] });
+    expect(await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, context())).toMatchObject({ state: "complete" });
   });
 });
 

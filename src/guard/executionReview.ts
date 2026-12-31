@@ -283,6 +283,35 @@ async function canonicalForms(plan: FolderPlan, folder: string | null, assignmen
   return result;
 }
 
+/** Programs that print what is in the files they are given, so where those
+ *  files lead decides what their output can show. */
+const CONTENT_READERS = new Set([
+  "cat", "tac", "nl", "head", "tail", "less", "more", "bat", "batcat", "view",
+  "grep", "egrep", "fgrep", "rg", "ag", "ack", "jq", "yq", "awk", "gawk", "mawk", "sed",
+  "sort", "uniq", "cut", "paste", "column", "diff", "colordiff", "comm",
+  "xxd", "hexdump", "od", "strings", "base64", "fold", "fmt", "pr", "rev", "iconv", "plutil",
+]);
+
+function readsFileContents(classification: CommandClassification): boolean {
+  return classification.invocations.some((item) => item.host === null && item.container === null
+    && CONTENT_READERS.has(item.program.slice(item.program.lastIndexOf("/") + 1)));
+}
+
+/** The paths a local command names that lead, through a link, to a file
+ *  whose name marks credentials: `deploy/settings.yaml` that is
+ *  `~/.kube/config`. The path as written looks ordinary, so without this its
+ *  output would count as ordinary too. Only names are resolved; no file is
+ *  opened. */
+async function linkedCredentials(raw: readonly string[]): Promise<string[]> {
+  const literal = [...new Set(raw.filter((path) => literalStart(path).rest === ""))].slice(0, CANONICAL_LIMIT);
+  if (!literal.length) return [];
+  const answers = await canonicalLocalPaths(literal);
+  return literal.filter((path, index) => {
+    const canonical = answers[index];
+    return canonical !== null && canonical !== path && scanForSecrets(canonical, "").length > 0 && scanForSecrets(path, "").length === 0;
+  });
+}
+
 /* ── Facts ───────────────────────────────────────────────────────────────── */
 
 const joinValues = (values: readonly string[], limit = 4) => {
@@ -520,8 +549,15 @@ export async function prepareExecutionReview(command: string, options: Execution
   const assignments = options.assignments ?? getProtectionAssignments();
   const assigned = assignments.some((assignment) => assignment.kind === "workspace" && assignment.level !== "trusted");
   const plan = evidence.location.kind === "local" ? planFolders(classification, evidence.folder, home, assigned) : null;
-  // With nothing assigned above Trusted development, no spelling can matter.
-  const canonical = plan && assigned ? await canonicalForms(plan, evidence.folder, assignments) : null;
+  // With nothing assigned above Trusted development, no spelling can matter
+  // to protection; where a path leads matters to what its output shows.
+  const [canonical, linked] = await Promise.all([
+    plan && assigned ? canonicalForms(plan, evidence.folder, assignments) : Promise.resolve(null),
+    plan && readsFileContents(classification) ? linkedCredentials(plan.raw) : Promise.resolve([] as string[]),
+  ]);
+  const reviewed: CommandClassification = linked.length
+    ? { ...classification, sensitive: "secrets", reasons: [...classification.reasons, `${joinValues(linked)} ${linked.length === 1 ? "leads" : "lead"} through a link to a credential file.`] }
+    : classification;
   const protection = resolveProtection({
     location: evidence.location,
     components,
@@ -533,14 +569,14 @@ export async function prepareExecutionReview(command: string, options: Execution
   }, canonical?.assignments.length ? [...assignments, ...canonical.assignments] : assignments);
   const credentialText = scanForSecrets("command", exact);
   const change = options.expectRepository ? repositoryChange(options.expectRepository, repository) : null;
-  const decision = decide(exact, classification, evidence, components, protection, credentialText, change, options);
-  const facts = buildFacts(exact, { classification, evidence, components, observed, plan }, options);
-  const sensitive: SensitiveKind | null = classification.sensitive === "secrets" || credentialText.length ? "secrets" : classification.sensitive;
+  const decision = decide(exact, reviewed, evidence, components, protection, credentialText, change, options);
+  const facts = buildFacts(exact, { classification: reviewed, evidence, components, observed, plan }, options);
+  const sensitive: SensitiveKind | null = reviewed.sensitive === "secrets" || credentialText.length ? "secrets" : reviewed.sensitive;
   return {
     id: `review-${Date.now().toString(36)}-${++sequence}`,
     path: options.path,
     command: exact,
-    classification,
+    classification: reviewed,
     evidence,
     components,
     protection,

@@ -44,6 +44,7 @@
     "allow-gemini-cli-available",
     "allow-gemini-cli-start",
     "allow-gemini-cli-stop",
+    "allow-guard-canonical-paths",
     "allow-home-dir",
     "allow-kimi-cli-available",
     "allow-kimi-cli-start",

@@ -921,7 +921,8 @@ describe("second review: other spellings of an assigned folder", () => {
 
   it("asks nothing native while no folder is assigned above Trusted development", async () => {
     fake.links.set("/srv/app/deploy", "/srv/prod");
-    expect((await review("cat deploy/app.conf", [ws("/srv/app", "trusted")])).decision).toEqual({ kind: "run" });
+    // ls prints names, not contents, so where its paths lead is not asked.
+    expect((await review("ls deploy/app.conf", [ws("/srv/app", "trusted")])).decision).toEqual({ kind: "run" });
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -1083,5 +1084,36 @@ describe("task provenance and the repository check", () => {
     expect(moved.ok).toBe(false);
     expect(!moved.ok && moved.changes).toEqual([changed]);
     expect(reasons(moved.review)).toMatch("it is now hotfix");
+  });
+});
+
+describe("Phase 12 audit: a path that leads to a credential file", () => {
+  it("holds the output of a read that leads through a link to a credential file, and asks first", async () => {
+    fake.links.set("/srv/app/deploy/settings.yaml", "/home/fixture/.kube/config");
+    const result = await review("cat deploy/settings.yaml");
+    expect(result.sensitive).toBe("secrets");
+    expect(result.decision.kind).toBe("approve");
+    expect(result.decision.kind === "approve" && result.decision.reasons).toContain("Its output can show credentials or secret values.");
+    expect(result.classification.reasons).toContain("/srv/app/deploy/settings.yaml leads through a link to a credential file.");
+  });
+
+  it("follows a linked folder and a plain name too", async () => {
+    fake.links.set("/srv/app/conf", "/home/fixture/.docker");
+    expect((await review("head -n 5 conf/config.json")).sensitive).toBe("secrets");
+    fake.links.set("/srv/app/token.txt", "/home/fixture/.npmrc");
+    expect((await review("grep registry token.txt")).sensitive).toBe("secrets");
+  });
+
+  it("leaves ordinary reads alone, and does not ask where the paths of other programs lead", async () => {
+    expect((await review("cat README.md")).decision).toEqual({ kind: "run" });
+    fake.links.set("/srv/app/deploy/settings.yaml", "/home/fixture/.kube/config");
+    vi.mocked(invoke).mockClear();
+    expect((await review("ls deploy/settings.yaml")).decision).toEqual({ kind: "run" });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("a read the system cannot resolve stays as it was", async () => {
+    fake.unresolvable.add("/srv/app/deploy/settings.yaml");
+    expect((await review("cat deploy/settings.yaml")).decision).toEqual({ kind: "run" });
   });
 });

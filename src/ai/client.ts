@@ -10,7 +10,7 @@ import { runCodexCli } from "./codexCli";
 import { runGeminiCli } from "./geminiCli";
 import { runKimiCli } from "./kimiCli";
 import { cliDisplayName } from "./cliProvider";
-import { externalAgentRefusal } from "../guard/externalAgents";
+import { externalAgentRefusalChecked } from "../guard/externalAgents";
 import { abortError } from "./cliProcess";
 
 // Route model HTTP through Tauri (Rust) so provider APIs aren't blocked by the
@@ -174,7 +174,7 @@ export async function streamChat(
        the local action broker. */
     // PRODUCTION_GUARD gap 6: Glyph cannot confine a CLI, so none starts
     // where the work is Production protected.
-    const refusal = externalAgentRefusal(cfg.provider.cli ? cliDisplayName(cfg.provider.cli) : cfg.provider.label, cfg.workspacePath);
+    const refusal = await externalAgentRefusalChecked(cfg.provider.cli ? cliDisplayName(cfg.provider.cli) : cfg.provider.label, cfg.workspacePath);
     if (refusal) throw new Error(refusal);
     const prompt = flattenForCli(system, messages);
     const run = runSubscriptionCli(cfg, prompt, onDelta, onStatus);

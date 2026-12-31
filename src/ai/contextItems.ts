@@ -115,9 +115,18 @@ const SECRET_PATTERNS: { re: RegExp; reason: string }[] = [
   { re: /--(?:password|passwd|token|api-key|secret)\s+(?:["'])?[^\s"']{8,}/i, reason: "credential argument" },
   /* JWT-shaped blobs */
   { re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, reason: "JWT" },
+  /* Credential files whose secrets have no telling key name (Phase 12 audit). */
+  { re: /\bclient-key-data\s*:\s*["']?[A-Za-z0-9+/=]{16,}/, reason: "Kubernetes client key" },
+  { re: /"(?:auth|identitytoken)"\s*:\s*"[A-Za-z0-9+/=_.-]{12,}"/, reason: "registry credential" },
+  { re: /(?:^|[\s:])_auth(?:Token)?\s*=\s*["']?[^\s"']{8,}/m, reason: "npm token" },
+  { re: /\bnpm_[A-Za-z0-9]{36}\b/, reason: "npm token" },
+  { re: /\bmachine\s+\S+(?:\s+(?:login|account)\s+\S+)*\s+password\s+\S+/, reason: "netrc password" },
+  { re: /^[^\s:#][^\s:]*:(?:\d{1,5}|\*):[^\s:]+:[^\s:]+:[^\s:]{4,}$/m, reason: "pgpass password" },
+  { re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:[^\s@/]{3,}@[^\s/]+/i, reason: "address with a password" },
+  { re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}/, reason: "Slack webhook" },
 ];
 
-const SENSITIVE_FILENAME_RE = /(?:^|\/)\.env(?:\.|$)|(?:^|\/)(?:id_rsa|id_ed25519|credentials|secrets?)(?:\.|$)/i;
+const SENSITIVE_FILENAME_RE = /(?:^|\/)\.env(?:\.|$)|(?:^|\/)(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials|secrets?)(?:\.|$)|(?:^|\/)\.(?:npmrc|netrc|pgpass|pypirc|git-credentials)$|(?:^|\/)\.kube\/config$|(?:^|\/)kubeconfig(?:\.|$)|(?:^|\/)\.docker\/config\.json$/i;
 
 /**
  * Returns the list of reasons this label/text looks sensitive. Empty array

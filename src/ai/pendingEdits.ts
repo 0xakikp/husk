@@ -1,6 +1,6 @@
 /** Pending edit queue — AI proposes edits, user reviews before applying. */
 import { canAutoApplySubscriptionEdits } from "./subscriptionAutoApplySafety";
-import { autoApplyPolicy } from "../guard/autoApply";
+import { autoApplyPolicy, autoApplyPolicyChecked } from "../guard/autoApply";
 import { isPathInWorkspace, normalizeWorkspacePath } from "./workspaceScope";
 
 export interface PendingEdit {
@@ -123,6 +123,14 @@ export function isAutoApplyEligible(edit: Omit<PendingEdit, "id" | "timestamp">)
   return canAutoApplySubscriptionEdits([edit.operation === "create"
     ? { kind: "create", path: edit.path, content: edit.replace }
     : { kind: "edit", path: edit.path, search: edit.search, replace: edit.replace }]).ok;
+}
+
+/** isAutoApplyEligible, and then the same policy with symbolic links
+ *  resolved (autoApplyPolicyChecked): what decides before an edit applies
+ *  itself. */
+export async function isAutoApplyEligibleChecked(edit: Omit<PendingEdit, "id" | "timestamp">): Promise<boolean> {
+  if (!isAutoApplyEligible(edit)) return false;
+  return (await autoApplyPolicyChecked(edit.workspaceRoot, [edit.path])).allowed;
 }
 
 /** Return a literal replacement only when its complete target is unambiguous. */

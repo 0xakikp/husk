@@ -33,6 +33,13 @@ beforeEach(() => {
 });
 
 describe("queue-owned integration approval", () => {
+  it("runs an approval in the conversation's workspace, so the broker can refuse it where the work is Production protected", async () => {
+    const id = `mcp-workspace-${sequence++}`;
+    ensureSession(id, { workspacePath: "/srv/prod/api" });
+    await runPendingMcpAction(add(id).id);
+    expect(executeHuskAction).toHaveBeenCalledWith(request(), expect.objectContaining({ sessionId: id, workspaceRoot: "/srv/prod/api", confirmMcpCall: true }));
+  });
+
   it.each(["aiEnabled", "aiMcpToolsEnabled"] as const)("refuses queued approvals after %s is revoked and never revives them", async (permission) => {
     const action = add();
     settings[permission] = false;

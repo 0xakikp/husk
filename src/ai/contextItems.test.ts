@@ -71,3 +71,42 @@ describe("AI context safety", () => {
     expect(itemToRequestBlock(item)).toBe("\n\nActive terminal output:\n```\npnpm test\npassed\n```");
   });
 });
+
+describe("credential files with no telling key name (Phase 12 audit)", () => {
+  it.each([
+    ["Kubernetes client key", "users:\n- name: admin\n  user:\n    client-key-data: LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVk=\n"],
+    ["registry credential", '{\n  "auths": {\n    "registry.example.invalid": {\n      "auth": "dXNlcjpwYXNzd29yZDEyMw=="\n    }\n  }\n}'],
+    ["npm token", "//registry.npmjs.org/:_authToken=npm_abcdefghijklmnopqrstuvwxyz0123456789\n"],
+    ["npm token", "_auth=dXNlcjpwYXNzd29yZA==\n"],
+    ["npm token", "Created npm_abcdefghijklmnopqrstuvwxyz0123456789\n"],
+    ["netrc password", "machine api.example.invalid login me password s3cretvalue\n"],
+    ["netrc password", "machine api.example.invalid\n  login me\n  password s3cretvalue\n"],
+    ["pgpass password", "db.example.invalid:5432:app:appuser:hunter2hunter2\n"],
+    ["address with a password", "DATABASE_URL is postgres://app:p4ssw0rd@db.example.invalid:5432/app"],
+    ["address with a password", "redis://:sekrit@cache.example.invalid:6379"],
+    // Assembled here so the fixture is not a webhook URL in the source, which push protection blocks.
+    ["Slack webhook", ["https://hooks.slack.com", "services", "T00000000", "B00000000", "X".repeat(24)].join("/")],
+  ])("finds a %s", (reason, text) => {
+    expect(scanForSecrets("output", text)).toContain(reason);
+  });
+
+  it.each([
+    ["a commit", "commit 3f2a1b\nAuthor: Fixture <fixture@example.invalid>\n\n    Fix login form password field label\n"],
+    ["addresses without a password", "See https://github.com/org/repo and postgres://localhost:5432/db and ssh://git@host:22/repo.git"],
+    ["a compiler error", "src/app.ts:12:5 - error TS2304: Cannot find name 'x'."],
+    ["a grep match", "src/a.ts:12:const x = 1;"],
+    ["kubectl output", "NAME   READY   STATUS\napi-1  1/1     Running"],
+    ["advice", "Set a password with --password-file, never on the command line."],
+  ])("leaves %s alone", (_name, text) => {
+    expect(scanForSecrets("output", text)).toEqual([]);
+  });
+
+  it("knows credential files by name", () => {
+    for (const path of ["/home/me/.kube/config", "/home/me/.docker/config.json", "/home/me/.npmrc", ".netrc", "/home/me/.pgpass", "/home/me/.git-credentials", "deploy/kubeconfig.yaml", "/home/me/.ssh/id_ecdsa"]) {
+      expect(scanForSecrets(path, ""), path).toEqual(["sensitive filename"]);
+    }
+    for (const path of ["src/config.ts", "/home/me/.kube/cache/discovery", "README.md", "docker-compose.yml"]) {
+      expect(scanForSecrets(path, ""), path).toEqual([]);
+    }
+  });
+});

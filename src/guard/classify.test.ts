@@ -1729,3 +1729,25 @@ describe("second review, low: what sqlite3 dot commands do to this machine", () 
     expect(classifyCommand("sqlite3 app.db \"vacuum into './deploy/copy.db'\"").paths).toContain("./deploy/copy.db");
   });
 });
+
+describe("signals to every process (Phase 12 audit)", () => {
+  it.each([
+    "kill -1", "kill -9 -1", "kill -- -1", "kill 0", "kill -s KILL -1", "kill -n 9 -1", "kill -TERM -1234", "kill -9 -- -1234",
+    "pkill -f .", "pkill -x '.*'", "pkill -u bob", "pkill -U 501", "pkill --signal=KILL -u bob", "pkill -l -u bob",
+    "killall -u bob", "killall -m .", "killall -9 -u bob", "skill -KILL -u bob",
+  ])("%s is destructive", (command) => {
+    expect(risk(command)).toBe("destructive");
+    expect(classifyCommand(command).reasons.join(" ")).toMatch(/every process/);
+  });
+
+  it.each([
+    "kill 1234", "kill -9 1234", "kill -HUP 1234", "kill %1", "kill -s TERM 1234", "kill -s 0 1234", "kill -n 0 1234", "pkill node", "pkill -9 node", "pkill -u bob node",
+    "pkill -f 'npm run dev'", "pkill -l node", "killall node", "killall -9 node", "killall -u bob node",
+  ])("%s stays an ordinary change", (command) => {
+    expect(risk(command)).toBe("mutating");
+  });
+
+  it.each(["kill -l", "kill -L", "kill -l 15", "killall -l", "skill -l"])("%s only lists signals", (command) => {
+    expect(risk(command)).toBe("read-only");
+  });
+});

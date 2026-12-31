@@ -982,8 +982,57 @@ const editor: ToolHandler = (input) => {
   return change(input.program, { writes: true, impact: "Opens files in an editor where they can be changed.", resources: shown(nonOptions(input.args)) });
 };
 
+/** A pattern that matches every process name. */
+const MATCHES_ALL = /^(?:|\.|\.\*|\.\+|\^|\$|\^\.\*\$?|\.\*\$)$/;
+
+/** Whether a kill, pkill or killall reaches every process the user has (or a
+ *  whole process group): kill -1, kill 0 or a negative id, and pkill or
+ *  killall with only an owner filter or a pattern that matches everything.
+ *  Glyph itself is among them (Phase 12 audit). */
+function signalsEverything(program: string, args: readonly ShellWord[]): boolean {
+  const words = args.map((word) => word.value);
+  if (program === "kill") {
+    const targets: string[] = [];
+    let operands = false;
+    for (let index = 0; index < words.length; index++) {
+      const word = words[index];
+      if (!operands && word === "--") { operands = true; continue; }
+      if (!operands && ["-s", "-n", "--signal"].includes(word)) { index++; continue; }
+      // The first word names the signal when more follow: kill -9 -1.
+      if (!operands && index === 0 && words.length > 1 && /^-(?:\d+|[A-Za-z][A-Za-z0-9+]*)$/.test(word)) continue;
+      targets.push(word);
+    }
+    return targets.some((target) => target === "0" || /^-\d+$/.test(target));
+  }
+  const valued = program === "killall"
+    ? new Set(["-u", "-s", "-t", "-c", "-m", "-r", "--user", "--signal", "--regexp", "-n", "-o", "-y", "--older-than", "--younger-than"])
+    : new Set(["-u", "-U", "-G", "-g", "-s", "-P", "-t", "-F", "--euid", "--uid", "--group", "--pgroup", "--session", "--parent", "--terminal", "--pidfile", "--signal", "--ns", "--nslist"]);
+  const owner = program === "killall" ? new Set(["-u", "--user"]) : new Set(["-u", "-U", "-G", "-g", "-s", "-P", "-t", "--euid", "--uid", "--group", "--pgroup", "--session", "--parent", "--terminal"]);
+  const patterns = program === "killall" ? new Set(["-m", "-r", "--regexp"]) : new Set<string>();
+  const names: string[] = [];
+  let filtered = false;
+  let operands = false;
+  for (let index = 0; index < words.length; index++) {
+    const word = words[index];
+    if (!operands && word === "--") { operands = true; continue; }
+    if (!operands && word.startsWith("-") && word.length > 1) {
+      const flag = word.includes("=") ? word.slice(0, word.indexOf("=")) : word;
+      if (owner.has(flag)) filtered = true;
+      if (patterns.has(flag)) { const value = word.includes("=") ? word.slice(word.indexOf("=") + 1) : words[index + 1] ?? ""; names.push(value); }
+      if (valued.has(flag) && !word.includes("=")) index++;
+      continue;
+    }
+    names.push(word);
+  }
+  if (!names.length) return filtered;
+  return names.some((name) => MATCHES_ALL.test(name.replace(/^['"]|['"]$/g, "")));
+}
+
 const processes: ToolHandler = (input) => {
-  if (input.args.some((word) => word.value === "-l" || word.value === "-L" || word.value === "--list")) return read(input.program);
+  // kill -l, killall -l and skill -l list signals; pkill -l and -L still
+  // signal (-l only changes what it prints).
+  if (input.program !== "pkill" && input.args.some((word) => word.value === "-l" || word.value === "-L" || word.value === "--list")) return read(input.program);
+  if (signalsEverything(input.program, input.args)) return destroy(input.program, "It signals every process you run, or a whole process group, Glyph included.", { resources: shown(nonOptions(input.args)) });
   return change(input.program, { impact: "Stops or signals running processes.", resources: shown(nonOptions(input.args)) });
 };
 
