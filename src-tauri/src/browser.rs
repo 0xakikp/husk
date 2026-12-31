@@ -517,26 +517,40 @@ pub struct NavState {
 pub async fn browser_state(app: AppHandle, caller: Webview, label: String) -> Result<NavState, String> {
     main_only(&caller)?;
     let webview = preview(&app, &label)?;
-    let url = webview.url().ok().map(|url| policy::display_url(&shown(&label, &url)));
+    let display = |url: &Url| policy::display_url(&shown(&label, url));
+    // On macOS the address is read with the history flags, where WebKit's nil
+    // `URL` (before a first load commits) is None: wry's `url()` would unwrap
+    // it and abort Glyph, as a preview restored at launch did.
     #[cfg(target_os = "macos")]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
         webview
             .with_webview(move |platform| {
-                let _ = tx.send(native::flags(platform.inner()));
+                let inner = platform.inner();
+                let _ = tx.send((native::flags(inner), native::url(inner)));
             })
             .map_err(|e| e.to_string())?;
-        if let Ok(Ok(Some(flags))) = tokio::time::timeout(Duration::from_millis(800), rx).await {
-            return Ok(NavState {
+        let unknown = NavState { url: None, can_go_back: true, can_go_forward: true, loading: false, known: false };
+        let Ok(Ok((flags, raw))) = tokio::time::timeout(Duration::from_millis(800), rx).await else {
+            return Ok(unknown);
+        };
+        let url = raw.and_then(|raw| Url::parse(&raw).ok()).map(|url| display(&url));
+        Ok(match flags {
+            Some(flags) => NavState {
                 url,
                 can_go_back: flags.can_go_back,
                 can_go_forward: flags.can_go_forward,
                 loading: flags.loading,
                 known: true,
-            });
-        }
+            },
+            None => NavState { url, ..unknown },
+        })
     }
-    Ok(NavState { url, can_go_back: true, can_go_forward: true, loading: false, known: false })
+    #[cfg(not(target_os = "macos"))]
+    {
+        let url = webview.url().ok().map(|url| display(&url));
+        Ok(NavState { url, can_go_back: true, can_go_forward: true, loading: false, known: false })
+    }
 }
 
 /// Read and clear the page's recent console output. Async: the evaluation
@@ -969,6 +983,21 @@ mod tests {
         let lib = include_str!("lib.rs");
         assert!(lib.contains(".plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())"));
         assert!(!lib.contains("tauri_plugin_opener::init()"));
+    }
+
+    #[test]
+    fn a_previews_address_is_never_read_through_wry_on_macos() {
+        // wry's WebKit `url()` unwraps a nil URL: a preview whose first load
+        // was refused, restored at launch, aborted Glyph through browser_state.
+        let source = include_str!("browser.rs");
+        let start = source.find("pub async fn browser_state").unwrap();
+        let body = &source[start..start + source[start..].find("\n}\n").unwrap()];
+        let mac = &body[body.find("#[cfg(target_os = \"macos\")]").unwrap()..body.find("#[cfg(not(target_os = \"macos\"))]").unwrap()];
+        assert!(mac.contains("native::url(inner)"));
+        assert!(!mac.contains(".url()"));
+        assert_eq!(body.matches(".url()").count(), 1, "only the non-macOS branch asks wry");
+        let native = include_str!("browser/native.rs");
+        assert!(native.contains("let url = url?;") && native.contains("if bytes.is_null()"));
     }
 
     #[test]

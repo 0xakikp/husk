@@ -59,3 +59,24 @@ pub fn flags(view: *mut c_void) -> Option<NavFlags> {
         Some(NavFlags { can_go_back, can_go_forward, loading })
     }
 }
+
+/// The page's address, or None before a first load commits. WebKit's `URL`
+/// is nil then, and wry's `url()` unwraps it, which aborts Glyph: a preview
+/// whose first load was refused or is still pending must never be asked
+/// through wry.
+pub fn url(view: *mut c_void) -> Option<String> {
+    // SAFETY: as above; `URL`, `absoluteString` and `UTF8String` are
+    // read-only, and each nil is checked before it is used.
+    unsafe {
+        let view = web_view(view)?;
+        let url: Option<Retained<AnyObject>> = msg_send![view, URL];
+        let url = url?;
+        let text: Option<Retained<AnyObject>> = msg_send![&*url, absoluteString];
+        let text = text?;
+        let bytes: *const std::ffi::c_char = msg_send![&*text, UTF8String];
+        if bytes.is_null() {
+            return None;
+        }
+        Some(std::ffi::CStr::from_ptr(bytes).to_string_lossy().into_owned())
+    }
+}
