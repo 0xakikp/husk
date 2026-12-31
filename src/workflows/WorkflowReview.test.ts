@@ -362,10 +362,10 @@ it("shows the fresh review and what changed when the approval went stale", async
   fixture.decision = { kind: "approve", reasons: ["Kubernetes context staging has no protection assigned."] };
   await act(async () => root.render(createElement(WorkflowRunner, { workflow: fixture.saved[0], onClose: vi.fn() })));
   const fresh = { ...guardReview(compileWorkflow(fixture.saved[0], {}).command), decision: { kind: "approve", reasons: ["Kubernetes context prod-eu has no protection assigned."] } };
-  vi.mocked(executeWorkflow).mockRejectedValueOnce(new WorkflowReviewError(fresh as never, ["The Kubernetes, Docker or cloud context changed."]));
+  vi.mocked(executeWorkflow).mockRejectedValueOnce(new WorkflowReviewError(fresh as never, ["The Kubernetes, Docker, cloud or Terraform context changed."]));
   await click("Approve and run workflow");
   const card = container.querySelector(".guard-review")!;
-  expect(card.textContent).toContain("Nothing ran. The Kubernetes, Docker or cloud context changed.");
+  expect(card.textContent).toContain("Nothing ran. The Kubernetes, Docker, cloud or Terraform context changed.");
   expect(card.textContent).toContain("prod-eu");
   expect(container.querySelector(".compact-error")).toBeNull();
   expect(button("Approve and run workflow").disabled).toBe(false);

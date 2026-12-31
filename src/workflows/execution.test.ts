@@ -147,11 +147,11 @@ it("a stale approval returns the fresh review and writes nothing", async () => {
   const command = compileWorkflow(wf, {}).command;
   const approved = guardReview(command, { kind: "approve", reasons: ["Reviewed execution"] });
   const fresh = guardReview(command, { kind: "approve", reasons: ["Reviewed execution"] });
-  vi.mocked(reconfirmExecutionReview).mockResolvedValue({ ok: false, review: fresh, changes: ["The Kubernetes, Docker or cloud context changed."] });
+  vi.mocked(reconfirmExecutionReview).mockResolvedValue({ ok: false, review: fresh, changes: ["The Kubernetes, Docker, cloud or Terraform context changed."] });
   const error = await executeWorkflow(wf, {}, captureWorkflowTarget(), command, { review: approved }).catch((reason) => reason);
   expect(error).toBeInstanceOf(WorkflowReviewError);
   expect(error.review).toBe(fresh);
-  expect(error.changes).toEqual(["The Kubernetes, Docker or cloud context changed."]);
+  expect(error.changes).toEqual(["The Kubernetes, Docker, cloud or Terraform context changed."]);
   expect(submitTrackedTerminalCommand).not.toHaveBeenCalled();
 });
 

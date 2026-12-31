@@ -11,7 +11,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "../fs";
 import { getTerminalContextSnapshot } from "../terminal/registry";
-import { parseTerminalContexts } from "../terminal/useTerminalContexts";
+import { parseTerminalContexts, type AwsTerminalContext, type AzureTerminalContext, type GcloudTerminalContext, type OciTerminalContext, type TerraformTerminalContext } from "../terminal/useTerminalContexts";
 import type { TerminalEvidence } from "./terminalEvidence";
 
 export { captureTerminalEvidence, type TerminalEvidence } from "./terminalEvidence";
@@ -21,7 +21,19 @@ export type ObservedContexts = {
   kubernetesReason: string | null;
   docker: { context: string } | null;
   dockerReason: string | null;
+  /** The terminal's cloud and Terraform selections, as the Context Bar reads
+   *  them (PHASE10D §1): names from the shell and local configuration. */
+  aws?: AwsTerminalContext | null;
+  gcloud?: GcloudTerminalContext | null;
+  azure?: AzureTerminalContext | null;
+  oci?: OciTerminalContext | null;
+  terraform?: TerraformTerminalContext | null;
+  /** Why a wanted selection is missing. */
+  cloudReason?: string | null;
 };
+
+export type ContextWants = { kubernetes: boolean; docker: boolean; aws?: boolean; gcloud?: boolean; azure?: boolean; oci?: boolean; terraform?: boolean };
+const CLOUD_TOOLS = ["aws", "gcloud", "azure", "oci", "terraform"] as const;
 
 /* Docker uses its built-in "default" context (the local engine, unless
  * DOCKER_HOST is set, which the native reader reports separately) when no
@@ -36,9 +48,13 @@ const DOCKER_DEFAULT_REASONS = [
 /** One read of the selected local terminal's declared contexts, the same one
  *  the status bar makes. A late answer after Enter, SSH, a fresh PTY or a
  *  folder change is discarded. */
-export async function observeTerminalContexts(evidence: TerminalEvidence, want: { kubernetes: boolean; docker: boolean }): Promise<ObservedContexts> {
-  const none = (reason: string): ObservedContexts => ({ kubernetes: null, kubernetesReason: want.kubernetes ? reason : null, docker: null, dockerReason: want.docker ? reason : null });
-  if (!want.kubernetes && !want.docker) return none("");
+export async function observeTerminalContexts(evidence: TerminalEvidence, want: ContextWants): Promise<ObservedContexts> {
+  const wantsCloud = CLOUD_TOOLS.some((tool) => want[tool] === true);
+  const none = (reason: string): ObservedContexts => ({
+    kubernetes: null, kubernetesReason: want.kubernetes ? reason : null, docker: null, dockerReason: want.docker ? reason : null,
+    ...(wantsCloud ? { aws: null, gcloud: null, azure: null, oci: null, terraform: null, cloudReason: reason } : {}),
+  });
+  if (!want.kubernetes && !want.docker && !wantsCloud) return none("");
   if (evidence.location.kind !== "local" || !evidence.verified) return none("Contexts are read only for a verified local terminal.");
   const capture = getTerminalContextSnapshot(evidence.leafId);
   if (!capture.available) return none(capture.reason);
@@ -50,19 +66,29 @@ export async function observeTerminalContexts(evidence: TerminalEvidence, want: 
       cwd: capture.cwd, kubeconfig: capture.kubeconfig, defaultKubeconfigPath: capture.defaultKubeconfigPath,
       dockerConfig: capture.dockerConfig, dockerContext: capture.dockerContext, dockerHost: capture.dockerHost,
       kubernetes: want.kubernetes, docker: want.docker,
+      home: capture.home, awsProfile: capture.awsProfile, awsConfigFile: capture.awsConfigFile, awsRegion: capture.awsRegion,
+      awsEnvironmentCredentials: capture.awsEnvironmentCredentials, gcloudConfig: capture.gcloudConfig,
+      gcloudConfiguration: capture.gcloudConfiguration, gcloudProject: capture.gcloudProject,
+      terraformWorkspace: capture.terraformWorkspace, terraformDataDir: capture.terraformDataDir,
+      azureConfigDir: capture.azureConfigDir, ociProfile: capture.ociProfile, ociConfigFile: capture.ociConfigFile,
+      aws: want.aws === true, gcloud: want.gcloud === true, terraform: want.terraform === true, azure: want.azure === true, oci: want.oci === true,
     } });
   } catch {
     return none("Context configuration could not be read.");
   }
   const current = getTerminalContextSnapshot(evidence.leafId);
   if (!current.available || JSON.stringify(current) !== fingerprint) return none("The terminal changed while Glyph was reading it.");
-  const parsed = parseTerminalContexts(result, want);
+  const parsed = parseTerminalContexts(result, { kubernetes: want.kubernetes, docker: want.docker, aws: want.aws === true, gcloud: want.gcloud === true, terraform: want.terraform === true, azure: want.azure === true, oci: want.oci === true });
   const dockerDefault = want.docker && !parsed.docker && parsed.dockerReason !== null && DOCKER_DEFAULT_REASONS.includes(parsed.dockerReason);
   return {
     kubernetes: parsed.kubernetes ? { context: parsed.kubernetes.context, namespace: parsed.kubernetes.namespace } : null,
     kubernetesReason: parsed.kubernetes ? null : parsed.kubernetesReason ?? (want.kubernetes ? "No Kubernetes context could be read." : null),
     docker: parsed.docker ? { context: parsed.docker.context } : dockerDefault ? { context: "default" } : null,
     dockerReason: parsed.docker || dockerDefault ? null : parsed.dockerReason ?? (want.docker ? "No Docker context could be read." : null),
+    ...(wantsCloud ? {
+      aws: parsed.aws ?? null, gcloud: parsed.gcloud ?? null, azure: parsed.azure ?? null, oci: parsed.oci ?? null, terraform: parsed.terraform ?? null,
+      cloudReason: CLOUD_TOOLS.map((tool) => (want[tool] && !parsed[tool] ? parsed[`${tool}Reason`] ?? null : null)).find((reason) => reason) ?? null,
+    } : {}),
   };
 }
 

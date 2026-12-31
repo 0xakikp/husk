@@ -106,7 +106,7 @@ Commands the user types are never intercepted.
 - remote file operations reuse the terminal's connection options (gap 9);
 - Git runs with `core.fsmonitor` and hook overrides wherever Glyph runs status for itself (B3). Done 2026-12-25 for every status read (PHASE10B §11).
 
-**10D:** verified Kubernetes, cloud and Terraform target facts for the review.
+**10D:** verified Kubernetes, cloud and Terraform target facts for the review. Cloud and Terraform defaults come from the terminal's selection since 2026-12-31 (PHASE10D §2); the names are not checked with a provider.
 
 **11:** CSP and per-window command scoping (gap 10; done in PHASE11 §1–§2), and the infrastructure acceptance project on synthetic fixtures.
 

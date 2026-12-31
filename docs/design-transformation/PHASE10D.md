@@ -107,4 +107,24 @@ Glyph Dev sandbox at `fbf017f`, in the relay project. Synthetic files in the san
 - **Windows defaults need an exported `HOME`.** As in version 1, PowerShell reports only an exported `HOME`, never PowerShell's own `$HOME`. Explicit selectors such as `AWS_CONFIG_FILE` still work. gcloud's Windows default (`%APPDATA%\gcloud`) is reported as its config folder.
 - **Labels are local facts, not verified targets.** A profile or subscription is what the next command would select. It is not proof of an account, a session or reachable infrastructure. Verified identity stays with Settings → Connections, behind an explicit action that discloses network use. Production Guard treats these labels as unverified.
 
-**Status:** done and integrated (`b915b08`, from `ws/context`), with the bar's wiring (`fbf017f`) verified natively in four appearances. Production Guard still treats these labels as unverified (10D's verified facts are wave 3).
+**Status:** done and integrated (`b915b08`, from `ws/context`), with the bar's wiring (`fbf017f`) verified natively in four appearances. Production Guard treats these labels as unverified; its review uses them for commands without a flag since 2026-12-31 (§2).
+
+## 2. Cloud and Terraform selections in the Production Guard review (2026-12-31)
+
+Production Guard's 10D item. A cloud or Terraform command without a flag used to be unidentified, so it always asked, and an assignment for the profile it would use never applied. The execution review (`src/guard/executionReview.ts`, `executionTarget.ts`) now reads the terminal's selection, the same read the Context Bar makes (§1), for a verified local terminal:
+- **AWS:** the profile. When AWS credentials are set in the terminal's environment they override the profile, so the account stays unidentified.
+- **Google Cloud:** the configuration and its project. Both count, and the strictest assignment wins, so a trusted configuration does not make an unassigned project trusted.
+- **Azure:** the default subscription, by name and by id.
+- **Oracle Cloud:** the profile.
+- **Terraform:** the folder's workspace.
+
+A flag or variable in the command still wins over the terminal's selection, and over SSH nothing is read: the remote host's configuration applies. The names are part of the approval, so a profile or workspace switched between the review and Run gives "The Kubernetes, Docker, cloud or Terraform context changed." The card says where each name comes from.
+
+**Tests:** `executionReview.test.ts`, 7 new: the AWS profile (trusted runs, protected blocks, unassigned asks); environment credentials; a configuration and project; Azure by id, Oracle Cloud and a Terraform workspace; a flag winning; a switched profile or workspace making an approval stale; nothing read over SSH. The workflow and other review tests use the new change message.
+
+**Mutation checks (8), all caught:** environment credentials ignored; the Google Cloud project, or the Azure id, left out; the selections not read; the defaults left unidentified; the request, or the parser, not asking for AWS; Terraform not asked for.
+
+**Limits:**
+- **Names, not accounts.** A profile, project or subscription is what the next command would select, read from local files and the shell's report. Glyph does not contact a provider to check which account it is: that needs network use behind an explicit action, which Settings → Connections owns. Proposed for the operator's review as a deferral (HANDOFF P2).
+- OpenStack's cloud is not read (§1 has no reader for it), so plain `openstack` commands stay unidentified.
+- **Native: not run.** The read is the Context Bar's, which is verified natively (§1); the review's use of it is verified by tests. On the Astra list (HANDOFF).

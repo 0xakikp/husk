@@ -62,7 +62,7 @@ A name typed in the command (`--context staging`) means the same target only on 
 | Runs on | Verified for this computer or the SSH host the terminal reported; Unknown otherwise |
 | Folder | Verified locally; Unverified over SSH (the remote shell's report) and for folders read from the command |
 | Kubernetes context and namespace | Unverified: the terminal's default kubeconfig through the status bar's reader, or the command's own flags. Verified adapters are 10D |
-| Cloud account, Terraform workspace, other targets | Unverified when read from the command; Unknown for a default Glyph cannot read |
+| Cloud account, Terraform workspace, other targets | Unverified: read from the command, or since 2026-12-31 a default from the terminal's selection as the Context Bar reads it (PHASE10D §2). Unknown when it cannot be read, or AWS credentials in the environment override the profile |
 | Resources, operation, potential impact | Unverified: read from the command text |
 | Output goes to | Verified (the Pilot's provider and model) |
 
@@ -74,7 +74,7 @@ Contexts are read only for a verified local terminal and only when the command u
 
 ## 5. Approval binding and invalidation
 
-An approval binds the exact command, the terminal, its PTY, its session token (session, PTY and generation), the status bar's connection scope, local or SSH host, the folder, the repository, worktree and HEAD that folder is in (§17), the prompt revision, the contexts in play with the namespace, the level and a fingerprint of the reasons. `checkApproval` names every difference ("The folder changed.", "The terminal showed a new prompt since the review, so something else may have run.", "The Kubernetes, Docker or cloud context changed.", "Protection assignments changed." …).
+An approval binds the exact command, the terminal, its PTY, its session token (session, PTY and generation), the status bar's connection scope, local or SSH host, the folder, the repository, worktree and HEAD that folder is in (§17), the prompt revision, the contexts in play with the namespace, the level and a fingerprint of the reasons. `checkApproval` names every difference ("The folder changed.", "The terminal showed a new prompt since the review, so something else may have run.", "The Kubernetes, Docker, cloud or Terraform context changed.", "Protection assignments changed." …).
 
 `reconfirmExecutionReview(review, options)` is the one re-check every path uses when Run or Approve is selected: it prepares the review again, compares the bindings, refuses a blocked review, refuses a Run that now needs approval, and ends with the synchronous `isBindingCurrent` right before the write. Anything that changed shows the fresh review with "Nothing ran." and what changed; nothing runs.
 
@@ -218,7 +218,7 @@ Run on the sandbox build with the fixtures above. Evidence: `design/review/produ
 
 ## 14. Known limits
 
-- **Contexts are unverified until 10D.** Kubernetes comes from the terminal's default kubeconfig as the status bar reads it, or from the command's flags; cloud accounts and Terraform workspaces only from the command and its environment assignments. A default Glyph cannot read is unidentified, so Reviewed execution: in a trusted folder, plain `aws`, `gcloud`, `az` or `terraform` commands without explicit flags always ask.
+- **Contexts are unverified until 10D.** Kubernetes comes from the terminal's default kubeconfig as the status bar reads it, or from the command's flags. Cloud accounts and Terraform workspaces came only from the command and its environment assignments; since 2026-12-31 a default comes from the terminal's selection (PHASE10D §2). The names are still unverified: no provider is contacted.
 - **Names are not unique across configurations.** A context or profile name typed for another kubeconfig, profile file, host or container is ambiguous (§2).
 - **Docker.** Any context other than `default` (Docker Desktop's `desktop-linux`, for example) is an unassigned target and asks until it is assigned.
 - **Folders match by spelling and canonical form.** Assignments, folders and paths are compared after Unicode NFC and with repeated separators, `.` and `..` resolved, and in their canonical form too (§16). A path under an automount folder or a network file system has no canonical form and counts as unknown; on Linux an automounter configured outside the usual folders, or a network share, is still looked up.

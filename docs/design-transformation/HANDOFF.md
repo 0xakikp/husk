@@ -12,7 +12,7 @@
 - **P1, approved functionality:**
   - ~~the rest of the pull request brief~~ done: creating (PHASE10B §15), checking out in an isolated worktree (§16), and conversations on the code (§17: a comment on a line, replies, resolving), each verified natively against a mocked provider. Real-remote verification stays open: there is no authorized test account;
   - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); ~~MCP on demand with bound approvals~~ done 2026-12-31 (PHASE10C §18, tests only); ~~external agents refused in protected environments~~ done 2026-12-31 (§19, tests only); agent orchestration; AI pull request review;
-  - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
+  - 10D: the developer browser (WS-C), and ~~verified Kubernetes, cloud and Terraform facts~~ done 2026-12-31 for the terminal's cloud and Terraform selections (PHASE10D §2, tests only); checking the names with a provider is proposed below as a deferral;
   - Phase 11's acceptance projects, on synthetic fixtures;
   - the real-pointer native checks listed below.
 - **Phase 10E** (local model management, installation, integrity verification, benchmarking) is named in the sprint brief, but no scope or approval for it is recorded in this repository: not in the roadmap, the phase documents or the history. It has not started. Model installation downloads and runs third-party code, so it needs the operator's 10E brief.
@@ -25,7 +25,8 @@
   - the Pilot giving the local folder over SSH;
   - remote Diagnose in an interactive SSH session;
   - Escape in the keyboard shortcuts, Diff and Cloud Sync dialogs, which close only with × or the backdrop and leave the keyboard behind them;
-  - a Pilot card stating its review reason three times (the step, a line and the card).
+  - a Pilot card stating its review reason three times (the step, a line and the card);
+  - checking a cloud profile's account with its provider in the review (PHASE10D §2): it needs network use behind an explicit action, which Settings → Connections owns.
 
   Each SSH Pilot step already waits for approval on a card that names the host.
 
@@ -198,6 +199,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Developer browser (PHASE10D_BROWSER §10): ⌘W in a preview's own window (the session never makes Glyph active, so the close button was pressed), ⌘. on a page slow enough to stop, a drag of the side column's seam, and rows 1, 4, 7, 12 and 13 in each appearance.
 - MCP approvals (PHASE10C §18): queue a fixture server's call, change an argument in Settings, then approve. Expect a refusal, with no process started. The AI fixture makes no tool calls, so this was verified by tests only.
 - Signed-in CLIs (PHASE10C §19): with a stand-in CLI that is certain to be the one found, send in a Production protected workspace (expect the refusal and no process), then elsewhere, and read the environment the stand-in received. Not run, because all four real CLIs are installed.
+- Cloud and Terraform selections in the review (PHASE10D §2): with a synthetic profile selected in the terminal and assigned Production protected, a proposed plain `aws` command is blocked, and unassigned it asks. Run nothing.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
@@ -232,14 +234,14 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is integrated and its native checks are done (PHASE10D_BROWSER §10, 2026-12-31). The sandbox's browser fixtures are deleted, and the integrated `browser` and `guard` worktrees are removed; their branches stay.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19). Agent orchestration is next.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19), and 10D's cloud and Terraform selections in the review (PHASE10D §2). Agent orchestration is next.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 
 **Parallel development** below is the live record.
 
-Last full regression (signed-in CLIs in protected environments, 2026-12-31):
-- Vitest: 451 files (450 passed, 1 skipped) / 7,137 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (cloud and Terraform selections in the review, 2026-12-31):
+- Vitest: 451 files (450 passed, 1 skipped) / 7,144 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 359.
 - Coverage: 68 rows / 149 refs / 169 commands.
 - round02, updater, updates.test and the diff check pass.

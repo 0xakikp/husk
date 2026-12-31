@@ -332,6 +332,87 @@ describe("observed contexts", () => {
   });
 });
 
+describe("the terminal's cloud and Terraform selections (10D)", () => {
+  const none = { kubernetes: null, docker: null, kubernetesReason: null, dockerReason: null };
+  const aws = (profile: string, environmentCredentials = false) => ({ profile, profileSource: "shell", profileFound: true, region: null, regionSource: null, account: null, environmentCredentials });
+
+  it("a command without a flag uses the terminal's AWS profile, as the Context Bar reads it", async () => {
+    fake.contexts = { ...none, aws: aws("staging") };
+    const result = await review("aws s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "staging", level: "trusted" }]);
+    expect(invoke).toHaveBeenCalledWith("terminal_resolve_contexts", { request: expect.objectContaining({ aws: true, gcloud: false, azure: false, oci: false, terraform: false, kubernetes: false }) });
+    expect(result.components).toEqual([{ kind: "cloud-profile", scope: "aws", value: "staging" }]);
+    expect(result.decision).toEqual({ kind: "run" });
+    expect(fact(result, "cloud")).toMatchObject({ value: "AWS profile staging", status: "unverified", note: expect.stringContaining("the terminal’s configuration") });
+
+    fake.contexts = { ...none, aws: aws("prod") };
+    expect((await review("aws s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "prod", level: "protected" }])).decision.kind).toBe("blocked");
+    // Nothing assigned: unknown infrastructure, which asks.
+    expect((await review("aws s3 ls")).protection.level).toBe("reviewed");
+  });
+
+  it("AWS credentials in the environment leave the account unidentified", async () => {
+    fake.contexts = { ...none, aws: aws("staging", true) };
+    const result = await review("aws s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "staging", level: "trusted" }]);
+    expect(result.components).toEqual([{ kind: "cloud-profile", scope: "aws", value: null }]);
+    expect(result.protection.level).toBe("reviewed");
+    expect(fact(result, "cloud")).toMatchObject({ status: "unknown", note: expect.stringContaining("credentials in this terminal’s environment override the profile") });
+  });
+
+  it("a Google Cloud configuration and its project both count, and the strictest wins", async () => {
+    fake.contexts = { ...none, gcloud: { configuration: "default", configurationSource: "default", project: "acme-prod", projectSource: "config", region: null } };
+    const configuration = { kind: "cloud-profile" as const, scope: "gcloud", value: "default", level: "trusted" as const };
+    const blocked = await review("gcloud compute instances list", [configuration, { kind: "cloud-profile", scope: "gcloud", value: "acme-prod", level: "protected" }]);
+    expect(blocked.components).toEqual([{ kind: "cloud-profile", scope: "gcloud", value: "default" }, { kind: "cloud-profile", scope: "gcloud", value: "acme-prod" }]);
+    expect(blocked.decision.kind).toBe("blocked");
+    // A trusted configuration does not make an unassigned project trusted.
+    expect((await review("gcloud compute instances list", [configuration])).protection.level).toBe("reviewed");
+    expect((await review("gcloud compute instances list", [configuration, { ...configuration, value: "acme-prod" }])).decision).toEqual({ kind: "run" });
+  });
+
+  it("an Azure subscription by name or id, an Oracle Cloud profile and a Terraform workspace", async () => {
+    fake.contexts = {
+      ...none,
+      azure: { subscription: "Payments", subscriptionId: "00000000-0000-4000-8000-000000000001", source: "config" },
+      oci: { profile: "DEFAULT", profileSource: "default", region: null },
+      terraform: { workspace: "prod", source: "config" },
+    };
+    expect((await review("az vm list", [{ kind: "cloud-profile", scope: "azure", value: "00000000-0000-4000-8000-000000000001", level: "protected" }])).decision.kind).toBe("blocked");
+    expect((await review("oci compute instance list --compartment-id x", [{ kind: "cloud-profile", scope: "oci", value: "DEFAULT", level: "protected" }])).decision.kind).toBe("blocked");
+    const plan = await review("terraform plan", [{ kind: "terraform-workspace", value: "prod", level: "protected" }]);
+    expect(plan.components).toEqual([{ kind: "terraform-workspace", value: "prod" }]);
+    expect(plan.decision.kind).toBe("blocked");
+    expect(fact(plan, "terraform")).toMatchObject({ value: "prod", status: "unverified", note: "Read from the command or the terminal’s folder" });
+  });
+
+  it("a flag in the command still wins over the terminal's selection", async () => {
+    fake.contexts = { ...none, aws: aws("prod") };
+    const result = await review("aws --profile staging s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "prod", level: "protected" }, { kind: "cloud-profile", scope: "aws", value: "staging", level: "trusted" }]);
+    expect(result.components).toEqual([{ kind: "cloud-profile", scope: "aws", value: "staging" }]);
+    expect(invoke).not.toHaveBeenCalledWith("terminal_resolve_contexts", expect.anything());
+    expect(result.decision).toEqual({ kind: "run" });
+  });
+
+  it("a switched profile or workspace makes the approval stale", async () => {
+    fake.contexts = { ...none, aws: aws("staging"), terraform: { workspace: "dev", source: "config" } };
+    const approved = await review("aws s3 rm s3://fixture-bucket/key");
+    fake.contexts = { ...none, aws: aws("prod"), terraform: { workspace: "dev", source: "config" } };
+    const check = checkApproval(approved.binding, (await review("aws s3 rm s3://fixture-bucket/key")).binding);
+    expect(!check.ok && check.changes).toContain("The Kubernetes, Docker, cloud or Terraform context changed.");
+    const planned = await review("terraform apply");
+    fake.contexts = { ...none, aws: aws("prod"), terraform: { workspace: "prod", source: "config" } };
+    const switched = checkApproval(planned.binding, (await review("terraform apply")).binding);
+    expect(!switched.ok && switched.changes).toContain("The Kubernetes, Docker, cloud or Terraform context changed.");
+  });
+
+  it("reads nothing over SSH, where the remote host's configuration applies", async () => {
+    fake.terminal = sshTerminal();
+    fake.contexts = { ...none, aws: aws("staging") };
+    const result = await review("aws s3 ls", [{ kind: "cloud-profile", scope: "aws", value: "staging", level: "trusted" }]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(result.components).toEqual([{ kind: "cloud-profile", scope: "aws", value: null }]);
+  });
+});
+
 describe("approval binding", () => {
   it("an unchanged target is still approved", async () => {
     const first = await review("rm -rf build");
@@ -408,7 +489,7 @@ describe("approval binding", () => {
     const check = checkApproval(approved.binding, (await review("kubectl get pods", [staging])).binding);
     expect(check.ok).toBe(false);
     const changes = !check.ok ? check.changes : [];
-    expect(changes).toContain("The Kubernetes, Docker or cloud context changed.");
+    expect(changes).toContain("The Kubernetes, Docker, cloud or Terraform context changed.");
     expect(changes).toContain("The protection assignment that applies changed.");
     // An unknown context is Reviewed execution too: the level did not change.
     expect(changes).not.toContain("The protection level changed.");

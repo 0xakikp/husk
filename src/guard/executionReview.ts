@@ -146,27 +146,46 @@ function componentsFor(classification: CommandClassification, evidence: Terminal
   const found: TargetComponent[] = [];
   for (const target of classification.targets) {
     const elsewhere = !local || target.host !== null || target.container !== null;
-    const component = componentFor(target, elsewhere, observed);
-    if (component) found.push(component);
+    found.push(...componentFor(target, elsewhere, observed));
   }
   return found;
 }
 
-function componentFor(target: InfraTarget, elsewhere: boolean, observed: ObservedContexts | null): TargetComponent | null {
+function componentFor(target: InfraTarget, elsewhere: boolean, observed: ObservedContexts | null): TargetComponent[] {
   const base = { kind: target.kind, ...(target.scope ? { scope: target.scope } : {}) };
   if (target.source === "command") {
     // A name typed in the command means the same target only on this
     // computer; on another host its configuration may differ.
-    return { ...base, value: target.value, ...(target.ambiguous || elsewhere ? { ambiguous: true } : {}) };
+    return [{ ...base, value: target.value, ...(target.ambiguous || elsewhere ? { ambiguous: true } : {}) }];
   }
-  if (elsewhere || target.ambiguous) return { ...base, value: null };
-  if (target.kind === "kubernetes-context") return { ...base, value: observed?.kubernetes?.context ?? null };
+  if (elsewhere || target.ambiguous) return [{ ...base, value: null }];
+  if (target.kind === "kubernetes-context") return [{ ...base, value: observed?.kubernetes?.context ?? null }];
   if (target.kind === "other" && target.scope === "docker-context") {
     // The default context is this computer’s own engine.
-    if (observed?.docker?.context === "default") return null;
-    return { ...base, value: observed?.docker?.context ?? null };
+    if (observed?.docker?.context === "default") return [];
+    return [{ ...base, value: observed?.docker?.context ?? null }];
   }
-  return { ...base, value: null };
+  if (target.kind === "cloud-profile" || target.kind === "terraform-workspace") {
+    const names = selectedNames(target, observed);
+    return names.length ? names.map((value) => ({ ...base, value })) : [{ ...base, value: null }];
+  }
+  return [{ ...base, value: null }];
+}
+
+/** The names the terminal's configuration selects for a default cloud or
+ *  Terraform target (10D), as the Context Bar reads them. Where two names
+ *  identify it, a Google Cloud configuration and its project or an Azure
+ *  subscription's name and id, both count and the strictest assignment wins.
+ *  AWS credentials in the environment override the profile, so the profile
+ *  says nothing then. */
+function selectedNames(target: InfraTarget, observed: ObservedContexts | null): string[] {
+  const names = target.kind === "terraform-workspace" ? [observed?.terraform?.workspace]
+    : target.scope === "aws" ? [observed?.aws && !observed.aws.environmentCredentials ? observed.aws.profile : null]
+      : target.scope === "gcloud" ? [observed?.gcloud?.configuration, observed?.gcloud?.project]
+        : target.scope === "azure" ? [observed?.azure?.subscription, observed?.azure?.subscriptionId]
+          : target.scope === "oci" ? [observed?.oci?.profile]
+            : [];
+  return [...new Set(names.filter((name): name is string => typeof name === "string" && name.length > 0))];
 }
 
 /* ── Folders and paths ───────────────────────────────────────────────────── */
@@ -321,13 +340,17 @@ function buildFacts(command: string, review: { classification: CommandClassifica
     const value = `${joinValues(cloud.map((component) => `${componentLabel(component)} ${componentText(component)}`), 3)}${regions.length ? ` · region ${joinValues(regions)}` : ""}`;
     facts.push({ id: "cloud", label: "Cloud account", value, status: cloud.every((component) => component.value !== null) ? "unverified" : "unknown",
       note: cloud.some((component) => component.value === null)
-        ? "The CLI’s current profile, project or subscription applies, and Glyph cannot read it"
-        : "Read from the command; Glyph does not check which account the name points to" });
+        ? observed?.aws?.environmentCredentials
+          ? "AWS credentials in this terminal’s environment override the profile, so Glyph cannot tell which account this uses"
+          : `The CLI’s current profile, project or subscription applies, and Glyph could not read it${observed?.cloudReason ? `: ${observed.cloudReason}` : ""}`
+        : "Read from the command or the terminal’s configuration; Glyph does not check which account the name points to" });
   }
   const terraform = components.filter((component) => component.kind === "terraform-workspace");
   if (terraform.length) {
     facts.push({ id: "terraform", label: "Terraform workspace", value: joinValues(terraform.map(componentText)), status: terraform.every((component) => component.value !== null) ? "unverified" : "unknown",
-      note: terraform.some((component) => component.value === null) ? "Glyph does not read the selected workspace" : "Read from the command" });
+      note: terraform.some((component) => component.value === null)
+        ? `Glyph could not read the selected workspace${observed?.cloudReason ? `: ${observed.cloudReason}` : ""}`
+        : "Read from the command or the terminal’s folder" });
   }
   const others = components.filter((component) => component.kind === "ssh-host" || component.kind === "other");
   if (others.length) {
@@ -418,7 +441,7 @@ const CHANGE_MESSAGES: readonly [keyof ApprovalBinding, string][] = [
   ["folder", "The folder changed."],
   ["repository", "The repository, branch or worktree changed since the review."],
   ["promptRevision", "The terminal showed a new prompt since the review, so something else may have run."],
-  ["environment", "The Kubernetes, Docker or cloud context changed."],
+  ["environment", "The Kubernetes, Docker, cloud or Terraform context changed."],
   ["level", "The protection level changed."],
   // The reasons behind the level: an edited assignment, or another target
   // (a switched context) matching a different assignment or none.
@@ -477,9 +500,17 @@ export async function prepareExecutionReview(command: string, options: Execution
   const local = evidence.location.kind === "local" && evidence.verified;
   const wantKubernetes = local && classification.targets.some((target) => target.kind === "kubernetes-context" && target.source === "default" && !target.ambiguous && target.host === null && target.container === null);
   const wantDocker = local && classification.targets.some((target) => target.kind === "other" && target.scope === "docker-context" && target.source === "default" && target.host === null && target.container === null);
+  // 10D: a cloud or Terraform command without a flag uses the terminal's selection.
+  const wantDefault = (kind: InfraTarget["kind"], scope?: string) => local && classification.targets.some((target) => target.kind === kind
+    && (scope === undefined || target.scope === scope) && target.source === "default" && !target.ambiguous && target.host === null && target.container === null);
+  const want = {
+    kubernetes: wantKubernetes, docker: wantDocker,
+    aws: wantDefault("cloud-profile", "aws"), gcloud: wantDefault("cloud-profile", "gcloud"), azure: wantDefault("cloud-profile", "azure"),
+    oci: wantDefault("cloud-profile", "oci"), terraform: wantDefault("terraform-workspace"),
+  };
   const needsHome = local && (classification.folders.some((use) => use.path?.startsWith("~")) || classification.paths.some((path) => path !== null && path.startsWith("~")));
   const [observed, home, repository] = await Promise.all([
-    wantKubernetes || wantDocker ? observeTerminalContexts(evidence, { kubernetes: wantKubernetes, docker: wantDocker }) : Promise.resolve(null),
+    Object.values(want).some(Boolean) ? observeTerminalContexts(evidence, want) : Promise.resolve(null),
     needsHome ? localHome() : Promise.resolve(null),
     reviewedRepository(evidence),
   ]);
