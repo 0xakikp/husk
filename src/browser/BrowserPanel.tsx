@@ -675,8 +675,8 @@ export function BrowserPanel({
             <span>{failure ? "Preview needs attention" : "Page did not load"}</span>
             <p>{failure ?? unreachableText}</p>
             <div>
-              <button type="button" onClick={retry}>try again</button>
-              {externalTarget(unreachable ?? url) ? <button type="button" onClick={() => void openExternal(unreachable ?? url)}>open in system browser ↗</button> : null}
+              <button type="button" onClick={retry}>Try again</button>
+              {externalTarget(unreachable ?? url) ? <button type="button" onClick={() => void openExternal(unreachable ?? url)}>Open in system browser ↗</button> : null}
             </div>
           </div>
         ) : null}

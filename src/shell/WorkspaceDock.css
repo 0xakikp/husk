@@ -15,13 +15,16 @@
   container-type: inline-size;
 }
 
+/* One inset for the dock: its header's padding plus a tool tab's puts each
+   tab label on the same edge as the first line of every page below it (the
+   Logs, Context, Kubernetes and Docker headers start at --glyph-space-3). */
 .workspace-dock__header {
   display: flex;
   flex: 0 0 30px;
   align-items: center;
   min-width: 0;
-  gap: 4px;
-  padding: 0 5px;
+  gap: var(--glyph-space-1);
+  padding: 0 var(--glyph-space-1);
   box-sizing: border-box;
   background: var(--bg-2);
 }
@@ -33,6 +36,7 @@
 .workspace-dock__tabs {
   display: flex;
   flex: 1 1 auto;
+  align-self: stretch;
   align-items: center;
   min-width: 0;
   overflow: hidden;
@@ -59,7 +63,7 @@
 }
 
 .workspace-dock__toggle:disabled { opacity: 0.45; cursor: default; }
-.workspace-dock__toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.workspace-dock__toggle:focus-visible { outline: var(--glyph-focus-width) solid var(--glyph-focus-color); outline-offset: calc(-1 * var(--glyph-focus-width)); }
 
 .workspace-dock__resize {
   position: absolute;

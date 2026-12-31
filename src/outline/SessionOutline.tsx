@@ -16,7 +16,7 @@ import { toast } from "../toast";
 import { requestWorkflowStepsCapture } from "../workflows/captureRequest";
 import { getWorkspaceRoot } from "../workspace/store";
 import {
-  OUTLINE_DEFAULT_WIDTH, OUTLINE_MAX_WIDTH, OUTLINE_MIN_WIDTH, closeSessionOutline, outlinePlacement,
+  OUTLINE_DEFAULT_WIDTH, OUTLINE_MIN_WIDTH, closeSessionOutline, outlineLayout,
   reportSessionOutlinePlacement, setSessionOutlineWidth, takeSessionOutlineRequest, useSessionOutline,
 } from "./outlineStore";
 import { summarizeCommandOutput, type OutputSummary } from "./outputSummary";
@@ -112,11 +112,12 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
     return () => observer.disconnect();
   }, [paneCount]);
 
-  const placementFor = (focus: boolean) => outlinePlacement({
+  const layoutFor = (focus: boolean) => outlineLayout({
     open: outline.open, viewActive, focusMode: focus, composerOpen, composerDock: dock,
     frameWidth: room.width, outlineWidth: outline.width, columns: room.columns,
   });
-  const placement = placementFor(focusMode);
+  const layout = layoutFor(focusMode);
+  const placement = layout.placement;
   const shown = placement === "shown";
 
   useEffect(() => { reportSessionOutlinePlacement(placement); }, [placement]);
@@ -130,7 +131,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
     if (!takeSessionOutlineRequest()) return;
     if (focusMode) onExitFocus?.();
     if (composerOpen && dock === "right") { toggleComposer(); return; }
-    if (placementFor(false) === "narrow") {
+    if (layoutFor(false).placement === "narrow") {
       toast({ title: "No room for the session outline", message: "The terminal needs its minimum width. Widen the window or hide the sidebar to show the outline beside it.", variant: "info" });
     }
   }, [outline.request]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -218,12 +219,14 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
   }
 
   /* Resizing: the seam on the inner edge, by pointer or keyboard, as the
-     sidebar's seam. The width is saved when a drag ends. */
+     sidebar's seam. The width is saved when a drag ends, and never past what
+     the frame can give while the terminal keeps its minimum, so a resize
+     cannot push the outline aside. */
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   function startResize(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
-    drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: outline.width };
+    drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: layout.width };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer may already be gone */ }
     event.currentTarget.dataset.dragging = "true";
   }
@@ -231,23 +234,23 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
     // The seam is on the outline's left edge: moving left widens it.
-    setSessionOutlineWidth(current.startWidth + (current.startX - event.clientX), false);
+    setSessionOutlineWidth(Math.min(layout.maxWidth, current.startWidth + (current.startX - event.clientX)), false);
   }
   function endResize(event: PointerEvent<HTMLDivElement>) {
     if (!drag.current || drag.current.pointerId !== event.pointerId) return;
     drag.current = null;
     delete event.currentTarget.dataset.dragging;
-    setSessionOutlineWidth(outline.width);
+    setSessionOutlineWidth(Math.min(layout.maxWidth, outline.width));
   }
   function resizeKey(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.shiftKey ? 64 : 16;
-    const next = event.key === "ArrowLeft" ? outline.width + step : event.key === "ArrowRight" ? outline.width - step
-      : event.key === "Home" ? OUTLINE_MIN_WIDTH : event.key === "End" ? OUTLINE_MAX_WIDTH
+    const next = event.key === "ArrowLeft" ? layout.width + step : event.key === "ArrowRight" ? layout.width - step
+      : event.key === "Home" ? OUTLINE_MIN_WIDTH : event.key === "End" ? layout.maxWidth
         : event.key === "Enter" || event.key === " " ? OUTLINE_DEFAULT_WIDTH : null;
     if (next === null) return;
     event.preventDefault();
     event.stopPropagation();
-    setSessionOutlineWidth(next);
+    setSessionOutlineWidth(Math.min(layout.maxWidth, next));
   }
 
   const scope = status?.scope ?? "unknown";
@@ -265,7 +268,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
       className="session-outline"
       aria-label="Session outline"
       hidden={!shown}
-      style={{ width: outline.width }}
+      style={{ width: layout.width }}
       onKeyDown={panelKey}
     >
       <div
@@ -275,8 +278,8 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
         aria-label="Resize session outline"
         aria-orientation="vertical"
         aria-valuemin={OUTLINE_MIN_WIDTH}
-        aria-valuemax={OUTLINE_MAX_WIDTH}
-        aria-valuenow={outline.width}
+        aria-valuemax={layout.maxWidth}
+        aria-valuenow={layout.width}
         title="Drag or use the arrow keys to resize · Enter restores the default width"
         onPointerDown={startResize}
         onPointerMove={moveResize}

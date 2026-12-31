@@ -24,10 +24,7 @@ export function clampOutlineWidth(width: number): number {
   return Math.round(Math.min(OUTLINE_MAX_WIDTH, Math.max(OUTLINE_MIN_WIDTH, width)));
 }
 
-/** One right column: the outline and a right-docked Ask Glyph chat never
- *  stand side by side. The terminal keeps the same minimum the chat keeps for
- *  it (chatWidth.ts), and a left-docked chat keeps its own minimum. */
-export function outlinePlacement(input: {
+type OutlineLayoutInput = {
   open: boolean;
   viewActive: boolean;
   focusMode: boolean;
@@ -35,18 +32,39 @@ export function outlinePlacement(input: {
   composerDock: "left" | "right";
   /** Everything the terminal row and the outline share. */
   frameWidth: number;
+  /** The saved width. */
   outlineWidth: number;
   columns?: number;
-}): OutlinePlacement {
-  if (!input.open) return "closed";
-  if (input.focusMode) return "focus";
-  if (!input.viewActive) return "away";
-  if (input.composerOpen && input.composerDock === "right") return "yield";
+};
+
+/** Where the outline goes and how wide it is drawn. `width` is the saved
+ *  width, narrowed while the frame cannot hold it; `maxWidth` is the most
+ *  a resize may take now. */
+export type OutlineLayout = Readonly<{ placement: OutlinePlacement; width: number; maxWidth: number }>;
+
+/** One right column: the outline and a right-docked Ask Glyph chat never
+ *  stand side by side. The terminal keeps the same minimum the chat keeps for
+ *  it (chatWidth.ts), and a left-docked chat keeps its own minimum. In a
+ *  narrower frame the outline gives up width first, down to its minimum, and
+ *  only then steps aside; its saved width returns when the room does. */
+export function outlineLayout(input: OutlineLayoutInput): OutlineLayout {
+  const saved = clampOutlineWidth(input.outlineWidth);
+  const aside = (placement: OutlinePlacement): OutlineLayout => ({ placement, width: saved, maxWidth: OUTLINE_MAX_WIDTH });
+  if (!input.open) return aside("closed");
+  if (input.focusMode) return aside("focus");
+  if (!input.viewActive) return aside("away");
+  if (input.composerOpen && input.composerDock === "right") return aside("yield");
   // Before the frame is measured, do not claim there is room.
-  if (!(input.frameWidth > 0)) return "narrow";
+  if (!(input.frameWidth > 0)) return aside("narrow");
   const beside = input.composerOpen ? CHAT_MIN_WIDTH : 0;
-  const room = input.frameWidth - clampOutlineWidth(input.outlineWidth) - beside;
-  return room >= terminalMinimum(input.columns ?? 1) ? "shown" : "narrow";
+  const room = Math.floor(input.frameWidth - terminalMinimum(input.columns ?? 1) - beside);
+  if (room < OUTLINE_MIN_WIDTH) return aside("narrow");
+  const maxWidth = Math.min(OUTLINE_MAX_WIDTH, room);
+  return { placement: "shown", width: Math.min(saved, maxWidth), maxWidth };
+}
+
+export function outlinePlacement(input: OutlineLayoutInput): OutlinePlacement {
+  return outlineLayout(input).placement;
 }
 
 function readOpen(): boolean {

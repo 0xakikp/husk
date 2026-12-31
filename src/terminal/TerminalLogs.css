@@ -49,3 +49,5 @@
 .terminal-log-evidence-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 2px 0 var(--accent); }
 .terminal-logs-action:disabled { opacity: 0.5; cursor: default; }
 .terminal-logs-header, .terminal-logs-filters { flex-shrink: 0; }
+/* On the dock's one inset (WorkspaceDock.css), with its tab labels. */
+.terminal-logs .terminal-logs-header, .terminal-logs .terminal-logs-filters { padding-inline: var(--glyph-space-3); }
