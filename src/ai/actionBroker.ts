@@ -1,5 +1,7 @@
 import { readDirScoped, readFileScoped } from "../fs";
-import { callMcpTool, getAllMcpTools } from "../mcp/client";
+import { callMcpTool } from "../mcp/client";
+import { mcpCommandLine, mcpServerFingerprint, type McpBinding } from "../mcp/binding";
+import { mcpServerTools } from "../mcp/servers";
 import { loadMcpServers } from "../mcp/store";
 import { addPendingEdit, applyPendingEdit, getPendingEdits, isAutoApplyEligible, removePendingEdit, replaceVerifiedEdit, type PendingEdit } from "./pendingEdits";
 import {
@@ -36,7 +38,7 @@ export type HuskActionRequest =
   | { kind: "workspace.write"; path: string; content: string }
   | { kind: "workspace.edit"; path: string; search: string; replace: string }
   | { kind: "workspace.revertEdit"; path: string }
-  | { kind: "mcp.call"; serverId: string; toolName: string; input: Record<string, unknown> };
+  | { kind: "mcp.call"; serverId: string; toolName: string; input: Record<string, unknown>; binding?: McpBinding };
 
 export type HuskActionContext = {
   sessionId?: string;
@@ -324,9 +326,8 @@ export async function executeHuskAction(
           return { state: "refused", summary: "Connected tools are disabled", result: "Refused: connected MCP tools are disabled in Settings → Agents.", activity: "MCP action" };
         }
         const server = loadMcpServers().find((item) => item.id === request.serverId && item.enabled);
-        const discovered = getAllMcpTools().find((item) => item.serverId === request.serverId && item.name === request.toolName);
-        if (!server || !discovered) {
-          return { state: "error", summary: "MCP tool is unavailable", result: "Error: this integration is not connected. Refresh or connect it in Settings → Integrations.", activity: "MCP action" };
+        if (!server) {
+          return { state: "error", summary: "MCP tool is unavailable", result: "Error: this integration is not enabled. Turn it on in Settings → Integrations.", activity: "MCP action" };
         }
         const actionLabel = `${server.name} · ${request.toolName}`;
         /* A generic MCP declaration cannot reliably tell us whether a request
@@ -337,8 +338,39 @@ export async function executeHuskAction(
         // GitHub integration, which enforces GITHUB_READ_ONLY itself, may skip
         // the queue.
         const inlineReadOnly = server.readOnly === true && server.integration === "github";
-        if (!inlineReadOnly && !context.confirmMcpCall) {
-          addPendingMcpAction({ request, sessionId: context.sessionId, label: actionLabel });
+        const runsNow = inlineReadOnly || context.confirmMcpCall === true;
+        // PRODUCTION_GUARD gap 8: an approval is for the program, arguments,
+        // folder and environment shown on its card, and the tool as declared
+        // then. Glyph queues its own binding (below), so a binding that came
+        // with a request can only make it refuse; an approval without one is
+        // refused, and a changed configuration is refused before anything
+        // starts, so an approval never launches a program it did not show.
+        if (context.confirmMcpCall === true && !inlineReadOnly && !request.binding) {
+          return { state: "refused", summary: `${actionLabel} was not approved as proposed`, result: "Nothing ran: this approval is not bound to the integration's configuration. Ask again if you still need it.", activity: actionLabel };
+        }
+        if (request.binding && request.binding.server !== await mcpServerFingerprint(server)) {
+          return { state: "refused", summary: `${server.name} changed`, result: "Nothing ran: this integration's configuration changed since the action was proposed. Ask again if you still need it.", activity: actionLabel };
+        }
+        checkCancellation(context);
+        // A call needs the server running, started now if it is not; a
+        // proposal needs only the tool as declared for this configuration.
+        let known: Awaited<ReturnType<typeof mcpServerTools>>;
+        try {
+          known = await mcpServerTools(server, { start: runsNow });
+        } catch (error) {
+          return { state: "error", summary: `${server.name} did not start`, result: `Nothing ran: ${error instanceof Error ? error.message : String(error)}`, activity: actionLabel };
+        }
+        checkCancellation(context);
+        const declared = known.tools.find((item) => item.name === request.toolName);
+        if (!declared) {
+          return { state: "error", summary: "MCP tool is unavailable", result: `Error: ${server.name} does not offer ${request.toolName}. Nothing ran.`, activity: actionLabel };
+        }
+        if (request.binding && request.binding.tool !== declared.fingerprint) {
+          return { state: "refused", summary: `${actionLabel} changed`, result: "Nothing ran: the integration now declares this tool differently than when the action was proposed. Ask again if you still need it.", activity: actionLabel };
+        }
+        if (!runsNow) {
+          const binding: McpBinding = { server: known.fingerprint, tool: declared.fingerprint, commandLine: mcpCommandLine(server) };
+          addPendingMcpAction({ request: { ...request, binding }, sessionId: context.sessionId, label: actionLabel });
           return {
             state: "queued",
             summary: `${actionLabel} needs approval`,

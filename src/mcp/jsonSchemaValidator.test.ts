@@ -170,7 +170,7 @@ describe("the MCP client uses it", () => {
     const ajv = vi.spyOn(AjvJsonSchemaValidator.prototype, "getValidator");
     const { connectMcpServer, callMcpTool, disconnectMcpServer } = await import("./client");
     linked.next = await fixtureServer({ count: -1 });
-    const tools = await connectMcpServer("fixture", "Fixture", {} as never);
+    const tools = await connectMcpServer("fixture", "Fixture", {} as never, "fixture-config");
     expect(tools.map((tool) => [tool.name, tool.serverId])).toEqual([["count", "fixture"]]);
     await expect(callMcpTool("fixture", "count", {})).rejects.toThrow(/count must be at least 0/);
     expect(ajv).not.toHaveBeenCalled();

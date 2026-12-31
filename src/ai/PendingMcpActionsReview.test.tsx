@@ -64,6 +64,14 @@ it("retains the running lock through collapse, reopen and component remount", as
   expect(getSession(sessionId).messages).toHaveLength(1);
 });
 
+it("shows the server command an approval was proposed for", async () => {
+  addPendingMcpAction({ sessionId, label: "Issues · create", request: { kind: "mcp.call", serverId: "issues", toolName: "create", input: {}, binding: { server: "a".repeat(64), tool: "b".repeat(64), commandLine: "npx -y @scope/issues@1.2.3 '--root=/work space'" } } });
+  add();
+  await render(); await click("review");
+  const commands = [...container.querySelectorAll(".pe-mcp-command")];
+  expect(commands.map((item) => item.textContent)).toEqual(["Server command npx -y @scope/issues@1.2.3 '--root=/work space'"]);
+});
+
 it("shares execution state across simultaneous review views", async () => {
   add(); await render(sessionId, 2); await click("review"); await click("review");
   const approvals = buttons("approve & run");

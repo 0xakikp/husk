@@ -3799,6 +3799,20 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
 
 .pe-card + .pe-card { border-top: 1px solid var(--border); }
 
+/* The program an integration approval starts (PRODUCTION_GUARD gap 8). */
+.pe-mcp-command {
+  margin: 0;
+  padding: 4px 8px 0;
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.pe-mcp-command code {
+  color: var(--text-muted);
+  font-family: var(--wb-mono);
+}
+
 .pe-diff {
   margin: 0;
   max-height: 200px;

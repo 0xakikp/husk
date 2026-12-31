@@ -101,7 +101,7 @@ Closing Suggest command hands the keyboard back to where it was opened from, or 
 ## 10. Hooks for the other 10C streams
 
 - **External CLI agents (gap 6).** `autoApplyPolicy(workspace).level` (or `resolveProtection` with the workspace folder) tells the CLI launcher the workspace's level; in Production protected it should refuse unrestricted agent execution.
-- **MCP (gap 8).** An approval can carry an `ApprovalBinding`-like fingerprint of the server's command, arguments and environment and be compared with `checkApproval`'s pattern before the call.
+- **MCP (gap 8).** Done in §18: servers start on demand, and each approval is bound to the server's configuration and the tool's declaration.
 - **Remote file operations (gap 9).** `componentAssignment({ kind: "ssh-host", value })` gives an SSH host's level for remote edits.
 - **User-initiated writes** (Tools hub installs, explorer and workspace `cd`, Remotes `ssh`) are not routed through the guard: the person starts each one. Retry goes through the guard (§6), because the failed command may have come from AI.
 
@@ -353,3 +353,53 @@ Roadmap §5b, on top of the execution review: `src/guard/repositoryProvenance.ts
 - The synchronous check right before the write does not read Git again; the full re-check a moment earlier did (§14, time of check).
 - An SSH host's repository is not read, so approvals there are not bound to it. Every Pilot step over SSH asks anyway.
 - **Native (lead, sandbox build, 2026-12-31): pass.** In the sandbox's `projects/relay` on `main`, a task recorded `main`. After `git switch -c fixture-feature` from another shell, Terminal steps' `pwd` asked: "The branch changed while the task ran: it was main, and it is now fixture-feature. If you approve, the task continues on fixture-feature." (`design/review/production-guard/23`). The branch changed again before *Approve and run*: "Nothing ran. The repository, branch or worktree changed since the review.", and the fresh card named `fixture-feature-2`. Approved, `pwd` ran and the task reads `relay · fixture-feature-2`. The sandbox's long-running AI fixture on port 1234 predates its Pilot replies, so a current copy ran on 127.0.0.1:1235 for this check, and the setting was put back. Not run natively: a linked worktree, automatic edits, and the tooltip. The card states the reason three times (the step, a line and the card), as it does for any reason: P2.
+
+## 18. MCP on demand with bound approvals (2026-12-31)
+
+PRODUCTION_GUARD gap 8: `src/mcp/binding.ts`, `src/mcp/servers.ts`, and the broker's `mcp.call`.
+
+- **Servers start on demand.** Before, every message restarted every enabled server. Now a server starts once for each configuration, to discover its tools, and Glyph records their declarations: names, descriptions, input schemas and annotations, in local storage (`huskv2.mcp.tools`), never environment values or secrets. Later messages offer those tools without starting anything.
+  - A server starts when a tool is called and it is not running, when its configuration changes, or when Settings checks it.
+  - A running server that was started with another configuration is stopped first.
+  - Two callers that need a server at once share one process; before, the second start could leave the first process running with nothing to stop it.
+  - A record that is damaged, holds more than 256 tools or belongs to another configuration is not used. Removing a server forgets its record.
+- **Fingerprints.** A server's fingerprint is a SHA-256 of what runs:
+  - the program;
+  - the arguments, in order;
+  - the folder;
+  - the environment;
+  - the keychain references of its secrets, not their values;
+  - its integration and read-only setting.
+
+  The name, id and on/off state are not part of it. A tool's fingerprint covers its name, description, input schema and annotations.
+- **Every approval is bound.** When a call is queued, Glyph stores its own binding with it: both fingerprints and the command line. The card shows "Server command" with that command line, quoted as a shell would read it. When the call is approved:
+  - A changed configuration is refused before anything starts, so an approval never launches a program its card did not show: "Nothing ran: this integration's configuration changed since the action was proposed."
+  - A tool that the server now declares differently is refused, after the server has started with the approved configuration.
+  - An approval without a binding is refused.
+
+  The tools offered to the model carry the binding the model saw. A binding that comes with a request can only make Glyph refuse; the queue always stores Glyph's own. The read-only GitHub integration still runs inline (Phase 09), and is refused like the others if its binding is stale.
+- **A server that does not start** gives "Nothing ran" with the error verbatim, which also shows on the Settings health surface.
+
+**Tests:**
+- `binding.test.ts` (12), `servers.test.ts` (8) and `tools.test.ts` (1);
+- `actionBroker.test.ts`: 3 new, and one updated so that its approved call carries a binding;
+- `PendingMcpActionsReview.test.tsx`: 1 new.
+
+**Mutation checks (14), all caught:**
+- dropping either binding check;
+- queueing without Glyph's binding;
+- accepting an approval without one;
+- starting the server before the configuration check;
+- starting servers while building the model's tools;
+- reusing a server, or a record, of another configuration;
+- using the record for a call;
+- leaving the secret references, or the key order, out of the fingerprint;
+- hiding the card's command line;
+- accepting a record with a malformed fingerprint;
+- starting twice for two callers at once.
+
+**Limits:**
+- A secret replaced in the keychain under the same reference counts as the same configuration.
+- A program that changes without a configuration change (a package fetched again by `npx -y`, or a binary updated in place) is noticed only if its tool declarations change.
+- The record has the same trust as the server list beside it in local storage. Anything that can write it can add tool descriptions to what the model reads until the server next starts. A tool the server does not declare is refused when it is called.
+- **Native: not run.** The AI fixture cannot make tool calls, so this is verified by tests only. It is on the Astra list (HANDOFF).

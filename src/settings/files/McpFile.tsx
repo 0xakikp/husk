@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { disconnectMcpServer } from "@/mcp/client";
-import { getMcpHealth, testMcpConnection, useMcpHealth } from "@/mcp/health";
+import { getMcpHealth, useMcpHealth } from "@/mcp/health";
+import { forgetMcpTools, testMcpConnection } from "@/mcp/servers";
 import {
   addMcpServer,
   loadMcpServers,
@@ -127,6 +128,7 @@ export function McpFile() {
   const handleDelete = async (id: string) => {
     await disconnectMcpServer(id);
     await removeMcpServer(id);
+    forgetMcpTools(id);
     setServers((prev) => prev.filter((s) => s.id !== id));
     setView({ kind: "overview" });
   };
@@ -193,6 +195,7 @@ export function McpFile() {
     if (githubServer) {
       await disconnectMcpServer(githubServer.id);
       await removeMcpServer(githubServer.id);
+      forgetMcpTools(githubServer.id);
       setServers((previous) => previous.filter((server) => server.id !== githubServer.id));
     }
     await secretsDelete(GITHUB_TOKEN_ACCOUNT);

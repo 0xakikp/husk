@@ -1,8 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-import { connectMcpServer } from "./client";
-import { resolveMcpServerEnv, type McpServerConfig } from "./store";
-
 /**
  * Ephemeral MCP runtime status. Configuration lives in the store/TOML,
  * credentials in the keychain — this is only what the current session has
@@ -54,7 +51,7 @@ export function useMcpHealth(serverId: string): McpHealth {
   return useSyncExternalStore(subscribeMcpHealth, () => getMcpHealth(serverId));
 }
 
-/** Called by buildMcpTools so the AI path reports the same status surface. */
+/** Called whenever a server starts, from Settings or for the AI, so both report on the same surface. */
 export function reportMcpResult(serverId: string, ok: boolean, toolNames?: string[], message?: string): void {
   setHealth(serverId, {
     state: ok ? "connected" : "error",
@@ -66,45 +63,5 @@ export function reportMcpResult(serverId: string, ok: boolean, toolNames?: strin
 }
 
 export function reportMcpConnecting(serverId: string): void {
-  setHealth(serverId, { state: "connecting" });
-}
-
-/**
- * Scoped handshake: resolve keychain env, connect, list tools, keep the
- * client for reuse. The error message is surfaced verbatim — a failed test
- * that says nothing teaches nothing.
- */
-export async function testMcpConnection(server: McpServerConfig): Promise<void> {
-  setHealth(server.id, { state: "connecting", message: undefined });
-  try {
-    const env = await resolveMcpServerEnv(server);
-    const tools = await connectMcpServer(server.id, server.name, {
-      command: server.command,
-      args: server.args,
-      env,
-      cwd: server.cwd,
-      onExit: (error) => setHealth(server.id, {
-        state: "error",
-        checkedAt: Date.now(),
-        toolCount: undefined,
-        toolNames: undefined,
-        message: error?.message ?? "MCP server stopped",
-      }),
-    });
-    setHealth(server.id, {
-      state: "connected",
-      checkedAt: Date.now(),
-      toolCount: tools.length,
-      toolNames: tools.map((t) => t.name),
-      message: undefined,
-    });
-  } catch (e) {
-    setHealth(server.id, {
-      state: "error",
-      checkedAt: Date.now(),
-      toolCount: undefined,
-      toolNames: undefined,
-      message: e instanceof Error ? e.message : String(e),
-    });
-  }
+  setHealth(serverId, { state: "connecting", message: undefined });
 }

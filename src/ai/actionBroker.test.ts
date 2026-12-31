@@ -6,6 +6,8 @@ const fixtures = vi.hoisted(() => ({
   session: { id: "chat", workspacePath: "/workspace", workspaceEditAccess: true },
   readOnlyMcp: true,
   mcpIntegration: "github" as "github" | undefined,
+  mcpCommand: "fixture-mcp",
+  mcpToolFingerprint: "a".repeat(64),
 }));
 vi.mock("../fs", () => ({
   readDirScoped: vi.fn(async () => []),
@@ -31,14 +33,23 @@ vi.mock("./codebaseSearch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./codebaseSearch")>();
   return { ...actual, buildCodebaseIndex: vi.fn(async () => new Map()), searchCodebase: vi.fn(() => []) };
 });
-vi.mock("../mcp/store", () => ({ loadMcpServers: () => [{ id: "server", name: "Integration", enabled: true, readOnly: fixtures.readOnlyMcp, integration: fixtures.mcpIntegration }] }));
-vi.mock("../mcp/client", () => ({ getAllMcpTools: () => [{ serverId: "server", name: "tool" }], callMcpTool: vi.fn() }));
+vi.mock("../mcp/store", () => ({ loadMcpServers: () => [{ id: "server", name: "Integration", enabled: true, command: fixtures.mcpCommand, args: ["--label", "it's"], readOnly: fixtures.readOnlyMcp, integration: fixtures.mcpIntegration }] }));
+vi.mock("../mcp/client", () => ({ callMcpTool: vi.fn() }));
+vi.mock("../mcp/servers", () => ({
+  mcpServerTools: vi.fn(async (server: import("../mcp/store").McpServerConfig) => {
+    const { mcpServerFingerprint } = await import("../mcp/binding");
+    return { fingerprint: await mcpServerFingerprint(server), tools: [{ serverId: "server", serverName: "Integration", name: "tool", fingerprint: fixtures.mcpToolFingerprint }], running: true };
+  }),
+}));
 
 import { executeHuskAction } from "./actionBroker";
 import { applyPendingEdit, clearPendingEdits, getAppliedEdits, getPendingEdits, undoAppliedEdit } from "./pendingEdits";
 import { getPendingMcpActions, removePendingMcpAction } from "./pendingActions";
 import { createDirScoped, readFileScoped, writeFileScoped, writeNewFileScoped } from "../fs";
 import { callMcpTool } from "../mcp/client";
+import { mcpServerTools } from "../mcp/servers";
+import { mcpServerFingerprint } from "../mcp/binding";
+import { loadMcpServers } from "../mcp/store";
 import { loadProjectLensSnapshot, type ProjectLensSnapshot } from "./projectLens";
 import { loadRemoteProjectLensSnapshot } from "./remoteProjectLens";
 import { getActiveRemoteTerminal } from "./terminalContext";
@@ -46,6 +57,11 @@ import { sshReadFileScoped } from "../remote/remoteFs";
 import { searchCodebase } from "./codebaseSearch";
 
 let sequence = 0;
+/** An approved call as Glyph queued it: bound to the server's configuration and the tool's declaration now. */
+async function approvedCall(input: Record<string, unknown> = {}) {
+  const binding = { server: await mcpServerFingerprint(loadMcpServers()[0]), tool: fixtures.mcpToolFingerprint, commandLine: "fixture-mcp" };
+  return { kind: "mcp.call" as const, serverId: "server", toolName: "tool", input, binding };
+}
 const context = (): HuskActionContext => ({ sessionId: fixtures.session.id, workspaceRoot: "/workspace", workspaceEditAccess: true, fileToolsEnabled: true, mcpToolsEnabled: true });
 
 beforeEach(() => {
@@ -55,6 +71,8 @@ beforeEach(() => {
   fixtures.session = { id: `broker-chat-${sequence++}`, workspacePath: "/workspace", workspaceEditAccess: true };
   fixtures.readOnlyMcp = true;
   fixtures.mcpIntegration = "github";
+  fixtures.mcpCommand = "fixture-mcp";
+  fixtures.mcpToolFingerprint = "a".repeat(64);
 });
 
 describe("workspace action permission boundary", () => {
@@ -292,7 +310,7 @@ describe("model-facing sensitive tool results", () => {
   it.each([true, false])("withholds completed MCP output without rerunning it (readOnly=%s)", async (readOnly) => {
     fixtures.readOnlyMcp = readOnly;
     vi.mocked(callMcpTool).mockResolvedValueOnce({ content: [{ type: "text", text: `Operation receipt: ${fakeToken}` }] });
-    const result = await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, { ...context(), confirmMcpCall: !readOnly });
+    const result = await executeHuskAction(await approvedCall(), { ...context(), confirmMcpCall: !readOnly });
     expect(result).toMatchObject({ state: "complete", summary: "Completed; sensitive output withheld", activity: "MCP action" });
     expect(result.result).toContain("action completed");
     expect(result.result).toContain("Do not repeat");
@@ -321,6 +339,57 @@ describe("model-facing sensitive tool results", () => {
     const failed = await executeHuskAction(request, context());
     expect(failed).toMatchObject({ state: "error", summary: "Failed; sensitive output withheld" });
     expect(JSON.stringify(failed)).not.toContain(fakeToken);
+  });
+
+  it("queues Glyph's own binding with the proposal, without starting a call", async () => {
+    fixtures.readOnlyMcp = false;
+    const offered = { server: "b".repeat(64), tool: "c".repeat(64), commandLine: "something else" };
+    const request = { kind: "mcp.call" as const, serverId: "server", toolName: "tool", input: { value: "change" } };
+    expect(await executeHuskAction(request, context())).toMatchObject({ state: "queued" });
+    expect(mcpServerTools).toHaveBeenCalledWith(expect.objectContaining({ id: "server" }), { start: false });
+    const queued = getPendingMcpActions()[0].request as typeof request & { binding: unknown };
+    expect(queued.binding).toEqual({ server: await mcpServerFingerprint(loadMcpServers()[0]), tool: fixtures.mcpToolFingerprint, commandLine: "fixture-mcp --label 'it'\\''s'" });
+    expect(callMcpTool).not.toHaveBeenCalled();
+    // A binding that comes with a request is only an expectation: a stale one refuses, it is never stored.
+    expect(await executeHuskAction({ ...request, binding: offered }, context())).toMatchObject({ state: "refused", summary: "Integration changed" });
+    expect(getPendingMcpActions()).toHaveLength(1);
+  });
+
+  it("runs an approved call only for the configuration and tool it was approved for", async () => {
+    fixtures.readOnlyMcp = false;
+    const approved = await approvedCall({ value: "change" });
+    vi.mocked(callMcpTool).mockResolvedValueOnce({ content: [{ type: "text", text: "Changed." }] });
+    expect(await executeHuskAction(approved, { ...context(), confirmMcpCall: true })).toMatchObject({ state: "complete", result: "Changed." });
+    expect(mcpServerTools).toHaveBeenLastCalledWith(expect.objectContaining({ id: "server" }), { start: true });
+    expect(callMcpTool).toHaveBeenCalledTimes(1);
+
+    fixtures.mcpCommand = "other-mcp";
+    vi.mocked(mcpServerTools).mockClear();
+    expect(await executeHuskAction(approved, { ...context(), confirmMcpCall: true })).toMatchObject({
+      state: "refused", summary: "Integration changed", result: expect.stringContaining("configuration changed"),
+    });
+    // Refused before anything starts: the approval never launches a program it did not show.
+    expect(mcpServerTools).not.toHaveBeenCalled();
+
+    fixtures.mcpCommand = "fixture-mcp";
+    fixtures.mcpToolFingerprint = "d".repeat(64);
+    expect(await executeHuskAction(approved, { ...context(), confirmMcpCall: true })).toMatchObject({
+      state: "refused", summary: "Integration · tool changed", result: expect.stringContaining("declares this tool differently"),
+    });
+    const { binding: _binding, ...unbound } = approved;
+    expect(await executeHuskAction(unbound, { ...context(), confirmMcpCall: true })).toMatchObject({ state: "refused", result: expect.stringContaining("not bound") });
+    expect(callMcpTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a server that does not start, or no longer offers the tool, without running anything", async () => {
+    vi.mocked(mcpServerTools).mockRejectedValueOnce(new Error("spawn fixture-mcp ENOENT"));
+    expect(await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "tool", input: {} }, context())).toMatchObject({
+      state: "error", summary: "Integration did not start", result: "Nothing ran: spawn fixture-mcp ENOENT",
+    });
+    expect(await executeHuskAction({ kind: "mcp.call", serverId: "server", toolName: "missing", input: {} }, context())).toMatchObject({
+      state: "error", result: "Error: Integration does not offer missing. Nothing ran.",
+    });
+    expect(callMcpTool).not.toHaveBeenCalled();
   });
 
   it("keeps ordinary MCP result content and completion unchanged", async () => {

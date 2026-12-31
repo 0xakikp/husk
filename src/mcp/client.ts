@@ -2,56 +2,72 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { TauriMcpTransport, type TauriMcpTransportOptions } from "./transport";
 import { GlyphJsonSchemaValidator } from "./jsonSchemaValidator";
+import { mcpToolFingerprint } from "./binding";
 
-export type McpDiscoveredTool = Tool & { serverId: string; serverName: string };
+/** A tool as a server declared it, with that declaration's fingerprint. */
+export type McpDiscoveredTool = Tool & { serverId: string; serverName: string; fingerprint: string };
 
-const clients = new Map<string, Client>();
-const discoveredTools = new Map<string, McpDiscoveredTool[]>();
+/** A live server: its client, the configuration it was started with, and the
+ *  tools it declared then. */
+type Connection = { client: Client; fingerprint: string; tools: McpDiscoveredTool[] };
 
-/** Connect to an MCP server and discover its tools. */
+const connections = new Map<string, Connection>();
+
+/** Start an MCP server for `fingerprint`, its configuration, and discover its
+ *  tools. Any earlier connection for the server is closed first. */
 export async function connectMcpServer(
   serverId: string,
   serverName: string,
   options: TauriMcpTransportOptions,
+  fingerprint: string,
 ): Promise<McpDiscoveredTool[]> {
   await disconnectMcpServer(serverId);
 
   const requestedExitHandler = options.onExit;
+  let client: Client | undefined;
   const transport = new TauriMcpTransport({
     ...options,
     onExit: (error) => {
-      clients.delete(serverId);
-      discoveredTools.delete(serverId);
+      if (connections.get(serverId)?.client === client) connections.delete(serverId);
       requestedExitHandler?.(error);
     },
   });
   // The SDK's default validator compiles schemas with new Function, which the
   // Content Security Policy refuses; this one interprets them.
-  const client = new Client({ name: "huskv2", version: "1.0.0" }, { jsonSchemaValidator: new GlyphJsonSchemaValidator() });
+  client = new Client({ name: "huskv2", version: "1.0.0" }, { jsonSchemaValidator: new GlyphJsonSchemaValidator() });
   await client.connect(transport);
-  clients.set(serverId, client);
 
-  const toolsResult = await client.listTools();
-  const tools: McpDiscoveredTool[] = (toolsResult.tools ?? []).map((t) => ({
-    ...t,
-    serverId,
-    serverName,
-  }));
-  discoveredTools.set(serverId, tools);
-  return tools;
+  try {
+    const toolsResult = await client.listTools();
+    const tools: McpDiscoveredTool[] = await Promise.all((toolsResult.tools ?? []).map(async (t) => ({
+      ...t,
+      serverId,
+      serverName,
+      fingerprint: await mcpToolFingerprint(t),
+    })));
+    connections.set(serverId, { client, fingerprint, tools });
+    return tools;
+  } catch (error) {
+    try { await client.close(); } catch { /* already gone */ }
+    throw error;
+  }
 }
 
 export async function disconnectMcpServer(serverId: string): Promise<void> {
-  const client = clients.get(serverId);
-  if (client) {
-    try {
-      await client.close();
-    } catch {
-      // ignore
-    }
-    clients.delete(serverId);
+  const connection = connections.get(serverId);
+  if (!connection) return;
+  connections.delete(serverId);
+  try {
+    await connection.client.close();
+  } catch {
+    // ignore
   }
-  discoveredTools.delete(serverId);
+}
+
+/** The live connection's configuration and tools, if the server is running. */
+export function mcpConnection(serverId: string): { fingerprint: string; tools: McpDiscoveredTool[] } | undefined {
+  const connection = connections.get(serverId);
+  return connection ? { fingerprint: connection.fingerprint, tools: connection.tools } : undefined;
 }
 
 export async function callMcpTool(
@@ -59,17 +75,16 @@ export async function callMcpTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  const client = clients.get(serverId);
-  if (!client) throw new Error(`MCP server ${serverId} is not connected`);
-  return client.callTool({ name, arguments: args });
+  const connection = connections.get(serverId);
+  if (!connection) throw new Error(`MCP server ${serverId} is not connected`);
+  return connection.client.callTool({ name, arguments: args });
 }
 
-export function getAllMcpTools(): McpDiscoveredTool[] {
-  const out: McpDiscoveredTool[] = [];
-  for (const tools of discoveredTools.values()) out.push(...tools);
-  return out;
+/** The servers running now. */
+export function connectedMcpServerIds(): string[] {
+  return [...connections.keys()];
 }
 
 export async function disconnectAllMcpServers(): Promise<void> {
-  for (const id of [...clients.keys()]) await disconnectMcpServer(id);
+  for (const id of [...connections.keys()]) await disconnectMcpServer(id);
 }

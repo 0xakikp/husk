@@ -6,7 +6,8 @@ import { McpServerForm } from "./McpFile";
 import type { McpServerConfig } from "../../mcp/store";
 
 vi.mock("@/mcp/client", () => ({ disconnectMcpServer: vi.fn() }));
-vi.mock("@/mcp/health", () => ({ getMcpHealth: vi.fn(), testMcpConnection: vi.fn(), useMcpHealth: vi.fn() }));
+vi.mock("@/mcp/health", () => ({ getMcpHealth: vi.fn(), useMcpHealth: vi.fn() }));
+vi.mock("@/mcp/servers", () => ({ forgetMcpTools: vi.fn(), testMcpConnection: vi.fn() }));
 vi.mock("@/mcp/store", () => ({ addMcpServer: vi.fn(), loadMcpServers: vi.fn(), removeMcpServer: vi.fn(), updateMcpServer: vi.fn() }));
 vi.mock("@/secrets", () => ({ secretsDelete: vi.fn(), secretsGet: vi.fn(), secretsSet: vi.fn() }));
 let container: HTMLDivElement;

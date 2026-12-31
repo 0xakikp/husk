@@ -1,73 +1,59 @@
 import { jsonSchema, tool, type Tool } from "ai";
-import {
-  connectMcpServer,
-  disconnectMcpServer,
-  getAllMcpTools,
-  type McpDiscoveredTool,
-} from "./client";
-import { loadMcpServers, resolveMcpServerEnv } from "./store";
-import { reportMcpConnecting, reportMcpResult } from "./health";
+import { connectedMcpServerIds, disconnectMcpServer, type McpDiscoveredTool } from "./client";
+import { loadMcpServers } from "./store";
+import { mcpServerTools } from "./servers";
+import { mcpCommandLine } from "./binding";
 import { executeHuskAction, type HuskActionContext } from "../ai/actionBroker";
 
 let cachedDiscovered: McpDiscoveredTool[] = [];
 
 /**
- * Connect to all enabled MCP servers and build AI SDK tools from their tools.
- * Call before an AI run to get a fresh tool set.
+ * AI SDK tools for every enabled MCP server. Nothing starts for a server whose
+ * tools are known for its current configuration, running or recorded; one is
+ * started only to discover them (servers.ts). Each tool carries the binding
+ * the model saw, which the broker checks before it queues or runs a call.
  */
 export async function buildMcpTools(actionContext: Pick<HuskActionContext, "sessionId" | "signal"> = {}): Promise<Record<string, Tool>> {
   actionContext.signal?.throwIfAborted();
   const enabled = loadMcpServers().filter((c) => c.enabled);
 
-  // Drop servers that are no longer enabled.
+  // Stop servers that are no longer enabled.
   const enabledIds = new Set(enabled.map((c) => c.id));
-  for (const id of new Set(getAllMcpTools().map((t) => t.serverId))) {
+  for (const id of connectedMcpServerIds()) {
     if (!enabledIds.has(id)) await disconnectMcpServer(id);
   }
 
-  // Connect enabled servers.
+  const offered: McpDiscoveredTool[] = [];
+  const result: Record<string, Tool> = {};
   for (const config of enabled) {
     actionContext.signal?.throwIfAborted();
-    reportMcpConnecting(config.id);
+    let known: Awaited<ReturnType<typeof mcpServerTools>>;
     try {
-      const env = await resolveMcpServerEnv(config);
-      const tools = await connectMcpServer(config.id, config.name, {
-        command: config.command,
-        args: config.args,
-        env,
-        cwd: config.cwd,
-        onExit: (error) => reportMcpResult(
-          config.id,
-          false,
-          undefined,
-          error?.message ?? "MCP server stopped",
-        ),
-      });
-      reportMcpResult(config.id, true, tools.map((t) => t.name));
+      known = await mcpServerTools(config, { start: false });
     } catch (e) {
-      console.warn(`[mcp] failed to connect to ${config.name}:`, e);
-      reportMcpResult(config.id, false, undefined, e instanceof Error ? e.message : String(e));
+      // Reported on the health surface; the other servers still offer theirs.
+      console.warn(`[mcp] failed to start ${config.name}:`, e);
+      continue;
+    }
+    const commandLine = mcpCommandLine(config);
+    for (const t of known.tools) {
+      offered.push(t);
+      const binding = { server: known.fingerprint, tool: t.fingerprint, commandLine };
+      result[`mcp_${t.serverId}_${t.name}`] = tool({
+        description: `[${t.serverName}] ${t.description ?? t.name}`,
+        inputSchema: jsonSchema(t.inputSchema as unknown as Record<string, unknown>),
+        execute: async (input, options) => {
+          actionContext.signal?.throwIfAborted();
+          options.abortSignal?.throwIfAborted();
+          return executeHuskAction(
+            { kind: "mcp.call", serverId: t.serverId, toolName: t.name, input: input as Record<string, unknown>, binding },
+            { ...actionContext, signal: options.abortSignal ?? actionContext.signal, fileToolsEnabled: false, mcpToolsEnabled: true },
+          );
+        },
+      });
     }
   }
-
-  cachedDiscovered = getAllMcpTools();
-
-  const result: Record<string, Tool> = {};
-  for (const t of cachedDiscovered) {
-    result[`mcp_${t.serverId}_${t.name}`] = tool({
-      description: `[${t.serverName}] ${t.description ?? t.name}`,
-      inputSchema: jsonSchema(t.inputSchema as unknown as Record<string, unknown>),
-      execute: async (input, options) => {
-        actionContext.signal?.throwIfAborted();
-        options.abortSignal?.throwIfAborted();
-        const result = await executeHuskAction(
-          { kind: "mcp.call", serverId: t.serverId, toolName: t.name, input: input as Record<string, unknown> },
-          { ...actionContext, signal: options.abortSignal ?? actionContext.signal, fileToolsEnabled: false, mcpToolsEnabled: true },
-        );
-        return result;
-      },
-    });
-  }
+  cachedDiscovered = offered;
   return result;
 }
 

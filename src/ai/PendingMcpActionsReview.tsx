@@ -25,6 +25,7 @@ function ActionCard({ action }: { action: PendingMcpAction }) {
         {status !== "settled" && <button type="button" className="pe-btn pe-btn-apply" onClick={() => void approve()} disabled={busy}>{busy ? "running…" : "approve & run"}</button>}
         <button type="button" className="pe-btn" onClick={() => removePendingMcpAction(action.id)} disabled={busy}>{status === "settled" ? "dismiss" : "discard"}</button>
       </div>
+      {action.request.binding && <p className="pe-mcp-command">Server command <code title={action.request.binding.commandLine}>{action.request.binding.commandLine}</code></p>}
       <pre className="pe-diff">{JSON.stringify(action.request.input, null, 2)}</pre>
       {busy && <p className="pe-dock-note">Submitted. Closing this review does not cancel the integration operation.</p>}
       {action.outcome && <>
