@@ -41,7 +41,7 @@ const A = "a".repeat(40); const B = "b".repeat(40); const C = "c".repeat(40);
 
 let host: HTMLDivElement; let root: Root;
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-const onClose = vi.fn(); const onOpenFile = vi.fn();
+const onClose = vi.fn(); const onOpenFile = vi.fn(); const onDraftComment = vi.fn();
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); vi.clearAllMocks(); mock.aiEnabled = true; mock.ready = true;
   mock.collect.mockReset().mockResolvedValue(source("staged", [cache, other, secret, lock]));
@@ -54,7 +54,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-const render = async (repo = snapshot(), request: AiReviewRequest | null = null) => { await act(async () => root.render(<AiReviewPanel snapshot={repo} request={request} onClose={onClose} onOpenFile={onOpenFile} />)); await settle(); };
+const render = async (repo = snapshot(), request: AiReviewRequest | null = null) => { await act(async () => root.render(<AiReviewPanel snapshot={repo} request={request} onClose={onClose} onOpenFile={onOpenFile} onDraftComment={onDraftComment} />)); await settle(); };
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.trim() === label || node.getAttribute("aria-label") === label);
 const click = async (label: string) => { const target = button(label); expect(target, label).toBeDefined(); await act(async () => target!.click()); await settle(); };
 const checkbox = (path: string) => [...host.querySelectorAll<HTMLLabelElement>(".git-ai-review-file")].find((label) => label.textContent?.includes(path))!.querySelector("input")!;
@@ -258,7 +258,8 @@ it("reviews selected editor code by its path in the repository, and refuses code
 
 it("opens a pull request at the head that was read, and binds its findings to that head", async () => {
   const head = "c".repeat(40);
-  mock.collect.mockResolvedValue({ ...source("staged", [cache]), scope: "pull", target: { scope: "pull", number: 7, head, base: "refs/remotes/origin/main" }, heading: "Review pull request #7 at its head cccccccc.", linesAt: "cccccccc" });
+  const pullSource = { ...source("staged", [cache]), scope: "pull" as const, target: { scope: "pull" as const, number: 7, head, base: "refs/remotes/origin/main" }, heading: "Review pull request #7 at its head cccccccc.", linesAt: "cccccccc" };
+  mock.collect.mockImplementation(async (_repo: unknown, target: { scope: string }) => target.scope === "pull" ? pullSource : source("staged", [cache]));
   await render(snapshot(), { kind: "pull", number: 7, head, base: "refs/remotes/origin/main" });
   expect(radio("Pull request #7").checked).toBe(true);
   expect(host.textContent).toContain("Pull request #7 · head cccccccc against origin/main");
@@ -271,10 +272,25 @@ it("opens a pull request at the head that was read, and binds its findings to th
   expect(host.querySelector(".git-ai-review-results .git-action-hint")?.textContent).toMatch(/Line numbers are as of cccccccc; the files may have changed since\.$/);
   await act(async () => (host.querySelectorAll<HTMLButtonElement>(".git-ai-finding-actions button")[0]!).click());
   expect(mock.composer.mock.calls[0]![0]).toContain("Line numbers are as of cccccccc");
-  // Without a pull request's request, the choice is not offered.
+  // A finding drafted as a comment on the pull request, at the head reviewed: the text, its line, nothing published.
+  const shown = (await (mock.request.mock.results[0]!.value as Promise<ReturnType<typeof result>>)).findings[0]!;
+  onDraftComment.mockClear();
+  await click("Draft a comment on #7…");
+  expect(onDraftComment).toHaveBeenCalledExactlyOnceWith(7, { head, path: shown.path, line: shown.line, text: `${shown.title}\n\n${shown.explanation}\n\nSuggested correction: ${shown.suggestion}` });
+  // The staged changes reviewed from the same panel: their findings are not the pull request's.
+  await act(async () => radio("Staged changes").click()); await settle();
+  await click("Review again");
+  expect(mock.request).toHaveBeenCalledTimes(2);
+  expect(host.querySelectorAll(".git-ai-finding").length).toBeGreaterThan(0);
+  expect(host.textContent).not.toContain("Draft a comment");
+  // Without a pull request's request, the choice is not offered, nor drafting.
   await act(async () => root.unmount()); root = createRoot(host);
+  mock.collect.mockResolvedValue(source("staged", [cache]));
   await render();
   expect(host.textContent).not.toContain("Pull request #");
+  await click("Review with AI");
+  expect(host.querySelectorAll(".git-ai-finding").length).toBeGreaterThan(0);
+  expect(host.textContent).not.toContain("Draft a comment");
 });
 
 it("says which revision a commit review's line numbers belong to, in the results and in a fix request", async () => {

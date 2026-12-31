@@ -363,3 +363,67 @@ describe("conversations on the code (PHASE10B §17)", () => {
     expect(container.querySelector('[data-notes="RIGHT:1"]')?.textContent).toContain("Why this?");
   });
 });
+
+describe("AI review findings as draft comments (PHASE10B §18)", () => {
+  const taken = vi.fn();
+  const finding = (more: Partial<{ id: number; head: string; path: string; line: number }> = {}) =>
+    ({ id: 1, head: HEAD, path: "src/app.ts", line: 1, text: "Name the result\n\nA reader cannot tell what it holds.", ...more });
+  const draftWith = async (draftComment: ReturnType<typeof finding>) => {
+    const context: PullRequestContext = { repoRoot: "/project", provider, account: ASSIGNED };
+    await act(async () => root.render(<PullRequestView adapter={adapter} context={context} number={42} repositoryKey="/project" localBranch="main" now={Date.now()} onBack={() => {}} onChanged={changed} draftComment={draftComment} onDraftTaken={taken} />));
+    await settle();
+    return context;
+  };
+  const problem = () => container.querySelector('.pr-problem[role="alert"]')?.textContent;
+  beforeEach(() => { taken.mockReset(); });
+
+  it("drafts a finding on its line at the head reviewed, for the person to edit and confirm", async () => {
+    const context = await draftWith(finding());
+    expect(taken).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="tab"][data-tab="files"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(composer()!.textContent).toContain("Comment on src/app.ts, line 1");
+    expect(composer()!.querySelector(".pr-composer-line")?.textContent).toBe("new");
+    expect(field().value).toBe("Name the result\n\nA reader cannot tell what it holds.");
+    expect(composer()!.textContent).toContain("Drafted from an AI review finding. Read it and change what you need: it is published only when you confirm.");
+    expect(adapter.act).not.toHaveBeenCalled();
+    await type("Name the result: it holds the parsed rows.");
+    await press("Continue…");
+    expect(composer()!.textContent).toContain("Publish this comment on src/app.ts, line 1?");
+    await press("Publish comment");
+    expect(adapter.act).toHaveBeenCalledExactlyOnceWith(context, { account: WORK, number: 42, headOid: HEAD }, { kind: "line-comment", path: "src/app.ts", line: 1, side: "RIGHT", body: "Name the result: it holds the parsed rows." });
+    // The same finding again is not drafted twice.
+    await draftWith(finding());
+    expect(composer()).toBeNull();
+    expect(taken).toHaveBeenCalledTimes(1);
+  });
+
+  it("drafts nothing at another head, on a line the changes do not show, or on a pull request that is not open", async () => {
+    await draftWith(finding({ head: OLD }));
+    expect(problem()).toBe("The AI review was of #42 at dddddddd, and its changes here were read at aaaaaaaa. Review the new head with AI. Nothing was drafted; the finding stays in the AI review.");
+    expect(composer()).toBeNull();
+    await draftWith(finding({ id: 2, line: 7 }));
+    expect(problem()).toBe("src/app.ts, line 7 is not in #42’s changes as GitHub shows them, and GitHub takes comments only there. Nothing was drafted; the finding stays in the AI review.");
+    await draftWith(finding({ id: 3, path: "src/other.ts" }));
+    expect(problem()).toContain("src/other.ts, line 1 is not in #42’s changes");
+    expect(composer()).toBeNull();
+    expect(taken).toHaveBeenCalledTimes(3);
+    await act(async () => root.unmount()); root = createRoot(container);
+    page = detail({ state: "merged", mergedAt: "2026-12-12T10:00:00Z" });
+    await draftWith(finding({ id: 4 }));
+    expect(problem()).toBe("Comments cannot be published on #42 here. Nothing was drafted; the finding stays in the AI review.");
+    expect(composer()).toBeNull();
+    expect(adapter.act).not.toHaveBeenCalled();
+  });
+
+  it("keeps the person's own draft for that line", async () => {
+    await render();
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-tab="files"]')!.click()); await settle();
+    await press("Comment on line 1");
+    await type("Mine.");
+    await escape();
+    expect(composer()).toBeNull();
+    await draftWith(finding());
+    expect(field().value).toBe("Mine.");
+    expect(composer()!.textContent).toContain("You already had a comment drafted for this line, so it is kept and the AI finding was not added.");
+  });
+});

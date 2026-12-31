@@ -5,6 +5,7 @@ import {
   type FilePlan, type ReviewChoices, type ReviewFinding, type ReviewResult, type ReviewScope, type ReviewSource, type ReviewTarget,
 } from "./aiReview";
 import type { AiReviewRequest } from "./aiReviewRequests";
+import type { PullRequestCommentDraft } from "./pullRequestRequests";
 import { openComposer } from "../ai/bubbleStore";
 import { useConfig, useKey } from "../ai/store";
 import { usePrefs } from "../settings/preferences";
@@ -17,6 +18,9 @@ type Props = {
   onOpenFile?: (path: string, name: string) => void;
   /** Opened from elsewhere: a commit, a branch to compare with, or editor code. */
   request?: AiReviewRequest | null;
+  /** Drafts a finding of a pull request's review as a comment on its line
+   *  there (PHASE10B §18); nothing is published until the person confirms. */
+  onDraftComment?: (number: number, comment: PullRequestCommentDraft) => void;
 };
 
 type Run = {
@@ -30,6 +34,8 @@ type Run = {
   selection: boolean;
   /** The repository as it was when the review was sent. */
   fingerprint: string;
+  /** A pull request's review: its number and the head its lines are at. */
+  pull?: { number: number; head: string };
 };
 
 type Selection = { path: string; startLine: number; text: string } | { error: string };
@@ -61,7 +67,7 @@ function selectionIn(request: Extract<AiReviewRequest, { kind: "selection" }>, r
   return { path: file.slice(root.length + 1), startLine: Math.max(1, Math.floor(request.startLine)), text: request.text };
 }
 
-export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }: Props) {
+export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null, onDraftComment }: Props) {
   // Freeze the repository this review reads; the live snapshot only marks
   // the results as out of date.
   const initial = useRef(snapshot).current;
@@ -135,7 +141,7 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
     const read = source.data;
     try {
       const result = await requestReview(reviewer, read, initial.branch, files, controller.signal);
-      if (!controller.signal.aborted) setRun({ result, at: new Date(), files: files.map((file) => file.path), reviewer: reviewer.label, linesAt: read.linesAt, selection: read.scope === "selection", fingerprint: fingerprint(snapshot) });
+      if (!controller.signal.aborted) setRun({ result, at: new Date(), files: files.map((file) => file.path), reviewer: reviewer.label, linesAt: read.linesAt, selection: read.scope === "selection", fingerprint: fingerprint(snapshot), pull: read.target.scope === "pull" ? { number: read.target.number, head: read.target.head } : undefined });
     } catch (error) {
       if (!controller.signal.aborted) setRunError(error instanceof Error ? error.message : "The review did not finish.");
     } finally {
@@ -161,7 +167,8 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
   const confident = findings.filter((finding) => finding.confidence !== "low");
   const tentative = findings.filter((finding) => finding.confidence === "low");
   const dropped = run ? droppedText(run.result.dropped, run.selection) : "";
-  const card = (finding: ReviewFinding) => <FindingCard key={finding.id} finding={finding} picked={picked.has(finding.id)} onToggle={() => toggle(finding.id)} onOpen={onOpenFile ? () => open(finding) : undefined} onFix={() => askToFix([finding])} />;
+  const card = (finding: ReviewFinding) => <FindingCard key={finding.id} finding={finding} picked={picked.has(finding.id)} onToggle={() => toggle(finding.id)} onOpen={onOpenFile ? () => open(finding) : undefined} onFix={() => askToFix([finding])}
+    draft={run?.pull && onDraftComment ? { number: run.pull.number, run: () => onDraftComment(run.pull!.number, { head: run.pull!.head, path: finding.path, line: finding.line, text: findingComment(finding) }) } : undefined} />;
 
   // A requested commit that is not among the recent ones is still offered.
   const commits = choices?.commits ?? [];
@@ -264,7 +271,11 @@ function droppedText(dropped: ReviewResult["dropped"], selection: boolean): stri
   return parts.length ? `Not shown: ${parts.join("; ")}.` : "";
 }
 
-function FindingCard({ finding, picked, onToggle, onOpen, onFix }: { finding: ReviewFinding; picked: boolean; onToggle: () => void; onOpen?: () => void; onFix: () => void }) {
+/** A finding as a comment's text, for the person to edit before publishing. */
+const findingComment = (finding: ReviewFinding) =>
+  [finding.title, finding.explanation, finding.suggestion ? `Suggested correction: ${finding.suggestion}` : ""].filter(Boolean).join("\n\n");
+
+function FindingCard({ finding, picked, onToggle, onOpen, onFix, draft }: { finding: ReviewFinding; picked: boolean; onToggle: () => void; onOpen?: () => void; onFix: () => void; draft?: { number: number; run: () => void } }) {
   const titleId = `git-ai-finding-${finding.id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
   const location = findingLocation(finding);
   return <li className={`git-ai-finding is-${finding.severity}`}>
@@ -283,6 +294,7 @@ function FindingCard({ finding, picked, onToggle, onOpen, onFix }: { finding: Re
         {finding.confidence && <span className="git-ai-confidence">Confidence: {finding.confidence}</span>}
         <label className="git-action-checkbox"><input type="checkbox" checked={picked} onChange={onToggle} />Select</label>
         <button type="button" onClick={onFix}>Ask Glyph to fix</button>
+        {draft && <button type="button" onClick={draft.run} title={`Opens #${draft.number} with this finding as a comment on its line: you edit it and confirm before anything is published`}>Draft a comment on #{draft.number}…</button>}
       </div>
     </article>
   </li>;

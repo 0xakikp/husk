@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ workspace: "/repo", readDir: vi.fn(), home: vi.fn(), isRepo: vi.fn(), runGit: vi.fn(), snapshot: vi.fn(), stage: vi.fn(), unstage: vi.fn(), commit: vi.fn(), push: vi.fn(), pull: vi.fn(), fetch: vi.fn(), diff: vi.fn(), untracked: vi.fn(), copy: vi.fn(), toast: vi.fn(), provider: vi.fn(), defaults: vi.fn(), common: vi.fn(), worktree: vi.fn(), stageHunk: vi.fn(), canStage: vi.fn(), operation: vi.fn(), abort: vi.fn(), take: vi.fn(), draft: vi.fn(), aiEnabled: true, author: vi.fn(), identity: vi.fn(), setAuthor: vi.fn(), repoIdentities: vi.fn(), pushAccount: vi.fn(), settings: vi.fn(), cliInfo: vi.fn() }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: mock.aiEnabled }) }));
 vi.mock("./aiReview", () => ({ draftCommitSubject: mock.draft }));
-vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request }: { onClose: () => void; request?: { kind: string } | null }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button></div> }));
+vi.mock("./AiReviewPanel", () => ({ AiReviewPanel: ({ onClose, request, onDraftComment }: { onClose: () => void; request?: { kind: string } | null; onDraftComment?: (number: number, comment: { head: string; path: string; line: number; text: string }) => void }) => <div>Repository workflow: ai-review{request ? ` of a ${request.kind}` : ""}<button onClick={onClose}>Back to Git</button>
+  {onDraftComment && <button onClick={() => onDraftComment(7, { head: "c".repeat(40), path: "src/a.ts", line: 3, text: "Finding." })}>Stand-in draft</button>}</div> }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("../toast", () => ({ toast: mock.toast }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: mock.copy }));
@@ -781,4 +782,17 @@ it("does not go back to the list while a Git action runs", async () => {
   expect(button("Back to the repositories in w").disabled).toBe(true);
   await act(async () => fetching.resolve(""));
   expect(button("Back to the repositories in w").disabled).toBe(false);
+});
+
+it("sends a finding to draft to the pull request it reviewed, in this repository, only where pull requests open", async () => {
+  const open = vi.fn();
+  await render({ onOpenPullRequests: open }); await settle();
+  await act(async () => requestAiReview({ kind: "pull", number: 7, head: "c".repeat(40), base: "refs/remotes/origin/main" })); await settle();
+  expect(host.textContent).toContain("Repository workflow: ai-review of a pull");
+  await click("Stand-in draft");
+  expect(open).toHaveBeenCalledExactlyOnceWith({ number: 7, root: "/repo", comment: { head: "c".repeat(40), path: "src/a.ts", line: 3, text: "Finding." } });
+  await click("Back to Git");
+  await render(); await settle();
+  await act(async () => requestAiReview({ kind: "pull", number: 7, head: "c".repeat(40), base: "refs/remotes/origin/main" })); await settle();
+  expect(button("Stand-in draft")).toBeUndefined();
 });

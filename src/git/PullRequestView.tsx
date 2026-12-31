@@ -1,14 +1,15 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { displayEntryName } from "../explorer/entryNames";
 import { GitDiffView, type DiffLineNotes } from "./GitDiffView";
-import { splitDiffFiles } from "./diffFiles";
+import { splitDiffFiles, type DiffFileSection } from "./diffFiles";
+import { diffLines } from "./patches";
 import {
   checkStateDetail, decisionLabel, isStale, mergeText, readAge, reviewStateLabel, stateLabel, threadPlace, timeAgo,
   type CheckBucket, type PullRequestAdapter, type PullRequestCheck, type PullRequestContext, type PullRequestDetail, type PullRequestSummary,
-  type PullRequestThreads, type ReviewThread,
+  type LineAnchor, type PullRequestThreads, type ReviewThread,
 } from "./pullRequests";
 import type { ProviderRead } from "./useProviderRead";
 import { requestAccountText } from "./githubCli";
@@ -17,6 +18,7 @@ import { MERGEABLE_STATES, PullRequestComposer, type ComposerIntent } from "./Pu
 import { PullRequestCheckout } from "./PullRequestCheckout";
 import { fetchPullRequestHead, planHeadFetch } from "./pullRequestWorktree";
 import { requestAiReview } from "./aiReviewRequests";
+import type { PullRequestCommentDraft } from "./pullRequestRequests";
 import { usePrefs } from "../settings/preferences";
 
 /* One pull request (PHASE10B §13). Its page is read when it is opened; its
@@ -53,7 +55,19 @@ export type PullRequestViewProps = {
   /** Something was published, or may have been: rows in the list may have
    *  changed. */
   onChanged?: () => void;
+  /** A finding from the AI review of this pull request's head, to draft as
+   *  a comment on its line (PHASE10B §18), and that the view took it. */
+  draftComment?: (PullRequestCommentDraft & { id: number }) | null;
+  onDraftTaken?: () => void;
 };
+
+/** The line a finding names in these changes, where a comment would go: a
+ *  new-side line of its file, or null when the changes have no such line. */
+export function findingAnchor(sections: readonly DiffFileSection[], path: string, line: number): LineAnchor | null {
+  const file = sections.find((section) => section.path === path && !section.binary);
+  const found = file ? diffLines(file.text).find((row) => (row.kind === "addition" || row.kind === "context") && row.newLine === line) : undefined;
+  return found ? { path, side: "RIGHT", line, text: found.text.slice(1) } : null;
+}
 
 const short = (oid: string | null) => oid ? oid.slice(0, 8) : "unknown";
 /** How many files the pull request changes: its list's count, or the one
@@ -79,7 +93,7 @@ function Problem({ error, hasData, what, retry }: { error: string; hasData: bool
   </div>;
 }
 
-export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, listed = null, now, onBack, onChanged }: PullRequestViewProps) {
+export function PullRequestView({ adapter, context, number, repositoryKey, localBranch, listed = null, now, onBack, onChanged, draftComment = null, onDraftTaken }: PullRequestViewProps) {
   const [tab, setTab] = useState<Tab>("overview");
   const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set(["overview"]));
   const [layout, setLayout] = useState<"unified" | "split">("unified");
@@ -91,6 +105,9 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   // An AI review of the head that was read (PHASE10B §18).
   const aiEnabled = usePrefs().aiEnabled === true;
   const [aiFetch, setAiFetch] = useState<{ state: "idle" | "fetching" } | { state: "error"; message: string }>({ state: "idle" });
+  // Why a finding from that review was not drafted as a comment.
+  const [draftProblem, setDraftProblem] = useState<string | null>(null);
+  const draftTaken = useRef(0);
   const key = `${repositoryKey}\0${number}`;
   const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
   const detail = page.data;
@@ -129,7 +146,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   };
   // Actions are offered on an open pull request, by a provider that has them.
   const canAct = !!(adapter.act && adapter.rules) && detail?.state === "open";
-  const compose = (next: ComposerIntent) => { setNotice(null); setCheckingOut(false); setIntent(next); };
+  const compose = (next: ComposerIntent) => { setNotice(null); setDraftProblem(null); setCheckingOut(false); setIntent(next); };
   const canCheckOut = !!adapter.checkoutRef && detail?.state === "open";
   // What the person reviewed: the changes, at the head they were read at,
   // or else the page as it was read.
@@ -152,6 +169,27 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   };
 
   const files = useMemo(() => diff.data ? splitDiffFiles(diff.data.text, MAX_SHOWN_DIFF_FILES) : null, [diff.data]);
+  /* A finding from the AI review of this head (PHASE10B §18) becomes a
+     comment on its line once the changes are read, only when they were read
+     at the head reviewed and show that line. The person edits and confirms
+     it as any comment; otherwise nothing is drafted, with the reason. */
+  useEffect(() => {
+    if (!draftComment || draftTaken.current === draftComment.id) return;
+    if (!seen.has("files")) { choose("files"); return; }
+    if (detail ? !diff.data && !diff.error : !page.error) return;
+    draftTaken.current = draftComment.id;
+    onDraftTaken?.();
+    setTab("files");
+    const refuse = (why: string) => { setDraftProblem(`${why} Nothing was drafted; the finding stays in the AI review.`); };
+    if (!detail || !diff.data || !files) return refuse(`Glyph could not read #${number}’s changes.`);
+    if (!canAct) return refuse(`Comments cannot be published on #${number} here.`);
+    if (diff.data.headOid !== draftComment.head) return refuse(`The AI review was of #${number} at ${short(draftComment.head)}, and its changes here were read at ${short(diff.data.headOid)}. Review the new head with AI.`);
+    const anchor = findingAnchor(files.files, draftComment.path, draftComment.line);
+    if (!anchor) return refuse(`${draftComment.path}, line ${draftComment.line} is not in #${number}’s changes as GitHub shows them, and GitHub takes comments only there.`);
+    compose({ mode: "line", anchor, draft: draftComment.text });
+    // choose and compose are rebuilt on every render; what they read is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftComment, seen, detail, page.error, diff.data, diff.error, files, canAct, number]);
   // Conversations go under their lines only when they and the changes were
   // read at one head: then a line number names the same line in both.
   const linesMatch = !!(threads.data?.headOid && diff.data?.headOid && threads.data.headOid === diff.data.headOid);
@@ -267,6 +305,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
       </div>
       {notice && <p className="pr-done" role="status">{notice}</p>}
       {aiFetch.state === "error" && <p className="pr-problem" role="alert">{aiFetch.message}</p>}
+      {draftProblem && <p className="pr-problem" role="alert">{draftProblem}</p>}
       {checkingOut && canCheckOut && <PullRequestCheckout adapter={adapter} context={context} number={number} headOid={reviewedHead} onClose={() => setCheckingOut(false)} />}
       <PullRequestComposer adapter={adapter} context={context} detail={detail} draftKey={`${context.repoRoot}\0${context.provider.host}/${context.provider.repository}\0${number}`}
         headOid={reviewedHead} changesRead={!!diff.data?.headOid} intent={canAct ? intent : null} onIntent={setIntent}

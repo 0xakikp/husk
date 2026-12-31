@@ -16,8 +16,9 @@ import { useProviderRead } from "./useProviderRead";
    read a confirmation that names the account, the repository, the pull
    request, its head commit and the exact text. Then they press the button
    that names the action.
-   Glyph never approves, comments, requests reviews or merges by itself. An
-   AI draft (10C) would come here as text, to be confirmed like any other.
+   Glyph never approves, comments, requests reviews or merges by itself. A
+   finding from the AI review of the head (§18) comes here as a comment on
+   its line, as text to edit and confirm like any other.
    Conversations on the code (§17) come here too: a reply, a comment on a
    line, and resolving one, which has nothing to write and so opens at the
    confirmation.
@@ -33,7 +34,8 @@ export type ComposerIntent =
   | { mode: "reviewers" }
   | { mode: "reply"; thread: ReviewThread }
   | { mode: "resolve"; thread: ReviewThread }
-  | { mode: "line"; anchor: LineAnchor };
+  /** `draft`: a finding's text (§18), used only when the line has no draft yet. */
+  | { mode: "line"; anchor: LineAnchor; draft?: string };
 
 const WRITE_KINDS: readonly { value: WriteKind; label: string; placeholder: string }[] = [
   { value: "comment", label: "Comment", placeholder: "Write a comment. GitHub shows it with Markdown." },
@@ -157,6 +159,8 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
   const setNote = (key: string, text: string) => setDraft((previous) => ({ notes: { ...previous.notes, [key]: text } }));
   const [step, setStep] = useState<"compose" | "confirm" | "publishing">("compose");
   const [problem, setProblem] = useState<{ text: string; uncertain: boolean } | null>(null);
+  // Whether an AI finding filled the line's note, or the person's own was kept.
+  const [aiDraft, setAiDraft] = useState<"drafted" | "kept" | null>(null);
 
   const section = useRef<HTMLElement>(null);
   const summary = useRef<HTMLDivElement>(null);
@@ -172,6 +176,13 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
     }
     if (!previous) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (intent.mode === "write" && intent.kind) setDraft({ kind: intent.kind });
+    // A finding fills an empty note only; the person's own text is kept.
+    if (intent.mode === "line" && intent.draft !== undefined) {
+      const lineKey = noteKey(intent)!;
+      const own = !!(drafts.get(draftKey) ?? EMPTY).notes[lineKey]?.trim();
+      if (!own) setNote(lineKey, intent.draft);
+      setAiDraft(own ? "kept" : "drafted");
+    } else setAiDraft(null);
     // Resolving has nothing to write: it opens at the confirmation.
     setStep(intent.mode === "resolve" ? "confirm" : "compose");
     setProblem(null);
@@ -282,6 +293,9 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
         data-first="" value={draft.text} onChange={(event) => setDraft({ text: event.target.value })}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); next(); } }} />}
       {intent.mode === "line" && <pre className="pr-composer-line" aria-label="The line, as you read it">{intent.anchor.text || " "}</pre>}
+      {intent.mode === "line" && aiDraft && <p className="pr-note">{aiDraft === "drafted"
+        ? "Drafted from an AI review finding. Read it and change what you need: it is published only when you confirm."
+        : "You already had a comment drafted for this line, so it is kept and the AI finding was not added."}</p>}
       {intent.mode === "reply" && last && <p className="pr-composer-quote"><strong>{last.author ?? "someone"}</strong>: {last.minimized ? "(hidden on GitHub)" : last.body.split("\n")[0]}</p>}
       {key && <textarea {...EXACT_INPUT} className="pr-composer-text" rows={3} aria-label={intent.mode === "reply" ? "Reply" : "Comment on this line"}
         placeholder={intent.mode === "reply" ? "Write a reply. GitHub shows it with Markdown." : "Write a comment on this line. GitHub shows it with Markdown."}

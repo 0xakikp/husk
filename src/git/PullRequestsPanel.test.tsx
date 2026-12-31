@@ -437,3 +437,25 @@ it("offers no AI review while AI is off", async () => {
   expect(container.querySelector('[aria-label="Pull request #42"] h3')?.textContent).toBe("#42 Change 42");
   expect(byText("Review with AI…")).toBeUndefined();
 });
+
+it("takes a finding to draft only with its pull request, in the repository it was reviewed in", async () => {
+  await render();
+  // From another repository: neither opened nor drafted.
+  await act(async () => requestPullRequests({ number: 42, root: "/elsewhere", comment: { head: HEAD, path: "src/app.ts", line: 1, text: "Finding." } })); await settle();
+  expect(text()).toContain("Pull request #42 belongs to another repository than the one shown here, so it was not opened.");
+  expect(container.querySelector(".pr-composer")).toBeNull();
+  // Without the repository it was reviewed in: opened, nothing drafted.
+  await act(async () => requestPullRequests({ number: 42, comment: { head: HEAD, path: "src/app.ts", line: 1, text: "Finding." } })); await settle();
+  expect(row$(42)!.getAttribute("aria-current")).toBe("true");
+  expect(container.querySelector(".pr-composer")).toBeNull();
+  await act(async () => row$(41)!.click()); await settle();
+  // From this one: #42 opens on Files, with the finding drafted on its line.
+  await act(async () => requestPullRequests({ number: 42, root: "/project", comment: { head: HEAD, path: "src/app.ts", line: 1, text: "Finding." } })); await settle();
+  const tab = container.querySelector<HTMLButtonElement>('[role="tab"][data-tab="files"]');
+  expect(tab?.getAttribute("aria-selected")).toBe("true");
+  expect(container.querySelector<HTMLTextAreaElement>(".pr-composer textarea")?.value).toBe("Finding.");
+  // Opening another pull request and coming back drafts nothing again.
+  await act(async () => row$(41)!.click()); await settle();
+  await act(async () => row$(42)!.click()); await settle();
+  expect(container.querySelector(".pr-composer")).toBeNull();
+});

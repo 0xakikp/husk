@@ -11,9 +11,16 @@ import type { PullRequestFilter } from "./pullRequests";
    pull request only for the repository it shows, so a number never lands
    on another repository. `create`: start a new pull request from the
    branch checked out there (PHASE10B §15); nothing is created until the
-   person confirms it in the workspace. */
+   person confirms it in the workspace. `comment`, with a number and its
+   repository: a finding from the AI review of that pull request's head
+   (PHASE10B §18), drafted as a comment on its line once the workspace has
+   read the changes at that head. Nothing is published until the person
+   confirms it. */
 
-export type PullRequestRequest = { filter?: PullRequestFilter; number?: number; create?: boolean; root?: string | null };
+/** A finding to draft as a comment: the head it was found at, its line on
+ *  that head, and the text. */
+export type PullRequestCommentDraft = { head: string; path: string; line: number; text: string };
+export type PullRequestRequest = { filter?: PullRequestFilter; number?: number; create?: boolean; root?: string | null; comment?: PullRequestCommentDraft };
 
 let pending: PullRequestRequest | null = null;
 const listeners = new Set<() => void>();

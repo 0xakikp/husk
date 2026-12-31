@@ -1228,7 +1228,7 @@ The operator's brief of 2026-12-24 asks for a native pull request and code revie
 | The workspace: description and metadata, branches, changed files, unified and side-by-side diffs, commits, checks with failure details, reviewers and review status, discussion, mergeability and branch protection | The branch review's number, title, state, branches, decision, description and checks | Done, reading. Conversations on lines of the code are read too (§17) |
 | Actual provider data, with stale, unavailable and verified information told apart | The branch review said when checks could not be loaded | Done: each part says when it was read, an old read says it may be out of date, and a part GitHub did not return is "unavailable", never "none" |
 | Review actions: comments, inline comments, approve, request changes, replies, resolving conversations, creating regular and draft pull requests, requesting reviewers, merging | None. *Prepare pull request ↗* opens GitHub's own form in the browser | Comments, approving, requesting changes, requesting reviewers and merging: done (§14), against a mocked provider. Creating regular and draft pull requests: done (§15), against a mocked provider. Comments on a line, replies and resolving conversations: done (§17), against a mocked provider |
-| AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Built 2026-12-31: *Review with AI…* in the pull request reviews the head that was read, fetched and checked (§18) |
+| AI-assisted review bound to files, lines and the reviewed commit | *Review with AI…* reviews the local branch against its fetched base (§7) | Built 2026-12-31: *Review with AI…* in the pull request reviews the head that was read, fetched and checked, and a finding can be drafted as a comment on its line (§18) |
 | Check out and test a pull request in an isolated worktree | Worktrees (§4) | Done (§16): at the head that was read, with Git's hooks off, and untrusted for language servers before its files exist |
 | Reuse Connections and the Identity Manager; least privilege; one review architecture for GitLab too | §12's runner and accounts | Done: the same runner and accounts; a provider adapter the workspace reads through |
 
@@ -1405,7 +1405,7 @@ Built by the lead on 2026-12-30 against a mocked provider and a fake gh, labelle
 
   GitHub still decides; this only avoids offering what it would refuse.
 - **Drafts.** They are kept for the session, per pull request. Closing the composer or opening another pull request loses nothing. A published draft is cleared.
-- **AI writes nothing here.** The AI review of a pull request's head (§18) does not reach this composer. When its findings do, they will arrive as text, to be confirmed like any other.
+- **AI writes nothing here by itself.** A finding from the AI review of the head (§18) arrives as the text of a comment on its line, to be edited and confirmed like any other.
 
 **Tests (mocked provider):**
 - Rust, `connections` (22):
@@ -1641,19 +1641,22 @@ Built by the lead on 2026-12-31. Tests only: real Git for the review, a mocked p
 
 **What a person can do.** *Review with AI…* in an open pull request's header, shown while AI is on and the head was read. It fetches that head and opens Source Control's AI review on it: "Pull request #N · head <8> against <base>". Nothing goes to a model until *Review with AI* there, as for every review (§7).
 
+Each finding of that review then has *Draft a comment on #N…*. It opens the pull request on *Files* with a comment on the finding's line already written: its title, explanation and suggested correction. The person edits it, and *Continue…* and *Publish comment* publish it as any line comment (§17), after a confirmation naming the account, the head and the exact text.
+
 **How it stays bound to what was read** (`pullRequestWorktree.ts`, `aiReview.ts`):
 - **The head read, fetched as for a checkout.** That is the head the changes were read at, or else the page's. Git fetches `+refs/pull/N/head` into `refs/glyph/pull/N` with §16's options: no hooks, fsmonitor, submodules, tags or `FETCH_HEAD`. If the fetched commit is another, nothing opens: "#N’s head is now <new>, not <read>, the one you read. Nothing was sent. Read it again, then review the new changes."
 - **Exactly that commit.** Only a full object id is accepted. The review reads `<head>^{commit}` and requires the same id back, so a branch name, an abbreviation or an annotated tag's id is refused. It diffs from where the head diverged from `refs/remotes/<remote>/<base>`, as last fetched, with the review's usual options (no external diff, no textconv). What is checked out does not matter.
 - **Findings at that head.** Line numbers are the head's, and the review says so: the files in the folder may differ. A later push does not change a review already made, which names its head.
 - **No gh call and nothing run.** The fetch is the only remote step, made with the person's own Git transport identity, as *Fetch* is.
+- **A finding is drafted only where it was found.** The workspace drafts it once it has read the changes, only if they were read at the head the review was of and show the finding's line on the new side. Otherwise it drafts nothing and says why: "The AI review was of #N at <a>, and its changes here were read at <b>. Review the new head with AI." or "<path>, line L is not in #N’s changes as GitHub shows them, and GitHub takes comments only there." The request opens the pull request only in the repository it was reviewed in, and a draft without that repository is dropped. A note the person already wrote for that line is kept, and the finding is not added. A finding from a review of anything else, even in the same panel, has no such action. Publishing reads the pull request again and refuses another head (§14).
 
 **Limits** (for the audit):
 - `refs/glyph/pull/N` stays, as after a checkout (§16).
 - Glyph does not fetch the base; it uses the remote-tracking branch as last fetched.
 - Source Control reviews in the workspace's repository, where the pull request's head was fetched.
 
-**Tests:** real Git (the head read is reviewed whatever is checked out; a missing head, a branch name, an annotated tag's id and an unnamed base are refused; a malformed head is never fetched); the AI review panel (1); the pull request view (2: the fetch's exact arguments and the request made; a head that moved, also after its changes were read; a failed fetch; nothing offered while AI is off). Mutations: 10 of 11 caught, one after the malformed-head test was added. The one left, the panel's key for a pull request falling back to its scope, is equivalent: each request remounts the panel.
+**Tests:** real Git (the head read is reviewed whatever is checked out; a missing head, a branch name, an annotated tag's id and an unnamed base are refused; a malformed head is never fetched); the AI review panel (1); the pull request view (2: the fetch's exact arguments and the request made; a head that moved, also after its changes were read; a failed fetch; nothing offered while AI is off). Drafting: the composer (3: drafted, edited and published at the head reviewed, once; refused at another head, on a line the changes do not show and on a pull request that is not open; the person's own note kept); the workspace (1: only with the repository it was reviewed in, and only once); the AI review panel (the action, its text, and none for another scope); Source Control's wiring (1). Mutations: 22 of 23 caught, one after the malformed-head test was added. The one left, the panel's key for a pull request falling back to its scope, is equivalent: each request remounts the panel.
 
-**Not built:** findings as draft comments on the pull request, which §17's confirmation would publish.
+**Not built:** a comment on a range of lines, which §17 does not offer either: a finding spanning lines is drafted on its first.
 
 **Not verified:** natively, and against a real GitHub remote.

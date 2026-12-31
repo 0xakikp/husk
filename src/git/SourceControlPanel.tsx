@@ -499,7 +499,8 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
         : workflow === "worktrees"
         ? <WorktreesPanel key={snapshot.repoRoot} snapshot={snapshot} onClose={() => setWorkflow(null)} onChanged={refresh} runAction={runAction} />
         : workflow === "ai-review"
-        ? <AiReviewPanel key={`${snapshot.repoRoot}:${aiRequest.id}`} snapshot={snapshot} request={aiRequest.request} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile} />
+        ? <AiReviewPanel key={`${snapshot.repoRoot}:${aiRequest.id}`} snapshot={snapshot} request={aiRequest.request} onClose={() => setWorkflow(null)} onOpenFile={onOpenFile}
+            onDraftComment={onOpenPullRequests ? (number, comment) => onOpenPullRequests({ number, root: snapshot.repoRoot, comment }) : undefined} />
         : <GitReviewPanel snapshot={snapshot} mode={workflow} onClose={() => setWorkflow(null)} onAiReview={aiEnabled ? openAiReview : undefined}
             onOpenPullRequest={onOpenPullRequests ? (number) => onOpenPullRequests({ number, root: snapshot.repoRoot }) : undefined}
             onCreatePullRequest={onOpenPullRequests ? () => onOpenPullRequests({ create: true, root: snapshot.repoRoot }) : undefined} />}

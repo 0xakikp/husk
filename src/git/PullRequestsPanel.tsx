@@ -17,7 +17,7 @@ import {
 } from "./pullRequests";
 import "./githubPullRequests";
 import { MAX_LIST } from "./githubPullRequests";
-import { onPullRequestRequest, takePullRequestRequest } from "./pullRequestRequests";
+import { onPullRequestRequest, takePullRequestRequest, type PullRequestCommentDraft } from "./pullRequestRequests";
 import { useProviderRead } from "./useProviderRead";
 import { PullRequestView, StateMark } from "./PullRequestView";
 import { PullRequestCreator } from "./PullRequestCreator";
@@ -106,6 +106,9 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
   // The list is read only after a waiting request has been taken, so a
   // filter asked for from the Command Center is the first one read.
   const [checked, setChecked] = useState(false);
+  // A finding to draft as a comment (PHASE10B §18), until the view takes it.
+  const [comment, setComment] = useState<(PullRequestCommentDraft & { id: number; number: number }) | null>(null);
+  const commentId = useRef(0);
   useEffect(() => {
     const take = () => {
       if (!ready) return;
@@ -118,7 +121,11 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
       if (request.number && request.root && request.root !== repoRoot) setRequestNote(`Pull request #${request.number} belongs to another repository than the one shown here, so it was not opened.`);
       else if (request.create && request.root && request.root !== repoRoot) setRequestNote("That branch belongs to another repository than the one shown here, so no pull request was started.");
       else if (request.create) { setCreatedNote(null); setCreating(true); }
-      else if (request.number) { setCreating(false); setSelected(request.number); }
+      else if (request.number) {
+        setCreating(false); setSelected(request.number);
+        // Only for the repository it was reviewed in.
+        setComment(request.comment && request.root === repoRoot ? { ...request.comment, number: request.number, id: ++commentId.current } : null);
+      }
       else if (request.filter) setSelected(null);
     };
     take();
@@ -247,7 +254,8 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
                     }} />
                 : selected === null
                 ? <div className="pr-placeholder"><HugeiconsIcon icon={GitPullRequestIcon} size={22} aria-hidden="true" /><p>Choose a {noun} to read its description, changes, checks and reviews.</p><p>Glyph reads GitHub only when you ask, and publishes only what you confirm.</p></div>
-                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} onChanged={list.refresh} />}
+                : <PullRequestView key={`${repositoryKey}\0${selected}`} adapter={adapter} context={context} number={selected} repositoryKey={repositoryKey!} localBranch={shown.branch} listed={list.data?.items.find((item) => item.number === selected) ?? null} now={now} onBack={() => setSelected(null)} onChanged={list.refresh}
+                  draftComment={comment?.number === selected ? comment : null} onDraftTaken={() => setComment(null)} />}
             </div>
           </div>}
     </section>
