@@ -126,15 +126,24 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
   /* An explicit request to show the outline wins the right column back: it
      ends Focus Mode and closes a right-docked chat (its conversation, draft
      and attachments stay; reopening it shows them). Restoring an open outline
-     on launch is not a request and changes nothing else. */
+     on launch is not a request and changes nothing else. Whether there is
+     room is known only once the frame is measured, which comes after the
+     first commit when the request is what mounts the outline: until then the
+     frame reads as 0 wide, so the answer waits for a measured width. */
+  const roomAsked = useRef(false);
   useEffect(() => {
     if (!takeSessionOutlineRequest()) return;
     if (focusMode) onExitFocus?.();
     if (composerOpen && dock === "right") { toggleComposer(); return; }
+    roomAsked.current = true;
+  }, [outline.request]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!roomAsked.current || !(room.width > 0)) return;
+    roomAsked.current = false;
     if (layoutFor(false).placement === "narrow") {
       toast({ title: "No room for the session outline", message: "The terminal needs its minimum width. Widen the window or hide the sidebar to show the outline beside it.", variant: "info" });
     }
-  }, [outline.request]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [outline.request, room.width, room.columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const connection = useSyncExternalStore((listener) => subscribeSessionStatus(leafId, listener), () => getSessionStatus(leafId));
   const status = useSyncExternalStore((listener) => subscribeTerminalStatus(leafId, listener), () => getTerminalStatus(leafId));

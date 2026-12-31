@@ -45,7 +45,7 @@ vi.mock("../terminal/statusBarState", () => ({
 }));
 
 import { SessionOutline, RECENT_COMMANDS, clockTime } from "./SessionOutline";
-import { getSessionOutline, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline } from "./outlineStore";
+import { getSessionOutline, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline, useSessionOutline } from "./outlineStore";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -346,6 +346,28 @@ describe("Session outline", () => {
     expect(outline().hidden).toBe(true);
     expect(getSessionOutline().placement).toBe("narrow");
     await act(async () => showSessionOutline());
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "No room for the session outline" }));
+  });
+
+  it("opened by a request that mounts it, as the workspace does, says no room only when there is none", async () => {
+    localStorage.setItem("husk.sessionOutline.open", "0");
+    resetSessionOutlineForTests();
+    // WorkspacePanels renders the outline only while it is open, so the
+    // request arrives with a frame that is not measured yet.
+    function Gated() { return useSessionOutline().open ? <Harness /> : null; }
+    await act(async () => root.render(<Gated />));
+    await act(async () => showSessionOutline());
+    expect(outline().hidden).toBe(false);
+    expect(mocks.toast).not.toHaveBeenCalled();
+
+    await act(async () => root.render(null));
+    localStorage.setItem("husk.sessionOutline.open", "0");
+    resetSessionOutlineForTests();
+    frameWidth = 700;
+    await act(async () => root.render(<Gated />));
+    await act(async () => showSessionOutline());
+    expect(outline().hidden).toBe(true);
+    expect(mocks.toast).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "No room for the session outline" }));
   });
 
