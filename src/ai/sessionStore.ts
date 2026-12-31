@@ -478,7 +478,12 @@ export function clearSessionConversation(id: string): void {
 export function updateExistingSession(id: string, updater: (s: AiSession) => AiSession, options?: { keepRecency?: boolean }): boolean {
   const existing = sessions.get(id);
   if (!existing) return false;
-  const next = { ...updater(existing), id, updatedAt: options?.keepRecency ? existing.updatedAt : Date.now() };
+  const updated = updater(existing);
+  // An updater that returns the session itself changed nothing: no new
+  // recency, save or notice. Checks that run on mount (the task-edit sync)
+  // must not make an idle conversation look active on Home or in the lists.
+  if (updated === existing) return true;
+  const next = { ...updated, id, updatedAt: options?.keepRecency ? existing.updatedAt : Date.now() };
   sessions.set(id, next);
   invalidateSessions(id);
   subscribers.forEach((fn) => fn());
