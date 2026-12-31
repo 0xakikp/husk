@@ -8,4 +8,4 @@ export type ActiveTab =
   /** A preview tab (src/browser/previewStore.ts), shown with ActiveKind "web". */
   | { kind: "preview"; id: string };
 
-export type ActiveKind = "term" | "file" | "settings" | "git-graph" | "issues" | "pull-requests" | "sftp" | "ai" | "web";
+export type ActiveKind = "term" | "file" | "settings" | "git-graph" | "issues" | "pull-requests" | "sftp" | "ai" | "web" | "home";

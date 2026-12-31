@@ -32,7 +32,7 @@ export type SettingsSearchResult = { area: SettingsAreaId; label: string; target
 // Metadata only: never index credentials, prompt contents, or user paths.
 const workspaceFields = [
   ["name", "Profile name", "greeting username"],
-  ["showWelcomeOnStartup", "Show welcome on startup", "launch welcome page"],
+  ["openAtStartup", "Open at startup", "launch home welcome previous workspace fresh terminal startup view dashboard"],
   ["suggestRepeatedRoutines", "Suggest repeated routines", "workflow automation successful command sequences"],
   ["ignoredRoutines", "Ignored routines", "workflow dismissals suggestions reset"],
   ["enabled", "Enable AI", "assistant chat"],
@@ -74,7 +74,7 @@ const workspaceFields = [
 ];
 const privacyTargets = new Set(["terminalRestoreScrollback", "terminalScrollbackRetentionDays", "deleteTerminalHistory", "clipboardHistory", "clipboardStorage", "sensitiveClipboardItems", "clearClipboardHistory"]);
 const terminalTargets = new Set(["welcomeBanner", "fontFamily", "boldFont", "scrollback", "errorAssist"]);
-const generalTargets = new Set(["name", "showWelcomeOnStartup", "restoreSession", "suggestRepeatedRoutines", "ignoredRoutines"]);
+const generalTargets = new Set(["name", "openAtStartup", "restoreSession", "suggestRepeatedRoutines", "ignoredRoutines"]);
 const editorTargets = new Set(["vimMode", "minimap", "stickyScroll", "tabSize", "wordWrap", "lineNumbers", "lineHighlight", "whitespace", "ligatures", "bracketColors", "smoothScroll", "formatOnPaste", "showHiddenFiles", "notesDirectory"]);
 const permissionTargets = new Set(["contextBudget", "includeTerminal", "includeCurrentFile", "includeSelection", "workspaceFileTools", "connectedMcpTools"]);
 

@@ -170,6 +170,26 @@ it("keeps each tab's id across a restart, so its docked chat (tab-N) follows it"
   expect(savedSession()).toMatchObject({ nextId: 11, tabs: [{ id: 1 }, { id: 4 }, { id: 7 }, { id: 10 }] });
 });
 
+it("starts one fresh shell instead of the saved layout when the startup preference asks for a fresh terminal", async () => {
+  seed({ tabs: [{ id: 1, cwd: "/fixture/a" }, { id: 4, cwd: "/fixture/b" }], activeIndex: 1, nextId: 9 });
+  state.prefs = { sessionRestoreEnabled: true, startupView: "terminal" };
+  await render();
+  expect(tabs.tabs).toHaveLength(1);
+  expect(tabs.tabs[0].root).toMatchObject({ kind: "leaf" });
+  expect(tabs.tabs[0].root.kind === "leaf" && tabs.tabs[0].root.restored).toBeFalsy();
+  await act(async () => root.unmount());
+  // Home and the previous workspace both bring the saved layout back.
+  for (const startupView of ["home", "workspace"]) {
+    seed({ tabs: [{ id: 1, cwd: "/fixture/a" }, { id: 4, cwd: "/fixture/b" }], activeIndex: 1, nextId: 9 });
+    state.prefs = { sessionRestoreEnabled: true, startupView };
+    root = createRoot(container);
+    await render();
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual([1, 4]);
+    await act(async () => root.unmount());
+  }
+  root = createRoot(container);
+});
+
 it("numbers tabs 1…n for a session saved before ids were kept, and repairs repeated or invalid ids", async () => {
   seed({ tabs: [{ cwd: "/fixture/a" }, { cwd: "/fixture/b" }], activeIndex: 0 });
   await render();

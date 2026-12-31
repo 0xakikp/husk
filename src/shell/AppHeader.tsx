@@ -60,6 +60,7 @@ export function headerContext(activeKind: ActiveKind, activeFile: string | null,
     case "pull-requests": return "Pull requests";
     case "sftp": return "SFTP";
     case "web": return "Preview";
+    case "home": return "Home";
     default: return remoteHost ? remoteHost : "Local workspace";
   }
 }

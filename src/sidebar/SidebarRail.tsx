@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   FolderTreeIcon, FolderGitTwoIcon, DatabaseIcon, WorkflowCircle01Icon,
-  PuzzleIcon, NotebookIcon, TimelineListIcon, MoreHorizontalIcon, Settings01Icon,
+  PuzzleIcon, NotebookIcon, TimelineListIcon, MoreHorizontalIcon, Settings01Icon, Home01Icon,
 } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -36,7 +36,7 @@ const SLOTS = [
 ] as const;
 
 /** 36px targets, 4px between them and 8px top/bottom padding. `reserved`
- *  slots (Settings at the foot of the rail) are never folded into More. */
+ *  slots (Home at the top, Settings at the foot) are never folded into More. */
 export function visibleRailSlots(height: number, reserved = 0): number {
   const capacity = Math.max(1, Math.floor((height - 12) / 40) - reserved);
   return capacity >= SLOTS.length ? SLOTS.length : Math.max(0, capacity - 1);
@@ -47,7 +47,7 @@ const buttonClass = (selected: boolean) => cn(
   selected && "is-active",
 );
 
-export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true, onOpenSettings, settingsActive = false }: {
+export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false }: {
   view: SidebarViewId;
   onSelectView: (v: SidebarViewId) => void;
   changedCount?: number;
@@ -55,8 +55,11 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
   /** CORE keeps Settings at the foot of the rail. */
   onOpenSettings?: () => void;
   settingsActive?: boolean;
+  /** CORE starts the rail with Home. */
+  onOpenHome?: () => void;
+  homeActive?: boolean;
 }) {
-  const reserved = onOpenSettings ? 1 : 0;
+  const reserved = (onOpenSettings ? 1 : 0) + (onOpenHome ? 1 : 0);
   const railRef = useRef<HTMLElement>(null);
   const measuredCount = useRef<number>(SLOTS.length);
   const displacedFocus = useRef<HTMLElement | null>(null);
@@ -110,6 +113,21 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
     <TooltipProvider delayDuration={300}>
       <nav ref={railRef} aria-label="Sidebar sections" onKeyDownCapture={moveFocus}
         className="sidebar-rail">
+        {onOpenHome && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" data-rail-button aria-label="Home" aria-pressed={homeActive}
+                onClick={onOpenHome}
+                className={cn(buttonClass(homeActive), "sidebar-rail-home")}>
+                <HugeiconsIcon icon={Home01Icon} size={17} strokeWidth={homeActive ? 1.75 : 1.5} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={8}
+              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
+              Home
+            </TooltipContent>
+          </Tooltip>
+        )}
         {visible.map((slot) => (
           <Tooltip key={slot.id}>
             <TooltipTrigger asChild>

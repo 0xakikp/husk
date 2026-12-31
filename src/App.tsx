@@ -49,11 +49,12 @@ import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
 import { openSettingsWindow } from "./settingsWindow";
 import { useEffectivePrefs } from "./settings/appearancePreview";
-import { focusSettings } from "./settings/settingsNavigation";
+import { focusSettings, openSettingsTo } from "./settings/settingsNavigation";
 import type { Command } from "./command-palette/CommandPalette";
 import { useClipboardListener } from "./clipboard/useClipboardListener";
-import { getWorkspaceRoot, pickWorkspaceFolder, useWorkspaceRoot } from "./workspace/store";
+import { getWorkspaceRoot, pickWorkspaceFolder, setWorkspaceRoot, useWorkspaceRoot } from "./workspace/store";
 import { useStartupWelcome } from "./welcome/useStartupWelcome";
+import { HomeView } from "./home/HomeView";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScope";
 import { useActiveSshHost, setActiveSshHost } from "./remote/store";
 import type { OpenPanelKind } from "./git/types";
@@ -306,7 +307,7 @@ function App() {
   /* ── Dialog state (unchanged from huskv2) ── */
   const [totpOpen, setTotpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { isOpen: welcomeOpen, show: showWelcome, dismiss: dismissWelcome } = useStartupWelcome();
+  const { isOpen: welcomeOpen, show: showWelcome, dismiss: dismissWelcome, startsAtHome } = useStartupWelcome();
   const welcomeWorkspacePath = useWorkspaceRoot();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteInput, setPaletteInput] = useState("");
@@ -597,7 +598,12 @@ function App() {
     const next = stepWorkspaceTab(order, current, delta);
     if (next) activate(next);
   };
-  const [activeKind, setActiveKind] = useState<ActiveKind>("term");
+  // Home opens in front at launch when the startup preference says so.
+  const [activeKind, setActiveKind] = useState<ActiveKind>(() => (startsAtHome ? "home" : "term"));
+  const activeKindRef = useRef(activeKind);
+  activeKindRef.current = activeKind;
+  /* What Home returns to: the view that was in front when it opened. */
+  const homeReturnRef = useRef<ActiveKind>("term");
 
   /* Workspace continuation: reopen the starting workspace's editor tabs once
      per launch (paths only; missing files are skipped and the terminal stays
@@ -687,6 +693,19 @@ function App() {
     requestAnimationFrame(() => focusActiveTerminal());
   }, []);
 
+  const homeOpen = activeKind === "home";
+  const showTerminal = () => {
+    setActiveKind("term");
+    requestAnimationFrame(() => focusActiveTerminal());
+  };
+  /* Back to what was in front when Home opened, if it is still there. */
+  const leaveHome = () => {
+    const back = homeReturnRef.current;
+    const there = back === "file" ? !!activeFile : back === "settings" ? settingsOpen : back === "ai" ? aiOpen : back !== "home";
+    if (!there || back === "term") showTerminal();
+    else setActiveKind(back);
+  };
+
   // Close Monaco find widget when leaving the file editor tab
   useEffect(() => {
     if (activeKind !== "file") {
@@ -698,11 +717,21 @@ function App() {
      whole window. The keyboard stays with the terminal either way; on another
      tab, a key focus left inside hidden chrome moves to the selected tab. */
   const toggleFocusMode = () => {
+    // Focus Mode is for terminals: entering it from Home goes to the terminal.
+    if (!focusModeRef.current && activeKindRef.current === "home") setActiveKind("term");
     setFocusMode(!focusModeRef.current);
     const terminal = activeKind === "term" ? focusActiveTerminal : null;
     requestAnimationFrame(() => settleFocusAfterFocusMode(document, terminal));
   };
   const leaveFocusMode = useCallback(() => { if (focusModeRef.current) setFocusMode(false); }, [setFocusMode]);
+  /* Home (Phase 12) sits in front of the tabs like a workspace layer and
+     can open at any time; returning goes back to what was in front. */
+  const openHome = useCallback(() => {
+    const kind = activeKindRef.current;
+    if (kind !== "home") homeReturnRef.current = kind;
+    leaveFocusMode();
+    setActiveKind("home");
+  }, [leaveFocusMode]);
   const pendingReviews = usePendingReviewCount();
   const reviewFromFocus = revealComposer;
   const toggleFocusModeRef = useRef(toggleFocusMode);
@@ -757,6 +786,7 @@ function App() {
       { id: "preview-file", label: "Preview an HTML file…", keywords: "local html file page open preview browser", run: () => pickLocalPreview() },
       { id: "open-folder", label: "Open folder…", run: async () => { await pickWorkspaceFolder(); } },
       { id: "welcome", label: `Welcome to ${BRAND.name}`, keywords: "getting started onboarding first launch startup help", run: showWelcome },
+      { id: "home", label: "Open Home", keywords: "dashboard start overview continue recent workspaces sessions pick up", run: openHome },
       { id: "settings", label: "Open settings", run: () => { setSettingsOpen(true); setActiveKind("settings"); } },
       { id: "settings-window", label: "Open settings (new window)", run: () => openSettingsWindow() },
       { id: "runbooks", label: "Open workflows", run: () => { showSidebarView("workflows"); } },
@@ -876,7 +906,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer],
+    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
   );
 
   // ── Terminal tab universal shortcuts ──
@@ -1613,6 +1643,8 @@ function App() {
           <SidebarHost
             onOpenSettings={openSettings}
             settingsActive={activeKind === "settings"}
+            onOpenHome={openHome}
+            homeActive={activeKind === "home"}
             compact={compactWorkspace}
             onCloseSidebar={() => setExplorerOpen(false)}
             explorerOpen={sidebarShown}
@@ -1648,8 +1680,11 @@ function App() {
           />
           {/* Moving chrome never replaces the persistent terminal/editor layers. */}
           <WorkflowWorkspace editorVisible={sidebarShown && !focusMode && sidebarView === "workflows"} onRevealEditor={() => showSidebarView("workflows")}><div
-            className="precision-content flex min-h-0 min-w-0 flex-1 flex-col"
+            className="precision-content relative flex min-h-0 min-w-0 flex-1 flex-col"
           >
+            {/* Home covers the tabs and panels without unmounting them: shells
+                keep running, unseen and out of the keyboard's reach. */}
+            <div className="contents" style={homeOpen ? { visibility: "hidden" } : undefined} inert={homeOpen || undefined}>
             <TabBar
               termTabs={term.tabs}
               openFiles={openFiles}
@@ -1732,10 +1767,36 @@ function App() {
             onOpenAi={openAi}
             onReturnFromAi={returnFromAi}
             onCloseAi={closeAi}
-            chromeOccluded={welcomeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen && !focusMode)}
+            chromeOccluded={welcomeOpen || homeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen && !focusMode)}
             focusMode={focusMode}
             onExitFocus={leaveFocusMode}
           />
+            </div>
+            {homeOpen && (
+              <HomeView
+                tabs={term.tabs}
+                closed={closedTerminals}
+                onReturn={leaveHome}
+                onNewTerminal={() => { term.addTab(); showTerminal(); }}
+                onOpenFolder={async () => {
+                  const path = await pickWorkspaceFolder();
+                  if (path) showTerminal();
+                  return !!path;
+                }}
+                onOpenCommandCenter={() => setPaletteOpen(true)}
+                onAskGlyph={openAi}
+                onOpenWorkspace={(path) => { setWorkspaceRoot(path); term.addTab(path); showTerminal(); }}
+                onSelectPane={(tabId, leafId) => { term.setActiveId(tabId); term.focusLeaf(tabId, leafId); showTerminal(); }}
+                onReopenClosed={(id) => { setActiveKind("term"); term.reopenClosed(id); }}
+                onOpenConversation={(id) => { setActiveSessionId(id); openAi(); }}
+                onOpenNote={(path) => openNote(path, path.split(/[\\/]/).pop() || path)}
+                onOpenWorkflows={() => { leaveHome(); showSidebarView("workflows"); }}
+                onOpenRemote={(host) => { if (host) setActiveSshHost(host); leaveHome(); showSidebarView("remotes"); }}
+                onOpenSourceControl={() => { leaveHome(); showSidebarView("source-control"); }}
+                onChangeStartup={() => openSettingsTo("config", "openAtStartup")}
+                onShowWalkthrough={showWelcome}
+              />
+            )}
           </div></WorkflowWorkspace>
         </main>
         <WorkspaceFooter

@@ -129,3 +129,23 @@ it("keeps Settings at the foot of the rail and out of More", async () => {
   await act(async () => last.click());
   expect(settings).toHaveBeenCalledOnce();
 });
+
+it("starts the rail with Home, outside More, and opens it only when chosen", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 44, height: 292 } as DOMRect);
+  const home = vi.fn();
+  const select = vi.fn();
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: select, onOpenHome: home, onOpenSettings: vi.fn() })));
+  const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
+  expect(buttons[0].getAttribute("aria-label")).toBe("Home");
+  expect(buttons[0].getAttribute("aria-pressed")).toBe("false");
+  // Home and Settings are both reserved: 292px holds four destinations and More.
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Home", "Files", "Source control", "Remotes", "Workflows", "More sections", "Settings"]);
+  expect(home).not.toHaveBeenCalled();
+  await act(async () => buttons[0].click());
+  expect(home).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: select, onOpenHome: home, homeActive: true })));
+  const active = container.querySelector('[aria-label="Home"]')!;
+  expect(active.getAttribute("aria-pressed")).toBe("true");
+  expect(active.classList.contains("is-active")).toBe(true);
+});
