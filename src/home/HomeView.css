@@ -228,7 +228,9 @@
 }
 .glyph-home__columns--three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 5%; }
 .glyph-home__section { min-width: 0; }
-.glyph-home__rows { display: grid; margin: 9px 0 0; padding: 0; list-style: none; }
+/* One explicit column: an implicit auto track grows to a long title's full
+   width and pushes the row's details past the column's edge. */
+.glyph-home__rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 9px 0 0; padding: 0; list-style: none; }
 .glyph-home__row {
   display: flex;
   align-items: center;
