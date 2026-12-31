@@ -100,7 +100,7 @@ Closing Suggest command hands the keyboard back to where it was opened from, or 
 
 ## 10. Hooks for the other 10C streams
 
-- **External CLI agents (gap 6).** `autoApplyPolicy(workspace).level` (or `resolveProtection` with the workspace folder) tells the CLI launcher the workspace's level; in Production protected it should refuse unrestricted agent execution.
+- **External CLI agents (gap 6).** Done in §19: a signed-in CLI does not start where the workspace or terminal is Production protected, and it inherits only what it needs.
 - **MCP (gap 8).** Done in §18: servers start on demand, and each approval is bound to the server's configuration and the tool's declaration.
 - **Remote file operations (gap 9).** `componentAssignment({ kind: "ssh-host", value })` gives an SSH host's level for remote edits.
 - **User-initiated writes** (Tools hub installs, explorer and workspace `cd`, Remotes `ssh`) are not routed through the guard: the person starts each one. Retry goes through the guard (§6), because the failed command may have come from AI.
@@ -403,3 +403,44 @@ PRODUCTION_GUARD gap 8: `src/mcp/binding.ts`, `src/mcp/servers.ts`, and the brok
 - A program that changes without a configuration change (a package fetched again by `npx -y`, or a binary updated in place) is noticed only if its tool declarations change.
 - The record has the same trust as the server list beside it in local storage. Anything that can write it can add tool descriptions to what the model reads until the server next starts. A tool the server does not declare is refused when it is called.
 - **Native: not run.** The AI fixture cannot make tool calls, so this is verified by tests only. It is on the Astra list (HANDOFF).
+
+## 19. Signed-in CLIs in protected environments (2026-12-31)
+
+PRODUCTION_GUARD gap 6: `src/guard/externalAgents.ts`, `streamChat` in `src/ai/client.ts`, and `cli_environment` in `src-tauri/src/ai_cli.rs`.
+
+A signed-in CLI (Claude Code, Codex, Gemini CLI, Kimi Code) is a separate program. Glyph starts it with that CLI's own flags for no tools, but nothing holds it to them: there is no OS sandbox, and it runs as the user.
+
+- **No CLI starts where the work is Production protected.** That is the workspace it would run in, a folder inside a protected one, or the terminal the conversation is about, by its folder or SSH host.
+  - Every AI feature that can use a CLI goes through the same function, so this covers Ask Glyph, the Pilot, the follow-up, Explain and Suggest, notes, screen assist and AI review.
+  - The reply says why: "Claude Code did not start: the workspace /srv/prod/api is Production protected. Glyph cannot hold a signed-in CLI to the flags that turn its tools off, so it does not run one there. Use an API or local model, whose requests Glyph makes itself, or change the assignment in Settings → Permissions."
+  - API and local models are not affected: Glyph makes their requests itself, and the Guard reviews what they propose.
+  - Reviewed execution, Trusted development and unknown infrastructure do not stop a CLI. What it proposes there goes through the broker and the execution review.
+- **Restricted credentials.** A CLI no longer inherits Glyph's whole environment. It gets:
+  - what a program needs to start: the search path, home and user, locale, temporary folders, proxy and certificate settings, `NODE_OPTIONS`, and Windows system locations;
+  - its own sign-in and settings: `ANTHROPIC_*` and `CLAUDE_*` for Claude Code; `OPENAI_*` and `CODEX_*` for Codex; `GEMINI_*`, `GOOGLE_GENAI_*`, `GOOGLE_API_KEY` and the Google Cloud project and location for Gemini CLI; `KIMI_*` and `MOONSHOT_*` for Kimi Code.
+
+  Kubernetes, cloud, Terraform, Vault, SSH-agent, Docker, GitHub, database and other providers' variables are left out. Cloud credentials stay only for a CLI that is set to reach its model through that cloud: `AWS_*` for Claude Code on Amazon Bedrock (`CLAUDE_CODE_USE_BEDROCK`), and Google credentials for Claude Code or Gemini CLI on Vertex AI (`CLAUDE_CODE_USE_VERTEX`, `GOOGLE_GENAI_USE_VERTEXAI`).
+
+The terminal's location comes from `src/guard/terminalEvidence.ts`, split out of `executionTarget.ts`: it calls no native command, so Settings, which can use a CLI, needs no new grant (`windowCommands.test.ts`).
+
+**Tests:**
+- `externalAgents.test.ts` (5);
+- `client.test.ts`: 1 new. No CLI starts in a protected workspace; an API provider there, and a CLI elsewhere, still run;
+- Rust `ai_cli`: 3 new. What each CLI keeps; cloud credentials only with the switch; and a real process, started through the same command builder, that receives exactly the kept variables.
+
+**Mutation checks (11), all caught:**
+- the refusal removed from the send path;
+- the workspace, or the terminal, left out;
+- Reviewed refused as well, for the workspace or the terminal;
+- API providers refused too;
+- the environment not cleared;
+- every variable kept;
+- Bedrock's, or Gemini's Vertex AI, credentials kept without the switch;
+- a switch read as on whatever its value.
+
+**Limits:**
+- This restricts credentials; it does not confine the CLI. A CLI still reads its own sign-in from its folder under HOME, so if it disregards its flags it can read the other files there (`~/.kube/config`, `~/.aws/credentials`, SSH keys). That is why it does not start in protected environments.
+- Only the workspace and the terminal's location count, as on Run controls. A protected Kubernetes context, cloud profile or Terraform workspace counts for each command a CLI proposes (the execution review), not for whether the CLI starts.
+- A Codex model provider whose key variable (`env_key`) has another name, or a CLI that needs another variable, must take it from that CLI's own settings.
+- The check uses the active terminal. A feature that works for another terminal, such as the follow-up to a command in a background pane, is checked against the active one and the workspace.
+- **Native: not run.** All four real CLIs are installed on this Mac, and the sandbox's search path cannot be made to prefer a stand-in reliably, so a mistake would send a real request. This is verified by tests, including a real process, and is on the Astra list (HANDOFF).

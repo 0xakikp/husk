@@ -4,7 +4,9 @@ import type { ChatConfig, ToolActivity } from "./client";
 const fixtures = vi.hoisted(() => ({
   events: [] as Record<string, unknown>[],
   beforeEvent: undefined as (() => void) | undefined,
+  assignments: [] as Array<{ kind: "workspace"; value: string; level: "protected" | "reviewed" | "trusted" }>,
 }));
+vi.mock("../guard/assignments", () => ({ getProtectionAssignments: () => fixtures.assignments }));
 vi.mock("ai", () => ({
   streamText: vi.fn(() => ({ fullStream: (async function* () {
     for (const event of fixtures.events) { fixtures.beforeEvent?.(); yield event; }
@@ -34,7 +36,7 @@ function config(id = "openai"): ChatConfig {
   const provider = PROVIDERS.find((item) => item.id === id)!;
   return { provider, model: provider.defaultModel, apiKey: "fixture-key", baseURL: provider.baseURL || "" };
 }
-beforeEach(() => { fixtures.events = []; fixtures.beforeEvent = undefined; });
+beforeEach(() => { fixtures.events = []; fixtures.beforeEvent = undefined; fixtures.assignments = []; });
 
 describe("AI request images and endpoints", () => {
   it("does not apply Codex subscription retirement rules to API model requests", async () => {
@@ -81,6 +83,21 @@ describe("request cancellation", () => {
     await expect(streamChat(config(id), "", [{ role: "user", content: "hello" }], vi.fn(), undefined, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     expect(streamText).not.toHaveBeenCalled();
     expect(runCodexCli).not.toHaveBeenCalled();
+  });
+
+  it("starts no signed-in CLI in a Production protected workspace", async () => {
+    fixtures.assignments = [{ kind: "workspace", value: "/srv/prod", level: "protected" }];
+    const runs = [runClaudeCli, runCodexCli, runGeminiCli, runKimiCli];
+    for (const [id, name] of [["claude-code", "Claude Code"], ["codex", "Codex"], ["gemini-cli", "Gemini CLI"], ["kimi-code", "Kimi Code"]] as const) {
+      await expect(streamChat({ ...config(id), workspacePath: "/srv/prod/api" }, "", [{ role: "user", content: "hello" }], vi.fn()))
+        .rejects.toThrow(`${name} did not start: the workspace /srv/prod/api is Production protected.`);
+    }
+    for (const run of runs) expect(run).not.toHaveBeenCalled();
+    // API providers are Glyph's own requests, and a CLI still runs elsewhere.
+    fixtures.events = [{ type: "text-delta", text: "ok" }];
+    await expect(streamChat({ ...config("openai"), workspacePath: "/srv/prod/api" }, "", [{ role: "user", content: "hello" }], vi.fn())).resolves.toBeUndefined();
+    await streamChat({ ...config("codex"), workspacePath: "/work/app" }, "", [{ role: "user", content: "hello" }], vi.fn()).catch(() => undefined);
+    expect(runCodexCli).toHaveBeenCalledOnce();
   });
 
   it("reports a cancelled subscription as aborted even if its process promise later resolves", async () => {

@@ -16,6 +16,7 @@
 //! Structured streaming needs stdout on its own, whole, and line by line.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -227,6 +228,152 @@ tools. When the prompt permits it, return a husk-action proposal; Glyph validate
 and runs it under its own review policy.
 "#;
 
+/// What any program needs to start: search path, home and user, locale,
+/// temporary folders, proxy and certificate settings, and Windows system
+/// locations. Nothing that carries a credential by convention.
+fn cli_env_base(name: &str) -> bool {
+    const EXACT: &[&str] = &[
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TZ",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "all_proxy",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "NODE_OPTIONS",
+        "SystemRoot",
+        "SYSTEMROOT",
+        "windir",
+        "ComSpec",
+        "COMSPEC",
+        "PATHEXT",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "CommonProgramFiles",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "NUMBER_OF_PROCESSORS",
+        "PROCESSOR_ARCHITECTURE",
+    ];
+    EXACT.contains(&name) || name.starts_with("LC_") || name.starts_with("XDG_")
+}
+
+/// A switch such as CLAUDE_CODE_USE_BEDROCK=1, as the CLIs read them.
+fn switched_on(inherited: &[(OsString, OsString)], name: &str) -> bool {
+    inherited.iter().any(|(key, value)| {
+        key == name
+            && value
+                .to_str()
+                .map(|value| {
+                    matches!(
+                        value.trim().to_ascii_lowercase().as_str(),
+                        "1" | "true" | "yes" | "on"
+                    )
+                })
+                .unwrap_or(false)
+    })
+}
+
+/// What a signed-in CLI inherits from Glyph's environment (PRODUCTION_GUARD
+/// gap 6). Glyph cannot hold a CLI to the flags that turn its tools off, so it
+/// passes only what a program needs to start (`cli_env_base`) and that CLI's
+/// own sign-in and settings. Kubernetes, cloud, Terraform, Vault, SSH-agent,
+/// Docker, GitHub, database and other providers' variables are left out.
+/// Cloud credentials stay only when the CLI is set to reach its model through
+/// that cloud: Claude Code on Amazon Bedrock or Vertex AI, Gemini CLI on
+/// Vertex AI. The CLI still reads its sign-in from its own folder under HOME,
+/// so this restricts credentials; it does not confine the CLI.
+fn cli_environment(program: &str, inherited: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
+    let bedrock = program == "claude" && switched_on(inherited, "CLAUDE_CODE_USE_BEDROCK");
+    let claude_vertex = program == "claude" && switched_on(inherited, "CLAUDE_CODE_USE_VERTEX");
+    let gemini_vertex = program == "gemini" && switched_on(inherited, "GOOGLE_GENAI_USE_VERTEXAI");
+    let own = |name: &str| match program {
+        "claude" => {
+            name.starts_with("ANTHROPIC_")
+                || name.starts_with("CLAUDE_")
+                || (bedrock && name.starts_with("AWS_"))
+                || (claude_vertex
+                    && (name.starts_with("VERTEX_REGION_")
+                        || matches!(
+                            name,
+                            "CLOUD_ML_REGION"
+                                | "GOOGLE_APPLICATION_CREDENTIALS"
+                                | "GOOGLE_CLOUD_PROJECT"
+                                | "CLOUDSDK_CONFIG"
+                        )))
+        }
+        "codex" => name.starts_with("OPENAI_") || name.starts_with("CODEX_"),
+        "gemini" => {
+            name.starts_with("GEMINI_")
+                || name.starts_with("GOOGLE_GENAI_")
+                || matches!(
+                    name,
+                    "GOOGLE_API_KEY" | "GOOGLE_CLOUD_PROJECT" | "GOOGLE_CLOUD_LOCATION"
+                )
+                || (gemini_vertex
+                    && matches!(name, "GOOGLE_APPLICATION_CREDENTIALS" | "CLOUDSDK_CONFIG"))
+        }
+        "kimi" => name.starts_with("KIMI_") || name.starts_with("MOONSHOT_"),
+        _ => false,
+    };
+    inherited
+        .iter()
+        .filter(|(key, _)| {
+            key.to_str()
+                .map(|name| cli_env_base(name) || own(name))
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The CLI's command: its arguments, the part of Glyph's environment
+/// (`inherited`) that `cli_environment` keeps plus the variables Glyph sets
+/// for it, and its folder.
+fn cli_command(
+    program: std::path::PathBuf,
+    program_name: &str,
+    args: &[String],
+    cwd: Option<String>,
+    environment: &[(&str, &str)],
+    inherited: &[(OsString, OsString)],
+) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    // PRODUCTION_GUARD gap 6: the CLI used to inherit Glyph's whole
+    // environment, Kubernetes, cloud and SSH-agent variables included.
+    cmd.env_clear();
+    for (key, value) in cli_environment(program_name, inherited) {
+        cmd.env(key, value);
+    }
+    for &(key, value) in environment {
+        cmd.env(key, value);
+    }
+    if let Some(dir) = cwd.filter(|d| std::path::Path::new(d).is_dir()) {
+        cmd.current_dir(dir);
+    }
+    cmd
+}
+
 /// Keep generated policy/profile files inside Husk application data, never in
 /// a repository or in a user's CLI configuration. Rewriting before each run
 /// prevents stale or manually changed content from weakening the boundary.
@@ -295,14 +442,8 @@ fn cli_start(
     let program = validate_program(program_name)
         .map_err(|_| format!("the `{program_name}` CLI is not on PATH"))?;
 
-    let mut cmd = Command::new(program);
-    cmd.args(&args);
-    for &(key, value) in environment {
-        cmd.env(key, value);
-    }
-    if let Some(dir) = cwd.filter(|d| std::path::Path::new(d).is_dir()) {
-        cmd.current_dir(dir);
-    }
+    let inherited: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let mut cmd = cli_command(program, program_name, &args, cwd, environment, &inherited);
     // stdin null: the prompt goes in as an argument, and an inherited stdin would
     // let the CLI block forever waiting on input nobody can type.
     cmd.stdin(Stdio::null())
@@ -409,7 +550,193 @@ fn cli_stop(state: State<AiCliState>, id: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::codex_hook_config;
+    use super::{cli_command, cli_environment, codex_hook_config};
+    use std::ffi::OsString;
+
+    fn passed(program: &str, vars: &[(&str, &str)]) -> Vec<String> {
+        let inherited: Vec<(OsString, OsString)> = vars
+            .iter()
+            .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+            .collect();
+        let mut names: Vec<String> = cli_environment(program, &inherited)
+            .into_iter()
+            .map(|(key, _)| key.into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    const INFRASTRUCTURE: &[(&str, &str)] = &[
+        ("KUBECONFIG", "/fixture/kube"),
+        ("AWS_PROFILE", "fixture-prod"),
+        ("AWS_SECRET_ACCESS_KEY", "fixture"),
+        ("GOOGLE_APPLICATION_CREDENTIALS", "/fixture/gcp.json"),
+        ("CLOUDSDK_CONFIG", "/fixture/gcloud"),
+        ("AZURE_CLIENT_SECRET", "fixture"),
+        ("ARM_CLIENT_SECRET", "fixture"),
+        ("OS_PASSWORD", "fixture"),
+        ("OCI_CLI_PROFILE", "fixture"),
+        ("TF_VAR_db_password", "fixture"),
+        ("TF_WORKSPACE", "prod"),
+        ("VAULT_TOKEN", "fixture"),
+        ("SSH_AUTH_SOCK", "/fixture/agent.sock"),
+        ("DOCKER_HOST", "tcp://fixture:2376"),
+        ("GH_TOKEN", "fixture"),
+        ("GITHUB_TOKEN", "fixture"),
+        ("NPM_TOKEN", "fixture"),
+        ("DATABASE_URL", "postgres://fixture"),
+        ("CLOUD_ML_REGION", "fixture"),
+    ];
+
+    #[test]
+    fn a_cli_gets_what_a_program_needs_and_its_own_sign_in_only() {
+        let base = [
+            ("PATH", "/usr/bin"),
+            ("HOME", "/fixture/home"),
+            ("LANG", "en_US.UTF-8"),
+            ("LC_ALL", "C"),
+            ("XDG_CONFIG_HOME", "/fixture/config"),
+            ("HTTPS_PROXY", "http://proxy.fixture:3128"),
+            ("NODE_EXTRA_CA_CERTS", "/fixture/ca.pem"),
+            ("TMPDIR", "/fixture/tmp"),
+        ];
+        let keys = [
+            ("ANTHROPIC_API_KEY", "fixture"),
+            ("CLAUDE_CONFIG_DIR", "/fixture/claude"),
+            ("OPENAI_API_KEY", "fixture"),
+            ("CODEX_HOME", "/fixture/codex"),
+            ("GEMINI_API_KEY", "fixture"),
+            ("GOOGLE_API_KEY", "fixture"),
+            ("GOOGLE_CLOUD_PROJECT", "fixture"),
+            ("MOONSHOT_API_KEY", "fixture"),
+            ("KIMI_CODE_HOME", "/fixture/kimi"),
+        ];
+        let vars: Vec<(&str, &str)> = base
+            .iter()
+            .chain(keys.iter())
+            .chain(INFRASTRUCTURE.iter())
+            .copied()
+            .collect();
+        let expected_base: Vec<&str> = base.iter().map(|(k, _)| *k).collect();
+        let with = |own: &[&str]| {
+            let mut names: Vec<String> = expected_base
+                .iter()
+                .chain(own.iter())
+                .map(|name| name.to_string())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            passed("claude", &vars),
+            with(&["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"])
+        );
+        assert_eq!(
+            passed("codex", &vars),
+            with(&["CODEX_HOME", "OPENAI_API_KEY"])
+        );
+        assert_eq!(
+            passed("gemini", &vars),
+            with(&["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT"])
+        );
+        assert_eq!(
+            passed("kimi", &vars),
+            with(&["KIMI_CODE_HOME", "MOONSHOT_API_KEY"])
+        );
+        assert_eq!(passed("other", &vars), with(&[]));
+    }
+
+    /// The process itself: a variable Glyph holds does not reach it.
+    #[cfg(unix)]
+    #[test]
+    fn the_cli_process_receives_only_the_kept_environment() {
+        let inherited: Vec<(OsString, OsString)> = [
+            ("PATH", "/usr/bin:/bin"),
+            ("ANTHROPIC_FIXTURE_SETTING", "kept"),
+            ("GLYPH_FIXTURE_INFRASTRUCTURE_TOKEN", "fixture-value"),
+            ("KUBECONFIG", "/fixture/kube"),
+        ]
+        .iter()
+        .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+        .collect();
+        let output = cli_command(
+            "/usr/bin/env".into(),
+            "claude",
+            &[],
+            Some("/".to_owned()),
+            &[("KIMI_CODE_NO_AUTO_UPDATE", "1")],
+            &inherited,
+        )
+        .output()
+        .expect("env runs");
+        let mut seen: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        seen.sort();
+        // Exactly these: nothing of the test process's own environment either.
+        assert_eq!(
+            seen,
+            [
+                "ANTHROPIC_FIXTURE_SETTING=kept",
+                "KIMI_CODE_NO_AUTO_UPDATE=1",
+                "PATH=/usr/bin:/bin"
+            ]
+        );
+    }
+
+    #[test]
+    fn cloud_credentials_pass_only_to_a_cli_that_reaches_its_model_through_that_cloud() {
+        let bedrock: Vec<(&str, &str)> = INFRASTRUCTURE
+            .iter()
+            .copied()
+            .chain([("CLAUDE_CODE_USE_BEDROCK", "1")])
+            .collect();
+        assert_eq!(
+            passed("claude", &bedrock),
+            [
+                "AWS_PROFILE",
+                "AWS_SECRET_ACCESS_KEY",
+                "CLAUDE_CODE_USE_BEDROCK"
+            ]
+        );
+        assert_eq!(passed("codex", &bedrock), Vec::<String>::new());
+        let off: Vec<(&str, &str)> = INFRASTRUCTURE
+            .iter()
+            .copied()
+            .chain([("CLAUDE_CODE_USE_BEDROCK", "0")])
+            .collect();
+        assert_eq!(passed("claude", &off), ["CLAUDE_CODE_USE_BEDROCK"]);
+
+        let vertex: Vec<(&str, &str)> = INFRASTRUCTURE
+            .iter()
+            .copied()
+            .chain([("CLAUDE_CODE_USE_VERTEX", "true")])
+            .collect();
+        assert_eq!(
+            passed("claude", &vertex),
+            [
+                "CLAUDE_CODE_USE_VERTEX",
+                "CLOUDSDK_CONFIG",
+                "CLOUD_ML_REGION",
+                "GOOGLE_APPLICATION_CREDENTIALS"
+            ]
+        );
+        let gemini: Vec<(&str, &str)> = INFRASTRUCTURE
+            .iter()
+            .copied()
+            .chain([("GOOGLE_GENAI_USE_VERTEXAI", "True")])
+            .collect();
+        assert_eq!(
+            passed("gemini", &gemini),
+            [
+                "CLOUDSDK_CONFIG",
+                "GOOGLE_APPLICATION_CREDENTIALS",
+                "GOOGLE_GENAI_USE_VERTEXAI"
+            ]
+        );
+        assert_eq!(passed("gemini", INFRASTRUCTURE), Vec::<String>::new());
+    }
 
     #[test]
     fn codex_deny_hook_is_valid_inline_toml() {

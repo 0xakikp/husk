@@ -11,7 +11,7 @@
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
   - ~~the rest of the pull request brief~~ done: creating (PHASE10B §15), checking out in an isolated worktree (§16), and conversations on the code (§17: a comment on a line, replies, resolving), each verified natively against a mocked provider. Real-remote verification stays open: there is no authorized test account;
-  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); ~~MCP on demand with bound approvals~~ done 2026-12-31 (PHASE10C §18, tests only); external agents refused in protected environments; agent orchestration; AI pull request review;
+  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; verified natively the same day); ~~MCP on demand with bound approvals~~ done 2026-12-31 (PHASE10C §18, tests only); ~~external agents refused in protected environments~~ done 2026-12-31 (§19, tests only); agent orchestration; AI pull request review;
   - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
   - Phase 11's acceptance projects, on synthetic fixtures;
   - the real-pointer native checks listed below.
@@ -197,6 +197,7 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 - Command picker Copy (PHASE10A §20): not pressed natively, so as not to replace the operator's clipboard.
 - Developer browser (PHASE10D_BROWSER §10): ⌘W in a preview's own window (the session never makes Glyph active, so the close button was pressed), ⌘. on a page slow enough to stop, a drag of the side column's seam, and rows 1, 4, 7, 12 and 13 in each appearance.
 - MCP approvals (PHASE10C §18): queue a fixture server's call, change an argument in Settings, then approve. Expect a refusal, with no process started. The AI fixture makes no tool calls, so this was verified by tests only.
+- Signed-in CLIs (PHASE10C §19): with a stand-in CLI that is certain to be the one found, send in a Production protected workspace (expect the refusal and no process), then elsewhere, and read the environment the stand-in received. Not run, because all four real CLIs are installed.
 
 **Pending decisions (operator):**
 - Home surface: this branch has no Home; the parent checkout holds uncommitted `src/home/` work that is preserved and not merged. Decide whether it becomes Home.
@@ -231,15 +232,15 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is integrated and its native checks are done (PHASE10D_BROWSER §10, 2026-12-31). The sandbox's browser fixtures are deleted, and the integrated `browser` and `guard` worktrees are removed; their branches stay.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively) and MCP on demand with bound approvals (§18). External agents refused in protected environments are next.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17, verified natively), MCP on demand with bound approvals (§18), and signed-in CLIs refused in protected environments (§19). Agent orchestration is next.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 
 **Parallel development** below is the live record.
 
-Last full regression (MCP on demand with bound approvals, 2026-12-31):
-- Vitest: 450 files (449 passed, 1 skipped) / 7,131 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
-- tsc clean; Rust 356.
+Last full regression (signed-in CLIs in protected environments, 2026-12-31):
+- Vitest: 451 files (450 passed, 1 skipped) / 7,137 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+- tsc clean; Rust 359.
 - Coverage: 68 rows / 149 refs / 169 commands.
 - round02, updater, updates.test and the diff check pass.
 

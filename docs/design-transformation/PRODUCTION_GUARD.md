@@ -60,7 +60,7 @@ Commands the user types are never intercepted.
 |---|---|---|
 | **C1 MCP spawn** | With MCP tools on (the default), every enabled server is connected on each send. The environment is cleared to an allowlist that keeps `HOME` and Docker settings. No sandbox. Since 2026-12-31 a server starts once for each configuration to discover its tools, then only for a call when it is not running (PHASE10C §18) | sweep |
 | **C2 MCP calls** | Queued for approval, bound to the conversation. **Exception:** the built-in GitHub integration marked read-only runs inline (a Phase 09 decision, relying on the server's own read-only mode). The card shows "server · tool" and the input; execution does not re-check the server's command, arguments or environment. Since 2026-12-31 each approval is bound to the server's configuration and the tool's declaration, the card shows the server's command line, and a changed configuration is refused before anything starts (PHASE10C §18) | re-read (exception), sweep (rest) |
-| **D External CLI agents** (Claude, Codex, Gemini, Kimi) | Started with each CLI's own flags for no tools, no MCP and no user configuration. Codex also runs read-only with a deny-all hook and is stopped if it reports a tool event. **The process inherits Glyph's whole environment**: Kubernetes, cloud and SSH-agent variables and tokens pass through. It runs in the workspace with no OS sandbox, so tool denial rests on each CLI honoring its flags | re-read (environment), sweep (flags) |
+| **D External CLI agents** (Claude, Codex, Gemini, Kimi) | Started with each CLI's own flags for no tools, no MCP and no user configuration. Codex also runs read-only with a deny-all hook and is stopped if it reports a tool event. **The process inherits Glyph's whole environment**: Kubernetes, cloud and SSH-agent variables and tokens pass through. It runs in the workspace with no OS sandbox, so tool denial rests on each CLI honoring its flags. Since 2026-12-31 a CLI gets only what it needs to start and its own sign-in, and none starts where the workspace or terminal is Production protected (PHASE10C §19) | re-read (environment), sweep (flags) |
 | **E Remote files** | A fresh `ssh <alias>` per operation, with paths contained by `realpath`. It does not reuse the terminal's port, jump host, identity or config options, so it can reach a different endpoint than the terminal | sweep |
 
 ### Data sent to providers
@@ -81,7 +81,7 @@ Commands the user types are never intercepted.
 3. **Auto-apply can write files that run later** (hooks, build and CI configuration) or that hold infrastructure configuration. **Closed (§7).**
 4. **Approvals are not bound** to generation, Kubernetes, cloud, Terraform or environment; a context switch or reconnect in the same terminal keeps them valid.
 5. **Protection is inferred from names**, with no explicit assignments.
-6. **External CLI agents inherit credentials**, and Glyph cannot constrain them.
+6. **External CLI agents inherit credentials**, and Glyph cannot constrain them. **Restricted (PHASE10C §19, 2026-12-31):** a CLI gets only what it needs to start and its own sign-in, and none starts where the workspace or terminal is Production protected. It is still not confined.
 7. **Data reaches a provider without review or against the pin:** follow-up, Explain and Suggest. **Closed (§7).**
 8. **MCP:** servers spawn on every send; approvals are not bound to the server's configuration. **Closed (PHASE10C §18, 2026-12-31):** servers start on demand, and each approval is bound to the server's configuration and the tool's declaration.
 9. **Remote file operations** can reach a different endpoint than the terminal.
@@ -101,7 +101,7 @@ Commands the user types are never intercepted.
 - the policy levels, explicit protection assignments and the conservative default (gaps 4 and 5);
 - one execution review for every path, with the verified target facts and approval invalidation (gaps 1 and 4);
 - command classification for the listed tools and shell forms, failing conservatively;
-- external agents: environment scrubbing that keeps each CLI's own model sign-in, restricted credentials, and disabling unrestricted agent execution in protected environments (gap 6);
+- external agents: environment scrubbing that keeps each CLI's own model sign-in, restricted credentials, and disabling unrestricted agent execution in protected environments (gap 6). Done 2026-12-31 (PHASE10C §19);
 - MCP: spawn on demand, and bind each approval to the server's configuration (gap 8). Done 2026-12-31 (PHASE10C §18);
 - remote file operations reuse the terminal's connection options (gap 9);
 - Git runs with `core.fsmonitor` and hook overrides wherever Glyph runs status for itself (B3). Done 2026-12-25 for every status read (PHASE10B §11).
@@ -114,7 +114,7 @@ Commands the user types are never intercepted.
 
 - **Enforceable:** what Glyph itself writes to a terminal, writes to a file, sends to a provider, and calls through MCP. These are the paths in §3.
 - **Not enforceable today:**
-  - an external CLI agent beyond the flags it honors, since there is no OS sandbox;
+  - an external CLI agent beyond the flags it honors, since there is no OS sandbox. So none starts in a protected environment, and each gets only its own credentials (PHASE10C §19);
   - an MCP server process once it runs;
   - anything a compromised renderer does.
 - **Classification** is a supplementary safeguard, never the boundary.
