@@ -109,3 +109,22 @@ it("retains semantic task, stop, connection and streaming accents", () => {
   expect(rule(".composer-pulse-dot")).toContain("background: var(--primary);");
   expect(rule(".composer-pulse-dot")).toContain("animation: pulse-dot");
 });
+
+it("gives attachment chips one treatment, a named remove button and the shared tooltip", () => {
+  const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
+  const head = source.slice(source.indexOf('<div className="wb-composer-head">'), source.indexOf("{runPickerOpen && ("));
+  // Chips are not links: no underline on the label or the preview button.
+  expect(head).not.toMatch(/underline/);
+  expect(head.match(/className="wb-chip-main"/g)).toHaveLength(2);
+  expect(head).toContain("aria-expanded={previewChipId === item.id}");
+  // Remove keeps its accessible name; the tooltip shows it on hover or focus.
+  expect(head).toContain('aria-label={`Remove ${item.label}`}');
+  expect(head).toContain("<ComposerTip label={`Remove ${item.label}`}>");
+  // The sensitivity mark and its reasons stay on the chip.
+  expect(head).toContain('aria-label="Possibly sensitive"');
+  expect(head).toContain("review before sending");
+  const toolbar = source.slice(source.indexOf('<div className="wb-composer-toolbar">'), source.indexOf("{inspectorOpen && ("));
+  expect(toolbar).toContain('<ComposerTip label="Attach file">');
+  expect(toolbar).toContain('aria-label="Attach file"');
+  expect(toolbar).not.toContain('title="Attach file"');
+});

@@ -6,6 +6,7 @@ import { ChatMessage } from "./ChatMessage";
 import { applyWindowChrome } from "../settings/windowChrome";
 import { getPrefs } from "../settings/preferences";
 import { CHAT_VIEW, CHAT_INPUT, type ChatInput, type ChatView } from "./popout";
+import { ComposerTip } from "../terminal/composerTip";
 import "./ChatWindow.css";
 
 export function ChatWindow() {
@@ -73,12 +74,18 @@ export function ChatWindow() {
         <strong>{view?.name || "Ask Glyph"}</strong>
         {view?.scope ? <span className="popout-scope">{view.scope}</span> : null}
       </div>
-      <button aria-pressed={top} aria-label="Always on top" title="Always on top" onClick={() => {
-        void win.setAlwaysOnTop(!top).then(() => setTop(!top)).catch(() => setError("Could not change window priority."));
-      }}><HugeiconsIcon icon={PinIcon} size={16} /></button>
-      <button aria-pressed={view?.privacy} aria-label="Privacy mode" title="Privacy mode · Hide chat in the main window" onClick={() => void send({ type: "privacy" })}>
-        <HugeiconsIcon icon={SecurityCheckIcon} size={16} /><span>Privacy</span>
-      </button>
+      {/* Icon-only here (Privacy too, once the window is narrow): the shared
+          tooltip shows each label; the accessible names are unchanged. */}
+      <ComposerTip label="Always on top" side="bottom">
+        <button aria-pressed={top} aria-label="Always on top" onClick={() => {
+          void win.setAlwaysOnTop(!top).then(() => setTop(!top)).catch(() => setError("Could not change window priority."));
+        }}><HugeiconsIcon icon={PinIcon} size={16} aria-hidden="true" /></button>
+      </ComposerTip>
+      <ComposerTip label="Privacy mode · Hide chat in the main window" side="bottom">
+        <button aria-pressed={view?.privacy} aria-label="Privacy mode" onClick={() => void send({ type: "privacy" })}>
+          <HugeiconsIcon icon={SecurityCheckIcon} size={16} aria-hidden="true" /><span>Privacy</span>
+        </button>
+      </ComposerTip>
       <button className="popout-dock" title="Return chat to Glyph" onClick={() => void send({ type: "attach" })}>
         <HugeiconsIcon icon={SidebarLeftIcon} size={15} />Dock
       </button>
@@ -173,12 +180,15 @@ export function ChatWindow() {
               submit();
             }
           }} />
-        <button disabled={!view || (!view.busy && (!!view.blocked || !draft.trim()))}
-          aria-label={view?.busy ? "Stop" : "Send"} title={view?.busy ? "Stop generating" : "Send · Enter (Shift+Enter for a new line)"}
-          onClick={() => view?.busy ? void send({ type: "stop" }) : submit()}>
-          {view?.busy ? <HugeiconsIcon icon={StopIcon} size={15} /> :
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13V3m-5 5 5-5 5 5" /></svg>}
-        </button>
+        <ComposerTip label={view?.busy ? "Stop generating" : "Send · Enter (Shift+Enter for a new line)"}>
+          <button disabled={!view || (!view.busy && (!!view.blocked || !draft.trim()))}
+            className={view?.busy ? "is-stop" : undefined}
+            aria-label={view?.busy ? "Stop" : "Send"}
+            onClick={() => view?.busy ? void send({ type: "stop" }) : submit()}>
+            {view?.busy ? <HugeiconsIcon icon={StopIcon} size={16} aria-hidden="true" /> :
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 13V3m-5 5 5-5 5 5" /></svg>}
+          </button>
+        </ComposerTip>
       </div>
     </footer>
   </main>;
