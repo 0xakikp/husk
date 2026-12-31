@@ -307,6 +307,39 @@ describe("Session outline", () => {
     expect(mocks.toggleComposer).not.toHaveBeenCalled();
   });
 
+  it("gives up its own width before the terminal's, and never resizes past the room there is", async () => {
+    frameWidth = 760;
+    await render();
+    // 760 less the terminal's 480 leaves 280 of the saved 288.
+    expect(outline().hidden).toBe(false);
+    expect(outline().style.width).toBe("280px");
+    const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+    expect(seam.getAttribute("aria-valuemax")).toBe("280");
+    await key(seam, { key: "ArrowLeft" });
+    expect(getSessionOutline().width).toBe(280);
+    await key(seam, { key: "End" });
+    expect(getSessionOutline().width).toBe(280);
+    await key(seam, { key: "Home" });
+    expect(outline().style.width).toBe("240px");
+  });
+
+  it("caps a drag at the room there is and saves the width only when the drag ends", async () => {
+    frameWidth = 760;
+    await render();
+    const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+    const pointer = (type: string, clientX: number) => act(async () => {
+      seam.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 7, clientX }));
+    });
+    await pointer("pointerdown", 500);
+    await pointer("pointermove", 380);
+    expect(outline().style.width).toBe("280px");
+    expect(localStorage.getItem("husk.sessionOutline.width")).toBeNull();
+    await pointer("pointermove", 520);
+    expect(outline().style.width).toBe("260px");
+    await pointer("pointerup", 520);
+    expect(localStorage.getItem("husk.sessionOutline.width")).toBe("260");
+  });
+
   it("steps aside when the terminal would lose its minimum width, and says why when asked", async () => {
     frameWidth = 700;
     await render();

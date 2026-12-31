@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   OUTLINE_DEFAULT_WIDTH, OUTLINE_MAX_WIDTH, OUTLINE_MIN_WIDTH, clampOutlineWidth, closeSessionOutline, getSessionOutline,
-  outlinePlacement, reportSessionOutlinePlacement, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline,
+  outlineLayout, outlinePlacement, reportSessionOutlinePlacement, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline,
   takeSessionOutlineRequest, toggleSessionOutline,
 } from "./outlineStore";
 
@@ -21,16 +21,29 @@ describe("where the outline goes", () => {
   });
 
   it("stands right of a left-docked chat while both leave the terminal its minimum", () => {
-    // 288 outline + 280 chat minimum + 480 terminal minimum.
-    expect(outlinePlacement({ ...base, composerOpen: true, composerDock: "left", frameWidth: 1048 })).toBe("shown");
-    expect(outlinePlacement({ ...base, composerOpen: true, composerDock: "left", frameWidth: 1047 })).toBe("narrow");
+    // 288 outline + 280 chat minimum + 480 terminal minimum, then narrower down to 240.
+    const left = { ...base, composerOpen: true, composerDock: "left" as const };
+    expect(outlineLayout({ ...left, frameWidth: 1048 })).toEqual({ placement: "shown", width: 288, maxWidth: 288 });
+    expect(outlineLayout({ ...left, frameWidth: 1047 })).toEqual({ placement: "shown", width: 287, maxWidth: 287 });
+    expect(outlineLayout({ ...left, frameWidth: 1000 })).toEqual({ placement: "shown", width: OUTLINE_MIN_WIDTH, maxWidth: OUTLINE_MIN_WIDTH });
+    expect(outlinePlacement({ ...left, frameWidth: 999 })).toBe("narrow");
   });
 
-  it("keeps the terminal's minimum, more when it is split into columns", () => {
-    expect(outlinePlacement({ ...base, frameWidth: 768 })).toBe("shown");
-    expect(outlinePlacement({ ...base, frameWidth: 767 })).toBe("narrow");
-    expect(outlinePlacement({ ...base, frameWidth: 768, columns: 3 })).toBe("narrow");
-    expect(outlinePlacement({ ...base, frameWidth: 888, columns: 3 })).toBe("shown");
+  it("keeps the terminal's minimum, more when it is split into columns, giving up its own width first", () => {
+    expect(outlineLayout({ ...base, frameWidth: 768 })).toMatchObject({ placement: "shown", width: 288 });
+    expect(outlineLayout({ ...base, frameWidth: 767 })).toMatchObject({ placement: "shown", width: 287 });
+    expect(outlineLayout({ ...base, frameWidth: 720 })).toMatchObject({ placement: "shown", width: OUTLINE_MIN_WIDTH });
+    expect(outlinePlacement({ ...base, frameWidth: 719 })).toBe("narrow");
+    // Three columns need 600 px.
+    expect(outlinePlacement({ ...base, frameWidth: 839, columns: 3 })).toBe("narrow");
+    expect(outlineLayout({ ...base, frameWidth: 888, columns: 3 })).toMatchObject({ placement: "shown", width: 288 });
+  });
+
+  it("draws a wide saved width narrower without forgetting it, and caps a resize at the room there is", () => {
+    expect(outlineLayout({ ...base, outlineWidth: OUTLINE_MAX_WIDTH, frameWidth: 1400 })).toEqual({ placement: "shown", width: OUTLINE_MAX_WIDTH, maxWidth: OUTLINE_MAX_WIDTH });
+    expect(outlineLayout({ ...base, outlineWidth: OUTLINE_MAX_WIDTH, frameWidth: 800 })).toEqual({ placement: "shown", width: 320, maxWidth: 320 });
+    // Aside, the saved width stands as it is.
+    expect(outlineLayout({ ...base, outlineWidth: 400, focusMode: true })).toEqual({ placement: "focus", width: 400, maxWidth: OUTLINE_MAX_WIDTH });
   });
 
   it("claims no room before the frame is measured", () => {
