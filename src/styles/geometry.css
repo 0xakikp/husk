@@ -1,0 +1,70 @@
+/* Glyph geometry: one scale for corners, edges, spacing, lift, focus, control
+   sizes and icons, shared by every appearance (Carbon, Graphite, AMOLED and
+   Light). Appearances supply materials in glyph.css; they never change shape.
+
+   Corners follow the operator's guidance (2026-12-31): compact controls 4–6px,
+   secondary surfaces 8–10px, floating cards 12–14px, prominent composers
+   16–18px. Nested surfaces stay concentric: an inner corner is the outer one
+   minus the gap between them (--glyph-float-inset makes menu rows exact).
+   Round shapes are kept for what is genuinely round: switch tracks, status
+   dots and the Focus Capsule, never as a generic pill for buttons or fields. */
+:root {
+  /* Corners */
+  --glyph-radius-xs: 4px;   /* badges, keys, checkboxes, tiny chips */
+  --glyph-radius-sm: 6px;   /* compact controls: buttons, fields, rows, tabs */
+  --glyph-radius-md: 8px;   /* secondary surfaces: code blocks, inner cards, tooltips */
+  --glyph-radius-lg: 12px;  /* floating cards: menus, popovers, notifications, dialogs */
+  --glyph-radius-xl: 16px;  /* prominent composers */
+  --glyph-radius-round: 999px;
+
+  /* Edges: one hairline, three strengths, mixed from the text colour so the
+     same token reads on dark canvases and on paper. */
+  --glyph-border-width: 1px;
+  --glyph-edge-faint: color-mix(in srgb, var(--glyph-text, #e6e8e6) 7%, transparent);
+  --glyph-edge: color-mix(in srgb, var(--glyph-text, #e6e8e6) 11%, transparent);
+  --glyph-edge-strong: color-mix(in srgb, var(--glyph-text, #e6e8e6) 18%, transparent);
+
+  /* Spacing: internal padding and the separation between surfaces. */
+  --glyph-space-1: 4px;
+  --glyph-space-2: 8px;
+  --glyph-space-3: 12px;
+  --glyph-space-4: 16px;
+  --glyph-space-5: 20px;
+  --glyph-float-inset: 6px; /* list padding inside a floating card: lg − inset = sm rows */
+  --glyph-float-pad: 12px;  /* content padding of a floating card */
+  --glyph-surface-gap: 8px; /* between neighbouring surfaces, and from the window edge */
+
+  /* Lift: only floating surfaces cast a shadow; panels and cards do not. */
+  --glyph-shadow-float: 0 1px 2px rgb(0 0 0 / 0.22), 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  --glyph-shadow-dialog: 0 2px 6px rgb(0 0 0 / 0.28), 0 28px 64px -16px rgb(0 0 0 / 0.62);
+
+  /* Focus: one visible ring for every keyboard-focused control. */
+  --glyph-focus-width: 2px;
+  --glyph-focus-offset: 2px;
+  --glyph-focus-color: var(--glyph-accent, var(--ring));
+
+  /* Control heights and icons. */
+  --glyph-control-sm: 24px;
+  --glyph-control-md: 28px;
+  --glyph-control-lg: 32px;
+  --glyph-icon-sm: 14px;
+  --glyph-icon-md: 16px;
+  --glyph-icon-lg: 18px;
+  --glyph-icon-gap: 6px;
+}
+/* Re-resolved where an appearance is named, so the edges follow its text. */
+[data-glyph] {
+  --glyph-edge-faint: color-mix(in srgb, var(--glyph-text) 7%, transparent);
+  --glyph-edge: color-mix(in srgb, var(--glyph-text) 11%, transparent);
+  --glyph-edge-strong: color-mix(in srgb, var(--glyph-text) 18%, transparent);
+}
+/* On paper a shadow carries the lift alone, so it stays soft and short. */
+[data-glyph="light"] {
+  --glyph-shadow-float: 0 1px 2px rgb(16 24 32 / 0.08), 0 10px 28px -10px rgb(16 24 32 / 0.2);
+  --glyph-shadow-dialog: 0 2px 6px rgb(16 24 32 / 0.1), 0 24px 56px -18px rgb(16 24 32 / 0.26);
+}
+[data-density="compact"] {
+  --glyph-control-sm: 22px;
+  --glyph-control-md: 26px;
+  --glyph-control-lg: 30px;
+}

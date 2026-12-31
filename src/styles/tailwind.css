@@ -8,6 +8,7 @@
    primitives (dialogs, dropdowns, tooltips) rely on. */
 @import "tw-animate-css";
 @import "./motion.css";
+@import "./geometry.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -45,10 +46,16 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  /* Utilities take the shared geometry scale (geometry.css): rounded-sm and
+     rounded-md are compact controls, rounded-lg secondary surfaces, rounded-xl
+     and rounded-2xl floating cards; nothing rounds past the composer's 16px. */
+  --radius-sm: var(--glyph-radius-xs);
+  --radius-md: var(--glyph-radius-sm);
+  --radius-lg: var(--glyph-radius-md);
+  --radius-xl: var(--glyph-radius-lg);
+  --radius-2xl: var(--glyph-radius-lg);
+  --radius-3xl: var(--glyph-radius-xl);
+  --radius-4xl: var(--glyph-radius-xl);
 }
 
 /* husk v1 dark tokens — huskv2's default.
