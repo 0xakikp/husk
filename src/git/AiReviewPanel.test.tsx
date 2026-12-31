@@ -256,6 +256,27 @@ it("reviews selected editor code by its path in the repository, and refuses code
   expect(button("Review with AI")!.disabled).toBe(true);
 });
 
+it("opens a pull request at the head that was read, and binds its findings to that head", async () => {
+  const head = "c".repeat(40);
+  mock.collect.mockResolvedValue({ ...source("staged", [cache]), scope: "pull", target: { scope: "pull", number: 7, head, base: "refs/remotes/origin/main" }, heading: "Review pull request #7 at its head cccccccc.", linesAt: "cccccccc" });
+  await render(snapshot(), { kind: "pull", number: 7, head, base: "refs/remotes/origin/main" });
+  expect(radio("Pull request #7").checked).toBe(true);
+  expect(host.textContent).toContain("Pull request #7 · head cccccccc against origin/main");
+  expect(host.textContent).toContain("Reviews #7 at the head you read, cccccccc, fetched to refs/glyph/pull/7, from where it diverged from origin/main as last fetched.");
+  expect(mock.collect).toHaveBeenCalledWith(expect.anything(), { scope: "pull", number: 7, head, base: "refs/remotes/origin/main" });
+  // Nothing is sent before the press.
+  expect(mock.request).not.toHaveBeenCalled();
+  await click("Review with AI");
+  expect(mock.request).toHaveBeenCalledTimes(1);
+  expect(host.querySelector(".git-ai-review-results .git-action-hint")?.textContent).toMatch(/Line numbers are as of cccccccc; the files may have changed since\.$/);
+  await act(async () => (host.querySelectorAll<HTMLButtonElement>(".git-ai-finding-actions button")[0]!).click());
+  expect(mock.composer.mock.calls[0]![0]).toContain("Line numbers are as of cccccccc");
+  // Without a pull request's request, the choice is not offered.
+  await act(async () => root.unmount()); root = createRoot(host);
+  await render();
+  expect(host.textContent).not.toContain("Pull request #");
+});
+
 it("says which revision a commit review's line numbers belong to, in the results and in a fix request", async () => {
   mock.collect.mockResolvedValue({ ...source("staged", [cache]), scope: "commit", target: { scope: "commit", commit: A }, heading: "Review commit aaaaaaaa (Return null for a missing entry). Line numbers are as of that commit.", linesAt: "aaaaaaaa" });
   await render(snapshot(), { kind: "commit", commit: A });

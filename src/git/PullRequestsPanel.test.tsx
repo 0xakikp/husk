@@ -7,15 +7,19 @@ import type { RepositorySnapshot } from "./client";
 /* Mocked provider: the GitHub adapter is real, and the native runner below
    answers as gh 2.92.0 would. No gh runs and nothing reaches GitHub. */
 
-const mock = vi.hoisted(() => ({ workspace: "/project", remote: "git@github.com:team/app.git", snapshot: vi.fn(), account: vi.fn(), invoke: vi.fn(), openUrl: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: "/project", remote: "git@github.com:team/app.git", snapshot: vi.fn(), account: vi.fn(), invoke: vi.fn(), openUrl: vi.fn(), git: vi.fn(), aiEnabled: true }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace, getWorkspaceRoot: () => mock.workspace }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mock.openUrl }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("./client", () => ({
   repositorySnapshot: mock.snapshot,
   currentBranch: async () => "feature/42",
-  runGit: async (args: string[]) => args[0] === "remote" ? (args[1] === "get-url" ? `${mock.remote}\n` : "origin\n") : "",
+  runGit: (...args: unknown[]) => mock.git(...args),
 }));
+vi.mock("../settings/preferences", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../settings/preferences")>();
+  return { ...actual, usePrefs: () => ({ ...actual.getPrefs(), aiEnabled: mock.aiEnabled }) };
+});
 vi.mock("./githubCli", async (importOriginal) => ({ ...await importOriginal<typeof import("./githubCli")>(), repositoryRequestAccount: mock.account }));
 vi.mock("./GitDiffView", () => ({ GitDiffView: ({ text, title, layout }: { text: string; title: string; layout?: string }) => <pre aria-label={title} data-layout={layout ?? "unified"}>{text}</pre> }));
 // The creator has its own tests; here it stands in, to check the workspace's wiring.
@@ -25,6 +29,8 @@ vi.mock("./PullRequestCreator", () => ({
 }));
 import { PullRequestsPanel, resetPullRequestFilters } from "./PullRequestsPanel";
 import { requestPullRequests, takePullRequestRequest } from "./pullRequestRequests";
+import { takeAiReviewRequest } from "./aiReviewRequests";
+import { ISOLATED } from "./pullRequestWorktree";
 
 const HEAD = "a".repeat(40), NEXT = "c".repeat(40);
 const snapshot: RepositorySnapshot = { repoRoot: "/project", branch: "feature/42", detached: false, unborn: false, upstream: "origin/feature/42", upstreamRemote: "origin", upstreamRef: "refs/heads/feature/42", upstreamGone: false, ahead: 0, behind: 0, hasRemote: true, files: [] };
@@ -59,6 +65,7 @@ const fakeGh: Responder = (args) => {
   if (args[1] === "diff") return out(DIFF);
   throw new Error(`unexpected gh ${args.join(" ")}`);
 };
+const localGit = async (args: string[]) => args[0] === "remote" ? (args[1] === "get-url" ? `${mock.remote}\n` : "origin\n") : "";
 // The gh runner's calls; the conversations' fixed read is counted apart.
 const calls = () => mock.invoke.mock.calls.filter(([name]) => name === "connection_gh_run").map(([, request]) => (request as { args: string[] }).args);
 const threadReads = () => mock.invoke.mock.calls.filter(([name]) => name === "connection_gh_pr_threads").length;
@@ -72,6 +79,8 @@ beforeEach(() => {
   mock.snapshot.mockReset().mockResolvedValue(snapshot);
   mock.account.mockReset().mockResolvedValue(GH_ACTIVE);
   mock.openUrl.mockReset().mockResolvedValue(undefined);
+  mock.git.mockReset().mockImplementation(localGit);
+  mock.aiEnabled = true;
   respond = fakeGh;
   mock.invoke.mockReset().mockImplementation(async (name: string, request: { args: string[]; request?: { number: number } }) => {
     if (name === "connection_gh_pr_threads") return out(JSON.stringify({ data: { repository: { pullRequest: { number: request.request!.number, headRefOid: HEAD, reviewThreads: { totalCount: 0, nodes: [] } } } } }));
@@ -80,6 +89,7 @@ beforeEach(() => {
   });
   resetPullRequestFilters();
   takePullRequestRequest();
+  takeAiReviewRequest();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
@@ -372,4 +382,58 @@ it("starts a pull request when asked for the repository shown, never for another
   await press("New pull request");
   expect(container.querySelector("section[aria-label='New pull request']")).not.toBeNull();
   expect(text()).not.toContain("was created as");
+});
+
+it("fetches exactly the head that was read for an AI review, and asks for none when it moved or could not be fetched", async () => {
+  let fetched = HEAD;
+  let fetchFails = false;
+  mock.git.mockImplementation(async (args: string[]) => {
+    if (args.includes("fetch")) { if (fetchFails) throw new Error("could not read from remote"); return ""; }
+    if (args[0] === "rev-parse") return `${fetched}\n`;
+    return localGit(args);
+  });
+  await render();
+  await act(async () => row$(42)!.click()); await settle();
+  mock.invoke.mockClear(); mock.git.mockClear();
+  await press("Review with AI…");
+  // The head read, to Glyph's own ref, with nothing from the pull request run.
+  expect(mock.git.mock.calls.map(([args, cwd]) => [args, cwd])).toEqual([
+    [[...ISOLATED, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", "origin", "+refs/pull/42/head:refs/glyph/pull/42"], "/project"],
+    [["rev-parse", "--verify", "--quiet", "--end-of-options", "refs/glyph/pull/42^{commit}"], "/project"],
+  ]);
+  expect(takeAiReviewRequest()).toEqual({ kind: "pull", number: 42, head: HEAD, base: "refs/remotes/origin/main" });
+  // Nothing went to GitHub, and nothing to a model: Source Control sends only when asked.
+  expect(mock.invoke).not.toHaveBeenCalled();
+  const problem = () => container.querySelector('.pr-problem[role="alert"]')?.textContent;
+  expect(problem()).toBeUndefined();
+  // Pushed since it was read: what was not read is not reviewed.
+  fetched = NEXT;
+  await press("Review with AI…");
+  expect(problem()).toBe(`#42’s head is now ${NEXT.slice(0, 8)}, not ${HEAD.slice(0, 8)}, the one you read. Nothing was sent. Read it again, then review the new changes.`);
+  expect(takeAiReviewRequest()).toBeNull();
+  fetchFails = true;
+  await press("Review with AI…");
+  expect(problem()).toContain("Git could not fetch #42 from origin. Nothing was sent.");
+  expect(takeAiReviewRequest()).toBeNull();
+  // A good fetch clears the problem.
+  fetchFails = false; fetched = HEAD;
+  await press("Review with AI…");
+  expect(problem()).toBeUndefined();
+  expect(takeAiReviewRequest()).toEqual({ kind: "pull", number: 42, head: HEAD, base: "refs/remotes/origin/main" });
+  // Its changes read, then a push: the head is the one the changes were read at.
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="tab"][data-tab="files"]')!.click()); await settle();
+  respond = (args) => args[1] === "view" ? out(JSON.stringify(page({ headRefOid: NEXT }))) : args[1] === "diff" ? new Promise(() => {}) : fakeGh(args);
+  await press("Read this pull request again");
+  fetched = NEXT;
+  await press("Review with AI…");
+  expect(problem()).toBe(`#42’s head is now ${NEXT.slice(0, 8)}, not ${HEAD.slice(0, 8)}, the one you read. Nothing was sent. Read it again, then review the new changes.`);
+  expect(takeAiReviewRequest()).toBeNull();
+});
+
+it("offers no AI review while AI is off", async () => {
+  mock.aiEnabled = false;
+  await render();
+  await act(async () => row$(42)!.click()); await settle();
+  expect(container.querySelector('[aria-label="Pull request #42"] h3')?.textContent).toBe("#42 Change 42");
+  expect(byText("Review with AI…")).toBeUndefined();
 });

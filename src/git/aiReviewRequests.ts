@@ -8,6 +8,8 @@
 export type AiReviewRequest =
   | { kind: "commit"; commit: string }
   | { kind: "branch"; base: string }
+  /** A pull request at the head that was read, already fetched (pullRequestWorktree.ts). */
+  | { kind: "pull"; number: number; head: string; base: string }
   /** `file` is the editor's absolute path; Source Control checks that it is in its repository. */
   | { kind: "selection"; file: string; startLine: number; text: string };
 

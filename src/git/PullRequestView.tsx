@@ -15,6 +15,9 @@ import { requestAccountText } from "./githubCli";
 import { useProviderRead } from "./useProviderRead";
 import { MERGEABLE_STATES, PullRequestComposer, type ComposerIntent } from "./PullRequestComposer";
 import { PullRequestCheckout } from "./PullRequestCheckout";
+import { fetchPullRequestHead, planHeadFetch } from "./pullRequestWorktree";
+import { requestAiReview } from "./aiReviewRequests";
+import { usePrefs } from "../settings/preferences";
 
 /* One pull request (PHASE10B §13). Its page is read when it is opened; its
    checks and its changes are read when their tab is first shown, and each
@@ -85,6 +88,9 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   const [notice, setNotice] = useState<string | null>(null);
   // Checking it out in its own folder (PHASE10B §16).
   const [checkingOut, setCheckingOut] = useState(false);
+  // An AI review of the head that was read (PHASE10B §18).
+  const aiEnabled = usePrefs().aiEnabled === true;
+  const [aiFetch, setAiFetch] = useState<{ state: "idle" | "fetching" } | { state: "error"; message: string }>({ state: "idle" });
   const key = `${repositoryKey}\0${number}`;
   const page = useProviderRead(key, (signal) => adapter.load(context, number, signal));
   const detail = page.data;
@@ -128,6 +134,22 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
   // What the person reviewed: the changes, at the head they were read at,
   // or else the page as it was read.
   const reviewedHead = diff.data?.headOid ?? detail?.headOid ?? null;
+  const canAiReview = aiEnabled && !!adapter.checkoutRef && !!detail && !!reviewedHead;
+  /** Fetch exactly the head that was read, then open it in Source Control's
+   *  AI review, which sends nothing until the person presses Review with AI. */
+  const reviewWithAi = async () => {
+    if (!detail) return;
+    setNotice(null);
+    setAiFetch({ state: "fetching" });
+    try {
+      const fetch = planHeadFetch(adapter, context, number, reviewedHead, "review what you read");
+      await fetchPullRequestHead(fetch, "Nothing was sent.");
+      requestAiReview({ kind: "pull", number, head: fetch.headOid, base: `refs/remotes/${fetch.remote}/${detail.base}` });
+      setAiFetch({ state: "idle" });
+    } catch (error) {
+      setAiFetch({ state: "error", message: error instanceof Error ? error.message : "Glyph could not fetch this pull request’s head. Nothing was sent." });
+    }
+  };
 
   const files = useMemo(() => diff.data ? splitDiffFiles(diff.data.text, MAX_SHOWN_DIFF_FILES) : null, [diff.data]);
   // Conversations go under their lines only when they and the changes were
@@ -176,6 +198,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
       <div className="pr-header-actions">
         <button type="button" className="pr-icon-button" onClick={refresh} disabled={page.loading} aria-label="Read this pull request again" title="Read again"><HugeiconsIcon icon={Refresh01Icon} size={15} /></button>
         {canAct && <button type="button" className="pr-button" aria-expanded={intent?.mode === "write"} onClick={() => compose({ mode: "write" })} title="Comment, approve or request changes: you confirm before anything is published">Review…</button>}
+        {canAiReview && <button type="button" className="pr-button" onClick={() => { void reviewWithAi(); }} disabled={aiFetch.state === "fetching"} title={`Fetch #${number} at the head you read, ${short(reviewedHead!)}, then review it with AI in Source Control: nothing is sent until you press Review with AI there`}>{aiFetch.state === "fetching" ? "Fetching…" : "Review with AI…"}</button>}
         {canCheckOut && <button type="button" className="pr-button" aria-expanded={checkingOut} onClick={() => { setNotice(null); setIntent(null); setCheckingOut(true); }} title="Check it out in its own folder, at the head you read: nothing from it runs">Check out…</button>}
         {heading?.url && <button type="button" className="pr-button" onClick={() => { void browse(heading.url); }} title={heading.url}>Open on GitHub ↗</button>}
       </div>
@@ -243,6 +266,7 @@ export function PullRequestView({ adapter, context, number, repositoryKey, local
         {tab === "discussion" && <Discussion detail={detail} now={now} onCompose={canAct ? compose : null} threads={adapter.threads ? threads : null} />}
       </div>
       {notice && <p className="pr-done" role="status">{notice}</p>}
+      {aiFetch.state === "error" && <p className="pr-problem" role="alert">{aiFetch.message}</p>}
       {checkingOut && canCheckOut && <PullRequestCheckout adapter={adapter} context={context} number={number} headOid={reviewedHead} onClose={() => setCheckingOut(false)} />}
       <PullRequestComposer adapter={adapter} context={context} detail={detail} draftKey={`${context.repoRoot}\0${context.provider.host}/${context.provider.repository}\0${number}`}
         headOid={reviewedHead} changesRead={!!diff.data?.headOid} intent={canAct ? intent : null} onIntent={setIntent}

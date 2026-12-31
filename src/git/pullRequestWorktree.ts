@@ -41,13 +41,39 @@ export type CheckoutPlan = {
   repoRoot: string;
 };
 
+/** Fetching a pull request's head to Glyph's own ref, nothing more. */
+export type HeadFetch = Pick<CheckoutPlan, "number" | "headOid" | "remote" | "source" | "target"> & { repoRoot: string };
+
+/** What fetching the head would do, or why Glyph will not. Reads nothing. */
+export function planHeadFetch(adapter: PullRequestAdapter, context: PullRequestContext, number: number, headOid: string | null, what = "check out what you reviewed"): HeadFetch {
+  if (!adapter.checkoutRef) throw new Error("Glyph cannot fetch this provider’s requests.");
+  if (!headOid || !OID.test(headOid)) throw new Error(`Glyph did not read this pull request’s head commit, so it cannot ${what}. Read it again.`);
+  const remote = context.provider.remote;
+  if (!remote || !REMOTE.test(remote) || remote.includes("..")) throw new Error("Glyph cannot name this repository’s remote exactly, so it fetches nothing.");
+  return { number, headOid, remote, source: adapter.checkoutRef(number), target: `refs/glyph/pull/${number}`, repoRoot: context.repoRoot };
+}
+
+/** Fetches the head to refs/glyph/pull/N, with nothing from it run, and
+ *  checks it is the one read. `nothing` ends each refusal. */
+export async function fetchPullRequestHead(fetch: HeadFetch, nothing = "Nothing was checked out."): Promise<void> {
+  const cwd = fetch.repoRoot;
+  try {
+    await runGit([...ISOLATED, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", fetch.remote, `+${fetch.source}:${fetch.target}`], cwd, STEP);
+  } catch (error) {
+    throw new Error(`Git could not fetch #${fetch.number} from ${fetch.remote}. ${nothing}${said(error)}`);
+  }
+  const fetched = (await runGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${fetch.target}^{commit}`], cwd, { acceptedExitCodes: [1] })).trim();
+  if (fetched !== fetch.headOid) {
+    throw new Error(fetched
+      ? `#${fetch.number}’s head is now ${short(fetched)}, not ${short(fetch.headOid)}, the one you read. ${nothing} Read it again, then review the new changes.`
+      : `Git did not get #${fetch.number}’s head from ${fetch.remote}. ${nothing}`);
+  }
+}
+
 /** What a checkout would do, or why there is none. Reads only local Git. */
 export async function planCheckout(adapter: PullRequestAdapter, context: PullRequestContext, number: number, headOid: string | null): Promise<CheckoutPlan> {
   if (!adapter.checkoutRef) throw new Error("Glyph cannot check out this provider’s requests.");
-  if (!headOid || !OID.test(headOid)) throw new Error("Glyph did not read this pull request’s head commit, so it cannot check out what you reviewed. Read it again.");
-  const remote = context.provider.remote;
-  if (!remote || !REMOTE.test(remote) || remote.includes("..")) throw new Error("Glyph cannot name this repository’s remote exactly, so it fetches nothing.");
-  const source = adapter.checkoutRef(number);
+  const { remote, source, headOid: head } = planHeadFetch(adapter, context, number, headOid);
   const entries = await listWorktrees(context.repoRoot);
   const main = entries.find((entry) => entry.main);
   if (!main) throw new Error("Git did not list this repository’s main worktree.");
@@ -55,7 +81,7 @@ export async function planCheckout(adapter: PullRequestAdapter, context: PullReq
   const path = worktreeLocation(main.path, folder);
   const existing = entries.find((entry) => entry.path === path);
   if (existing) throw new Error(`#${number} is already checked out in ${folder}${existing.head ? `, at ${short(existing.head)}` : ""}. Remove that worktree in Source Control’s Worktrees to check it out again.`);
-  return { number, headOid, remote, source, target: `refs/glyph/pull/${number}`, folder, path, repoRoot: main.path };
+  return { number, headOid: head, remote, source, target: `refs/glyph/pull/${number}`, folder, path, repoRoot: main.path };
 }
 
 /** Never trust the folder through a trusted folder above it. Called only
@@ -71,17 +97,7 @@ const said = (error: unknown) => error instanceof Error && error.message ? ` Git
  *  worktree, detached. Throws, with nothing left checked out, otherwise. */
 export async function checkOutPullRequest(plan: CheckoutPlan): Promise<WorktreeEntry> {
   const cwd = plan.repoRoot;
-  try {
-    await runGit([...ISOLATED, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", plan.remote, `+${plan.source}:${plan.target}`], cwd, STEP);
-  } catch (error) {
-    throw new Error(`Git could not fetch #${plan.number} from ${plan.remote}. Nothing was checked out.${said(error)}`);
-  }
-  const fetched = (await runGit(["rev-parse", "--verify", "--quiet", "--end-of-options", `${plan.target}^{commit}`], cwd, { acceptedExitCodes: [1] })).trim();
-  if (fetched !== plan.headOid) {
-    throw new Error(fetched
-      ? `#${plan.number}’s head is now ${short(fetched)}, not ${short(plan.headOid)}, the one you read. Nothing was checked out. Read it again, then review the new changes.`
-      : `Git did not get #${plan.number}’s head from ${plan.remote}. Nothing was checked out.`);
-  }
+  await fetchPullRequestHead(plan);
   // The folder, with none of its files yet.
   await runGit([...ISOLATED, "worktree", "add", "--detach", "--no-checkout", "--", plan.path, plan.headOid], cwd, STEP);
   const removeIt = () => runGit([...ISOLATED, "worktree", "remove", "--force", "--", plan.path], cwd, STEP).then(() => undefined, () => undefined);

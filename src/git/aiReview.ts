@@ -16,7 +16,7 @@ import { byteLength, scanForSecrets } from "../ai/contextItems";
 import { runGit, runGitOutput, type RepositorySnapshot } from "./client";
 import { listBranches } from "./workspaceActions";
 
-export type ReviewScope = "staged" | "uncommitted" | "outgoing" | "commit" | "branch" | "selection";
+export type ReviewScope = "staged" | "uncommitted" | "outgoing" | "commit" | "branch" | "pull" | "selection";
 /** The scopes that need nothing but the repository. */
 export type ChangeScope = "staged" | "uncommitted" | "outgoing";
 /**
@@ -29,6 +29,10 @@ export type ReviewTarget =
   | { scope: ChangeScope }
   | { scope: "commit"; commit: string }
   | { scope: "branch"; base: string }
+  /** A pull request at the head the person read, fetched into
+   *  refs/glyph/pull/N (pullRequestWorktree.ts), against its base as last
+   *  fetched. The findings' lines are that head's. */
+  | { scope: "pull"; number: number; head: string; base: string }
   | { scope: "selection"; path: string; startLine: number; text: string };
 export type LineKind = "+" | "-" | " ";
 export type DiffLine = { kind: LineKind; text: string; newLine?: number };
@@ -183,6 +187,7 @@ function heading(target: ReviewTarget, branch: string, detail: { short?: string;
     case "outgoing": return `Review the commits on branch ${on} that are not on its upstream.`;
     case "commit": return `Review commit ${detail.short ?? ""}${detail.subject ? ` (${detail.subject})` : ""}. Line numbers are as of that commit.`;
     case "branch": return `Review the changes on branch ${on} since it diverged from ${shortRef(target.base)}.`;
+    case "pull": return `Review pull request #${target.number} at its head ${target.head.slice(0, 8)}: its changes since it diverged from ${shortRef(target.base)}. Line numbers are as of that head.`;
     case "selection": {
       return `Review lines ${target.startLine}–${selectionEndLine(target.startLine, target.text)} of ${target.path} as they are now. This is existing code, not a change, so every line is marked unchanged.`;
     }
@@ -247,6 +252,23 @@ export async function collectReview(snapshot: RepositorySnapshot, what: ChangeSc
     let mergeBase: string;
     try { mergeBase = (await runGit(["merge-base", base, head], root)).trim(); }
     catch { throw new Error(`This branch and ${name} share no history.`); }
+    range = [mergeBase, head];
+    linesAt = head.slice(0, 8);
+  } else if (target.scope === "pull") {
+    if (!Number.isSafeInteger(target.number) || target.number < 1 || !HASH.test(target.head)) throw new Error("Glyph did not read this pull request's head commit. Read it again.");
+    if (!BASE_REF.test(target.base)) throw new Error("Glyph cannot name this pull request's base branch.");
+    const name = shortRef(target.base);
+    // Exactly the head that was read and fetched: never a branch that moved.
+    let head: string;
+    try { head = (await runGit(["rev-parse", "--verify", "--quiet", `${target.head}^{commit}`], root)).trim(); }
+    catch { throw new Error(`#${target.number}'s head ${target.head.slice(0, 8)} is not in this repository. Open the review from the pull request again.`); }
+    if (head !== target.head) throw new Error(`#${target.number}'s head ${target.head.slice(0, 8)} is not in this repository. Open the review from the pull request again.`);
+    let base: string;
+    try { base = (await runGit(["rev-parse", "--verify", "--quiet", `${target.base}^{commit}`], root)).trim(); }
+    catch { throw new Error(`${name} is not in this repository. Fetch it, then try again.`); }
+    let mergeBase: string;
+    try { mergeBase = (await runGit(["merge-base", base, head], root)).trim(); }
+    catch { throw new Error(`#${target.number} and ${name} share no history.`); }
     range = [mergeBase, head];
     linesAt = head.slice(0, 8);
   } else range = scope === "staged" ? ["--cached"] : scope === "uncommitted" ? ["HEAD"] : ["@{upstream}...HEAD"];

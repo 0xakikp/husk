@@ -73,6 +73,7 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
   const [scope, setScope] = useState<ReviewScope>(() => request ? request.kind : defaultScope(initial));
   const [commit, setCommit] = useState(request?.kind === "commit" ? request.commit : "");
   const [base, setBase] = useState(request?.kind === "branch" ? request.base : "");
+  const pull = request?.kind === "pull" ? request : null;
   const [choices, setChoices] = useState<ReviewChoices | null>(null);
   const [source, setSource] = useState<{ loading: boolean; error: string | null; data: ReviewSource | null }>({ loading: true, error: null, data: null });
   const [choice, setChoice] = useState<Record<string, boolean>>({});
@@ -95,9 +96,10 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
 
   const target: ReviewTarget | { error: string } | null = scope === "commit" ? (commit ? { scope, commit } : choices ? { error: "There are no commits to review yet." } : null)
     : scope === "branch" ? (base ? { scope, base } : choices ? { error: "There is no other branch to compare with." } : null)
+    : scope === "pull" ? (pull ? { scope, number: pull.number, head: pull.head, base: pull.base } : { error: "Open the review from a pull request." })
     : scope === "selection" ? (!selection ? { error: "Select code in the editor, then choose Review Selection with AI." } : "error" in selection ? selection : { scope, ...selection })
     : { scope };
-  const targetKey = target === null ? "" : "error" in target ? `error:${target.error}` : target.scope === "selection" ? "selection" : target.scope === "commit" ? `commit:${target.commit}` : target.scope === "branch" ? `branch:${target.base}` : target.scope;
+  const targetKey = target === null ? "" : "error" in target ? `error:${target.error}` : target.scope === "selection" ? "selection" : target.scope === "commit" ? `commit:${target.commit}` : target.scope === "branch" ? `branch:${target.base}` : target.scope === "pull" ? `pull:${target.number}:${target.head}:${target.base}` : target.scope;
 
   useEffect(() => {
     const generation = ++reading.current;
@@ -168,8 +170,9 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
   const branchOptions = base && !branches.some((branch) => branch.ref === base) ? [{ ref: base, name: shortRef(base), kind: base.startsWith("refs/remotes/") ? "remote" as const : "local" as const }, ...branches] : branches;
   const shownCommit = commitOptions.find((entry) => entry.hash === commit);
   const empty = scope === "staged" ? "Nothing is staged." : scope === "uncommitted" ? "There are no uncommitted changes." : scope === "outgoing" ? "There are no outgoing changes."
-    : scope === "commit" ? "This commit changes no files." : scope === "branch" ? `This branch has no changes since it diverged from ${shortRef(base)}.` : "There is nothing to review.";
-  const tooLarge = scope === "commit" || scope === "branch" ? "This change is larger than Glyph reads at once. Review its commits one at a time instead."
+    : scope === "commit" ? "This commit changes no files." : scope === "branch" ? `This branch has no changes since it diverged from ${shortRef(base)}.`
+    : scope === "pull" && pull ? `#${pull.number} has no changes since it diverged from ${shortRef(pull.base)}.` : "There is nothing to review.";
+  const tooLarge = scope === "commit" || scope === "branch" || scope === "pull" ? "This change is larger than Glyph reads at once. Review its commits one at a time instead."
     : "This change is larger than Glyph reads at once. Stage part of it and review the staged changes.";
   const selectionLabel = selection && !("error" in selection) ? `${selection.path}:${selection.startLine}–${selectionEndLine(selection.startLine, selection.text)}` : null;
 
@@ -179,6 +182,7 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
       <p className="git-action-hint">Glyph reads the change here and shows what would be sent. Nothing leaves this computer until you press <em>Review with AI</em>.</p>
       <fieldset className="git-ai-review-scope" disabled={running}>
         <legend>Change to review</legend>
+        {pull && <label className="git-action-checkbox"><input type="radio" name="ai-review-scope" checked={scope === "pull"} onChange={() => setScope("pull")} /><span>Pull request #{pull.number}<span className="git-ai-review-count"> · head {pull.head.slice(0, 8)} against {shortRef(pull.base)}</span></span></label>}
         <label className="git-action-checkbox"><input type="radio" name="ai-review-scope" checked={scope === "staged"} onChange={() => setScope("staged")} /><span>Staged changes<span className="git-ai-review-count"> · {plural(staged, "file")}</span></span></label>
         <label className="git-action-checkbox"><input type="radio" name="ai-review-scope" checked={scope === "uncommitted"} disabled={initial.unborn} onChange={() => setScope("uncommitted")} /><span>All uncommitted changes<span className="git-ai-review-count"> · {initial.unborn ? "no commits yet" : plural(initial.files.length, "file")}</span></span></label>
         <label className="git-action-checkbox"><input type="radio" name="ai-review-scope" checked={scope === "outgoing"} disabled={!outgoing} onChange={() => setScope("outgoing")} /><span>Outgoing commits<span className="git-ai-review-count"> · {outgoing ? `${plural(initial.ahead, "commit")} not on ${initial.upstream}` : "no upstream"}</span></span></label>
@@ -198,6 +202,7 @@ export function AiReviewPanel({ snapshot, onClose, onOpenFile, request = null }:
       {scope === "branch" && base && <p className="git-action-hint">{base.startsWith("refs/remotes/")
         ? `Compares this branch's commits with ${shortRef(base)} as last fetched, from where they diverged. Uncommitted changes are not included, and a pull request may differ if either side changed since.`
         : `Compares this branch's commits with ${shortRef(base)}, from where they diverged. Uncommitted changes are not included.`}</p>}
+      {scope === "pull" && pull && <p className="git-action-hint">Reviews #{pull.number} at the head you read, {pull.head.slice(0, 8)}, fetched to refs/glyph/pull/{pull.number}, from where it diverged from {shortRef(pull.base)} as last fetched. Line numbers are that head's; the files in this folder may differ.</p>}
       {source.loading ? <p role="status" className="git-action-hint">Reading the change…</p>
         : source.error ? <p role="alert" className="git-action-error">{source.error}</p>
         : source.data?.tooLarge ? <p className="git-action-warning">{tooLarge}</p>

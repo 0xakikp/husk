@@ -116,6 +116,8 @@ it("refuses a second checkout, an unread head and a remote it cannot name", asyn
   await checkOutPullRequest(await planCheckout(adapter, context, 7, head));
   await expect(planCheckout(adapter, context, 7, head)).rejects.toThrow(`#7 is already checked out in pull-7, at ${head.slice(0, 8)}.`);
   await expect(planCheckout(adapter, context, 7, null)).rejects.toThrow("did not read this pull request’s head commit");
+  // Only a full object id is fetched and compared: never a branch name, an abbreviation or an option.
+  for (const name of ["main", head.slice(0, 12), "--upload-pack=x", `${head}\n`]) await expect(planCheckout(adapter, context, 7, name)).rejects.toThrow("did not read this pull request’s head commit");
   for (const remote of ["-c", "a/../b", ""]) {
     await expect(planCheckout(adapter, { ...context, provider: { ...provider, remote } }, 9, head)).rejects.toThrow("cannot name this repository’s remote exactly");
   }

@@ -191,6 +191,36 @@ it("compares this branch with another from where they diverged, and says when it
   await expect(collectReview(await snapshot(), { scope: "branch", base: "refs/heads/unrelated" })).rejects.toThrow("This branch and unrelated share no history.");
 });
 
+it("reviews a pull request at exactly the head that was read, whatever is checked out", async () => {
+  setup(["switch", "-q", "-c", "feature"]);
+  writeFileSync(join(cwd, "cache.ts"), EDITED);
+  setup(["commit", "-q", "-am", "Treat only undefined as missing"]);
+  const read = head();
+  // Where the pull request view fetches it, then the branch moves on.
+  setup(["update-ref", "refs/glyph/pull/7", read]);
+  writeFileSync(join(cwd, "later.ts"), "export const later = true;\n");
+  setup(["add", "--", "later.ts"]); setup(["commit", "-q", "-m", "A later commit"]);
+  setup(["switch", "-q", "main"]);
+  writeFileSync(join(cwd, "other.ts"), "export const other = compute();\n");
+  setup(["add", "--", "other.ts"]); setup(["commit", "-q", "-m", "Add the other module on main"]);
+  const repo = await snapshot();
+  const source = await collectReview(repo, { scope: "pull", number: 7, head: read, base: "refs/heads/main" });
+  // The head read, not the branch's later commit, and not main's change.
+  expect(paths(source)).toEqual([["cache.ts", "modified"]]);
+  expect(source.heading).toBe(`Review pull request #7 at its head ${read.slice(0, 8)}: its changes since it diverged from main. Line numbers are as of that head.`);
+  expect(source.linesAt).toBe(read.slice(0, 8));
+
+  const missing = "0123456789abcdef0123456789abcdef01234567";
+  await expect(collectReview(repo, { scope: "pull", number: 7, head: missing, base: "refs/heads/main" })).rejects.toThrow(`#7's head ${missing.slice(0, 8)} is not in this repository. Open the review from the pull request again.`);
+  // An annotated tag's id names the commit it points at, not itself: never that commit in its place.
+  setup(["tag", "-a", "-m", "Tagged", "fixture-tag", read]);
+  const tag = setup(["rev-parse", "--verify", "refs/tags/fixture-tag"]).trim();
+  expect(tag).not.toBe(read);
+  await expect(collectReview(repo, { scope: "pull", number: 7, head: tag, base: "refs/heads/main" })).rejects.toThrow(`#7's head ${tag.slice(0, 8)} is not in this repository. Open the review from the pull request again.`);
+  await expect(collectReview(repo, { scope: "pull", number: 7, head: "main", base: "refs/heads/main" })).rejects.toThrow("Glyph did not read this pull request's head commit. Read it again.");
+  await expect(collectReview(repo, { scope: "pull", number: 7, head: read, base: "main" })).rejects.toThrow("Glyph cannot name this pull request's base branch.");
+});
+
 it("lists recent commits and the branches to compare with, preferring the remote's default branch", async () => {
   writeFileSync(join(cwd, "cache.ts"), EDITED);
   setup(["commit", "-q", "-am", "Treat only undefined as missing"]);
