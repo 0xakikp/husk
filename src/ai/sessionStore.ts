@@ -91,6 +91,19 @@ export type AiSession = {
 
 const LS_KEY = "huskv2.ai.sessions.v1";
 
+/** Every new terminal tab saves a chat, and none was ever removed, so unused
+ *  ones piled up in the history (Phase 12 audit). A terminal tab's chat left
+ *  untouched for this long, with no message, draft, task, chosen model, pin
+ *  or name of its own, is dropped when chats load. */
+const UNUSED_TAB_CHAT_MS = 7 * 24 * 60 * 60 * 1000;
+
+function unusedTabChat(session: AiSession, now: number): boolean {
+  const tab = session.tabId;
+  return isTabSessionId(session.id) && session.messages.length === 0 && !session.input.trim() && !session.task && !session.model
+    && !session.pinned && !session.archived && (session.name === `Tab ${tab}` || session.name === `Terminal ${tab}`)
+    && now - session.updatedAt > UNUSED_TAB_CHAT_MS;
+}
+
 const sessions = new Map<string, AiSession>();
 const subscribers = new Set<() => void>();
 
@@ -228,11 +241,15 @@ export async function initialiseSessionPersistence(): Promise<boolean> {
     try {
       database = await openSessionDatabase<AiSession>();
       const archive = await database.load();
+      const unused: string[] = [];
       if (archive.initialized) {
         const untouched = new Map<string, AiSession>();
+        const now = Date.now();
         for (const value of archive.sessions) {
           const restored = restoreSession(value);
-          if (restored && !changedBeforeLoad.has(restored.id)) untouched.set(restored.id, restored);
+          if (!restored || changedBeforeLoad.has(restored.id)) continue;
+          if (restored.id !== archive.activeSessionId && unusedTabChat(restored, now)) { unused.push(restored.id); continue; }
+          untouched.set(restored.id, restored);
         }
         for (const [id, value] of sessions) if (changedBeforeLoad.has(id)) untouched.set(id, value);
         sessions.clear();
@@ -247,6 +264,7 @@ export async function initialiseSessionPersistence(): Promise<boolean> {
         for (const session of sessions.values()) saveQueue.put(session);
         saveQueue.select(activeSessionId);
       } else {
+        for (const id of unused) saveQueue.delete(id);
         for (const id of changedBeforeLoad) {
           const session = sessions.get(id);
           if (session) saveQueue.put(session);

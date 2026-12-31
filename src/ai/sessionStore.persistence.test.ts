@@ -94,6 +94,38 @@ describe("session archive migration and recovery", () => {
     expect(reloaded.getSession("history").messages[1]).toMatchObject({ id: expect.any(String), role: "user", images: [{ dataUrl: "data:image/png;base64,abc", mediaType: "image/png" }] });
   });
 
+  it("drops terminal tab chats left unused for a week, and keeps every other chat", async () => {
+    const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    const recent = Date.now() - 60 * 60 * 1000;
+    const tab = (id: number, over: Record<string, unknown> = {}) => ({ id: `tab-${id}`, name: `Terminal ${id}`, source: "terminal", tabId: id, input: "", messages: [], createdAt: old, updatedAt: old, ...over });
+    localStorage.setItem(LEGACY_KEY, JSON.stringify({ sessions: [
+      tab(1), tab(2, { name: "Tab 2" }), tab(3, { updatedAt: recent }), tab(4, { input: "draft" }), tab(5, { messages: [{ role: "user", content: "hi" }] }),
+      tab(6, { name: "Deploy notes" }), tab(7, { pinned: true }), tab(8, { model: { providerId: "openai", model: "gpt-fixture", source: "chosen" } }), tab(9),
+      { id: "ai-1", name: "New AI Chat", source: "ai-tab", input: "", messages: [], createdAt: old, updatedAt: old },
+    ], activeSessionId: "tab-9" }));
+    const first = await import("./sessionStore");
+    // The first load migrates everything as it was.
+    expect(await first.initialiseSessionPersistence()).toBe(true);
+    expect(first.hasSession("tab-1")).toBe(true);
+    vi.resetModules();
+    const reloaded = await import("./sessionStore");
+    expect(await reloaded.initialiseSessionPersistence()).toBe(true);
+    expect(["tab-1", "tab-2"].filter(reloaded.hasSession)).toEqual([]);
+    // Newer, typed in, used, renamed, pinned, given a model, the open one, and other chats stay.
+    expect(["tab-3", "tab-4", "tab-5", "tab-6", "tab-7", "tab-8", "tab-9", "ai-1"].filter(reloaded.hasSession)).toHaveLength(8);
+    // Removed from the saved archive too, not only hidden.
+    const database = await (await import("./sessionPersistence")).openSessionDatabase<{ id: string }>();
+    const stored = (await database.load()).sessions.map((session) => session.id);
+    database.close();
+    expect(stored).not.toContain("tab-1");
+    expect(stored).toContain("tab-5");
+    vi.resetModules();
+    const again = await import("./sessionStore");
+    expect(await again.initialiseSessionPersistence()).toBe(true);
+    expect(again.hasSession("tab-1")).toBe(false);
+    expect(again.hasSession("tab-5")).toBe(true);
+  });
+
   it("retains the legacy archive on a failed migration and lets Retry save finish it", async () => {
     const original = oldArchive();
     localStorage.setItem(LEGACY_KEY, original);
