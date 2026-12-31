@@ -25,7 +25,7 @@
 .k8s-surface :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .k8s-surface :is(input:not([type="checkbox"]), select) { max-width: 100%; min-width: 0; min-height: 28px; font-size: var(--k8s-label-size); }
 .k8s-surface :is(input[type="checkbox"]) { accent-color: var(--primary); }
-.k8s-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; padding: 7px 12px; gap: 3px 8px; }
+.k8s-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; padding: 7px var(--glyph-space-3); gap: 3px 8px; }
 .k8s-header > .k8s-source-caption { grid-column: 1 / -1; }
 .k8s-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-xs); background: transparent; color: var(--muted-foreground); }
 .k8s-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }

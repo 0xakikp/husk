@@ -406,3 +406,16 @@ it("keeps the broad resize target transparent and draws keyboard focus on the gr
   expect(grip).toContain("width: 72px");
   expect(css).not.toMatch(/\.workspace-dock__resize:hover\s*[,\{]/);
 });
+
+it("starts its tab labels on the inset every page's header starts on", () => {
+  const read = (path: string) => readFileSync(resolve(path), "utf8");
+  // The header's padding plus a tab's: --glyph-space-1 + --glyph-space-2 = --glyph-space-3.
+  expect(read("src/shell/WorkspaceDock.css")).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0 var\(--glyph-space-1\)/);
+  expect(read("src/notes/NotesEditorChrome.css")).toMatch(/\.workspace-tool-tab\s*\{[^}]*padding: 0 var\(--glyph-space-2\)/);
+  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-head\s*\{[^}]*padding: 10px var\(--glyph-space-3\) 8px/);
+  expect(read("src/terminal/TerminalLogs.css")).toMatch(/\.terminal-logs \.terminal-logs-header[^{]*\{\s*padding-inline: var\(--glyph-space-3\)/);
+  expect(read("src/kubernetes/kubernetes.css")).toMatch(/\.k8s-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
+  expect(read("src/docker/docker.css")).toMatch(/\.docker-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
+  // The tabs fill the header, so the active tab's rule rests on its edge.
+  expect(read("src/notes/NotesEditorChrome.css")).toMatch(/\.workspace-tool-tabs\s*\{[^}]*align-self: stretch/);
+});
