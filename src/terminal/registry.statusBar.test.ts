@@ -32,6 +32,7 @@ import {
   getTerminalContextSnapshot, getSessionHandle, localTerminalsIn,
 } from "./registry";
 import { getTerminalStatus, subscribeTerminalStatus } from "./statusBarState";
+import { getCurrentCommand, isCommandRunning } from "../ai/terminalContext";
 
 const leaves: number[] = [];
 const subscriptions: (() => void)[] = [];
@@ -53,6 +54,30 @@ async function setup(cwd = "/project") {
   const finish = (code = 0) => write("result\r\n" + osc(133, `D;${code}`) + "❯ " + osc(133, "B"));
   return { leaf, session, write, prompt, start, finish };
 }
+
+describe("the active terminal's command", () => {
+  it("follows the terminal that becomes active, never one left behind", async () => {
+    const server = await setup("/server");
+    const other = await setup("/other");
+    setSessionActive(server.leaf, true); await server.prompt("/server");
+    await server.start("npm run dev");
+    expect(isCommandRunning()).toBe(true);
+    // Another tab: its terminal is idle, whatever runs in the first.
+    setSessionActive(server.leaf, false); setSessionActive(other.leaf, true); await other.prompt("/other");
+    expect(isCommandRunning()).toBe(false);
+    expect(getCurrentCommand()).toBe("");
+    // Back: busy again, with its own command.
+    setSessionActive(other.leaf, false); setSessionActive(server.leaf, true);
+    expect(isCommandRunning()).toBe(true);
+    expect(getCurrentCommand()).toBe("npm run dev");
+    // It finishes while the other tab is shown: returning finds it idle.
+    setSessionActive(server.leaf, false); setSessionActive(other.leaf, true);
+    await server.finish();
+    expect(isCommandRunning()).toBe(false);
+    setSessionActive(other.leaf, false); setSessionActive(server.leaf, true);
+    expect(isCommandRunning()).toBe(false);
+  });
+});
 
 describe("registry status bar observations without native probes", () => {
   const context = (dockerContext = "orbstack") => osc(781, `husk;context;1;${[

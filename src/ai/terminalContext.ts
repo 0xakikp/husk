@@ -296,6 +296,18 @@ export function setCurrentCommand(cmd: string): void {
   emitCommandState();
 }
 
+/** The newly active terminal's own command, or none. Only the active terminal
+ *  reports its commands here, so without this a command running in the tab
+ *  left behind kept every other terminal "busy", and one that finished while
+ *  its tab was in the background stayed running. Nothing finished, so nothing
+ *  is announced. */
+export function syncCommandState(running: { command: string; startedAt: number } | null): void {
+  currentCommand = running?.command ?? "";
+  commandStartTime = running?.startedAt ?? 0;
+  commandRunning = Boolean(running);
+  emitCommandState();
+}
+
 // --- Focus terminal from anywhere -----------------------------------------
 
 let focusTerminalFn: (() => void) | null = null;

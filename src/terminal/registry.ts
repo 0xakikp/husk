@@ -18,6 +18,7 @@ import {
   setActiveTerminalExit,
   setTerminalTyping,
   setCurrentCommand,
+  syncCommandState,
   setActiveTerminalCommandReader,
   clearCurrentCommand,
   recordCommandRun,
@@ -1386,6 +1387,7 @@ export function setSessionActive(leafId: number, active: boolean): void {
   session.active = active;
 
   if (active) {
+    syncCommandState(session.commandStartedAt ? { command: session.currentCommand, startedAt: session.commandStartedAt } : null);
     setActiveTerminalCommandReader(() => session.active && !session.disposed ? session.currentCommand : "");
     setActiveRemoteTerminal({ isRemote: session.isRemoteShell, ...(session.remoteTarget ? { host: session.remoteTarget } : {}) });
     setActiveTerminalPromptReader(() => session.active && !session.disposed ? session.promptTracker.position() : null);
