@@ -388,7 +388,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
         <ChangedFiles state={changes} onOpenSourceControl={onOpenSourceControl} />
       </div>
 
-      {workflowSteps.length > 0 && <footer className="session-outline-foot">
+      {workflowSteps.length > 0 && <footer className="session-outline-foot" data-keep-clear="">
         <button type="button" className="session-outline-workflow"
           title="Review these successful commands as a workflow draft. Nothing runs or saves until you choose."
           onClick={() => requestWorkflowStepsCapture(workflowSteps, "terminal-history")}>

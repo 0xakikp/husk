@@ -368,6 +368,8 @@ describe("Session outline", () => {
 
   it("offers the observed successful commands for reviewed workflow capture", async () => {
     await render();
+    // Notifications rise above this button rather than cover it (ToastContainer).
+    expect(host.querySelector(".session-outline-foot")!.hasAttribute("data-keep-clear")).toBe(true);
     await act(async () => host.querySelector<HTMLButtonElement>(".session-outline-workflow")!.click());
     // The failed command is never a step.
     expect(mocks.requestWorkflowStepsCapture).toHaveBeenCalledWith(["git status --short"], "terminal-history");
