@@ -18,7 +18,16 @@ import {
   codeEnvironmentVariable, dataReadPath, dataReadPattern, optionWords, plantsSubstitution, programDisplay, runtimeWord,
   sensitiveReadPath, sensitiveReadPattern, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
-import { assignmentHandler, toolHandler } from "./classifyTools";
+import { assignmentHandler, knownProgram, toolHandler } from "./classifyTools";
+
+/** Functions a shell runs by itself: zsh's hooks and traps, bash's and zsh's
+ *  handler for an unknown command, and fish's prompt and greeting. */
+const SHELL_HOOK = /^(?:precmd|preexec|chpwd|periodic|zshaddhistory|zshexit|TRAP[A-Z0-9]+|command_not_found_handler?|fish_(?:prompt|right_prompt|mode_prompt|greeting|title|command_not_found|preexec|postexec)|prompt_[A-Za-z0-9_]+_setup)$/;
+/** Builtins and programs typed every day, which a function would replace. */
+const SHADOWED = new Set(["cd", "sudo", "su", "ssh", "scp", "sftp", "git", "gh", "ls", "cat", "echo", "printf", "source", ".", "exec", "eval", "command", "builtin",
+  "type", "which", "alias", "unalias", "export", "set", "unset", "trap", "read", "test", "[", "kill", "exit", "logout", "history", "fc", "pushd", "popd",
+  "npm", "npx", "pnpm", "yarn", "node", "python", "python3", "pip", "pip3", "docker", "kubectl", "helm", "terraform", "aws", "gcloud", "az", "make",
+  "vim", "nvim", "nano", "code", "open", "curl", "wget", "brew", "op", "pass", "gpg", "security"]);
 import { expandArguments, looseWords, optionPattern, pathWords } from "./classifyWords";
 import { couldNameParent, expandBraces } from "./glob";
 
@@ -373,7 +382,13 @@ function walkParsed(parsed: ParsedShell, collector: Collector, ctx: WalkContext)
     collector.finding(ctx, { risk: "unknown", reason: "“!” would recall an earlier command from the shell history, which Glyph cannot see." });
   }
   if (parsed.features.has("function-definition")) {
-    collector.finding(ctx, { risk: "mutating", reason: "It defines a shell function." });
+    // A function stays in the terminal after the command (Phase 12 audit): a
+    // hook runs around every later command, and a program's name runs it in
+    // place of that program, typed by anyone.
+    const lasting = (parsed.functions ?? [""]).filter((name) => !name || SHELL_HOOK.test(name) || SHADOWED.has(name) || knownProgram(name));
+    collector.finding(ctx, lasting.length
+      ? { risk: "unknown", reason: `It defines ${lasting.map((name) => name || "a function named when it runs").join(", ")}, which the shell then runs by itself or in place of a program in this terminal.` }
+      : { risk: "mutating", reason: "It defines a shell function." });
   }
   for (const substitution of parsed.substitutions) walkText(substitution, collector, { ...ctx, depth: ctx.depth + 1 });
   for (const word of parsed.loopWords) collector.path(ctx, word, true);
@@ -473,7 +488,7 @@ function walkWords(words: readonly ShellWord[], collector: Collector, ctx: WalkC
     index++;
   }
   for (const name of code) {
-    collector.finding(ctx, { risk: "unknown", reason: `It sets ${name}, which changes which program runs or what it loads.` });
+    collector.finding(ctx, { risk: "unknown", reason: `It sets ${name}, which changes which program runs, what it loads or where it connects.` });
   }
   for (const name of planted) {
     collector.finding(ctx, { risk: "unknown", reason: `It stores a command substitution as text in ${name}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.` });
@@ -768,7 +783,7 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
       if (assignment) {
         env.set(assignment[1], { ...word, value: value.slice(value.indexOf("=") + 1) });
         if (codeEnvironmentVariable(assignment[1], runtimeWord(word) ? null : value.slice(value.indexOf("=") + 1))) {
-          return wrapperUnknown("env", `It sets ${assignment[1]}, which changes which program runs or what it loads.`);
+          return wrapperUnknown("env", `It sets ${assignment[1]}, which changes which program runs, what it loads or where it connects.`);
         }
         index++;
         continue;

@@ -388,6 +388,14 @@ const CODE_ENVIRONMENT = new RegExp(`^(?:${[
   // Where packages come from.
   "GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOSUMCHECK", "GOINSECURE", "PIP_(?:INDEX_URL|EXTRA_INDEX_URL|FIND_LINKS|CONFIG_FILE)",
   "UV_(?:INDEX_URL|EXTRA_INDEX_URL|INDEX|DEFAULT_INDEX|FIND_LINKS|CONFIG_FILE)", "YARN_(?:REGISTRY|NPM_REGISTRY_SERVER|RC_FILENAME|YARN_PATH)",
+  // Where later commands connect and whether they check whom they reach: a
+  // proxy, or a certificate check turned off or pointed at other
+  // certificates, lets another machine answer for a package server (Phase 12
+  // audit).
+  "(?:HTTPS?|ALL|FTP)_PROXY", "(?:https?|all|ftp)_proxy", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_EXTRA_CA_CERTS", "GIT_SSL_NO_VERIFY",
+  "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_PROXY_SSL_CAINFO", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+  "PIP_CERT", "PIP_TRUSTED_HOST", "PIP_PROXY", "PYTHONHTTPSVERIFY", "UV_INSECURE_HOST", "UV_NATIVE_TLS", "CARGO_HTTP_PROXY", "CARGO_HTTP_CAINFO",
+  "YARN_HTTPS?_PROXY", "YARN_CA_FILE_PATH", "YARN_ENABLE_STRICT_SSL", "YARN_UNSAFE_HTTP_WHITELIST", "BUNDLE_SSL_VERIFY_MODE",
   // zsh arrays tied to the variables above, and hooks run at every prompt.
   "path", "fpath", "cdpath", "module_path", "(?:precmd|preexec|chpwd|periodic|zshaddhistory|zshexit)_functions",
 ].join("|")})$`);

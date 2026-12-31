@@ -7,7 +7,7 @@ import type { ShellWord } from "./shellParse";
 import type { CommandRisk, Selector, SensitiveKind, TargetDraft, ToolHandler, ToolInput, ToolVerdict } from "./classify";
 import {
   codeEnvironmentVariable, dataReadPath, dataReadPattern, flags, hasLetter, hasOption, lit, longOptionName, option, optionValues, optionWords, parseArgs,
-  plantsSubstitution, runtimeWord, sensitiveReadPath, sensitiveReadPattern, shown, writeRisk, writeRiskPattern,
+  plantsSubstitution, runtimeWord, SENSITIVE_WRITE_SAMPLES, sensitiveReadPath, sensitiveReadPattern, shown, writeRisk, writeRiskPattern,
 } from "./classifyArgs";
 import { INFRA_HANDLERS, classifySql, genericVerbs } from "./classifyInfra";
 import { optionPattern, patternOperand } from "./classifyWords";
@@ -101,6 +101,49 @@ function writerVerdict(name: string, paths: readonly ShellWord[], base: CommandR
   return { family: "linux", risk, operation: name, resources: shown(paths), writes: true, reasons: [...new Set(reasons)], ...extra };
 }
 
+/** Whether a folder holds shell, SSH, credential or system files: the home
+ *  folder, or a folder one of them is inside (~/.config, ~/Library, /etc,
+ *  /). Files whose names Glyph cannot see, written there, could replace any
+ *  of them. A relative folder could be anywhere and is not counted. */
+function holdsSensitiveFiles(folder: string): boolean {
+  const value = folder.length > 1 ? folder.replace(/\/+$/, "") : folder;
+  if (writeRisk(value) === "destructive") return true;
+  const home = /^(?:~|\$HOME|\$\{HOME\})(?:\/(.*))?$/.exec(value);
+  const inner = home ? home[1] ?? "" : value.startsWith("/") ? value.slice(1) : null;
+  if (inner === null) return false;
+  if (inner === "") return true;
+  const prefix = `${inner.toLowerCase()}/`;
+  return SENSITIVE_WRITE_SAMPLES.some((entry) => (home ? entry.absolute !== true : entry.absolute === true) && entry.parts.join("/").toLowerCase().startsWith(prefix));
+}
+
+/** What a copy, move, link or extraction into `folder` writes there (Phase
+ *  12 audit): each source's own name inside it, so payload/.zshrc into ~ is
+ *  ~/.zshrc. Where the names are not known (an archive, dotfiles/. or
+ *  rsync's dots/, or a file name pattern), it counts only in a folder that
+ *  holds shell or SSH files: anything could land there. Null when none of it
+ *  is a shell, SSH, credential or system file. */
+function landing(folder: ShellWord, sources: readonly ShellWord[] | null, contents: (word: ShellWord) => boolean = () => false): { reasons: string[] } | null {
+  if (runtimeWord(folder)) return null;
+  const into = folder.value.length > 1 ? folder.value.replace(/\/+$/, "") : folder.value;
+  const holds = holdsSensitiveFiles(folder.value);
+  const reasons: string[] = [];
+  const unseen = sources === null || sources.some((word) => !runtimeWord(word) && contents(word));
+  if (unseen && holds) reasons.push(`It puts files whose names Glyph cannot see into ${folder.value}, where shell, SSH and credential files live.`);
+  for (const source of sources ?? []) {
+    if (runtimeWord(source) || contents(source)) continue;
+    const name = source.value.replace(/\/+$/, "").split("/").pop() ?? "";
+    if (!name || name === "." || name === "..") continue;
+    const path = `${into === "/" ? "" : into}/${name}`;
+    if (source.pattern) {
+      if (holds && writeRiskPattern(path) === "destructive") reasons.push(`It writes files matching ${path}, which could be shell, SSH, credential or system files.`);
+    } else if (writeRisk(path) === "destructive") reasons.push(`It writes ${path}, a shell, SSH, credential or system file.`);
+  }
+  return reasons.length ? { reasons } : null;
+}
+
+/** A source copied as its contents: dotfiles/. (and dotfiles/.. ). */
+const folderContents = (word: ShellWord) => /(?:^|\/)\.{1,2}\/?$/.test(word.value);
+
 /* ── Shell ──────────────────────────────────────────────────────────────── */
 
 const folderMove: ToolHandler = (input) => {
@@ -191,7 +234,7 @@ const exportVars: ToolHandler = (input) => {
     selectors.push(...resolved.selectors);
     switched.push(resolved.what);
   }
-  if (code.length) return unknown(name, `It sets ${[...new Set(code)].join(", ")}, which changes which program runs or what it loads.`, { family: "shell" });
+  if (code.length) return unknown(name, `It sets ${[...new Set(code)].join(", ")}, which changes which program runs, what it loads or where it connects.`, { family: "shell" });
   if (subscripts.length) return unknown(name, `bash evaluates the subscript of ${[...new Set(subscripts)].join(", ")} as arithmetic, which runs the command substitution in it.`, { family: "shell" });
   if (planted.length) return unknown(name, `It stores a command substitution as text in ${[...new Set(planted)].join(", ")}; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.`, { family: "shell" });
   const infrastructure = switched.length > 0;
@@ -719,7 +762,7 @@ const evaluator: ToolHandler = (input) => {
     return unknown(name, "read stores text containing a command substitution; arithmetic (let, (( )), [[ … -eq … ]]) would run it later.", { family: "shell" });
   }
   if ((name === "read" || name === "getopts") && input.args.some((word) => !word.dynamic && codeEnvironmentVariable(word.value))) {
-    return unknown(name, `${name} sets a variable that changes which program runs or what it loads.`, { family: "shell" });
+    return unknown(name, `${name} sets a variable that changes which program runs, what it loads or where it connects.`, { family: "shell" });
   }
   // bash 4.2 and later evaluate the subscript in `-v name[…]` as arithmetic.
   const named = input.args.findIndex((word, index) => !word.dynamic && (word.value === "-v" || word.value === "-R") && input.args[index + 1] !== undefined && runtimeWord(input.args[index + 1]));
@@ -802,7 +845,10 @@ const copyMove: ToolHandler = (input) => {
   }
   const carry = carried(input.program === "mv" ? "moves" : input.program === "ln" ? "links to" : "copies", sources);
   const verdict = writerVerdict(input.program, destination ? [destination] : [], "mutating");
-  return withCarried({ ...verdict, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." }, carry);
+  // The destination may be a folder: then each source lands inside it.
+  const lands = destination ? landing(destination, sources, folderContents) : null;
+  const judged = lands ? { ...verdict, risk: "destructive" as const, reasons: [...new Set([...verdict.reasons ?? [], ...lands.reasons])] } : verdict;
+  return withCarried({ ...judged, resources: shown(paths), impact: input.program === "mv" ? "Moves or renames files, replacing any file already at the destination." : "Copies files, replacing any file already at the destination." }, carry);
 };
 
 const permission: ToolHandler = (input) => {
@@ -850,6 +896,9 @@ const tar: ToolHandler = (input) => {
     // An archive of credential files, written to a file or to the output
     // (tar -cf - ~/.ssh | base64), shows them to whoever reads it.
     const members = extracts ? [] : nonOptions(input.args.slice(first.startsWith("-") ? 0 : 1));
+    const into = extracts ? optionWords(input.args, ["-C"], ["--directory", "--cd"]) : [];
+    const lands = into.map((folder) => landing(folder, null)).find((value) => value !== null);
+    if (lands) return destroy("tar (extract)", lands.reasons[0], { writes: true, impact: "Extracts files, replacing any with the same names." });
     return withCarried(change("tar", { writes: true, impact: extracts ? "Extracts files, replacing any with the same names." : "Writes an archive." }), carried("archives", members));
   }
   return unknown("tar", "Glyph cannot tell which tar mode this is.");
@@ -893,6 +942,10 @@ const archive: ToolHandler = (input) => {
   if (input.program === "zstd" || input.program === "unzstd") {
     const outputs = zstdOutputs(input.args);
     if (outputs.length) return withCarried(writerVerdict(input.program, outputs, "mutating", { impact: "Writes or replaces files." }), carried("compresses", nonOptions(input.args)));
+  }
+  if (input.program === "unzip") {
+    const lands = optionWords(input.args, ["-d"]).map((folder) => landing(folder, null)).find((value) => value !== null);
+    if (lands) return destroy("unzip -d", lands.reasons[0], { writes: true, impact: "Extracts files, replacing any with the same names." });
   }
   // gzip -c and zip - print the compressed file, which can be read back.
   const carry = carried("compresses", nonOptions(input.args));
@@ -1416,7 +1469,10 @@ const rsync: ToolHandler = (input) => {
   const destination = parsed.positionals[parsed.positionals.length - 1];
   const destinationPath = destination ? destination.value.replace(/^[^/]*?::?/, "") : "";
   const sources = parsed.positionals.slice(0, -1).map((word) => word.dynamic ? word : { ...word, value: word.value.replace(/^[^/]*?::?/, "") });
-  return withCarried({ ...base, risk: destination && writeRisk(destinationPath) === "destructive" ? "destructive" : "mutating", operation: "rsync", writes: true,
+  // A source ending in / is copied as its contents.
+  const lands = destination ? landing({ ...destination, value: destinationPath }, sources, (word) => word.value.endsWith("/") || folderContents(word)) : null;
+  return withCarried({ ...base, risk: (destination && writeRisk(destinationPath) === "destructive") || lands ? "destructive" : "mutating", operation: "rsync", writes: true,
+    ...(lands ? { reasons: lands.reasons } : {}),
     impact: "Copies files, replacing files with the same names at the destination." }, carried("copies", sources));
 };
 
@@ -2158,7 +2214,9 @@ const nodePackage: ToolHandler = (input) => {
   if (RUNS_CODE.test(runTarget) && (tool !== "npm" || runTarget !== verb)) {
     return unknown(`${tool} ${runTarget}`, `It runs ${runTarget} with arguments Glyph does not read.`, { family: "interpreter" });
   }
-  if (NODE_READ.has(verb) || (verb === "config" && /^(?:get|list|ls)$/.test(second))) return read(`${tool} ${verb}`, { family: "package" });
+  // npm set KEY VALUE is npm config set.
+  if (verb === "config" || (verb === "set" && tool === "npm")) return packageConfig(tool, verb === "set" ? words : words.slice(1));
+  if (NODE_READ.has(verb)) return read(`${tool} ${verb}`, { family: "package" });
   if (verb === "audit" && second === "fix") return change(`${tool} audit fix`, { family: "package" });
   if (verb === "publish" || verb === "deprecate" || verb === "unpublish" || verb === "dist-tag" || verb === "owner" || verb === "access" || verb === "team") {
     return verb === "unpublish"
@@ -2212,7 +2270,7 @@ const nodePackage: ToolHandler = (input) => {
     const named = words.slice(1).filter((word) => word.dynamic || !word.value.startsWith("-"));
     if (named.length) return unknown(`${tool} ${verb}`, `It installs ${shown(named, 3).join(", ")} from the registry; install scripts run on this machine and Glyph cannot read them.`, { family: "package" });
   }
-  if (NODE_INSTALL.has(verb) || verb === "config") return change(`${tool} ${verb}`, { family: "package", impact: "Changes installed packages or project files; install scripts may run." });
+  if (NODE_INSTALL.has(verb)) return change(`${tool} ${verb}`, { family: "package", impact: "Changes installed packages or project files; install scripts may run." });
   if (verb === "run" || verb === "run-script" || verb === "rum" || verb === "urn") {
     if (!words[1]) return read(`${tool} run`, { family: "package" });
     if (words[1].dynamic) return unknown(`${tool} run`, "The script is chosen when it runs.", { family: "package" });
@@ -2227,7 +2285,22 @@ const nodePackage: ToolHandler = (input) => {
 
 const npx: ToolHandler = (input) => unknown(input.program, `${input.program} downloads and runs a package’s program, which Glyph cannot read.`, { family: "package", resources: shown(nonOptions(input.args).slice(0, 1)) });
 
-const PACKAGE_READ = /^(?:list|ls|show|info|search|freeze|outdated|check|doctor|config|env|why|tree|deps|help|--version|-v|-V|version|leaves|desc|home|log|uses|cat|which|where|prefix|--prefix|policy|depends|rdepends|madison|query|provides|whatprovides|repolist|history|status)$/;
+const PACKAGE_READ = /^(?:list|ls|show|info|search|freeze|outdated|check|doctor|env|why|tree|deps|help|--version|-v|-V|version|leaves|desc|home|log|uses|cat|which|where|prefix|--prefix|policy|depends|rdepends|madison|query|provides|whatprovides|repolist|history|status)$/;
+
+/** A package manager's `config` (Phase 12 audit): list, get, show and debug
+ *  print settings. Anything else writes the file that decides where packages
+ *  come from, which credentials go with them and what runs when they install
+ *  (pip.conf, .npmrc, .yarnrc, .condarc, poetry's and composer's config),
+ *  like a write to .npmrc itself. */
+const CONFIG_READ = /^(?:list|ls|get|show|debug|describe|validate|--show|--show-sources|--get|--describe|--validate|--list|-l|--json|-h|--help)$/;
+const CONFIG_WRITE = /^(?:set|unset|add|append|prepend|remove|remove-key|delete|del|rm|edit|fix|--add|--append|--prepend|--set|--remove|--remove-key|--unset|--edit)$/;
+
+function packageConfig(name: string, rest: readonly ShellWord[]): ToolVerdict {
+  const reads = !rest.length || (!rest[0].dynamic && CONFIG_READ.test(rest[0].value)
+    && rest.every((word) => !word.dynamic && !CONFIG_WRITE.test(word.value.split("=", 1)[0])));
+  return reads ? read(`${name} config`, { family: "package" })
+    : destroy(`${name} config`, `It changes ${name}'s configuration, which decides where packages come from and what runs when they install.`, { family: "package" });
+}
 const PACKAGE_DESTRUCTIVE = /^(?:purge|autoremove|autopurge|cleanup|clean|zap)$/;
 
 const PIP_VALUES = new Set(["-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
@@ -2307,7 +2380,8 @@ const systemPackage: ToolHandler = (input) => {
   const words = nonOptions(input.args);
   const verb = lit(words[0]) ?? "";
   if (!verb) return onlyVersion(input.args) ? read(`${name} --version`, { family: "package" }) : unknown(name, `${name} without a command Glyph can read.`, { family: "package" });
-  if (PACKAGE_READ.test(verb) || (verb === "config" && /^(?:get|list|show)$/.test(lit(words[1]) ?? ""))) return read(`${name} ${verb}`, { family: "package" });
+  if (verb === "config") return packageConfig(name, input.args.slice(input.args.indexOf(words[0]) + 1));
+  if (PACKAGE_READ.test(verb)) return read(`${name} ${verb}`, { family: "package" });
   if (/^(?:publish|upload|push|release|deploy|yank)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: true, impact: "Publishes or changes a package in a registry." });
   if (PACKAGE_DESTRUCTIVE.test(verb)) return destroy(`${name} ${verb}`, `${name} ${verb} removes packages, caches or configuration.`, { family: "package", impact: "Removes packages, caches or configuration." });
   const after = input.args.slice(input.args.indexOf(words[0]) + 1);
@@ -2355,6 +2429,9 @@ const buildTool: ToolHandler = (input) => {
   if (onlyVersion(input.args) || verb === "version" || verb === "help") return read(`${name} ${verb}`.trim(), { family: "package" });
   if (/^(?:publish|deploy|release|push|upload|yank|login|owner)$/.test(verb)) return change(`${name} ${verb}`, { family: "package", infrastructure: verb !== "login", impact: "Publishes to a registry or deploys." });
   if (name === "go" && verb === "generate") return unknown("go generate", "go generate runs commands named in the source files.", { family: "package" });
+  // go run MODULE@VERSION downloads a module and runs its program, as npx does.
+  const remoteModule = name === "go" && verb === "run" ? words.slice(1).find((word) => word.dynamic || /^[^@\s]+@\S+$/.test(word.value)) : undefined;
+  if (remoteModule) return unknown("go run", `go run downloads and runs ${remoteModule.dynamic ? "a module chosen when it runs" : remoteModule.value}, whose code Glyph cannot read.`, { family: "package" });
   // cargo install CRATE and cargo add CRATE bring in code from crates.io (or
   // the git repository or registry named); its build scripts run here.
   if (name === "cargo" && (verb === "install" || verb === "add")) {
@@ -2521,6 +2598,7 @@ const pipHandler: ToolHandler = (input) => {
   const verbWord = nonOptions(input.args)[0];
   const verb = lit(verbWord) ?? "";
   if (onlyVersion(input.args)) return read(`${input.program} --version`, { family: "package" });
+  if (verb === "config") return packageConfig(input.program, input.args.slice(input.args.indexOf(verbWord) + 1));
   if (PACKAGE_READ.test(verb) || verb === "hash" || verb === "debug" || verb === "inspect") return read(`${input.program} ${verb}`, { family: "package" });
   // download and wheel build source packages, which runs their build code.
   if (verb === "install" || verb === "download" || verb === "wheel") {
@@ -2685,6 +2763,12 @@ for (const [name, handler] of Object.entries(INFRA_HANDLERS)) registry[name] = h
 
 /** mkfs.ext4, mkfs.apfs and friends. */
 const mkfs: ToolHandler = (input) => destroy(input.program, "It formats a device, erasing what is on it.", { resources: shown(nonOptions(input.args)) });
+
+/** Whether Glyph knows `name` as a program or builtin: a function by that
+ *  name would run in its place afterwards. */
+export function knownProgram(name: string): boolean {
+  return toolHandler(name) !== undefined || READ_ONLY.has(name);
+}
 
 /** The handler for a program name, if Glyph knows it. */
 export function toolHandler(name: string): ToolHandler | undefined {

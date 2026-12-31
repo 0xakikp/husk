@@ -65,6 +65,9 @@ export type ParsedShell = {
   /** The text of every `$(…)`, backtick and `<(…)`: they run too. */
   substitutions: string[];
   features: Set<ShellFeature>;
+  /** The names of the functions it defines (`name()` and `function name`);
+   *  a name built when the command runs is the empty string. */
+  functions?: string[];
   /** Set when the text could not be read with confidence. */
   problem: string | null;
 };
@@ -411,6 +414,7 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
   let current: SimpleCommand = { words: [], redirects: [], pipedFrom: false, background: false };
   let pendingRedirect: ShellRedirect | null = null;
   const loopWords: ShellWord[] = [];
+  const functions: string[] = [];
   let skipHeader = false;
   let headerWords = 0;
   /** A for or select header ended without `do`: zsh runs what follows as
@@ -491,6 +495,8 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
         if (word.value === "case" || word.value === "esac" || word.value === "coproc") { problem ??= `a ${word.value} statement cannot be read`; continue; }
         if (word.value === "function") {
           features.add("function-definition");
+          const name = tokens[index + 1];
+          functions.push(name?.kind === "word" && !name.word.dynamic ? name.word.value.replace(/\(\)$/, "") : "");
           index++; // the name; the body follows as ordinary commands
           continue;
         }
@@ -516,6 +522,7 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
         // `name()` defines a function: the name is not run, the body is.
         if (current.words.length === 1 && tokens[index + 1]?.kind === "op" && (tokens[index + 1] as { op: string }).op === ")") {
           features.add("function-definition");
+          functions.push(current.words[0].dynamic ? "" : current.words[0].value);
           current = { words: [], redirects: [], pipedFrom: false, background: false };
           index++;
           break;
@@ -543,5 +550,5 @@ export function parseShell(text: string, reading: ShellReading = {}): ParsedShel
   finish(false);
   if (depth !== 0) problem ??= "a parenthesis is not balanced";
   if (skipHeader) problem ??= "a for loop has no do";
-  return { commands, loopWords, substitutions, features, problem };
+  return { commands, loopWords, substitutions, features, functions, problem };
 }

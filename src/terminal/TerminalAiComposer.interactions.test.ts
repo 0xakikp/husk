@@ -157,7 +157,7 @@ it("records the task's repository at its start and hands the record to the Pilot
   expect(start.indexOf("const repository = await repositoryRead;")).toBeLessThan(start.indexOf("createAiTask("));
   expect(source).toContain('expectRepository={activeTask?.status === "running" ? activeTask.repository?.current ?? null : null}');
   // Automatic edits lapse for a reply after a change: the one flag that lets edits apply unreviewed.
-  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();");
+  expect(source).toContain("&& (await autoApplyPolicyChecked(workspacePath)).allowed && !await taskEditsHeld();");
   expect(source.match(/autoApply: subscriptionAutoApplyActive/g)?.length).toBeGreaterThan(0);
   const held = source.slice(source.indexOf("const taskEditsHeld = useCallback"), source.indexOf("const setChatWorkspace = useCallback"));
   expect(held).toContain("const change = repositoryChange(task.repository.current, current);");
@@ -188,7 +188,7 @@ it("stages a Production protected command only in the reviewed session, without 
 });
 
 it("keeps AI edit auto-apply off where Production Guard does not trust the workspace", () => {
-  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();");
+  expect(source).toContain("&& (await autoApplyPolicyChecked(workspacePath)).allowed && !await taskEditsHeld();");
   expect(source).toContain("aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}");
 });
 

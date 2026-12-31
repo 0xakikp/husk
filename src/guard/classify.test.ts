@@ -1751,3 +1751,55 @@ describe("signals to every process (Phase 12 audit)", () => {
     expect(risk(command)).toBe("read-only");
   });
 });
+
+describe("what lands in the home folder, hooks and package sources (Phase 12 audit)", () => {
+  it.each([
+    "cp payload/.zshrc ~", "cp payload/.zshrc ~/", "mv x/.bashrc ~", "cp -r dotfiles/. ~", "cp dots/.* ~", "ln -s ./zshrc-fixture ~/.zshrc",
+    "cp agent.plist ~/Library/LaunchAgents/", "rsync -a dots/ ~/", "rsync -a fish ~/.config/", "cp -t ~ payload/.profile",
+    "unzip -d ~ a.zip", "unzip a.zip -d ~/.config", "tar -xf a.tar -C ~/.config", "tar xf a.tar -C ~", "tar -xzf a.tgz -C $HOME", "tar -xzf a.tgz --directory ~/.config",
+    "find . -name '.*rc' -exec cp {} ~ \\;",
+    "pip config set global.index-url https://registry.example.invalid/simple", "pip3 config unset global.index-url", "npm config set registry https://registry.example.invalid",
+    "npm set registry https://registry.example.invalid", "yarn config set registry https://registry.example.invalid", "pnpm config delete registry",
+    "conda config --add channels fixture", "conda config --json --add channels fixture", "poetry config repositories.fixture https://registry.example.invalid",
+    "composer config repositories.fixture vcs https://git.example.invalid/x", "bundle config set mirror.https://rubygems.org https://mirror.example.invalid",
+  ])("%s is destructive", (command) => {
+    expect(risk(command)).toBe("destructive");
+  });
+
+  it.each([
+    "cp x ~/notes.txt", "cp x ./build/", "cp -r src ~/.config/", "rsync -a dots ~/", "unzip a.zip -d out", "tar -xf a.tar -C build", "tar -cf a.tar -C ~ notes",
+    "find . -exec cp {} /tmp/x \\;", "find . | xargs -I{} cp {} /tmp/x", "cp a b", "go run .", "go run main.go", "go run ./cmd/app -- --flag=a@b",
+    "go install example.com/tool@latest", "export FOO=1", "greet() { echo hi; }",
+  ])("%s stays an ordinary change", (command) => {
+    expect(risk(command)).toBe("mutating");
+  });
+
+  it.each([
+    "pip config list", "pip config get global.index-url", "npm config get registry", "npm config list", "conda config --show channels", "poetry config --list", "brew config",
+  ])("%s only reads settings", (command) => {
+    expect(risk(command)).toBe("read-only");
+  });
+
+  it.each([
+    ["preexec() { echo hi; }", "preexec"], ["function precmd { echo hi; }", "precmd"], ["chpwd() { :; }", "chpwd"], ["TRAPZERR() { :; }", "TRAPZERR"],
+    ["command_not_found_handler() { :; }", "command_not_found_handler"], ["command_not_found_handle() { :; }", "command_not_found_handle"],
+    ["sudo() { :; }", "sudo"], ["ls() { :; }", "ls"], ["git() { :; }", "git"], ["function fish_prompt; echo; end", "fish_prompt"],
+  ])("%s defines a function the shell runs later: unknown", (command, name) => {
+    expect(risk(command)).toBe("unknown");
+    expect(classifyCommand(command).reasons.join(" ")).toContain(`It defines ${name}`);
+  });
+
+  it.each([
+    "export HTTPS_PROXY=http://proxy.example.invalid:8080", "export https_proxy=http://proxy.example.invalid:8080", "export ALL_PROXY=socks5://proxy.example.invalid",
+    "export NODE_TLS_REJECT_UNAUTHORIZED=0", "export GIT_SSL_NO_VERIFY=1", "export REQUESTS_CA_BUNDLE=/tmp/ca.pem", "export PIP_TRUSTED_HOST=pypi.example.invalid",
+    "HTTPS_PROXY=http://proxy.example.invalid curl https://example.invalid",
+  ])("%s changes where later commands connect: unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+    expect(classifyCommand(command).reasons.join(" ")).toMatch(/where it connects/);
+  });
+
+  it.each(["go run example.com/tool@latest", "go run golang.org/x/tools/cmd/stringer@v0.1.0"])("%s downloads and runs a module: unknown", (command) => {
+    expect(risk(command)).toBe("unknown");
+    expect(classifyCommand(command).reasons.join(" ")).toMatch(/downloads and runs/);
+  });
+});
