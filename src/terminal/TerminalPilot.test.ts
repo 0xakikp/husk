@@ -6,10 +6,14 @@ const fixtures = vi.hoisted(() => ({
   pty: 1, busy: false, cwd: "/project", remote: { isRemote: false, host: undefined as string | undefined },
   status: undefined as { scope: "local" | "remote" | "unknown"; cwd: string | null } | undefined,
   assignments: [] as { kind: "workspace" | "ssh-host"; value: string; level: "protected" | "reviewed" | "trusted" }[],
+  /** What Git reports for the folder now; Git itself never runs. */
+  repository: null as unknown,
+  completed: null as null | ((run: { terminalPtyId: number; command: string; exitCode: number; output: string; cwd: string }) => void),
 }));
 vi.mock("../ai/client", () => ({ generateOnce: vi.fn() }));
 vi.mock("../ai/terminalContext", () => ({
-  getActiveRemoteTerminal: () => fixtures.remote, getActiveTerminalCwd: () => fixtures.cwd, subscribeTerminalCommandRuns: () => () => {},
+  getActiveRemoteTerminal: () => fixtures.remote, getActiveTerminalCwd: () => fixtures.cwd,
+  subscribeTerminalCommandRuns: (listener: typeof fixtures.completed) => { fixtures.completed = listener; return () => {}; },
   getActiveTerminalPane: () => ({ key: "pane-5", leafId: 5 }),
 }));
 vi.mock("./statusBarState", () => ({ getTerminalStatus: (leafId: number) => leafId === 5 && fixtures.status ? { ...fixtures.status, scopeKey: "pane-5:0", promptRevision: 1, atPrompt: true } : null }));
@@ -24,10 +28,15 @@ vi.mock("./registry", () => ({
   getTerminalContextSnapshot: () => ({ available: false, reason: "fixture" }),
 }));
 vi.mock("../guard/assignments", () => ({ getProtectionAssignments: () => fixtures.assignments }));
+vi.mock("../guard/repositoryRead", () => ({ readRepositoryState: vi.fn(async () => fixtures.repository) }));
 vi.mock("./stageScreenCommand", () => ({ captureScreenCommandTarget: () => ({ scopeToken: `pane-5:${fixtures.pty}:0` }), stageScreenCommand: vi.fn(async () => {}) }));
 import { generateOnce } from "../ai/client";
 import { TerminalPilot } from "./TerminalPilot";
 import { stageScreenCommand } from "./stageScreenCommand";
+import { readRepositoryState } from "../guard/repositoryRead";
+import type { RepositoryState } from "../guard/repositoryProvenance";
+
+const repo = (branch: string): RepositoryState => ({ kind: "repository", root: "/project", gitDir: "/project/.git", commonDir: "/project/.git", linked: false, branch, detached: false });
 
 let root: Root;
 let container: HTMLDivElement;
@@ -55,6 +64,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   fixtures.pty = 1; fixtures.busy = false; fixtures.cwd = "/project"; fixtures.remote = { isRemote: false, host: undefined }; fixtures.status = undefined; fixtures.assignments = [];
+  fixtures.repository = repo("main"); fixtures.completed = null;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
@@ -227,4 +237,43 @@ it("aborts an in-flight planner on unmount", async () => {
   expect(signal.aborted).toBe(true);
   await act(async () => { pending.resolve(decision("pwd")); await vi.advanceTimersByTimeAsync(10); });
   expect(run).not.toHaveBeenCalled();
+});
+
+/* Task provenance (Phase 10C): the Pilot's own record of its repository. */
+it("a step after the branch changed waits for approval, and later steps continue on that branch", async () => {
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockResolvedValueOnce(decision("ls")).mockReturnValue(new Promise(() => {}));
+  // Recorded on main at the start; the branch changes before the first review.
+  vi.mocked(readRepositoryState).mockResolvedValueOnce(repo("main"));
+  fixtures.repository = repo("feature");
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("The branch changed while the task ran: it was main, and it is now feature.");
+  await click("Approve and run");
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    fixtures.completed?.({ terminalPtyId: 1, command: "pwd", exitCode: 0, output: "/project", cwd: "/project" });
+    await vi.advanceTimersByTimeAsync(200);
+  });
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenLastCalledWith("ls", expect.objectContaining({ decision: { kind: "run" }, repositoryChange: null }));
+});
+
+it("reviews steps against a running task's repository when there is one", async () => {
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await act(async () => root.render(createElement(TerminalPilot, { ...props, request: { id: 1, task: "Inspect the project" }, expectRepository: repo("release") })));
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(run).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("it was release, and it is now main.");
+});
+
+it("reads no repository for a Pilot on an SSH host", async () => {
+  fixtures.remote = { isRemote: true, host: "ops@build.example.invalid" };
+  fixtures.status = { scope: "remote", cwd: "/srv/app" };
+  vi.mocked(generateOnce).mockResolvedValueOnce(decision("pwd")).mockReturnValue(new Promise(() => {}));
+  await render();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(readRepositoryState).not.toHaveBeenCalled();
+  expect(container.textContent).not.toContain("repository");
 });

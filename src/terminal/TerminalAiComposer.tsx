@@ -96,7 +96,10 @@ import {
 } from "../ai/subscriptionAutoApply";
 import { getTerminalContextSize } from "../ai/useTerminalContextSize";
 import { getProjectMemory } from "../ai/projectMemory";
-import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, runTargetSummary, type ExecutionReview, type Reconfirmation } from "../guard/executionReview";
+import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, runTargetSummary, type ExecutionReview, type ExecutionReviewOptions, type Reconfirmation } from "../guard/executionReview";
+import { readRepositoryState } from "../guard/repositoryRead";
+import { repositoryChange, repositoryKey, repositoryLabel, type RepositoryChange, type RepositoryState } from "../guard/repositoryProvenance";
+import { headLabel } from "../git/repositoryWording";
 import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
 import { useProtectionAssignments } from "../guard/assignments";
 import { autoApplyPolicy } from "../guard/autoApply";
@@ -169,9 +172,11 @@ import {
 } from "../ai/remoteWorkspace";
 import { AiNoteCaptureMenu, type AiNoteCaptureTarget } from "../notes/AiNoteCaptureMenu";
 import {
+  adoptAiTaskRepository,
   appendAiTaskEvent,
   createAiTask,
   deriveAiTaskStages,
+  noteAiTaskRepositoryChange,
   extractTaskPlan,
   setAiTaskPlan,
   setAiTaskStatus,
@@ -209,6 +214,17 @@ type ComposerSlashCommand = {
 
 const PROJECT_LENS_ORIENTATION_PROMPT = "Using the attached Project Lens snapshot, orient me to this project. Explain what it is, its main architecture, how to run, test, and build it, and the relevant current Git state. Cite relative source files for grounded claims, and clearly say what would still need deeper inspection.";
 
+
+/** The task card's place: its folder and the repository it works in, with
+ *  the one it started in when that differs (task provenance, Phase 10C). */
+function taskWhereTitle(task: AiTaskState): string {
+  const lines = [task.workspacePath];
+  if (task.repository) {
+    lines.push(`Repository: ${repositoryLabel(task.repository.current)}`);
+    if (repositoryKey(task.repository.start) !== repositoryKey(task.repository.current)) lines.push(`Started in: ${repositoryLabel(task.repository.start)}`);
+  }
+  return lines.join("\n");
+}
 
 function taskEventId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -458,7 +474,9 @@ function TaskModeCard({
       <div className="task-mode-subline">
         <span className="task-mode-status" role="status">{statusLabel}</span>
         {current ? <span>· {current.label}</span> : null}
-        <span className="task-mode-where" title={task.workspacePath}>· {workspaceDisplayName(task.workspacePath)}</span>
+        <span className="task-mode-where" title={taskWhereTitle(task)}>
+          · {workspaceDisplayName(task.workspacePath)}{task.repository?.current.kind === "repository" ? ` · ${headLabel(task.repository.current)}` : ""}
+        </span>
       </div>
       <div
         className="task-mode-progress"
@@ -813,6 +831,37 @@ export function TerminalAiComposer({
       ? { ...current, task: appendAiTaskEvent(current.task, event) }
       : current);
   }, [sessionId]);
+
+  /** A review found the command's repository differs from the running
+   *  task's: kept in the task's history. After an approved write, the task
+   *  continues there. */
+  const recordTaskRepositoryFor = useCallback((taskId: string, review: Pick<ExecutionReview, "repository" | "repositoryChange">, approved: boolean) => {
+    const change = review.repositoryChange;
+    if (!change) return;
+    updateExistingSession(sessionId, (current) => {
+      if (current.task?.id !== taskId || current.task.status !== "running") return current;
+      const noted = noteAiTaskRepositoryChange(current.task, change, review.repository);
+      return { ...current, task: approved ? adoptAiTaskRepository(noted, review.repository) : noted };
+    });
+  }, [sessionId]);
+
+  /** Automatic edits were allowed for the running task's repository. After a
+   *  branch, worktree or repository change, a reply's edits wait for review:
+   *  the change is the task's history, and the toast says why. */
+  const taskEditsHeld = useCallback(async (): Promise<RepositoryChange | null> => {
+    const task = getSession(sessionId).task;
+    if (task?.status !== "running" || !task.repository) return null;
+    const current: RepositoryState = await readRepositoryState(task.workspacePath);
+    const change = repositoryChange(task.repository.current, current);
+    if (!change) return null;
+    recordTaskRepositoryFor(task.id, { repository: current, repositoryChange: change }, false);
+    toast({
+      title: "Edits wait for your review",
+      message: `${change.label}: ${repositoryLabel(task.repository.current)} → ${repositoryLabel(current)}. Edits from this reply are not applied automatically.`,
+      variant: "warning",
+    });
+    return change;
+  }, [recordTaskRepositoryFor, sessionId]);
 
   const setChatWorkspace = useCallback((path: string | null) => {
     const nextPath = normalizeWorkspacePath(path);
@@ -1246,13 +1295,17 @@ export function TerminalAiComposer({
     }
 
     let snapshot = projectLens?.root === workspacePath ? projectLens : null;
+    // Provenance (Phase 10C): the repository, worktree and HEAD this task
+    // starts in, read beside Project Lens.
+    const repositoryRead = readRepositoryState(workspacePath);
     if (!snapshot && prefs.aiFileToolsEnabled) snapshot = await refreshProjectLens();
+    const repository = await repositoryRead;
     if (normalizeWorkspacePath(getSession(sessionId).workspacePath) !== workspacePath) {
       toast({ title: "Workspace changed", message: "Review the task again before starting it.", variant: "info" });
       return;
     }
 
-    const task = createAiTask(objective, workspacePath, { projectReady: Boolean(snapshot) });
+    const task = createAiTask(objective, workspacePath, { projectReady: Boolean(snapshot), repository });
     updateSession(sessionId, (current) => ({ ...current, task, input: objective }));
     if (variant === "docked" && !dockSide) {
       setExpanded(true);
@@ -2003,7 +2056,7 @@ export function TerminalAiComposer({
       const workspaceEditAccess = Boolean(session.workspaceEditAccess && workspaceScopePath);
       const subscriptionEditAccess = provider.kind === "cli" && workspaceEditAccess && !remoteWorkspace;
       const subscriptionAutoApplyActive = workspaceEditAccess && subscriptionAutoApply && !remoteWorkspace
-        && autoApplyPolicy(workspacePath).allowed;
+        && autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();
       pendingSendRef.current = null;
       setBudgetPrompt(null);
       setSensitivePrompt(null);
@@ -2427,7 +2480,7 @@ export function TerminalAiComposer({
         if (replyStarted) setAttachedFiles([]);
       }
     }
-  }, [input, busy, messages, sessionId, contextItems, budgetKb, currentFile, prefs.aiFileToolsEnabled, prefs.aiMcpToolsEnabled, workspacePath, remoteWorkspace, session.workspaceEditAccess, subscriptionAutoApply, recordTaskEventFor]);
+  }, [input, busy, messages, sessionId, contextItems, budgetKb, currentFile, prefs.aiFileToolsEnabled, prefs.aiMcpToolsEnabled, workspacePath, remoteWorkspace, session.workspaceEditAccess, subscriptionAutoApply, recordTaskEventFor, taskEditsHeld]);
 
   const stop = useCallback(() => {
     pauseCommandFollowup(sessionId);
@@ -2693,8 +2746,9 @@ export function TerminalAiComposer({
       return false;
     }
     const target = captureTerminalTarget();
-    return runComposerTerminalCommand(command, {
-      destinationCwd, evidenceCommand, task: getSession(sessionId).task,
+    const task = getSession(sessionId).task;
+    const sent = runComposerTerminalCommand(command, {
+      destinationCwd, evidenceCommand, task,
       onTaskEvent: recordTaskEventFor,
       onAccepted: followup ? (receipt) => trackCommandFollowup({
         ...receipt, sessionId, ownerId: followupOwnerId,
@@ -2708,6 +2762,9 @@ export function TerminalAiComposer({
         target: { ...target, cwd: !target.isRemote && destinationCwd ? destinationCwd : target.cwd },
       }) : undefined,
     });
+    // A review with a repository change always waited for approval.
+    if (sent && review && task?.status === "running") recordTaskRepositoryFor(task.id, review, true);
+    return sent;
   };
 
   type SendCommandResult = "sent" | "blocked" | "workspace-mismatch" | "review";
@@ -2767,6 +2824,11 @@ export function TerminalAiComposer({
     const leafId = getActiveTerminalLeafId();
     return leafId === null ? null : `Terminal ${leafId}`;
   };
+  /** Ask Glyph's Run: the running task's repository, when it has a record. */
+  const askReviewOptions = (): ExecutionReviewOptions => {
+    const task = getSession(sessionId).task;
+    return { path: "ask", terminalLabel: terminalLabel(), ...(task?.status === "running" && task.repository ? { expectRepository: task.repository.current } : {}) };
+  };
 
   /** Review the planned command and run it when the guard allows, or show the
    *  review card. Stale answers (a newer request, another conversation or
@@ -2777,12 +2839,13 @@ export function TerminalAiComposer({
     const target = captureTerminalTarget();
     let review: ExecutionReview;
     try {
-      review = await prepareExecutionReview(plan.command, { path: "ask", terminalLabel: terminalLabel() });
+      review = await prepareExecutionReview(plan.command, askReviewOptions());
     } catch {
       toast({ title: "Command was not run", message: "Glyph could not review where this command would run. Nothing was sent.", variant: "warning" });
       return;
     }
     if (request !== reviewRequest.current || getSession(sessionId).task?.id !== taskId) return;
+    if (taskId) recordTaskRepositoryFor(taskId, review, false);
     // The review is asynchronous: if another terminal or folder was selected
     // meanwhile, nothing runs, here or in the reviewed terminal.
     if (!isCurrentTerminalTarget(target)) {
@@ -2830,7 +2893,7 @@ export function TerminalAiComposer({
     setPendingRun({ ...approval, busy: true });
     let result: Reconfirmation;
     try {
-      result = await reconfirmExecutionReview(approval.review, { path: "ask", terminalLabel: terminalLabel() });
+      result = await reconfirmExecutionReview(approval.review, askReviewOptions());
     } catch {
       if (request === reviewRequest.current) setPendingRun({ ...approval, busy: false });
       toast({ title: "Command was not run", message: "Glyph could not check the approval again. Nothing was sent.", variant: "warning" });
@@ -2838,6 +2901,7 @@ export function TerminalAiComposer({
     }
     if (request !== reviewRequest.current) return;
     if (!result.ok || !isCurrentTerminalTarget(approval.target)) {
+      if (approval.taskId) recordTaskRepositoryFor(approval.taskId, result.review, false);
       setPendingRun({ ...approval, review: result.review, target: captureTerminalTarget(), busy: false,
         changes: result.ok ? ["Where this command would run changed."] : result.changes });
       return;
@@ -4089,6 +4153,7 @@ export function TerminalAiComposer({
                it, with the host and folder named, so the SSH card is not shown twice. */
             runInTargetTerminal={(command, review) => sendCommandToTerminal(command, { supervisedRemote: true, review }) === "sent"}
             providerWorkspacePath={activeRemoteTerminal.isRemote ? undefined : workspacePath || undefined}
+            expectRepository={activeTask?.status === "running" ? activeTask.repository?.current ?? null : null}
             supervisionPaused={!pilotRequest || busy || automaticBusy || Boolean(activeTask && activeTask.status !== "running")}
           />
         )}

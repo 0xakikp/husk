@@ -16,6 +16,8 @@ import { getActiveRemoteTerminal, getActiveTerminalCwd } from "../ai/terminalCon
 import { scanForSecrets } from "../ai/contextItems";
 import { isBindingCurrent, prepareExecutionReview, reconfirmExecutionReview, type ExecutionReview } from "../guard/executionReview";
 import { ExecutionReviewCard } from "../guard/ExecutionReviewCard";
+import { readRepositoryState } from "../guard/repositoryRead";
+import type { RepositoryState } from "../guard/repositoryProvenance";
 import { captureScreenCommandTarget, stageScreenCommand } from "./stageScreenCommand";
 
 type PilotStepState = "running" | "complete" | "failed" | "approval" | "blocked";
@@ -54,6 +56,9 @@ type TerminalPilotProps = {
    *  right before writing and refuses when anything changed. */
   runInTargetTerminal: (command: string, review: ExecutionReview) => boolean;
   supervisionPaused?: boolean;
+  /** The running Task Mode task's repository, worktree and HEAD. Without
+   *  one, the Pilot records its own at its start (a local terminal only). */
+  expectRepository?: RepositoryState | null;
 };
 
 const MAX_STEPS = 8;
@@ -82,6 +87,7 @@ export function TerminalPilot({
   isTerminalRunning,
   runInTargetTerminal,
   supervisionPaused = false,
+  expectRepository = null,
 }: TerminalPilotProps) {
   const [status, setStatus] = useState<PilotStatus>("idle");
   const [task, setTask] = useState("");
@@ -98,10 +104,19 @@ export function TerminalPilot({
   const targetHostRef = useRef<string | null>(null);
   const targetRemoteRef = useRef(false);
   const targetCwdRef = useRef("");
+  const expectRepositoryRef = useRef(expectRepository);
+  /** The Pilot's own record: read at its start, then where you approved a
+   *  step after a change (task provenance, Phase 10C). */
+  const ownRepositoryRef = useRef<Promise<RepositoryState | null>>(Promise.resolve(null));
+  const repositoryExpectation = useCallback(async () => expectRepositoryRef.current ?? await ownRepositoryRef.current, []);
 
   useEffect(() => {
     stepsRef.current = steps;
   }, [steps]);
+
+  useEffect(() => {
+    expectRepositoryRef.current = expectRepository;
+  }, [expectRepository]);
 
   const setPilotState = useCallback((nextStatus: PilotStatus, nextNote = "") => {
     setStatus(nextStatus);
@@ -167,6 +182,10 @@ export function TerminalPilot({
       setPilotState("paused", "Glyph could not send the command. Check that the terminal is open and focused.");
       return;
     }
+    // A step with a repository change ran only after your approval: later
+    // steps are reviewed against where it ran. An unread one is never adopted.
+    const reviewed = step.review;
+    if (reviewed.repositoryChange && reviewed.repository.kind !== "unknown") ownRepositoryRef.current = Promise.resolve(reviewed.repository);
     waitTimerRef.current = window.setTimeout(() => {
       if (waitingCommandRef.current !== step.command.trim()) return;
       stoppedRef.current = true;
@@ -220,6 +239,7 @@ export function TerminalPilot({
         path: "pilot",
         outputDestination: `${provider.label} · ${model}`,
         requireApproval: targetRemoteRef.current ? `Every step on ${targetHostRef.current} over SSH waits for your approval.` : null,
+        expectRepository: await repositoryExpectation(),
       });
       if (stoppedRef.current || controller.signal.aborted || planningRef.current !== controller) return;
       /* The model chose this step from the Pilot terminal's output: never offer
@@ -261,7 +281,7 @@ export function TerminalPilot({
       if (stoppedRef.current || controller.signal.aborted || planningRef.current !== controller) return;
       setPilotState("error", error instanceof Error ? error.message : String(error));
     }
-  }, [apiKey, baseURL, cwd, execute, model, provider, providerWorkspacePath, setPilotState, targetProblem]);
+  }, [apiKey, baseURL, cwd, execute, model, provider, providerWorkspacePath, repositoryExpectation, setPilotState, targetProblem]);
 
   /** Approve: review the step again and compare every bound fact. */
   const approveStep = useCallback(async (step: PilotStep) => {
@@ -271,6 +291,7 @@ export function TerminalPilot({
       path: "pilot",
       outputDestination: `${provider.label} · ${model}`,
       requireApproval: targetRemoteRef.current ? `Every step on ${targetHostRef.current} over SSH waits for your approval.` : null,
+      expectRepository: await repositoryExpectation(),
     });
     if (requestRef.current !== generation || stoppedRef.current) return;
     if (!result.ok) {
@@ -280,7 +301,7 @@ export function TerminalPilot({
       return;
     }
     execute({ ...step, review: result.review });
-  }, [execute, model, provider.label, setPilotState, updateStep]);
+  }, [execute, model, provider.label, repositoryExpectation, setPilotState, updateStep]);
 
   /** The checks stagePendingRun makes: the Guard allows staging this review,
    *  and its terminal session, folder and prompt are unchanged. */
@@ -370,6 +391,7 @@ export function TerminalPilot({
     }
     waitingCommandRef.current = null;
     clearWaitTimer();
+    ownRepositoryRef.current = remote.isRemote || !targetCwdRef.current ? Promise.resolve(null) : readRepositoryState(targetCwdRef.current);
     currentTaskRef.current = request.task;
     setTask(request.task);
     setSteps([]);

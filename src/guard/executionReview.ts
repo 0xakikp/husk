@@ -16,12 +16,17 @@
  *     caught by the older safeguards still waits for approval.
  *
  * An approval is bound to the exact command, terminal session and PTY
- * generation, location, folder, prompt revision, observed contexts and the
- * protection that applied. Anything that changes before sending makes it
- * stale, and the caller prepares a new review instead of running. The command
- * classifier only adds caution: it can ask for approval, never skip one. */
+ * generation, location, folder, the repository, worktree and HEAD that folder
+ * is in, prompt revision, observed contexts and the protection that applied.
+ * Anything that changes before sending makes it stale, and the caller
+ * prepares a new review instead of running. A task's own record of its
+ * repository (repositoryProvenance.ts) can only ask for approval too. The
+ * command classifier only adds caution: it can ask for approval, never skip
+ * one. */
 
 import { scanForSecrets } from "../ai/contextItems";
+import { repositoryChange, repositoryKey, UNKNOWN_REPOSITORY, type RepositoryChange, type RepositoryState } from "./repositoryProvenance";
+import { readRepositoryState } from "./repositoryRead";
 import { environmentRunReview } from "../terminal/envSignals";
 import { classifyCommand, classifySteps, RISK_LABEL, type CommandClassification, type InfraTarget, type SensitiveKind } from "./classify";
 import { getProtectionAssignments } from "./assignments";
@@ -67,6 +72,8 @@ export type ApprovalBinding = {
   promptRevision: number | null;
   location: string;
   folder: string | null;
+  /** repositoryKey of the folder's repository, worktree and HEAD. */
+  repository: string;
   environment: string;
   level: ProtectionLevel;
   protection: string;
@@ -87,6 +94,11 @@ export type ExecutionReview = {
    *  provider without the person seeing this first. */
   sensitive: SensitiveKind | null;
   notes: string[];
+  /** The folder's repository, read for this review; unknown when it was not
+   *  read (not a verified local folder) or could not be. */
+  repository: RepositoryState;
+  /** How it differs from `expectRepository`, when one was given. */
+  repositoryChange: RepositoryChange | null;
 };
 
 export type ExecutionReviewOptions = {
@@ -102,6 +114,9 @@ export type ExecutionReviewOptions = {
   terminalLabel?: string | null;
   /** Defaults to the stored assignments. */
   assignments?: readonly ProtectionAssignment[];
+  /** The repository, worktree and HEAD a running task works in. A command
+   *  whose folder differs waits for approval, even at Trusted development. */
+  expectRepository?: RepositoryState | null;
 };
 
 /* The older Ask Glyph safeguard, kept as an extra approval trigger. */
@@ -337,7 +352,7 @@ const RISK_ORDER: Readonly<Record<CommandClassification["risk"], number>> = { "r
 
 /* ── Decision ────────────────────────────────────────────────────────────── */
 
-function decide(command: string, classification: CommandClassification, evidence: TerminalEvidence, components: TargetComponent[], protection: ProtectionResolution, credentialText: string[], options: ExecutionReviewOptions): ExecutionDecision {
+function decide(command: string, classification: CommandClassification, evidence: TerminalEvidence, components: TargetComponent[], protection: ProtectionResolution, credentialText: string[], change: RepositoryChange | null, options: ExecutionReviewOptions): ExecutionDecision {
   if (evidence.leafId === null || evidence.ptyId === null) {
     return { kind: "blocked", reason: "No running terminal is selected, so nothing can run.", canStage: false };
   }
@@ -351,6 +366,7 @@ function decide(command: string, classification: CommandClassification, evidence
     reasons.push(protection.reasons.find((reason) => reason.level === "reviewed")?.text ?? "Reviewed execution: every command waits for its own approval.");
   }
   if (options.requireApproval) reasons.push(options.requireApproval);
+  if (change) reasons.push(change.message);
   const first = classification.reasons[0];
   if (classification.risk === "destructive") reasons.push(`It is destructive${first ? `: ${first}` : "."}`);
   else if (classification.risk === "unknown") reasons.push(`Glyph cannot tell what it does${first ? `: ${first}` : "."}`);
@@ -378,7 +394,7 @@ function locationKey(evidence: TerminalEvidence): string {
   return evidence.location.kind === "local" ? "local" : evidence.location.kind === "ssh" ? `ssh:${evidence.location.host}` : "unknown";
 }
 
-function bindingFor(command: string, evidence: TerminalEvidence, components: TargetComponent[], observed: ObservedContexts | null, protection: ProtectionResolution): ApprovalBinding {
+function bindingFor(command: string, evidence: TerminalEvidence, components: TargetComponent[], observed: ObservedContexts | null, protection: ProtectionResolution, repository: RepositoryState): ApprovalBinding {
   const environment = JSON.stringify({
     components: components.map((component) => [component.kind, component.scope ?? "", component.value, component.ambiguous === true])
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
@@ -386,7 +402,7 @@ function bindingFor(command: string, evidence: TerminalEvidence, components: Tar
   });
   return {
     command, leafId: evidence.leafId, ptyId: evidence.ptyId, scopeToken: evidence.scopeToken, scopeKey: evidence.scopeKey,
-    promptRevision: evidence.promptRevision, location: locationKey(evidence), folder: evidence.folder, environment,
+    promptRevision: evidence.promptRevision, location: locationKey(evidence), folder: evidence.folder, repository: repositoryKey(repository), environment,
     level: protection.level,
     protection: JSON.stringify(protection.reasons.map((reason) => [reason.kind, reason.scope ?? "", reason.value, reason.level, reason.source])),
   };
@@ -400,6 +416,7 @@ const CHANGE_MESSAGES: readonly [keyof ApprovalBinding, string][] = [
   ["scopeKey", "The terminal’s connection changed."],
   ["location", "The terminal’s connection changed."],
   ["folder", "The folder changed."],
+  ["repository", "The repository, branch or worktree changed since the review."],
   ["promptRevision", "The terminal showed a new prompt since the review, so something else may have run."],
   ["environment", "The Kubernetes, Docker or cloud context changed."],
   ["level", "The protection level changed."],
@@ -441,10 +458,18 @@ export function isBindingActive(binding: ApprovalBinding): ApprovalCheck {
 
 /* ── Preparing a review ─────────────────────────────────────────────────── */
 
+/** Only a verified local folder is read; an SSH host's repository is not. */
+function reviewedRepository(evidence: TerminalEvidence): Promise<RepositoryState> {
+  return evidence.location.kind === "local" && evidence.verified && evidence.folder
+    ? readRepositoryState(evidence.folder) : Promise.resolve(UNKNOWN_REPOSITORY);
+}
+
 let sequence = 0;
 
-/** Prepare the review for `command` in the selected terminal. Reads only
- *  local, already observed state; never runs or sends anything. */
+/** Prepare the review for `command` in the selected terminal. Reads local
+ *  state only: what the terminal observed, the folder's repository (Git's
+ *  read-only plumbing) and, when needed, contexts and canonical paths. Never
+ *  runs the command or sends anything. */
 export async function prepareExecutionReview(command: string, options: ExecutionReviewOptions): Promise<ExecutionReview> {
   const exact = command;
   const classification = options.steps ? classifySteps(options.steps, exact) : classifyCommand(exact);
@@ -453,9 +478,10 @@ export async function prepareExecutionReview(command: string, options: Execution
   const wantKubernetes = local && classification.targets.some((target) => target.kind === "kubernetes-context" && target.source === "default" && !target.ambiguous && target.host === null && target.container === null);
   const wantDocker = local && classification.targets.some((target) => target.kind === "other" && target.scope === "docker-context" && target.source === "default" && target.host === null && target.container === null);
   const needsHome = local && (classification.folders.some((use) => use.path?.startsWith("~")) || classification.paths.some((path) => path !== null && path.startsWith("~")));
-  const [observed, home] = await Promise.all([
+  const [observed, home, repository] = await Promise.all([
     wantKubernetes || wantDocker ? observeTerminalContexts(evidence, { kubernetes: wantKubernetes, docker: wantDocker }) : Promise.resolve(null),
     needsHome ? localHome() : Promise.resolve(null),
+    reviewedRepository(evidence),
   ]);
   // The contexts belong to the evidence captured before the read; anything
   // that changed meanwhile shows in the binding when the approval is checked.
@@ -475,7 +501,8 @@ export async function prepareExecutionReview(command: string, options: Execution
     } : {}),
   }, canonical?.assignments.length ? [...assignments, ...canonical.assignments] : assignments);
   const credentialText = scanForSecrets("command", exact);
-  const decision = decide(exact, classification, evidence, components, protection, credentialText, options);
+  const change = options.expectRepository ? repositoryChange(options.expectRepository, repository) : null;
+  const decision = decide(exact, classification, evidence, components, protection, credentialText, change, options);
   const facts = buildFacts(exact, { classification, evidence, components, observed, plan }, options);
   const sensitive: SensitiveKind | null = classification.sensitive === "secrets" || credentialText.length ? "secrets" : classification.sensitive;
   return {
@@ -488,9 +515,11 @@ export async function prepareExecutionReview(command: string, options: Execution
     protection,
     decision,
     facts,
-    binding: bindingFor(exact, evidence, components, observed, protection),
+    binding: bindingFor(exact, evidence, components, observed, protection, repository),
     sensitive,
     notes: protection.warnings,
+    repository,
+    repositoryChange: change,
   };
 }
 

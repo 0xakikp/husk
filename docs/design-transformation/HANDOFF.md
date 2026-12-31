@@ -11,7 +11,7 @@
   3. ~~Bridge requests from output, and the dead commands~~ **done 2026-12-30**. Wider than first found: every shell-integration report was forgeable (folder, command end, SSH, command line, context). Each shell now has a key; reports without it are ignored once the shell has reported with it, and other bridge requests are offered with a button. The four dead commands are gone (PHASE11 §7, PRODUCTION_GUARD A8; verified natively).
 - **P1, approved functionality:**
   - ~~the rest of the pull request brief~~ done: creating (PHASE10B §15), checking out in an isolated worktree (§16), and conversations on the code (§17: a comment on a line, replies, resolving), each verified natively against a mocked provider. Real-remote verification stays open: there is no authorized test account;
-  - 10C: task provenance and the repository check; MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
+  - 10C: ~~task provenance and the repository check~~ done 2026-12-31 (PHASE10C §17; native check pending); MCP on demand with bound approvals; external agents refused in protected environments; agent orchestration; AI pull request review;
   - 10D: the developer browser (WS-C), and verified Kubernetes, cloud and Terraform facts;
   - Phase 11's acceptance projects, on synthetic fixtures;
   - the real-pointer native checks listed below.
@@ -78,7 +78,7 @@
 **Next:**
 - Phase 10A is complete with §20 (checkpoint commit after 107aaad, a4d6f73 and the plan and block-action commit). Operator review of 10A is still open under the autonomous run.
 - 10B, remaining:
-  - Repository awareness (roadmap §5b): the confirmation before publishing (PHASE10B §8), one wording on every surface, the upstream state in the status bar's tooltip and menu, and the linked-worktree mark (PHASE10B §9) are done. The repository identity check moves to 10C with task provenance, because it compares a repository with the one a task or approval recorded.
+  - Repository awareness (roadmap §5b): the confirmation before publishing (PHASE10B §8), one wording on every surface, the upstream state in the status bar's tooltip and menu, and the linked-worktree mark (PHASE10B §9) are done. The repository identity check is built in 10C with task provenance, because it compares a repository with the one a task or approval recorded (PHASE10C §17).
   - Multi-account identity: the commit identity is done (PHASE10B §10). GitHub multi-account support is approved (2026-12-24) as the Git Identity Manager, with everyday switching outside Settings (Approved decisions below). It follows Focus Mode.
   - Native pull request and code review experience (approved brief, 2026-12-24): after the Git Identity Manager; navigation, the workspace and review actions in 10B, AI-assisted review in 10C.
   - Multiple repositories per workspace: done (PHASE10B §11). Seen there: nothing can pin a project root now, since `src/header/WorkspacePath.tsx` is no longer mounted; roots pinned before still apply.
@@ -227,14 +227,14 @@ Synthetic pointer events from the sandbox helper do not reach the webview, so th
 **Next action** (final sprint, P0 first; classification at the top):
 - P0 items 1 and 3 are done, and Production Guard's native checks are done (PHASE10C §13, evidence `design/review/production-guard/` 05–22).
 - WS-C (P0 item 2) is integrated. When the screen is unlocked: rebuild the sandbox, run PHASE10D_BROWSER §10 rows 5, 6, 9 and 10 again for `4b23324`, then rows 14–18 and the ◆ rows in four appearances. The fixtures are already in the sandbox home (`browser-fixtures`, with `.env` and the symbolic link); delete them afterwards.
-- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17); 10C's task provenance and the repository check are next.
+- Then P1, in the order listed. The pull request brief is done (PHASE10B §13–§17), and so are 10C's task provenance and the repository check (PHASE10C §17; its native check waits for the screen). MCP on demand with bound approvals is next.
 - Phase 10E waits for the operator's brief.
 - Stop at the Phase 12 gate.
 
 **Parallel development** below is the live record.
 
-Last full regression (developer browser integration, 2026-12-31, on `4b23324`):
-- Vitest: 445 files (444 passed, 1 skipped) / 7,067 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
+Last full regression (10C task provenance, 2026-12-31):
+- Vitest: 447 files (446 passed, 1 skipped) / 7,103 tests passed / 10 skipped, with two workers. Eight of the skipped are the real-server harness, which runs only with `GLYPH_LSP_SERVERS`.
 - tsc clean; Rust 355.
 - Coverage: 68 rows / 149 refs / 169 commands.
 - round02, updater, updates.test and the diff check pass.

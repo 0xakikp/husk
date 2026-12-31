@@ -167,6 +167,21 @@ async function gitDirectories(options: string[], cwd: string): Promise<string[]>
   return dirs.map((dir) => (/^(?:\/|[A-Za-z]:[\\/])/.test(dir) ? dir : `${cwd.replace(/[\\/]+$/, "")}/${dir.replace(/^\.\//, "")}`).replace(/[\\/]+$/, ""));
 }
 
+/** Which repository, worktree and HEAD a folder is in. */
+export type RepositoryIdentity = Head & { root: string; gitDir: string; commonDir: string; linked: boolean };
+
+/** The repository `cwd` is in, for task provenance and approvals: its
+ *  worktree's top folder, that worktree's Git directory, the repository's
+ *  shared one, and HEAD. Null outside a repository; any other failure throws,
+ *  so a caller can fail closed. Three reads that run no hooks or filters. */
+export async function repositoryIdentity(cwd: string): Promise<RepositoryIdentity | null> {
+  let dirs: string[];
+  try { dirs = await gitDirectories(["--show-toplevel", "--git-dir", "--git-common-dir"], cwd); }
+  catch (error) { if (notRepository(error)) return null; throw error; }
+  const [root, gitDir, commonDir] = dirs as [string, string, string];
+  return { root, gitDir, commonDir, linked: gitDir !== commonDir, ...await head(cwd) };
+}
+
 export type RepositorySnapshot = Head & Tracking & { repoRoot: string; hasRemote: boolean; files: GitFile[] };
 
 export async function repositorySnapshot(cwd?: string | null): Promise<RepositorySnapshot | null> {

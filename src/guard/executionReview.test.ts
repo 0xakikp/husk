@@ -19,6 +19,9 @@ const fake = vi.hoisted(() => ({
    *  names) and paths the system cannot resolve; any other path is its own
    *  canonical form. */
   links: new Map<string, string>(), unresolvable: new Set<string>(), canonicalFails: false,
+  /** What Git reports for a folder: a fixture repository, none, or a failed read. */
+  repository: null as unknown,
+  repositoryReads: [] as string[],
 }));
 
 vi.mock("../terminal/registry", () => ({
@@ -52,12 +55,16 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 vi.mock("../fs", () => ({ homeDir: vi.fn(async () => "/home/fixture") }));
+vi.mock("./repositoryRead", () => ({
+  readRepositoryState: vi.fn(async (folder: string) => { fake.repositoryReads.push(folder); return fake.repository; }),
+}));
 vi.mock("./assignments", () => ({ getProtectionAssignments: () => [] }));
 
 import { invoke } from "@tauri-apps/api/core";
 import { checkApproval, isBindingActive, isBindingCurrent, isDangerousCommand, prepareExecutionReview, reconfirmExecutionReview, reviewRunLabel, type ExecutionReview } from "./executionReview";
 import { CANONICAL_LIMIT, resetLocalHomeForTests, resolveLocalPath } from "./executionTarget";
 import type { ProtectionAssignment } from "./policy";
+import type { RepositoryState } from "./repositoryProvenance";
 
 function localTerminal(cwd = "/srv/app"): FakeTerminal {
   return {
@@ -78,6 +85,9 @@ function sshTerminal(host = "ops@build.example.invalid"): FakeTerminal {
 }
 
 const ws = (value: string, level: ProtectionAssignment["level"]): ProtectionAssignment => ({ kind: "workspace", value, level });
+/** A fixture repository at /srv/app on main; `over` moves its HEAD, worktree or repository. */
+const repo = (over: Partial<Extract<RepositoryState, { kind: "repository" }>> = {}): RepositoryState =>
+  ({ kind: "repository", root: "/srv/app", gitDir: "/srv/app/.git", commonDir: "/srv/app/.git", linked: false, branch: "main", detached: false, ...over });
 const review = (command: string, assignments: ProtectionAssignment[] = [], extra: Record<string, unknown> = {}) =>
   prepareExecutionReview(command, { path: "ask", assignments, ...extra });
 const fact = (result: ExecutionReview, id: string) => result.facts.find((item) => item.id === id);
@@ -89,6 +99,8 @@ beforeEach(() => {
   fake.links = new Map();
   fake.unresolvable = new Set();
   fake.canonicalFails = false;
+  fake.repository = repo();
+  fake.repositoryReads = [];
   resetLocalHomeForTests();
   vi.mocked(invoke).mockClear();
 });
@@ -881,5 +893,114 @@ describe("second review, low: a volume of a host folder", () => {
   it("a volume of a folder assigned Production protected is blocked", async () => {
     const result = await review("docker volume create --opt type=none --opt o=bind --opt device=/srv/prod v1", [ws("/srv/prod", "protected")]);
     expect(result.decision.kind).toBe("blocked");
+  });
+});
+
+describe("task provenance and the repository check", () => {
+  const changed = "The repository, branch or worktree changed since the review.";
+  const reasons = (result: ExecutionReview) => result.decision.kind === "approve" ? result.decision.reasons.join(" ") : "";
+  const again = (reviewed: ExecutionReview, expectRepository?: RepositoryState) =>
+    reconfirmExecutionReview(reviewed, { path: "ask", assignments: [], ...(expectRepository ? { expectRepository } : {}) });
+
+  it("reads the verified local folder's repository with no other native call", async () => {
+    const result = await review("ls");
+    expect(fake.repositoryReads).toEqual(["/srv/app"]);
+    expect(result.repository).toEqual(repo());
+    expect(result.repositoryChange).toBeNull();
+    expect(result.decision).toEqual({ kind: "run" });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("never reads an SSH host's repository", async () => {
+    fake.terminal = sshTerminal();
+    const result = await review("ls");
+    expect(fake.repositoryReads).toEqual([]);
+    expect(result.repository).toEqual({ kind: "unknown" });
+  });
+
+  it.each<[string, RepositoryState]>([
+    ["another branch", repo({ branch: "feature" })],
+    ["a detached HEAD", repo({ branch: "1a2b3c4d", detached: true })],
+    ["another worktree", repo({ root: "/srv/app-fix", gitDir: "/srv/app/.git/worktrees/app-fix", linked: true })],
+    ["another repository", repo({ gitDir: "/srv/vendor/.git", commonDir: "/srv/vendor/.git" })],
+    ["no repository", { kind: "none" }],
+    ["a read that failed", { kind: "unknown" }],
+  ])("an approval goes stale when the folder moves to %s before the run", async (_, next) => {
+    const approved = await review("rm -rf build");
+    fake.repository = next;
+    const result = await again(approved);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.changes).toEqual([changed]);
+  });
+
+  it("a detached HEAD that moves to another commit makes the approval stale", async () => {
+    fake.repository = repo({ branch: "1a2b3c4d", detached: true });
+    const approved = await review("rm -rf build");
+    fake.repository = repo({ branch: "5e6f7a8b", detached: true });
+    expect((await again(approved)).ok).toBe(false);
+  });
+
+  it("the task's own repository adds nothing", async () => {
+    const result = await review("ls", [], { expectRepository: repo() });
+    expect(result.decision).toEqual({ kind: "run" });
+    expect(result.repositoryChange).toBeNull();
+  });
+
+  it.each<[string, RepositoryState, string, string | RegExp]>([
+    ["the branch", repo({ branch: "feature" }), "Branch changed", "The branch changed while the task ran: it was main, and it is now feature. If you approve, the task continues on feature."],
+    ["HEAD, now detached", repo({ branch: "1a2b3c4d", detached: true }), "Branch changed", "it was main, and it is now detached at 1a2b3c4d. If you approve, the task continues there."],
+    ["the worktree", repo({ root: "/srv/app-fix", gitDir: "/srv/app/.git/worktrees/app-fix", linked: true }), "Worktree changed", "another worktree of the task’s repository (/srv/app-fix), not the task’s (/srv/app). If you approve, the task continues in /srv/app-fix · main · Linked worktree."],
+    ["the repository", repo({ root: "/srv/app/vendor/lib", gitDir: "/srv/app/vendor/lib/.git", commonDir: "/srv/app/vendor/lib/.git" }), "Repository changed", "This command runs in another repository (/srv/app/vendor/lib), not the task’s (/srv/app). If you approve, the task continues in /srv/app/vendor/lib · main."],
+    ["the repository, replaced", repo({ gitDir: "/srv/vendor/.git", commonDir: "/srv/vendor/.git" }), "Repository changed", "The repository at /srv/app was replaced while the task ran: its Git directory is not the one the task recorded."],
+    ["the repository, now none", { kind: "none" }, "Repository changed", "This command’s folder is not in the task’s repository (/srv/app). If you approve, the task continues outside a repository."],
+    ["the read, which failed", { kind: "unknown" }, "Repository not read", /could not read the repository here, so it cannot confirm that this command runs in the task’s repository \(\/srv\/app · main\)/],
+  ])("a running task's command waits for approval at Trusted development when %s differs", async (_, current, label, message) => {
+    fake.repository = current;
+    const result = await review("ls", [], { expectRepository: repo() });
+    expect(result.protection.level).toBe("trusted");
+    expect(result.decision.kind).toBe("approve");
+    expect(result.repositoryChange?.label).toBe(label);
+    expect(reasons(result)).toMatch(message);
+  });
+
+  it("a task that started outside a repository asks before it continues in one", async () => {
+    const result = await review("ls", [], { expectRepository: { kind: "none" } });
+    expect(result.repositoryChange?.label).toBe("Repository changed");
+    expect(reasons(result)).toMatch("the task has been working outside one. If you approve, the task continues in /srv/app · main.");
+    fake.repository = { kind: "none" };
+    expect((await review("ls", [], { expectRepository: { kind: "none" } })).decision).toEqual({ kind: "run" });
+  });
+
+  it("with no record of its repository, a task asks before it continues in one", async () => {
+    const result = await review("ls", [], { expectRepository: { kind: "unknown" } });
+    expect(result.decision.kind).toBe("approve");
+    expect(result.repositoryChange?.label).toBe("Repository recorded");
+    expect(reasons(result)).toMatch("Glyph has no record of the repository this task works in.");
+  });
+
+  it("where Git could be read neither at the start nor now, nothing is guessed", async () => {
+    fake.repository = { kind: "unknown" };
+    const result = await review("ls", [], { expectRepository: { kind: "unknown" } });
+    expect(result.decision).toEqual({ kind: "run" });
+    expect(result.repositoryChange).toBeNull();
+  });
+
+  it("Production protected stays blocked whatever the repository", async () => {
+    fake.repository = repo({ branch: "feature" });
+    const result = await review("ls", [ws("/srv/app", "protected")], { expectRepository: repo() });
+    expect(result.decision.kind).toBe("blocked");
+  });
+
+  it("an approval given in a changed branch runs only while that branch stays", async () => {
+    fake.repository = repo({ branch: "feature" });
+    const approved = await review("ls", [], { expectRepository: repo() });
+    const same = await again(approved, repo());
+    expect(same.ok).toBe(true);
+    expect(same.review.repositoryChange?.label).toBe("Branch changed");
+    fake.repository = repo({ branch: "hotfix" });
+    const moved = await again(approved, repo());
+    expect(moved.ok).toBe(false);
+    expect(!moved.ok && moved.changes).toEqual([changed]);
+    expect(reasons(moved.review)).toMatch("it is now hotfix");
   });
 });

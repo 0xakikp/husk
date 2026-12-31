@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { RepositoryState } from "../guard/repositoryProvenance";
 import {
+  adoptAiTaskRepository,
   appendAiTaskEvent,
   createAiTask,
+  noteAiTaskRepositoryChange,
   deriveAiTaskStages,
   extractTaskPlan,
   isVerificationCommand,
@@ -110,5 +113,43 @@ describe("Task Mode plan", () => {
     const context = taskModeSystemContext(createAiTask("Fix login", "/work/app"));
     expect(context).toContain('"Plan:"');
     expect(context).toContain("Mark a step done only when Glyph returned evidence for it.");
+  });
+});
+
+describe("Task Mode provenance", () => {
+  const repo = (branch = "main", over: Partial<Extract<RepositoryState, { kind: "repository" }>> = {}): RepositoryState =>
+    ({ kind: "repository", root: "/fixture/app", gitDir: "/fixture/app/.git", commonDir: "/fixture/app/.git", linked: false, branch, detached: false, ...over });
+  const scope = (task: ReturnType<typeof createAiTask>) => task.events.filter((event) => event.type === "scope").map((event) => [event.label, event.state, event.detail]);
+
+  it("records the repository, worktree and HEAD at the start, in its history", () => {
+    const task = createAiTask("Fix the test", "/fixture/app", { now: 10, repository: repo("main", { linked: true }) });
+    expect(task.repository).toEqual({ start: repo("main", { linked: true }), current: repo("main", { linked: true }) });
+    expect(scope(task)).toEqual([["Workspace pinned", "complete", "/fixture/app"], ["Repository recorded", "complete", "/fixture/app · main · Linked worktree"]]);
+    expect(scope(createAiTask("Fix", "/fixture/plain", { now: 10, repository: { kind: "none" } }))[1]).toEqual(["Repository recorded", "complete", "Not in a Git repository"]);
+    expect(scope(createAiTask("Fix", "/fixture/app", { now: 10, repository: { kind: "unknown" } }))[1]).toEqual(["Repository recorded", "info", "Repository not read"]);
+    expect(createAiTask("Fix", "/fixture/app", { now: 10 }).repository).toBeUndefined();
+  });
+
+  it("notes a change once however often it is reviewed, and continues only where you approved", () => {
+    const task = createAiTask("Fix the test", "/fixture/app", { now: 10, repository: repo() });
+    const change = { label: "Branch changed", message: "The branch changed while the task ran." };
+    const noted = noteAiTaskRepositoryChange(noteAiTaskRepositoryChange(task, change, repo("feature"), 20), change, repo("feature"), 30);
+    expect(scope(noted).slice(2)).toEqual([["Branch changed", "review", "/fixture/app · main → /fixture/app · feature"]]);
+    expect(noted.repository?.current).toEqual(repo());
+    const adopted = adoptAiTaskRepository(noted, repo("feature"), 40);
+    expect(adopted.repository).toEqual({ start: repo(), current: repo("feature") });
+    expect(scope(adopted).slice(3)).toEqual([["Continuing after your approval", "complete", "/fixture/app · feature"]]);
+    expect(adoptAiTaskRepository(adopted, repo("feature"), 50)).toBe(adopted);
+    expect(adoptAiTaskRepository(adopted, { kind: "unknown" }, 50)).toBe(adopted);
+  });
+
+  it("restores provenance, and a task saved without it, or damaged, as unknown", () => {
+    const task = adoptAiTaskRepository(createAiTask("Fix", "/fixture/app", { now: 10, repository: repo() }), repo("feature", { detached: true }), 20);
+    expect(restoreAiTask(JSON.parse(JSON.stringify(task)), 30)?.repository).toEqual(task.repository);
+    const { repository: _omitted, ...older } = task;
+    expect(restoreAiTask(older, 30)?.repository).toEqual({ start: { kind: "unknown" }, current: { kind: "unknown" } });
+    expect(restoreAiTask({ ...task, repository: { start: repo(), current: { kind: "repository", root: "/fixture/app" } } }, 30)?.repository)
+      .toEqual({ start: repo(), current: { kind: "unknown" } });
+    expect(restoreAiTask({ ...task, repository: "main" }, 30)?.repository).toEqual({ start: { kind: "unknown" }, current: { kind: "unknown" } });
   });
 });

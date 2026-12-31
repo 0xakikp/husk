@@ -1,3 +1,5 @@
+import { repositoryKey, repositoryLabel, restoreRepositoryState, UNKNOWN_REPOSITORY, type RepositoryChange, type RepositoryState } from "../guard/repositoryProvenance";
+
 export type AiTaskStatus = "running" | "paused" | "completed" | "stopped";
 export type AiTaskEventType =
   | "scope"
@@ -42,7 +44,13 @@ export type AiTaskState = {
   events: AiTaskEvent[];
   /** The plan from the AI's latest reply that had one. */
   plan?: AiTaskPlan;
+  /** Provenance: the repository, worktree and HEAD at the start, and the
+   *  ones the task works in now (the start, or where the person approved a
+   *  command after a change). Commands are reviewed against `current`. */
+  repository?: AiTaskRepository;
 };
+
+export type AiTaskRepository = { start: RepositoryState; current: RepositoryState };
 
 export type AiTaskStageState = "pending" | "active" | "review" | "complete" | "failed";
 
@@ -113,7 +121,7 @@ function makeId(prefix: string, now = Date.now()): string {
 export function createAiTask(
   objective: string,
   workspacePath: string,
-  options?: { projectReady?: boolean; now?: number },
+  options?: { projectReady?: boolean; now?: number; repository?: RepositoryState },
 ): AiTaskState {
   const now = options?.now ?? Date.now();
   const events: AiTaskEvent[] = [{
@@ -124,6 +132,16 @@ export function createAiTask(
     at: now,
     detail: workspacePath,
   }];
+  if (options?.repository) {
+    events.push({
+      id: makeId("repository", now),
+      type: "scope",
+      label: "Repository recorded",
+      state: options.repository.kind === "unknown" ? "info" : "complete",
+      at: now,
+      detail: repositoryLabel(options.repository),
+    });
+  }
   if (options?.projectReady) {
     events.push({
       id: makeId("project", now + 1),
@@ -141,7 +159,36 @@ export function createAiTask(
     createdAt: now,
     updatedAt: now,
     events,
+    ...(options?.repository ? { repository: { start: options.repository, current: options.repository } } : {}),
   };
+}
+
+/** A command's repository differs from the task's: kept in its history, once
+ *  per change however often that command is reviewed. */
+export function noteAiTaskRepositoryChange(task: AiTaskState, change: RepositoryChange, current: RepositoryState, now = Date.now()): AiTaskState {
+  const expected = task.repository?.current ?? UNKNOWN_REPOSITORY;
+  return appendAiTaskEvent(task, {
+    id: `repository-change-${taskCommandFingerprint(`${repositoryKey(expected)}\n${repositoryKey(current)}`)}`,
+    type: "scope",
+    label: change.label,
+    state: "review",
+    at: now,
+    detail: `${repositoryLabel(expected)} → ${repositoryLabel(current)}`,
+  });
+}
+
+/** The person approved a command after a change: the task continues there.
+ *  A repository Glyph could not read is never adopted. */
+export function adoptAiTaskRepository(task: AiTaskState, current: RepositoryState, now = Date.now()): AiTaskState {
+  if (current.kind === "unknown" || (task.repository && repositoryKey(task.repository.current) === repositoryKey(current))) return task;
+  return appendAiTaskEvent({ ...task, repository: { start: task.repository?.start ?? UNKNOWN_REPOSITORY, current } }, {
+    id: makeId("repository", now),
+    type: "scope",
+    label: "Continuing after your approval",
+    state: "complete",
+    at: now,
+    detail: repositoryLabel(current),
+  });
 }
 
 export function appendAiTaskEvent(task: AiTaskState, event: AiTaskEvent): AiTaskState {
@@ -176,6 +223,10 @@ export function restoreAiTask(raw: unknown, now = Date.now()): AiTaskState | und
       ? value.status
       : "paused";
   const plan = restorePlan(value.plan);
+  // A task saved without provenance, or with a damaged record, has no known
+  // repository: its next command in one asks first (repositoryProvenance.ts).
+  const recorded = value.repository && typeof value.repository === "object" ? value.repository as Partial<AiTaskRepository> : null;
+  const repository: AiTaskRepository = { start: restoreRepositoryState(recorded?.start), current: restoreRepositoryState(recorded?.current) };
   const events = Array.isArray(value.events)
     ? value.events.filter((event): event is AiTaskEvent => Boolean(event) && typeof event.id === "string" && typeof event.label === "string").slice(-MAX_TASK_EVENTS).map((event) => event.state === "running" ? { ...event, state: "info" as const, detail: "Interrupted by application restart; run again to verify." } : event)
     : [];
@@ -188,6 +239,7 @@ export function restoreAiTask(raw: unknown, now = Date.now()): AiTaskState | und
     status,
     events,
     ...(plan ? { plan } : {}),
+    repository,
   };
 }
 

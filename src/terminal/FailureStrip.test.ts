@@ -14,6 +14,8 @@ const fixtures = vi.hoisted(() => ({
   screen: null as HTMLElement | null,
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// The fixture folder is not in a repository; Git itself is never run.
+vi.mock("../guard/repositoryRead", () => ({ readRepositoryState: async () => ({ kind: "none" }) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 vi.mock("../ai/bubbleStore", () => ({ openComposer: vi.fn() }));

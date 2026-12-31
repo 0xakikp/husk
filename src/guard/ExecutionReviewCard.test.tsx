@@ -25,9 +25,11 @@ function fixture(decision: ExecutionReview["decision"], level: ExecutionReview["
       { id: "kubernetes", label: "Kubernetes context", value: "staging", status: "unverified", note: "Read from the terminal’s kubeconfig" },
       { id: "terraform", label: "Terraform workspace", value: "not identified", status: "unknown" },
     ],
-    binding: { command: "kubectl delete pod web-1", leafId: 3, ptyId: 7, scopeToken: "s:7:0", scopeKey: "s:0", promptRevision: 1, location: "local", folder: "/srv/app", environment: "{}", level, protection: "[]" },
+    binding: { command: "kubectl delete pod web-1", leafId: 3, ptyId: 7, scopeToken: "s:7:0", scopeKey: "s:0", promptRevision: 1, location: "local", folder: "/srv/app", repository: "unknown", environment: "{}", level, protection: "[]" },
     sensitive: null,
     notes: ["“prod-eu” looks like a production name."],
+    repository: { kind: "unknown" },
+    repositoryChange: null,
   };
 }
 

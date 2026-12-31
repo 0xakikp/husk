@@ -7,7 +7,7 @@ const mock = vi.hoisted(() => ({ invoke: vi.fn(), cwd: "" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mock.cwd }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => true) }));
-import { repositorySnapshot, status, stageFiles, unstageFiles, commit, structuredLog, diffFile, diffUntrackedFile, filePaths, stagePaths, push, pull, branchState, headState, worktreeLink } from "./client";
+import { repositorySnapshot, status, stageFiles, unstageFiles, commit, structuredLog, diffFile, diffUntrackedFile, filePaths, stagePaths, push, pull, branchState, headState, worktreeLink, repositoryIdentity } from "./client";
 
 // Real Git, only in disposable repositories: no user's worktree, hooks,
 // credentials, global configuration or network remotes are involved.
@@ -115,4 +115,20 @@ it("targets the configured upstream explicitly despite matching push defaults", 
   expect(await repositorySnapshot(cwd)).toMatchObject({ upstream: "origin/main", ahead: 1, behind: 0 });
   await push(cwd); expect(await repositorySnapshot(cwd)).toMatchObject({ ahead: 0, behind: 0 });
   await pull(cwd); expect(setup(["status", "--porcelain"])).toBe("");
+});
+it("names the repository, worktree and HEAD a folder is in, and nothing outside one", async () => {
+  const gitDir = join(cwd, ".git");
+  mkdirSync(join(cwd, "nested"));
+  expect(await repositoryIdentity(join(cwd, "nested"))).toEqual({ root: gitRepoRoot, gitDir, commonDir: gitDir, linked: false, branch: "main", detached: false, unborn: true });
+  writeFileSync(join(cwd, "a.txt"), "a\n"); setup(["add", "--", "a.txt"]); setup(["commit", "-q", "-m", "First"]);
+  expect(await repositoryIdentity(cwd)).toMatchObject({ branch: "main", unborn: false });
+  const linked = join(fixture, "linked"); setup(["worktree", "add", "-q", "-b", "side", "--", linked]);
+  const linkedRoot = setup(["rev-parse", "--show-toplevel"], linked).replace(/\r?\n$/, "");
+  expect(await repositoryIdentity(linked)).toEqual({ root: linkedRoot, gitDir: join(gitDir, "worktrees", "linked"), commonDir: gitDir, linked: true, branch: "side", detached: false, unborn: false });
+  setup(["switch", "-q", "--detach", "HEAD"], linked);
+  expect(await repositoryIdentity(linked)).toMatchObject({ branch: setup(["rev-parse", "HEAD"], linked).trim().slice(0, 8), detached: true, linked: true });
+  const plain = join(fixture, "plain"); mkdirSync(plain);
+  expect(await repositoryIdentity(plain)).toBeNull();
+  mock.invoke.mockResolvedValueOnce({ stdout: "", stderr: "fatal: detected dubious ownership in repository", exit_code: 128, timed_out: false, truncated: false });
+  await expect(repositoryIdentity(cwd)).rejects.toThrow("dubious ownership");
 });

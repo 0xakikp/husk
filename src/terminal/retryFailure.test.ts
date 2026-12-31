@@ -23,6 +23,8 @@ const fixtures = vi.hoisted(() => ({
   focus: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// The fixture folder is not in a repository; Git itself is never run.
+vi.mock("../guard/repositoryRead", () => ({ readRepositoryState: async () => ({ kind: "none" }) }));
 vi.mock("../ai/terminalTarget", () => ({
   captureTerminalTarget: () => ({ ...fixtures.target }),
   isCurrentTerminalTarget: (target: typeof fixtures.target) => target.ptyId != null && target.ptyId === fixtures.target.ptyId

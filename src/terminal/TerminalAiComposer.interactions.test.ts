@@ -127,19 +127,41 @@ it("routes every Run through the Production Guard review before writing", () => 
   expect(source.match(/writeCommandToActiveTerminal\(/g)).toHaveLength(3);
   expect(source.match(/runComposerTerminalCommand\(/g)).toHaveLength(1);
   const review = source.slice(source.indexOf("const reviewAndRun = async"), source.indexOf("const runCommand = (command: string)"));
-  expect(review).toContain('prepareExecutionReview(plan.command, { path: "ask"');
+  expect(review).toContain("prepareExecutionReview(plan.command, askReviewOptions())");
+  // Ask Glyph's Run, reviewed against the running task's repository (task provenance).
+  const options = source.slice(source.indexOf("const askReviewOptions = ()"), source.indexOf("const reviewAndRun = async"));
+  expect(options).toContain('return { path: "ask", terminalLabel: terminalLabel(), ...(task?.status === "running" && task.repository ? { expectRepository: task.repository.current } : {}) };');
   expect(review).toContain("const next = nextComposerRunStep(review);");
   expect(review.indexOf("const next = nextComposerRunStep(review);")).toBeLessThan(review.indexOf("writeCommandToActiveTerminal("));
   expect(review).toContain('if (next.kind === "write") { writeCommandToActiveTerminal(');
   const confirm = source.slice(source.indexOf("const confirmRun = async"), source.indexOf("const cancelRun = () =>"));
   expect(confirm).toContain('approval.review.decision.kind !== "approve"');
-  expect(confirm).toContain('result = await reconfirmExecutionReview(approval.review, { path: "ask"');
+  expect(confirm).toContain("result = await reconfirmExecutionReview(approval.review, askReviewOptions())");
   expect(confirm.indexOf("reconfirmExecutionReview(approval.review")).toBeLessThan(confirm.indexOf("writeCommandToActiveTerminal("));
   expect(confirm).toContain("if (!result.ok || !isCurrentTerminalTarget(approval.target))");
   const supervised = source.slice(source.indexOf("const sendCommandToTerminal = "), source.indexOf("const reviewRequest = useRef(0);"));
   expect(supervised.indexOf("if (!supervisedWriteAllowed(planned.plan.command, options.review)) return \"blocked\";")).toBeGreaterThan(-1);
   expect(supervised.indexOf("supervisedWriteAllowed(")).toBeLessThan(supervised.indexOf("writeCommandToActiveTerminal("));
   expect(source).toContain("auto: mayAnalyzeAutomatically(getSession(sessionId).autoCommandFollowup !== false, review)");
+  // The task continues in a changed repository only after a write that was approved and sent.
+  expect(source).toContain('if (sent && review && task?.status === "running") recordTaskRepositoryFor(task.id, review, true);');
+  expect(source.match(/recordTaskRepositoryFor\([^)]*, true\)/g)).toHaveLength(1);
+});
+
+/* Task provenance (Phase 10C): the repository is read when the task starts,
+ * and the Pilot reviews its steps against the running task's record. */
+it("records the task's repository at its start and hands the record to the Pilot", () => {
+  const start = source.slice(source.indexOf("const startTaskMode = useCallback"), source.indexOf("const contextItems = useMemo"));
+  expect(start).toContain("const repositoryRead = readRepositoryState(workspacePath);");
+  expect(start).toContain("createAiTask(objective, workspacePath, { projectReady: Boolean(snapshot), repository })");
+  expect(start.indexOf("const repository = await repositoryRead;")).toBeLessThan(start.indexOf("createAiTask("));
+  expect(source).toContain('expectRepository={activeTask?.status === "running" ? activeTask.repository?.current ?? null : null}');
+  // Automatic edits lapse for a reply after a change: the one flag that lets edits apply unreviewed.
+  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();");
+  expect(source.match(/autoApply: subscriptionAutoApplyActive/g)?.length).toBeGreaterThan(0);
+  const held = source.slice(source.indexOf("const taskEditsHeld = useCallback"), source.indexOf("const setChatWorkspace = useCallback"));
+  expect(held).toContain("const change = repositoryChange(task.repository.current, current);");
+  expect(held).toContain('if (task?.status !== "running" || !task.repository) return null;');
 });
 
 /* Independent review of 92bd089 (Phase 10C): M1 and M2. */
@@ -166,7 +188,7 @@ it("stages a Production protected command only in the reviewed session, without 
 });
 
 it("keeps AI edit auto-apply off where Production Guard does not trust the workspace", () => {
-  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed;");
+  expect(source).toContain("&& autoApplyPolicy(workspacePath).allowed && !await taskEditsHeld();");
   expect(source).toContain("aria-checked={subscriptionAutoApply && autoApplyGuard.allowed}");
 });
 

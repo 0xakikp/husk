@@ -74,7 +74,7 @@ Contexts are read only for a verified local terminal and only when the command u
 
 ## 5. Approval binding and invalidation
 
-An approval binds the exact command, the terminal, its PTY, its session token (session, PTY and generation), the status bar's connection scope, local or SSH host, the folder, the prompt revision, the contexts in play with the namespace, the level and a fingerprint of the reasons. `checkApproval` names every difference ("The folder changed.", "The terminal showed a new prompt since the review, so something else may have run.", "The Kubernetes, Docker or cloud context changed.", "Protection assignments changed." …).
+An approval binds the exact command, the terminal, its PTY, its session token (session, PTY and generation), the status bar's connection scope, local or SSH host, the folder, the repository, worktree and HEAD that folder is in (§17), the prompt revision, the contexts in play with the namespace, the level and a fingerprint of the reasons. `checkApproval` names every difference ("The folder changed.", "The terminal showed a new prompt since the review, so something else may have run.", "The Kubernetes, Docker or cloud context changed.", "Protection assignments changed." …).
 
 `reconfirmExecutionReview(review, options)` is the one re-check every path uses when Run or Approve is selected: it prepares the review again, compares the bindings, refuses a blocked review, refuses a Run that now needs approval, and ends with the synchronous `isBindingCurrent` right before the write. Anything that changed shows the fresh review with "Nothing ran." and what changed; nothing runs.
 
@@ -230,6 +230,7 @@ Run on the sandbox build with the fixtures above. Evidence: `design/review/produ
 - **The person's own shell options** are not visible. The classifier reads `#` both ways (§15 H2) and treats `.*` in a pattern as possibly `..`, but `dotglob`, `extendedglob`, `ksharrays`, an inherited `CDPATH` or variables set earlier in the session can change what a command means.
 - **Workflows in Production protected** offer no Run, even one the person wrote (the lead's decision, §16): each step can be typed at the prompt, and *Insert at prompt* (one line) and *Copy* remain.
 - **Write-then-run and later reads** (§16, M3 and M4): a file one part of a command writes and a later part runs, and a copy read by a later command, are not followed.
+- **Repository provenance** has its own limits (§17).
 
 ## 15. Independent review of 92bd089: found, fixed, tested, open
 
@@ -308,3 +309,47 @@ An independent re-review of the review round (§15) found two critical bypass fa
 - Conservative, still asking: `head -n "$N"`, `find … | xargs grep`, `find -exec chmod`, `cp .env.example .env`, `git ls-files | xargs …`, `fd -x`, a producer of more than one command, words after an ssh host, `make prod`, awk `/a|b/`, `wc -l "$f"` without `--`, and sqlite3's `.sh` read as shell.
 
 **Tests and mutations for this round:** §11 and §12. Nothing in this section was run natively (§13).
+
+## 17. Task provenance and the repository check (2026-12-31)
+
+Roadmap §5b, on top of the execution review: `src/guard/repositoryProvenance.ts` (pure: states, comparison, wording, restore), `repositoryRead.ts`, and `repositoryIdentity` in `src/git/client.ts`.
+
+- **The read.** Each review of a verified local folder reads the repository that folder is in: the worktree's top folder, its Git directory, the repository's shared one, and HEAD (a branch, or the commit a detached HEAD is at). These are three Git reads that run no hooks, filters or fsmonitor (`rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`, `symbolic-ref`, `rev-parse --verify`), the same reads the status bar makes. Outside a repository the result is "none". Any other failure (a timeout, a permission or ownership refusal) is "unknown", never a guess. An SSH host's repository is not read.
+- **Every approval** binds the result. A branch switch, another worktree or repository, a detached HEAD that moved, or a read that now fails, between the review and Run, shows "The repository, branch or worktree changed since the review."; nothing runs. This holds for Ask Glyph, Suggest command, the Pilot, workflows and Retry.
+- **Task Mode.**
+  - A task records the workspace's repository at its start, as "Repository recorded" in its history. The card shows the branch; its tooltip shows the repository and, after a change, where the task started.
+  - Commands are reviewed against that record. A command whose folder is on another branch, or in another worktree or repository, waits for approval even at Trusted development. The reason states the difference and what approving does ("If you approve, the task continues on feature."). The change goes into the task's history once.
+  - After an approved command is sent, the task continues there ("Continuing after your approval").
+  - A repository Glyph could not read is never adopted: while the read fails, every command asks. A task saved without a record, or with a damaged one, asks before it continues in a repository.
+  - Production protected stays blocked.
+- **The Pilot** reviews its steps against the running task's record. Without a task, it uses its own record, read when it starts in a local terminal. It continues on a changed branch only after an approved step is sent.
+- **Automatic edits** were allowed for the task's repository. After a change, a reply's edits wait for review, and a warning says why. This applies to Glyph's file tools and to signed-in CLIs alike.
+
+**Tests:**
+- `repositoryProvenance.test.ts` (4) and `repositoryRead.test.ts` (2).
+- `executionReview.test.ts` "task provenance and the repository check" (22).
+- `client.integration.test.ts`, with real Git in a disposable repository: a subfolder, before the first commit, a linked worktree, a detached HEAD, a folder outside any repository, and a refused read.
+- `taskMode.test.ts` "Task Mode provenance" (3).
+- `TerminalPilot.test.ts` (3): a change, its approval, then the next step continuing on that branch; the task's record; no read over SSH.
+- Source checks in `TerminalAiComposer.interactions.test.ts`.
+
+**Mutation checks**, each caught:
+- the change's reason removed;
+- its message missing from the change list;
+- the binding without the repository;
+- SSH folders read;
+- the Pilot not adopting;
+- an unread repository adopted;
+- a failed read taken as no change;
+- adoption before the write was sent;
+- a damaged record restored as "none";
+- the detached flag left out of the comparison.
+
+**Limits:**
+- What a command will do is not followed. `git switch x && make deploy` is reviewed on the branch it starts on; the classifier still judges it.
+- Git in another language: "not a git repository" is recognised in English only (as for `isRepo`), so a folder outside any repository reads as "unknown". This errs on the cautious side.
+- When Git can be read neither at the task's start nor now, nothing is known to have changed, and nothing more is asked.
+- A detached HEAD that moves (a rebase, commits on a detached HEAD) counts as a change, and asks once per move.
+- The synchronous check right before the write does not read Git again; the full re-check a moment earlier did (§14, time of check).
+- An SSH host's repository is not read, so approvals there are not bound to it. Every Pilot step over SSH asks anyway.
+- **Not run natively yet** (the screen was locked): start a task in a sandbox repository, switch the branch in another terminal, run a command, approve it; then the same in a linked worktree, and with automatic edits on.
