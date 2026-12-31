@@ -64,6 +64,9 @@
   width: clamp(150px, 22vw, 320px);
   gap: 8px;
   background: var(--bg-input);
+  /* The fill alone matches Graphite's header, so a hairline keeps the
+     field visible in every appearance, as the address field's does. */
+  border: var(--glyph-border-width) solid var(--glyph-edge-faint);
   color: var(--text-muted);
 }
 :root[data-glyph] .husk-header-search kbd {
