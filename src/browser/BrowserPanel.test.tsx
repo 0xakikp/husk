@@ -33,7 +33,7 @@ vi.mock("../fs", () => ({ homeDir: vi.fn(async () => "/home/fixture") }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
 
 import { BrowserPanel, overlapsAny, type SurfacePlacement } from "./BrowserPanel";
-import { getPreviews, openPreview, resetPreviewStoreForTests, type Preview } from "./previewStore";
+import { getPreviews, openPreview, resetPreviewStoreForTests, setViewport, type Preview } from "./previewStore";
 import { resetPreviewNativeForTests } from "./previewNative";
 
 let host: HTMLDivElement;
@@ -242,6 +242,29 @@ describe("a preview surface", () => {
     expect(preview(id)).toMatchObject({ quick: false, source: { kind: "web", url: "http://localhost:3000" }, sourceVersion: 1 });
     await render(id);
     await vi.waitFor(() => expect(native.navigate).toHaveBeenCalledWith(native.create.mock.calls[0][0], "http://localhost:3000"));
+  });
+
+  it("applies a custom size typed in either field on Enter", async () => {
+    const id = openPreview({ kind: "web", url: "http://localhost:5173/" })!;
+    setViewport(id, { preset: "custom", width: 1000, height: 640 });
+    await render(id);
+    const type = async (label: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      await render(id);
+    };
+    await type("Viewport height", "700");
+    expect(preview(id).viewport).toEqual({ preset: "custom", width: 1000, height: 700 });
+    await type("Viewport width", "1333");
+    expect(preview(id).viewport).toEqual({ preset: "custom", width: 1333, height: 700 });
+    expect(host.textContent).toContain("1333 × 700, shown at 60%.");
+    // Too large even at the minimum scale: the bar says the page lays out smaller.
+    await type("Viewport width", "7680");
+    expect(host.textContent).toContain("7680 × 700 does not fit here even at 25%, so the page lays out smaller than that.");
   });
 
   it("closes its page when the preview closes", async () => {

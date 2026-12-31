@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowLeft01Icon,
@@ -608,7 +608,9 @@ export function BrowserPanel({
           {preview.viewport.preset === "custom" ? <CustomSize viewport={preview.viewport} onChange={(width, height) => setViewport(id, { preset: "custom", ...clampSize(width, height) })} /> : null}
           <span className="browser-viewport-note">
             {size
-              ? `${size.width} × ${size.height}${frame?.scaled ? `, shown at ${Math.round(frame.zoom * 100)}%` : ""}. Viewport size only: the user agent, touch and pixel ratio stay this Mac’s.`
+              ? `${frame?.cropped
+                ? `${size.width} × ${size.height} does not fit here even at ${Math.round(frame.zoom * 100)}%, so the page lays out smaller than that`
+                : `${size.width} × ${size.height}${frame?.scaled ? `, shown at ${Math.round(frame.zoom * 100)}%` : ""}`}. Viewport size only: the user agent, touch and pixel ratio stay this Mac’s.`
               : "The page fills the preview."}
           </span>
         </div>
@@ -705,17 +707,24 @@ export function BrowserPanel({
   );
 }
 
-/** Width and height a person types; applied on Enter or leaving the field. */
+/** Width and height a person types; applied on Enter or leaving the field.
+ *  Enter is handled on each field: a form of two text fields and no submit
+ *  button is never submitted by Enter. */
 function CustomSize({ viewport, onChange }: { viewport: { width: number; height: number }; onChange: (width: number, height: number) => void }) {
   const [width, setWidth] = useState(String(viewport.width));
   const [height, setHeight] = useState(String(viewport.height));
   useEffect(() => { setWidth(String(viewport.width)); setHeight(String(viewport.height)); }, [viewport.width, viewport.height]);
   const apply = () => onChange(Number(width), Number(height));
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    apply();
+  };
   return (
     <form className="browser-custom-size" onSubmit={(event) => { event.preventDefault(); apply(); }}>
-      <label><span className="sr-only">Width</span><input inputMode="numeric" aria-label="Viewport width" value={width} onChange={(event) => setWidth(event.target.value.replace(/[^\d]/g, ""))} onBlur={apply} /></label>
+      <label><span className="sr-only">Width</span><input inputMode="numeric" aria-label="Viewport width" value={width} onChange={(event) => setWidth(event.target.value.replace(/[^\d]/g, ""))} onKeyDown={onKeyDown} onBlur={apply} /></label>
       <span aria-hidden="true">×</span>
-      <label><span className="sr-only">Height</span><input inputMode="numeric" aria-label="Viewport height" value={height} onChange={(event) => setHeight(event.target.value.replace(/[^\d]/g, ""))} onBlur={apply} /></label>
+      <label><span className="sr-only">Height</span><input inputMode="numeric" aria-label="Viewport height" value={height} onChange={(event) => setHeight(event.target.value.replace(/[^\d]/g, ""))} onKeyDown={onKeyDown} onBlur={apply} /></label>
     </form>
   );
 }

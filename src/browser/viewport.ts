@@ -49,8 +49,9 @@ export function presetViewport(preset: ViewportPreset, custom: { width: number; 
 }
 
 /** Where the page goes inside the preview's area, in Glyph's CSS pixels, and
- *  the page zoom that makes the chosen size fit. */
-export type Frame = { x: number; y: number; width: number; height: number; zoom: number; scaled: boolean };
+ *  the page zoom that makes the chosen size fit. A cropped frame did not fit
+ *  even at the minimum scale: the page lays out smaller than chosen. */
+export type Frame = { x: number; y: number; width: number; height: number; zoom: number; scaled: boolean; cropped: boolean };
 
 /**
  * Fit `viewport` into an area of `available` CSS pixels of Glyph's interface,
@@ -61,26 +62,68 @@ export type Frame = { x: number; y: number; width: number; height: number; zoom:
 export function fitViewport(available: { width: number; height: number }, viewport: Viewport, uiZoom = 1): Frame {
   const zoom = Number.isFinite(uiZoom) && uiZoom > 0 ? uiZoom : 1;
   const size = viewportSize(viewport);
-  if (!size) return { x: 0, y: 0, width: available.width, height: available.height, zoom: 1, scaled: false };
+  if (!size) return { x: 0, y: 0, width: available.width, height: available.height, zoom: 1, scaled: false, cropped: false };
   // The area in native points; a page at zoom 1 draws one CSS pixel per point.
   const points = { width: available.width * zoom, height: available.height * zoom };
   const fit = Math.min(1, points.width / size.width, points.height / size.height);
-  // A whole number of points across, and a page zoom of exactly that over the
-  // chosen width, so WebKit lays the page out at that width. A fractional
-  // frame or a rounded zoom cost a CSS pixel (767 for Tablet's 768), enough
-  // to cross a media query's breakpoint.
-  const across = fit >= 1 ? size.width : Math.max(Math.ceil(MIN_SCALE * size.width), Math.floor(fit * size.width));
-  const scale = across / size.width;
-  const width = Math.min(available.width, across / zoom);
-  const height = Math.min(available.height, (size.height * scale) / zoom);
+  const whole = fit >= 1 ? { across: size.width, down: size.height, scale: 1 } : wholeFit(size, points, fit);
+  const width = Math.min(available.width, whole.across / zoom);
+  const height = Math.min(available.height, whole.down / zoom);
   return {
     x: Math.max(0, (available.width - width) / 2),
     y: Math.max(0, (available.height - height) / 2),
     width,
     height,
-    zoom: scale,
+    zoom: whole.scale,
     scaled: fit < 1,
+    cropped: whole.across > points.width + 1e-6 || whole.down > points.height + 1e-6,
   };
+}
+
+/**
+ * The frame, in whole native points, and the page zoom at which WebKit lays a
+ * scaled page out at exactly `size`. The native view is sized in whole points
+ * (wry rounds its bounds), WebKit keeps page zoom in single precision, and a
+ * page's innerWidth and innerHeight are the frame over the zoom, truncated.
+ * So the frame is a whole number of points across, the zoom is the
+ * single-precision value at most that over the chosen width, and the frame is
+ * the fewest whole points that reach the chosen height. When those points
+ * would lay out a CSS pixel more, or not fit, one point less across is tried,
+ * down to 5% smaller. A fractional frame or a rounded zoom cost a CSS pixel
+ * (767 for Tablet's 768, 843 for Mobile's 844), enough to cross a media
+ * query's breakpoint. Near the minimum scale there is little room to try:
+ * when nothing is found the height rounds down, a few CSS pixels short but
+ * never taller than chosen. Below the minimum the frame is cropped.
+ */
+function wholeFit(
+  size: { width: number; height: number },
+  points: { width: number; height: number },
+  fit: number,
+): { across: number; down: number; scale: number } {
+  const least = Math.ceil(MIN_SCALE * size.width);
+  const most = Math.max(least, Math.floor(fit * size.width));
+  const at = (across: number) => {
+    const scale = singleAtMost(across / size.width);
+    return { across, down: Math.ceil(size.height * scale), scale };
+  };
+  for (let across = most; across >= Math.max(least, Math.floor(most * 0.95)); across -= 1) {
+    const whole = at(across);
+    if (whole.down <= points.height + 1e-6 && whole.down / whole.scale < size.height + 0.99) return whole;
+  }
+  const whole = at(most);
+  return { ...whole, down: Math.floor(size.height * whole.scale) };
+}
+
+const single = new Float32Array(1);
+const singleBits = new Uint32Array(single.buffer);
+
+/** The largest single-precision number not above `value`, which is positive.
+ *  A zoom rounded up by a hair lays a page out a hair narrower than chosen,
+ *  a whole CSS pixel once WebKit truncates. */
+export function singleAtMost(value: number): number {
+  single[0] = value;
+  if (single[0] > value) singleBits[0] -= 1;
+  return single[0];
 }
 
 export function viewportLabel(viewport: Viewport): string {
