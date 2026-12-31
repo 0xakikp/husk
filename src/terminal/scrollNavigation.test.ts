@@ -674,3 +674,33 @@ describe("command output for Copy and Ask Glyph", () => {
     expect(byChars.output.split("\n")).toHaveLength(327);
   });
 });
+
+describe("command output tail for the Session outline's summary", () => {
+  it("reads the last rows of a long command's output, where tools print their summary", async () => {
+    const { navigation, write, snapshot } = setup({ cols: 30, rows: 5, scrollback: 3_000 });
+    navigation.startCommand("pnpm test", 1_000);
+    await write(output(2_500, "case"));
+    await write("      Tests  36 passed (36)\r\n");
+    navigation.finishCommand(0, 2_000);
+    const id = snapshot().commands[0].id;
+    // commandOutput keeps the first 2,000 rows, so the summary lies past its end.
+    expect(navigation.commandOutput(id)!.output).not.toContain("Tests  36 passed");
+    expect(navigation.commandOutputTail(id, 3)!.split("\n")).toEqual(["case 2498", "case 2499", "      Tests  36 passed (36)"]);
+  });
+
+  it("starts at a whole line, and has nothing for a running, unknown or expired command", async () => {
+    const { navigation, write, snapshot } = setup({ cols: 10, rows: 5, scrollback: 20 });
+    navigation.startCommand("make", 0);
+    await write("abcd efgh ijk\r\n");
+    navigation.finishCommand(0, 10);
+    const finished = snapshot().commands[0].id;
+    // One row asked for: the wrapped row's line begins a row earlier.
+    expect(navigation.commandOutputTail(finished, 1)).toBe("abcd efgh ijk");
+    navigation.startCommand("tail -f log", 20);
+    await write(output(2, "tail"));
+    expect(navigation.commandOutputTail(snapshot().commands[1].id)).toBeNull();
+    expect(navigation.commandOutputTail(999)).toBeNull();
+    await write(output(60, "newer"));
+    expect(navigation.commandOutputTail(finished)).toBeNull();
+  });
+});

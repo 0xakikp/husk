@@ -503,6 +503,39 @@ export class TerminalScrollNavigation {
     return { label: command.label, output: lines.join("\n"), exitCode: command.exitCode, at: command.at, truncated };
   }
 
+  /** The last rows of a finished command's retained output, for the Session
+   *  outline's summary of what a tool printed at the end. Bounded like
+   *  commandOutput; null once scrollback has dropped either marker. */
+  commandOutputTail(id: number, maxRows = 400): string | null {
+    if (this.disposed) return null;
+    const command = this.commands.find(candidate => candidate.id === id);
+    if (!command?.end || command.marker.isDisposed || command.end.isDisposed) return null;
+    const buffer = this.term.buffer.normal;
+    const end = command.end.line;
+    let start = Math.max(command.marker.line, end - Math.max(1, Math.min(OUTPUT_ROW_LIMIT, Math.floor(maxRows))));
+    // Begin at a row's start, not in the middle of a wrapped line.
+    while (start > command.marker.line && buffer.getLine(start)?.isWrapped) start--;
+    const lines: string[] = [];
+    let size = 0;
+    for (let row = end - 1; row >= start; row--) {
+      const line = buffer.getLine(row);
+      if (!line) break;
+      const text = line.translateToString(true);
+      size += text.length + 1;
+      if (size > OUTPUT_CHAR_LIMIT) break;
+      lines.unshift(text);
+    }
+    // Join wrapped rows to their logical line, as commandOutput does.
+    const joined: string[] = [];
+    for (let index = 0; index < lines.length; index++) {
+      const wrapped = buffer.getLine(end - lines.length + index)?.isWrapped;
+      if (wrapped && joined.length) joined[joined.length - 1] += lines[index];
+      else joined.push(lines[index]!);
+    }
+    while (joined.length && !joined[joined.length - 1]!.trim()) joined.pop();
+    return joined.join("\n");
+  }
+
   setActive(active: boolean) {
     if (this.disposed || active === this.active) return;
     this.active = active;
