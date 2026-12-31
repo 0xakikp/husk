@@ -311,3 +311,53 @@ it("shifts the menu left to stay inside the window when it would run past it", a
   expect(container.querySelector<HTMLElement>(".model-switcher-menu")!.style.left).toBe("");
   spy.mockRestore();
 });
+
+/** A narrow pane, 30 to 430, with the switcher near its right edge and an
+ *  input column starting at 46: what the browser reports for each box. */
+function narrowPane(column: HTMLElement, popupWidth: number) {
+  container.className = "composer-panel";
+  const switcher = container.querySelector<HTMLElement>(".model-switcher")!;
+  const box = (left: number, width: number) => ({ left, right: left + width, top: 600, bottom: 628, width, height: 28, x: left, y: 600, toJSON: () => ({}) }) as DOMRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this === container) return { ...box(30, 400), top: 0 } as DOMRect;
+    if (this === switcher) return box(300, 120);
+    return this === column ? box(46, 368) : box(0, 0);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.matches(".model-switcher-menu, .model-switcher-limits") ? popupWidth : 0;
+  });
+}
+
+it("measures the menu's shift from the box it is positioned in, which a layout can move off the switcher", async () => {
+  await render();
+  const column = document.createElement("div");
+  narrowPane(column, 288);
+  // As when a narrow layout made the switcher static: the menu's offset then
+  // applies from the input column, not from the switcher. happy-dom has no
+  // offsetParent, so the browser's answer is defined for this test only.
+  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+    configurable: true,
+    get(this: HTMLElement) { return this.classList.contains("model-switcher-menu") ? column : null; },
+  });
+  try {
+    await click(trigger());
+    const menu = container.querySelector<HTMLElement>(".model-switcher-menu")!;
+    const left = 46 + (parseFloat(menu.style.left) || 0);
+    expect(left).toBeGreaterThanOrEqual(30 + 8);
+    expect(left + 288).toBeLessThanOrEqual(430 - 8);
+  } finally {
+    delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
+  }
+});
+
+it("keeps the plan popover inside the pane at its own width", async () => {
+  state.config = { providerId: "codex", model: "codex" };
+  await render();
+  narrowPane(document.createElement("div"), 360);
+  await click(container.querySelector<HTMLButtonElement>(".model-switcher-plan-info")!);
+  const popover = container.querySelector<HTMLElement>(".model-switcher-limits")!;
+  // Positioned from the switcher (300): its 360 px must end 8 px inside 430.
+  const left = 300 + parseFloat(popover.style.left);
+  expect(left).toBeGreaterThanOrEqual(30 + 8);
+  expect(left + 360).toBeLessThanOrEqual(430 - 8);
+});

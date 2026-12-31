@@ -81,8 +81,14 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
       const min = Math.max(0, box?.left ?? 0) + 8;
       const max = Math.min(window.innerWidth, box?.right || window.innerWidth) - 8;
       const maxWidth = Math.max(160, max - min);
-      const width = Math.min(menuRef.current?.offsetWidth || 288, maxWidth);
-      const start = root.getBoundingClientRect().left;
+      const popup = menuRef.current;
+      const width = Math.min(popup?.offsetWidth || 288, maxWidth);
+      // The offset applies from the popup's containing block, which is the
+      // switcher unless a layout rule makes the switcher static. One such rule
+      // anchored the menu to the whole input column while this measured from
+      // the switcher, pushing the menu past the pane's clipped left edge.
+      const anchor = popup?.offsetParent instanceof HTMLElement ? popup.offsetParent : root;
+      const start = anchor.getBoundingClientRect().left + (anchor.clientLeft || 0);
       const left = Math.max(min, Math.min(start, max - width)) - start;
       setPlacement(left === 0 && width < maxWidth ? null : { left, maxWidth });
     };
@@ -299,6 +305,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
 
       {limitsOpen && provider.kind === "cli" && (
         <div
+          ref={menuRef}
           role="status"
           className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto rounded-lg border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ maxHeight, ...(placement ? { left: placement.left, maxWidth: placement.maxWidth } : null) }}

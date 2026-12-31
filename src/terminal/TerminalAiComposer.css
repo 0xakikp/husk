@@ -2973,6 +2973,9 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   white-space: normal;
   text-overflow: clip;
   overflow-wrap: anywhere;
+  /* Opaque, on the raised material like the other composer menus: at 95% of
+     the canvas, the chat and the prompt read through it. */
+  background: var(--popover, var(--bg-elev));
 }
 
 .model-switcher-option {
@@ -3416,10 +3419,13 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   .composer-full .composer-workspace-menu { left: 0; right: auto; width: min(300px, 100%); }
   .composer-full .composer-footer { gap: 4px 8px; }
   .composer-full .wb-status-left { position: relative; flex: 1 1 100%; width: 100%; }
-  .composer-full .model-switcher { position: static; flex: 1; }
+  .composer-full .model-switcher { flex: 1; }
   .composer-full .model-switcher-select { max-width: 100%; }
+  /* The menus stay anchored to their switcher, as in the dock; ModelSwitcher
+     shifts them to fit between the pane's edges. A static switcher here once
+     anchored them to the input column instead, past the pane's clipped edge. */
   .composer-full .model-switcher-menu,
-  .composer-full .model-switcher-limits { left: 0; right: auto; width: min(320px, 100%); max-width: 100%; box-sizing: border-box; }
+  .composer-full .model-switcher-limits { width: min(320px, calc(100cqw - 32px)); min-width: 0; box-sizing: border-box; }
   .composer-full .composer-agent-picker { max-width: 100px; }
   .composer-full .msg-block-foot { flex-wrap: wrap; }
 }
