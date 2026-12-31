@@ -1,4 +1,4 @@
-# Phase 10D · the developer browser (WS-C) · built, awaiting native verification
+# Phase 10D · the developer browser (WS-C) · integrated; native checks partly run
 
 Authorised by the continuous development authorization and the operator brief of 2026-12-25. Scope: [roadmap](ENGINEERING_ROADMAP.md) §9, "Integrated developer browser". The existing native child-webview browser is extended, not replaced: there is no second browser architecture, no iframe and no new window type besides a preview's own window. Branch `ws/browser`, on `f0e456c`. Evidence, once the native checks in §10 run: `design/review/phase10d/browser/`. Fixtures: `design/phase10d/browser-fixtures/`.
 
@@ -116,7 +116,7 @@ Mutation checks, each rule broken on purpose, one at a time, and restored byte f
 | Workspace | 16: side placement while hidden, side in Focus Mode or a narrow window, side crowding the workspace, width not kept, surface remounted on move, side flag not set or not reported, notices ignored or all counted, hidden and own overlays counted, alerts ignored, layers remounted when previews open, preview layer always shown, background preview active | 16 |
 | Tab strip | 2: credentials in a tab's hover text, a local file to the system browser | 2 |
 
-**Lead fixes from the security review (2026-12-30).** Rust: `channel_delivery` 4 (direct delivery of JSON and bytes, the interceptor registered); `browser` 36, adding the scheme's round trip (a name with `%`), its refusals (hidden, `..`, encoded separators, links out, special files), what it serves (403 without a folder, 405, 404, 413, its headers, HEAD), navigation to missing files, data kept in memory only, local pages through the scheme only, titles without bidirectional controls, the console drain's bound and window titles. Vitest: `address` (query dropped, routes, token-like segments), `previewStore`, `previewContinuation` and `windowCommands` (`frame-src 'none'`). Mutation: the missing-file refusal removed, caught.
+**Lead fixes from the security review (2026-12-30).** Rust: `channel_delivery` 4 (direct delivery of JSON and bytes, the interceptor registered); `browser` 36, adding the scheme's round trip (a name with `%`), its refusals (hidden, `..`, encoded separators, links out, special files), what it serves (403 without a folder, 405, 404, 413, its headers, HEAD), navigation to missing files, data kept in memory only, local pages through the scheme only, titles without bidirectional controls, the console drain's bound and window titles. Vitest: `address` (query dropped, routes, token-like segments), `previewStore`, `previewContinuation` and `windowCommands` (`frame-src 'none'`). Mutation: the missing-file refusal removed, caught. After the native round (`4b23324`): `browser` 37 (no plugin link script; download names from the scheme), `viewport` (a whole number of points across, at exactly the zoom that keeps the chosen width) and `TailscaleSettingsDialog` (its link opens with `openUrl`).
 
 Not testable without a real webview, so left to §10: the main-window-only caller check, download cancellation, popup denial, no focus on creation, link previews off, the website data store, the scheme's content policy and WebKit's permission answers.
 
@@ -149,6 +149,32 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 | 19 | Permissions | In the Vite fixture: Ask for the camera, the microphone, location, and to notify | Each answer reads refused or denied, no system prompt appears, the camera light stays off and Glyph keeps running |
 | 20 | Requests from a local page | With the Vite fixture running and `.env` created (README), on `local-site/index.html` press fetch("style.css"), fetch("../outside.html"), fetch(".env") and fetch and an image from 127.0.0.1:5199 | "read … characters"; "refused: 404" twice; "blocked by the content policy" naming `connect-src` and `img-src` |
 
+### Native results (lead, sandbox build of `6d5ce9a`, 2026-12-30)
+
+Run in Carbon with the fixtures above. The four-appearance repeats of the ◆ rows were not run. The session stopped when the screen locked: every accessibility action and synthetic key is refused while it is locked, and the lead does not unlock it.
+
+| # | Result |
+|---|---|
+| 1 | Pass |
+| 2 | Pass. The tab was kept with its menu's Keep open; a double-click was not sent, because the window is never made key |
+| 3 | Pass: the offer names the address, nothing opens, and a preview in the main area hides behind it |
+| 4 | Pass, through the scheme. `husk preview index.html` in zsh sent the full path. The address field shows the file's path |
+| 5 | Pass for the link one folder up and the symbolic link (not in the folder), the hidden file, the web address (with "open as new preview") and the e-mail link. The download link showed no notice: fixed in `4b23324`, not run again |
+| 6 | `window.open("about.html")` offers "open as new preview", and the second local preview shows About. The `target=_blank` links did nothing: fixed in `4b23324`, not run again |
+| 7 | Pass, with "open in system browser" for the invalid host |
+| 8 | Pass: 2 errors and 1 warning; Clear empties the list |
+| 9 | `window.open`, the download ("No download" for `other.html`, no file written), Glyph's own interface and the e-mail link pass. WebKit refuses "A local file" from a web page before Glyph is asked, so no notice shows; the page stays. `target=_blank`: as in row 6 |
+| 10 | Every size applies, but the page was laid out a CSS pixel off (Tablet 767 × 1023, Mobile 389 × 843). Fixed in `4b23324`, not run again |
+| 11 | Pass: at Glyph zoom 120% the page fills its area at actual size |
+| 12 | Pass: Ctrl+Tab, Ctrl+Shift+Tab, ⌘8 and the Tab Navigator; the page's counter survives every switch; `top` keeps running |
+| 13 | Pass: the main area returns to the tab visited before, Focus Mode hides the column and brings it back, the arrow keys resize it in 24 px steps, and under 660 px it leaves the column. A drag was not sent. With a preview in the main area and another beside it, the status bar is pushed out of view (§11) |
+| 14 | The palette hides the side preview's page. The tab menu and a dialog were not run (screen locked) |
+| 15–18 | Not run (screen locked) |
+| 19 | Pass: camera and microphone refused, location denied, notifications denied; no system prompt |
+| 20 | Pass: "read 1245 characters"; "refused: 404" for `../outside.html` and for `.env`, which exists in the sandbox copy; "blocked by the content policy: connect-src, img-src" |
+
+Found and fixed in this round (`4b23324`): the opener plugin's link script, injected into every webview, cancelled a preview's `target=_blank` clicks and then failed its call; WebKit cannot download from the local scheme, so the download failed before Glyph was asked; and a fractional frame with a rounded zoom laid pages out a CSS pixel narrow.
+
 ## 11. Limits
 
 - **Keys inside the page stay the page's.** While the page has keyboard focus, none of Glyph's shortcuts reach Glyph (menu accelerators still do). Click the chrome to give the keyboard back. Forwarding chosen keys would need a native key monitor on preview webviews.
@@ -158,6 +184,8 @@ Setup: in a Glyph terminal at the repository root, start the Vite fixture (`desi
 - **Sign-ins do not carry over.** Each preview's website data lives in memory only (§2), so signing in to a development app in one preview does not sign in another, and nothing survives a relaunch.
 - **Local pages share one origin** (`glyph-preview://localhost`). Each preview's storage is its own, so two local previews still cannot see each other's.
 - **Detached windows' positions** may be remembered per slot by the window-state plugin.
+- **Two previews at once.** With a preview in the main area and another beside it, the status bar is pushed out of view (P2; with a terminal or an editor in the main area it shows).
+- **A file link on a web page** is refused by WebKit itself, before Glyph is asked, so no notice explains it.
 - **Channel fetches.** Glyph delivers channel messages directly (§2), so Tauri 2.11.5's channel fetch queue, and the race in it that 2.12 fixes, are not used.
 - **Titles are not throttled.** Each title change is cleaned (no control or invisible formatting characters; the first 1,000 characters looked at, 200 kept), but a page can change it as often as it likes.
 - **Upstream checks.** Camera and microphone stay refused only because the app declares no usage description (§2, test-guarded). Tauri's navigation hook lets through an address it cannot parse, without asking Glyph.
@@ -180,4 +208,4 @@ Proposed for later (P2, for the operator's review):
 - **Screenshots and Ask Glyph attachment:** not built. They would need `block2`, the `objc2-app-kit` `NSImage` and `NSBitmapImageRep` features, and an explicit attachment entry point in the composer under the guard's review.
 - **Title throttling** (§11).
 
-**Status:** built and tested by unit and mutation checks; native verification (§10) not yet run.
+**Status:** integrated into `design/transformation` (2026-12-30). Unit and mutation checks pass. Native checks are partly run (§10); rows 5, 6, 9 and 10 need a second run for `4b23324`, and rows 14–18 and the four appearances remain.
