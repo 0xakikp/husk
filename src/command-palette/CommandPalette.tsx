@@ -37,6 +37,7 @@ import {
   ZoomInAreaIcon,
   ZoomOutAreaIcon,
   File01Icon,
+  Files02Icon,
   GitBranchIcon,
   SparklesIcon,
   CloudIcon,
@@ -212,6 +213,7 @@ const ICON_MAP: Record<string, typeof Search01Icon> = {
   "sidebar-remotes": GlobalIcon,
   aws: CloudIcon,
   "open-file": File01Icon,
+  "working-set": Files02Icon,
   "new-tab": PlusSignIcon,
   "run-workflow": PlayIcon,
   "open-clipboard": ClipboardIcon,
@@ -313,7 +315,7 @@ const KIND_HUE: Partial<Record<LauncherKind, LauncherHue>> = {
 };
 const COMMAND_HUE: Record<string, LauncherHue> = {
   "source-control": "scm", git: "scm", github: "scm", diff: "scm",
-  explorer: "files", folder: "files", file: "files", directory: "files",
+  explorer: "files", folder: "files", file: "files", directory: "files", "working-set": "files",
   remotes: "connect", remote: "connect", ssh: "connect", docker: "connect", k8s: "connect", kubernetes: "connect", aws: "connect", cloud: "connect", tailscale: "connect",
   workflow: "flow", workflows: "flow", runbooks: "flow", jobs: "flow",
   ai: "glyph", ask: "glyph", chat: "glyph", suggest: "glyph", explain: "glyph", home: "glyph",

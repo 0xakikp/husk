@@ -727,6 +727,7 @@ it("gives every result the identity its feature wears everywhere, and statuses n
   expect(launcherHue("source-control", "command")).toBe("scm");
   expect(launcherHue("open-folder", "command")).toBe("files");
   expect(launcherHue("preview-file", "command")).toBe("files");
+  expect(launcherHue("working-set", "command")).toBe("files");
   expect(launcherHue("docker", "command")).toBe("connect");
   expect(launcherHue("remotes", "command")).toBe("connect");
   expect(launcherHue("runbooks", "command")).toBe("flow");
