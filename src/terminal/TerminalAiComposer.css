@@ -1591,7 +1591,7 @@
   line-height: 1.5;
 }
 
-.project-lens-error { color: #d9a93f; }
+.project-lens-error { color: var(--glyph-status-warning, var(--status-warning)); }
 
 .project-lens-scripts {
   display: flex;
@@ -1705,7 +1705,7 @@
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
   font-family: inherit;
 }
-.task-mode-card.is-paused .task-mode-status { color: #d9a93f; }
+.task-mode-card.is-paused .task-mode-status { color: var(--glyph-status-warning, var(--status-warning)); }
 .task-mode-card.is-stopped .task-mode-status { color: color-mix(in srgb, var(--destructive) 85%, var(--foreground)); }
 
 .task-mode-head,
@@ -1797,7 +1797,7 @@
 .task-mode-stage.is-review .task-mode-stage-head { color: var(--foreground); }
 .task-mode-stage.is-active .task-mode-stage-mark,
 .task-mode-stage.is-complete .task-mode-stage-mark { color: var(--primary); }
-.task-mode-stage.is-review .task-mode-stage-mark { color: #d9a93f; }
+.task-mode-stage.is-review .task-mode-stage-mark { color: var(--glyph-status-warning, var(--status-warning)); }
 .task-mode-stage.is-failed .task-mode-stage-mark { color: var(--destructive); }
 
 /* The AI's plan from its latest reply (taskMode.ts extractTaskPlan). */

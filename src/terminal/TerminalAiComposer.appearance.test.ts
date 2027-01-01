@@ -110,6 +110,13 @@ it("retains semantic task, stop, connection and streaming accents", () => {
   expect(rule(".composer-pulse-dot")).toContain("animation: pulse-dot");
 });
 
+it("draws warnings in the appearance's warning ink, readable in Light, beside their words", () => {
+  for (const selector of [".project-lens-error", ".task-mode-card.is-paused .task-mode-status", ".task-mode-stage.is-review .task-mode-stage-mark"]) {
+    expect(css).toContain(`\n${selector} { color: var(--glyph-status-warning, var(--status-warning)); }`);
+  }
+  expect(css).not.toMatch(/color:\s*#d9a93f/);
+});
+
 it("gives attachment chips one treatment, a named remove button and the shared tooltip", () => {
   const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
   const head = source.slice(source.indexOf('<div className="wb-composer-head">'), source.indexOf("{runPickerOpen && ("));
