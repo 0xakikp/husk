@@ -3604,13 +3604,13 @@ export function TerminalAiComposer({
                 </div>
                 <div className="composer-session-menu-actions">
                   <button type="button" disabled={busy || automaticBusy} onClick={createDockedChat}>
-                    <HugeiconsIcon icon={PlusSignIcon} size={10} strokeWidth={1.8} /> New chat
+                    <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={1.8} aria-hidden="true" /> New chat
                   </button>
                   <button type="button" disabled={busy || automaticBusy || !activePane} onClick={createPaneChat} title="A conversation that belongs to the focused pane only. Output from other panes is never attached to it.">
-                    <HugeiconsIcon icon={ComputerTerminal02Icon} size={10} strokeWidth={1.8} /> New pane chat
+                    <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} strokeWidth={1.8} aria-hidden="true" /> New pane chat
                   </button>
                   <button type="button" onClick={handleOpenInAiTab}>
-                    <HugeiconsIcon icon={MessageMultiple02Icon} size={10} strokeWidth={1.8} /> Open all chats
+                    <HugeiconsIcon icon={MessageMultiple02Icon} size={14} strokeWidth={1.8} aria-hidden="true" className="composer-session-menu-chats" /> Open all chats
                   </button>
                 </div>
               </div>

@@ -128,3 +128,27 @@ it("gives attachment chips one treatment, a named remove button and the shared t
   expect(toolbar).toContain('aria-label="Attach file"');
   expect(toolbar).not.toContain('title="Attach file"');
 });
+
+it("gives conversation history the chat list's rows, heading voice and mint", () => {
+  const option = rule(".composer-session-option");
+  expect(option).toContain("border-radius: var(--glyph-side-row-radius");
+  expect(option).toContain("gap: var(--glyph-side-row-gap");
+  expect(option).toContain("padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px);");
+  expect(rule(".composer-session-option:hover")).toContain("background: var(--glyph-side-row-hover");
+  expect(rule(".composer-session-option.is-active")).toContain("background: var(--glyph-side-row-selected");
+  expect(rule(".composer-session-option.is-active .composer-session-option-copy strong")).toContain("var(--glyph-side-row-selected-ink");
+  // The conversations' mint, quiet at rest; the accent is not an icon colour here.
+  expect(rule(".composer-session-option-mark")).toMatch(/color: color-mix\(in srgb, var\(--glyph-hue-glyph[^;]*var\(--glyph-hue-quiet/);
+  expect(css).not.toContain(".composer-session-option.is-active .composer-session-option-mark { color: var(--glyph-accent");
+  const heading = rule(".composer-session-group > p");
+  expect(heading).toContain("text-transform: none;");
+  expect(heading).toContain("var(--glyph-type-meta");
+  // Quiet actions, not bordered chips, with a readable glyph.
+  const action = rule(".composer-session-menu-actions button");
+  expect(action).toContain("border: 0;");
+  expect(action).toContain("min-height: var(--glyph-control-md");
+  const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
+  const menu = source.slice(source.indexOf('<div className="composer-session-menu-actions">'), source.indexOf("Open all chats"));
+  expect(menu).not.toMatch(/size=\{10\}/);
+  expect(menu).toContain('className="composer-session-menu-chats"');
+});

@@ -352,6 +352,10 @@
   font-family: inherit;
 }
 
+/* Conversation history is the chat list in a popover: the same rows, states
+   and heading voice as Ask Glyph's chat list (AiTabPanel.css). The head, the
+   group headings and the actions line up with the rows' icons, one float
+   inset plus one row inset from the menu's edge. */
 .composer-session-menu-head,
 .composer-session-menu-actions {
   display: flex;
@@ -359,20 +363,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 7px;
+  padding: 6px calc(var(--glyph-float-inset) + var(--glyph-side-row-pad-inline, 8px));
 }
 
 .composer-session-menu-head {
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  color: color-mix(in srgb, var(--foreground) 76%, transparent);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: var(--glyph-control-lg, 32px);
+  box-sizing: border-box;
+  border-bottom: var(--glyph-border-width) solid var(--glyph-edge-faint, var(--border));
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/1.4 var(--font-sans);
 }
 
 .composer-session-menu-head small {
-  color: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
-  font-size: 12px;
-  font-weight: 400;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-weight-text, 400) var(--glyph-type-meta, 11px)/1.4 var(--font-sans);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -385,44 +389,46 @@
 }
 
 .composer-session-group + .composer-session-group {
-  margin-top: 4px;
+  margin-top: var(--glyph-space-2, 8px);
 }
 
 .composer-session-group > p {
   margin: 0;
-  padding: 6px 8px 3px;
-  color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
-  font: 600 10.5px/1.4 var(--font-sans);
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  padding: 4px var(--glyph-side-row-pad-inline, 8px) 2px;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1.4 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
+/* The menu's 12px corner less its 6px inset: the sidebar row's corner. */
 .composer-session-option {
   position: relative;
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 48px;
   align-items: center;
-  gap: 10px;
+  gap: var(--glyph-side-row-gap, 10px);
   border: 0;
-  border-radius: var(--glyph-radius-sm);
-  padding: 5px 9px;
-  color: var(--muted-foreground);
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
+  padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px);
+  color: var(--glyph-secondary, var(--muted-foreground));
   text-align: left;
   transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
+[data-density="compact"] .composer-session-option { min-height: 40px; }
 
-/* The same states as Ask Glyph's chat list (AiTabPanel.css): a quiet hover,
-   an accent-tinted selection, and the shared inset focus ring. */
+/* The shared sidebar row states: the pointer's row tone, the selection
+   material with the selection ink on the name, and the inset focus ring. */
 .composer-session-option:hover {
-  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5.5%, transparent);
-  color: var(--foreground);
+  background: var(--glyph-side-row-hover, color-mix(in srgb, var(--glyph-text, var(--foreground)) 5%, transparent));
+  color: var(--glyph-text, var(--foreground));
 }
 
 .composer-session-option.is-active {
-  background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 14%, transparent);
-  color: var(--foreground);
+  background: var(--glyph-side-row-selected, var(--glyph-selection));
+  color: var(--glyph-text, var(--foreground));
 }
 
 .composer-session-option:disabled {
@@ -430,16 +436,19 @@
   opacity: .55;
 }
 
-/* The conversation icon on the row scale (AiTabPanel.css): 18px, one stroke. */
+/* The conversation icon on the row scale (AiTabPanel.css): 18px, one stroke,
+   in a quiet mint that comes to full strength under the pointer and on the
+   open chat. */
 .composer-session-option-mark {
   display: inline-flex;
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  color: color-mix(in srgb, var(--muted-foreground) 88%, transparent);
+  width: var(--glyph-icon-lg, 18px);
+  height: var(--glyph-icon-lg, 18px);
+  color: color-mix(in srgb, var(--glyph-hue-glyph, currentColor) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, currentColor));
+  transition: color var(--motion-fast) var(--motion-ease);
 }
 .composer-session-option-mark svg { width: 100%; height: 100%; }
-.composer-session-option.is-active .composer-session-option-mark { color: var(--glyph-accent, var(--primary)); }
+.composer-session-option:is(:hover, .is-active) .composer-session-option-mark { color: var(--glyph-hue-glyph, currentColor); }
 
 .composer-session-option-copy {
   display: flex;
@@ -468,47 +477,55 @@
 }
 
 .composer-session-option-copy strong {
-  color: var(--foreground);
-  font: 500 13px/1.35 var(--font-sans);
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/1.35 var(--font-sans);
 }
+.composer-session-option.is-active .composer-session-option-copy strong { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
 
 .composer-session-option-copy small {
-  color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
-  font-size: 11px;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font-size: var(--glyph-type-meta, 11px);
 }
 
 .composer-session-option time {
-  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
-  font-size: 11px;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font-size: var(--glyph-type-meta, 11px);
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+/* The menu's actions are quiet controls on the float inset: slate glyphs,
+   the pointer's action tone, and Open all chats led by the conversations'
+   mint. */
 .composer-session-menu-actions {
   justify-content: flex-start;
   flex-wrap: wrap;
-  row-gap: 5px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  gap: 2px;
+  padding: var(--glyph-float-inset);
+  border-top: var(--glyph-border-width) solid var(--glyph-edge-faint, var(--border));
 }
 
 .composer-session-menu-actions button {
+  box-sizing: border-box;
   display: inline-flex;
+  min-height: var(--glyph-control-md, 28px);
   align-items: center;
-  gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--glyph-radius-sm);
-  padding: 4px 6px;
-  color: color-mix(in srgb, var(--foreground) 80%, transparent);
-  font-size: 11.5px;
+  gap: var(--glyph-icon-gap, 6px);
+  border: 0;
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
+  padding: 0 var(--glyph-side-row-pad-inline, 8px);
+  background: transparent;
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1 var(--font-sans);
   white-space: nowrap;
-  transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
+.composer-session-menu-actions button svg { flex: none; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); color: var(--glyph-icon-neutral, currentColor); }
+.composer-session-menu-actions button .composer-session-menu-chats { color: var(--glyph-hue-glyph, currentColor); }
 
 .composer-session-menu-actions button:hover {
-  border-color: color-mix(in srgb, var(--primary) 38%, transparent);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  color: var(--primary);
+  background: var(--action-hover-fill, var(--hover));
 }
 
 .composer-session-menu-actions button:disabled {

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -47,6 +48,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 async function render() { await act(async () => root.render(<AiTabPanel onClose={() => {}} onReturnToTerminal={() => {}} />)); }
 
 it("keeps the chat list independent of Maximize, which the persistent header carries in both states", async () => {
@@ -90,6 +92,40 @@ it("gives every chat one conversation icon and says where a terminal chat belong
   // The age shares that quiet line, so the title keeps the row's width.
   expect(row("tab-7").querySelector(".ai-session-row-meta time")).not.toBeNull();
   expect(row("tab-7").querySelector(".ai-session-row-title time")).toBeNull();
+});
+it("heads Not started and Archived like the list's other sections, with a count and a chevron that follows the section", async () => {
+  createSession({ name: "Fresh idea", source: "ai-tab" });
+  const kept = sample("Finished rollout"); updateSession(kept.id, (value) => ({ ...value, archived: true }));
+  await render();
+  const toggles = Array.from(container.querySelectorAll<HTMLButtonElement>(".ai-session-section-toggle"));
+  expect(toggles.map((toggle) => toggle.textContent)).toEqual(["Not started 1", "Archived 1"]);
+  for (const toggle of toggles) {
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.querySelector(".ai-session-section-count")?.textContent).toBe("1");
+    // The chevron turns from the section's state, not from an inline style.
+    expect(toggle.querySelector("svg")?.getAttribute("style")).toBeNull();
+  }
+  await act(async () => toggles[1].click());
+  expect(toggles[1].getAttribute("aria-expanded")).toBe("true");
+  const archived = container.querySelector(`[data-session-id="${kept.id}"]`)!;
+  // Quieter by its section's ink, never by fading the whole row.
+  expect(archived.closest(".ai-session-archive")).not.toBeNull();
+  expect(archived.closest("[class*='opacity-']")).toBeNull();
+});
+it("draws chat rows with the shared sidebar row, one heading voice and the conversations' mint", () => {
+  const css = read("./AiTabPanel.css");
+  expect(css).toMatch(/\.ai-session-row \{[^}]*border-radius: var\(--glyph-side-row-radius/);
+  expect(css).toMatch(/\.ai-session-row-main \{[^}]*gap: var\(--glyph-side-row-gap[^}]*padding: var\(--glyph-side-row-pad-block[^)]*\) var\(--glyph-side-row-pad-inline/);
+  expect(css).toContain(".ai-session-row:not(.is-active):hover { background: var(--glyph-side-row-hover);");
+  expect(css).toContain(".ai-session-row.is-active { background: var(--glyph-side-row-selected");
+  expect(css).toContain(".ai-session-row.is-active .ai-session-row-name { color: var(--glyph-side-row-selected-ink");
+  // Mint marks the conversations, quietly at rest; the accent stays the selection's.
+  expect(css).toMatch(/\.ai-session-row-icon \{[^}]*color: color-mix\(in srgb, var\(--glyph-hue-glyph[^;]*var\(--glyph-hue-quiet/);
+  expect(css).toMatch(/\.ai-session-title svg \{[^}]*color: var\(--glyph-hue-glyph/);
+  expect(css).not.toMatch(/\.ai-session-row[^{]*\{[^}]*color: var\(--glyph-accent[^}]*\}/);
+  // Sentence-case headings on the shared scale: no small capitals, no off-scale sizes.
+  expect(css).not.toMatch(/text-transform: uppercase|\b(?:10\.5|11\.5)px/);
+  expect(read("./AiTabPanel.tsx")).not.toMatch(/text-\[11(?:\.5)?px\]|text-muted-foreground\/40/);
 });
 async function click(label: string) {
   const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.getAttribute("aria-label") === label || item.textContent === label);

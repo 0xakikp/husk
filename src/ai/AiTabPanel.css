@@ -10,26 +10,48 @@
   color: var(--foreground);
 }
 
+/* The title's icon stands over the rows' icons; the last action's glyph over
+   their ages. */
 .ai-session-heading {
   height: 44px;
+  padding: 0 var(--glyph-space-2, 8px) 0 var(--glyph-space-4, 16px);
   border-bottom-color: transparent;
 }
 
-.ai-session-heading > span {
-  font: 600 13px/1.4 var(--font-sans);
+/* The list's title on the row scale, led by the conversations' identity
+   icon in Ask Glyph's mint; its actions are the quiet slate controls of every
+   panel header, on the pointer's action tone. */
+.ai-session-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--glyph-icon-gap, 6px);
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-row, 13px)/1.4 var(--font-sans);
   letter-spacing: 0;
 }
+.ai-session-title svg { flex: none; width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); color: var(--glyph-hue-glyph, currentColor); }
+.ai-session-heading-actions { display: flex; align-items: center; gap: 2px; }
 
 .ai-session-heading button {
   box-sizing: border-box;
+  display: inline-flex;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: var(--glyph-control-md, 28px);
+  height: var(--glyph-control-md, 28px);
+  align-items: center;
+  justify-content: center;
   padding: 0;
+  border: 0;
   border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-icon-neutral, var(--muted-foreground));
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
+.ai-session-heading button:hover { background: var(--action-hover-fill, var(--hover)); color: var(--glyph-icon-strong, var(--foreground)); }
+.ai-session-heading button[aria-pressed="true"] { color: var(--glyph-accent, var(--primary)); }
 .ai-session-heading button svg,
-.ai-session-row-actions svg { width: 16px; height: 16px; flex-shrink: 0; }
+.ai-session-row-actions svg { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); flex-shrink: 0; }
 
 /* Conversation search is the shared inline search field (glyph.css
    "Search"): the field material on its own corners, a 16px search glyph and
@@ -51,22 +73,23 @@
 }
 .ai-session-search input::placeholder { color: var(--glyph-placeholder, var(--muted-foreground)); opacity: 1; }
 
-/* Conversation rows: one 18px conversation icon, a 13px title with the
-   row's whole width to itself, and beneath it a quiet line of what the chat
-   belongs to (a terminal, a workspace) ending in its age. Pin and More take
-   over the age's slot on that line on hover or keyboard focus, so the actions
-   never squeeze or cover the title. Comfortable rows are about 47px; compact
-   density keeps one 36px line with the age beside the title. Corners, states
-   and the focus ring come from the shared geometry (geometry.css). */
+/* Conversation rows are the shared sidebar row (glyph.css "Sidebar rows"):
+   its corner, padding, gap, hover and selection, with the selected name in
+   the selection ink. One conversation icon for every chat, in a quiet mint
+   that comes to full strength under the pointer and on the open chat; a
+   13px title with the row's whole width to itself, and beneath it a quiet
+   line of what the chat belongs to (a terminal, a workspace) ending in its
+   age. Pin and More take over the age's slot on that line on hover or
+   keyboard focus, so the actions never squeeze or cover the title.
+   Comfortable rows are a name over one detail line, 48px; compact density
+   keeps one 28px line with the age beside the title. */
 .ai-tab-panel {
-  --ai-row-height: 46px;
-  --ai-row-icon: 18px;
-  --ai-row-hover: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5.5%, transparent);
-  --ai-row-selected: color-mix(in srgb, var(--glyph-accent, var(--primary)) 14%, transparent);
+  --ai-row-height: 48px;
+  --ai-row-icon: var(--glyph-icon-lg, 18px);
 }
 [data-density="compact"] .ai-tab-panel {
-  --ai-row-height: 36px;
-  --ai-row-icon: 16px;
+  --ai-row-height: 28px;
+  --ai-row-icon: var(--glyph-icon-md, 16px);
 }
 .ai-session-row {
   position: relative;
@@ -74,12 +97,12 @@
   min-width: 0;
   min-height: var(--ai-row-height);
   align-items: center;
-  border-radius: var(--glyph-radius-md);
-  color: var(--muted-foreground);
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
+  color: var(--glyph-secondary, var(--muted-foreground));
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-.ai-session-row:not(.is-active):hover { background: var(--ai-row-hover); color: var(--foreground); }
-.ai-session-row.is-active { background: var(--ai-row-selected); color: var(--foreground); }
+.ai-session-row:not(.is-active):hover { background: var(--glyph-side-row-hover); color: var(--glyph-text, var(--foreground)); }
+.ai-session-row.is-active { background: var(--glyph-side-row-selected, var(--glyph-selection)); color: var(--glyph-text, var(--foreground)); }
 .ai-session-row-main {
   box-sizing: border-box;
   display: flex;
@@ -87,8 +110,8 @@
   flex: 1 1 auto;
   align-self: stretch;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: var(--glyph-side-row-gap, 10px);
+  padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px);
   border: 0;
   border-radius: inherit;
   background: none;
@@ -101,12 +124,11 @@
   flex: none;
   width: var(--ai-row-icon);
   height: var(--ai-row-icon);
-  color: color-mix(in srgb, var(--muted-foreground) 88%, transparent);
+  color: color-mix(in srgb, var(--glyph-hue-glyph, currentColor) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, currentColor));
   transition: color var(--motion-fast) var(--motion-ease);
 }
 .ai-session-row-icon svg { width: 100%; height: 100%; }
-.ai-session-row:hover .ai-session-row-icon { color: var(--foreground); }
-.ai-session-row.is-active .ai-session-row-icon { color: var(--glyph-accent, var(--primary)); }
+.ai-session-row:is(:hover, .is-active) .ai-session-row-icon { color: var(--glyph-hue-glyph, currentColor); }
 .ai-session-row-text {
   display: flex;
   min-width: 0;
@@ -115,36 +137,39 @@
   gap: 2px;
 }
 .ai-session-row-title { display: flex; min-width: 0; }
+/* The weight stays put when a row is chosen, so its name never reflows;
+   the selection ink marks it. */
 .ai-session-row-name {
   min-width: 0;
   overflow: hidden;
-  color: var(--foreground);
-  font: 500 13px/1.35 var(--font-sans);
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/1.35 var(--font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ai-session-row.is-active .ai-session-row-name { font-weight: 560; }
+.ai-session-row.is-active .ai-session-row-name { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
 .ai-session-row-meta {
   display: flex;
   min-width: 0;
   align-items: baseline;
   gap: 6px;
-  color: var(--muted-foreground);
-  font: 11.5px/1.35 var(--font-sans);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-type-meta, 11px)/1.35 var(--font-sans);
 }
 .ai-session-row-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-session-state-badge { flex: none; font-weight: 500; }
+/* A state is always a word; its colour only reinforces it. */
+.ai-session-state-badge { flex: none; font-weight: var(--glyph-weight-medium, 500); }
 .ai-session-state-badge.is-thinking { color: var(--glyph-secondary, var(--muted-foreground)); }
 .ai-session-state-badge.is-edits { color: var(--glyph-accent, var(--primary)); }
-.ai-session-state-badge.is-failure { color: var(--glyph-warn, #d9a23a); }
+.ai-session-state-badge.is-failure { color: var(--glyph-status-warning, var(--glyph-warn)); }
 /* The age ends the quiet line, in a slot as wide as the two actions that
    replace it there. */
 .ai-session-row-time {
   flex: none;
   width: 52px;
   margin-left: auto;
-  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
-  font: 11px/1.35 var(--font-sans);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-type-meta, 11px)/1.35 var(--font-sans);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -156,10 +181,11 @@
 [data-density="compact"] .ai-session-row-title { flex: 1 1 auto; }
 [data-density="compact"] .ai-session-row-meta { flex: none; }
 [data-density="compact"] :is(.ai-session-row-where, .ai-session-state-badge) { display: none; }
-/* On the quiet line, over the age: the title line above stays whole. */
+/* On the quiet line, over the age: the title line above stays whole. The
+   glyphs' outer edge lines up with the age's. */
 .ai-session-row-actions {
   position: absolute;
-  right: 8px;
+  right: calc(var(--glyph-side-row-pad-inline, 8px) - 4px);
   bottom: 2px;
   display: flex;
   gap: 2px;
@@ -174,6 +200,7 @@
 .ai-session-row:hover .ai-session-row-time,
 .ai-session-row:focus-within .ai-session-row-time,
 .ai-session-row:has(.ai-session-more[data-state="open"]) .ai-session-row-time { opacity: 0; }
+/* Concentric with the row: its 6px corner less the 2px inset. */
 .ai-session-action {
   box-sizing: border-box;
   display: inline-flex;
@@ -184,12 +211,13 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: var(--glyph-radius-sm);
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
-  color: var(--muted-foreground);
+  color: var(--glyph-icon-neutral, var(--muted-foreground));
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 .ai-session-action:hover,
-.ai-session-action[data-state="open"] { background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent); color: var(--foreground); }
+.ai-session-action[data-state="open"] { background: var(--action-hover-fill, color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent)); color: var(--glyph-icon-strong, var(--foreground)); }
 .ai-session-action[aria-pressed="true"] { color: var(--glyph-accent, var(--primary)); }
 .ai-session-rename {
   box-sizing: border-box;
@@ -201,8 +229,8 @@
   border: var(--glyph-border-width) solid var(--glyph-focus-color);
   border-radius: var(--glyph-radius-sm);
   background: var(--glyph-field, var(--muted));
-  color: var(--foreground);
-  font: 500 13px/1.35 var(--font-sans);
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/1.35 var(--font-sans);
   outline: none;
 }
 /* Hover tooltip: the full title and the latest line, on the popover material. */
@@ -218,50 +246,76 @@
   color: var(--popover-foreground, var(--foreground));
   box-shadow: var(--elev-1);
 }
-.ai-session-tooltip strong { font: 600 12px/1.4 var(--font-sans); overflow-wrap: anywhere; }
-.ai-session-tooltip small { color: var(--muted-foreground); font: 11px/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.ai-session-tooltip strong { font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.ai-session-tooltip small { color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/1.4 var(--font-sans); overflow-wrap: anywhere; }
 .ai-session-tooltip span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  color: var(--muted-foreground);
-  font: 11.5px/1.45 var(--font-sans);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-type-small, 12px)/1.45 var(--font-sans);
 }
 
+/* One heading voice for every part of the list, as in the sidebars:
+   sentence case on the section-heading scale, in the secondary ink, lined
+   up with the rows' icons. Dates and workspaces head their rows; Not started
+   and Archived are the same heading as a toggle, with a count and a chevron
+   that turns as the section opens. */
+.ai-session-date,
 .ai-session-section-toggle {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--glyph-radius-sm);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: 500 11.5px/1.4 var(--font-sans);
-}
-.ai-session-section-toggle:hover { color: var(--foreground); background: color-mix(in srgb, var(--hover) 60%, transparent); }
-.ai-session-section-count { margin-left: auto; font-variant-numeric: tabular-nums; }
-
-/* Group headings: small capitals over the rows, as CORE's section labels. */
-.ai-session-date {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--glyph-icon-gap, 6px);
   margin: 0;
-  padding: 8px 10px 4px;
-  color: color-mix(in srgb, var(--muted-foreground) 90%, transparent);
-  font: 600 10.5px/1.4 var(--font-sans);
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  padding: 4px var(--glyph-side-row-pad-inline, 8px) 2px;
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1.4 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
 }
-.ai-session-date svg { width: 12px; height: 12px; flex: none; }
+.ai-session-date svg { width: 12px; height: 12px; flex: none; color: var(--glyph-icon-neutral, currentColor); }
+.ai-session-section-toggle {
+  width: 100%;
+  min-height: var(--glyph-control-sm, 24px);
+  padding-block: 0;
+  border: 0;
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.ai-session-section-toggle:hover:not(:disabled) { background: var(--glyph-side-row-hover); color: var(--glyph-text, var(--foreground)); }
+.ai-session-section-toggle:disabled { cursor: default; }
+.ai-session-section-toggle svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--glyph-icon-neutral, currentColor);
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.ai-session-section-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ai-session-section-count { margin-left: auto; font-weight: var(--glyph-weight-text, 400); font-variant-numeric: tabular-nums; }
+.ai-session-unstarted { margin-top: var(--glyph-space-2, 8px); }
+.ai-session-section-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+/* Archived chats sit under a hairline and read a step quieter, without
+   fading below a readable contrast. */
+.ai-session-archive {
+  margin-top: var(--glyph-space-3, 12px);
+  padding-top: var(--glyph-space-2, 8px);
+  border-top: var(--glyph-border-width) solid var(--glyph-edge-faint, var(--border));
+}
+.ai-session-archive .ai-session-row:not(.is-active) .ai-session-row-name { color: var(--glyph-secondary, var(--muted-foreground)); }
+.ai-session-archive .ai-session-row:not(:hover, .is-active) .ai-session-row-icon { color: var(--glyph-icon-faint, currentColor); }
 
-.ai-session-empty { font-size: 12px; color: var(--muted-foreground); }
-.ai-session-list > div > button { font: 12px/1.5 var(--font-sans); }
+.ai-session-empty {
+  padding: var(--glyph-space-5, 20px) var(--glyph-space-2, 8px);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: var(--glyph-type-small, 12px)/1.5 var(--font-sans);
+  text-align: center;
+}
 /* The shared ring, drawn inside: rows, actions and the search field are
    traced on their own corners and never clipped by the scrolling list. */
 .ai-session-sidebar button:focus-visible,
@@ -271,28 +325,70 @@
   outline-offset: calc(var(--glyph-focus-width) * -1);
 }
 
+/* The delete prompt: a raised card on the panel's hairline, its title on the
+   row scale, the consequence in the secondary ink, and two quiet buttons on
+   the control scale. Delete says so in words, with the danger ink. */
 .ai-session-delete-confirm {
   flex: 0 0 auto;
-  padding: 12px;
-  margin: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-sm);
-  background: var(--bg);
-  font: 12px/1.5 var(--font-sans);
+  padding: var(--glyph-space-3, 12px);
+  margin: var(--glyph-space-2, 8px);
+  border: var(--glyph-border-width) solid var(--glyph-edge, var(--border));
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-raised, var(--bg));
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-type-small, 12px)/1.5 var(--font-sans);
   overflow-wrap: anywhere;
 }
-.ai-session-delete-confirm strong { font-weight: 600; }
-.ai-session-delete-confirm p { margin: 6px 0 10px; color: var(--muted-foreground); }
+.ai-session-delete-confirm strong { font: var(--glyph-weight-strong, 600) var(--glyph-type-row, 13px)/1.4 var(--font-sans); }
+.ai-session-delete-confirm p { margin: 4px 0 var(--glyph-space-3, 12px); color: var(--glyph-secondary, var(--muted-foreground)); }
 .ai-session-delete-confirm > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .ai-session-delete-confirm button {
-  min-height: 30px;
-  padding: 4px 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-xs);
+  box-sizing: border-box;
+  min-height: var(--glyph-control-md, 28px);
+  padding: 0 10px;
+  border: var(--glyph-border-width) solid var(--glyph-edge, var(--border));
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1 var(--font-sans);
+  transition: background-color var(--motion-fast) var(--motion-ease);
 }
-.ai-session-delete-confirm button:hover:not(:disabled) { background: var(--hover); }
-.ai-session-delete-confirm .ai-session-delete-accept { color: var(--destructive); }
+.ai-session-delete-confirm button:hover:not(:disabled) { background: var(--action-hover-fill, var(--hover)); }
+.ai-session-delete-confirm .ai-session-delete-accept { color: var(--glyph-status-danger, var(--destructive)); }
 .ai-session-delete-confirm button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* AI turned off: the Ask empty state's composition, with the Glyph mark in
+   the unavailable ink and one way to turn it back on. */
+.ai-tab-disabled {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--glyph-space-3, 12px);
+  padding: var(--glyph-space-5, 20px);
+  text-align: center;
+}
+.ai-tab-disabled-mark { display: inline-flex; color: var(--glyph-icon-faint, var(--muted-foreground)); }
+.ai-tab-disabled-copy { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ai-tab-disabled-copy h3 { margin: 0; color: var(--glyph-text, var(--foreground)); font: var(--glyph-weight-strong, 600) var(--glyph-type-title, 15px)/1.3 var(--font-sans); }
+.ai-tab-disabled-copy p { max-width: 44ch; margin: 0; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-row, 13px)/1.5 var(--font-sans); }
+.ai-tab-disabled-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: var(--glyph-control-md, 28px);
+  align-items: center;
+  gap: var(--glyph-icon-gap, 6px);
+  padding: 0 var(--glyph-space-3, 12px);
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 12%, transparent);
+  color: var(--glyph-accent, var(--primary));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1 var(--font-sans);
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.ai-tab-disabled-action:hover { background: color-mix(in srgb, var(--glyph-accent, var(--primary)) 18%, transparent); }
+.ai-tab-disabled-action svg { flex: none; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); }
 
 .ai-session-backdrop {
   position: absolute;

@@ -518,15 +518,14 @@ export function AiTabPanel({
           title="Drag or use arrow keys to resize"
         />}
         <div className="ai-session-heading flex h-9 shrink-0 items-center justify-between border-b border-border/50 px-3">
-          <span className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-foreground tracking-tight">
-            <HugeiconsIcon icon={MessageMultiple02Icon} size={13} strokeWidth={1.75} />
+          <span className="ai-session-title">
+            <HugeiconsIcon icon={MessageMultiple02Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
             Chats
           </span>
-          <div className="flex items-center gap-0.5">
+          <div className="ai-session-heading-actions">
             <button
               type="button"
               onClick={() => setPrefs({ aiSidebarGrouping: grouping === "workspace" ? "date" : "workspace" })}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors aria-pressed:text-primary"
               title={grouping === "workspace" ? "Group by date" : "Group by workspace"}
               aria-label="Group by workspace"
               aria-pressed={grouping === "workspace"}
@@ -536,7 +535,6 @@ export function AiTabPanel({
             <button
               type="button"
               onClick={closeSidebar}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               title={compact ? "Close chats" : "Hide the chat list; Chats in the header shows it again"}
               aria-label={compact ? "Close chats" : "Hide chats"}
             >
@@ -548,7 +546,6 @@ export function AiTabPanel({
                 const s = createSession({ source: "ai-tab" });
                 selectSession(s.id);
               }}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
               title="New chat"
               aria-label="New chat"
             >
@@ -573,7 +570,7 @@ export function AiTabPanel({
         </div>
         <div className="ai-session-list flex-1 overflow-y-auto p-2" aria-label="Conversations">
           {groupedActive.length === 0 && pinnedList.length === 0 && archivedList.length === 0 && unstartedList.length === 0 ? (
-            <div className="ai-session-empty px-2 py-6 text-center text-[11.5px] text-muted-foreground/40" role="status">
+            <div className="ai-session-empty" role="status">
               {query.trim() ? "No matching chats" : "No chats yet"}
             </div>
           ) : (
@@ -597,26 +594,26 @@ export function AiTabPanel({
 
           {unstartedList.length > 0 && <div className="ai-session-unstarted">
             <button type="button" className="ai-session-section-toggle" aria-expanded={showUnstarted} onClick={() => setShowUnstarted((value) => !value)}>
-              <span>Not started</span><span className="ai-session-section-count">{unstartedList.length}</span>
-              <HugeiconsIcon icon={ArrowRight01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: showUnstarted ? "rotate(90deg)" : undefined }} />
+              <span>Not started</span>{" "}<span className="ai-session-section-count">{unstartedList.length}</span>
+              <HugeiconsIcon icon={ArrowRight01Icon} size={12} strokeWidth={1.8} aria-hidden="true" />
             </button>
-            {showUnstarted && <div className="flex flex-col gap-0.5 mt-1">{unstartedList.map((session) => sessionRow(session))}</div>}
+            {showUnstarted && <div className="ai-session-section-rows">{unstartedList.map((session) => sessionRow(session))}</div>}
           </div>}
 
           {archivedList.length > 0 && (
-            <div className="mt-3 pt-2 border-t border-border/30">
+            <div className="ai-session-archive">
               <button
                 type="button"
                 onClick={() => setShowArchived((v) => !v)}
                 aria-expanded={Boolean(query.trim()) || showArchived}
                 disabled={Boolean(query.trim())}
-                className="flex w-full items-center justify-between px-2 py-1 text-[11.5px] text-muted-foreground/60 hover:text-foreground transition-colors"
+                className="ai-session-section-toggle"
               >
-                <span>Archived ({archivedList.length})</span>
-                <HugeiconsIcon icon={ArrowRight01Icon} size={11} strokeWidth={1.8} aria-hidden="true" style={{ transform: query.trim() || showArchived ? "rotate(90deg)" : undefined }} />
+                <span>Archived</span>{" "}<span className="ai-session-section-count">{archivedList.length}</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={12} strokeWidth={1.8} aria-hidden="true" />
               </button>
               {(query.trim() || showArchived) && (
-                <div className="flex flex-col gap-0.5 mt-1 opacity-70">
+                <div className="ai-session-section-rows">
                   {archivedList.map((s) => sessionRow(s, true))}
                 </div>
               )}
@@ -661,23 +658,21 @@ export function AiTabPanel({
             onToggleMaximize={onToggleMaximize}
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+          <div className="ai-tab-disabled">
             {!sidebarVisible && <button type="button" className="composer-session-list-btn" onClick={showSidebar}>Chats</button>}
-            <div className="composer-avatar-lg opacity-40"><GlyphMark size={22} /></div>
-            <div className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold text-foreground">AI is disabled</h3>
-              <p className="max-w-[260px] text-[11px] text-muted-foreground">
-                Enable AI in Settings to use Ask Glyph chat, command suggestions, and inline assistance.
-              </p>
+            <span className="ai-tab-disabled-mark" aria-hidden="true"><GlyphMark size={22} /></span>
+            <div className="ai-tab-disabled-copy">
+              <h3>AI is disabled</h3>
+              <p>Enable AI in Settings to use Ask Glyph chat, command suggestions, and inline assistance.</p>
             </div>
             <button
               type="button"
               onClick={() => {
                 window.dispatchEvent(new CustomEvent("husk:open-settings"));
               }}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-3 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/15"
+              className="ai-tab-disabled-action"
             >
-              <HugeiconsIcon icon={Settings01Icon} size={12} strokeWidth={1.75} />
+              <HugeiconsIcon icon={Settings01Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
               Open Settings
             </button>
           </div>
