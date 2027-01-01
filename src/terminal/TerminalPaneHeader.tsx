@@ -49,6 +49,16 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
           </svg>
           <span className="pane-label-text">{label}</span>
         </button>
+        {maximized && onToggleMaximize && (
+          /* Maximizing hides the other panes; the way back stays in view on
+             the pane that is left, not only in its menu or a double-click. */
+          <button type="button" className="pane-restore" aria-label="Restore split layout"
+            title="Restore split layout · or double-click the pane name" onClick={toggleSize}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 2.5V6H2.5M10 13.5V10h3.5M13.5 6H10V2.5M2.5 10H6v3.5" />
+            </svg>
+          </button>
+        )}
         {onMoveToTab && (
           <button type="button" className="pane-move" aria-label={`Move ${label} to new tab`}
             title="Move to new tab" onClick={onMoveToTab}>

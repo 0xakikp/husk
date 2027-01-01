@@ -35,14 +35,16 @@ it("provides keyboard navigation without changing the selected view until activa
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
   expect(document.activeElement).toBe(first);
   await act(async () => first.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Tools");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Timeline");
   expect(select).not.toHaveBeenCalled();
   await act(async () => (document.activeElement as HTMLButtonElement).click());
-  expect(select).toHaveBeenCalledWith("tools-hub");
+  expect(select).toHaveBeenCalledWith("timeline");
 });
 it("reserves a full-size More button instead of squeezing the rail", () => {
-  expect(visibleRailSlots(292)).toBe(7);
-  expect(visibleRailSlots(252)).toBe(5);
+  // 8px padding, seven 40px targets 4px apart and two 9px group rules.
+  expect(visibleRailSlots(338)).toBe(7);
+  // One pixel short, the sixth destination gives its slot to More.
+  expect(visibleRailSlots(337)).toBe(5);
   expect(visibleRailSlots(52)).toBe(0);
   expect(sidebarRailParent("sftp")).toBe("remotes");
   expect(sidebarRailParent("workflows" as SidebarViewId)).toBe("workflows");
@@ -50,17 +52,18 @@ it("reserves a full-size More button instead of squeezing the rail", () => {
 it("shows the active hidden destination in More and retains access to it", async () => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 44, height: 252 } as DOMRect);
   const select = vi.fn();
-  await act(async () => root.render(createElement(SidebarRail, { view: "docker", onSelectView: select })));
-  const more = container.querySelector<HTMLButtonElement>('[aria-label="More sections (Tools active)"]')!;
+  await act(async () => root.render(createElement(SidebarRail, { view: "timeline", onSelectView: select })));
+  const more = container.querySelector<HTMLButtonElement>('[aria-label="More sections (Timeline active)"]')!;
   expect(more).not.toBeNull();
   expect(more.classList.contains("is-active")).toBe(true);
   expect(container.querySelectorAll(".sidebar-rail-button.is-active")).toHaveLength(1);
-  expect(container.querySelectorAll("[data-rail-button]")).toHaveLength(6);
+  // 252px holds the code and infrastructure groups, then More.
+  expect(container.querySelectorAll("[data-rail-button]")).toHaveLength(5);
   await act(async () => more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((node) => node.textContent === "Tools")!;
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((node) => node.textContent === "Timeline")!;
   expect(item.getAttribute("aria-checked")).toBe("true");
   await act(async () => item.click());
-  expect(select).toHaveBeenCalledWith("tools-hub");
+  expect(select).toHaveBeenCalledWith("timeline");
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: select })));
   expect(container.querySelector('[aria-label="More sections"]')?.classList.contains("is-active")).toBe(false);
   expect(container.querySelector('[aria-label="Files"]')?.classList.contains("is-active")).toBe(true);
@@ -98,27 +101,28 @@ it("wraps vertical focus from first to last without opening the overflow menu", 
 
 it("preserves keyboard focus when a resize moves the focused destination into or out of More", async () => {
   let height = 600;
-  let resize = () => {};
+  let resize: (() => void) | null = null;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 44, height } as DOMRect));
+  // The rail's observer is the first; tooltips positioned later add their own.
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: () => void) { resize = callback; }
+    constructor(callback: () => void) { resize ??= callback; }
     observe() {}
     unobserve() {}
     disconnect() {}
   });
   await act(async () => root.render(createElement(SidebarRail, { view: "docker", onSelectView: vi.fn() })));
   container.querySelector<HTMLButtonElement>('[aria-label="Tools"]')!.focus();
-  height = 252;
-  await act(async () => resize());
+  height = 200;
+  await act(async () => resize!());
   expect(document.activeElement?.getAttribute("aria-label")).toBe("More sections (Tools active)");
   height = 600;
-  await act(async () => resize());
+  await act(async () => resize!());
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Tools");
 });
 
 it("keeps Settings at the foot of the rail and out of More", async () => {
-  expect(visibleRailSlots(292, 1)).toBe(5);
-  expect(visibleRailSlots(332, 1)).toBe(7);
+  expect(visibleRailSlots(292, 1)).toBe(4);
+  expect(visibleRailSlots(382, 1)).toBe(7);
   const settings = vi.fn();
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenSettings: settings, settingsActive: true })));
   const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
@@ -131,15 +135,16 @@ it("keeps Settings at the foot of the rail and out of More", async () => {
 });
 
 it("starts the rail with Home, outside More, and opens it only when chosen", async () => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 44, height: 292 } as DOMRect);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 44, height: 338 } as DOMRect);
   const home = vi.fn();
   const select = vi.fn();
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: select, onOpenHome: home, onOpenSettings: vi.fn() })));
   const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
   expect(buttons[0].getAttribute("aria-label")).toBe("Home");
   expect(buttons[0].getAttribute("aria-pressed")).toBe("false");
-  // Home and Settings are both reserved: 292px holds four destinations and More.
-  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Home", "Files", "Source control", "Remotes", "Workflows", "More sections", "Settings"]);
+  // Home and Settings are both reserved, and a rule sets Home apart: 338px
+  // holds the code and infrastructure groups and More.
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Home", "Files", "Source control", "Remotes", "Tools", "More sections", "Settings"]);
   expect(home).not.toHaveBeenCalled();
   await act(async () => buttons[0].click());
   expect(home).toHaveBeenCalledOnce();
@@ -148,4 +153,34 @@ it("starts the rail with Home, outside More, and opens it only when chosen", asy
   const active = container.querySelector('[aria-label="Home"]')!;
   expect(active.getAttribute("aria-pressed")).toBe("true");
   expect(active.classList.contains("is-active")).toBe(true);
+});
+
+it("sets the three destination groups and Home apart with quiet rules", async () => {
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenHome: vi.fn() })));
+  const sequence = [...container.querySelector("nav")!.children].map((node) => node.classList.contains("sidebar-rail-rule") ? "|" : node.getAttribute("aria-label"));
+  expect(sequence).toEqual(["Home", "|", "Files", "Source control", "|", "Remotes", "Tools", "|", "Workflows", "Notes", "Timeline"]);
+  expect([...container.querySelectorAll(".sidebar-rail-rule")].every((rule) => rule.getAttribute("aria-hidden") === "true")).toBe(true);
+});
+
+it("draws every destination at one icon size and shows the changes badge only when Git reports changes", async () => {
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), changedCount: 3, onOpenSettings: vi.fn() })));
+  expect(new Set([...container.querySelectorAll("[data-rail-button] svg")].map((icon) => icon.getAttribute("width")))).toEqual(new Set(["20"]));
+  const git = container.querySelector('[aria-label="Source control"]')!;
+  expect(git.querySelector(".sidebar-rail-badge")?.textContent).toBe("3");
+  expect(git.getAttribute("aria-description")).toBe("3 changed files");
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), changedCount: 0 })));
+  expect(container.querySelector(".sidebar-rail-badge")).toBeNull();
+  expect(container.querySelector('[aria-label="Source control"]')?.hasAttribute("aria-description")).toBe(false);
+});
+
+it("names the sidebar shortcut on the current destination only, in its tooltip and to assistive tech", async () => {
+  const { IS_MAC } = await import("@/lib/platform");
+  await act(async () => root.render(createElement(SidebarRail, { view: "vault", onSelectView: vi.fn() })));
+  expect([...container.querySelectorAll("[aria-keyshortcuts]")].map((button) => [button.getAttribute("aria-label"), button.getAttribute("aria-keyshortcuts")]))
+    .toEqual([["Notes", IS_MAC ? "Meta+B" : "Control+B"]]);
+  const notes = container.querySelector<HTMLButtonElement>('[aria-label="Notes"]')!;
+  await act(async () => notes.focus());
+  const tip = document.body.querySelector(".sidebar-rail-tip")!;
+  expect(tip.querySelector(".sidebar-rail-tip-label")?.textContent).toBe("Notes");
+  expect(tip.querySelector("kbd")?.textContent).toBe(IS_MAC ? "⌘B" : "Ctrl+B");
 });

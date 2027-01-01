@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { GithubIcon } from "@hugeicons/core-free-icons";
 import { displayEntryName } from "../explorer/entryNames";
 import { openSettingsTo } from "../settings/settingsNavigation";
 import { accountName, cliInfo, ghVersion, sameAccount, supportsChosenAccounts, type AccountRef, type CliInfo, type GitHubAccount } from "../connections/connectionModel";
@@ -156,12 +158,14 @@ export function RepositoryAccountLine({ repoRoot, read, workspace, request, onRe
       : `Repositories in ${folderName(folder)} have no default account now.`);
   };
 
+  // The account leads; where it comes from follows in the secondary tone,
+  // as in the status bar's menu, and gives way first in a narrow sidebar.
   const line = !read ? "Reading the GitHub account…" : read.error ? "Could not read the GitHub account"
-    : effective ? `GitHub as ${effectiveName(effective, store.accounts)} · ${shortSource(effective)}` : "No GitHub remote";
+    : effective ? <>GitHub as {effectiveName(effective, store.accounts)}<span className="git-account-source"> · {shortSource(effective)}</span></> : "No GitHub remote";
   return <div className="git-identity git-account">
     <button type="button" ref={toggleRef} className="git-identity-toggle" data-problem={mismatch ? true : undefined} aria-expanded={open} aria-controls={regionId}
-      title={effective ? `Glyph’s GitHub requests for this repository use ${effectiveName(effective, store.accounts)}. Choose the account.` : "Choose the GitHub account for this repository"} onClick={toggle}>
-      <span className="git-identity-text">{line}</span><span className="git-identity-chevron" aria-hidden="true">⌄</span>
+      title={effective ? `Glyph’s GitHub requests for this repository use ${effectiveName(effective, store.accounts)} (${shortSource(effective)}). Choose the account.` : "Choose the GitHub account for this repository"} onClick={toggle}>
+      <HugeiconsIcon icon={GithubIcon} size={14} strokeWidth={1.7} aria-hidden="true" focusable="false" /><span className="git-identity-text">{line}</span><span className="git-identity-chevron" aria-hidden="true">⌄</span>
       {mismatch && <span className="git-account-mismatch">pushes as {mismatch.uses ? accountName({ host: mismatch.assigned.host, login: mismatch.uses }, store.accounts) : "another sign-in"}</span>}
     </button>
     {open && <div id={regionId} className="git-identity-details" role="region" aria-label="GitHub account for this repository" onKeyDown={close}>

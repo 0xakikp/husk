@@ -55,10 +55,6 @@
   height: 1px;
   border-radius: 0;
 }
-:root[data-theme="dark"][data-dark-theme="pitch-black"] .precision-sidebar-panel .enode.active {
-  background: var(--pitch-selection) !important;
-  color: var(--text-strong) !important;
-}
 :root[data-theme="dark"][data-dark-theme="pitch-black"] .sidebar-rail-button.is-active {
   background: var(--pitch-selection);
   color: var(--chrome-accent);

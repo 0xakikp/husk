@@ -1,0 +1,195 @@
+/* Working set (E3): CORE's quiet section at the foot of the Files sidebar, not
+   a second panel and not a stack of cards. Its heading carries an icon in the
+   sidebar heading voice, each group is a disclosure with a count, and rows
+   share the tree's columns (a root file's icon sits at 22 px: 6 px indent,
+   12 px caret, 4 px gap), row height, corner and states. Its top edge is the
+   resize seam between the tree and the set. */
+.working-set {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 40%;
+  padding: 2px 8px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--glyph-line, var(--border)) 45%, transparent);
+}
+/* A dragged height holds until the window leaves the tree too little room. */
+.working-set[data-sized] {
+  max-height: calc(100% - 96px);
+  min-height: 88px;
+}
+
+/* The resting line is the section's own top border; hover, drag and focus
+   draw the sidebar seam's accent line over it (SidebarHost.css). */
+.working-set-seam {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  right: 6px;
+  height: 1px;
+  z-index: 3;
+  cursor: ns-resize;
+  outline: none;
+}
+.working-set-seam.husk-resize-seam::before {
+  inset: -5px 0;
+  pointer-events: auto;
+}
+.working-set-seam.husk-resize-seam::after {
+  inset: 0;
+  width: auto;
+  height: 1px;
+  border-radius: 0;
+  transform: none;
+  background: transparent;
+  box-shadow: none;
+}
+.working-set-seam.husk-resize-seam:is(:hover, :active, :focus-visible, [data-dragging="true"])::after {
+  width: auto;
+  height: 2px;
+  background: var(--chrome-accent, var(--primary));
+  box-shadow: none;
+}
+
+.working-set-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--glyph-node, 31px);
+  padding: 0 6px;
+  border-radius: var(--glyph-radius-sm);
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 560 12px/1.2 var(--font-sans);
+  letter-spacing: 0;
+  text-align: left;
+}
+.working-set-head-icon { flex: 0 0 16px; color: var(--glyph-secondary, var(--text-muted)); }
+.working-set-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.working-set-head::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 2px auto;
+  border-right: 1.5px solid var(--glyph-secondary, currentColor);
+  border-bottom: 1.5px solid var(--glyph-secondary, currentColor);
+  transform: rotate(45deg);
+  opacity: .8;
+}
+.working-set-head[aria-expanded="false"]::after { margin-bottom: 0; transform: rotate(-45deg); }
+.working-set-head:hover { color: var(--glyph-text, var(--foreground)); background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent)); }
+.working-set-count, .working-set-group-count {
+  flex: 0 0 auto;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 500 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.working-set-groups { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.working-set-group + .working-set-group { margin-top: 4px; }
+.working-set-group-title { margin: 0; font: inherit; }
+.working-set-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: calc(var(--glyph-node, 31px) - 5px);
+  padding: 0 8px 0 6px;
+  border-radius: var(--glyph-radius-sm);
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 500 11.5px/1.3 var(--font-sans);
+  letter-spacing: 0;
+  text-align: left;
+}
+.working-set-group-head:hover { color: var(--glyph-text, var(--foreground)); background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent)); }
+.working-set-caret { display: inline-flex; flex: 0 0 12px; justify-content: center; }
+.working-set-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.working-set-group-count { margin-left: auto; padding-left: 8px; }
+
+.working-set-empty { margin: 2px 6px 4px; color: var(--glyph-secondary, var(--text-muted)); font: 12px/1.45 var(--font-sans); }
+
+.working-set-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--glyph-radius-sm);
+  transition: background-color var(--motion-fast, 90ms) var(--motion-ease, ease);
+}
+.working-set-row:hover { background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent)); }
+.working-set-row.active { background: var(--glyph-side-row-selected, var(--glyph-selection)); }
+.working-set-row.active .working-set-name { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
+.working-set-row.active .explorer-entry-icon { color: var(--foreground); }
+.working-set-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--glyph-node, 31px);
+  padding: 0 0 0 22px;
+  border-radius: var(--glyph-radius-sm);
+  color: color-mix(in srgb, var(--glyph-text, var(--text)) 86%, var(--chrome-surface, transparent));
+  font: 13px/1.2 var(--font-sans);
+  text-align: left;
+}
+.working-set-icon { color: var(--glyph-secondary, var(--text-muted)); }
+/* The name keeps its width; the folder hint gives way first. */
+.working-set-name { flex: 0 1 auto; min-width: min(4.5em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The folder hint is comfortable density's secondary line of information; the
+   tooltip carries the full relative path in both densities. */
+.working-set-detail {
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 45%;
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 12px/1 var(--font-sans);
+}
+:root[data-density="compact"] .working-set-detail { display: none; }
+/* Reserved trailing columns: a status letter (empty when the file is clean)
+   and one action, so names end at the same place on every row and revealing
+   the action on hover never moves them. Colour only reinforces the letter;
+   its label is the row's accessible description and tooltip. */
+.working-set-git {
+  flex: 0 0 16px;
+  margin-left: auto;
+  text-align: center;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 600 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.working-set-detail + .working-set-git { margin-left: 0; }
+.working-set-git[data-git="M"] { color: var(--glyph-git-modified); }
+.working-set-git:is([data-git="A"], [data-git="U"]) { color: var(--glyph-git-added); }
+.working-set-git[data-git="!"] { color: var(--glyph-git-conflict); }
+.working-set-action, .working-set-action-slot { flex: 0 0 24px; width: 24px; height: 24px; margin: 0 3px 0 2px; }
+.working-set-action {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--glyph-radius-sm);
+  color: var(--glyph-secondary, var(--text-muted));
+  opacity: 0;
+  transition: opacity var(--motion-fast, 90ms) var(--motion-ease, ease);
+}
+.working-set-row:hover .working-set-action, .working-set-row:focus-within .working-set-action { opacity: 1; }
+.working-set-action:hover { color: var(--glyph-text, var(--foreground)); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 8%, transparent); }
+@media (hover: none) { .working-set-action { opacity: 1; } }
+
+/* Tooltip: the full name, then the path relative to the workspace (or the
+   notes folder) and the status, wrapped rather than cut. */
+.working-set-tip {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: min(360px, calc(100vw - 24px));
+}
+.working-set-tip-name { color: var(--glyph-text, var(--popover-foreground)); font-weight: 560; overflow-wrap: anywhere; }
+.working-set-tip-path { color: var(--glyph-secondary, var(--muted-foreground)); font: 11px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.working-set-tip-meta { color: var(--glyph-secondary, var(--muted-foreground)); }

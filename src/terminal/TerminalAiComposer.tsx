@@ -8,6 +8,7 @@ import {
   ComputerTerminal02Icon,
   PlusSignIcon,
   FullScreenIcon,
+  MinimizeScreenIcon,
   ArrowDownIcon,
   MessageMultiple02Icon,
   AttachmentSquareIcon,
@@ -540,6 +541,8 @@ export function TerminalAiComposer({
   onShowSessionList,
   onReturnToTerminal,
   onCloseFull,
+  maximized = false,
+  onToggleMaximize,
   variant = "docked",
   dock = "bottom",
   registerToggle = true,
@@ -556,6 +559,10 @@ export function TerminalAiComposer({
   onReturnToTerminal?: () => void;
   /** Dismisses only the full AI surface. Chat sessions remain persisted. */
   onCloseFull?: () => void;
+  /** The full AI surface has the whole window (Focus Mode); the header's
+   *  Maximize and Restore, and Escape, switch it. */
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
   variant?: "docked" | "full";
   dock?: "bottom" | "right" | "left";
   registerToggle?: boolean;
@@ -690,6 +697,24 @@ export function TerminalAiComposer({
   const commandFollowup = useCommandFollowup(sessionId);
   const followupOwnerId = useId();
   const automaticBusy = commandFollowup?.phase === "analyzing";
+
+  /* Escape restores a maximized Ask Glyph when nothing else takes it: one of
+     this composer's menus or lists (they close first), a dialog, IME input or
+     a request in flight, whose Stop it must never race. */
+  useEffect(() => {
+    if (variant !== "full" || !maximized || !onToggleMaximize) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !panelRef.current?.contains(target)) return;
+      if (target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      if (agentDropdownOpen || workspaceScopeOpen || sessionPickerOpen || slashOpen || previewChipId !== null || busy || automaticBusy) return;
+      event.preventDefault();
+      onToggleMaximize();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [variant, maximized, onToggleMaximize, agentDropdownOpen, workspaceScopeOpen, sessionPickerOpen, slashOpen, previewChipId, busy, automaticBusy]);
 
   // Right-dock (side panel) state
   /* Docked to either side. Everything about a side dock is shared except which
@@ -3663,6 +3688,17 @@ export function TerminalAiComposer({
               <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
             </button>
           )}
+          {variant === "full" && onToggleMaximize && (
+            <button
+              type="button"
+              onClick={onToggleMaximize}
+              className="composer-icon-btn"
+              title={maximized ? "Restore the workspace around Ask Glyph (Esc)" : "Maximize Ask Glyph: hide the workspace around it"}
+              aria-label={maximized ? "Restore workspace layout" : "Maximize Ask Glyph"}
+            >
+              <HugeiconsIcon icon={maximized ? MinimizeScreenIcon : FullScreenIcon} size={12} strokeWidth={1.75} />
+            </button>
+          )}
           {variant === "full" && onCloseFull && (
             <button
               type="button"
@@ -4185,7 +4221,7 @@ export function TerminalAiComposer({
         <div className="ask-activity" role="status" aria-live="polite" data-state={activity.state}>
           {activity.state !== "idle" && <><GlyphActivity state={activity.state} size={15} /><span>{activity.label}</span></>}
         </div>
-        <div className="wb-composer" data-keep-clear="">
+        <div className="wb-composer" data-keep-clear="" data-field="">
           {(chipItems.length > 0 || resumedChatNeedsTerminalChoice || terminalHeldChip) && (
             <div className="wb-composer-head">
               {chipItems.map((item) => (

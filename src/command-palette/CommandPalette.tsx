@@ -22,6 +22,7 @@ import {
   TimeScheduleIcon,
   MessageMultiple02Icon,
   ImageIcon,
+  PaintBoardIcon,
   FlashIcon,
   AlertCircleIcon,
   DatabaseIcon,
@@ -145,6 +146,7 @@ const GROUP_ORDER = [
   "Tools",
   "Git",
   /* Ornamental choices sit below every command group when nothing is typed. */
+  "Appearance",
   "Wallpaper",
   "Other",
   /* Deliberately near the end: cmdk auto-selects the first row, so putting scope
@@ -217,6 +219,9 @@ const ICON_MAP: Record<string, typeof Search01Icon> = {
   "check-updates": DownloadCircle01Icon,
   "open-jobs": TimeScheduleIcon,
   "open-authenticator": SecurityCheckIcon,
+  "appearance-studio": PaintBoardIcon,
+  theme: PaintBoardIcon,
+  "wall-": ImageIcon,
 };
 
 const KIND_META: Record<LauncherKind, { icon: typeof Search01Icon }> = {
@@ -984,7 +989,7 @@ export function CommandPalette({
                 {visibleActions.map((action) => (
                   <CommandItem key={action.index} value={"action:" + action.index} disabled={running} onSelect={() => requestAction(actionTarget, action)}>
                     <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={FlashIcon} size={13} strokeWidth={1.5} />
+                      <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={1.6} />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>
                     {action.hint && <CommandShortcut>{action.hint}</CommandShortcut>}
@@ -1004,7 +1009,7 @@ export function CommandPalette({
                     onSelect={() => requestAction(command, primaryAction(command))}
                   >
                     <span aria-hidden="true" data-kind={command.kind ?? "command"} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={13} strokeWidth={1.5} />
+                      <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={16} strokeWidth={1.6} />
                     </span>
                     <ResultLabel command={command} query={query} />
                     {command.hint && <span className="launcher-item-hint" title={command.hint}>{command.hint}</span>}
@@ -1025,7 +1030,7 @@ export function CommandPalette({
               </CommandGroup>
             ))}
           </CommandList>
-          {error && <p role="alert" className="launcher-error border-t border-border px-3 py-2 text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="launcher-error">{error}</p>}
           <div className="launcher-footer" aria-live="polite">
             {selectedCommand?.detail && <div className="launcher-detail" title={selectedCommand.detail}>{selectedCommand.detail}</div>}
             <div className="launcher-footer-actions">

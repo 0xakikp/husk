@@ -81,6 +81,7 @@ export function WorkspacePanels({
   chromeOccluded,
   focusMode = false,
   onExitFocus,
+  onToggleFocus,
 }: {
   term: TerminalTabsApi;
   activeKind: ActiveKind;
@@ -121,6 +122,8 @@ export function WorkspacePanels({
    *  suggestion strips are hidden. Asking for the dock ends Focus. */
   focusMode?: boolean;
   onExitFocus?: () => void;
+  /** Enter or leave Focus Mode: Ask Glyph's Maximize and Restore. */
+  onToggleFocus?: () => void;
 }) {
   const aiLeft = prefs.aiPanelDock === "left";
   /* A request for the dock (Open logs, a note, details) while Focus hides it
@@ -414,7 +417,7 @@ export function WorkspacePanels({
           >
             <ErrorBoundary>
               {lazyPanel(
-                <AiTabPanel onReturnToTerminal={onReturnFromAi} onClose={onCloseAi} />,
+                <AiTabPanel onReturnToTerminal={onReturnFromAi} onClose={onCloseAi} maximized={focusMode} onToggleMaximize={onToggleFocus} />,
                 BRAND.ask,
               )}
             </ErrorBoundary>

@@ -9,10 +9,11 @@ vi.mock("../settings/preferences", () => ({
   setPrefs: vi.fn(),
 }));
 vi.mock("../terminal/TerminalAiComposer", () => ({
-  TerminalAiComposer: ({ sessionId, onShowSessionList }: { sessionId: string; onShowSessionList?: () => void }) => {
+  TerminalAiComposer: ({ sessionId, onShowSessionList, maximized, onToggleMaximize }: { sessionId: string; onShowSessionList?: () => void; maximized?: boolean; onToggleMaximize?: () => void }) => {
     const [draft, setDraft] = useState("");
     return <div data-composer-session={sessionId}>
       {onShowSessionList && <button className="composer-session-list-btn" onClick={onShowSessionList}>Chats</button>}
+      {onToggleMaximize && <button aria-label={maximized ? "Restore workspace layout" : "Maximize Ask Glyph"} onClick={onToggleMaximize} />}
       <textarea className="composer-textarea" value={draft} onChange={(event) => setDraft(event.target.value)} />
     </div>;
   },
@@ -47,6 +48,29 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
 async function render() { await act(async () => root.render(<AiTabPanel onClose={() => {}} onReturnToTerminal={() => {}} />)); }
+
+it("keeps the chat list independent of Maximize, which the persistent header carries in both states", async () => {
+  const toggle = vi.fn();
+  const show = (maximized: boolean) => act(async () => root.render(<AiTabPanel onClose={() => {}} onReturnToTerminal={() => {}} maximized={maximized} onToggleMaximize={toggle} />));
+  await show(false);
+  const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+  await type(textarea, "Draft kept across Maximize");
+  // The list's own control hides the list; it is not a maximize control.
+  expect(container.querySelector('[aria-label="Focus conversation"]')).toBeNull();
+  await click("Hide chats");
+  expect(container.querySelector('[role="complementary"]')).toBeNull();
+  expect(toggle).not.toHaveBeenCalled();
+  await click("Maximize Ask Glyph"); expect(toggle).toHaveBeenCalledOnce();
+  await show(true);
+  // Maximized: the same composer and draft, the list as it was, and Restore in the header.
+  expect(container.querySelector("textarea")).toBe(textarea); expect(textarea.value).toBe("Draft kept across Maximize");
+  expect(container.querySelector('[role="complementary"]')).toBeNull();
+  await click("Chats"); expect(container.querySelector('[role="complementary"]')).not.toBeNull();
+  await click("Restore workspace layout"); expect(toggle).toHaveBeenCalledTimes(2);
+  await show(false);
+  expect(container.querySelector('[role="complementary"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Maximize Ask Glyph"]')).not.toBeNull();
+});
 
 it("renders readable 16px glyphs for compact chat header and row actions", async () => {
   await render();

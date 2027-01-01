@@ -8,6 +8,7 @@ import {
   ArrowLeft01Icon,
   BotIcon,
   ComputerIcon,
+  Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { listDevices, type TailscaleDevice } from "./api";
 import { TailscaleSettingsDialog } from "./TailscaleSettingsDialog";
@@ -165,14 +166,15 @@ export function TailscaleView({
         />
       ) : (
         <>
-          {/* Search */}
-          {!notConfigured && <div className="relative mb-3">
+          {/* Search: the shared inline field with its glyph (glyph.css "Search"). */}
+          {!notConfigured && <div className="glyph-search mb-3">
+            <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="glyph-search-icon" aria-hidden="true" />
             <input
               value={search}
               aria-label="Search Tailscale devices"
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search devices…"
-              className="tailscale-search"
+              className="tailscale-search glyph-search-input"
             />
           </div>}
 

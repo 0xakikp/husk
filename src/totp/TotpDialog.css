@@ -5,9 +5,6 @@
 .totp-search-icon, .totp-add-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--muted-foreground); }
 .totp-search-header button { min-width: 24px; min-height: 28px; }
 .totp-dialog input { font-family: var(--font-sans); }
-.totp-dialog button:focus-visible, .totp-dialog input:focus-visible, .totp-qr-dialog button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-/* Search focus is drawn once by the surrounding capsule's focus-within border. */
-.totp-dialog .totp-search-header input:focus-visible { outline: none; box-shadow: none; }
 .totp-dialog button:disabled { opacity: .5; cursor: default; }
 .totp-body { flex: 1; min-height: 0; overflow: auto; padding: 6px; border-top: 1px solid var(--border); scrollbar-width: thin; overscroll-behavior: contain; }
 .totp-dialog .totp-item { padding: 9px 8px; gap: 12px; }
@@ -32,3 +29,7 @@
 .totp-quiet-button:hover { background: var(--muted); }
 .totp-dialog .totp-icon-action { box-sizing: border-box; display: inline-flex; flex: 0 0 28px; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-xs); }
 .totp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
+/* The search header's Esc keycap as a close control, as in Recall: the button
+   adds only a hit area around the shared keycap. */
+.totp-close { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; min-height: var(--glyph-control-sm); margin-inline-end: -3px; padding: 0 3px; border-radius: var(--glyph-radius-sm); }
+.totp-close:hover kbd { color: var(--foreground); }

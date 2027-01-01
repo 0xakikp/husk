@@ -17,7 +17,7 @@ import {
   type WorkspaceFileEntry,
   type GrepResult,
 } from "./sources";
-import type { DockerContainer } from "../docker/client";
+import { stagedDockerCommand, type DockerContainer } from "../docker/client";
 import { bgKill, type BgJob } from "../jobs/client";
 import type { Workflow } from "../workflows/store";
 import { removeRecentNote } from "../notes/store";
@@ -546,7 +546,7 @@ export function useLauncherItems(
         id: `docker:${c.id}`,
         kind: "container",
         label: c.name,
-        detail: `Docker · ${c.image} · ${c.id}`,
+        detail: `Docker${c.context && c.context !== "default" ? ` ${c.context}` : ""} · ${c.image} · ${c.id.slice(0, 12)}`,
         hint: c.state === "running" ? "running" : c.state,
         keywords: `${c.image} ${c.status}`,
         group: "Docker",
@@ -556,9 +556,9 @@ export function useLauncherItems(
           run: () => copy(c.name),
         },
         actions: [
-          stageAction(`docker logs -f ${shq(c.name)}`, ctx, "Tail logs"),
-          stageAction(`docker exec -it ${shq(c.name)} sh`, ctx, "Shell into container"),
-          stageAction(`docker restart ${shq(c.name)}`, ctx, "Restart"),
+          stageAction(stagedDockerCommand(c.context ?? "default", `logs -f ${shq(c.name)}`), ctx, "Tail logs"),
+          stageAction(stagedDockerCommand(c.context ?? "default", `exec -it ${shq(c.name)} sh`), ctx, "Shell into container"),
+          stageAction(stagedDockerCommand(c.context ?? "default", `restart ${shq(c.name)}`), ctx, "Restart"),
         ],
       });
     }

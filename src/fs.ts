@@ -48,8 +48,9 @@ export async function applyChangesetScoped(root: string, files: ChangesetFile[],
 export const homeDir = () => invoke<string>("home_dir");
 export const getHomeDir = homeDir;
 
-export const readFileBase64 = (path: string) =>
-  invoke<string>("read_file_base64", { path });
+/** A data URL of the file. `maxBytes` refuses larger files before reading. */
+export const readFileBase64 = (path: string, maxBytes?: number) =>
+  invoke<string>("read_file_base64", maxBytes === undefined ? { path } : { path, maxBytes });
 
 export const writeBinaryFile = (path: string, contents: number[]) =>
   mutate("write_binary_file", { path, contents }, [path]);

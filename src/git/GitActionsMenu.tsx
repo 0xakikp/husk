@@ -1,4 +1,6 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 
 /** Keep pointer and keyboard navigation on one item without invoking its action. */
 export function GitActionsMenu({ children }: { children: ReactNode }) {
@@ -97,7 +99,7 @@ export function GitActionsMenu({ children }: { children: ReactNode }) {
       button.scrollIntoView?.({ block: "nearest" });
     }}>
     <summary aria-label="More Git actions" title="More Git actions"
-      onPointerDown={(event) => { if (event.pointerType !== "touch") modality("pointer"); }}>⋯</summary>
+      onPointerDown={(event) => { if (event.pointerType !== "touch") modality("pointer"); }}><HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.7} aria-hidden="true" focusable="false" /></summary>
     <div className="git-more-items" ref={content} aria-label="More Git actions" tabIndex={-1}
       onFocusCapture={(event) => mark(itemAt(event.target))}
       onPointerMove={trackPointer}

@@ -78,10 +78,9 @@
 }
 
 .workspace-dock__resize:focus-visible {
+  /* The centered grip provides the focus cue, not a ring around the
+     otherwise invisible full-width pointer target. */
   outline: none;
-  /* The centered grip provides the focus cue; suppress the app-wide ring
-     around the otherwise invisible full-width pointer target. */
-  box-shadow: none !important;
 }
 
 .workspace-dock__resize:focus-visible::after {

@@ -81,8 +81,8 @@ it("keeps the full location in Files options without a second header", async () 
   expect(document.querySelector(".files-options-location")?.textContent).toBe("/Users/dev/relay");
 });
 it("gives Files header actions readable 16px glyphs and shared compact targets", async () => {
-  await render({ onCollapse: vi.fn() });
-  for (const label of ["Files options", "Collapse sidebar"]) {
+  await render();
+  for (const label of ["Files options"]) {
     const action = button(label);
     expect(action.classList.contains("panel-header-action")).toBe(true);
     expect(action.querySelector("svg")?.getAttribute("width")).toBe("16");
@@ -237,13 +237,11 @@ it("locks repeated root creation and does not open its result in a newly selecte
   mock.workspace = "/new"; await render(); await act(async () => pending.resolve()); expect(onOpen).not.toHaveBeenCalled();
 });
 
-it("keeps the header quiet with accessible options and a wired collapse button", async () => {
-  const collapse = vi.fn();
-  await render({ onCollapse: collapse });
+it("keeps the header quiet: one accessible options menu, and no second sidebar toggle", async () => {
+  await render();
   const actions = host.querySelector(".panel-header-actions")!;
-  expect([...actions.querySelectorAll("button")].map((node) => node.getAttribute("aria-label"))).toEqual(["Files options", "Collapse sidebar"]);
-  await click("Collapse sidebar");
-  expect(collapse).toHaveBeenCalledOnce();
+  // The title bar's sidebar toggle, ⌘B / Ctrl+B and the rail hide the sidebar.
+  expect([...actions.querySelectorAll("button")].map((node) => node.getAttribute("aria-label"))).toEqual(["Files options"]);
   expect(onOpen).not.toHaveBeenCalled();
   await option("New folder");
   expect(document.activeElement?.getAttribute("aria-label")).toBe("New folder name");
@@ -302,4 +300,18 @@ it("pins a local file into the working set from its menu and unpins it again", a
   expect(getBookmarks()).toEqual([]);
   await context("/repo/src");
   expect(button("Add to working set")).toBeUndefined();
+});
+
+it("ends tree rows with the Working Set's git letters, U for untracked and ! for a conflict, named in words", async () => {
+  mock.read.mockImplementation(async (path: string) => path === "/repo" ? [entry("/repo/new.ts"), entry("/repo/clash.ts"), entry("/repo/edit.ts"), entry("/repo/clean.ts")] : []);
+  mock.snapshot.mockResolvedValue({ repoRoot: "/repo", files: [
+    { path: "new.ts", index: "?", work: "?" }, { path: "clash.ts", index: "U", work: "U" }, { path: "edit.ts", index: " ", work: "M" },
+  ] });
+  await render();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const letter = (path: string) => row(path).querySelector<HTMLElement>(".enode-git");
+  expect(["new", "clash", "edit"].map((name) => letter(`/repo/${name}.ts`)?.textContent)).toEqual(["U", "!", "M"]);
+  expect(["new", "clash", "edit"].map((name) => letter(`/repo/${name}.ts`)?.dataset.git)).toEqual(["U", "!", "M"]);
+  expect(["new", "clash", "edit"].map((name) => letter(`/repo/${name}.ts`)?.title)).toEqual(["Git: Untracked", "Git: Conflict", "Git: Modified"]);
+  expect(letter("/repo/clean.ts")).toBeNull();
 });

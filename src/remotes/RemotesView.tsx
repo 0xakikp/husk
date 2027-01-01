@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { runInActiveTerminal, readActiveTerminalCommand, getActiveRemoteTerminal } from "../ai/terminalContext";
+import { runInActiveTerminal, readActiveTerminalCommand, getActiveRemoteTerminal, useActiveRemoteTerminal } from "../ai/terminalContext";
 import { toast } from "../toast";
 import { shq } from "../lib/shellQuote";
 import { Modal } from "../components/Modal";
@@ -11,19 +11,22 @@ import {
   DatabaseIcon,
   Refresh01Icon,
   PlayIcon,
-  FolderUploadIcon,
+  FolderCloudIcon,
   Add01Icon,
-  Settings02Icon,
+  PencilEdit02Icon,
   ClockIcon,
   Tag01Icon,
-  CloudUploadIcon,
+  FileImportIcon,
   ArrowDown01Icon,
   Copy01Icon,
   Delete02Icon,
   RepeatIcon,
   AlertCircleIcon,
+  ServerStack02Icon,
+  ComputerTerminal01Icon,
+  MoreHorizontalIcon,
 } from "@hugeicons/core-free-icons";
-import { encodeSftpTarget, parseSshFileTarget, sftpTargetFromConnection, type SftpTarget } from "./sftpTarget";
+import { decodeSftpTarget, encodeSftpTarget, parseSshFileTarget, sftpTargetFromConnection, sftpTargetLabel, type SftpTarget } from "./sftpTarget";
 import { useConnectedHosts } from "../remote/connectionStore";
 import {
   useConnections,
@@ -48,14 +51,49 @@ import {
   HuskContextMenuTrigger,
 } from "../components/HuskContextMenu";
 
-function ConnectionSummary({ connection, descriptionId }: { connection: SshConnection; descriptionId: string }) {
+type RowGlyph = Parameters<typeof HugeiconsIcon>[0]["icon"];
+
+/** A row's 18px glyph. A connection's own colour tints it (it used to be an
+ *  edge stripe); the dot is drawn only for an SFTP session that the SFTP view
+ *  itself reports open (connectionStore), never from a saved profile. */
+function RowIcon({ icon, color, open = false }: { icon: RowGlyph; color?: string; open?: boolean }) {
+  return <span className="remote-row-icon" style={color ? { color } : undefined} aria-hidden="true">
+    <HugeiconsIcon icon={icon} size={18} strokeWidth={1.6} />
+    {open ? <span className="remote-row-open" /> : null}
+  </span>;
+}
+
+/** Opens a row's own context menu below an element, as the tab bar does from
+ *  the keyboard, so the overflow button and Shift+F10 reach the same menu as a
+ *  right-click and no action lives anywhere else. */
+function openMenuBelow(element: HTMLElement) {
+  const bounds = element.getBoundingClientRect();
+  element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: bounds.left, clientY: bounds.bottom + 2 }));
+}
+
+function openMenuFromKeyboard(event: KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+  event.preventDefault();
+  openMenuBelow(event.currentTarget);
+}
+
+function MoreButton({ label, className }: { label: string; className: string }) {
+  return <button type="button" title="More actions" aria-label={`More actions for ${label}`} aria-haspopup="menu"
+    onClick={(event) => openMenuBelow(event.currentTarget)} className={className}>
+    <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.7} />
+  </button>;
+}
+
+function ConnectionSummary({ connection, descriptionId, open = false }: { connection: SshConnection; descriptionId: string; open?: boolean }) {
   const inherited = connectionInheritsSshConfig(connection);
   const { preview, error } = useSftpTargetPreview(inherited ? { host: connection.host } : null);
   const address = inherited
     ? preview ? `${preview.username}@${preview.hostname}:${preview.port}` : connection.host
     : `${connection.user ? `${connection.user}@` : ""}${connection.host}:${connection.port}`;
   const details = [address, inherited ? `SSH config · Alias: ${connection.host}` : "",
-    !inherited && connection.jumpHost ? `Via ${connection.jumpHost}` : "", error ? `Preview unavailable: ${error}` : ""].filter(Boolean).join("\n");
+    !inherited && connection.jumpHost ? `Via ${connection.jumpHost}` : "", error ? `Preview unavailable: ${error}` : "",
+    open ? "SFTP session open" : ""].filter(Boolean).join("\n");
   return <span className="remote-connection-summary">
     <span className="remote-connection-heading">
       <span className="remote-connection-name" title={connection.name}>{connection.name}</span>
@@ -103,6 +141,7 @@ export function RemotesView({
   const [sshConfigHosts, setSshConfigHosts] = useState<string[] | "loading">("loading");
   const connected = useConnectedHosts();
   const connectedSet = new Set(connected);
+  const activeRemote = useActiveRemoteTerminal();
   const savedConnections = useConnections();
   const [showConnDialog, setShowConnDialog] = useState(false);
   const [editingConn, setEditingConn] = useState<string | undefined>();
@@ -201,9 +240,7 @@ export function RemotesView({
       user: connection.user,
       authType: connection.authType,
       inheritSshConfig: connection.inheritSshConfig,
-      password: connection.password,
       privateKeyPath: connection.privateKeyPath,
-      passphrase: connection.passphrase,
       jumpHost: connection.jumpHost,
       tags: [...connection.tags],
       color: connection.color,
@@ -247,8 +284,8 @@ export function RemotesView({
       </button>
       <button
         type="button"
-        aria-label="Refresh"
-        title="Refresh"
+        aria-label="Refresh SSH config"
+        title="Refresh SSH config"
         onClick={load}
         className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
@@ -263,42 +300,100 @@ export function RemotesView({
   const savedHosts = new Set(savedConnections.map((c) => c.host));
   const sshConfigOnly = sshConfigHosts === "loading" ? [] : sshConfigHosts.filter((h) => !savedHosts.has(h));
 
+  // Verified state only: an SFTP view reports its session open under the same
+  // reference it was opened with (an alias, or a saved connection's encoded
+  // target). A saved profile alone never marks a row.
+  const savedReference = (connection: SshConnection) => {
+    try { return encodeSftpTarget(sftpTargetFromConnection(connection)); } catch { return null; }
+  };
+  const savedReferences = new Map(savedConnections.map((connection) => [connection.id, savedReference(connection)]));
+  const isSavedOpen = (connection: SshConnection) => {
+    const reference = savedReferences.has(connection.id) ? savedReferences.get(connection.id) : savedReference(connection);
+    return typeof reference === "string" && connectedSet.has(reference);
+  };
+  const rowReferences = new Set<string>([...savedReferences.values()].filter((reference): reference is string => reference !== null));
+  for (const host of sshConfigOnly) rowReferences.add(host);
+  const otherOpenSessions = connected.filter((reference) => !rowReferences.has(reference)).map((reference) => {
+    try { return { reference, label: sftpTargetLabel(decodeSftpTarget(reference)) }; } catch { return { reference, label: reference }; }
+  });
+  const activeTarget = activeRemote.isRemote ? activeRemote.host ?? "" : "";
+  const sshConfigListId = `${descriptionPrefix}-ssh-config`;
+  const rowActions = (...shown: boolean[]) => shown.filter(Boolean).length;
+
   return (
     <>
       <Modal title="Remotes" icon={DatabaseIcon} context={`${savedConnections.length} saved`} onClose={onClose} inline={inline} headerActions={headerActions}>
         <HuskContextMenu>
           <HuskContextMenuTrigger asChild>
-            <div className="min-h-full min-w-0">
+            <div className="remote-view min-h-full min-w-0">
         {/* Inside the min-h-full area: as a sibling it made the panel overflow by its own height. */}
-        {onSftp && <button type="button" onClick={browseActiveSsh} className="mb-3 w-full rounded border border-border px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground">Browse active SSH files…</button>}
-        {/* Quick Connect — Recent */}
+        {/* Active: the active terminal's ssh, described as the command it is
+            (detected from what was typed, not a verified connection), and any
+            SFTP session the SFTP view reports open without a row below. */}
+        {onSftp && (
+          <section className="remote-connection-section" aria-label="Active">
+            <div className="remote-section-heading">Active</div>
+            <div className="remote-connection-list">
+              <button
+                type="button"
+                onClick={browseActiveSsh}
+                className="remote-connection-row remote-connection-trigger"
+                data-section="active"
+                aria-label="Browse active SSH files"
+                aria-describedby={`${descriptionPrefix}-active`}
+                title="Open the files of the ssh session in the active terminal over SFTP"
+              >
+                <RowIcon icon={FolderCloudIcon} />
+                <span className="remote-connection-summary">
+                  <span className="remote-connection-heading">
+                    <span className="remote-connection-name">Browse active SSH files</span>
+                  </span>
+                  <span id={`${descriptionPrefix}-active`} className="remote-connection-detail">
+                    {activeRemote.isRemote
+                      ? activeTarget ? `ssh ${activeTarget} · in the active terminal` : "ssh in the active terminal"
+                      : "No ssh command in the active terminal"}
+                  </span>
+                </span>
+              </button>
+              {otherOpenSessions.map(({ reference, label }) => (
+                <p key={reference} className="remote-open-session" title={`SFTP session open: ${label}`}>
+                  <span className="remote-row-open" aria-hidden="true" />
+                  <span className="remote-open-session-label">SFTP open · {label}</span>
+                </p>
+              ))}
+            </div>
+          </section>
+        )}
+        {/* Recent: quick connect, one line each; the full row is under Saved. */}
         {recentConns.length > 0 && (
           <section className="remote-connection-section" aria-label="Recent connections">
-            <div className="remote-section-heading">
-              <HugeiconsIcon icon={ClockIcon} size={12} />
-              Recent
-            </div>
+            <div className="remote-section-heading">Recent</div>
             <div className="remote-connection-list">
-              {recentConns.map((conn) => (
+              {recentConns.map((conn) => {
+                const open = isSavedOpen(conn);
+                return (
                 <HuskContextMenu key={conn.id}>
                   <HuskContextMenuTrigger asChild>
                     <button
                       type="button"
                       onContextMenu={(event) => event.stopPropagation()}
+                      onKeyDown={openMenuFromKeyboard}
                       onClick={() => connectSaved(conn)}
                       aria-label={`Connect to ${conn.name}`}
                       aria-describedby={`${descriptionPrefix}-recent-${conn.id}`}
+                      aria-current={open || undefined}
                       className="remote-connection-row remote-connection-trigger"
                       data-section="recent"
-                      style={conn.color ? { borderInlineStartColor: conn.color } : undefined}
+                      data-current={open || undefined}
                     >
-                      <ConnectionSummary key={previewVersion} connection={conn} descriptionId={`${descriptionPrefix}-recent-${conn.id}`} />
+                      <RowIcon icon={ServerStack02Icon} color={conn.color} open={open} />
+                      <ConnectionSummary key={previewVersion} connection={conn} descriptionId={`${descriptionPrefix}-recent-${conn.id}`} open={open} />
                     </button>
                   </HuskContextMenuTrigger>
                   <HuskContextMenuContent title={conn.name}>
                     <HuskContextMenuItem icon={PlayIcon} onSelect={() => connectSaved(conn)}>Connect in active terminal</HuskContextMenuItem>
-                    {onSftp ? <HuskContextMenuItem icon={FolderUploadIcon} onSelect={() => openSavedSftp(conn)}>Open SFTP</HuskContextMenuItem> : null}
-                    <HuskContextMenuItem icon={Settings02Icon} onSelect={() => editConnection(conn.id)}>Edit connection…</HuskContextMenuItem>
+                    {onSftp ? <HuskContextMenuItem icon={FolderCloudIcon} onSelect={() => openSavedSftp(conn)}>Open SFTP</HuskContextMenuItem> : null}
+                    <HuskContextMenuItem icon={PencilEdit02Icon} onSelect={() => editConnection(conn.id)}>Edit connection…</HuskContextMenuItem>
                     <HuskContextMenuItem icon={RepeatIcon} onSelect={() => duplicateSavedConnection(conn)}>Duplicate</HuskContextMenuItem>
                     <HuskContextMenuItem icon={Tag01Icon} onSelect={() => setShowPfDialog(conn.id)}>Port forwards…</HuskContextMenuItem>
                     <HuskContextMenuSeparator />
@@ -308,39 +403,20 @@ export function RemotesView({
                     <HuskContextMenuItem icon={ClockIcon} onSelect={() => forgetRecentConnection(conn)}>Remove from Recent</HuskContextMenuItem>
                   </HuskContextMenuContent>
                 </HuskContextMenu>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* Section: Saved Connections */}
-        <div className="remote-section-header">
-          <div className="remote-section-heading">
-            <HugeiconsIcon icon={DatabaseIcon} size={12} />
-            Saved ({savedConnections.length})
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 text-xs"
-            onClick={() => {
-              setEditingConn(undefined);
-              setShowConnDialog(true);
-            }}
-          >
-            <HugeiconsIcon icon={Add01Icon} size={12} className="mr-1" />
-            Add
-          </Button>
-        </div>
-
+        {/* Saved connections: the full two-line rows. */}
         {savedConnections.length === 0 && sshConfigOnly.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
-              <HugeiconsIcon icon={DatabaseIcon} size={20} className="text-primary" />
-            </div>
-            <div className="text-sm text-muted-foreground">
-              No connections yet
-            </div>
+          <div className="remote-empty">
+            <span className="remote-empty-icon" aria-hidden="true">
+              <HugeiconsIcon icon={ServerStack02Icon} size={20} strokeWidth={1.6} />
+            </span>
+            <p className="remote-empty-title">No connections yet</p>
+            <p className="remote-empty-text">Save a connection, or add hosts to ~/.ssh/config and refresh.</p>
             <Button
               size="sm"
               variant="outline"
@@ -350,28 +426,37 @@ export function RemotesView({
               }}
             >
               <HugeiconsIcon icon={Add01Icon} size={14} className="mr-1" />
-              Add Connection
+              Add connection
             </Button>
           </div>
         ) : (
-          <div className="remote-connection-list mb-3" role="group" aria-label="Saved connections">
-            {savedConnections.map((conn) => (
+          <section className="remote-connection-section">
+          <div className="remote-section-heading">Saved</div>
+          {savedConnections.length === 0 ? <p className="remote-empty-note">No saved connections yet. Import a host from SSH config, or add one.</p> : null}
+          <div className="remote-connection-list" role="group" aria-label="Saved connections">
+            {savedConnections.map((conn) => {
+              const open = isSavedOpen(conn);
+              return (
               <HuskContextMenu key={conn.id}>
                 <HuskContextMenuTrigger asChild>
                   <div
                     className="remote-connection-row"
                     data-section="saved"
-                    style={conn.color ? { borderInlineStartColor: conn.color } : undefined}
+                    data-actions={rowActions(!!onSftp, true, true)}
+                    data-current={open || undefined}
                     onContextMenu={(event) => event.stopPropagation()}
                   >
                     <button
                       type="button"
                       onClick={() => connectSaved(conn)}
+                      onKeyDown={openMenuFromKeyboard}
                       aria-label={`Connect to ${conn.name}`}
                       aria-describedby={`${descriptionPrefix}-saved-${conn.id}`}
+                      aria-current={open || undefined}
                       className="remote-connection-trigger"
                     >
-                      <ConnectionSummary key={previewVersion} connection={conn} descriptionId={`${descriptionPrefix}-saved-${conn.id}`} />
+                      <RowIcon icon={ServerStack02Icon} color={conn.color} open={open} />
+                      <ConnectionSummary key={previewVersion} connection={conn} descriptionId={`${descriptionPrefix}-saved-${conn.id}`} open={open} />
                     </button>
                     <div className="remote-connection-actions">
                       {onSftp && (
@@ -382,34 +467,27 @@ export function RemotesView({
                           aria-label={`Open SFTP for ${conn.name}`}
                           title="Open SFTP"
                         >
-                          <HugeiconsIcon icon={FolderUploadIcon} size={12} />
+                          <HugeiconsIcon icon={FolderCloudIcon} size={16} strokeWidth={1.7} />
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => editConnection(conn.id)}
                         className="remote-connection-action"
+                        data-optional=""
                         aria-label={`Edit ${conn.name}`}
                         title="Edit"
                       >
-                        <HugeiconsIcon icon={Settings02Icon} size={12} />
+                        <HugeiconsIcon icon={PencilEdit02Icon} size={16} strokeWidth={1.7} />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowPfDialog(conn.id)}
-                        className="remote-connection-action"
-                        aria-label={`Port forwards for ${conn.name}`}
-                        title="Port Forwards"
-                      >
-                        <HugeiconsIcon icon={Tag01Icon} size={12} />
-                      </button>
+                      <MoreButton label={conn.name} className="remote-connection-action" />
                     </div>
                   </div>
                 </HuskContextMenuTrigger>
                 <HuskContextMenuContent title={conn.name}>
                   <HuskContextMenuItem icon={PlayIcon} onSelect={() => connectSaved(conn)}>Connect in active terminal</HuskContextMenuItem>
-                  {onSftp ? <HuskContextMenuItem icon={FolderUploadIcon} onSelect={() => openSavedSftp(conn)}>Open SFTP</HuskContextMenuItem> : null}
-                  <HuskContextMenuItem icon={Settings02Icon} onSelect={() => editConnection(conn.id)}>Edit connection…</HuskContextMenuItem>
+                  {onSftp ? <HuskContextMenuItem icon={FolderCloudIcon} onSelect={() => openSavedSftp(conn)}>Open SFTP</HuskContextMenuItem> : null}
+                  <HuskContextMenuItem icon={PencilEdit02Icon} onSelect={() => editConnection(conn.id)}>Edit connection…</HuskContextMenuItem>
                   <HuskContextMenuItem icon={RepeatIcon} onSelect={() => duplicateSavedConnection(conn)}>Duplicate</HuskContextMenuItem>
                   <HuskContextMenuItem icon={Tag01Icon} onSelect={() => setShowPfDialog(conn.id)}>Port forwards…</HuskContextMenuItem>
                   <HuskContextMenuSeparator />
@@ -419,94 +497,100 @@ export function RemotesView({
                   <HuskContextMenuItem icon={Delete02Icon} danger onSelect={() => removeSavedConnection(conn)}>Delete saved connection…</HuskContextMenuItem>
                 </HuskContextMenuContent>
               </HuskContextMenu>
-            ))}
+              );
+            })}
           </div>
+          </section>
         )}
 
-        {/* Section: SSH Config (Quick Connect) — collapsible */}
+        {/* SSH config aliases not saved yet: a disclosure of one-line rows.
+            Clicking a row connects, as before; Import saves it. */}
         {sshConfigOnly.length > 0 && (
-          <>
+          <section className="remote-connection-section">
             <button
+              type="button"
               onClick={() => setShowSshConfig((v) => !v)}
-              className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground mb-2 mt-4 hover:text-foreground transition-colors"
+              aria-expanded={showSshConfig}
+              aria-controls={showSshConfig ? sshConfigListId : undefined}
+              className="remote-section-heading remote-section-toggle"
             >
-              <HugeiconsIcon
-                icon={ArrowDown01Icon}
-                size={12}
-                className={`transition-transform ${showSshConfig ? "rotate-180" : ""}`}
-              />
-              From ~/.ssh/config ({sshConfigOnly.length})
-              <span className="text-[11px] normal-case">— click to import</span>
+              <HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.7} aria-hidden="true" />
+              <span className="remote-section-toggle-label">From ~/.ssh/config</span>
+              <span className="remote-section-count">{sshConfigOnly.length}</span>
             </button>
 
             {showSshConfig && (
-              <div className="flex flex-col gap-1">
-                {sshConfigOnly.map((h) => (
+              <div id={sshConfigListId} className="remote-connection-list" role="group" aria-label="SSH config hosts">
+                {sshConfigOnly.map((h) => {
+                  const open = connectedSet.has(h);
+                  return (
                   <HuskContextMenu key={h}>
                     <HuskContextMenuTrigger asChild>
                       <div
-                        className="group flex items-center gap-1 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/10"
+                        className="remote-connection-row"
+                        data-section="config"
+                        data-actions={rowActions(true, !!onSftp, true)}
+                        data-current={open || undefined}
                         onContextMenu={(event) => event.stopPropagation()}
                       >
                         <button
                           type="button"
                           onClick={() => connect(h)}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          onKeyDown={openMenuFromKeyboard}
+                          aria-label={`Connect to ${h}`}
+                          aria-describedby={open ? `${sshConfigListId}-${h}` : undefined}
+                          aria-current={open || undefined}
+                          title={`Connect to ${h} in the active terminal`}
+                          className="remote-connection-trigger"
                         >
-                          <HugeiconsIcon
-                            icon={DatabaseIcon}
-                            size={14}
-                            strokeWidth={1.75}
-                            className="shrink-0 text-muted-foreground"
-                          />
-                          <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
-                            {h}
+                          <RowIcon icon={ComputerTerminal01Icon} open={open} />
+                          <span className="remote-connection-summary">
+                            <span className="remote-connection-heading">
+                              <span className="remote-connection-name">{h}</span>
+                            </span>
+                            {open ? <span id={`${sshConfigListId}-${h}`} className="sr-only">SFTP session open</span> : null}
                           </span>
-                          {connectedSet.has(h) && (
-                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[var(--status-success)]" title="Connected" />
-                          )}
                         </button>
-                        <button
-                          type="button"
-                          title="Import to Saved"
-                          onClick={() => importHost(h)}
-                          className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-                        >
-                          <HugeiconsIcon icon={CloudUploadIcon} size={11} strokeWidth={2} />
-                        </button>
-                        {onSftp ? (
+                        <div className="remote-connection-actions">
                           <button
                             type="button"
-                            title="SFTP"
-                            onClick={() => openSftp(h)}
-                            className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                            title="Import to Saved"
+                            aria-label={`Import ${h} to Saved`}
+                            onClick={() => importHost(h)}
+                            className="remote-host-action"
+                            data-optional=""
                           >
-                            <HugeiconsIcon icon={FolderUploadIcon} size={11} strokeWidth={2} />
+                            <HugeiconsIcon icon={FileImportIcon} size={16} strokeWidth={1.7} />
                           </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          title="Connect terminal"
-                          onClick={() => connect(h)}
-                          className="remote-host-action text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-                        >
-                          <HugeiconsIcon icon={PlayIcon} size={11} strokeWidth={2} />
-                        </button>
+                          {onSftp ? (
+                            <button
+                              type="button"
+                              title="Open SFTP"
+                              aria-label={`Open SFTP for ${h}`}
+                              onClick={() => openSftp(h)}
+                              className="remote-host-action"
+                            >
+                              <HugeiconsIcon icon={FolderCloudIcon} size={16} strokeWidth={1.7} />
+                            </button>
+                          ) : null}
+                          <MoreButton label={h} className="remote-host-action" />
+                        </div>
                       </div>
                     </HuskContextMenuTrigger>
                     <HuskContextMenuContent title={h}>
                       <HuskContextMenuItem icon={PlayIcon} onSelect={() => connect(h)}>Connect in active terminal</HuskContextMenuItem>
-                      {onSftp ? <HuskContextMenuItem icon={FolderUploadIcon} onSelect={() => openSftp(h)}>Open SFTP</HuskContextMenuItem> : null}
-                      <HuskContextMenuItem icon={CloudUploadIcon} onSelect={() => importHost(h)}>Import to Saved…</HuskContextMenuItem>
+                      {onSftp ? <HuskContextMenuItem icon={FolderCloudIcon} onSelect={() => openSftp(h)}>Open SFTP</HuskContextMenuItem> : null}
+                      <HuskContextMenuItem icon={FileImportIcon} onSelect={() => importHost(h)}>Import to Saved…</HuskContextMenuItem>
                       <HuskContextMenuSeparator />
                       <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(`ssh ${shq(h)}`, "SSH command")}>Copy SSH command</HuskContextMenuItem>
                       <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(h, "Host")}>Copy host</HuskContextMenuItem>
                     </HuskContextMenuContent>
                   </HuskContextMenu>
-                ))}
+                  );
+                })}
               </div>
             )}
-          </>
+          </section>
         )}
             </div>
           </HuskContextMenuTrigger>
@@ -563,7 +647,7 @@ export function RemotesView({
                 size="sm"
                 onClick={() => confirmImport(importingHost)}
               >
-                <HugeiconsIcon icon={CloudUploadIcon} size={14} className="mr-1" />
+                <HugeiconsIcon icon={FileImportIcon} size={14} className="mr-1" />
                 Import
               </Button>
             </div>

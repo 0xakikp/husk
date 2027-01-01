@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { FolderGitTwoIcon } from "@hugeicons/core-free-icons";
 import { useActiveRemoteTerminal, useActiveTerminalCwd } from "../ai/terminalContext";
 import { displayEntryName } from "../explorer/entryNames";
 import { getWorkspaceRoot } from "../workspace/store";
@@ -71,7 +73,8 @@ export function WorkspaceRepositoryList({ workspace, again, onSearchAgain }: { w
         return <li key={repository.path} className="git-file-row">
           <button type="button" className="git-file-name" disabled={opening !== null} title={displayEntryName(repository.path)}
             aria-label={`Open ${label}${here ? ", where the terminal is" : ""}`} onClick={() => void open(repository)}>
-            {cut >= 0 && <span className="git-repository-parent">{label.slice(0, cut + 1)}</span>}{label.slice(cut + 1)}
+            <HugeiconsIcon icon={FolderGitTwoIcon} size={16} strokeWidth={1.7} aria-hidden="true" focusable="false" />
+            <span className="git-file-label">{cut >= 0 && <span className="git-repository-parent">{label.slice(0, cut + 1)}</span>}{label.slice(cut + 1)}</span>
           </button>
           {opening === repository.path ? <span className="git-repository-tag" role="status">Opening…</span>
             : here && <span className="git-repository-tag" title="The terminal’s folder is in this repository">Terminal</span>}

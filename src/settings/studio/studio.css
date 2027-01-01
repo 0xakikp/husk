@@ -43,7 +43,7 @@
 .studio-explorer { display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid var(--settings-hairline); background: var(--bg-2, var(--background)); }
 .studio-node { display: flex; align-items: center; min-height: var(--glyph-node, 26px); padding: 0 8px; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-node.is-folder { color: var(--foreground); }
-.studio-node.is-folder::before { margin-right: 5px; color: var(--muted-foreground); content: "›"; }
+.studio-node.is-folder::before { margin-right: 5px; color: var(--muted-foreground); content: "›"; content: "›" / ""; }
 .studio-node.is-nested { padding-left: 20px; }
 .studio-node.is-active { color: var(--foreground); background: color-mix(in srgb, var(--accent, var(--primary)) 14%, transparent); }
 .studio-terminal { box-sizing: border-box; display: flex; min-width: 0; min-height: 0; overflow: hidden; }
@@ -69,14 +69,14 @@
 
 /* Theme cards: each miniature takes the real CORE materials of its
    appearance from glyph.css, scoped by its data-glyph attribute. */
-.studio-theme-swatch { display: grid; grid-template-columns: 24% minmax(0, 1fr); height: 48px; overflow: hidden; border-radius: var(--glyph-radius-sm); background: var(--glyph-canvas); box-shadow: inset 0 0 0 1px var(--glyph-edge); }
+.studio-theme-swatch { display: grid; grid-template-columns: 24% minmax(0, 1fr); height: 48px; overflow: hidden; border-radius: var(--glyph-radius-xs); background: var(--glyph-canvas); box-shadow: inset 0 0 0 1px var(--glyph-edge); }
 .studio-theme-rail { background: var(--glyph-surface); box-shadow: inset -1px 0 0 var(--glyph-edge-faint); }
 .studio-theme-canvas { display: grid; align-content: center; gap: 5px; min-width: 0; padding: 0 10px; }
 .studio-theme-canvas i { display: block; height: 3px; border-radius: 2px; background: var(--glyph-text); opacity: .5; }
 .studio-theme-canvas i:nth-child(1) { width: 58%; background: var(--glyph-accent); opacity: 1; }
 .studio-theme-canvas i:nth-child(2) { width: 84%; }
 .studio-theme-canvas i:nth-child(3) { width: 44%; opacity: .3; }
-.studio-wallpaper-local { background: repeating-linear-gradient(135deg, var(--muted) 0 6px, transparent 6px 12px); }
+.studio-wallpaper-local { background: repeating-linear-gradient(135deg, var(--muted) 0 6px, transparent 6px 12px); outline-color: var(--settings-hairline); }
 
 @media (prefers-reduced-motion: reduce) {
   .studio-button { transition: none; }

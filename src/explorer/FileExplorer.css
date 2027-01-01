@@ -1,9 +1,12 @@
 .explorer { display:flex; flex-direction:column; height:100%; min-height:0; min-width:0; box-sizing:border-box; }
 .explorer > * { flex-shrink:0; }
 .files-tree { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; }
-.files-options-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:28px; height:28px; flex:0 0 28px; padding:0; border:0; border-radius:var(--glyph-radius-xs); background:transparent; color:var(--muted-foreground); cursor:pointer; }
-.files-options-trigger:hover, .files-options-trigger[data-state="open"] { background:var(--hover); color:var(--foreground); }
-.files-options-trigger:focus-visible { outline:1px solid var(--primary); outline-offset:-1px; }
+/* A header action (PanelHeader.css gives the 28px target and its corner,
+   interaction.css the hover, glyph.css the focus ring); open, it holds the
+   pressed tone while its menu is shown. */
+.files-options-trigger { border:0; background:transparent; color:var(--muted-foreground); cursor:pointer; }
+.files-options-trigger:hover, .files-options-trigger[data-state="open"] { color:var(--foreground); }
+.files-options-trigger[data-state="open"] { background:var(--action-hover-fill, var(--hover)); }
 .husk-context-menu.files-options-menu { width:208px; max-width:calc(100vw - 16px); overflow-y:auto; padding:var(--glyph-float-inset); }
 .files-options-location { display:block; overflow:hidden; padding:4px 8px; color:var(--muted-foreground); font:11px/1.4 var(--font-mono); text-overflow:ellipsis; white-space:nowrap; }
 .files-options-menu .husk-context-menu-item { min-height:26px; padding:3px 8px; font-size:12px; }
@@ -15,7 +18,6 @@
 .files-tree-message { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:0; padding:9px; color:var(--muted-foreground); font:10px/1.5 var(--font-mono); overflow-wrap:anywhere; }
 .files-tree-message[role="alert"], .files-search-warning { color:var(--destructive, #f87171); }
 .files-tree-message button { border:1px solid var(--border); border-radius:var(--glyph-radius-xs); padding:4px 7px; }
-.files-tree [data-explorer-node]:focus-visible { outline:1px solid var(--primary); outline-offset:-1px; background:color-mix(in srgb,var(--primary) 10%,transparent); }
 .files-tree .enode { box-sizing:border-box; min-width:0; }
 .files-entry-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .files-context-menu { max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow-y:auto; }
@@ -29,63 +31,22 @@
 .files-search { display:flex; flex:1; flex-direction:column; min-height:0; overflow:auto; padding:8px; font:10px/1.5 var(--font-mono); }
 .files-search > * { flex-shrink:0; }
 .files-search-results { flex:1; min-height:64px; overflow:auto; scrollbar-width:thin; }
-.files-search-modes { display:flex; gap:4px; margin-bottom:7px; }
-.files-search-modes button { padding:4px 8px; border:1px solid var(--border); border-radius:var(--glyph-radius-sm); font:inherit; color:var(--muted-foreground); }
-.files-search-modes button[aria-pressed="true"] { color:var(--primary); border-color:color-mix(in srgb,var(--primary) 45%,var(--border)); background:color-mix(in srgb,var(--primary) 7%,transparent); }
-.files-search-modes .files-search-close, .files-parent-action { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:28px; height:28px; flex:0 0 28px; padding:0; border:0; border-radius:var(--glyph-radius-xs); }
+/* Files and Contents are the Command Center's filter chips; the field below
+   is the shared inline search field (glyph.css "Search"). */
+.files-search-modes { display:flex; align-items:center; gap:4px; margin-bottom:8px; }
+.files-search-modes button:not(.files-search-close) { min-height:24px; padding:0 9px; border:0; border-radius:var(--glyph-radius-sm); background:var(--glyph-search-hover, transparent); color:var(--muted-foreground); font:500 11.5px/1.2 var(--font-sans); transition:background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
+.files-search-modes button:not(.files-search-close):hover { color:var(--foreground); }
+.files-search-modes button[aria-pressed="true"] { color:var(--text-strong, var(--foreground)); background:var(--glyph-search-selected, var(--hover)); }
+.files-search-modes .files-search-close, .files-parent-action { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:28px; height:28px; flex:0 0 28px; padding:0; border:0; border-radius:var(--glyph-radius-sm); }
 .files-search-modes .files-search-close { margin-left:auto; }
 .files-search-close > svg, .files-parent-action > svg { width:16px; height:16px; flex:0 0 16px; }
 .files-search-close:hover, .files-parent-action:hover:not(:disabled) { background:var(--hover); }
-.files-search-close:focus-visible, .files-parent-action:focus-visible { outline:1px solid var(--primary); outline-offset:-1px; }
-.files-search > input { width:100%; box-sizing:border-box; padding:7px; border:1px solid var(--border); border-radius:var(--glyph-radius-sm); background:color-mix(in srgb,var(--background) 85%,transparent); color:var(--foreground); font:inherit; }
 .files-search-options { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:7px 0; font-size: 11px; color:var(--muted-foreground); }
 .files-search-hint, .files-search-summary, .files-search-warning { margin:6px 0; font-size: 11px; overflow-wrap:anywhere; }
 .files-search-hint, .files-search-summary { color:var(--muted-foreground); }
-.files-search-result { display:flex; flex-direction:column; gap:2px; width:100%; min-width:0; box-sizing:border-box; padding:7px; border-radius:var(--glyph-radius-sm); color:var(--foreground); text-align:left; font:inherit; }
-.files-search-result:hover, .files-search-result:focus-visible { background:color-mix(in srgb,var(--primary) 9%,transparent); }
+.files-search-result { display:flex; flex-direction:column; gap:2px; width:100%; min-width:0; box-sizing:border-box; padding:7px; border-radius:var(--glyph-side-row-radius, var(--glyph-radius-sm)); color:var(--foreground); text-align:left; font:inherit; }
+.files-search-result:hover, .files-search-result:focus-visible { background:var(--glyph-side-row-hover, color-mix(in srgb,var(--foreground) 5%,transparent)); }
 .files-search-result-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
 .files-search-result-name > span { color:var(--primary); font-weight:400; }
 .files-search-result-path, .files-search-result-text { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-foreground); font-size: 11px; }
 .files-search-result-text { color:var(--foreground); opacity:.8; }
-
-/* Working set (E3): CORE's quiet group at the foot of the same sidebar, not a
-   second panel. Sentence-case heading aligned with "Files"; category labels,
-   icons and names share the tree's columns (a root file's icon sits at 22 px:
-   6 px indent, 12 px caret, 4 px gap) and its row height, radius and states.
-   Capped so the tree keeps most of the height; it scrolls on its own. */
-.working-set { flex:0 0 auto; max-height:40%; display:flex; flex-direction:column; min-height:0; padding:8px 8px 10px; border-top:1px solid color-mix(in srgb,var(--glyph-line,var(--border)) 45%,transparent); }
-.working-set-head { display:flex; align-items:center; gap:6px; width:100%; min-height:28px; padding:0 6px 0 1px; border-radius:var(--glyph-radius-sm); color:var(--glyph-secondary,var(--text-muted)); font:560 12px/1.2 var(--font-sans); letter-spacing:0; text-align:left; }
-.working-set-head::after { content:""; width:6px; height:6px; margin:0 3px 2px auto; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); opacity:.7; }
-.working-set-head[aria-expanded="false"]::after { margin-bottom:0; transform:rotate(-45deg); }
-.working-set-head:hover { color:var(--glyph-text,var(--foreground)); }
-.working-set-head:focus-visible { outline:2px solid var(--glyph-accent,var(--primary)); outline-offset:-2px; }
-.working-set-count { font:500 11px/1 var(--font-sans); font-variant-numeric:tabular-nums; color:var(--glyph-secondary,var(--text-muted)); }
-.working-set-groups { overflow:auto; min-height:0; scrollbar-width:thin; }
-.working-set-groups > [role="group"] + [role="group"] { margin-top:6px; }
-.working-set h4 { margin:6px 0 2px; padding-left:22px; color:var(--glyph-secondary,var(--text-muted)); font:500 11px/1.4 var(--font-sans); letter-spacing:0; }
-.working-set-empty { margin:2px 1px; color:var(--glyph-secondary,var(--text-muted)); font:12px/1.45 var(--font-sans); }
-.working-set-row { position:relative; display:flex; align-items:center; border-radius:var(--glyph-radius-sm); transition:background-color var(--motion-fast,90ms) var(--motion-ease,ease); }
-.working-set-row:hover { background:color-mix(in srgb,var(--glyph-text,var(--foreground)) 6%,transparent); }
-.working-set-row.active { background:var(--glyph-selection,color-mix(in srgb,var(--foreground) 8%,transparent)); }
-.working-set-row.active .working-set-name { color:var(--chrome-accent,var(--foreground)); }
-.working-set-open { flex:1; min-width:0; display:flex; align-items:center; gap:6px; min-height:var(--glyph-node,29px); padding:0 6px 0 22px; color:color-mix(in srgb,var(--glyph-text,var(--text)) 86%,var(--chrome-surface,transparent)); font:13px/1.2 var(--font-sans); text-align:left; }
-.working-set-open:focus-visible, .working-set-action:focus-visible { outline:2px solid var(--glyph-accent,var(--primary)); outline-offset:-2px; border-radius:var(--glyph-radius-sm); }
-.working-set-icon { flex:0 0 auto; color:var(--glyph-secondary,var(--text-muted)); }
-/* The name keeps its width; the folder hint gives way first. */
-.working-set-name { flex:0 1 auto; min-width:min(4.5em,100%); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.working-set-detail { flex:0 1000 auto; min-width:0; margin-left:auto; padding-left:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--glyph-secondary,var(--text-muted)); font:12px/1 var(--font-sans); max-width:45%; }
-/* Compact git status: one letter, colour as reinforcement only (the label is
-   the row's accessible description and the tooltip). */
-.working-set-git { flex:0 0 auto; min-width:12px; margin-left:auto; padding-left:6px; text-align:right; color:var(--glyph-secondary,var(--text-muted)); font:600 11px/1 var(--font-sans); font-variant-numeric:tabular-nums; }
-.working-set-detail + .working-set-git { margin-left:0; }
-.working-set-git[data-git="M"] { color:color-mix(in srgb,#d7a24a 80%,var(--glyph-text,var(--text))); }
-.working-set-git[data-git="A"], .working-set-git[data-git="U"] { color:color-mix(in srgb,#5fb37a 80%,var(--glyph-text,var(--text))); }
-.working-set-git[data-git="!"] { color:color-mix(in srgb,#e0675b 85%,var(--glyph-text,var(--text))); }
-[data-glyph="light"] .working-set-git[data-git="M"] { color:#8a5a00; }
-[data-glyph="light"] .working-set-git:is([data-git="A"],[data-git="U"]) { color:#2f6b3f; }
-[data-glyph="light"] .working-set-git[data-git="!"] { color:#a3332a; }
-/* Hover and focus reveal one action: pin, or unpin a pinned file. */
-.working-set-action { display:grid; place-items:center; width:24px; height:24px; flex:0 0 24px; margin-right:3px; border-radius:var(--glyph-radius-sm); color:var(--glyph-secondary,var(--text-muted)); opacity:0; transition:opacity var(--motion-fast,90ms) var(--motion-ease,ease); }
-.working-set-row:hover .working-set-action, .working-set-row:focus-within .working-set-action { opacity:1; }
-.working-set-action:hover { color:var(--glyph-text,var(--foreground)); background:color-mix(in srgb,var(--glyph-text,var(--foreground)) 8%,transparent); }
-@media (hover:none) { .working-set-action { opacity:1; } }

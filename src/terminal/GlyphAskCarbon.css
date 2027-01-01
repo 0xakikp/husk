@@ -250,8 +250,8 @@
   background: color-mix(in srgb, var(--glyph-text) 7%, var(--glyph-chip));
   color: var(--glyph-text);
 }
-/* One focus ring in Ask Glyph: the shared inset ring, in place of the older
-   1 px outline the panel and the follow-up row set for their buttons. */
+/* One focus ring in Ask Glyph: the shared inset ring, for the panel's and
+   the follow-up row's buttons. */
 :root[data-glyph] .composer-panel :is(button, select, summary):focus-visible,
 :root[data-glyph] .composer-followup button:focus-visible {
   outline: var(--glyph-focus-width) solid var(--glyph-focus-color);

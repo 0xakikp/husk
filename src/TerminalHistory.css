@@ -1,19 +1,58 @@
 .term-hist, .term-hist * { box-sizing: border-box; }
+/* Recall wears the Command Center's search card (glyph.css "Search",
+   CommandPalette.css): the same width, corner, field, rows and footer band.
+   These rules refine App.css's base, so they carry the panel's own class. */
+[data-glyph] .term-hist {
+  width: min(580px, calc(100vw - 24px));
+  border: 1px solid var(--glyph-edge, var(--chrome-border));
+  border-radius: var(--glyph-search-radius, 16px);
+  background: var(--glyph-search-surface, var(--bg));
+}
+.term-hist .term-hist-input-wrap {
+  height: var(--glyph-search-field, 56px);
+  margin-bottom: 0;
+  padding: 0 var(--glyph-search-pad, 16px);
+  gap: 12px;
+  border-bottom: 0;
+}
+/* The field's inset hairline takes the field ring while it has focus. */
+.term-hist .term-hist-input-wrap::after { position: absolute; inset: auto var(--glyph-search-pad, 16px) 0; height: 1px; background: var(--glyph-edge-faint, var(--chrome-border)); content: ""; transition: background-color var(--motion-fast) var(--motion-ease); }
+.term-hist .term-hist-input-wrap:focus-within::after { background: var(--glyph-field-ring, var(--chrome-accent)); }
+.term-hist .term-hist-input-chip { width: var(--glyph-search-icon, 20px); height: var(--glyph-search-icon, 20px); transition: color var(--motion-fast) var(--motion-ease); }
+.term-hist .term-hist-input { font: 450 var(--glyph-search-text, 16px)/1.4 var(--font-sans); letter-spacing: -0.005em; }
+.term-hist .term-hist-list { padding: 2px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px); scroll-padding-block: var(--glyph-search-inset, 8px); }
+/* A result: the launcher's row, with the menus' marker on the active one. */
+.term-hist .term-hist-item { position: relative; min-height: var(--glyph-search-row, 40px); margin: 0; padding: 10px 12px; gap: 12px; border: 0; border-radius: var(--glyph-radius-md); font-size: 12.5px; }
+.term-hist .term-hist-item::before { position: absolute; inset: 30% auto 30% 3px; width: 2px; border-radius: 2px; background: var(--chrome-accent); content: ""; opacity: 0; transform: scaleY(0.4); transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease); }
+.term-hist .term-hist-item:hover { background: var(--glyph-search-hover, var(--hist-fill-1)); }
+.term-hist .term-hist-item.active { background: var(--glyph-search-selected, var(--hist-fill-2)); }
+.term-hist .term-hist-item.active::before { opacity: 1; transform: none; }
+.term-hist .term-hist-item-icon { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); min-width: var(--glyph-icon-md, 16px); margin-top: 0; }
+.term-hist .term-hist-empty { padding: 24px 16px; font-size: 13px; }
+.term-hist .term-hist-footer { padding: 9px var(--glyph-search-pad, 16px); border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border)); background: var(--glyph-search-band, transparent); font-size: 11.5px; }
 .term-hist[data-state="open"] { animation: husk-surface-in var(--motion-normal) var(--motion-ease) both; }
 .term-hist[data-state="closed"] { animation: husk-surface-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
 .term-hist-backdrop[data-state="open"] { animation: husk-fade-in var(--motion-normal) var(--motion-ease) both; }
 .term-hist-backdrop[data-state="closed"] { animation: husk-fade-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
 .term-hist .term-hist-input-wrap { transition: border-color var(--motion-fast) var(--motion-ease); }
 .term-hist :is(button, select, summary) { transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
-.term-hist-modes { display: flex; align-items: center; gap: 5px; margin: 0 12px 7px; font-size: 11px; }
-.term-hist-modes button, .term-hist-recall-actions button { border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); padding: 3px 7px; color: var(--muted-foreground); cursor: pointer; }
-.term-hist-modes button[aria-pressed="true"] { color: var(--foreground); background: var(--muted); }
-.term-hist-modes button:hover, .term-hist-recall-actions button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
-.term-hist-modes > span { margin-left: auto; color: var(--muted-foreground); }
-.term-hist-modes { flex-wrap: wrap; }
-.term-hist-sort { display: flex; align-items: center; gap: 5px; margin-left: auto; color: var(--muted-foreground); }
-.term-hist-sort select { min-height: 24px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); padding: 2px 5px; background: var(--background); color: var(--foreground); font: inherit; }
-.term-hist-search-hint { flex-shrink: 0; margin: 0 14px 10px; color: var(--muted-foreground); font-size: 11px; line-height: 1.4; }
+/* The filter row: the mode switch at the start, the two selects together at
+   the end of the row. */
+.term-hist-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px var(--glyph-search-pad, 16px) 8px; font-size: 11.5px; }
+/* Local search and Ask AI: one segmented switch, as in Settings. */
+.term-hist-mode-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--glyph-radius-md); background: var(--glyph-search-hover, var(--hover)); }
+.term-hist-modes button { min-height: 22px; border: 0; border-radius: var(--glyph-radius-sm); padding: 0 10px; background: transparent; color: var(--text-muted); font: 500 11.5px var(--font-sans); cursor: pointer; }
+.term-hist-modes button:hover:not(:disabled) { color: var(--text); }
+.term-hist-modes button[aria-pressed="true"] { background: var(--glyph-search-surface, var(--bg)); color: var(--text-strong, var(--text)); box-shadow: 0 0 0 1px var(--glyph-edge, var(--chrome-border)), 0 1px 2px rgb(0 0 0 / .16); }
+.term-hist-recall-actions button { min-height: var(--glyph-control-md, 28px); border: 1px solid var(--glyph-edge-strong, var(--chrome-border)); border-radius: var(--glyph-radius-sm); padding: 0 11px; background: transparent; color: var(--text); font: 500 11.5px var(--font-sans); cursor: pointer; }
+.term-hist-recall-actions button:hover:not(:disabled) { background: var(--hover); }
+.term-hist-modes > span:not(.term-hist-mode-switch) { margin-left: auto; color: var(--muted-foreground); }
+.term-hist-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--text-muted); white-space: nowrap; }
+.term-hist-sort + .term-hist-sort { margin-left: 6px; }
+.term-hist-sort select { min-height: var(--glyph-control-sm); border: 0; border-radius: var(--glyph-radius-sm); padding: 0 8px; background-color: var(--glyph-field, var(--bg)); box-shadow: var(--glyph-field-edge, inset 0 0 0 1px var(--chrome-border)); color: var(--text); font: inherit; }
+.term-hist-sort select:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--glyph-edge-strong, var(--border-2)); }
+.term-hist-sort select:disabled { opacity: .5; }
+.term-hist-search-hint { flex-shrink: 0; margin: 0 var(--glyph-search-pad, 16px) 8px; color: var(--muted-foreground); font-size: 11.5px; line-height: 1.4; }
 .term-hist-load-error { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 0 12px 7px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 11px; line-height: 1.4; }
 .term-hist-load-error span { flex: 1; overflow-wrap: anywhere; }
 .term-hist-pagination { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 6px 12px; font-size: 11px; color: var(--muted-foreground); }
@@ -22,14 +61,14 @@
 .term-hist-pagination button:hover:not(:disabled), .term-hist-load-error button:hover:not(:disabled) { background: var(--muted); }
 .term-hist-pagination button:disabled, .term-hist-load-error button:disabled { opacity: .4; cursor: default; }
 .term-hist-date { flex-shrink: 0; align-self: center; margin-left: 5px; font: 10px var(--font-sans); color: var(--muted-foreground); }
-.term-hist .term-hist-footer { flex-wrap: wrap; gap: 5px; }
+.term-hist .term-hist-footer { flex-wrap: wrap; gap: 5px 12px; }
 .term-hist .term-hist-footer-hints { flex-wrap: wrap; }
 .term-hist-recall-stat { flex-shrink: 0; align-self: center; margin-left: 8px; font: 11px var(--font-sans); color: var(--muted-foreground); white-space: nowrap; }
 .term-hist-recall-stat.is-failed { color: color-mix(in oklab, var(--destructive) 80%, var(--muted-foreground)); }
 @media (max-width: 540px) { .term-hist-date, .term-hist-recall-stat { display: none; } }
-.term-hist-recall { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 12px 8px; font-size: 11px; }
+.term-hist-recall { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--glyph-search-pad, 16px) 10px; font-size: 11.5px; }
 .term-hist-recall > p { margin: 0 0 7px; color: var(--muted-foreground); line-height: 1.45; }
-.term-hist-recall-review { border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); }
+.term-hist-recall-review { border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-md); background: var(--glyph-search-band, transparent); }
 .term-hist-recall-review summary { cursor: pointer; padding: 5px 7px; color: var(--foreground); }
 .term-hist-recall-note { padding: 0 7px; margin: 5px 0; color: var(--muted-foreground); line-height: 1.4; }
 .term-hist-recall-candidates { max-height: min(190px, 24vh); overflow-y: auto; border-top: 1px solid var(--border); }
@@ -54,22 +93,18 @@
 .term-hist-stage-actions button:hover:not(:disabled) { background: var(--background); }
 .term-hist-stage-actions button:disabled { opacity: .6; cursor: wait; }
 .term-hist-stage-actions span { color: var(--muted-foreground); }
-.term-hist-save-command { padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); color: var(--foreground); font: inherit; cursor: pointer; }
-.term-hist-save-command:hover:not(:disabled) { background: var(--muted); }
+/* Footer actions are quiet text, as in the Command Center's footer. */
+.term-hist-save-command { min-height: 20px; padding: 0 4px; border: 0; border-radius: var(--glyph-radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.term-hist-save-command:hover:not(:disabled) { color: var(--text); }
 .term-hist-save-command:disabled { opacity: .45; cursor: default; }
-
-.term-hist :is(button, select, summary):focus-visible {
-  outline: 1px solid var(--chrome-accent);
-  outline-offset: 2px;
-  box-shadow: none !important;
-}
-.term-hist-footer-key { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-@media (max-width: 400px) {
-  .term-hist-input-wrap { padding-inline: 11px; gap: 8px; }
-  .term-hist-input { font-size: 13px; }
-  .term-hist-modes { margin-inline: 10px; }
-  .term-hist .term-hist-footer-hints { gap: 6px 8px; }
-  .term-hist-footer-divider { display: none; }
+.term-hist-footer-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .term-hist .term-hist-input-wrap { padding-inline: 12px; gap: 9px; }
+  .term-hist .term-hist-input-wrap::after { inset-inline: 12px; }
+  .term-hist .term-hist-input { font-size: 15px; }
+  .term-hist .term-hist-list { padding-inline: 6px; }
+  .term-hist .term-hist-footer { padding-inline: 12px; }
+  .term-hist-modes, .term-hist-search-hint { margin-inline: 12px; }
 }
 @media (max-height: 520px) {
   /* Error/review controls must remain reachable even when they exceed the
@@ -84,5 +119,5 @@
   .term-hist-input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .term-hist * { transition: none !important; }
+  .term-hist *, .term-hist *::before, .term-hist *::after { transition: none !important; }
 }

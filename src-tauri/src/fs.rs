@@ -298,13 +298,42 @@ pub fn create_file(path: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Read a file and return its contents as a base64 data URL.
+/// Read at most `limit` bytes; a longer file is refused before it is encoded.
+/// The size is checked first, and the read stops one byte past the limit, so
+/// a file that grows after the check is still refused.
+fn read_limited(path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let size = file.metadata().map_err(|e| e.to_string())?.len();
+    if size > limit {
+        return Err(format!("File is too large: {size} bytes, limit {limit}"));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("File is too large: over {limit} bytes"));
+    }
+    Ok(bytes)
+}
+
+/// Read a file and return its contents as a base64 data URL. `max_bytes`
+/// bounds what a caller is willing to hold in memory (wallpapers). The read
+/// and encoding run on a worker thread, so a large image never holds up the
+/// window or its terminals.
 #[tauri::command]
-pub fn read_file_base64(path: String) -> Result<String, String> {
-    validate_path(&path)?;
-    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+pub async fn read_file_base64(path: String, max_bytes: Option<u64>) -> Result<String, String> {
+    crate::shell::run_blocking_command(move || read_data_url(&path, max_bytes)).await
+}
+
+fn read_data_url(path: &str, max_bytes: Option<u64>) -> Result<String, String> {
+    validate_path(path)?;
+    let bytes = match max_bytes {
+        Some(limit) => read_limited(path, limit)?,
+        None => fs::read(path).map_err(|e| e.to_string())?,
+    };
     let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    let ext = Path::new(&path)
+    let ext = Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("png");
@@ -314,6 +343,7 @@ pub fn read_file_base64(path: String) -> Result<String, String> {
         "webp" => "image/webp",
         "gif" => "image/gif",
         "bmp" => "image/bmp",
+        "avif" => "image/avif",
         "svg" => "image/svg+xml",
         _ => "image/png",
     };
@@ -801,7 +831,7 @@ pub async fn apply_changeset_scoped(root: String, files: Vec<ChangesetFile>) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_changeset, copy_path_impl as copy_path, read_file_scoped, write_new_file_scoped, ChangesetFile};
+    use super::{apply_changeset, copy_path_impl as copy_path, read_data_url, read_file_scoped, write_new_file_scoped, ChangesetFile};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -812,6 +842,25 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("husk-fs-{name}-{}-{nonce}", std::process::id()))
+    }
+
+    #[test]
+    fn data_url_reads_within_the_limit_and_refuses_larger_files() {
+        let dir = scratch("data-url");
+        fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("wall.avif");
+        fs::write(&image, [1u8, 2, 3, 4]).unwrap();
+        let path = image.to_string_lossy().into_owned();
+
+        assert_eq!(read_data_url(&path, None).unwrap(), "data:image/avif;base64,AQIDBA==");
+        assert_eq!(read_data_url(&path, Some(4)).unwrap(), "data:image/avif;base64,AQIDBA==");
+        let refused = read_data_url(&path, Some(3)).unwrap_err();
+        assert!(refused.starts_with("File is too large"), "{refused}");
+
+        let missing = read_data_url(&dir.join("gone.png").to_string_lossy(), Some(10)).unwrap_err();
+        assert!(missing.contains("os error 2"), "{missing}");
+        assert!(read_data_url("relative.png", None).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

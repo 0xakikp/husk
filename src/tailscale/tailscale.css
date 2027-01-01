@@ -2,7 +2,6 @@
 .tailscale-surface, .tailscale-surface * { box-sizing: border-box; }
 .tailscale-surface :is(p, dl, dd) { margin: 0; }
 .tailscale-surface :is(button, input) { font-family: inherit; }
-.tailscale-surface :is(button, input, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .tailscale-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent) transparent; }
 .tailscale-body::-webkit-scrollbar { display: block; width: 5px; }
 .tailscale-body::-webkit-scrollbar-thumb { border-radius: var(--glyph-radius-xs); background: color-mix(in srgb, var(--muted-foreground) 35%, transparent); }
@@ -10,11 +9,15 @@
 .tailscale-source summary { min-height: 28px; line-height: 28px; }
 .tailscale-meta { color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
 .tailscale-identifier { font-family: var(--font-mono); font-size: 12px; }
-.tailscale-search { box-sizing: border-box; min-height: 30px; width: 100%; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--background); color: var(--foreground); font-size: 12px; }
-.tailscale-search::placeholder { color: var(--muted-foreground); }
+/* The shared inline search field (glyph.css "Search"): the field material on
+   its own corners, with the shared focus ring. */
+.tailscale-search { box-sizing: border-box; height: var(--glyph-search-inline, 32px); width: 100%; min-width: 0; margin: 0; padding: 0 10px; border: 0; border-radius: var(--glyph-radius-md); background: var(--glyph-field, var(--background)); box-shadow: var(--glyph-field-edge, inset 0 0 0 1px var(--border)); color: var(--glyph-text, var(--foreground)); font-size: 13px; line-height: 1.4; appearance: none; -webkit-appearance: none; }
+.tailscale-search::placeholder { color: var(--glyph-placeholder, var(--muted-foreground)); opacity: 1; }
 .tailscale-device-list { min-width: 0; }
-.tailscale-device-row { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 8px; border: 0; border-radius: var(--glyph-radius-sm); text-align: left; background: transparent; color: var(--foreground); cursor: pointer; }
-.tailscale-device-row:hover { background: var(--muted); }
+/* Device rows are the shared sidebar rows (glyph.css "Sidebar rows"). */
+.tailscale-device-row { display: flex; align-items: center; gap: var(--glyph-side-row-gap, 9px); width: 100%; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); text-align: left; background: transparent; color: var(--foreground); cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease); }
+.tailscale-device-row:hover { background: var(--glyph-side-row-hover, var(--muted)); }
+@media (prefers-reduced-motion: reduce) { .tailscale-device-row { transition: none; } }
 .tailscale-device-name { min-width: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .tailscale-badge { display: inline-block; border-radius: var(--glyph-radius-xs); padding: 0 4px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 500; }
 .tailscale-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

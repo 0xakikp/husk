@@ -445,7 +445,7 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
   const content = (
     <>
       <div className="totp-search-header">
-        <div className={PALETTE_CAPSULE}>
+        <div className={PALETTE_CAPSULE} data-field="">
           <span className="totp-search-icon">
             <HugeiconsIcon icon={Search01Icon} strokeWidth={2} className="size-4" />
           </span>
@@ -489,7 +489,7 @@ export function TotpDialog({ onClose, variant = "modal" }: { onClose: () => void
           >
             <HugeiconsIcon icon={Upload02Icon} size={16} strokeWidth={1.75} />
           </button>
-          <button type="button" className="totp-close" aria-label="Close authenticator" onClick={onClose}><kbd className={PALETTE_ESC}>esc</kbd></button>
+          <button type="button" className="totp-close" aria-label="Close authenticator" onClick={onClose}><kbd className={PALETTE_ESC}>Esc</kbd></button>
         </div>
       </div>
 

@@ -71,10 +71,6 @@
 }
 :root[data-glyph] .husk-header-search kbd {
   margin-left: auto;
-  border: 0;
-  border-radius: var(--glyph-radius-xs);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  font-size: 11px;
 }
 :root[data-glyph] .husk-header-ai > svg {
   color: var(--chrome-accent);
@@ -84,22 +80,33 @@
   color: var(--chrome-accent);
 }
 
-/* Activity rail · borderless, raised selection rather than a tint. */
+/* Activity rail · borderless, raised selection rather than a tint: the
+   active destination floats on the raised surface inside a hairline, with
+   no shadow (the shell draws accent lines only). Same 50px rail; 40px
+   targets on SidebarRail.tsx's geometry. */
 :root[data-glyph] .sidebar-rail {
   flex-basis: 50px;
   width: 50px;
-  gap: 7px;
-  padding: 10px 7px;
+  gap: 4px;
+  padding: 8px 5px;
   border-right: 0;
 }
 :root[data-glyph] .sidebar-rail-button {
+  border: var(--glyph-border-width) solid transparent;
   border-radius: var(--glyph-radius-md);
+  color: var(--glyph-secondary);
   transition:
     color var(--glyph-change) var(--glyph-ease),
-    background var(--glyph-change) var(--glyph-ease);
+    background-color var(--glyph-change) var(--glyph-ease),
+    border-color var(--glyph-change) var(--glyph-ease);
+}
+/* The hover fill is the shared row tone (interaction.css). */
+:root[data-glyph] .sidebar-rail-button:hover {
+  color: var(--glyph-text);
 }
 :root[data-glyph] .sidebar-rail-button.is-active,
 :root[data-glyph] .sidebar-rail-button.is-active:hover {
+  border-color: var(--glyph-edge);
   background: var(--bg-elev);
   color: var(--text-strong);
 }
@@ -249,7 +256,8 @@
 }
 
 /* Sidebar · CORE identity, sentence-case section labels and UI-type rows;
-   content and behaviour unchanged. */
+   content and behaviour unchanged. Rows share the sidebar-row corner and
+   selection (glyph.css) with every other sidebar list. */
 :root[data-glyph] .precision-sidebar-panel {
   animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
 }
@@ -295,29 +303,19 @@
 }
 :root[data-glyph] .precision-sidebar-panel .enode {
   min-height: var(--glyph-node);
-  border-radius: var(--glyph-radius-sm);
+  border-radius: var(--glyph-side-row-radius);
   color: color-mix(in srgb, var(--text) 86%, var(--chrome-surface));
   font-family: var(--font-sans);
   font-size: 13px;
 }
 :root[data-glyph] .precision-sidebar-panel .enode.active {
-  background: var(--glyph-selection);
-  color: var(--chrome-accent);
+  background: var(--glyph-side-row-selected);
+  color: var(--glyph-side-row-selected-ink);
 }
 
-/* Jump to · CORE dialog geometry over the production palette's content. */
-:root[data-glyph] .launcher-palette {
-  top: 15vh;
-  max-width: 560px;
-  max-height: 70vh;
-  border-color: var(--glyph-line);
-  border-radius: var(--glyph-radius-lg) !important;
-  background: color-mix(in srgb, var(--glyph-raised) 55%, var(--glyph-surface));
-}
-:root[data-glyph] .launcher-palette [data-slot="command-input"] {
-  font-size: 16px;
-}
-/* In Focus Mode it drops from the Focus Capsule (FOCUS_MODE.md §6): just
+/* Jump to · the Command Center's search card (CommandPalette.css, glyph.css
+   "Search") gives its geometry, surface, rows and selection, shared with
+   Recall. In Focus Mode it drops from the Focus Capsule (FOCUS_MODE.md §6): just
    under the pill and unfolding from its centre, on Glyph motion, which
    reduced motion and Animations off make an instant change. */
 :root[data-glyph] .launcher-palette.launcher-palette-anchored {
@@ -339,15 +337,6 @@
 @keyframes glyph-capsule-rise {
   from { opacity: 1; transform: none; }
   to { opacity: 0; transform: translateY(-6px) scale(0.96); }
-}
-:root[data-glyph] .launcher-palette [cmdk-item] {
-  min-height: 38px;
-  border-radius: var(--glyph-radius-md);
-  font-size: 14px;
-}
-:root[data-glyph] .launcher-palette [cmdk-item][data-selected="true"] {
-  background: var(--glyph-selection);
-  color: var(--chrome-accent);
 }
 
 /* Motion · CORE panel arrival and pane reveal on Glyph tokens. The tokens are

@@ -234,7 +234,7 @@ export function AiNoteCaptureMenu({
               </button>
               <span>APPEND TO NOTE</span>
             </div>
-            <label className="ai-note-picker-search">
+            <label className="ai-note-picker-search" data-field="">
               <HugeiconsIcon icon={Search01Icon} size={16} />
               <input
                 autoFocus

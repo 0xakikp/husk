@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { bgList, type BgJob } from "../jobs/client";
-import { listContainers, type DockerContainer } from "../docker/client";
+import { listContainers, resolveDockerTarget, type DockerContainer } from "../docker/client";
 import { listContexts, currentContext } from "../kubernetes/client";
 import {
   ensureNotesDirectory,
@@ -116,8 +116,17 @@ export async function loadNoteEntries(): Promise<NoteEntry[]> {
 
 /* ── Docker ─────────────────────────────────────────────────────────────── */
 
+/** Containers from the context Docker uses now, each tagged with it, so a
+ *  staged command names the same daemon the row came from. */
 export async function loadDockerContainers(): Promise<DockerContainer[]> {
-  return cached("docker", 15_000, () => listContainers().catch(() => [] as DockerContainer[]));
+  return cached("docker", 15_000, async () => {
+    try {
+      const target = await resolveDockerTarget();
+      return (await listContainers(target)).map((container) => ({ ...container, context: target.context }));
+    } catch {
+      return [] as DockerContainer[];
+    }
+  });
 }
 
 /* ── Kubernetes ─────────────────────────────────────────────────────────── */

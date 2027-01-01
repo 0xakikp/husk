@@ -19,17 +19,19 @@
     transition: background-color var(--motion-fast) var(--motion-ease),
       color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 
-    /* Note actions are siblings layered over the right end of the row. */
+    /* Note actions are siblings layered over the right end of the row. A
+       selected or current row keeps its own surface under the pointer. */
     &:is(:hover, .group:hover > .notes-tree-row):where(:not(
       :focus-visible, :active, .active, .is-active, .selected, .is-selected, .totp-item-selected,
       [aria-selected="true"], [aria-pressed="true"], [data-active-tab="true"], [data-selected="true"],
+      [data-current], [aria-current="true"],
       .bg-muted, [data-disabled], [data-danger="true"]
     )) {
       background-color: var(--row-hover-fill);
     }
   }
 
-  .wf-library-item:hover, .wf-library-suggestion:hover {
+  .wf-library-suggestion:hover {
     border-color: var(--border-2);
   }
 

@@ -68,16 +68,8 @@
 .husk-header-actions .husk-header-search {
   justify-content: flex-start;
 }
-.husk-header-search kbd {
-  margin-left: 0;
-  padding: 1px 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-xs);
-  color: var(--text-muted);
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  line-height: 16px;
-}
+/* The shared keycap (glyph.css). */
+.husk-header-search kbd { margin-left: 0; }
 .husk-header-actions .husk-header-ai { color: var(--text); }
 .husk-header-ai > svg { color: var(--text-muted); }
 .husk-header-actions button[aria-pressed="true"] {

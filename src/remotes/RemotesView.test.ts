@@ -10,11 +10,13 @@ const fixture = vi.hoisted(() => ({
   config: "",
   preview: null as { hostname: string; username: string; port: number; authType: "auto"; reviewKey: string } | null,
   previewError: "",
+  open: [] as string[],
+  activeRemote: { isRemote: false } as { isRemote: boolean; host?: string },
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (command: string) => command === "home_dir" ? "/fixture" : command === "read_file" ? fixture.config : undefined) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
-vi.mock("../ai/terminalContext", () => ({ runInActiveTerminal: vi.fn(() => true), readActiveTerminalCommand: vi.fn(() => ""), getActiveRemoteTerminal: vi.fn(() => ({ isRemote: false })) }));
-vi.mock("../remote/connectionStore", () => ({ useConnectedHosts: () => [] }));
+vi.mock("../ai/terminalContext", () => ({ runInActiveTerminal: vi.fn(() => true), readActiveTerminalCommand: vi.fn(() => ""), getActiveRemoteTerminal: vi.fn(() => ({ isRemote: false })), useActiveRemoteTerminal: () => fixture.activeRemote }));
+vi.mock("../remote/connectionStore", () => ({ useConnectedHosts: () => fixture.open }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 vi.mock("./ConnectionDialog", () => ({ ConnectionDialog: vi.fn(() => null) }));
 vi.mock("./PortForwardDialog", () => ({ PortForwardDialog: () => null }));
@@ -32,11 +34,12 @@ vi.mock("../remote/connectionManager", async (importOriginal) => ({
 }));
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { runInActiveTerminal } from "../ai/terminalContext";
+import { getActiveRemoteTerminal, readActiveTerminalCommand, runInActiveTerminal } from "../ai/terminalContext";
 import { addConnection, recordConnection, removeRecentConnection } from "../remote/connectionManager";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { RemotesView } from "./RemotesView";
-import { decodeSftpTarget } from "./sftpTarget";
+import { decodeSftpTarget, encodeSftpTarget } from "./sftpTarget";
+import { toast } from "../toast";
 
 const profile = (extra: Partial<SshConnection> = {}): SshConnection => ({
   id: "home", name: "Home server", host: "houseofaki", user: "", port: 22,
@@ -48,6 +51,7 @@ const onSftp = vi.fn();
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fixture.connections = []; fixture.recent = []; fixture.config = ""; fixture.preview = null; fixture.previewError = "";
+  fixture.open = []; fixture.activeRemote = { isRemote: false };
   vi.clearAllMocks(); onSftp.mockReset();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   Element.prototype.scrollIntoView ??= vi.fn();
@@ -254,4 +258,99 @@ it("keeps Saved SFTP and edit actions independent from the connect button", asyn
   expect(ConnectionDialog).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "home" }), undefined);
   expect(runInActiveTerminal).not.toHaveBeenCalled();
   expect(recordConnection).not.toHaveBeenCalled();
+});
+
+async function expandSshConfig() {
+  const expand = [...container.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.includes("From ~/.ssh/config"));
+  expect(expand, "SSH config disclosure").toBeDefined();
+  await act(async () => expand!.click());
+  return expand!;
+}
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((node) => node.textContent?.trim());
+
+it("marks only SFTP sessions the SFTP view reports open, never a saved profile", async () => {
+  fixture.connections = [profile(), profile({ id: "db", name: "Database", host: "db.internal", user: "ops", inheritSshConfig: false, tags: [] })];
+  fixture.config = "Host jump\nHost build\n";
+  await render(); await expandSshConfig();
+  expect(container.querySelectorAll("[data-current], [aria-current], .remote-row-open, .remote-open-session")).toHaveLength(0);
+  expect(container.textContent).not.toMatch(/connected|online/i);
+
+  fixture.open = [encodeSftpTarget({ host: "houseofaki" }), "build", encodeSftpTarget({ host: "adhoc.example", user: "me" })];
+  await render();
+  const saved = [...container.querySelectorAll<HTMLElement>('.remote-connection-row[data-section="saved"]')];
+  expect(saved.map((row) => row.hasAttribute("data-current"))).toEqual([true, false]);
+  expect(saved[0].querySelector(".remote-row-open")).not.toBeNull();
+  expect(saved[0].querySelector(".remote-connection-trigger")?.getAttribute("aria-current")).toBe("true");
+  expect(connectionDescription("saved").textContent).toBe("houseofaki\nSSH config · Alias: houseofaki\nSFTP session open");
+  const config = [...container.querySelectorAll<HTMLElement>('.remote-connection-row[data-section="config"]')];
+  expect(config.map((row) => row.querySelector(".remote-connection-name")?.textContent)).toEqual(["jump", "build"]);
+  expect(config.map((row) => row.hasAttribute("data-current"))).toEqual([false, true]);
+  const build = config[1].querySelector<HTMLButtonElement>(".remote-connection-trigger")!;
+  expect(document.getElementById(build.getAttribute("aria-describedby")!)?.textContent).toBe("SFTP session open");
+  // A session without a row here (opened from the active terminal) is listed under Active.
+  expect([...container.querySelectorAll(".remote-open-session")].map((node) => node.textContent)).toEqual(["SFTP open · me@adhoc.example"]);
+  expect(container.textContent).not.toMatch(/connected|online/i);
+});
+
+it("describes the active terminal's ssh as a command and still browses it only through the strict parser", async () => {
+  await render();
+  const browse = container.querySelector<HTMLButtonElement>('button[data-section="active"]')!;
+  expect(browse.getAttribute("aria-label")).toBe("Browse active SSH files");
+  expect(document.getElementById(browse.getAttribute("aria-describedby")!)?.textContent).toBe("No ssh command in the active terminal");
+  fixture.activeRemote = { isRemote: true, host: "prod" }; await render();
+  expect(browse.textContent).toContain("ssh prod · in the active terminal");
+  expect(container.textContent).not.toMatch(/connected|online/i);
+  await act(async () => browse.click());
+  expect(onSftp).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "SSH connection could not be identified safely" }));
+  vi.mocked(getActiveRemoteTerminal).mockReturnValueOnce({ isRemote: true, host: "prod" });
+  vi.mocked(readActiveTerminalCommand).mockReturnValueOnce("ssh me@prod");
+  await act(async () => browse.click());
+  expect(decodeSftpTarget(onSftp.mock.calls[0][0])).toEqual({ host: "prod", user: "me" });
+  expect(runInActiveTerminal).not.toHaveBeenCalled();
+});
+
+it("opens a saved row's own menu from its overflow button without connecting", async () => {
+  fixture.connections = [profile()]; await render();
+  const more = connectionRow("saved").querySelector<HTMLButtonElement>('.remote-connection-actions button[aria-label="More actions for Home server"]');
+  expect(more).not.toBeNull();
+  expect(more!.getAttribute("aria-haspopup")).toBe("menu");
+  await act(async () => more!.click());
+  expect(menuItems()).toEqual(["Connect in active terminal", "Open SFTP", "Edit connection…", "Duplicate", "Port forwards…", "Copy SSH command", "Copy address", "Delete saved connection…"]);
+  await clickMenuItem("Edit connection…");
+  expect(ConnectionDialog).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "home" }), undefined);
+  expect(runInActiveTerminal).not.toHaveBeenCalled(); expect(recordConnection).not.toHaveBeenCalled(); expect(onSftp).not.toHaveBeenCalled();
+});
+
+it("keeps SSH config rows reachable from the disclosure, the overflow button and Shift+F10", async () => {
+  fixture.config = "Host build.internal.example.com\n";
+  await render();
+  const expand = await expandSshConfig();
+  expect(expand.getAttribute("aria-expanded")).toBe("true");
+  const list = document.getElementById(expand.getAttribute("aria-controls")!);
+  expect(list?.querySelector(".remote-connection-name")?.textContent).toBe("build.internal.example.com");
+  const trigger = list!.querySelector<HTMLButtonElement>(".remote-connection-trigger")!;
+  expect(trigger.getAttribute("aria-label")).toBe("Connect to build.internal.example.com");
+  await act(async () => trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
+  expect(menuItems()).toEqual(["Connect in active terminal", "Open SFTP", "Import to Saved…", "Copy SSH command", "Copy host"]);
+  expect(runInActiveTerminal).not.toHaveBeenCalled();
+  await clickMenuItem("Copy host");
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("build.internal.example.com");
+  const more = list!.querySelector<HTMLButtonElement>('button[aria-label="More actions for build.internal.example.com"]')!;
+  await act(async () => more.click());
+  expect(menuItems()).toContain("Import to Saved…");
+  await act(async () => expand.click());
+  expect(expand.getAttribute("aria-expanded")).toBe("false");
+  expect(runInActiveTerminal).not.toHaveBeenCalled(); expect(onSftp).not.toHaveBeenCalled();
+});
+
+it("tints a connection's glyph with its colour instead of drawing an edge stripe", async () => {
+  const connection = profile({ color: "#f97316" });
+  fixture.connections = [connection]; fixture.recent = [connection]; await render();
+  for (const section of ["recent", "saved"] as const) {
+    const row = connectionRow(section);
+    expect(row.getAttribute("style") ?? "").not.toContain("border");
+    expect(row.querySelector<HTMLElement>(".remote-row-icon")?.style.color).toBeTruthy();
+    expect(row.querySelector(".remote-row-icon")?.getAttribute("aria-hidden")).toBe("true");
+  }
 });

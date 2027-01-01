@@ -1,6 +1,4 @@
 import type { ComponentProps } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { UnfoldMoreIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -23,7 +21,8 @@ export function CompactLabel({ className, ...props }: ComponentProps<typeof Labe
   return <Label className={cn("compact-label", className)} {...props} />;
 }
 export function CompactSelect({ className, ...props }: ComponentProps<"select">) {
-  return <span className="compact-native-select"><select className={cn("compact-control compact-select", className)} {...props} /><HugeiconsIcon icon={UnfoldMoreIcon} size={13} aria-hidden="true" /></span>;
+  // The select draws the shared chevron (glyph.css).
+  return <span className="compact-native-select"><select className={cn("compact-control compact-select", className)} {...props} /></span>;
 }
 export function CompactSelectTrigger({ className, ...props }: ComponentProps<typeof SelectTrigger>) {
   return <SelectTrigger className={cn("compact-control compact-select-trigger", className)} {...props} />;

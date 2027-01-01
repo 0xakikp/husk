@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { FolderGitTwoIcon, GitForkIcon, Refresh01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDataTransferVerticalIcon, ArrowDown01Icon, Cancel01Icon, FolderGitTwoIcon, FolderTreeIcon, GitBranchIcon, ListViewIcon,
+  MinusSignIcon, PlusSignIcon, Refresh01Icon, Search01Icon, SparklesIcon, Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal } from "../components/Modal";
 import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem } from "../components/HuskContextMenu";
@@ -28,7 +31,7 @@ import { onAiReviewRequest, takeAiReviewRequest, type AiReviewRequest } from "./
 import { onCommitIdentityRequest, takeCommitIdentityRequest } from "./identityRequests";
 import { checkPublish, describePublishReason, useNamedBranchesVersion, visibleRefName, type PublishReason, type PublishTarget } from "./publishGuard";
 import { EXACT_INPUT } from "./exactInput";
-import { LINKED_WORKTREE, NO_COMMITS_YET, headLabel, sharedHistoryPath, upstreamLabel as describeUpstream } from "./repositoryWording";
+import { LINKED_WORKTREE, NO_COMMITS_YET, changesLabel, headLabel, sharedHistoryPath, upstreamDetail, upstreamLabel as describeUpstream } from "./repositoryWording";
 import { noteObservedHead } from "./observedHeads";
 import { readCommitAuthor } from "./commitIdentity";
 import { CommitIdentityLine, type IdentityRequest } from "./CommitIdentityLine";
@@ -39,6 +42,9 @@ import { accountName } from "../connections/connectionModel";
 import { closeRepository, useOpenedRepository, type OpenedRepository } from "./openedRepository";
 import { WorkspaceRepositoryList } from "./WorkspaceRepositoryList";
 import { displayEntryName } from "../explorer/entryNames";
+import { ExplorerEntryIcon } from "../explorer/ExplorerEntryIcon";
+import { ENTER_KEY, IS_MAC, MOD_KEY, fmtShortcut } from "../lib/platform";
+import { groupByFolder, readChangesView, saveChangesView, splitPath, statusWord, type ChangesView } from "./changedFiles";
 
 const HistoryPanel = lazy(() => import("./GitGraphPanel").then((module) => ({ default: module.GitGraphPanel })));
 const IssuesPanel = lazy(() => import("./IssuesPanel").then((module) => ({ default: module.IssuesPanel })));
@@ -64,6 +70,11 @@ const ASKED = Symbol("asked");
 type PushAsk = { target: PublishTarget; reason: PublishReason | null; mismatch: PushMismatch | null };
 const visiblePath = (path: string) => path.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const lastName = (path: string) => displayEntryName(path.replace(/\/+$/, "").split("/").pop() || path);
+/** ⌘↵ or Ctrl+Enter: committing from the message box, shown on Commit. */
+const COMMIT_SHORTCUT = fmtShortcut(MOD_KEY, ENTER_KEY);
+/* Icons keep the Glyph sizes: 14 px beside a line of text, 16 px alone. */
+const lineIcon = (icon: Parameters<typeof HugeiconsIcon>[0]["icon"]) => <HugeiconsIcon icon={icon} size={14} strokeWidth={1.7} aria-hidden="true" focusable="false" />;
+const soloIcon = (icon: Parameters<typeof HugeiconsIcon>[0]["icon"]) => <HugeiconsIcon icon={icon} size={16} strokeWidth={1.7} aria-hidden="true" focusable="false" />;
 const within = (path: string, folder: string) => Boolean(folder) && path.startsWith(`${folder.replace(/\/+$/, "")}/`);
 /** Why the Context Bar's request for the terminal's repository opened
  *  nothing here. Two repositories with one name are told apart by path. */
@@ -107,6 +118,9 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   const [message, setMessage] = useState(initialMessage);
   const [operation, setOperation] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  // A list, or grouped by folder: how the rows are shown, nothing else.
+  const [view, setView] = useState<ChangesView>(readChangesView);
+  const chooseView = (value: ChangesView) => { setView(value); saveChangesView(value); };
   const [preview, setPreview] = useState<Preview | null>(null);
   const [resolveFile, setResolveFile] = useState<GitFile | null>(null);
   const [conflictOp, setConflictOp] = useState<ConflictOperation | null>(null);
@@ -460,33 +474,62 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
     </GitActionsMenu>
   </div>;
 
+  /* One changed file: the Working set's anatomy (icon, name, folder, status
+     code at the end), the whole name opening its diff, and one action. In
+     the folder view the folder is its group's heading instead. */
+  function fileRow(file: GitFile, side: "staged" | "working" | "conflict", nested: boolean) {
+    const code = side === "conflict" ? "!" : side === "staged" ? file.index : file.work === "?" ? "U" : file.work;
+    const labelPath = visiblePath(file.path);
+    const { folder, name } = splitPath(labelPath);
+    const status = side === "conflict" ? "Unresolved conflict" : `${side === "staged" ? "Staged" : "Unstaged"} · ${statusWord(code)}`;
+    const selected = preview?.file.path === file.path && preview.staged === (side === "staged");
+    const changeStage = () => {
+      if (side === "conflict") openConflict(file);
+      else void runAction(side === "staged" ? "Unstaging" : "Staging", (repo) => side === "staged" ? unstageFiles(filePaths(file), repo.repoRoot) : stageReviewed([file], repo));
+    };
+    const stageLabel = side === "conflict" ? "Review marking resolved" : side === "staged" ? "Unstage file" : "Stage file";
+    return <HuskContextMenu key={file.path}>
+      <HuskContextMenuTrigger asChild><div className="git-file-row" data-selected={selected ? "true" : undefined} data-nested={nested || undefined}>
+        <button type="button" className="git-file-name" title={`${file.originalPath ? `${visiblePath(file.originalPath)} → ` : ""}${labelPath} · ${status}`}
+          aria-label={`View ${side} diff for ${labelPath}`} aria-description={status} aria-current={selected || undefined} onClick={() => void showDiff(file, side === "staged")}>
+          <ExplorerEntryIcon name={file.path} />
+          <span className="git-file-label">{name}</span>
+          {!nested && folder && <span className="git-file-folder">{folder}</span>}
+          <span className={`git-file-status git-file-status-${side}`} data-code={code} aria-hidden="true">{code}</span>
+        </button>
+        <button type="button" className="git-file-action" disabled={disabled} title={stageLabel} aria-label={`${side === "conflict" ? "Resolve" : side === "staged" ? "Unstage" : "Stage"} ${labelPath}`} onClick={changeStage}>
+          {soloIcon(side === "staged" ? MinusSignIcon : side === "conflict" ? Tick02Icon : PlusSignIcon)}
+        </button>
+      </div></HuskContextMenuTrigger>
+      <HuskContextMenuContent title={labelPath} className="max-w-72">
+        <HuskContextMenuItem onSelect={() => void showDiff(file, side === "staged")}>View diff</HuskContextMenuItem>
+        <HuskContextMenuItem disabled={disabled} onSelect={changeStage}>{stageLabel}</HuskContextMenuItem>
+        <HuskContextMenuItem onSelect={() => void copyMenuText(file.path, "Repository path")}>Copy relative path</HuskContextMenuItem>
+        {file.originalPath && <HuskContextMenuItem onSelect={() => void copyMenuText(file.originalPath!, "Original path")}>Copy original path</HuskContextMenuItem>}
+      </HuskContextMenuContent>
+    </HuskContextMenu>;
+  }
+
   function fileGroup(label: string, rows: GitFile[], side: "staged" | "working" | "conflict") {
     if (!rows.length) return null;
     const filtered = rows.filter((file) => `${file.path}\n${file.originalPath ?? ""}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
     return <section className="git-file-group" aria-label={label}>
       <header><span>{label} <span className="git-count">{rows.length}</span></span>{side !== "conflict" && <button type="button" className="git-text-button" disabled={disabled} title="Applies to every file in this group, including filtered-out files" onClick={() => void runAction(side === "staged" ? "Unstaging" : "Staging", (repo) => side === "staged" ? unstageFiles(rows.flatMap(filePaths), repo.repoRoot) : stageReviewed(rows, repo))}>{side === "staged" ? "Unstage all" : "Stage all"}</button>}</header>
-      {filtered.length === 0 ? <p className="git-filter-empty">No matching files</p> : filtered.map((file) => {
-        const code = side === "conflict" ? "!" : side === "staged" ? file.index : file.work === "?" ? "U" : file.work;
-        const labelPath = visiblePath(file.path);
-        const changeStage = () => {
-          if (side === "conflict") openConflict(file);
-          else void runAction(side === "staged" ? "Unstaging" : "Staging", (repo) => side === "staged" ? unstageFiles(filePaths(file), repo.repoRoot) : stageReviewed([file], repo));
-        };
-        const stageLabel = side === "conflict" ? "Review marking resolved" : side === "staged" ? "Unstage file" : "Stage file";
-        return <HuskContextMenu key={file.path}>
-          <HuskContextMenuTrigger asChild><div className="git-file-row">
-          <span className={`git-file-status git-file-status-${side}`} title={side === "conflict" ? "Unresolved conflict" : `${side === "staged" ? "Index" : "Working tree"}: ${code}`}>{code}</span>
-          <button type="button" className="git-file-name" title={file.originalPath ? `${visiblePath(file.originalPath)} → ${labelPath}` : labelPath} aria-label={`View ${side} diff for ${labelPath}`} onClick={() => void showDiff(file, side === "staged")}>{file.originalPath ? "↪ " : ""}{labelPath}</button>
-          <button type="button" className="git-file-action" disabled={disabled} title={stageLabel} aria-label={`${side === "conflict" ? "Resolve" : side === "staged" ? "Unstage" : "Stage"} ${labelPath}`} onClick={changeStage}>{side === "staged" ? "−" : side === "conflict" ? "✓" : "+"}</button>
-          </div></HuskContextMenuTrigger>
-          <HuskContextMenuContent title={labelPath} className="max-w-72">
-            <HuskContextMenuItem onSelect={() => void showDiff(file, side === "staged")}>View diff</HuskContextMenuItem>
-            <HuskContextMenuItem disabled={disabled} onSelect={changeStage}>{stageLabel}</HuskContextMenuItem>
-            <HuskContextMenuItem onSelect={() => void copyMenuText(file.path, "Repository path")}>Copy relative path</HuskContextMenuItem>
-            {file.originalPath && <HuskContextMenuItem onSelect={() => void copyMenuText(file.originalPath!, "Original path")}>Copy original path</HuskContextMenuItem>}
-          </HuskContextMenuContent>
-        </HuskContextMenu>;
-      })}
+      {filtered.length === 0 ? <p className="git-filter-empty">No matching files</p>
+        : view === "list" ? filtered.map((file) => fileRow(file, side, false))
+        : groupByFolder(filtered).map(({ folder, files: grouped }) => {
+          if (!folder) return grouped.map((file) => fileRow(file, side, false));
+          const shown = visiblePath(folder);
+          const cut = shown.lastIndexOf("/");
+          // The group is named for assistive technology; its heading is the same words.
+          return <div key={`folder:${folder}`} className="git-folder" role="group" aria-label={shown}>
+            <div className="git-folder-head" aria-hidden="true" title={shown}>
+              <ExplorerEntryIcon name={folder} directory expanded />
+              {cut >= 0 && <span className="git-folder-parent">{shown.slice(0, cut + 1)}</span>}<span className="git-folder-name">{shown.slice(cut + 1)}</span>
+            </div>
+            {grouped.map((file) => fileRow(file, side, true))}
+          </div>;
+        })}
     </section>;
   }
 
@@ -508,71 +551,114 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
     return inline ? content : <Modal title="Git tools" onClose={() => setWorkflow(null)} className="git-panel-dialog">{content}</Modal>;
   }
 
+  // A repository is on screen: its breadcrumb is the summary's first line.
+  const ready = Boolean(workspace) && !loading && !error && Boolean(snapshot);
+  const conflictCount = conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : "";
   const body = <div className="git-panel">
     {inline ? <PanelHeader icon={FolderGitTwoIcon} title="Git" actions={actions} /> : <div className="git-dialog-tools">{actions}</div>}
-    {back}
+    {!ready && back}
     {!workspace ? <div className="git-panel-empty">Open a local folder to use source control.</div> : loading ? <div className="git-panel-empty" role="status">Loading repository…</div>
       : error ? <div className="git-panel-empty" role="alert"><strong>Could not read repository</strong><p>{error}</p><button type="button" className="git-button" onClick={() => void refresh()}>Retry</button></div>
       : !snapshot && opened ? <div className="git-panel-empty"><strong>Not a Git working tree</strong><p>{displayEntryName(opened.relative)} is no longer a Git repository.</p><button type="button" className="git-button" onClick={() => closeRepository(workspace)}>Back to the repositories in {parentName}</button></div>
       : !snapshot ? <WorkspaceRepositoryList workspace={workspace} again={searches} onSearchAgain={searchAgain} />
       : <>
-        <div className="git-summary">
-          <div className="git-branch"><HugeiconsIcon icon={GitForkIcon} size={13} /><button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}>{branchLabel} <span aria-hidden="true">⌄</span></button>{(snapshot.unborn || linkedWorktree) && <span className="git-branch-marks">{snapshot.unborn && <span>{NO_COMMITS_YET}</span>}{snapshot.unborn && linkedWorktree && <span aria-hidden="true">·</span>}{linkedWorktree && <span title={`Shares its history with ${sharedHistoryPath(linkedWorktree.commonDir)}`}>{LINKED_WORKTREE}</span>}</span>}</div>
-          <div className="git-repo-path" title={snapshot.repoRoot}>Local · {visiblePath(snapshot.repoRoot)}</div>
-          <div className={snapshot?.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{upstreamLabel}{pushGuard && <span className="git-upstream-guard" title={`${describePublishReason(pushGuard)} Glyph asks before pushing to it.`}> · asks before push</span>}</div>
-          {snapshot.upstream && !snapshot.upstreamGone && <div className="git-review-links">
-            {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
-            {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
-          </div>}
-          {elsewhere && elsewhere.shown === snapshot.repoRoot && <div className="git-account-elsewhere">
-            <p className="git-operation-note" role="status">{elsewhereText(elsewhere.root, snapshot.repoRoot, workspace, Boolean(opened) && within(elsewhere.root, workspace))}</p>
-            <button type="button" className="git-text-button" aria-label="Dismiss the note about the terminal’s repository" onClick={() => setElsewhere(null)}>Dismiss</button>
-          </div>}
-          <RepositoryAccountLine repoRoot={snapshot.repoRoot} read={identities.read} workspace={workspace} request={accountRequest} onRequestHandled={() => setAccountRequest(false)} onReload={identities.reload} />
-          <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} identities={identities.read} onReloadIdentities={identities.reload} />
-          <textarea aria-label="Commit message" value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
-            onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
-          <div className="git-commit-meta"><span title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : ""}</span><span title="Commit staged changes">{typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter"}</span></div>
-          {/* Its own row: beside the ⌘↩ hint, the hint read as this button's shortcut, and ⌘↩ commits. */}
-          {aiEnabled && <div className="git-draft-row"><button type="button" className="git-text-button" disabled={disabled || draft.busy || staged.length === 0} title={staged.length ? "Draft a subject line from the staged changes with AI. Nothing is committed." : "Stage changes to draft a message"} onClick={() => void draftMessage()}>{draft.busy ? "Drafting…" : "Draft with AI"}</button></div>}
-          {draft.suggestion && <div className="git-draft-suggestion" role="group" aria-label="AI draft"><p><span>AI draft:</span> {draft.suggestion}</p><div><button type="button" className="git-text-button" onClick={() => { updateMessage(draft.suggestion!); setDraft({ ...NO_DRAFT, note: "Drafted by AI from the staged changes. Read and edit it before committing." }); }}>Replace message</button><button type="button" className="git-text-button" onClick={() => setDraft(NO_DRAFT)}>Dismiss</button></div></div>}
-          {draft.note && message.trim() && <p className="git-draft-note" role="status">{draft.note}</p>}
-          {draft.error && <p className="git-warning" role="alert">{draft.error}</p>}
-          <div className="git-commit-actions"><button type="button" ref={commitButtonRef} className="git-button git-button-primary" disabled={!canCommit || commitAsk !== null} onClick={() => doCommit()}>Commit staged</button>{!snapshot.upstream || snapshot.upstreamGone
-            ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
-            : <button type="button" ref={pushButtonRef} className="git-button" disabled={!canPush || pushAsk !== null} title={pushGuard ? `${pushHint}. ${describePublishReason(pushGuard)} Glyph asks first.` : pushHint} onClick={() => void requestPush()}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}{pushGuard ? "…" : ""}</button>}</div>
-          {commitAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={commitAskId} tabIndex={-1} ref={commitAskRef}
-            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelCommitAsk(); } }}>
-            <p id={commitAskId}><strong>Commit as {visiblePath(commitAsk.name)} &lt;{visiblePath(commitAsk.email)}&gt;?</strong> No email is set in Git config for this repository, so Git would record this one, taken from the EMAIL variable or guessed from this computer’s user and host names. Pushed commits keep it.</p>
-            <div className="git-operation-confirm">
-              <button type="button" className="git-button" disabled={!canCommit} onClick={() => doCommit(commitAsk.email)}>Commit anyway</button>
-              <button type="button" className="git-button" onClick={() => { setCommitAsk(null); setIdentityRequest("form"); }}>Set an author…</button>
-              <button type="button" className="git-button" onClick={cancelCommitAsk}>Cancel</button>
+        {/* One scroll for the repository, the commit and the changes, so a
+            short sidebar never cuts the summary off; the diff stays below. */}
+        <div className="git-view">
+          {/* 1 · The repository: name, working tree, branch, upstream and the
+              GitHub account. Its folder and remote details open below. */}
+          <section className="git-repo" aria-label="Repository">
+            <div className="git-repo-head">
+              {back || <span className="git-repo-name" title={visiblePath(snapshot.repoRoot)}>{soloIcon(FolderGitTwoIcon)}<span className="git-repo-label">{lastName(snapshot.repoRoot)}</span></span>}
+              <span className="git-worktree-state" data-state={conflicts.length ? "conflict" : files.length ? "changed" : "clean"} title="Files with staged or unstaged changes in this working tree">{changesLabel(files.length)}{conflictCount}</span>
             </div>
-          </div>}
-          {pushAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={pushAskId} tabIndex={-1} ref={pushAskRef}
-            onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPushAsk(); } }}>
-            <p id={pushAskId}><strong>{pushAskTitle(pushAsk)}</strong>{pushAsk.reason && <> {describePublishReason(pushAsk.reason)}</>}{pushAsk.mismatch && <> {pushMismatchText(pushAsk.mismatch, accounts)}</>}</p>
-            {pushAsk.mismatch && <p>{PUSH_MISMATCH_HELP}</p>}
-            <div className="git-operation-confirm">
-              <button type="button" className="git-button" disabled={!canPush} onClick={() => { setPushAsk(null); runPush(pushAsk.target, pushAsk); }}>{pushAskConfirm(pushAsk)}</button>
-              {pushAsk.mismatch && <button type="button" className="git-button" onClick={() => { setPushAsk(null); setAccountRequest(true); }}>Choose the account…</button>}
-              <button type="button" className="git-button" onClick={cancelPushAsk}>Cancel</button>
+            <div className="git-branch">{lineIcon(GitBranchIcon)}<button type="button" className="git-branch-picker" disabled={disabled} title="Create or switch branches" aria-label={`Branches: ${branchLabel}`} onClick={() => openWorkflow("branches")}><span className="git-branch-name">{branchLabel}</span><HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2} aria-hidden="true" focusable="false" /></button>{(snapshot.unborn || linkedWorktree) && <span className="git-branch-marks">{snapshot.unborn && <span>{NO_COMMITS_YET}</span>}{snapshot.unborn && linkedWorktree && <span aria-hidden="true">·</span>}{linkedWorktree && <span title={`Shares its history with ${sharedHistoryPath(linkedWorktree.commonDir)}`}>{LINKED_WORKTREE}</span>}</span>}</div>
+            <div className="git-sync">
+              <div className={snapshot.upstream ? "git-upstream" : "git-upstream git-upstream--none"} title="Ahead/behind counts use the last fetched remote-tracking ref; Glyph does not automatically contact remotes.">{lineIcon(ArrowDataTransferVerticalIcon)}<span>{upstreamLabel}{pushGuard && <span className="git-upstream-guard" title={`${describePublishReason(pushGuard)} Glyph asks before pushing to it.`}> · asks before push</span>}</span></div>
+              {snapshot.upstream && !snapshot.upstreamGone && (snapshot.ahead > 0 || snapshot.behind > 0) && <div className="git-review-links">
+                {snapshot.ahead > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("outgoing")}>Review {snapshot.ahead} outgoing</button>}
+                {snapshot.behind > 0 && <button type="button" className="git-text-button" onClick={() => openWorkflow("incoming")}>Review {snapshot.behind} incoming</button>}
+              </div>}
             </div>
-          </div>}
-          {snapshot.behind > 0 && <button type="button" className="git-button" disabled={!canPull} title={files.length ? "Commit or stash your changes before pulling" : "Fast-forward only; no automatic merge or rebase"} onClick={doPull}>Pull ↓{snapshot.behind}</button>}
-          {conflicts.length > 0 && <p className="git-warning">Resolve conflicts before committing. Stage all excludes conflicted files. <button type="button" className="git-text-button" onClick={() => openConflict(conflicts[0])}>Review {conflicts.length} conflict{conflicts.length === 1 ? "" : "s"}</button></p>}
-          {hasConflicts && conflictOp && <ConflictOperationBar key={conflictOp} operation={conflictOp} disabled={disabled} onAbort={() => runAction(`Aborting the ${OPERATION_NAME[conflictOp]}`, (repo) => abortOperation(repo.repoRoot, conflictOp))} />}
-          {operation && <div role="status" className="git-operation">{operation}…</div>}
-        </div>
-        {files.length > 0 && <div className="git-file-search"><input {...EXACT_INPUT} type="search" aria-label="Filter changed files" placeholder={`Filter ${files.length} changed files…`} value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
-        <div className="git-files" aria-busy={refreshing}>
-          {files.length === 0 ? <div className="git-panel-empty"><strong>Working tree clean</strong><p>{snapshot.unborn ? "No files to commit yet." : "No staged or unstaged changes."}</p></div> : <>{fileGroup("Conflicts", conflicts, "conflict")}{fileGroup("Staged", staged, "staged")}{fileGroup("Changes", unstaged, "working")}</>}
+            {elsewhere && elsewhere.shown === snapshot.repoRoot && <div className="git-account-elsewhere">
+              <p className="git-operation-note" role="status">{elsewhereText(elsewhere.root, snapshot.repoRoot, workspace, Boolean(opened) && within(elsewhere.root, workspace))}</p>
+              <button type="button" className="git-text-button" aria-label="Dismiss the note about the terminal’s repository" onClick={() => setElsewhere(null)}>Dismiss</button>
+            </div>}
+            <RepositoryAccountLine repoRoot={snapshot.repoRoot} read={identities.read} workspace={workspace} request={accountRequest} onRequestHandled={() => setAccountRequest(false)} onReload={identities.reload} />
+            <details className="git-repo-details">
+              <summary>Repository details</summary>
+              <dl>
+                <dt>Folder</dt>
+                <dd className="git-repo-path" title={snapshot.repoRoot}>Local · {visiblePath(snapshot.repoRoot)}</dd>
+                {linkedWorktree && <><dt>Worktree</dt><dd>{LINKED_WORKTREE}<span className="git-repo-source">Shares its history with {visiblePath(sharedHistoryPath(linkedWorktree.commonDir))}</span></dd></>}
+                <dt>Upstream</dt>
+                <dd>{upstreamDetail(snapshot)}{snapshot.upstreamRemote && snapshot.upstreamRef && <span className="git-repo-source">Remote {visibleRefName(snapshot.upstreamRemote)} · {visibleRefName(snapshot.upstreamRef)}</span>}</dd>
+                {pushGuard && <><dt>Pushing</dt><dd>Asks first<span className="git-repo-source">{describePublishReason(pushGuard)}</span></dd></>}
+              </dl>
+            </details>
+          </section>
+          {/* 2 · The commit: who it is recorded as, the message with Draft
+              with AI and the counts in its footer, then Commit and Push. */}
+          <section className="git-composer" aria-label="Commit">
+            <CommitIdentityLine repoRoot={snapshot.repoRoot} version={identityVersion} disabled={disabled} request={identityRequest} onRequestHandled={() => setIdentityRequest(null)} identities={identities.read} onReloadIdentities={identities.reload} />
+            <div className="git-message" data-field="">
+              <textarea aria-label="Commit message" aria-keyshortcuts={IS_MAC ? "Meta+Enter" : "Control+Enter"} value={message} onChange={(event) => updateMessage(event.target.value)} placeholder="Describe the staged changes…" rows={2} maxLength={10_000}
+                onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && !event.repeat) { event.preventDefault(); doCommit(); } }} />
+              {/* Draft with AI and the counts share the footer; the shortcut
+                  is on Commit's own key, so it never reads as the draft's. */}
+              <div className="git-message-bar">
+                {aiEnabled && <button type="button" className="git-draft-button" disabled={disabled || draft.busy || staged.length === 0} title={staged.length ? "Draft a subject line from the staged changes with AI. Nothing is committed." : "Stage changes to draft a message"} onClick={() => void draftMessage()}>{lineIcon(SparklesIcon)}{draft.busy ? "Drafting…" : "Draft with AI"}</button>}
+                <span className="git-commit-meta" title="Staged changes are selected for the next commit. Unstaging keeps your edits.">{staged.length} staged · {unstaged.length} unstaged{conflictCount}</span>
+              </div>
+            </div>
+            {draft.suggestion && <div className="git-draft-suggestion" role="group" aria-label="AI draft"><p><span>AI draft:</span> {draft.suggestion}</p><div><button type="button" className="git-text-button" onClick={() => { updateMessage(draft.suggestion!); setDraft({ ...NO_DRAFT, note: "Drafted by AI from the staged changes. Read and edit it before committing." }); }}>Replace message</button><button type="button" className="git-text-button" onClick={() => setDraft(NO_DRAFT)}>Dismiss</button></div></div>}
+            {draft.note && message.trim() && <p className="git-draft-note" role="status">{draft.note}</p>}
+            {draft.error && <p className="git-warning" role="alert">{draft.error}</p>}
+            {conflicts.length > 0 && <p className="git-warning">Resolve conflicts before committing. Stage all excludes conflicted files. <button type="button" className="git-text-button" onClick={() => openConflict(conflicts[0])}>Review {conflicts.length} conflict{conflicts.length === 1 ? "" : "s"}</button></p>}
+            {hasConflicts && conflictOp && <ConflictOperationBar key={conflictOp} operation={conflictOp} disabled={disabled} onAbort={() => runAction(`Aborting the ${OPERATION_NAME[conflictOp]}`, (repo) => abortOperation(repo.repoRoot, conflictOp))} />}
+            <div className="git-commit-actions"><button type="button" ref={commitButtonRef} className="git-button git-button-primary git-commit-button" aria-label="Commit staged" title={`Commit the staged changes · ${COMMIT_SHORTCUT} in the message`} disabled={!canCommit || commitAsk !== null} onClick={() => doCommit()}>Commit staged<kbd aria-hidden="true">{COMMIT_SHORTCUT}</kbd></button>{!snapshot.upstream || snapshot.upstreamGone
+              ? <button type="button" className="git-button" disabled={disabled || snapshot.detached || snapshot.unborn} title={snapshot.unborn ? "Create the first commit before publishing" : "Review a remote and destination branch before pushing"} onClick={() => openWorkflow("publish")}>{snapshot.upstreamGone ? "Repair tracking" : "Publish branch"}</button>
+              : <button type="button" ref={pushButtonRef} className="git-button" disabled={!canPush || pushAsk !== null} title={pushGuard ? `${pushHint}. ${describePublishReason(pushGuard)} Glyph asks first.` : pushHint} onClick={() => void requestPush()}>Push{snapshot.ahead > 0 ? ` ↑${snapshot.ahead}` : ""}{pushGuard ? "…" : ""}</button>}
+              {snapshot.behind > 0 && <button type="button" className="git-button" disabled={!canPull} title={files.length ? "Commit or stash your changes before pulling" : "Fast-forward only; no automatic merge or rebase"} onClick={doPull}>Pull ↓{snapshot.behind}</button>}</div>
+            {commitAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={commitAskId} tabIndex={-1} ref={commitAskRef}
+              onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelCommitAsk(); } }}>
+              <p id={commitAskId}><strong>Commit as {visiblePath(commitAsk.name)} &lt;{visiblePath(commitAsk.email)}&gt;?</strong> No email is set in Git config for this repository, so Git would record this one, taken from the EMAIL variable or guessed from this computer’s user and host names. Pushed commits keep it.</p>
+              <div className="git-operation-confirm">
+                <button type="button" className="git-button" disabled={!canCommit} onClick={() => doCommit(commitAsk.email)}>Commit anyway</button>
+                <button type="button" className="git-button" onClick={() => { setCommitAsk(null); setIdentityRequest("form"); }}>Set an author…</button>
+                <button type="button" className="git-button" onClick={cancelCommitAsk}>Cancel</button>
+              </div>
+            </div>}
+            {pushAsk && <div className="git-operation-note git-push-ask" role="group" aria-labelledby={pushAskId} tabIndex={-1} ref={pushAskRef}
+              onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelPushAsk(); } }}>
+              <p id={pushAskId}><strong>{pushAskTitle(pushAsk)}</strong>{pushAsk.reason && <> {describePublishReason(pushAsk.reason)}</>}{pushAsk.mismatch && <> {pushMismatchText(pushAsk.mismatch, accounts)}</>}</p>
+              {pushAsk.mismatch && <p>{PUSH_MISMATCH_HELP}</p>}
+              <div className="git-operation-confirm">
+                <button type="button" className="git-button" disabled={!canPush} onClick={() => { setPushAsk(null); runPush(pushAsk.target, pushAsk); }}>{pushAskConfirm(pushAsk)}</button>
+                {pushAsk.mismatch && <button type="button" className="git-button" onClick={() => { setPushAsk(null); setAccountRequest(true); }}>Choose the account…</button>}
+                <button type="button" className="git-button" onClick={cancelPushAsk}>Cancel</button>
+              </div>
+            </div>}
+            {operation && <div role="status" className="git-operation">{operation}…</div>}
+          </section>
+          {/* 3 · The changes: the filter and the view, then each group. */}
+          <div className="git-changes">
+            {files.length > 0 && <div className="git-changes-bar">
+              <label className="git-file-search" data-field="">{lineIcon(Search01Icon)}<input {...EXACT_INPUT} type="search" aria-label="Filter changed files" placeholder={`Filter ${files.length} changed files…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+              <div className="git-view-switch" role="group" aria-label="Show changed files">
+                <button type="button" aria-pressed={view === "list"} aria-label="As a list" title="Show changed files as a list" onClick={() => chooseView("list")}>{soloIcon(ListViewIcon)}</button>
+                <button type="button" aria-pressed={view === "folders"} aria-label="By folder" title="Group changed files by folder" onClick={() => chooseView("folders")}>{soloIcon(FolderTreeIcon)}</button>
+              </div>
+            </div>}
+            <div className="git-files" aria-busy={refreshing}>
+              {files.length === 0 ? <div className="git-panel-empty"><strong>Working tree clean</strong><p>{snapshot.unborn ? "No files to commit yet." : "No staged or unstaged changes."}</p></div> : <>{fileGroup("Conflicts", conflicts, "conflict")}{fileGroup("Staged", staged, "staged")}{fileGroup("Changes", unstaged, "working")}</>}
+            </div>
+          </div>
         </div>
         {resolveFile && <Suspense fallback={<div role="status">Loading conflict review…</div>}><ConflictReview key={resolveFile.path} file={resolveFile} cwd={snapshot.repoRoot} disabled={disabled} operation={conflictOp} onClose={() => setResolveFile(null)}
           onTakeSide={(side, oid, done) => runAction(side === "ours" ? "Using ours" : "Using theirs", (repo) => takeConflictSide(resolveFile.path, side, oid, repo.repoRoot), () => { setResolveFile(resolveFile); done(); })} onOpenFile={onOpenFile ? () => openWorkingFile(resolveFile) : undefined} onResolved={() => runAction("Staging resolution", (repo) => stageFiles(filePaths(resolveFile), repo.repoRoot))} /></Suspense>}
         {preview && <section className="git-diff" aria-label="Diff preview">
-          <header><div><strong>{preview.file.index === "?" ? "Untracked file" : preview.staged ? "Staged changes" : "Working-tree changes"}</strong><span title={preview.file.path}>{visiblePath(preview.file.path)}</span></div><button type="button" className="git-icon-button" aria-label="Refresh diff" onClick={() => void showDiff(preview.file, preview.staged)}><HugeiconsIcon icon={Refresh01Icon} size={16} /></button><button type="button" className="git-icon-button" aria-label="Close diff" onClick={() => { previewVersion.current += 1; setPreview(null); }}>×</button></header>
+          <header><div><strong>{preview.file.index === "?" ? "Untracked file" : preview.staged ? "Staged changes" : "Working-tree changes"}</strong><span title={preview.file.path}>{visiblePath(preview.file.path)}</span></div><button type="button" className="git-icon-button" aria-label="Refresh diff" title="Read the diff again" onClick={() => void showDiff(preview.file, preview.staged)}>{soloIcon(Refresh01Icon)}</button><button type="button" className="git-icon-button" aria-label="Close diff" title="Close the diff" onClick={() => { previewVersion.current += 1; setPreview(null); }}>{soloIcon(Cancel01Icon)}</button></header>
           {preview.file.originalPath && <div className="git-diff-rename">{visiblePath(preview.file.originalPath)} → {visiblePath(preview.file.path)}</div>}
           {preview.loading ? <div className="git-diff-note" role="status">Loading diff…</div> : preview.error ? <div className="git-diff-note" role="alert">{preview.error}</div> : <GitDiffView text={preview.text} stagingDisabled={disabled}
             onOpenFile={onOpenFile && preview.file.work !== "D" && preview.file.index !== "D" ? () => openWorkingFile(preview.file) : undefined}

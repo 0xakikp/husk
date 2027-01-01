@@ -19,11 +19,22 @@
   width: 16px;
   height: 16px;
 }
-.notes-icon-action:focus-visible { outline: 1px solid var(--primary); outline-offset: -2px; }
 .notes-icon-action:disabled { cursor: default; }
 .notes-tree-row { box-sizing: border-box; height: 28px; min-height: 28px; }
+/* Notes rows are the shared sidebar rows (glyph.css): one corner, the
+   pointer's hover (interaction.css) and the current note as the selection,
+   its name in the selection ink, never an edge stripe. Section labels take
+   the sidebar's heading voice: sentence case, no tracking. */
+.notes-view [data-vault-item] { border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); }
+.notes-view [data-vault-item][aria-current="true"] { background: var(--glyph-side-row-selected, var(--muted)); }
+.notes-view [data-vault-item][aria-current="true"] .notes-row-title { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
+.notes-section-heading { min-height: 24px; color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
 .notes-item-actions { flex-shrink: 0; }
-.notes-item-actions > .notes-icon-action { background: var(--bg-2); }
+/* A quick row's open button fills the row up to its pin, so its focus ring follows the row's corners. */
+.notes-view .notes-quick-open { border-radius: inherit; }
+/* The row reserves the actions' room while they show, so they sit on the
+   row's own hover or selection rather than on a patch of panel colour. */
+.notes-item-actions > .notes-icon-action { background: transparent; }
 .notes-item-actions > .notes-icon-action:hover { background: var(--hover); }
 .group:hover > .notes-tree-row,
 .group:focus-within > .notes-tree-row { padding-right: 64px; }
@@ -66,11 +77,6 @@
   outline: none;
 }
 
-/* Override only the input's global !important focus ring. The outer rounded
-   field supplies its focus indicator; Lens keeps its own keyboard indicator. */
-.notes-search-input:focus-visible {
-  box-shadow: none !important;
-}
 
 .notes-search-input::placeholder { color: var(--muted-foreground); }
 
@@ -104,8 +110,6 @@
 .group:hover > .notes-item-actions,
 .group:focus-within > .notes-item-actions,
 .notes-item-actions:focus-visible { opacity: 1; }
-.notes-item-actions button:focus-visible,
-button.notes-item-actions:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 .notes-lens-notice { color: #d9ba77; }
 [data-theme="light"] .notes-lens-notice { color: #855a08; }
 @media (hover: none), (pointer: coarse) {

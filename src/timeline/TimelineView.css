@@ -24,8 +24,16 @@
 .timeline-action:disabled { cursor: default; opacity: 0.5; }
 .timeline-action-danger { --primary: var(--destructive); }
 .timeline-action-neutral { --primary: var(--muted-foreground); }
-.timeline-event-toggle:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+/* Events are the shared sidebar rows (glyph.css): one corner, the pointer's
+   hover (interaction.css), commands picked for a workflow draft as the
+   selection, and an open event as a quiet raised card, not an accent frame.
+   Day headings take the sidebar heading voice on the panel's own surface. */
+.timeline-event, .timeline-event-toggle { border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); }
+.timeline-event-toggle:hover { background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 5%, transparent)); }
 .timeline-event-toggle[aria-expanded="true"] { color: var(--primary); }
+.timeline-event[data-expanded] { border-color: var(--glyph-edge-faint, var(--border)); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 3%, transparent); }
+.timeline-event[data-selected] { background: var(--glyph-side-row-selected, color-mix(in srgb, var(--primary) 10%, transparent)); }
+.timeline-day-heading { position: sticky; top: 0; z-index: 1; min-height: 24px; padding: 4px var(--glyph-side-row-pad-inline, 6px); background: var(--chrome-surface, var(--background)); color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
 .timeline-filter {
   display: inline-flex;
   align-items: center;

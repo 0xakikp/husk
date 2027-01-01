@@ -169,7 +169,7 @@ export function ChatWindow() {
           ) : null}
         </div>
       ) : null}
-      <div className="popout-input" data-keep-clear="">
+      <div className="popout-input" data-keep-clear="" data-field="">
         <textarea ref={input} autoFocus rows={1} aria-label="Ask Glyph" placeholder="Ask Glyph…" value={draft}
           readOnly={!view || view.busy || !!view.blocked} onChange={e => {
             setDraft(e.target.value);

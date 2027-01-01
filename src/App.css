@@ -613,7 +613,7 @@ button {
   background: var(--chrome-accent);
 }
 
-.pane-label:focus-visible, .pane-close:focus-visible, .pane-move:focus-visible {
+.pane-label:focus-visible, .pane-close:focus-visible, .pane-move:focus-visible, .pane-restore:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
@@ -660,9 +660,9 @@ button {
   transition: color var(--motion-fast) var(--motion-ease);
 }
 
+/* The seam shows focus (below), not a ring around the wide pointer target. */
 .pane-divider:focus-visible {
   outline: none;
-  box-shadow: none !important;
 }
 
 .pane-divider.husk-resize-seam:is(:hover, :active, :focus-visible, [data-dragging="true"])::after {
@@ -697,7 +697,8 @@ button {
 }
 
 /* ── Pane header actions ─────────────────────────────────────────────────── */
-.pane-move {
+.pane-move,
+.pane-restore {
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
@@ -713,7 +714,9 @@ button {
   font: inherit;
   cursor: pointer;
 }
-.pane-move:hover { background: var(--hover); color: var(--text); }
+.pane-move:hover, .pane-restore:hover { background: var(--hover); color: var(--text); }
+/* Restore stays visible: it is the way back to the panes a maximize hid. */
+.pane-restore { color: var(--text); }
 @media (hover: hover) {
   .pane-leaf:not(:hover) .pane-header:not(:focus-within) .pane-move { opacity: 0; }
 }
@@ -821,15 +824,16 @@ button {
   --hist-line-soft: var(--chrome-border);
   --hist-fill-1: var(--chrome-surface);
   --hist-fill-2: var(--hover);
-  --hist-shadow: 0 12px 38px rgb(0 0 0 / 20%);
+  /* The Command Center's frame: one search dialog, one place on screen. */
   position: fixed;
-  top: 12vh;
+  top: 7vh;
+  top: 7dvh;
   left: 0;
   right: 0;
   margin-inline: auto;
-  width: min(590px, calc(100vw - 24px));
-  max-height: min(76vh, 720px);
-  max-height: min(76dvh, 720px);
+  width: min(550px, calc(100vw - 24px));
+  max-height: calc(93vh - 12px);
+  max-height: calc(93dvh - 12px);
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -842,18 +846,19 @@ button {
   overflow: hidden;
   border: 1px solid var(--hist-line);
   border-radius: var(--glyph-radius-lg);
-  box-shadow: var(--hist-shadow);
+  box-shadow: var(--glyph-shadow-dialog);
 }
 
-/* Flat search header; focus is a crisp bottom edge, never a blurred glow. */
+/* Flat search header, as in the Command Center: the field (data-field) shows
+   focus as its bottom edge, never a glow or a box around the input. */
 .term-hist-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  height: 51px;
-  padding: 0 15px;
+  height: 48px;
+  padding: 0 14px;
   margin-bottom: 8px;
   border: 0;
   border-bottom: 1px solid var(--chrome-border);
@@ -864,7 +869,7 @@ button {
 }
 
 .term-hist-input-wrap:focus-within {
-  border-bottom-color: var(--chrome-accent);
+  border-bottom-color: var(--glyph-field-ring, var(--chrome-accent));
   box-shadow: none;
 }
 
@@ -873,14 +878,18 @@ button {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
+  width: var(--glyph-icon-md);
+  height: var(--glyph-icon-md);
+  color: var(--text-muted);
+}
+
+.term-hist-input-wrap:focus-within .term-hist-input-chip {
   color: var(--chrome-accent);
 }
 
 .term-hist-input-icon {
-  width: 14px;
-  height: 14px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -894,23 +903,18 @@ button {
   padding: 0;
   color: var(--text-strong, #ffffff);
   caret-color: var(--chrome-accent);
-  font-family: inherit;
-  font-size: 14px;
-  outline: none;
+  font: 500 15px/1.4 var(--font-sans);
 }
 
 .term-hist-input::placeholder {
   color: var(--text-muted);
+  font-weight: 400;
+  opacity: 1;
 }
 
 .term-hist-input:focus {
   background: transparent;
   box-shadow: none;
-}
-
-/* The header already supplies a visible focus edge. */
-.term-hist-input:focus-visible {
-  box-shadow: none !important;
 }
 
 .term-hist-input-clear {
@@ -939,20 +943,22 @@ button {
   background: var(--hist-fill-2);
 }
 
-/* Also clickable, so keyboard hints do not replace a usable close control. */
+/* The Command Center's Esc keycap, as a usable close control: the button
+   adds only a hit area, so the keycap sits where the launcher's does. */
 .term-hist-esc {
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  border-radius: var(--glyph-radius-xs);
-  border: 1px solid var(--chrome-border);
+  min-height: var(--glyph-control-sm);
+  margin-inline-end: -3px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
   background: transparent;
-  min-height: 24px;
-  padding: 2px 6px;
-  font-family: inherit;
-  font-size: 11.5px;
-  color: var(--text-muted);
+  cursor: pointer;
 }
-.term-hist-esc:hover { background: var(--hover); color: var(--text); }
+.term-hist-esc:hover kbd { color: var(--text); }
 
 .term-hist-list {
   flex: 1 1 auto;
@@ -960,10 +966,10 @@ button {
   overflow-x: hidden;
   min-height: 0;
   display: block;
-  padding: 0 7px 7px;
+  padding: 0 6px 6px;
   width: 100%;
-  /* Spotlight cap: the CommandList is limited to 60vh so the panel's bottom
-     edge stays on screen given the 12vh top anchor. */
+  /* Spotlight cap: the list stays within 60vh so the search controls above it
+     and the footer stay on screen under the 7vh top anchor. */
   max-height: 60vh;
 }
 
@@ -978,8 +984,9 @@ button {
   font-family: var(--history-command-font, var(--font-mono));
   font-size: 12px;
   line-height: 1.45;
-  padding: 10px 9px;
-  min-height: 40px;
+  /* The Command Center's row: 36px for one line, 10px from the edge. */
+  padding: 9px 10px;
+  min-height: 36px;
   margin: 0 0 1px 0;
   border-radius: var(--glyph-radius-sm);
   border-left: 2px solid transparent;
@@ -989,7 +996,7 @@ button {
   word-break: normal;
   transition: background 0.08s ease, border-color 0.08s ease, color 0.08s ease;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
 }
 
 .term-hist-item:hover {
@@ -1001,7 +1008,6 @@ button {
   border-left-color: var(--chrome-accent);
   background: var(--hist-fill-2);
   color: var(--text-strong, #ffffff);
-  font-weight: 500;
 }
 
 /* Comment entries */
@@ -1112,10 +1118,10 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: 7px 12px;
   margin-top: 0;
   border-top: 1px solid var(--hist-line-soft);
-  font-size: 11.5px;
+  font: 11px/1.4 var(--font-sans);
   color: var(--text-muted);
   background: transparent;
   flex-shrink: 0;
@@ -1128,25 +1134,7 @@ button {
 .term-hist-footer-hints {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.term-hist-footer-divider {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--text-faint, #5a5a5a);
-  opacity: 0.5;
-}
-
-.term-hist-footer kbd {
-  font-family: inherit;
-  font-size: 11.5px;
-  padding: 1px 4px;
-  border-radius: var(--glyph-radius-xs);
-  background: transparent;
-  border: 1px solid var(--chrome-border);
-  color: var(--text-muted, #868686);
+  gap: 5px 12px;
 }
 
 /* Legacy helpers kept for compatibility */
@@ -1439,11 +1427,6 @@ button {
 .husk-popover-confirm .husk-popover-footer-danger { color: #ff6b6b; }
 .husk-popover-footer-action:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 
-/* Light mode needs less elevation, not another set of focus/selection colors. */
-:root[data-theme="light"] .term-hist {
-  --hist-shadow: 0 12px 38px rgb(0 0 0 / 10%);
-}
-
 :root[data-theme="light"] .husk-popover {
   background: var(--bg-elev);
   color: var(--text);
@@ -1601,9 +1584,11 @@ button {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* No !important: the sidebar's shared row selection refines this base
+   (SidebarHost.css, GlyphCarbonShell.css). */
 .enode.active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
-  color: var(--accent) !important;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
 }
 
 .enode.is-drop-target {
@@ -1923,6 +1908,104 @@ button {
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .11em;
+}
+
+/* The menu itself takes focus while open (its items show focus with the
+   shared row highlight), so the container draws no ring of its own. */
+.ectx-menu:focus { outline: none; }
+
+/* Submenus: a parent item with a chevron that stays lit while its panel is
+   open, and a panel drawn as the same floating card beside it. */
+.ectx-submenu-trigger,
+.ectx-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ectx-submenu-trigger[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text-strong);
+}
+.ectx-chevron {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.ectx-submenu {
+  z-index: 51;
+  width: max-content;
+  min-width: 228px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+.ectx-item-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ectx-check {
+  display: grid;
+  flex: 0 0 14px;
+  width: 14px;
+  place-items: center;
+  color: var(--primary);
+}
+/* Previews sit on the row's xs corners (sm row − 2px inset). */
+.ectx-thumb,
+.ectx-theme-swatch {
+  box-sizing: border-box;
+  display: block;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 19px;
+  border-radius: var(--glyph-radius-xs);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-2) 90%, transparent);
+}
+.ectx-thumb {
+  background: #05070c center / cover no-repeat;
+  object-fit: cover;
+}
+.ectx-thumb.is-local {
+  background: repeating-linear-gradient(135deg, var(--muted) 0 4px, transparent 4px 8px);
+}
+/* Each theme's own canvas, rail and accent, scoped by its data-glyph. */
+.ectx-theme-swatch {
+  position: relative;
+  background: linear-gradient(90deg, var(--glyph-surface) 0 32%, var(--glyph-canvas) 32%);
+  box-shadow: inset 0 0 0 1px var(--glyph-edge);
+}
+.ectx-theme-swatch::after {
+  position: absolute;
+  top: 8px;
+  left: 14px;
+  width: 11px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--glyph-accent);
+  content: "";
+}
+.ectx-hint {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ectx-note {
+  max-width: 250px;
+  margin: 2px 4px 6px;
+  border-radius: var(--glyph-radius-sm);
+  padding: 6px 8px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .tool-installed {
@@ -3159,18 +3242,15 @@ button {
   animation: palette-backdrop-in 0.18s ease-out forwards;
 }
 
-/* Shared search field fallback; the launcher supplies its own flat header. */
+/* Shared search field fallback; the launcher supplies its own flat header.
+   The field (data-field) shows focus on its edge, in the field focus color. */
 .command-capsule {
   box-shadow: none;
   transition: border-color 0.15s ease;
 }
 .command-capsule:focus-within {
-  border-color: var(--chrome-accent);
+  border-color: var(--glyph-field-ring, var(--chrome-accent));
   box-shadow: none;
-}
-/* The global *:focus-visible ring would draw a hard box inside the capsule. */
-[data-slot="command-input"]:focus-visible {
-  box-shadow: none !important;
 }
 
 /* Fuzzy-match highlight inside command palette rows */
@@ -4024,15 +4104,8 @@ button {
   font-size: 12.5px;
   color: var(--text);
 }
-.sc-kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--bg-input);
-  border: 1px solid var(--border-2);
-  border-radius: var(--glyph-radius-sm);
-  padding: 2px 7px;
-}
+/* .sc-kbd shows the shared keycap (glyph.css). */
+.sc-kbd { flex-shrink: 0; }
 
 /* Primary heading for each sidebar rail view.  Keep this deliberately compact:
    the panel title should identify the tool without competing with its content. */

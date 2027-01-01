@@ -70,7 +70,6 @@
 .terminal-welcome__ready > span { color: var(--status-success); font-size: 11px; vertical-align: 1px; }
 .terminal-welcome__hints { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; color: var(--text-muted); font-size: 11px; }
 .terminal-welcome__hints > span { white-space: nowrap; }
-.terminal-welcome__hints kbd { font: inherit; color: color-mix(in srgb, var(--text) 70%, var(--text-muted)); }
 .terminal-welcome__dismiss {
   box-sizing: border-box;
   display: inline-flex;

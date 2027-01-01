@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { searchWorkspace, workspaceSearchNotice, type WorkspaceSearchOutcome } from "./search";
 import { displayEntryName } from "./entryNames";
 
@@ -42,10 +42,14 @@ export function FilesSearch({ root, includeHidden, refreshKey, active = true, on
       <button type="button" aria-pressed={mode === "contents"} onClick={() => setMode("contents")}>Contents</button>
       <button type="button" className="files-search-close" aria-label="Close search and clear query" onClick={onClose}><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></button>
     </div>
-    <input autoFocus type="search" aria-label={mode === "files" ? "Find files by name or path" : "Find text in files"}
-      value={query} onChange={(event) => setQuery(event.target.value)}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
-      placeholder={mode === "files" ? "File name or path…" : "Text in files…"} />
+    {/* The shared inline search field (glyph.css "Search"). */}
+    <div className="glyph-search files-search-field">
+      <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="glyph-search-icon" aria-hidden="true" />
+      <input autoFocus type="search" className="glyph-search-input" aria-label={mode === "files" ? "Find files by name or path" : "Find text in files"}
+        value={query} onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
+        placeholder={mode === "files" ? "File name or path…" : "Text in files…"} />
+    </div>
     <div className="files-search-options">
       <label><input type="checkbox" checked={includeIgnored} onChange={(event) => setIncludeIgnored(event.target.checked)} />Include ignored</label>
       <span>{includeHidden ? "Hidden included" : "Hidden excluded"}</span>

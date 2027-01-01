@@ -115,7 +115,7 @@ function FolderSwitch({
         className="w-52 gap-0 overflow-hidden rounded-md border border-border bg-popover p-0 font-sans text-[12px] shadow-[var(--elev-2)]"
       >
         <div className="flex items-center justify-between border-b border-border/50 px-2.5 py-1.5">
-          <span className="uppercase tracking-[0.14em] text-muted-foreground">timeline folders</span>
+          <span className="font-medium text-muted-foreground">Timeline folders</span>
           <span className="tabular-nums text-[11px] text-muted-foreground">{buckets.length}</span>
         </div>
         <div className="max-h-60 overflow-y-auto p-1 [scrollbar-width:thin]">
@@ -327,12 +327,12 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               ) : (
                 <>
                   <span className="inline-flex size-1.5 rounded-full border border-muted-foreground/60" />
-                  <span className="hidden text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground @[480px]:inline">off</span>
+                  <span className="hidden text-[11px] font-medium text-muted-foreground @[480px]:inline">Off</span>
                 </>
               )}
             </button>
           ) : (
-            <span className="hidden px-1.5 text-[11px] uppercase tracking-[0.14em] text-muted-foreground @[480px]:inline">viewing</span>
+            <span className="hidden px-1.5 text-[11px] font-medium text-muted-foreground @[480px]:inline">Viewing</span>
           )
         }
         actions={
@@ -448,9 +448,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         ) : (
           groups.map((group) => (
             <div key={group.label} className="mb-2">
-              <div className="sticky top-0 z-10 bg-background/95 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur-sm">
-                {group.label}
-              </div>
+              <div className="timeline-day-heading">{group.label}</div>
               {group.events.map((event) => {
                 const command = timelineCommand(event);
                 const selectable = Boolean(command && !command.failed && isSafeWorkflowSuggestionCommand(command.command));

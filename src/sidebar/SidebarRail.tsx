@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -10,6 +10,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuRadioGroup, DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
+import { IS_MAC } from "@/lib/platform";
 import "./SidebarRail.css";
 
 export type SidebarViewId =
@@ -25,27 +26,69 @@ export function sidebarRailParent(view: SidebarViewId): SidebarViewId {
   return view;
 }
 
+/** Three groups, each set off by a quiet rule: the code in this workspace,
+ *  the machines and tools it reaches, and the work around it. */
 const SLOTS = [
-  { id: "explorer", label: "Files", icon: FolderTreeIcon },
-  { id: "source-control", label: "Source control", icon: FolderGitTwoIcon },
-  { id: "remotes", label: "Remotes", icon: DatabaseIcon },
-  { id: "workflows", label: "Workflows", icon: WorkflowCircle01Icon },
-  { id: "vault", label: "Notes", icon: NotebookIcon },
-  { id: "timeline", label: "Timeline", icon: TimelineListIcon },
-  { id: "tools-hub", label: "Tools", icon: PuzzleIcon },
+  { id: "explorer", label: "Files", icon: FolderTreeIcon, group: "code" },
+  { id: "source-control", label: "Source control", icon: FolderGitTwoIcon, group: "code" },
+  { id: "remotes", label: "Remotes", icon: DatabaseIcon, group: "infrastructure" },
+  { id: "tools-hub", label: "Tools", icon: PuzzleIcon, group: "infrastructure" },
+  { id: "workflows", label: "Workflows", icon: WorkflowCircle01Icon, group: "work" },
+  { id: "vault", label: "Notes", icon: NotebookIcon, group: "work" },
+  { id: "timeline", label: "Timeline", icon: TimelineListIcon, group: "work" },
 ] as const;
 
-/** 36px targets, 4px between them and 8px top/bottom padding. `reserved`
- *  slots (Home at the top, Settings at the foot) are never folded into More. */
-export function visibleRailSlots(height: number, reserved = 0): number {
-  const capacity = Math.max(1, Math.floor((height - 12) / 40) - reserved);
-  return capacity >= SLOTS.length ? SLOTS.length : Math.max(0, capacity - 1);
+/* Geometry, shared with SidebarRail.css and the Glyph rail rules: 40px
+   targets 4px apart inside 8px of padding; a group rule adds 9px (1px line,
+   2px margins and one more gap). */
+const TARGET = 40;
+const GAP = 4;
+const PADDING = 16;
+const RULE = 9;
+const ICON = 20;
+const STROKE = 1.6;
+/** ⌘B / Ctrl+B shows or hides the sidebar on its current destination. */
+const SIDEBAR_SHORTCUT = IS_MAC ? "⌘B" : "Ctrl+B";
+const SIDEBAR_KEYS = IS_MAC ? "Meta+B" : "Control+B";
+
+const startsGroup = (index: number) => index > 0 && SLOTS[index].group !== SLOTS[index - 1].group;
+function railHeight(count: number, more: boolean, reserved: number, homeRule: boolean): number {
+  const targets = count + (more ? 1 : 0) + reserved;
+  let rules = homeRule && count > 0 ? 1 : 0;
+  for (let index = 1; index < count; index++) if (startsGroup(index)) rules++;
+  return PADDING + targets * TARGET + Math.max(0, targets - 1) * GAP + rules * RULE;
+}
+
+/** How many destinations fit; the rest fold into a full-size More button.
+ *  `reserved` slots (Home at the top, Settings at the foot) are never folded
+ *  into More, and `homeRule` counts the rule under Home. */
+export function visibleRailSlots(height: number, reserved = 0, homeRule = false): number {
+  if (railHeight(SLOTS.length, false, reserved, homeRule) <= height) return SLOTS.length;
+  for (let count = SLOTS.length - 1; count > 0; count--) {
+    if (railHeight(count, true, reserved, homeRule) <= height) return count;
+  }
+  return 0;
 }
 
 const buttonClass = (selected: boolean) => cn(
   "sidebar-rail-button relative inline-flex shrink-0 cursor-pointer items-center justify-center outline-none",
   selected && "is-active",
 );
+
+/** The rail's tooltip: the destination's name, what it holds when the app
+ *  knows (changed files), and the shortcut only where one exists. */
+function RailTip({ label, meta, shortcut, children }: { label: string; meta?: string; shortcut?: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10} collisionPadding={8} className="sidebar-rail-tip">
+        <span className="sidebar-rail-tip-label">{label}</span>
+        {meta ? <span className="sidebar-rail-tip-meta">{meta}</span> : null}
+        {shortcut ? <kbd>{shortcut}</kbd> : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false }: {
   view: SidebarViewId;
@@ -60,6 +103,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
   homeActive?: boolean;
 }) {
   const reserved = (onOpenSettings ? 1 : 0) + (onOpenHome ? 1 : 0);
+  const homeRule = !!onOpenHome;
   const railRef = useRef<HTMLElement>(null);
   const measuredCount = useRef<number>(SLOTS.length);
   const displacedFocus = useRef<HTMLElement | null>(null);
@@ -68,13 +112,14 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
   const visible = SLOTS.slice(0, visibleCount);
   const hidden = SLOTS.slice(visibleCount);
   const hiddenActive = hidden.find((slot) => slot.id === parent);
+  const changes = changedCount > 0 ? `${changedCount} changed file${changedCount === 1 ? "" : "s"}` : undefined;
 
   useLayoutEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
     const measure = (height: number) => {
       if (height <= 0) return;
-      const count = visibleRailSlots(height, reserved);
+      const count = visibleRailSlots(height, reserved, homeRule);
       if (count === measuredCount.current) return;
       measuredCount.current = count;
       displacedFocus.current = rail.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
@@ -84,7 +129,7 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
     const observer = new ResizeObserver(() => measure(rail.getBoundingClientRect().height));
     observer.observe(rail);
     return () => observer.disconnect();
-  }, [reserved]);
+  }, [reserved, homeRule]);
 
   useLayoutEffect(() => {
     const previous = displacedFocus.current;
@@ -110,60 +155,61 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
   };
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider delayDuration={300} skipDelayDuration={200}>
       <nav ref={railRef} aria-label="Sidebar sections" onKeyDownCapture={moveFocus}
         className="sidebar-rail">
         {onOpenHome && (
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <>
+            <RailTip label="Home">
               <button type="button" data-rail-button aria-label="Home" aria-pressed={homeActive}
                 onClick={onOpenHome}
                 className={cn(buttonClass(homeActive), "sidebar-rail-home")}>
-                <HugeiconsIcon icon={Home01Icon} size={17} strokeWidth={homeActive ? 1.75 : 1.5} />
+                <HugeiconsIcon icon={Home01Icon} size={ICON} strokeWidth={STROKE} />
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}
-              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
-              Home
-            </TooltipContent>
-          </Tooltip>
+            </RailTip>
+            {visible.length ? <span className="sidebar-rail-rule" aria-hidden="true" /> : null}
+          </>
         )}
-        {visible.map((slot) => (
-          <Tooltip key={slot.id}>
-            <TooltipTrigger asChild>
-              <button type="button" data-rail-button aria-label={slot.label}
-                aria-pressed={panelOpen && slot.id === parent}
-                aria-expanded={panelOpen && slot.id === parent}
-                onClick={() => onSelectView(slot.id)}
-                className={buttonClass(panelOpen && slot.id === parent)}>
-                <HugeiconsIcon icon={slot.icon} size={17} strokeWidth={slot.id === parent ? 1.75 : 1.5} />
-                {slot.id === "source-control" && changedCount > 0 && (
-                  <span className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full border border-border bg-card px-1 text-[10px] leading-3 text-foreground">
-                    {changedCount > 99 ? "99+" : changedCount}
-                  </span>
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}
-              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
-              {slot.label}
-            </TooltipContent>
-          </Tooltip>
-        ))}
+        {visible.map((slot, index) => {
+          const selected = panelOpen && slot.id === parent;
+          const remembered = slot.id === parent;
+          const badge = slot.id === "source-control" ? changes : undefined;
+          return (
+            <Fragment key={slot.id}>
+              {startsGroup(index) ? <span className="sidebar-rail-rule" aria-hidden="true" /> : null}
+              <RailTip label={slot.label} meta={badge} shortcut={remembered ? SIDEBAR_SHORTCUT : undefined}>
+                <button type="button" data-rail-button aria-label={slot.label}
+                  aria-pressed={selected}
+                  aria-expanded={selected}
+                  aria-description={badge}
+                  aria-keyshortcuts={remembered ? SIDEBAR_KEYS : undefined}
+                  onClick={() => onSelectView(slot.id)}
+                  className={buttonClass(selected)}>
+                  <HugeiconsIcon icon={slot.icon} size={ICON} strokeWidth={STROKE} />
+                  {badge ? (
+                    <span className="sidebar-rail-badge" aria-hidden="true">{changedCount > 99 ? "99+" : changedCount}</span>
+                  ) : null}
+                </button>
+              </RailTip>
+            </Fragment>
+          );
+        })}
         {hidden.length > 0 && (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" data-rail-button
-                aria-label={panelOpen && hiddenActive ? "More sections (" + hiddenActive.label + " active)" : "More sections"}
-                className={buttonClass(panelOpen && !!hiddenActive)}>
-                <HugeiconsIcon icon={MoreHorizontalIcon} size={17} strokeWidth={1.75} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" className="border border-border">
+            <RailTip label={panelOpen && hiddenActive ? `More sections · ${hiddenActive.label}` : "More sections"}>
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-rail-button
+                  aria-label={panelOpen && hiddenActive ? "More sections (" + hiddenActive.label + " active)" : "More sections"}
+                  className={buttonClass(panelOpen && !!hiddenActive)}>
+                  <HugeiconsIcon icon={MoreHorizontalIcon} size={ICON} strokeWidth={STROKE} />
+                </button>
+              </DropdownMenuTrigger>
+            </RailTip>
+            <DropdownMenuContent side="right" align="start" sideOffset={10}>
               <DropdownMenuRadioGroup value={parent} onValueChange={(id) => onSelectView(id as SidebarViewId)}>
                 {hidden.map((slot) => (
-                  <DropdownMenuRadioItem key={slot.id} value={slot.id} className="rounded-md px-2 py-1.5 text-[11px]">
-                    <HugeiconsIcon icon={slot.icon} size={14} strokeWidth={1.5} />{slot.label}
+                  <DropdownMenuRadioItem key={slot.id} value={slot.id}>
+                    <HugeiconsIcon icon={slot.icon} size={16} strokeWidth={STROKE} />{slot.label}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -171,19 +217,13 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
           </DropdownMenu>
         )}
         {onOpenSettings && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" data-rail-button aria-label="Settings" aria-pressed={settingsActive}
-                onClick={onOpenSettings}
-                className={cn(buttonClass(settingsActive), "sidebar-rail-settings")}>
-                <HugeiconsIcon icon={Settings01Icon} size={17} strokeWidth={settingsActive ? 1.75 : 1.5} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}
-              className="border border-border bg-popover text-[11.5px] text-popover-foreground shadow-lg">
-              Settings
-            </TooltipContent>
-          </Tooltip>
+          <RailTip label="Settings">
+            <button type="button" data-rail-button aria-label="Settings" aria-pressed={settingsActive}
+              onClick={onOpenSettings}
+              className={cn(buttonClass(settingsActive), "sidebar-rail-settings")}>
+              <HugeiconsIcon icon={Settings01Icon} size={ICON} strokeWidth={STROKE} />
+            </button>
+          </RailTip>
         )}
       </nav>
     </TooltipProvider>

@@ -247,9 +247,9 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
       {(config.error || closeError) && <div className="settings-save-error" role="alert"><span>Could not save settings. {config.error || closeError}</span><button type="button" onClick={() => { setCloseError(null); void retryNativeConfig().catch(cause => setCloseError(String(cause))); }}>Retry</button></div>}
       <div className="settings-body flex min-h-0 flex-1 overflow-hidden">
         <aside ref={sidebar} className="cfgx-sidebar settings-sidebar flex shrink-0 flex-col">
-          <div className="settings-search-bar"><div className="relative">
-            <HugeiconsIcon icon={Search01Icon} size={14} className="settings-search-icon" aria-hidden="true" />
-            <Input ref={searchInput} type="search" aria-label="Search settings" aria-keyshortcuts="Meta+F" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Search settings" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} className="settings-search-input" />
+          <div className="settings-search-bar"><div className="glyph-search relative">
+            <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="settings-search-icon glyph-search-icon" aria-hidden="true" />
+            <Input ref={searchInput} type="search" aria-label="Search settings" aria-keyshortcuts="Meta+F" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Search settings" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} className="settings-search-input glyph-search-input" />
             <kbd className="settings-search-key" aria-hidden="true">⌘F</kbd>
           </div></div>
           <nav className={`settings-area-navigation min-h-0 flex-1 overflow-y-auto${searching ? " is-searching" : ""}`} aria-label="Settings areas" onKeyDown={moveNavigationFocus}>

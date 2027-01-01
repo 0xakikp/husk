@@ -8,7 +8,7 @@ import {
   Search01Icon,
   Settings01Icon,
   PencilEdit01Icon,
-  FullScreenIcon,
+  SidebarLeftIcon,
   Cancel01Icon,
   Message01Icon,
   ArrowRight01Icon,
@@ -119,9 +119,14 @@ function sessionPreview(messages: { role: string; content: string }[]): string {
 export function AiTabPanel({
   onReturnToTerminal,
   onClose,
+  maximized = false,
+  onToggleMaximize,
 }: {
   onReturnToTerminal: (session: AiSession) => void;
   onClose: () => void;
+  /** Ask Glyph has the whole window (Focus Mode). Independent of the chat list. */
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
 }) {
   const sessions = useSessions();
   const activeId = useActiveSessionId();
@@ -131,7 +136,7 @@ export function AiTabPanel({
   const [showArchived, setShowArchived] = useState(false);
   const [showUnstarted, setShowUnstarted] = useState(false);
   const [query, setQuery] = useState("");
-  const [focusMode, setFocusMode] = useState(false);
+  const [chatsHidden, setChatsHidden] = useState(false);
   const [compact, setCompact] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [containerWidth, setContainerWidth] = useState(1000);
@@ -157,7 +162,7 @@ export function AiTabPanel({
   const [sidebarWidth, setSidebarWidth] = useState(sidebarWidthRef.current);
   const maxSidebarWidth = Math.max(160, Math.min(380, containerWidth - 360));
   const visibleSidebarWidth = Math.min(sidebarWidth, maxSidebarWidth);
-  const sidebarVisible = compact ? drawerOpen : !focusMode;
+  const sidebarVisible = compact ? drawerOpen : !chatsHidden;
   const maxSidebarWidthRef = useRef(maxSidebarWidth);
   maxSidebarWidthRef.current = maxSidebarWidth;
 
@@ -195,7 +200,7 @@ export function AiTabPanel({
   };
   const closeSidebar = () => {
     setDrawerOpen(false);
-    if (!compact) setFocusMode(true);
+    if (!compact) setChatsHidden(true);
     setDeleteId(null);
     setEditingId(null);
     requestAnimationFrame(() => {
@@ -207,7 +212,7 @@ export function AiTabPanel({
   const showSidebar = () => {
     const opener = document.activeElement;
     sidebarOpenerRef.current = opener instanceof HTMLElement && opener !== document.body && opener !== document.documentElement ? opener : null;
-    setFocusMode(false);
+    setChatsHidden(false);
     if (compact) setDrawerOpen(true);
     else requestAnimationFrame(() => inputRef.current?.focus());
   };
@@ -532,10 +537,10 @@ export function AiTabPanel({
               type="button"
               onClick={closeSidebar}
               className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              title={compact ? "Close chats" : "Focus conversation"}
-              aria-label={compact ? "Close chats" : "Focus conversation"}
+              title={compact ? "Close chats" : "Hide the chat list; Chats in the header shows it again"}
+              aria-label={compact ? "Close chats" : "Hide chats"}
             >
-              <HugeiconsIcon icon={compact ? Cancel01Icon : FullScreenIcon} size={16} strokeWidth={1.75} />
+              <HugeiconsIcon icon={compact ? Cancel01Icon : SidebarLeftIcon} size={16} strokeWidth={1.75} />
             </button>
             <button
               type="button"
@@ -652,6 +657,8 @@ export function AiTabPanel({
             onShowSessionList={!sidebarVisible ? showSidebar : undefined}
             onReturnToTerminal={() => onReturnToTerminal(activeSession)}
             onCloseFull={onClose}
+            maximized={maximized}
+            onToggleMaximize={onToggleMaximize}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">

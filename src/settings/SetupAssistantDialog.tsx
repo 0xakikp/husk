@@ -472,7 +472,7 @@ export function SetupAssistantView({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="setup-inline-toolbar">
-        <label className="setup-inline-search">
+        <label className="setup-inline-search" data-field="">
           <HugeiconsIcon icon={Search01Icon} size={13} aria-hidden="true" />
           <input
             value={query}

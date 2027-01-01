@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { UserIcon } from "@hugeicons/core-free-icons";
 import { displayEntryName } from "../explorer/entryNames";
 import { EXACT_INPUT } from "./exactInput";
 import { accountSourceText, effectiveAccount, useAccountStore } from "../connections/accountAssignments";
@@ -9,7 +11,7 @@ import {
   type CommitIdentity, type RemoteAddress, type Signing, type ValueSource,
 } from "./commitIdentity";
 
-/* "Commits as …" under the upstream line: the author Git would record, and
+/* "Commits as …" at the head of the commit composer: the author Git would record, and
    on request how commits are signed and remotes reached, with the problems
    Git itself would hit. Corrections are offered, never applied unasked. */
 
@@ -59,8 +61,12 @@ export function addressText(address: RemoteAddress): string {
   return address.credentials ? `${where}, with a password or token in the address` : where;
 }
 
+/* The line names the author; the address and where both come from are in
+   the details. An address Git would take from outside its config stays on
+   the line, beside its warning: it is what a commit would record. */
 const authorLine = (identity: CommitIdentity) => identity.author.status === "missing" ? "No commit author set"
-  : `Commits as ${person(identity.author.name, identity.author.email)}${identity.author.status === "fallback" ? " · not set in Git config" : ""}`;
+  : identity.author.status === "fallback" ? `Commits as ${person(identity.author.name, identity.author.email)} · not set in Git config`
+  : `Commits as ${show(identity.author.name)}`;
 
 type AuthorForm = { name: string; email: string; error: string | null; saving: boolean };
 type Removal = { remote: string; push: boolean; address: string | null; error: string | null; busy: boolean };
@@ -177,8 +183,8 @@ export function CommitIdentityLine({ repoRoot, version, disabled, request, onReq
   const count = problems.length;
   return <div className="git-identity">
     <button type="button" ref={toggleRef} className="git-identity-toggle" data-problem={count > 0 || undefined} aria-expanded={open} aria-controls={detailsId}
-      title={identity && identity.author.status !== "missing" ? `${line}. Show where it comes from, signing and remotes.` : "Show the commit author, signing and remotes"} onClick={toggle}>
-      <span className="git-identity-text">{line}</span><span className="git-identity-chevron" aria-hidden="true">⌄</span>{count > 0 && <span className="git-identity-count">{count === 1 ? "1 problem" : `${count} problems`}</span>}
+      title={identity && identity.author.status !== "missing" ? `${identity.author.status === "fallback" ? line : `Commits as ${person(identity.author.name, identity.author.email)}`}. Show where it comes from, signing and remotes.` : "Show the commit author, signing and remotes"} onClick={toggle}>
+      <HugeiconsIcon icon={UserIcon} size={14} strokeWidth={1.7} aria-hidden="true" focusable="false" /><span className="git-identity-text">{line}</span><span className="git-identity-chevron" aria-hidden="true">⌄</span>{count > 0 && <span className="git-identity-count">{count === 1 ? "1 problem" : `${count} problems`}</span>}
     </button>
     {open && <div id={detailsId} className="git-identity-details" role="region" aria-label="Commit identity">
       {current?.error && <p className="git-warning" role="alert">{current.error}</p>}

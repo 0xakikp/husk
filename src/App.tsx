@@ -6,6 +6,7 @@ import { AppHeader, headerContext } from "./shell/AppHeader";
 import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
 import { focusShortcutAllowed, isFocusModeShortcut, settleFocusAfterFocusMode } from "./shell/focusMode";
+import { crossFade } from "./styles/motion";
 import { toggleSessionOutline, useSessionOutlineShown } from "./outline/outlineStore";
 import "./shell/FocusMode.css";
 import { usePendingReviewCount } from "./ai/pendingReviewCount";
@@ -42,9 +43,10 @@ import { useWindowChrome } from "./settings/windowChrome";
 import { confirmSettingsNavigation } from "./settings/settingsDrafts";
 import { flushNativeConfig } from "./settings/nativeConfig";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { readDir, readFileBase64 } from "./fs";
+import { readDir } from "./fs";
 import { continuedEditorTabs, createEditorTabsRecorder, restorableEditorTabs } from "./workspace/editorContinuation";
-import { getBuiltInWallpaper, stepWallpaper, randomWallpaper } from "./settings/wallpapers";
+import { useWallpaperLayer } from "./settings/wallpaperImage";
+import { THEME_CHOICES, chooseWallpaperImage, cycleWallpaper, openAppearanceStudio, setThemeChoice, setWallpaperShown, shuffleWallpaper, themeChoiceOf } from "./settings/quickAppearance";
 import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
 import { openSettingsWindow } from "./settingsWindow";
@@ -147,17 +149,6 @@ function readSidebarView(): SidebarViewId {
     if (stored && valid.includes(stored as SidebarViewId)) return stored as SidebarViewId;
   } catch (e) { console.error("Failed to read sidebar view", e); }
   return "explorer";
-}
-
-/** Wallpaper switching is silent when it works, so only the failures speak. */
-function reportWallpaper(name: string | null) {
-  if (name) return;
-  toast({
-    title: "No wallpaper folder set",
-    message: "Settings → Appearance → wallpaper → folder",
-    variant: "info",
-    duration: 3000,
-  });
 }
 
 function App() {
@@ -390,30 +381,10 @@ function App() {
   const appearance = useEffectivePrefs();
   useClipboardListener();
 
-  // ── Background image (base64 via Rust) ──────────────────────
-  const [bgDataUrl, setBgDataUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!appearance.background.enabled || !appearance.background.path) {
-      setBgDataUrl(null);
-      return;
-    }
-
-    const builtIn = getBuiltInWallpaper(appearance.background.path);
-    if (builtIn) {
-      setBgDataUrl(builtIn.src);
-      return;
-    }
-
-    let cancelled = false;
-    readFileBase64(appearance.background.path)
-      .then((url) => {
-        if (!cancelled) setBgDataUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setBgDataUrl(null);
-      });
-    return () => { cancelled = true; };
-  }, [appearance.background.enabled, appearance.background.path]);
+  // ── Wallpaper: bundled art, or a local image read through Rust. A file
+  // that cannot be read or decoded is reported, not left as a blank layer.
+  const wallpaper = useWallpaperLayer(appearance.background);
+  const bgDataUrl = wallpaper.src;
 
 
   useWindowChrome();
@@ -544,7 +515,7 @@ function App() {
         setPaletteOpen(true);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "b", "KeyB")) {
         e.preventDefault();
-        void stepWallpaper(1).then(reportWallpaper);
+        void cycleWallpaper(1);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && hit(e, "l", "KeyL")) {
         if (!prefs.aiEnabled) return;
         e.preventDefault();
@@ -720,9 +691,15 @@ function App() {
      whole window. The keyboard stays with the terminal either way; on another
      tab, a key focus left inside hidden chrome moves to the selected tab. */
   const toggleFocusMode = () => {
-    // Focus Mode is for terminals: entering it from Home goes to the terminal.
-    if (!focusModeRef.current && activeKindRef.current === "home") setActiveKind("term");
-    setFocusMode(!focusModeRef.current);
+    const apply = () => {
+      // Focus Mode is for terminals: entering it from Home goes to the terminal.
+      if (!focusModeRef.current && activeKindRef.current === "home") setActiveKind("term");
+      setFocusMode(!focusModeRef.current);
+    };
+    // Maximizing or restoring Ask Glyph cross-fades where motion is on; the
+    // layout still changes once. Terminals change in one frame (FocusMode.css).
+    if (activeKindRef.current === "ai") crossFade(() => flushSync(apply));
+    else apply();
     const terminal = activeKind === "term" ? focusActiveTerminal : null;
     requestAnimationFrame(() => settleFocusAfterFocusMode(document, terminal));
   };
@@ -771,20 +748,53 @@ function App() {
       {
         id: "wall-next",
         label: "Next wallpaper",
-        keywords: "background image cycle switch",
-        run: async () => { reportWallpaper(await stepWallpaper(1)); },
+        hint: "Cmd/Ctrl+Shift+B",
+        group: "Appearance",
+        keywords: "background image cycle switch appearance",
+        run: () => cycleWallpaper(1),
       },
       {
         id: "wall-prev",
         label: "Previous wallpaper",
-        keywords: "background image cycle switch",
-        run: async () => { reportWallpaper(await stepWallpaper(-1)); },
+        group: "Appearance",
+        keywords: "background image cycle switch appearance",
+        run: () => cycleWallpaper(-1),
       },
       {
         id: "wall-random",
         label: "Random wallpaper",
-        keywords: "background image shuffle",
-        run: async () => { reportWallpaper(await randomWallpaper()); },
+        group: "Appearance",
+        keywords: "background image shuffle appearance",
+        run: () => shuffleWallpaper(),
+      },
+      {
+        id: "wall-choose",
+        label: "Choose wallpaper image…",
+        group: "Appearance",
+        keywords: "background image custom picture photo file png jpeg webp appearance",
+        run: () => chooseWallpaperImage(),
+      },
+      {
+        id: "wall-toggle",
+        label: prefs.background.enabled ? "Hide wallpaper" : "Show wallpaper",
+        group: "Appearance",
+        keywords: "background image wallpaper on off enable disable toggle appearance",
+        run: () => setWallpaperShown(!prefs.background.enabled),
+      },
+      ...THEME_CHOICES.map((choice) => ({
+        id: `theme-${choice.value}`,
+        label: `Theme: ${choice.label}`,
+        hint: themeChoiceOf(prefs) === choice.value ? "current" : undefined,
+        group: "Appearance",
+        keywords: `theme appearance colour color ${choice.keywords}`,
+        run: () => setThemeChoice(choice.value),
+      })),
+      {
+        id: "appearance-studio",
+        label: "Open Appearance Studio",
+        group: "Appearance",
+        keywords: "appearance theme wallpaper accent font cursor colours colors customise customize settings",
+        run: () => openAppearanceStudio(),
       },
       { id: "browser", label: "New preview tab", keywords: "browser web internet page url localhost server preview open browser", run: () => openBrowser() },
       { id: "preview-file", label: "Preview an HTML file…", keywords: "local html file page open preview browser", run: () => pickLocalPreview() },
@@ -870,7 +880,9 @@ function App() {
       {
         id: "theme",
         label: "Toggle light / dark theme",
-        run: () => setPrefs({ theme: prefs.theme === "dark" ? "light" : "dark" }),
+        group: "Appearance",
+        keywords: "theme appearance",
+        run: () => setThemeChoice(prefs.theme === "dark" ? "light" : prefs.darkTheme),
       },
       // Terminal tab commands
       { id: "new-tab", label: "New terminal tab", hint: "Ctrl/Cmd+T", run: () => { terminalTabsApiRef.current.addTab(); setActiveKind("term"); } },
@@ -911,7 +923,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
+    [prefs.aiEnabled, prefs.theme, prefs.darkTheme, prefs.background.enabled, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
   );
 
   // ── Terminal tab universal shortcuts ──
@@ -1652,6 +1664,9 @@ function App() {
             <img
               src={bgDataUrl}
               alt=""
+              decoding="async"
+              onLoad={wallpaper.onLoad}
+              onError={wallpaper.onError}
               className={`pointer-events-none fixed inset-0 size-full ${
                 appearance.background.fit === "contain" ? "object-contain" : "object-cover"
               }`}
@@ -1807,6 +1822,7 @@ function App() {
             chromeOccluded={welcomeOpen || homeOpen || paletteOpen || !!workflowCapture || (compactWorkspace && explorerOpen && !focusMode)}
             focusMode={focusMode}
             onExitFocus={leaveFocusMode}
+            onToggleFocus={toggleFocusMode}
           />
             </div>
             {homeOpen && (

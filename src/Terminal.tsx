@@ -45,6 +45,8 @@ import { formatTerminalRun, formatTerminalSelection } from "./notes/terminalCapt
 import { toast } from "./toast";
 import { copyMenuText } from "./components/copyMenuText";
 import { useMenuPosition } from "./components/useMenuPosition";
+import { clearMenuTypeahead, createMenuTypeahead, handleMenuKey } from "./components/menuNavigation";
+import { AppearanceMenuTrigger, AppearanceSubmenu } from "./terminal/TerminalAppearanceMenu";
 import { requestWorkflowCapture } from "./workflows/captureRequest";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import "@xterm/xterm/css/xterm.css";
@@ -722,6 +724,66 @@ export function TerminalView({
   };
 
   const menuRef = useMenuPosition(menu);
+  /* The menu takes the keyboard while it is open, so arrow keys, letters and
+     Escape move through it instead of reaching the shell. Closing returns
+     focus to this terminal unless an action put it somewhere else. */
+  const [appearanceMenu, setAppearanceMenu] = useState<{ focusFirst: boolean } | null>(null);
+  const appearanceTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuTypeaheadRef = useRef(createMenuTypeahead());
+  const menuKeepFocusRef = useRef(false);
+  const submenuCloseTimerRef = useRef<number | undefined>(undefined);
+  const menuOpen = menu !== null;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const element = menuRef.current;
+    menuKeepFocusRef.current = false;
+    element?.focus({ preventScroll: true });
+    const inMenu = (node: Node | null) => Boolean(node && (element?.contains(node) || (node instanceof Element && node.closest(".ectx-submenu"))));
+    const onFocusIn = (event: FocusEvent) => {
+      if (inMenu(event.target as Node | null)) return;
+      menuKeepFocusRef.current = true;
+      setMenu(null);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    const typing = menuTypeaheadRef.current;
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      clearMenuTypeahead(typing);
+      window.clearTimeout(submenuCloseTimerRef.current);
+      setAppearanceMenu(null);
+      const activeElement = document.activeElement;
+      const stranded = !activeElement || activeElement === document.body || inMenu(activeElement);
+      if (stranded && !menuKeepFocusRef.current && hostRef.current?.checkVisibility?.() !== false) handleRef.current?.focus();
+    };
+  }, [menuOpen]);
+  const closeMenu = useCallback((keepFocus = false) => {
+    menuKeepFocusRef.current = keepFocus;
+    setMenu(null);
+  }, []);
+  const closeAppearanceMenu = useCallback(() => {
+    window.clearTimeout(submenuCloseTimerRef.current);
+    setAppearanceMenu(null);
+    appearanceTriggerRef.current?.focus({ preventScroll: true });
+  }, []);
+  const openAppearanceMenu = (focusFirst: boolean) => {
+    window.clearTimeout(submenuCloseTimerRef.current);
+    setAppearanceMenu((open) => (open && !focusFirst ? open : { focusFirst }));
+  };
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    handleMenuKey(event, menuTypeaheadRef.current, { onClose: () => closeMenu(), holdTab: true });
+  };
+  const onMenuPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") return;
+    const item = (event.target as Element).closest?.<HTMLButtonElement>("button");
+    if (!item || !event.currentTarget.contains(item)) return;
+    if (!item.disabled && document.activeElement !== item) item.focus({ preventScroll: true });
+    // Another item closes the submenu after a short grace period, so a
+    // diagonal move towards it does not snap it shut.
+    if (item !== appearanceTriggerRef.current && appearanceMenu) {
+      window.clearTimeout(submenuCloseTimerRef.current);
+      submenuCloseTimerRef.current = window.setTimeout(() => setAppearanceMenu(null), 180);
+    }
+  };
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const exactSelectedText = handleRef.current?.getSelection() || "";
@@ -890,31 +952,32 @@ export function TerminalView({
               setMenu(null);
             }}
           />
-          <div className="ectx-menu" ref={menuRef} style={{ minWidth: 220 }} role="menu">
-            {prefs.aiEnabled && menu.selectedText && <button type="button" className="ectx-item" onClick={() => openScreenAction("peek")}>Explain here</button>}
-            {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Propose a change to one command; nothing runs automatically" onClick={() => openScreenAction("tweak")}>Modify command with AI…</button>}
-            {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Text-only review; nothing runs or is sent until requested" onClick={() => openScreenAction("review")}>Review before running…</button>}
-            {menu.selectedText && <button type="button" className="ectx-item" title="Review this exact selection; nothing runs" onClick={() => { requestWorkflowCapture(menu.exactSelectedText, "terminal-selection"); setMenu(null); }}>Add to workflow…</button>}
-            {menu.selectedText && <button type="button" className="ectx-item" title="Review and save this command; nothing runs" onClick={() => { if (captureSavedCommand(menu.exactSelectedText, "terminal-selection")) setMenu(null); }}>Save command…</button>}
-            <button type="button" className="ectx-item" onClick={menuCopy}>
+          <div className="ectx-menu" ref={menuRef} style={{ minWidth: 220 }} role="menu" aria-label="Terminal" tabIndex={-1}
+            onKeyDown={onMenuKeyDown} onPointerMove={onMenuPointerMove}>
+            {prefs.aiEnabled && menu.selectedText && <button type="button" role="menuitem" className="ectx-item" onClick={() => openScreenAction("peek")}>Explain here</button>}
+            {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" role="menuitem" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Propose a change to one command; nothing runs automatically" onClick={() => openScreenAction("tweak")}>Modify command with AI…</button>}
+            {prefs.aiEnabled && (menu.selectedText || menu.draft) && <button type="button" role="menuitem" className="ectx-item" disabled={/[\r\n]/.test(menu.selectedText || menu.draft)} title="Text-only review; nothing runs or is sent until requested" onClick={() => openScreenAction("review")}>Review before running…</button>}
+            {menu.selectedText && <button type="button" role="menuitem" className="ectx-item" title="Review this exact selection; nothing runs" onClick={() => { requestWorkflowCapture(menu.exactSelectedText, "terminal-selection"); setMenu(null); }}>Add to workflow…</button>}
+            {menu.selectedText && <button type="button" role="menuitem" className="ectx-item" title="Review and save this command; nothing runs" onClick={() => { if (captureSavedCommand(menu.exactSelectedText, "terminal-selection")) setMenu(null); }}>Save command…</button>}
+            <button type="button" role="menuitem" className="ectx-item" onClick={menuCopy}>
               Copy
             </button>
-            {menu.recentRun?.command && <button type="button" className="ectx-item" onClick={() => {
+            {menu.recentRun?.command && <button type="button" role="menuitem" className="ectx-item" onClick={() => {
               setMenu(null);
               if (menu.recentRun) void copyMenuText(menu.recentRun.command, "Last command");
             }}>Copy last command</button>}
-            <button type="button" className="ectx-item" onClick={menuPaste}>
+            <button type="button" role="menuitem" className="ectx-item" onClick={menuPaste}>
               Paste
             </button>
-            <button type="button" className="ectx-item" onClick={() => { setMenu(null); handleRef.current?.selectAll(); }}>
+            <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); handleRef.current?.selectAll(); }}>
               Select all
             </button>
-            <button type="button" className="ectx-item" disabled={handleRef.current?.canClearScreen?.() === false}
+            <button type="button" role="menuitem" className="ectx-item" disabled={handleRef.current?.canClearScreen?.() === false}
               title="Clear the screen, keeping scrollback. Available at a verified shell prompt; your draft is preserved."
               onClick={() => { setMenu(null); handleRef.current?.clear(); handleRef.current?.focus(); }}>
               Clear screen
             </button>
-            <button type="button" className="ectx-item" onClick={() => {
+            <button type="button" role="menuitem" className="ectx-item" onClick={() => {
               setMenu(null);
               const reviewed = handleRef.current;
               let submitted = false;
@@ -928,33 +991,34 @@ export function TerminalView({
               });
             }}>Erase scrollback…</button>
             <div className="ectx-separator" role="separator" />
-            <button type="button" className="ectx-item" onClick={() => { setMenu(null); openSearch(); }}>
+            <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); openSearch(); }}>
               Find…
             </button>
-            <button type="button" className="ectx-item"
+            <button type="button" role="menuitem" className="ectx-item"
               disabled={!navigation || navigationBuffer?.type !== "normal" || navigationBuffer.baseY === 0}
               title="Browse retained output without running anything · F6"
               onClick={() => { setMenu(null); openNavigation(); }}>
               Navigate output…
             </button>
-            <button type="button" className="ectx-item" onClick={() => { setMenu(null); openHistory(); }}>
+            <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); openHistory(); }}>
               History…
             </button>
-            {onOpenLogs && <button type="button" className="ectx-item" onClick={() => { setMenu(null); onOpenLogs(leafId); }}>Open terminal logs</button>}
+            {onOpenLogs && <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onOpenLogs(leafId); }}>Open terminal logs</button>}
             {menu.selectedText || menu.recentRun ? (
               <>
                 <div className="ectx-separator" role="separator" />
-                <div className="ectx-label">VAULT</div>
+                <div className="ectx-label" aria-hidden="true">VAULT</div>
                 {menu.selectedText && <>
-                <button type="button" className="ectx-item is-vault" onClick={() => saveTerminalSelection()}>
+                <button type="button" role="menuitem" className="ectx-item is-vault" onClick={() => saveTerminalSelection()}>
                   Save selection to Vault
                 </button>
-                <button type="button" className="ectx-item is-vault" onClick={appendTerminalSelection}>
+                <button type="button" role="menuitem" className="ectx-item is-vault" onClick={appendTerminalSelection}>
                   Append selection to existing note…
                 </button>
                 </>}
                 <button
                   type="button"
+                  role="menuitem"
                   className="ectx-item is-vault"
                   disabled={!menu.recentRun}
                   title={menu.recentRun ? "Save this pane's most recent completed command and its output" : "Run a command in this terminal first"}
@@ -964,32 +1028,40 @@ export function TerminalView({
                 </button>
               </>
             ) : null}
-            {onToggleMaximize && <button type="button" className="ectx-item" onClick={() => {
+            {onToggleMaximize && <button type="button" role="menuitem" className="ectx-item" onClick={() => {
               setMenu(null);
               onToggleMaximize();
               handleRef.current?.focus();
             }}>{maximized ? "Restore split layout" : "Maximize pane"}</button>}
-            {onMoveToTab && <button type="button" className="ectx-item" onClick={() => {
+            {onMoveToTab && <button type="button" role="menuitem" className="ectx-item" onClick={() => {
               setMenu(null);
               onMoveToTab();
             }}>Move to new tab</button>}
+            <div className="ectx-separator" role="separator" />
+            <AppearanceMenuTrigger open={appearanceMenu !== null} triggerRef={appearanceTriggerRef}
+              onOpen={openAppearanceMenu}
+              onToggle={() => (appearanceMenu ? setAppearanceMenu(null) : openAppearanceMenu(false))} />
             {onSplit ? (
               <>
                 <div className="ectx-separator" role="separator" />
-                <button type="button" className="ectx-item" onClick={() => { setMenu(null); onSplit("row"); }}>
+                <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onSplit("row"); }}>
                   Split right
                 </button>
-                <button type="button" className="ectx-item" onClick={() => { setMenu(null); onSplit("col"); }}>
+                <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onSplit("col"); }}>
                   Split down
                 </button>
               </>
             ) : null}
             {onClose && canClose ? (
-              <button type="button" className="ectx-item" onClick={() => { setMenu(null); onClose(); }}>
+              <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onClose(); }}>
                 Close pane
               </button>
             ) : null}
           </div>
+          {appearanceMenu ? (
+            <AppearanceSubmenu triggerRef={appearanceTriggerRef} focusFirst={appearanceMenu.focusFirst}
+              onBack={closeAppearanceMenu} onDone={closeMenu} />
+          ) : null}
         </>
       ) : null}
       {noteCaptureTarget ? (

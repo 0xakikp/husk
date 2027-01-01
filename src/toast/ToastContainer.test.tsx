@@ -64,7 +64,7 @@ it("keeps clear of both composers and the outline's workflow button", () => {
   // These surfaces carry the marker the stack measures; without it a
   // notification would sit over a message being written or a primary action.
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  expect(source("../terminal/TerminalAiComposer.tsx")).toContain('<div className="wb-composer" data-keep-clear="">');
-  expect(source("../ai/ChatWindow.tsx")).toContain('<div className="popout-input" data-keep-clear="">');
+  expect(source("../terminal/TerminalAiComposer.tsx")).toContain('<div className="wb-composer" data-keep-clear="" data-field="">');
+  expect(source("../ai/ChatWindow.tsx")).toContain('<div className="popout-input" data-keep-clear="" data-field="">');
   expect(source("../outline/SessionOutline.tsx")).toContain('<footer className="session-outline-foot" data-keep-clear="">');
 });

@@ -195,7 +195,6 @@
   font: inherit;
   font-size: 12.5px;
 }
-.session-outline .session-outline-search input:focus-visible { outline: none; }
 .session-outline-search input::placeholder { color: var(--glyph-placeholder, var(--text-muted)); }
 
 .session-outline-commands,

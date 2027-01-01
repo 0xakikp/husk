@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SearchIcon } from "@hugeicons/core-free-icons";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { usePrefs } from "./settings/preferences";
 import { fontStack } from "./styles/fonts";
@@ -460,12 +462,9 @@ export function TerminalHistoryPanel({
           }
         }}
       >
-        <div className="term-hist-input-wrap">
-          <span className="term-hist-input-chip">
-            <svg className="term-hist-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <path d="M21 21l-4.35-4.35" />
-            </svg>
+        <div className="term-hist-input-wrap" data-field="">
+          <span className="term-hist-input-chip" aria-hidden="true">
+            <HugeiconsIcon icon={SearchIcon} strokeWidth={1.8} className="term-hist-input-icon" />
           </span>
           <input
             ref={inputRef}
@@ -524,14 +523,14 @@ export function TerminalHistoryPanel({
               </svg>
             </button>
           )}
-          <button type="button" className="term-hist-esc" aria-label="Close command history" onClick={close}>esc</button>
+          <button type="button" className="term-hist-esc" aria-label="Close command history" onClick={close}><kbd>Esc</kbd></button>
         </div>
 
         <div className="term-hist-modes" aria-label="History search mode">
-          {prefs.aiEnabled && <>
+          {prefs.aiEnabled && <span className="term-hist-mode-switch" role="group" aria-label="Search with">
           <button type="button" disabled={staging} aria-pressed={!aiMode} onClick={() => { cancelRecall(); setAiMode(false); setIndex(0); setAiError(""); inputRef.current?.focus(); }}>Local search</button>
           <button type="button" disabled={staging} aria-pressed={aiMode} onClick={() => { setAiMode(true); setIndex(0); inputRef.current?.focus(); }}>Ask AI</button>
-          </>}
+          </span>}
           {!aiMode ? <label className="term-hist-sort">Order
             <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
               <option value="newest">Newest first</option>
@@ -670,9 +669,7 @@ export function TerminalHistoryPanel({
                 if (command && captureSavedCommand(command, "terminal-history")) close();
               }}>Save command…</button>
             <span className="term-hist-footer-key"><kbd>↑↓</kbd> navigate</span>
-            <span className="term-hist-footer-divider" />
             <span className="term-hist-footer-key"><kbd>↵</kbd> {staging ? "staging…" : "stage"}</span>
-            <span className="term-hist-footer-divider" />
             <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
           </span>
         </div>

@@ -33,7 +33,7 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
   }, [copyState]);
 
   return (
-    <div className={cn("min-w-0 rounded-md border border-transparent", expanded && "my-1 border-primary/25 bg-primary/[0.035]", selected && "bg-primary/10")}>
+    <div className={cn("timeline-event min-w-0 border border-transparent", expanded && "my-1")} data-expanded={expanded || undefined} data-selected={selected || undefined}>
       <div className="flex min-w-0 items-center">
         {selecting ? (
           <input type="checkbox" aria-label={`Select ${detail.summary}`} checked={selected} disabled={!selectable} onChange={onSelect}
@@ -41,7 +41,7 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
             className="ml-1.5 size-3 shrink-0 accent-primary disabled:opacity-30" />
         ) : null}
         <button type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={onExpand}
-          className="timeline-event-toggle group flex min-w-0 flex-1 items-baseline gap-1.5 rounded-md px-1.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60">
+          className="timeline-event-toggle group flex min-w-0 flex-1 items-baseline gap-1.5 px-1.5 py-1.5 text-left transition-colors">
           <time dateTime={date.toISOString()} className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
             {date.toLocaleTimeString(undefined, { hour12: false, hour: "2-digit", minute: "2-digit" })}
           </time>

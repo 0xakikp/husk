@@ -57,7 +57,7 @@
 .precision-sidebar-panel .enode {
   min-height: 29px;
   gap: 6px;
-  border-radius: var(--glyph-radius-xs);
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
   color: var(--text-muted);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -65,16 +65,48 @@
   line-height: 20px;
 }
 .precision-sidebar-panel .enode:hover {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent));
   color: var(--foreground);
 }
+/* The selected file wears the sidebar-row selection (glyph.css), as the
+   Working Set's current file and Source Control's selected change do; the
+   shell gives its name the selection ink (GlyphCarbonShell.css). */
 .precision-sidebar-panel .enode.active {
-  background: var(--bg-elev) !important;
-  color: var(--foreground) !important;
+  background: var(--glyph-side-row-selected, var(--bg-elev));
+  color: var(--foreground);
 }
 .precision-sidebar-panel .explorer-entry-icon { color: var(--text-muted); }
 .precision-sidebar-panel .enode.active .explorer-entry-icon { color: var(--foreground); }
-.precision-sidebar-panel .enode-caret { display: inline-flex; align-items: center; justify-content: center; }
+/* Columns shared with the Working Set: a 6px start (and 12px a level), the
+   12px caret and 4px to the icon, so a root file's icon sits at 22px in both
+   lists; the icon keeps 6px to its name. */
+.precision-sidebar-panel .enode-caret { display: inline-flex; flex: 0 0 12px; align-items: center; justify-content: center; margin-inline-end: -2px; }
+/* Trailing status sits at the row's end, after the name. The git letter is
+   the Working Set's and Source Control's status column: no chip, U for an
+   untracked file and ! for a conflict, colour only reinforcing the letter. */
+.precision-sidebar-panel .enode > .files-entry-name { margin-inline-end: auto; }
+.precision-sidebar-panel .enode-git {
+  flex: 0 0 16px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: 600 11px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.precision-sidebar-panel .enode-git[data-git="M"] { color: var(--glyph-git-modified, var(--chrome-accent, var(--primary))); }
+.precision-sidebar-panel .enode-git:is([data-git="A"], [data-git="U"]) { color: var(--glyph-git-added, var(--success, currentColor)); }
+.precision-sidebar-panel .enode-git[data-git="!"] { color: var(--glyph-git-conflict, var(--destructive, currentColor)); }
+/* Folders carry a quiet tint of the appearance's accent so structure reads
+   at a glance; files keep their muted ink. Graphite keeps its own palette
+   below and Pitch Black its artwork (ExplorerEntryIcon.css). Low specificity,
+   so the selected row's icon colour still wins. */
+:where(:root[data-glyph="carbon"], :root[data-glyph="light"]) .precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {
+  color: color-mix(in srgb, var(--glyph-accent) 42%, var(--glyph-secondary));
+}
 .precision-sidebar-panel .enode.efile-modified { color: var(--chrome-accent, var(--primary)); }
 .precision-sidebar-panel .enode.efile-new { color: var(--success, #95c4a5); }
 .precision-sidebar-panel .enode.efile-deleted { color: var(--destructive, #e38d8f); }
@@ -82,9 +114,6 @@
   color: var(--chrome-accent, var(--primary));
   background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 10%, transparent);
   box-shadow: inset 0 0 0 1px var(--chrome-accent, var(--primary));
-}
-.precision-sidebar-panel .files-tree [data-explorer-node]:focus-visible {
-  outline-color: var(--chrome-accent, var(--primary));
 }
 .precision-sidebar-panel :is(.sidebar-rail-title, .files-tree-message, .files-name-error, .files-search, .git-panel, .git-aux, .git-review-panel, .git-repository-actions) {
   font-family: var(--font-sans);
@@ -111,7 +140,7 @@
   }
 }
 .precision-sidebar-panel .files-search { font-size: 12px; }
-.precision-sidebar-panel :is(code, pre, kbd, .files-search-result-path, .files-search-result-text, .tools-hub-folder, .git-repo-path, .git-upstream:not(.git-upstream--none), .git-branch-picker, .git-file-name) {
+.precision-sidebar-panel :is(code, pre, .files-search-result-path, .files-search-result-text, .tools-hub-folder, .git-repo-path, .git-upstream:not(.git-upstream--none), .git-branch-picker, .git-file-name) {
   font-family: var(--font-mono);
 }
 
@@ -203,11 +232,6 @@
   color: var(--foreground);
 }
 
-.precision-sidebar-close:focus-visible {
-  outline: 2px solid var(--chrome-accent, var(--primary));
-  outline-offset: 1px;
-}
-
 /* Workspace identity above every sidebar view (CORE aside). */
 .workspace-identity { display: flex; flex: 0 0 auto; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px 8px; }
 .workspace-identity-mark {
@@ -227,6 +251,12 @@
 .workspace-identity-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-identity-text strong { color: var(--text-strong); font-size: 13px; font-weight: 600; }
 .workspace-identity-text small { color: var(--text-muted); font-size: 11px; }
+/* Compact density tightens the identity with the rest of the chrome (the
+   comfortable CORE geometry is GlyphCarbonShell.css's): 49px tall, not 63. */
+:root[data-glyph][data-density="compact"] .workspace-identity { gap: 10px; padding: 7px 7px 10px 10px; }
+:root[data-glyph][data-density="compact"] .workspace-identity-mark { flex-basis: 30px; width: 30px; height: 32px; border-radius: 10px 3px 10px 3px; font-size: 17px; }
+:root[data-glyph][data-density="compact"] .workspace-identity-text strong { font-size: 15px; }
+:root[data-glyph][data-density="compact"] .workspace-identity-text small { font-size: 12px; }
 
 /* Glyph · sidebar arrival (matrix M6). The workspace takes its new width in
    one step, so terminals refit once and never per frame; only the panel's

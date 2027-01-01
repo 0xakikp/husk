@@ -79,3 +79,14 @@ it("cancels on unmount, exposes a clear close action, and accepts Escape", async
   await click("Close search and clear query"); expect(props.onClose).toHaveBeenCalledTimes(2);
   await act(async () => root.render(null)); expect(signal.aborted).toBe(true);
 });
+it("uses the shared inline search field, with a decorative glyph and Escape still closing", async () => {
+  await render();
+  const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(field.classList.contains("glyph-search-input")).toBe(true);
+  expect(field.closest(".glyph-search")).not.toBeNull();
+  const glyph = field.parentElement!.querySelector("svg.glyph-search-icon");
+  expect(glyph?.getAttribute("aria-hidden")).toBe("true");
+  expect(field.getAttribute("aria-label")).toBe("Find files by name or path");
+  await act(async () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  expect(props.onClose).toHaveBeenCalledOnce();
+});

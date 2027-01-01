@@ -43,3 +43,19 @@ it("does not offer Ask about this pane while AI is turned off", async () => {
   expect(item("Focus pane")).toBeDefined();
   expect(item("Ask about this pane")).toBeUndefined();
 });
+
+it("keeps a visible Restore on a maximized pane, and none otherwise", async () => {
+  const toggle = vi.fn();
+  await act(async () => root.render(
+    <TerminalPaneHeader leafId={2} label="Terminal 2" active onFocus={onFocus} onClose={vi.fn()} onSplit={vi.fn()} onOpenLogs={vi.fn()} maximized={false} onToggleMaximize={toggle} />,
+  ));
+  expect(host.querySelector('[aria-label="Restore split layout"]')).toBeNull();
+  await act(async () => root.render(
+    <TerminalPaneHeader leafId={2} label="Terminal 2" active onFocus={onFocus} onClose={vi.fn()} onSplit={vi.fn()} onOpenLogs={vi.fn()} maximized onToggleMaximize={toggle} />,
+  ));
+  const restore = host.querySelector<HTMLButtonElement>('[aria-label="Restore split layout"]')!;
+  expect(restore.title).toContain("double-click");
+  await act(async () => { restore.click(); });
+  expect(toggle).toHaveBeenCalledTimes(1);
+  expect(mock.focus).toHaveBeenCalledTimes(1);
+});

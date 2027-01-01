@@ -9,7 +9,6 @@
 .docker-surface, .docker-surface * { box-sizing: border-box; }
 .docker-surface :is(p, h3, pre, dl, dd) { margin: 0; }
 .docker-surface :is(button, input, select) { font-family: inherit; }
-.docker-surface :is(button, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .docker-surface :is(button):disabled { cursor: not-allowed; opacity: .5; }
 .docker-title, .docker-resource-name { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .docker-meta, .docker-source { font-size: 12px; color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -21,8 +20,10 @@
 .docker-notice-title { color: var(--foreground); font-weight: 500; }
 .docker-notice summary { width: fit-content; cursor: pointer; }
 .docker-notice pre { margin: 4px 0 0; max-height: 140px; overflow: auto; white-space: pre-wrap; font: 11.5px/1.5 var(--font-mono); }
-.docker-resource-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; text-align: left; color: var(--foreground); }
-.docker-resource-row:hover:not(:disabled) { background: var(--muted); }
+/* Resource rows are the shared sidebar rows (glyph.css "Sidebar rows"). */
+.docker-resource-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; text-align: left; color: var(--foreground); transition: background-color var(--motion-fast) var(--motion-ease); }
+.docker-resource-row:hover:not(:disabled) { background: var(--glyph-side-row-hover, var(--muted)); }
+@media (prefers-reduced-motion: reduce) { .docker-resource-row { transition: none; } }
 .docker-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; flex-shrink: 0; padding: 7px var(--glyph-space-3); border-bottom: 1px solid var(--border); }
 .docker-header > :first-child { flex: 1; min-width: 0; }
 .docker-header > :last-child { flex-shrink: 0; }

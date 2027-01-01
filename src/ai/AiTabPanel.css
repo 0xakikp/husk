@@ -31,14 +31,25 @@
 .ai-session-heading button svg,
 .ai-session-row-actions svg { width: 16px; height: 16px; flex-shrink: 0; }
 
+/* Conversation search is the shared inline search field (glyph.css
+   "Search"): the field material on its own corners, a 16px search glyph and
+   the shared focus ring. These rules sit outside the utilities layer, so the
+   element's border and muted fills give way to them in every state. */
 .ai-session-search { padding: 0 8px 8px; }
-.ai-session-search svg { left: 10px; width: 14px; height: 14px; color: var(--muted-foreground); opacity: .7; }
+.ai-session-search svg { inset-inline-start: 10px; width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); color: var(--glyph-secondary, var(--muted-foreground)); }
 .ai-session-search input {
-  height: var(--glyph-control-lg);
-  padding: 0 10px 0 31px;
-  border-radius: var(--glyph-radius-sm);
-  font: 12.5px/1.4 var(--font-sans);
+  box-sizing: border-box;
+  height: var(--glyph-search-inline, 32px);
+  margin: 0;
+  padding: 0 10px 0 34px;
+  border: 0;
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-field, var(--muted));
+  box-shadow: var(--glyph-field-edge, none);
+  color: var(--glyph-text, var(--foreground));
+  font: 400 13px/1.4 var(--font-sans);
 }
+.ai-session-search input::placeholder { color: var(--glyph-placeholder, var(--muted-foreground)); opacity: 1; }
 
 /* Conversation rows: one 18px conversation icon, a 13px title with the
    row's whole width to itself, and beneath it a quiet line of what the chat

@@ -402,7 +402,7 @@ it("keeps the broad resize target transparent and draws keyboard focus on the gr
   const grip = css.match(/\.workspace-dock__resize:focus-visible::after\s*\{([^}]+)\}/)![1];
   expect(hitArea).toContain("height: 6px");
   expect(hitArea).toContain("background: transparent");
-  expect(focus).toContain("box-shadow: none !important");
+  expect(focus).toContain("outline: none");
   expect(grip).toContain("width: 72px");
   expect(css).not.toMatch(/\.workspace-dock__resize:hover\s*[,\{]/);
 });

@@ -62,7 +62,6 @@
 .workflow-draft-bar .workflow-draft-resume { flex-shrink: 0; margin-left: auto; }
 .workflow-sidebar-draft { display: flex; width: 100%; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 7px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--muted); color: var(--foreground); font-size: 11.5px; text-align: left; cursor: pointer; }
 .workflow-sidebar-draft span { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workflow-sidebar-draft:focus-visible { outline: 1px solid var(--primary); outline-offset: 2px; }
 .wf-form .wf-disclosure { padding: 0; }
 .wf-form .wf-disclosure[open] > summary { margin-bottom: 8px; }
 .workflow-capture-dialog { width: min(600px, calc(100vw - 32px)); z-index: 100; }

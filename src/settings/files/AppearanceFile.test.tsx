@@ -18,6 +18,7 @@ import { getPrefs, hydratePrefsFromNative, setPrefs, validatePreferences } from 
 import { getEffectivePrefs, hasWindowPreview } from "../appearancePreview";
 import { useSettingsDraftState } from "../settingsDrafts";
 import { BUILT_IN_WALLPAPERS, builtInWallpaperPath } from "../wallpapers";
+import { clearWallpaperImages } from "../wallpaperImage";
 import { readFileBase64 } from "../../fs";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { searchSettings } from "../settingsSearch";
@@ -31,6 +32,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   hydratePrefsFromNative(defaults, []);
   vi.mocked(readFileBase64).mockReset();
+  clearWallpaperImages();
   vi.mocked(openDialog).mockReset().mockResolvedValue(null);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -47,7 +49,8 @@ const slide = async (key: string, value: number) => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
-const localCard = () => host.querySelector<HTMLElement>(".studio-wallpaper-local")!;
+const localCard = () => host.querySelector<HTMLElement>(".studio-wallpapers .cfg-wallpaper-card:last-child")!;
+const localPreview = () => localCard().querySelector<HTMLImageElement>("img.cfg-wallpaper-preview");
 const selectWallpaper = async (path: string, enabled = true) => {
   await act(async () => setPrefs({ background: { ...getPrefs().background, path, enabled } }));
 };
@@ -182,7 +185,7 @@ it("offers the ANSI palette in Pitch Black only and drafts the choice", async ()
 
 it("does not read a local file for an empty or bundled wallpaper", async () => {
   await selectWallpaper(""); await render();
-  expect(readFileBase64).not.toHaveBeenCalled(); expect(localCard().style.backgroundImage).toBe("");
+  expect(readFileBase64).not.toHaveBeenCalled(); expect(localPreview()).toBeNull();
   await selectWallpaper(builtInWallpaperPath(BUILT_IN_WALLPAPERS[0].id));
   expect(readFileBase64).not.toHaveBeenCalled();
   expect(host.querySelector(".studio-wallpapers .cfg-wallpaper-card.is-selected")?.textContent).toContain(BUILT_IN_WALLPAPERS[0].name);
@@ -195,8 +198,8 @@ it("previews a chosen local image by name only and ignores late or failed old re
   await selectWallpaper("/fixture/second.png");
   await act(async () => resolve.get("/fixture/second.png")!("data:image/png;base64,c2Vjb25k"));
   await act(async () => resolve.get("/fixture/first.png")!("data:image/png;base64,Zmlyc3Q="));
-  expect(localCard().style.backgroundImage).toContain("c2Vjb25k");
-  expect(localCard().style.backgroundImage).not.toContain("Zmlyc3Q=");
+  expect(localPreview()?.getAttribute("src")).toContain("c2Vjb25k");
+  expect(localPreview()?.getAttribute("src")).not.toContain("Zmlyc3Q=");
   expect(host.textContent).toContain("second.png");
   expect(host.textContent).not.toContain("/fixture/");
 });
@@ -205,8 +208,10 @@ it("shows a safe actionable read error without file contents", async () => {
   vi.mocked(readFileBase64).mockRejectedValueOnce(new Error("private fixture contents"));
   await selectWallpaper("/fixture/missing.png"); await render();
   await act(async () => {});
-  expect(host.textContent).toContain("Preview unavailable — choose it again");
+  expect(host.textContent).toContain("Cannot be shown — choose again");
+  expect(localCard().title).toBe("Glyph could not read “missing.png”. Choose it again, or pick another wallpaper.");
   expect(host.textContent).not.toContain("private fixture contents");
+  expect(localCard().title).not.toContain("private fixture contents");
 });
 
 it("drafts a picked image and wallpaper effects until Apply", async () => {

@@ -23,9 +23,10 @@ import {
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
 import { FileMenuInfo, type FileMenuEntry } from "./FileMenuInfo";
 import { useMenuPosition } from "../components/useMenuPosition";
+import { clearMenuTypeahead, createMenuTypeahead, handleMenuKey } from "../components/menuNavigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ComputerTerminal02Icon, Delete02Icon, Edit02Icon, File02Icon, Folder01Icon, Link01Icon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon } from "@hugeicons/core-free-icons";
 import { PanelHeader } from "../shell/PanelHeader";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuCheckboxItem } from "../components/ui/dropdown-menu";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -37,6 +38,7 @@ import { toast } from "../toast";
 import { getFileState, getUnsavedPathWithin, subscribeDirty } from "../editor/dirtyStore";
 import { setActiveSshHost } from "../remote/store";
 import { repositorySnapshot } from "../git/client";
+import { statusWord } from "../git/changedFiles";
 import { watchFileChanges, watchRepositoryChanges } from "../editor/fileChanges";
 import { FilesSearch } from "./FilesSearch";
 import { displayEntryName, entryNameError } from "./entryNames";
@@ -59,6 +61,7 @@ import { IS_MAC, IS_WINDOWS } from "../lib/platform";
 const REVEAL_LABEL = IS_MAC ? "Reveal in Finder" : IS_WINDOWS ? "Show in Explorer" : "Show in File Manager";
 
 const joinPath = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`;
+const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 type ExplorerTransferRequest = {
@@ -67,28 +70,6 @@ type ExplorerTransferRequest = {
   scope: string;
 };
 
-function ExBtn({
-  icon,
-  label,
-  onClick,
-}: {
-  icon: Parameters<typeof HugeiconsIcon>[0]["icon"];
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="panel-header-action text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-    >
-      <HugeiconsIcon icon={icon} size={16} strokeWidth={1.5} />
-    </button>
-  );
-}
-
 export function FileExplorer({
   onOpenFile,
   onOpenNote,
@@ -96,7 +77,6 @@ export function FileExplorer({
   activeFile,
   remoteHost,
   active = true,
-  onCollapse,
   openFiles = [],
 }: {
   onOpenFile: (path: string, name: string) => void;
@@ -105,7 +85,6 @@ export function FileExplorer({
   activeFile?: string | null;
   remoteHost?: string | null;
   active?: boolean;
-  onCollapse?: () => void;
   /** Editor tabs, for the working set. */
   openFiles?: string[];
 }) {
@@ -351,7 +330,7 @@ export function FileExplorer({
             <DropdownMenu open={optionsOpen && active} onOpenChange={setOptionsOpen} modal={false}>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="files-options-trigger panel-header-action" aria-label="Files options" aria-description={locationDescription} title={locationDescription}>
-                  <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.5} />
+                  <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.6} />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="husk-context-menu files-options-menu" onCloseAutoFocus={(event) => {
@@ -393,7 +372,8 @@ export function FileExplorer({
                 </>}
               </DropdownMenuContent>
             </DropdownMenu>
-            {onCollapse && <ExBtn icon={SidebarLeftIcon} label="Collapse sidebar" onClick={onCollapse} />}
+            {/* No collapse button: the title bar's sidebar toggle, ⌘B / Ctrl+B
+                and the rail already hide and restore the sidebar. */}
           </>
         }
       />
@@ -923,7 +903,10 @@ function Node({
   const isActive = activeFile === path;
   const dirtyState = !isDir ? getFileState(path) : "clean";
   const dirtyClass = dirtyState !== "clean" ? ` efile-${dirtyState}` : "";
-  const gitBadge = !isDir && gitMap[path];
+  // The Working Set's and Source Control's letters: U is an untracked file and
+  // ! a conflict (git's own ? and U), so one file reads the same in each list.
+  const gitRaw = isDir ? undefined : gitMap[path];
+  const gitBadge = gitRaw ? GIT_DISPLAY[gitRaw] ?? gitRaw : "";
   const keyboard = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "F2" && onMutated) { event.preventDefault(); setRenaming(true); }
@@ -983,7 +966,7 @@ function Node({
             <ExplorerEntryIcon name={name} />
             <span className="files-entry-name">{displayEntryName(name)}</span>
             {isSymlink && <span title="Symbolic link" aria-label="Symbolic link">↗</span>}
-            {gitBadge ? <span className="enode-git" title={`Git: ${gitBadge}`}>{gitBadge}</span> : null}
+            {gitBadge ? <span className="enode-git" data-git={gitBadge} title={`Git: ${statusWord(gitBadge)}`}>{gitBadge}</span> : null}
             {dirtyState === "modified" && <span className="enode-dot" title="Modified" />}
             {dirtyState === "new" && <span className="enode-dot enode-dot-new" title="New" />}
             {dirtyState === "deleted" && <span className="enode-dot enode-dot-del" title="Deleted" />}
@@ -1139,16 +1122,16 @@ function ContextMenu({
   const element = useMenuPosition(menu);
   const close = useRef(onClose);
   close.current = onClose;
-  const typeahead = useRef("");
-  const typeaheadTimer = useRef<number | undefined>(undefined);
+  const typeahead = useRef(createMenuTypeahead());
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const menuElement = element.current;
+    const typing = typeahead.current;
     menuElement?.querySelector<HTMLButtonElement>(".ectx-item")?.focus({ preventScroll: true });
     const onFocus = (event: FocusEvent) => { if (event.target instanceof globalThis.Node && !menuElement?.contains(event.target)) close.current(); };
     document.addEventListener("focusin", onFocus);
     return () => {
-      document.removeEventListener("focusin", onFocus); window.clearTimeout(typeaheadTimer.current);
+      document.removeEventListener("focusin", onFocus); clearMenuTypeahead(typing);
       if (menuElement?.contains(document.activeElement) || document.activeElement === document.body) previous?.focus({ preventScroll: true });
     };
   }, []);
@@ -1164,28 +1147,7 @@ function ContextMenu({
         }}
       />
       <div className="ectx-menu files-context-menu file-entry-menu" ref={element} role="menu" aria-label={displayEntryName(entry.name)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-          const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
-          const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-          if (event.key === "Escape" || event.key === "Tab") {
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
-            close.current(); return;
-          }
-          let next: HTMLButtonElement | undefined;
-          if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-            event.preventDefault();
-            const target = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-              : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
-            next = buttons[target];
-          } else if (event.key.length === 1 && event.key !== " ") {
-            window.clearTimeout(typeaheadTimer.current);
-            typeahead.current += event.key.toLocaleLowerCase();
-            next = [...buttons.slice(index + 1), ...buttons.slice(0, index + 1)].find((button) => button.textContent?.toLocaleLowerCase().startsWith(typeahead.current));
-            typeaheadTimer.current = window.setTimeout(() => { typeahead.current = ""; }, 500);
-          }
-          next?.focus({ preventScroll: true }); next?.scrollIntoView?.({ block: "nearest" });
-        }}>
+        onKeyDown={(event) => { handleMenuKey(event, typeahead.current, { onClose: () => close.current() }); }}>
         <FileMenuInfo entry={entry} />
         {items.map((it) => (
           <button key={it.label} type="button" className={`ectx-item${it.separate ? " files-menu-group" : ""}${it.danger ? " husk-context-menu-item-danger" : ""}`} role="menuitem" onClick={it.onClick}

@@ -290,18 +290,8 @@ html *::-webkit-scrollbar {
   display: none;
 }
 
-/* Accent-colored focus ring */
-*:focus-visible {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent) !important;
-}
-
-/* Remove focus ring from AI input bar */
-[data-ai-input-bar] *:focus-visible,
-[data-ai-input-bar] textarea:focus,
-[data-ai-input-bar] textarea:focus-visible {
-  box-shadow: none !important;
-  outline: none !important;
-}
+/* Focus is drawn once, by glyph.css: one ring on the control's own corners,
+   and a field surface (data-field) drawing the focus of the text inside it. */
 
 /* ── Bottom bar ambient shimmer ─────────────────────────── */
 

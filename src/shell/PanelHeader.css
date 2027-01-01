@@ -27,14 +27,10 @@
   height: 16px;
 }
 
+/* The pointer's action tone is interaction.css's; this is its fallback. Focus
+   is the shared ring (glyph.css), never a second, thinner one here. */
 .panel-header-action:hover:not(:disabled) {
   background: var(--hover);
-}
-
-.panel-header-action:focus-visible,
-.panel-header-actions button:focus-visible {
-  outline: 1px solid var(--ring, var(--accent));
-  outline-offset: -1px;
 }
 
 .panel-header-action:disabled {

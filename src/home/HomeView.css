@@ -263,14 +263,8 @@ html[data-motion="off"] .glyph-home { --home-stagger: 0ms; }
 .glyph-home__actions button:hover:not(:disabled) { background: color-mix(in srgb, var(--glyph-text) 6%, transparent); color: var(--glyph-text); }
 .glyph-home__actions button:disabled { opacity: 0.6; cursor: default; }
 .glyph-home__actions svg { flex: none; }
-.glyph-home__actions kbd {
-  margin-left: 2px;
-  padding: 1px 5px;
-  border-radius: var(--glyph-radius-xs);
-  background: var(--glyph-raised);
-  color: var(--glyph-secondary);
-  font: 11.5px var(--glyph-ui);
-}
+/* The shared keycap (glyph.css), placed after the label. */
+.glyph-home__actions kbd { margin-left: 2px; }
 .glyph-home__error { margin: 8px 0 0; color: var(--glyph-warn); font-size: 12.5px; }
 
 .glyph-home__columns {

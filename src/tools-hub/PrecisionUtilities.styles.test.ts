@@ -19,8 +19,8 @@ describe("Precision utility surfaces", () => {
   });
   it("draws authenticator search focus on its capsule without a second inner rectangle", () => {
     const css = readFileSync("src/totp/TotpDialog.css", "utf8");
-    expect(css).toContain(".totp-dialog .totp-search-header input:focus-visible { outline: none; box-shadow: none; }");
-    expect(css).toContain(".totp-dialog input:focus-visible");
-    expect(css).toContain("outline: 2px solid var(--ring)");
+    // The capsule is a field surface (glyph.css data-field); the shared ring covers the rest.
+    expect(readFileSync("src/totp/TotpDialog.tsx", "utf8")).toContain("<div className={PALETTE_CAPSULE} data-field=\"\">");
+    expect(css).not.toMatch(/:focus-visible/);
   });
 });

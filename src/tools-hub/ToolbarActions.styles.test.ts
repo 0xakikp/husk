@@ -31,10 +31,13 @@ describe("utility and infrastructure toolbar geometry", () => {
     expect(read(path)).toContain("panel-header-action");
   });
 
-  it("keeps saved SSH action space aligned with its larger targets", () => {
+  it("reserves Remotes row action space from the name only while the actions show", () => {
     const source = read("../remotes/RemotesView.css");
-    expect(source).toContain("min-height: 28px; padding-inline-end: 96px");
     expect(source).toContain(".remote-connection-action, .remote-host-action");
+    // Three 28px actions with their gaps and inset: 30px each.
+    expect(source).toContain("--remote-action-room: 90px");
+    expect(source).toContain('.remote-connection-row[data-actions="2"] { --remote-action-room: 60px; }');
+    expect(source).toContain(".remote-connection-row[data-actions]:is(:hover, :focus-within) .remote-connection-heading { padding-inline-end: var(--remote-action-room); }");
   });
 
   it("does not enlarge all SVGs, status dots, file glyphs or badges", () => {

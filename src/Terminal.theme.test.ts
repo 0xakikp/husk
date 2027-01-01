@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   term: null as unknown,
   status: { state: "ready" },
 }));
-vi.mock("./settings/preferences", () => ({ usePrefs: () => state.prefs }));
+vi.mock("./settings/preferences", async (importOriginal) => ({ ...await importOriginal<typeof import("./settings/preferences")>(), usePrefs: () => state.prefs }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ readText: vi.fn(), writeText: vi.fn() }));
 vi.mock("./ai/terminalContext", () => ({ getPromptPosition: () => null, isCommandRunning: () => false, getActiveTerminalDraft: () => "" }));

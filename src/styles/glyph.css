@@ -28,6 +28,8 @@
   --glyph-warn: #ffc485;
   --glyph-warn-surface: #1d2223;
   --glyph-panel-edge: none;
+  /* A native select's chevron, in the appearance's secondary text. */
+  --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%23a5aeae' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   /* The Focus Capsule (FOCUS_MODE.md §6): an opaque raised surface, a step
      above the canvas. On dark canvases, where a shadow barely shows, its tone,
      a top-edge highlight and a faint rim carry the lift; the contact and
@@ -75,6 +77,7 @@
   --glyph-accent-hover: color-mix(in srgb, var(--glyph-accent) 78%, #ffffff);
   --glyph-stop-hover: #2a323d;
   --glyph-warn-surface: #1b2026;
+  --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%239ca8b6' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 /* AMOLED (Pitch Black) · true black canvas and chrome; hierarchy comes from
    hairlines and lifted controls, never from grey panels. */
@@ -103,6 +106,7 @@
   --glyph-warn-surface: #0b0d0f;
   --glyph-panel-edge: 0 0 0 1px #1c2025;
   --glyph-capsule-edge: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%23989fa9' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 /* Light · a designed paper appearance, not an inversion: white reading
    surfaces on a cool paper chrome, a deep accent with white ink, and
@@ -135,6 +139,7 @@
   --glyph-capsule: var(--glyph-ask-panel);
   --glyph-capsule-edge: 0 0 0 1px rgb(27 37 48 / 0.07);
   --glyph-capsule-lift: 0 1px 2px rgb(27 37 48 / 0.06), 0 10px 28px -8px rgb(27 37 48 / 0.2);
+  --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%2356616e' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 /* One interface typeface across appearances (Interface font in Settings still
    overrides it inline). */
@@ -151,16 +156,103 @@ html[data-glyph] {
   --glyph-capsule-size: 30px;
   --glyph-capsule-inset: 6px;
 }
-/* One focus ring (geometry.css): drawn inside the control, so clipped lists
-   and nested surfaces never cut it off. Rows that take focus by role get the
-   same ring without raising the rule's specificity. */
+/* One focus ring (geometry.css) for every keyboard-focused control: drawn
+   inside the control, on its own corners, so clipped lists and nested
+   surfaces never cut it off. It is the only ring. The shared primitives'
+   Tailwind rings (box-shadows in the utilities layer) draw nothing under
+   Glyph, and components do not restate it. Rows that take focus by role,
+   disclosures and other focusable elements get the same ring without
+   raising the rule's specificity; a resize separator shows focus on its
+   seam instead (.husk-resize-seam). */
 [data-glyph] :is(button, input, textarea, select, a):focus-visible,
-[data-glyph] :where([role="option"], [role="menuitem"], [role="tab"], [role="treeitem"]):focus-visible {
+[data-glyph] :where([role="option"], [role="menuitem"], [role="tab"], [role="treeitem"], [role="slider"], summary, [tabindex]:not([tabindex="-1"], [role="separator"])):focus-visible {
   outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
   outline-offset: calc(var(--glyph-focus-width) * -1);
 }
+[data-glyph] :focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+/* A field surface (data-field) holds a bare text control, or is one, and
+   draws its focus once, on its own rounded edge (:focus-within, or the
+   field's own :focus-visible). The text control draws no ring of its own, so
+   focus is never a square box inside a rounded field. */
+[data-glyph] [data-field] :is(input, textarea):focus-visible,
+[data-glyph] :is(input, textarea)[data-field]:focus-visible,
 [data-glyph] .xterm textarea:focus-visible {
   outline: none;
+}
+
+/* Native selects (the build has no preflight): no platform arrows, one
+   chevron in the appearance's secondary text with room for it, and the ring
+   above. Components keep their own size, edge and surface. */
+:root[data-glyph] select:not([multiple], [size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 26px;
+  background-image: var(--glyph-select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 10px 10px;
+  cursor: pointer;
+}
+:root[data-glyph] select:disabled {
+  cursor: default;
+}
+
+/* Maximize and Restore of Ask Glyph cross-fade the window (motion.ts
+   crossFade), in the change duration; only when motion is on. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--glyph-change);
+  animation-timing-function: var(--glyph-ease);
+}
+
+/* Disclosures: no platform triangle. A summary shows the chevron the Settings
+   groups use, a secondary › that turns down when open; one with a marker of
+   its own restyles it or sets content: none. */
+[data-glyph] summary {
+  cursor: pointer;
+  list-style: none;
+}
+[data-glyph] summary::-webkit-details-marker {
+  display: none;
+}
+:where([data-glyph] summary)::before {
+  content: "›";
+  /* Decoration only: empty alternative text keeps it out of the summary's
+     accessible name. Engines without the syntax keep the line above. */
+  content: "›" / "";
+  display: inline-block;
+  inline-size: 0.8em;
+  margin-inline-end: 0.35em;
+  color: var(--glyph-secondary);
+  font-size: 1.15em;
+  line-height: 1;
+  text-align: center;
+  transition: transform var(--glyph-change) var(--glyph-ease);
+}
+:where([data-glyph] details[open] > summary)::before {
+  transform: rotate(90deg);
+}
+
+/* Keys: one keycap wherever a shortcut is shown, unless a surface designs
+   its own. The appearance's hairline, secondary text and compact corner. */
+:where([data-glyph] kbd) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 4px;
+  border: var(--glyph-border-width) solid var(--glyph-edge-strong);
+  border-radius: var(--glyph-radius-xs);
+  background: transparent;
+  color: var(--glyph-secondary);
+  font: 500 10.5px/1 var(--glyph-ui);
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-glyph] {
@@ -190,4 +282,117 @@ html[data-glyph][data-motion="off"] {
   --glyph-panel: 0.01ms;
   --glyph-arrival: 0.01ms;
   --motion-distance: 0px;
+}
+
+/* ── Search: one design language ──────────────────────────────────────────
+   Floating search (the Command Center and Recall) is a 16px card whose field
+   is part of the surface: no box around the input and no rule beneath it,
+   only an inset hairline that takes the field ring while the field has
+   focus. Results sit on an 8px inset, so a row's corner (16 − 8 = 8px) stays
+   concentric with the card. A selected row is the selection material with
+   the menus' accent marker; the footer is a quiet band, not a ruled box.
+   Inline search fields (Settings, files, conversations, tools) are the same
+   field at sidebar scale: the field material, a 16px search icon and the
+   shared focus ring on their own corners. */
+:root {
+  --glyph-search-radius: var(--glyph-radius-xl);
+  --glyph-search-inset: 8px;
+  --glyph-search-pad: 16px;
+  --glyph-search-field: 56px;
+  --glyph-search-text: 16px;
+  --glyph-search-icon: 20px;
+  --glyph-search-row: 40px;
+  --glyph-search-inline: 32px;
+}
+:root[data-density="compact"] {
+  --glyph-search-pad: 14px;
+  --glyph-search-field: 50px;
+  --glyph-search-text: 15px;
+  --glyph-search-icon: 18px;
+  --glyph-search-row: 34px;
+  --glyph-search-inline: 28px;
+}
+[data-glyph] {
+  --glyph-search-surface: var(--glyph-surface);
+  --glyph-search-band: color-mix(in srgb, var(--glyph-text) 3%, var(--glyph-search-surface));
+  --glyph-search-hover: color-mix(in srgb, var(--glyph-text) 6%, transparent);
+  --glyph-search-selected: var(--glyph-selection);
+}
+/* Pitch Black keeps its black canvas; the card is its raised black. Light
+   floats white paper above the canvas. */
+[data-glyph="pitch-black"] { --glyph-search-surface: #0e1013; }
+[data-glyph="light"] { --glyph-search-surface: #ffffff; }
+
+/* The inline field: a wrapper (.glyph-search) holding an optional icon and
+   the input, which keeps the shared focus ring on its own corners. */
+[data-glyph] .glyph-search { position: relative; display: block; min-width: 0; }
+[data-glyph] .glyph-search-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  width: var(--glyph-icon-md);
+  height: var(--glyph-icon-md);
+  transform: translateY(-50%);
+  color: var(--glyph-secondary);
+  pointer-events: none;
+}
+[data-glyph] .glyph-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--glyph-search-inline);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-field);
+  box-shadow: var(--glyph-field-edge);
+  color: var(--glyph-text);
+  font: 400 13px/1.4 var(--glyph-ui);
+  appearance: none;
+  -webkit-appearance: none;
+}
+[data-glyph] .glyph-search-icon ~ .glyph-search-input { padding-inline-start: 34px; }
+[data-glyph] .glyph-search-input::placeholder { color: var(--glyph-placeholder, var(--glyph-secondary)); opacity: 1; }
+[data-glyph] .glyph-search-input::-webkit-search-decoration { -webkit-appearance: none; }
+
+/* Sidebar rows: one hover and selection material and one corner for every
+   sidebar view (the Files tree, Source Control, Remotes, Notes, Timeline,
+   Workflows and the tools), so a selected row reads the same everywhere,
+   Working Set included. The hover is the pointer's shared row tone
+   (interaction.css), so focus-within and touch states match it. Pitch Black
+   selects on its black-based accent tint. Rows with an inset (Remotes, Docker,
+   Kubernetes, Tailscale, Tools): a one-line row with its 20px glyph box is
+   32px (28px compact); a name over one detail line, 48px. */
+:root {
+  --glyph-side-row-radius: var(--glyph-radius-sm);
+  --glyph-side-row-pad-block: 6px;
+  --glyph-side-row-pad-inline: 8px;
+  --glyph-side-row-gap: 10px;
+}
+:root[data-density="compact"] {
+  --glyph-side-row-pad-block: 4px;
+  --glyph-side-row-pad-inline: 7px;
+  --glyph-side-row-gap: 8px;
+}
+[data-glyph] {
+  --glyph-side-row-hover: var(--row-hover-fill, color-mix(in srgb, var(--glyph-text) 5%, transparent));
+  --glyph-side-row-selected: var(--glyph-selection);
+  /* The selected name: the Glyph accent, deepened in Light, which holds AA on
+     the selection for every personal accent (glyphAppearances.test.ts). */
+  --glyph-side-row-selected-ink: var(--glyph-accent);
+}
+[data-glyph="pitch-black"] { --glyph-side-row-selected: var(--pitch-selection, var(--glyph-selection)); }
+/* Git status letters in sidebar lists (the Files tree, Working Set, Source
+   Control): U is an untracked file and ! a conflict, as in the editor. The
+   colour only reinforces the letter, which every row also names in words. */
+[data-glyph] {
+  --glyph-git-modified: color-mix(in srgb, #d7a24a 80%, var(--glyph-text));
+  --glyph-git-added: color-mix(in srgb, #5fb37a 80%, var(--glyph-text));
+  --glyph-git-conflict: color-mix(in srgb, #e0675b 85%, var(--glyph-text));
+}
+[data-glyph="light"] {
+  --glyph-git-modified: #8a5a00;
+  --glyph-git-added: #2f6b3f;
+  --glyph-git-conflict: #a3332a;
 }

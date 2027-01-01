@@ -236,6 +236,53 @@ it("filters the displayed files without changing the bulk action's explicit all-
   mock.snapshot.mockResolvedValue(repo([file("one.ts"), file("two.ts")])); await render(); await input("one", 'input[type="search"]');
   expect(host.textContent).toContain("one.ts"); expect(host.textContent).not.toContain("two.ts");
 });
+it("summarises the repository and keeps its folder and remote in details that start closed", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("src/git/panel.ts"), file("README.md", "M", " ")], { upstream: "origin/main", upstreamRemote: "origin", upstreamRef: "refs/heads/main" }));
+  await render();
+  const summary = host.querySelector('section[aria-label="Repository"]')!;
+  expect(summary.querySelector(".git-repo-name")?.textContent).toBe("repo"); expect(summary.querySelector(".git-repo-name")?.getAttribute("title")).toBe("/repo");
+  expect(summary.querySelector(".git-worktree-state")?.textContent).toBe("2 changes");
+  const details = summary.querySelector<HTMLDetailsElement>("details.git-repo-details")!;
+  expect(details.open).toBe(false); expect(details.querySelector(".git-repo-path")?.textContent).toBe("Local · /repo");
+  expect(details.textContent).toContain("origin/main · ↑2 ↓0 as of the last fetch"); expect(details.textContent).toContain("Remote origin · refs/heads/main");
+  // The commit author heads the composer, apart from the repository.
+  expect(host.querySelector(".git-identity-toggle")?.closest('section[aria-label="Commit"]')).not.toBeNull();
+  expect(mock.stage).not.toHaveBeenCalled(); expect(mock.commit).not.toHaveBeenCalled(); expect(mock.push).not.toHaveBeenCalled();
+});
+it("groups the changed files by folder on request, keeps that choice, and stages exactly what it did before", async () => {
+  localStorage.removeItem("glyph.git.changesView.v1");
+  mock.snapshot.mockResolvedValue(repo([file("src/git/a.ts"), file("src/b.ts"), file("README.md"), file("src/git/c.ts", "M", " ")]));
+  await render();
+  const changes = () => host.querySelector('section[aria-label="Changes"]')!;
+  const folders = () => [...changes().querySelectorAll('[role="group"]')].map((node) => node.getAttribute("aria-label"));
+  // A list by default, each name with its folder beside it, in Git's order.
+  expect(button("As a list").getAttribute("aria-pressed")).toBe("true"); expect(folders()).toEqual([]);
+  expect([...changes().querySelectorAll(".git-file-name")].map((node) => node.getAttribute("aria-label"))).toEqual(["View working diff for src/git/a.ts", "View working diff for src/b.ts", "View working diff for README.md"]);
+  expect(changes().querySelector(".git-file-folder")?.textContent).toBe("src/git");
+  await click("By folder");
+  expect(button("By folder").getAttribute("aria-pressed")).toBe("true"); expect(localStorage.getItem("glyph.git.changesView.v1")).toBe("folders");
+  // The top folder's files first, then each folder; rows keep their names and actions.
+  expect(folders()).toEqual(["src", "src/git"]);
+  expect([...changes().querySelectorAll(".git-file-name")].map((node) => node.getAttribute("aria-label"))).toEqual(["View working diff for README.md", "View working diff for src/b.ts", "View working diff for src/git/a.ts"]);
+  expect(changes().querySelector(".git-file-folder")).toBeNull();
+  await click("Stage src/git/a.ts"); expect(mock.stage).toHaveBeenLastCalledWith(["src/git/a.ts"], "/repo");
+  // The filter still applies, and Stage all still means every file in the group.
+  await input("git/", 'input[type="search"]'); expect(folders()).toEqual(["src/git"]);
+  await click("Stage all"); expect(mock.stage).toHaveBeenLastCalledWith(["src/git/a.ts", "src/b.ts", "README.md"], "/repo");
+  // Kept on this device for the next repository or restart.
+  await act(async () => { root.unmount(); root = createRoot(host); }); await render();
+  expect(button("By folder").getAttribute("aria-pressed")).toBe("true");
+  await click("As a list"); expect(folders()).toEqual([]); expect(localStorage.getItem("glyph.git.changesView.v1")).toBe("list");
+  localStorage.removeItem("glyph.git.changesView.v1");
+});
+it("shows the commit shortcut on Commit, announces it on the message box, and keeps Draft with AI in the message's footer", async () => {
+  mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await render();
+  const key = button("Commit staged").querySelector("kbd")!;
+  expect(["⌘↵", "Ctrl+Enter"]).toContain(key.textContent); expect(key.getAttribute("aria-hidden")).toBe("true");
+  expect(host.querySelector("textarea")?.getAttribute("aria-keyshortcuts")).toBe(key.textContent === "⌘↵" ? "Meta+Enter" : "Control+Enter");
+  expect(button("Draft with AI").closest(".git-message")).not.toBeNull();
+  expect(host.querySelector(".git-message .git-commit-meta")?.textContent).toBe("1 staged · 0 unstaged");
+});
 it("opens branch, publishing, stash, checkpoint and worktree workflows without performing writes", async () => {
   await render(); await input("Keep my draft");
   await click("Branches: feature"); expect(host.textContent).toContain("Repository workflow: branches"); await click("Back to Git");
@@ -473,7 +520,9 @@ it("keeps a linked worktree without commits as one group of marks at the end of 
 it("says who commits are recorded as, read with the repository, after a commit and on opening, never on each refresh", async () => {
   mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); await render();
   const toggle = () => host.querySelector<HTMLButtonElement>(".git-identity-toggle")!;
-  expect(toggle().querySelector(".git-identity-text")?.textContent).toBe("Commits as Test Dev <test@example.invalid>"); expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  // The line names the author; the address is in its title and the details.
+  expect(toggle().querySelector(".git-identity-text")?.textContent).toBe("Commits as Test Dev"); expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  expect(toggle().title).toContain("Commits as Test Dev <test@example.invalid>.");
   expect(mock.identity).toHaveBeenCalledTimes(1); expect(mock.identity).toHaveBeenCalledWith("/repo");
   await click("Refresh Git"); await click("Refresh Git"); expect(mock.identity).toHaveBeenCalledTimes(1);
   // The commit itself reads the author first, then the line reads again.
@@ -484,6 +533,7 @@ it("says who commits are recorded as, read with the repository, after a commit a
   const details = host.querySelector('[role="region"][aria-label="Commit identity"]')!;
   expect(toggle().getAttribute("aria-controls")).toBe(details.id);
   expect(details.textContent).toContain("From global config (/home/.gitconfig)"); expect(details.textContent).toContain("Not signed");
+  expect(details.textContent).toContain("Test Dev <test@example.invalid>");
 });
 it("asks before committing with an email Git would take from outside its config, and commits only that one", async () => {
   mock.snapshot.mockResolvedValue(repo([file("staged.ts", "M", " ")])); mock.author.mockResolvedValue({ author: FALLBACK, signing: { on: false } });

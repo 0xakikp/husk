@@ -78,7 +78,8 @@ it("sets an author for this repository after checking it, never offering a fallb
   await type("Email", "dev@example.invalid"); await click("Save for this repository");
   expect(mock.setAuthor).toHaveBeenCalledWith("/repo", "Dev", "dev@example.invalid");
   expect(host.querySelector(".git-identity-form")).toBeNull(); expect(mock.identity.mock.calls.length).toBe(reads + 1);
-  expect(line()).toBe("Commits as Ada <ada@example.invalid>");
+  // Set in Git config: the line names the author, and the address moves to its title and the details.
+  expect(line()).toBe("Commits as Ada"); expect(toggle().title).toContain("Commits as Ada <ada@example.invalid>.");
   // A failed write is shown beside the form, which stays open.
   mock.identity.mockImplementation(async (): Promise<CommitIdentity> => ({ ...SET, author: { status: "missing" } }));
   await act(async () => toggle().click()); await act(async () => toggle().click());

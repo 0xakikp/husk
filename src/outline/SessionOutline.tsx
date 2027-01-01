@@ -331,7 +331,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
             <h3 id={`session-outline-commands-${leafId}`}>Commands</h3>
             {commands.length > 0 && <span>{needle ? `${matches.length} of ${commands.length}` : commands.length}</span>}
           </div>
-          {commands.length > 0 && <label className="session-outline-search">
+          {commands.length > 0 && <label className="session-outline-search" data-field="">
             <HugeiconsIcon icon={Search01Icon} size={14} strokeWidth={1.7} aria-hidden />
             <input ref={searchRef} type="search" value={query} placeholder="Find a command…" aria-label="Find a command in this pane"
               spellCheck={false} autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)} />

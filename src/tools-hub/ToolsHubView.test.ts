@@ -51,18 +51,26 @@ it("presents a compact six-tool launcher without probing, setup instructions, or
     expect(container.textContent).not.toContain(text);
   }
 });
-it("declares the same theme accent for pointer and keyboard highlights without recoloring labels", () => {
+it("gives pointer and keyboard highlights the shared sidebar row without recoloring labels", () => {
   // Check the stylesheet contract only; happy-dom does not render the browser cascade.
-  const css = readFileSync(resolve("src/tools-hub/ToolsHubView.css"), "utf8");
+  const css = readFileSync(resolve("src/tools-hub/ToolsHubView.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   for (const state of ["hover", "focus-visible"]) {
     const row = rules.find((rule) => rule[1].split(",").some((selector) => selector.trim() === `.tools-hub-row:${state}`));
-    expect(row?.[2]).toContain("background: color-mix(in srgb, var(--primary) 8%, transparent)");
-    expect(row?.[2]).toContain("border-color: color-mix(in srgb, var(--primary) 18%, transparent)");
+    expect(row?.[2]).toContain("background: var(--glyph-side-row-hover, var(--muted))");
+    // No accent frame: the rows elsewhere in the sidebar have none.
+    expect(row?.[2]).not.toContain("border-color");
     expect(row?.[2]).not.toMatch(/(?:^|;)\s*color\s*:/);
     const icon = rules.find((rule) => rule[1].split(",").some((selector) => selector.trim() === `.tools-hub-row:${state} .tools-hub-icon`));
     expect(icon?.[2]).toContain("color: var(--primary)");
   }
+  const row = rules.find((rule) => rule[1].trim() === ".tools-hub-row")?.[2];
+  expect(row).toContain("border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm))");
+  expect(row).toContain("border: 0");
+  // Sentence-case section labels and the one shared focus ring.
+  expect(rules.find((rule) => rule[1].trim() === ".tools-hub h3")?.[2]).toContain("text-transform: none");
+  expect(css).not.toContain("uppercase");
+  expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
 });
 it("keeps brand colors on icon elements while utility icons inherit their row highlight", async () => {
   fixture.dir = "/plugins";

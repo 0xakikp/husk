@@ -188,7 +188,7 @@ export function PullRequestCreator({ adapter, context, snapshot, branch, draftKe
         </div>
         <input {...EXACT_INPUT} className="pr-search pr-creator-title" data-first="" aria-label="Title" placeholder="Title" value={title}
           onChange={(event) => setDraft({ title: event.target.value })} onKeyDown={(event) => submitKeys(event, true)} />
-        <textarea {...EXACT_INPUT} className="pr-composer-text" rows={6} aria-label="Description" placeholder="Describe the change (optional). GitHub shows it with Markdown."
+        <textarea {...EXACT_INPUT} className="pr-composer-text" data-field="" rows={6} aria-label="Description" placeholder="Describe the change (optional). GitHub shows it with Markdown."
           value={draft.body} onChange={(event) => setDraft({ body: event.target.value })} onKeyDown={(event) => submitKeys(event, false)} />
         <label className="pr-creator-draft"><input type="checkbox" checked={draft.draft} onChange={(event) => setDraft({ draft: event.target.checked })} />Create as a draft</label>
       </>}

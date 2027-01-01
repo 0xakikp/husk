@@ -240,7 +240,6 @@
 }
 .ob-demos__item:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); color: var(--glyph-text); }
 .ob-demos__item[aria-pressed="true"] { background: var(--glyph-raised); color: var(--glyph-text); }
-.ob-demos__item kbd { color: var(--glyph-secondary); font: 11.5px var(--glyph-ui); }
 .ob-demo-stage { min-width: 0; }
 .ob-demo-caption { margin: 16px 0 0; color: var(--glyph-secondary); font-size: 14px; line-height: 1.6; }
 .ob-demo-caption strong { color: var(--glyph-text); font-weight: 560; }

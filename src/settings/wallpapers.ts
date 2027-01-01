@@ -13,14 +13,24 @@ import { getPrefs, setPrefs } from "./preferences";
  * ignored, and picking a one-off image outside the folder still works.
  */
 
-const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+/** Image types a wallpaper can use: the picker offers these, a folder lists
+ * these, and anything else is refused with a clear message before reading. */
+export const WALLPAPER_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"] as const;
+const IMAGE_EXT = new RegExp(`\\.(${WALLPAPER_EXTENSIONS.join("|")})$`, "i");
 const BUILT_IN_PREFIX = "husk:wallpaper/";
+
+export function isWallpaperImage(path: string): boolean {
+  return IMAGE_EXT.test(path);
+}
 
 export type BuiltInWallpaper = {
   id: string;
   name: string;
   description: string;
   src: string;
+  /** A 400×250 copy for galleries and menus, so a small preview never
+   *  decodes and downsamples the full-size image. */
+  thumb: string;
 };
 
 /**
@@ -35,24 +45,28 @@ export const BUILT_IN_WALLPAPERS: readonly BuiltInWallpaper[] = [
     name: "Midnight Circuit",
     description: "Emerald traces at the edge of a quiet console.",
     src: `${import.meta.env.BASE_URL}wallpapers/husk-midnight-circuit.png`,
+    thumb: `${import.meta.env.BASE_URL}wallpapers/thumbs/husk-midnight-circuit.jpg`,
   },
   {
     id: "signal-bloom",
     name: "Signal Bloom",
     description: "Sparse green nodes, with room to think.",
     src: `${import.meta.env.BASE_URL}wallpapers/husk-signal-bloom.png`,
+    thumb: `${import.meta.env.BASE_URL}wallpapers/thumbs/husk-signal-bloom.jpg`,
   },
   {
     id: "deep-space-console",
     name: "Deep Space Console",
     description: "Dim telemetry arcs in a deep night sky.",
     src: `${import.meta.env.BASE_URL}wallpapers/husk-deep-space-console.png`,
+    thumb: `${import.meta.env.BASE_URL}wallpapers/thumbs/husk-deep-space-console.jpg`,
   },
   {
     id: "monolith",
     name: "Monolith",
     description: "Dark geometry with a measured signal edge.",
     src: `${import.meta.env.BASE_URL}wallpapers/husk-monolith.png`,
+    thumb: `${import.meta.env.BASE_URL}wallpapers/thumbs/husk-monolith.jpg`,
   },
 ];
 
@@ -93,18 +107,30 @@ export function applyWallpaper(path: string): void {
 }
 
 /**
- * Move `step` images through the folder, wrapping at both ends.
+ * The set that previous, next and random move through: the images in the
+ * wallpaper folder when one is set, otherwise Glyph's built-in wallpapers.
+ * A folder that is set but holds no images gives an empty set, which the
+ * caller reports rather than silently switching to the built-ins.
+ */
+export async function wallpaperCycle(): Promise<{ paths: string[]; source: "folder" | "built-in" }> {
+  const dir = getPrefs().background.dir;
+  if (dir) return { paths: await listWallpapers(dir), source: "folder" };
+  return { paths: BUILT_IN_WALLPAPERS.map((wallpaper) => builtInWallpaperPath(wallpaper.id)), source: "built-in" };
+}
+
+/**
+ * Move `step` images through the cycle, wrapping at both ends.
  *
  * Returns the name applied, or null when there is nothing to move to — the
  * caller reports that, since silence would look like a broken keystroke.
  */
 export async function stepWallpaper(step: number): Promise<string | null> {
   const bg = getPrefs().background;
-  const list = await listWallpapers(bg.dir);
+  const { paths: list } = await wallpaperCycle();
   if (list.length === 0) return null;
 
   const current = list.indexOf(bg.path);
-  // Unset, or showing something outside the folder: step from the start rather
+  // Unset, or showing something outside the set: step from the start rather
   // than refusing, so the first press always does something visible.
   const next = current === -1
     ? (step > 0 ? 0 : list.length - 1)
@@ -117,7 +143,7 @@ export async function stepWallpaper(step: number): Promise<string | null> {
 /** A different image at random. Never returns the current one unless it is the only one. */
 export async function randomWallpaper(): Promise<string | null> {
   const bg = getPrefs().background;
-  const list = await listWallpapers(bg.dir);
+  const { paths: list } = await wallpaperCycle();
   if (list.length === 0) return null;
 
   const others = list.filter((p) => p !== bg.path);

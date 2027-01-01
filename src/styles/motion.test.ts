@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyMotionPreference, motionEnabled, REDUCED_MOTION_QUERY } from "./motion";
+import { applyMotionPreference, crossFade, motionEnabled, REDUCED_MOTION_QUERY } from "./motion";
 
 let reduced = false;
 beforeEach(() => {
@@ -88,5 +88,25 @@ describe("shared motion stylesheet", () => {
       "transition-delay: 0ms !important", "scroll-behavior: auto !important",
     ]) expect(css.split(rule)).toHaveLength(3);
     expect(css).not.toContain("animation: none");
+  });
+});
+
+describe("cross-fade for Maximize and Restore", () => {
+  it("fades only where the engine can and motion is on, and always applies the change", () => {
+    const start = vi.fn((update: () => void) => update());
+    const doc = Object.assign(document, { startViewTransition: start });
+    const update = vi.fn();
+    crossFade(update, doc);
+    expect(start).toHaveBeenCalledOnce(); expect(update).toHaveBeenCalledOnce();
+    reduced = true;
+    crossFade(update, doc);
+    expect(start).toHaveBeenCalledOnce(); expect(update).toHaveBeenCalledTimes(2);
+    reduced = false; applyMotionPreference(false);
+    crossFade(update, doc);
+    expect(start).toHaveBeenCalledOnce(); expect(update).toHaveBeenCalledTimes(3);
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    applyMotionPreference(true);
+    crossFade(update);
+    expect(update).toHaveBeenCalledTimes(4);
   });
 });

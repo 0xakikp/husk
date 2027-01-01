@@ -289,7 +289,7 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
         <button type="button" className="pr-icon-button" onClick={close} aria-label="Close without publishing" title="Close without publishing (Esc)"><HugeiconsIcon icon={Cancel01Icon} size={14} /></button>
       </div>
 
-      {intent.mode === "write" && <textarea {...EXACT_INPUT} className="pr-composer-text" rows={4} aria-label={WRITE_KINDS.find((item) => item.value === kind)!.label} placeholder={WRITE_KINDS.find((item) => item.value === kind)!.placeholder}
+      {intent.mode === "write" && <textarea {...EXACT_INPUT} className="pr-composer-text" data-field="" rows={4} aria-label={WRITE_KINDS.find((item) => item.value === kind)!.label} placeholder={WRITE_KINDS.find((item) => item.value === kind)!.placeholder}
         data-first="" value={draft.text} onChange={(event) => setDraft({ text: event.target.value })}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); next(); } }} />}
       {intent.mode === "line" && <pre className="pr-composer-line" aria-label="The line, as you read it">{intent.anchor.text || " "}</pre>}
@@ -297,7 +297,7 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
         ? "Drafted from an AI review finding. Read it and change what you need: it is published only when you confirm."
         : "You already had a comment drafted for this line, so it is kept and the AI finding was not added."}</p>}
       {intent.mode === "reply" && last && <p className="pr-composer-quote"><strong>{last.author ?? "someone"}</strong>: {last.minimized ? "(hidden on GitHub)" : last.body.split("\n")[0]}</p>}
-      {key && <textarea {...EXACT_INPUT} className="pr-composer-text" rows={3} aria-label={intent.mode === "reply" ? "Reply" : "Comment on this line"}
+      {key && <textarea {...EXACT_INPUT} className="pr-composer-text" data-field="" rows={3} aria-label={intent.mode === "reply" ? "Reply" : "Comment on this line"}
         placeholder={intent.mode === "reply" ? "Write a reply. GitHub shows it with Markdown." : "Write a comment on this line. GitHub shows it with Markdown."}
         data-first="" value={note} onChange={(event) => setNote(key, event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); next(); } }} />}
@@ -309,7 +309,7 @@ export function PullRequestComposer({ adapter, context, detail, draftKey, headOi
         <p className="pr-note" data-tone={mergeText(detail).tone}>{mergeText(detail).text}</p>
       </>}
       {intent.mode === "reviewers" && !allowed.reviewers && <>
-        <input {...EXACT_INPUT} className="pr-search" data-first="" aria-label="Request reviews from" placeholder="Logins or org/team, separated by commas" value={draft.reviewers}
+        <input {...EXACT_INPUT} className="pr-search" data-field="" data-first="" aria-label="Request reviews from" placeholder="Logins or org/team, separated by commas" value={draft.reviewers}
           onChange={(event) => setDraft({ reviewers: event.target.value })} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); next(); } }} />
         <p className="pr-note">{detail.reviewRequests?.length ? `Already requested: ${detail.reviewRequests.map((request) => request.kind === "team" ? request.name : request.login).join(", ")}. ` : ""}Up to {REVIEWERS_MAX} at once. GitHub notifies each of them.</p>
       </>}

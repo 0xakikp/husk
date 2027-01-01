@@ -6,9 +6,10 @@ import type { TerminalSessionStatus } from "./terminal/sessionLifecycle";
 import type { ScrollNavigationSnapshot, TerminalScrollNavigation } from "./terminal/scrollNavigation";
 
 const state = vi.hoisted(() => ({ aiEnabled: false, selected: "", activePtyId: 420, status: { state: "ready" } as TerminalSessionStatus, statusListeners: new Set<() => void>(), handles: new Map<number, Record<string, ReturnType<typeof vi.fn>>>() }));
-vi.mock("./settings/preferences", () => ({ usePrefs: () => ({
+vi.mock("./settings/preferences", async (importOriginal) => ({ ...await importOriginal<typeof import("./settings/preferences")>(), usePrefs: () => ({
   aiEnabled: state.aiEnabled, terminalWelcomeEnabled: true, terminalWelcomeScope: "every", userName: "Aki",
   terminalTheme: "husk", theme: "dark", accentColor: "#11c700",
+  background: { enabled: false, path: "", dir: "", opacity: 30, blur: 0, fit: "cover" },
 }) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ readText: vi.fn(async () => ""), writeText: vi.fn(async () => {}) }));
@@ -526,4 +527,57 @@ it("gives a pane the active role when its terminal gets the keyboard by any rout
   hosts[0].parentElement!.append(overlay);
   await act(async () => overlay.focus());
   expect(onFocus[0]).toHaveBeenCalledOnce();
+});
+
+const keydown = async (target: Element, key: string) => {
+  await act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+};
+
+it("takes the keyboard while open so keys move through the menu, and gives it back on Escape", async () => {
+  await render();
+  await openMenu();
+  const menu = container.querySelector<HTMLElement>('.ectx-menu[aria-label="Terminal"]')!;
+  expect(document.activeElement).toBe(menu);
+  for (const button of menu.querySelectorAll("button")) expect(button.getAttribute("role"), button.textContent ?? "").toMatch(/^menuitem/);
+  await keydown(menu, "ArrowDown");
+  expect(document.activeElement?.textContent?.trim()).toBe("Copy");
+  await keydown(document.activeElement!, "p");
+  expect(document.activeElement?.textContent?.trim()).toBe("Paste");
+  const terminal = state.handles.get(73)!;
+  terminal.focus.mockClear();
+  await keydown(document.activeElement!, "Escape");
+  expect(container.querySelector(".ectx-menu")).toBeNull();
+  expect(terminal.focus).toHaveBeenCalled();
+  expectNoShellMutation();
+});
+
+it("closes on Tab back to the terminal instead of moving focus through the page", async () => {
+  await render();
+  await openMenu();
+  const terminal = state.handles.get(73)!;
+  terminal.focus.mockClear();
+  const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  await act(async () => { container.querySelector(".ectx-menu")!.dispatchEvent(event); });
+  expect(event.defaultPrevented).toBe(true);
+  expect(container.querySelector(".ectx-menu")).toBeNull();
+  expect(terminal.focus).toHaveBeenCalled();
+});
+
+it("opens the Appearance submenu from the keyboard and returns to its item", async () => {
+  await render();
+  await openMenu();
+  const trigger = container.querySelector<HTMLButtonElement>("[data-submenu-trigger]")!;
+  expect(trigger.textContent).toContain("Appearance");
+  expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+  trigger.focus();
+  await keydown(trigger, "ArrowRight");
+  const submenu = () => container.querySelector<HTMLElement>('[role="menu"][aria-label="Appearance"]');
+  expect(submenu()).not.toBeNull();
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement?.textContent).toBe("Carbon");
+  await keydown(document.activeElement!, "Escape");
+  expect(submenu()).toBeNull();
+  expect(container.querySelector(".ectx-menu")).not.toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expectNoShellMutation();
 });

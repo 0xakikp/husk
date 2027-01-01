@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { readFileBase64 } from "../../fs";
-import { setPrefs, type DarkTheme, type InterfaceDensity, type InterfaceFont, type Prefs, type TerminalCursorStyle } from "../preferences";
+import { setPrefs, type InterfaceDensity, type InterfaceFont, type Prefs, type TerminalCursorStyle } from "../preferences";
 import { setWindowPreview } from "../appearancePreview";
 import { useSettingsDraft } from "../settingsDrafts";
 import { CfgBool, CfgColor, CfgEnum, CfgRow, CfgSlider } from "../config/controls";
 import { FONT_FAMILIES, isFamilyInstalled, type FontFamilyId } from "../../styles/fonts";
 import { buildTerminalTheme, TERMINAL_THEME_PRESETS, type TerminalThemePreset } from "../../styles/terminalTheme";
-import { BUILT_IN_WALLPAPERS, builtInWallpaperPath, getBuiltInWallpaper, wallpaperName } from "../wallpapers";
+import { BUILT_IN_WALLPAPERS, WALLPAPER_EXTENSIONS, builtInWallpaperPath, getBuiltInWallpaper, wallpaperName } from "../wallpapers";
+import { classifyWallpaperError, describeWallpaperProblem, loadWallpaperImage, useWallpaperStatus, wallpaperFailure } from "../wallpaperImage";
+import { THEME_CHOICES, themeChoiceOf, themePatch, type ThemeChoice } from "../quickAppearance";
 import { studioChanges, studioDefaults, studioPreview, type StudioDraft } from "./studioDraft";
 import { StudioTerminal } from "./StudioTerminal";
 import { stagePadding } from "./stagePadding";
@@ -45,12 +46,6 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
     </section>
   );
 }
-
-type ThemeChoice = DarkTheme | "light";
-const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
-  { value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" },
-  { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" },
-];
 
 /** A miniature of each appearance drawn from its own CORE tokens (glyph.css
  *  scopes them by data-glyph), so the card shows the real materials. */
@@ -113,7 +108,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
   const reset = () => { setApplied(false); onDraft(studioDefaults(saved)); };
 
   const chooseImage = async () => {
-    const selected = await openDialog({ multiple: false, filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] });
+    const selected = await openDialog({ multiple: false, filters: [{ name: "Images", extensions: [...WALLPAPER_EXTENSIONS] }] });
     if (selected && typeof selected === "string") editBackground({ enabled: true, path: selected });
   };
 
@@ -121,9 +116,12 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
     value: id,
     label: isFamilyInstalled(id) ? FONT_FAMILIES[id].name : `${FONT_FAMILIES[id].name} (not installed)`,
   }));
-  const themeValue: ThemeChoice = preview.theme === "light" ? "light" : preview.darkTheme;
+  const themeValue: ThemeChoice = themeChoiceOf(preview);
   const pitchBlack = preview.theme === "dark" && preview.darkTheme === "pitch-black";
   const builtIn = getBuiltInWallpaper(preview.background.path);
+  // The wallpaper layer reports an image it could not show; say so here too.
+  const wallpaperStatus = useWallpaperStatus();
+  const wallpaperError = preview.background.enabled ? wallpaperFailure(wallpaperStatus, preview.background.path) : null;
   const summary = [...new Set(changed.map((key) => CHANGE_LABELS[key] ?? key))];
 
   return (
@@ -171,7 +169,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
               <CfgEnum<ThemeChoice>
                 value={themeValue}
                 variant="cards"
-                onChange={(theme) => edit(theme === "light" ? { theme } : { theme: "dark", darkTheme: theme })}
+                onChange={(theme) => edit(themePatch(theme))}
                 options={THEME_CHOICES.map((choice) => ({ ...choice, preview: <ThemeSwatch theme={choice.value} /> }))}
               />
             </CfgRow>
@@ -276,7 +274,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
           </Group>
 
           <Group title="Wallpaper & transparency">
-            <CfgRow name="wallpaper" searchId="appearance.Wallpaper" comment={preview.background.path ? `${builtIn ? builtIn.name : wallpaperName(preview.background.path)} · ${builtIn ? "built into Glyph" : "from this device"}` : "An optional image behind the workspace."}>
+            <CfgRow name="wallpaper" searchId="appearance.Wallpaper" error={wallpaperError ?? undefined} comment={preview.background.path ? `${builtIn ? builtIn.name : wallpaperName(preview.background.path)} · ${builtIn ? "built into Glyph" : "from this device"}` : "An optional image behind the workspace."}>
               <CfgBool value={preview.background.enabled} onChange={(enabled) => editBackground({ enabled })} />
             </CfgRow>
             <div className="cfg-wallpaper-gallery studio-wallpapers" role="list" aria-label="Glyph built-in wallpapers">
@@ -285,7 +283,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
                 return (
                   <button key={wallpaper.id} type="button" role="listitem" className={`cfg-wallpaper-card${selected ? " is-selected" : ""}`} aria-pressed={selected}
                     onClick={() => editBackground({ enabled: true, path: builtInWallpaperPath(wallpaper.id) })}>
-                    <span className="cfg-wallpaper-preview" style={{ backgroundImage: `url("${wallpaper.src}")` }} aria-hidden="true" />
+                    <img className="cfg-wallpaper-preview" src={wallpaper.thumb} alt="" decoding="async" aria-hidden="true" />
                     <span className="cfg-wallpaper-card-copy"><span>{wallpaper.name}</span><small>{wallpaper.description}</small></span>
                   </button>
                 );
@@ -314,22 +312,30 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
 }
 
 /** "Your image" card: previews the chosen local file without exposing its
- *  path beyond the file name, and opens the system picker. */
+ *  path beyond the file name, and opens the system picker. It shares the
+ *  wallpaper layer's read of the file, and says why an image cannot be shown. */
 function LocalWallpaperCard({ path, onChoose }: { path: string; onChoose: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    setUrl(null); setFailed(false);
-    if (path) readFileBase64(path).then((value) => { if (!cancelled) setUrl(value); }).catch(() => { if (!cancelled) setFailed(true); });
+    setUrl(null); setProblem(null);
+    if (path) loadWallpaperImage(path).then(
+      (value) => { if (!cancelled) setUrl(value); },
+      (error: unknown) => { if (!cancelled) setProblem(describeWallpaperProblem(classifyWallpaperError(error), path)); },
+    );
     return () => { cancelled = true; };
   }, [path]);
   return (
-    <button type="button" role="listitem" className={`cfg-wallpaper-card${path ? " is-selected" : ""}`} aria-pressed={Boolean(path)} onClick={onChoose}>
-      <span className="cfg-wallpaper-preview studio-wallpaper-local" style={url ? { backgroundImage: `url("${url}")` } : undefined} aria-hidden="true" />
+    <button type="button" role="listitem" className={`cfg-wallpaper-card${path ? " is-selected" : ""}${problem ? " is-failed" : ""}`} aria-pressed={Boolean(path)} onClick={onChoose}
+      title={problem ?? undefined}>
+      {url
+        ? <img className="cfg-wallpaper-preview" src={url} alt="" decoding="async" aria-hidden="true"
+            onError={() => { setUrl(null); setProblem(describeWallpaperProblem("undecodable", path)); }} />
+        : <span className="cfg-wallpaper-preview studio-wallpaper-local" aria-hidden="true" />}
       <span className="cfg-wallpaper-card-copy">
         <span>{path ? wallpaperName(path) : "Your image"}</span>
-        <small>{failed ? "Preview unavailable — choose it again" : path ? "Choose another…" : "Choose from this Mac…"}</small>
+        <small>{problem ? "Cannot be shown — choose again" : path ? "Choose another…" : "Choose an image…"}</small>
       </span>
     </button>
   );

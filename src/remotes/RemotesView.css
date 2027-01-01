@@ -1,31 +1,87 @@
-/* One stable two-line row in both lists. Actions occupy only the title line;
-   hidden controls must never steal space from the connection address. */
+/* Remotes, on the shared sidebar rows (glyph.css "Sidebar rows"). Every row
+   starts with an 18px glyph (a server for saved and recent connections, a
+   terminal for SSH config aliases, a remote folder for the active terminal's
+   files), then a 13px name over a quieter 11.5px line. Hover and the current
+   row are rounded surfaces, never an edge stripe; a connection's own colour
+   tints its glyph. Row actions appear on the name line on hover or keyboard
+   focus and take room from the name only then, so at rest the name has the
+   whole row. Only verified state is drawn: the dot and the current surface
+   mean the SFTP view itself reports that session open (connectionStore); the
+   active terminal's ssh is described as a command, never as a connection. */
+.remote-view { container: remotes / inline-size; }
 .remote-connection-row, .remote-connection-trigger, .remote-connection-heading, .remote-connection-actions, .remote-connection-action { box-sizing: border-box; }
-.remote-connection-section { margin-bottom: 16px; }
-.remote-section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.remote-section-heading { display: flex; align-items: center; gap: 6px; min-height: 24px; padding-inline: 8px; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; font-weight: 560; line-height: 16px; letter-spacing: 0; }
-.remote-connection-list { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.remote-connection-row { position: relative; display: block; width: 100%; min-width: 0; border: 1px solid transparent; border-inline-start-width: 2px; border-radius: var(--glyph-radius-sm); background: transparent; font-family: var(--font-sans); transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease); }
-.remote-connection-row:is(:hover, :focus-within) { background: var(--muted); border-block-color: var(--border); border-inline-end-color: var(--border); }
-.remote-connection-trigger { display: block; width: 100%; min-width: 0; padding: 7px 8px; border-radius: var(--glyph-radius-sm); color: var(--foreground); background: transparent; text-align: start; cursor: pointer; }
-.remote-connection-trigger:focus-visible, .remote-connection-action:focus-visible { outline: 1px solid var(--ring, var(--primary)); outline-offset: -1px; }
-.remote-connection-summary { display: block; min-width: 0; }
-.remote-connection-heading { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; }
-.remote-connection-name { display: block; flex: 1; min-width: 0; overflow: hidden; color: var(--foreground); font-size: 12px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.remote-connection-source { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; color: var(--muted-foreground); font-size: 11px; font-weight: 400; line-height: 20px; white-space: nowrap; }
-.remote-connection-address { display: block; width: 100%; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 11px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
-.remote-connection-row[data-section="saved"] .remote-connection-heading { min-height: 28px; padding-inline-end: 96px; }
-.remote-connection-row[data-section="saved"] .remote-connection-source { position: absolute; inset-inline-end: 0; top: 2px; }
-.remote-connection-actions { position: absolute; inset-inline-end: 7px; top: 7px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; opacity: 0; pointer-events: none; }
-.remote-connection-action, .remote-host-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-xs); color: var(--muted-foreground); background: transparent; cursor: pointer; }
+.remote-connection-section { margin-bottom: 14px; }
+.remote-connection-section:last-child { margin-bottom: 4px; }
+.remote-section-heading { display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0 0 2px; padding-inline: var(--glyph-side-row-pad-inline, 8px); color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
+.remote-section-toggle { width: 100%; border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; text-align: start; cursor: pointer; transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease); }
+.remote-section-toggle:hover { color: var(--foreground); background: var(--glyph-side-row-hover, var(--muted)); }
+.remote-section-toggle > svg { flex: 0 0 14px; width: 14px; height: 14px; transition: transform var(--motion-fast) var(--motion-ease); }
+.remote-section-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.remote-section-toggle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-section-count { margin-inline-start: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.remote-connection-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.remote-connection-row { --remote-action-room: 90px; position: relative; display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; color: var(--foreground); font-family: var(--font-sans); text-align: start; transition: background-color var(--motion-fast) var(--motion-ease); }
+.remote-connection-row[data-actions="2"] { --remote-action-room: 60px; }
+.remote-connection-row[data-actions="1"] { --remote-action-room: 30px; }
+.remote-connection-row:is(:hover, :focus-within) { background: var(--glyph-side-row-hover, var(--muted)); }
+.remote-connection-row[data-current] { background: var(--glyph-side-row-selected, var(--hover)); }
+.remote-connection-trigger { display: flex; align-items: flex-start; gap: var(--glyph-side-row-gap, 10px); width: 100%; min-width: 0; margin: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.remote-connection-row[data-section="config"] .remote-connection-trigger,
+.remote-connection-trigger[data-section="recent"] { align-items: center; }
+
+.remote-row-icon { position: relative; display: inline-flex; flex: 0 0 20px; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--glyph-secondary, var(--muted-foreground)); }
+.remote-row-icon > svg { width: 18px; height: 18px; }
+.remote-row-open { display: block; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--status-success); }
+.remote-row-icon > .remote-row-open { position: absolute; inset-inline-end: -2px; bottom: -1px; }
+
+.remote-connection-summary { display: block; flex: 1 1 auto; min-width: 0; }
+.remote-connection-heading { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; }
+.remote-connection-name { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-connection-source { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--glyph-radius-xs); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 7%, transparent); color: var(--glyph-secondary, var(--muted-foreground)); font-size: 10.5px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.remote-connection-source > svg { flex: 0 0 11px; width: 11px; height: 11px; color: var(--status-warning, currentColor); }
+.remote-connection-address, .remote-connection-detail { display: block; width: 100%; min-width: 0; overflow: hidden; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 11.5px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+[data-density="compact"] :is(.remote-connection-address, .remote-connection-detail) { line-height: 15px; }
+
+/* Recent is quick connect: one line, the name first and the address after
+   it; the source badge and the full row are under Saved. */
+.remote-connection-trigger[data-section="recent"] .remote-connection-summary { display: flex; align-items: baseline; gap: 8px; }
+.remote-connection-trigger[data-section="recent"] .remote-connection-heading { flex: 0 1 auto; }
+.remote-connection-trigger[data-section="recent"] .remote-connection-source { display: none; }
+.remote-connection-trigger[data-section="recent"] .remote-connection-address { flex: 1 1 0; width: auto; }
+
+/* Row actions sit on the name line: 28px targets with 16px glyphs. */
+.remote-connection-actions { position: absolute; inset-inline-end: 6px; top: calc(var(--glyph-side-row-pad-block, 6px) - 4px); display: flex; align-items: center; justify-content: flex-end; gap: 2px; opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--motion-ease); }
+.remote-connection-action, .remote-host-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); background: transparent; cursor: pointer; transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease); }
 .remote-connection-action > svg, .remote-host-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
-.remote-connection-action:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 10%, transparent); }
-.remote-connection-row:is(:hover, :focus-within) .remote-connection-actions { opacity: 1; pointer-events: auto; }
-.remote-connection-row[data-section="saved"]:is(:hover, :focus-within) .remote-connection-source { visibility: hidden; }
+.remote-connection-action:hover, .remote-host-action:hover { color: var(--foreground); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent); }
+.remote-connection-row:is(:hover, :focus-within) > .remote-connection-actions { opacity: 1; pointer-events: auto; }
+.remote-connection-row[data-actions]:is(:hover, :focus-within) .remote-connection-heading { padding-inline-end: var(--remote-action-room); }
+.remote-connection-row[data-actions]:is(:hover, :focus-within) .remote-connection-source { display: none; }
 @media (hover: none) {
   .remote-connection-actions { opacity: 1; pointer-events: auto; }
-  .remote-connection-row[data-section="saved"] .remote-connection-source { visibility: hidden; }
+  .remote-connection-row[data-actions] .remote-connection-heading { padding-inline-end: var(--remote-action-room); }
+  .remote-connection-row[data-actions] .remote-connection-source { display: none; }
 }
+/* A narrow sidebar keeps Connect, SFTP and More on the row; Edit and Import
+   stay one step away in More, so the name keeps room to read. */
+@container remotes (max-width: 200px) {
+  .remote-connection-actions > [data-optional] { display: none; }
+  .remote-connection-row[data-actions="3"] { --remote-action-room: 60px; }
+  .remote-connection-row[data-actions="2"] { --remote-action-room: 30px; }
+}
+
+/* An SFTP session open without a row here (opened from the active terminal). */
+.remote-open-session { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 2px var(--glyph-side-row-pad-inline, 8px) 2px calc(var(--glyph-side-row-pad-inline, 8px) + 7px); color: var(--glyph-secondary, var(--muted-foreground)); font-size: 11.5px; line-height: 16px; }
+.remote-open-session-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.remote-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 12px; text-align: center; }
+.remote-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 4px; border-radius: var(--glyph-radius-lg); background: var(--glyph-side-row-hover, var(--muted)); color: var(--glyph-secondary, var(--muted-foreground)); }
+.remote-empty-icon > svg { width: 20px; height: 20px; }
+.remote-empty-title { margin: 0; color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 18px; }
+.remote-empty-text { max-width: 30ch; margin: 0 0 6px; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; line-height: 1.5; }
+.remote-empty-note { margin: 0 0 4px; padding: 2px var(--glyph-side-row-pad-inline, 8px) 4px; color: var(--glyph-secondary, var(--muted-foreground)); font-size: 12px; line-height: 1.5; }
+
 @media (prefers-reduced-motion: reduce) {
-  .remote-connection-row { transition: none; }
+  .remote-connection-row, .remote-connection-actions, .remote-connection-action, .remote-host-action, .remote-section-toggle, .remote-section-toggle > svg { transition: none; }
 }

@@ -19,10 +19,9 @@
 .browser-button-count { min-width: 14px; border-radius: var(--glyph-radius-xs); padding: 0 4px; color: var(--status-error); background: color-mix(in srgb, var(--status-error) 14%, transparent); font-size: 10px; font-weight: 600; line-height: 14px; font-variant-numeric: tabular-nums; }
 /* The address field: the shared field fill (as the outline's search) inside
    a hairline that reads in every appearance, and one focus ring on the
-   field rather than on the input inside it. */
+   field (data-field) rather than on the input inside it. */
 .browser-location { display: flex; min-width: 120px; height: var(--glyph-control-md); box-sizing: border-box; flex: 1 1 auto; align-items: center; gap: var(--glyph-icon-gap); border: var(--glyph-border-width) solid var(--glyph-edge, var(--chrome-border, var(--border))); border-radius: var(--glyph-radius-sm); padding: 0 var(--glyph-space-2); background: var(--glyph-field, color-mix(in srgb, var(--muted) 24%, var(--background))); transition: background var(--motion-fast) var(--motion-ease); }
 .browser-location:focus-within { outline: var(--glyph-focus-width) solid var(--glyph-field-ring, var(--glyph-focus-color)); outline-offset: calc(-1 * var(--glyph-focus-width)); }
-.browser-panel .browser-location input:focus-visible { outline: none; }
 .browser-location-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--muted-foreground); opacity: .55; }
 .browser-location-dot.is-ready { background: var(--status-success, var(--primary)); opacity: 1; box-shadow: none; }
 .browser-location-dot.is-loading, .browser-location-dot.is-connecting { background: var(--status-warning); opacity: 1; animation: browser-pulse 1s ease-in-out infinite; }

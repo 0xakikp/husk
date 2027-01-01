@@ -55,7 +55,7 @@ it("retains only an inert, inaccessible visual shell while closed", async () => 
   await click("git status");
   await click("Copy");
   await click("Save command…");
-  await click("esc");
+  await click("Esc");
   expect(select).not.toHaveBeenCalled();
   expect(writeText).not.toHaveBeenCalled();
   expect(captureSavedCommand).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ it("retains only an inert, inaccessible visual shell while closed", async () => 
 
 it("releases background keystrokes immediately on close and reclaims focus on reopen", async () => {
   await render();
-  await click("esc");
+  await click("Esc");
   const key = new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true });
   await act(async () => document.body.dispatchEvent(key));
   expect(key.defaultPrevented).toBe(false);

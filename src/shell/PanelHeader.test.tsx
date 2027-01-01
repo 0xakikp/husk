@@ -39,6 +39,9 @@ it("uses pixel-sized, nonshrinking actions without native padding or oversized t
   expect(action).toContain("height: 28px");
   expect(action).toContain("padding: 0");
   expect(css).toContain("flex: 0 0 16px");
-  expect(css).toContain(":focus-visible");
+  // Keyboard focus is the one shared ring (glyph.css), not a thinner copy that
+  // would win over it in every sidebar header.
+  expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
+  expect(readFileSync(resolve("src/styles/glyph.css"), "utf8")).toContain("[data-glyph] :is(button, input, textarea, select, a):focus-visible");
   expect(css).not.toContain("!important");
 });

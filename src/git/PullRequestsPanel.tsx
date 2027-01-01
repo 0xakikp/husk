@@ -197,7 +197,7 @@ export function PullRequestsPanel({ onClose, active = true }: { onClose: () => v
                 <div className="pr-segments pr-segments-quiet" role="radiogroup" aria-label="Whose">
                   {INVOLVEMENT_FILTERS.map((item) => <button key={item.value} type="button" role="radio" aria-checked={filter.involvement === item.value} title={item.detail} onClick={() => setFilter({ ...filter, involvement: item.value })}>{item.label}</button>)}
                 </div>
-                <input {...EXACT_INPUT} type="search" className="pr-search" aria-label={`Filter the ${noun}s already loaded`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter what is loaded…" />
+                <input {...EXACT_INPUT} type="search" className="pr-search" data-field="" aria-label={`Filter the ${noun}s already loaded`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter what is loaded…" />
               </div>
               <p className="pr-account"><GitHubRequestAccount repoRoot={context.repoRoot} host={context.provider.host} used={list.data?.account} /></p>
               <div className="pr-list-status" aria-live="polite">

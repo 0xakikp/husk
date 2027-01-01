@@ -127,7 +127,8 @@
 .chat-popout footer { box-sizing: border-box; width: 100%; padding: 0 var(--gutter) 14px; }
 .chat-popout details { max-height: 18vh; overflow: auto; padding: 8px 2px; font-size: 11px; color: var(--text-muted); }
 .chat-popout summary { cursor: pointer; }
-.chat-popout summary::-webkit-details-marker { display: none; }
+/* The summary shows its own chevron icon. */
+.chat-popout summary::before { content: none; }
 .chat-popout summary span:last-child { margin-left: auto; flex: none; }
 .chat-popout summary:hover { color: var(--text); }
 .chat-popout details[open] summary svg { transform: rotate(180deg); }
@@ -155,7 +156,6 @@
   border: 0;
   color: var(--glyph-text, var(--text));
 }
-.popout-input textarea:focus { outline: none; box-shadow: none !important; }
 .popout-input textarea::placeholder { color: var(--glyph-placeholder, var(--text-muted)); }
 /* Send · the accent with ink, corners nested in the field; Stop is neutral. */
 .chat-popout .popout-input button {

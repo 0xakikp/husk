@@ -66,7 +66,9 @@ function CommandDialog({
           /* w-auto is load-bearing: the base sets w-full, and left-0 + right-0 +
              width:100% is over-constrained, so CSS drops `right` and resolves
              mx-auto to 0 — pinning the panel to the left edge. */
-          "left-0 right-0 mx-auto translate-x-0 translate-y-0 rounded-xl! p-0",
+          /* The search card's corner (glyph.css --glyph-search-radius). The
+             important flag is needed over DialogContent's own rounding. */
+          "left-0 right-0 mx-auto translate-x-0 translate-y-0 rounded-[var(--glyph-search-radius,16px)]! p-0",
           /* Shared with other ⌘K-reachable panels so they cannot drift apart. */
           PALETTE_SURFACE,
           "w-auto",
@@ -96,9 +98,9 @@ function CommandInput({
 }) {
   return (
     <div data-slot="command-input-wrapper" className="p-2.5">
-      <div className={PALETTE_CAPSULE}>
+      <div className={PALETTE_CAPSULE} data-field="">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent transition-colors duration-200 group-focus-within:bg-accent/20">
-          <HugeiconsIcon icon={SearchIcon} strokeWidth={2} className="size-4" />
+          <HugeiconsIcon icon={SearchIcon} strokeWidth={1.8} className="size-4" />
         </span>
         {leftSlot ? (
           <div className="flex shrink-0 items-center">{leftSlot}</div>
@@ -108,7 +110,7 @@ function CommandInput({
           className={cn(PALETTE_INPUT, className)}
           {...props}
         />
-        <kbd className={PALETTE_ESC}>esc</kbd>
+        <kbd className={PALETTE_ESC}>Esc</kbd>
       </div>
     </div>
   )

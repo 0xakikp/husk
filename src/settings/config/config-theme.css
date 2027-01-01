@@ -29,12 +29,11 @@
 .cfgx-sidebar { background: var(--bg-2, var(--background)); border-right: 1px solid var(--settings-hairline); }
 .settings-sidebar { width: 232px; }
 .settings-search-bar { padding: 16px 12px 12px; }
-.settings-search-icon { position: absolute; top: 50%; left: 9px; color: var(--muted-foreground); pointer-events: none; transform: translateY(-50%); }
-.settings-shell .settings-search-input { box-sizing: border-box; height: var(--settings-control); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); padding: 0 34px 0 29px; color: var(--foreground); background: var(--background); box-shadow: none; font-size: 13px; }
+/* The field is the shared inline search field (glyph.css "Search"); Settings
+   only keeps room for its ⌘F key. */
+.settings-shell .settings-search-input { padding-inline-end: 34px; }
 .settings-shell .settings-search-input::-webkit-search-cancel-button { display: none; }
-/* The shared Input draws a wide focus ring; Settings uses a hairline accent edge instead. */
-.settings-shell .settings-search-input:focus, .settings-shell .settings-search-input:focus-visible { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important; }
-.settings-search-key { position: absolute; top: 50%; right: 8px; color: var(--muted-foreground); font: 500 11px/1 var(--font-sans); opacity: .8; pointer-events: none; transform: translateY(-50%); }
+.settings-search-key { position: absolute; top: 50%; right: 8px; opacity: .8; pointer-events: none; transform: translateY(-50%); }
 .settings-search-input:focus + .settings-search-key, .settings-search-input:not(:placeholder-shown) + .settings-search-key { opacity: 0; }
 .settings-area-navigation { padding: 0 10px 12px; }
 .settings-area-navigation:not(.is-searching) { display: flex; flex-direction: column; gap: 18px; }
@@ -102,7 +101,7 @@
 .settings-subnavigation button:hover { color: var(--foreground); }
 .settings-subnavigation button[aria-current="page"] { color: var(--foreground); background: var(--background); box-shadow: 0 0 0 1px var(--settings-hairline), 0 1px 2px rgb(0 0 0 / .18); }
 .settings-shell .settings-subnavigation button:focus-visible { outline-offset: -2px; }
-.settings-shell :is(button, input, select, textarea, summary, [tabindex="0"]):focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 80%, transparent); outline-offset: 2px; box-shadow: none !important; }
+.settings-shell :is(button, input, select, textarea, summary, [tabindex="0"]):focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 80%, transparent); outline-offset: 2px; }
 .settings-shell button:disabled { opacity: .5; cursor: not-allowed; }
 .settings-entity-editor:disabled { opacity: .7; }
 .settings-entity-editor { min-width: 0; border: 0; padding: 0; }
@@ -123,14 +122,19 @@
 .settings-native-form .cfg-section + .cfg-note { margin-top: -4px; }
 /* Include padding in the row height: this app does not use a global reset.
    Every row is drawn on the grouped surface; the run rules below close it. */
-.settings-native-form .cfg-setting { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: var(--settings-row); margin: 0; border: 0 solid var(--settings-surface-edge); border-inline-width: 1px; border-radius: 0; padding: 10px var(--settings-inset); background: var(--settings-surface); }
+/* A row keeps its control at full size: when the description would get
+   narrower than a readable measure beside it, the control wraps below the
+   copy (left-aligned by space-between) instead of shrinking under it. The
+   rows decide this from their own width, so a row in a narrow column (the
+   Appearance Studio's controls) stacks even where the page is wide. */
+.settings-native-form .cfg-setting { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: var(--settings-row); margin: 0; border: 0 solid var(--settings-surface-edge); border-inline-width: 1px; border-radius: 0; padding: 10px var(--settings-inset); background: var(--settings-surface); }
 /* A run of rows, appearance controls or the palette block is one surface:
    the first closes its top, the last its bottom, and each row after the
    first draws a divider that stops short of the rim. */
 .settings-native-form :is(.cfg-setting, .appearance-control, .studio-palette):not(:is(.cfg-setting, .appearance-control, .studio-palette) + *) { border-top-width: 1px; border-start-start-radius: var(--settings-radius); border-start-end-radius: var(--settings-radius); }
 .settings-native-form :is(.cfg-setting, .appearance-control, .studio-palette):not(:has(+ :is(.cfg-setting, .appearance-control, .studio-palette))) { border-bottom-width: 1px; border-end-start-radius: var(--settings-radius); border-end-end-radius: var(--settings-radius); }
 .settings-native-form :is(.cfg-setting, .appearance-control, .studio-palette) + :is(.cfg-setting, .appearance-control, .studio-palette) { background-image: linear-gradient(var(--settings-divider), var(--settings-divider)); background-position: top center; background-repeat: no-repeat; background-size: calc(100% - 2 * var(--settings-inset)) 1px; }
-.settings-native-form .cfg-setting-copy { min-width: 0; flex: 1 1 auto; }
+.settings-native-form .cfg-setting-copy { min-width: 0; flex: 1 1 14rem; }
 .settings-native-form .cfg-key-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .settings-native-form .cfg-key { display: block; color: var(--foreground); font-size: 14px; font-weight: 520; line-height: 1.4; }
 .settings-native-form .cfg-comment { display: block; overflow-wrap: anywhere; max-width: 640px; margin: 3px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
@@ -139,7 +143,7 @@
 .settings-native-form .cfg-help-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .settings-native-form .cfg-saved { display: inline-flex; align-items: center; gap: 3px; color: color-mix(in srgb, var(--primary) 85%, var(--foreground)); font-size: 11px; font-weight: 500; opacity: 0; transition: opacity var(--motion-normal) var(--motion-ease); }
 .settings-native-form .cfg-saved[data-visible] { opacity: 1; }
-.settings-native-form .cfg-line.cfg-kv { display: flex; min-width: 0; max-width: 58%; flex: 0 1 auto; align-items: center; justify-content: flex-end; }
+.settings-native-form .cfg-line.cfg-kv { display: flex; min-width: 0; max-width: 100%; flex: 0 0 auto; align-items: center; justify-content: flex-end; }
 .settings-native-form .cfg-val { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; color: var(--foreground); }
 /* A found setting is tinted and ringed inside its surface; the divider and
    the surface's corners stay as they are. */
@@ -168,14 +172,18 @@
 
 /* Cards: the same radio group as a row of visual choices (Theme). */
 .cfg-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.cfg-card { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--settings-surface-edge); border-radius: var(--glyph-radius-md); padding: 6px 6px 8px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: 12.5px; font-weight: 500; text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
+/* Four cards need about 440px; below that the row, not the page, decides. */
+.settings-native-form .cfg-setting:has(.cfg-cards) .cfg-line.cfg-kv { container-type: inline-size; }
+@container (max-width: 440px) { .cfg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* md card − 4px inset = xs preview corners. */
+.cfg-card { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--settings-surface-edge); border-radius: var(--glyph-radius-md); padding: 4px 4px 8px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: 12.5px; font-weight: 500; text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
 .cfg-card:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); color: var(--foreground); }
 .cfg-card[aria-checked="true"] { border-color: var(--primary); color: var(--foreground); background: color-mix(in srgb, var(--primary) 7%, transparent); box-shadow: inset 0 0 0 1px var(--primary); }
-.cfg-card-label { overflow: hidden; padding-inline: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.cfg-card-label { overflow: hidden; padding-inline: 4px; text-overflow: ellipsis; white-space: nowrap; }
 .settings-shell .cfg-card:focus-visible { outline-offset: 2px; }
 
+/* The select draws the shared chevron (glyph.css). */
 .cfg-select { position: relative; display: inline-flex; max-width: 100%; }
-.cfg-select::after { position: absolute; top: 50%; right: 10px; width: 6px; height: 6px; border-right: 1.5px solid var(--muted-foreground); border-bottom: 1.5px solid var(--muted-foreground); content: ""; pointer-events: none; transform: translateY(-70%) rotate(45deg); }
 .cfg-enum, .cfg-text, .settings-native-form .mcp-inline-input { box-sizing: border-box; min-width: min(140px, 100%); max-width: 100%; height: var(--settings-control); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); color: var(--foreground); background: var(--background); font: inherit; font-size: 13px; transition: border-color var(--motion-fast) var(--motion-ease); }
 .cfg-enum { appearance: none; padding: 0 30px 0 10px; cursor: pointer; }
 .cfg-enum option { color: var(--foreground); background: var(--background); }
@@ -192,7 +200,7 @@
 .cfg-range::-moz-range-progress { height: 4px; border-radius: var(--glyph-radius-xs); background: var(--primary); }
 .cfg-range::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; border: 2px solid var(--background); border-radius: 50%; appearance: none; background: var(--foreground); box-shadow: 0 0 0 1px var(--settings-hairline); }
 .cfg-range::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--background); border-radius: 50%; background: var(--foreground); }
-.cfg-num { min-width: 44px; color: var(--foreground); font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.cfg-num { min-width: 5ch; color: var(--foreground); font: 500 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
 .cfg-color { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .cfg-presets { display: inline-flex; flex-wrap: wrap; gap: 5px; }
@@ -212,16 +220,20 @@
 .cfg-logo { width: 15px; height: 15px; border-radius: var(--glyph-radius-xs); vertical-align: -3px; }
 
 /* Built-in backgrounds stay compact: recognisable, not an image browser. */
-.cfg-wallpaper-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; padding: 2px 0; }
-.cfg-wallpaper-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 9px; min-width: 0; padding: 5px; border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-md); color: var(--foreground); background: transparent; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
+/* Wallpaper cards: the thumbnail across the card, the name and a two-line
+   description under it, so neither the image nor the words are cut to a
+   sliver. md card − 4px inset = xs thumbnail corners. */
+.cfg-wallpaper-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr)); gap: 10px; width: 100%; padding: 2px 0; }
+.cfg-wallpaper-card { box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; align-content: start; gap: 7px; min-width: 0; padding: 4px 4px 8px; border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-md); color: var(--foreground); background: transparent; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
 .cfg-wallpaper-card:hover { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); background: var(--settings-quiet); }
 .cfg-wallpaper-card.is-selected { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .cfg-wallpaper-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.cfg-wallpaper-preview { display: block; height: 38px; border: 1px solid rgb(255 255 255 / .08); border-radius: var(--glyph-radius-sm); background-color: #05070c; background-position: center; background-size: cover; }
-.cfg-wallpaper-card-copy { min-width: 0; align-self: center; line-height: 1.25; }
-.cfg-wallpaper-card-copy > span, .cfg-wallpaper-card-copy > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cfg-wallpaper-card-copy > span { color: var(--foreground); font-size: 12px; font-weight: 550; }
-.cfg-wallpaper-card-copy > small { margin-top: 2px; color: var(--muted-foreground); font-size: 11px; }
+.cfg-wallpaper-preview { box-sizing: border-box; display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; border: 0; border-radius: var(--glyph-radius-xs); background-color: #05070c; outline: 1px solid rgb(255 255 255 / .08); outline-offset: -1px; object-fit: cover; }
+.cfg-wallpaper-card-copy { min-width: 0; padding-inline: 4px; line-height: 1.3; }
+.cfg-wallpaper-card-copy > span { display: block; overflow: hidden; color: var(--foreground); font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.cfg-wallpaper-card-copy > small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted-foreground); font-size: 11px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cfg-wallpaper-card.is-failed { border-color: color-mix(in srgb, var(--destructive, #ef4444) 55%, var(--settings-hairline)); }
+.cfg-wallpaper-card.is-failed .cfg-wallpaper-card-copy > small { color: var(--destructive, #ef4444); }
 
 /* Subscription access is ordinary account information, not a warning.
    Keep the review boundary available without a prominent block of help text. */
@@ -408,7 +420,7 @@
 .appearance-control-value { display: inline-flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 6px; color: var(--foreground); }
 .appearance-control-value .cfg-range { width: 92px; }
 .appearance-control-value .cfg-hint { display: none; }
-.appearance-control-value .cfg-num { min-width: 27px; color: var(--foreground); font-size: 12px; text-align: right; }
+.appearance-control-value .cfg-num { min-width: 5ch; color: var(--foreground); font-size: 12px; text-align: right; }
 .appearance-control-value .cfg-preset { width: 11px; height: 11px; }
 .appearance-control-value .inline-flex { max-width: 144px; flex-wrap: wrap; justify-content: flex-end; }
 .appearance-accent-control .appearance-control-value { flex: 1; justify-content: flex-end; }
@@ -424,8 +436,7 @@
 
 .appearance-custom-css { border: 0; }
 .appearance-custom-css summary { display: flex; align-items: center; gap: 12px; color: var(--foreground); cursor: pointer; font-size: 13px; font-weight: 550; list-style: none; }
-.appearance-custom-css summary::-webkit-details-marker { display: none; }
-.appearance-custom-css summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
+.appearance-custom-css summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; content: "›" / ""; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
 .appearance-custom-css[open] summary::before { transform: rotate(90deg); }
 .appearance-custom-css summary small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .appearance-custom-css > div { padding: 4px 0 8px; }
@@ -462,13 +473,13 @@
 .about-shortcuts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 12px; }
 .about-shortcuts dt { margin: 0; }
 .about-shortcuts dd { margin: 0; color: color-mix(in srgb, var(--foreground) 74%, transparent); font-size: 13px; }
-.about-shortcuts kbd { font-family: var(--font-sans); font-size: 13px; letter-spacing: 0.04em; color: var(--foreground); }
 /* The two disclosures are grouped surfaces, not ruled rows. */
 .about-trust-disclosure, .about-guide-disclosure { margin-top: 10px; border: 1px solid var(--settings-surface-edge); border-radius: var(--settings-radius); padding: 0 var(--settings-inset); background: var(--settings-surface); }
 .about-trust-disclosure summary, .about-guide-disclosure summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; cursor: pointer; list-style: none; }
-.about-trust-disclosure summary::after, .about-guide-disclosure summary::after { color: var(--muted-foreground); content: "›"; font-size: 16px; transition: transform var(--motion-normal) var(--motion-ease); }
+.about-trust-disclosure summary::after, .about-guide-disclosure summary::after { color: var(--muted-foreground); content: "›"; content: "›" / ""; font-size: 16px; transition: transform var(--motion-normal) var(--motion-ease); }
 .about-trust-disclosure[open] summary::after, .about-guide-disclosure[open] summary::after { transform: rotate(90deg); }
-.about-trust-disclosure summary::-webkit-details-marker, .about-guide-disclosure summary::-webkit-details-marker { display: none; }
+/* The chevron sits at the end (::after), not the shared one at the start. */
+.about-trust-disclosure summary::before, .about-guide-disclosure summary::before { content: none; }
 .about-trust-disclosure summary > span, .about-guide-disclosure summary > span { display: flex; flex-direction: column; gap: 2px; }
 .about-trust-disclosure summary b, .about-guide-disclosure summary b { font-size: 15px; font-weight: 600; }
 .about-trust-disclosure summary small, .about-guide-disclosure summary small { color: var(--muted-foreground); font-size: 12.5px; }
@@ -513,8 +524,7 @@
    does not compete with the primary controls above it. */
 .settings-advanced-group { margin: 8px 0 0; border: 0; }
 .settings-advanced-group > summary { display: flex; align-items: center; gap: 12px; color: var(--foreground); cursor: pointer; font-size: 13px; font-weight: 550; list-style: none; }
-.settings-advanced-group > summary::-webkit-details-marker { display: none; }
-.settings-advanced-group > summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
+.settings-advanced-group > summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; content: "›" / ""; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
 .settings-advanced-group[open] > summary::before { transform: rotate(90deg); }
 .settings-advanced-group > summary small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .settings-advanced-group-content { padding: 4px 0; }
@@ -568,8 +578,7 @@
 .settings-native-form .mcp-inspector > .cfg-section { margin-top: 18px; }
 .mcp-advanced { margin: 8px 0 0; border: 0; }
 .mcp-advanced summary { display: flex; align-items: center; gap: 12px; color: var(--foreground); cursor: pointer; font-size: 13px; font-weight: 550; list-style: none; }
-.mcp-advanced summary::-webkit-details-marker { display: none; }
-.mcp-advanced summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
+.mcp-advanced summary::before { margin-right: -4px; color: var(--muted-foreground); content: "›"; content: "›" / ""; font-size: 15px; transition: transform var(--motion-normal) var(--motion-ease); }
 .mcp-advanced[open] summary::before { transform: rotate(90deg); }
 .mcp-advanced summary small { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .mcp-advanced-content { padding: 4px 0; }
@@ -715,7 +724,6 @@
   .settings-area-navigation.is-searching { max-height: 220px; overflow-y: auto; padding-bottom: 8px; }
   .settings-area-select { position: relative; display: block; margin: 0 18px 14px; }
   .settings-area-select select { box-sizing: border-box; width: 100%; height: var(--settings-control); appearance: none; border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); padding: 0 30px 0 10px; color: var(--foreground); background: var(--background); font: inherit; font-size: 13px; }
-  .settings-area-select::after { position: absolute; top: 50%; right: 12px; width: 6px; height: 6px; border-right: 1.5px solid var(--muted-foreground); border-bottom: 1.5px solid var(--muted-foreground); content: ""; pointer-events: none; transform: translateY(-70%) rotate(45deg); }
   .settings-page-head { position: static; padding-left: 18px; }
   /* The heading scrolls away here, so sticky page parts start at the top. */
   .settings-native-content { --settings-sticky-top: 0px; }

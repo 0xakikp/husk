@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 vi.mock("./store", () => ({
   ensureNotesDirectory: vi.fn(async () => "/notes"),
   loadNotesTree: vi.fn(async () => [{ name: "Test.md", path: "/notes/Test.md", isDirectory: false }]),
-  getLastViewedNote: () => null, getAllTemplates: () => [], getPinnedNotes: () => [],
+  getLastViewedNote: () => null, getAllTemplates: () => [], getPinnedNotes: vi.fn((): string[] => []),
   getRecentNoteEntries: () => [], isNotePinned: () => false, isNoteFile: () => true,
   searchNotesContent: vi.fn(async () => []),
   setLastViewedNote: vi.fn(), touchRecentNote: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("../explorer/iconResolver", () => ({ folderIconUrl: () => "" }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 
 import { NotesView } from "./NotesView";
-import { searchNotesContent } from "./store";
+import { getPinnedNotes, searchNotesContent } from "./store";
 import { expandVaultLensQuery } from "./notesAi";
 
 let root: Root; let host: HTMLDivElement;
@@ -86,7 +86,9 @@ it("resets native input chrome and only suppresses the inner input focus ring", 
   expect(control).toContain("border: 0");
   expect(control).toContain("min-width: 0");
   expect(control).toContain("appearance: none");
-  expect(css).toMatch(/\.notes-search-input:focus-visible\s*\{\s*box-shadow: none !important/);
+  // The field draws focus once (glyph.css data-field); the input draws no ring of its own.
+  expect(readFileSync(resolve("src/notes/NotesView.tsx"), "utf8")).toMatch(/className="notes-search-field" data-field=""/);
+  expect(css).not.toContain("!important");
   expect(css).toMatch(/\.notes-search-field:focus-within\s*\{\s*border-color:/);
   expect(css).toMatch(/\.notes-search-lens\s*\{[^}]*flex-shrink: 0;[^}]*border: 1px solid transparent/);
   expect(css).not.toMatch(/\.notes-search-lens:focus-visible|\*:focus-visible/);
@@ -129,4 +131,42 @@ it("keeps new-note dialog close controls labelled and the same usable size", asy
   expect(close.querySelector("svg")!.getAttribute("width")).toBe("16");
   await act(async () => close.click());
   expect(document.querySelector('button[aria-label="Close new note"]')).toBeNull();
+});
+
+it("opens name and content search results from the keyboard", async () => {
+  const onOpenNote = vi.fn();
+  vi.mocked(searchNotesContent).mockResolvedValueOnce([{ path: "/notes/Test.md", name: "Test.md", preview: "rollout steps", matchesContent: true }]);
+  await act(async () => root.render(createElement(NotesView, { inline: true, onOpenNote })));
+  await act(async () => toggle().click());
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), "rollout");
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const result = host.querySelector<HTMLButtonElement>("button[data-vault-item]")!;
+  expect(result.type).toBe("button");
+  expect(result.textContent).toContain("rollout steps");
+  expect(result.querySelector("div, p")).toBeNull();
+  await act(async () => result.focus());
+  expect(document.activeElement).toBe(result);
+  await act(async () => result.click());
+  expect(onOpenNote).toHaveBeenCalledExactlyOnceWith("/notes/Test.md", "Test.md", undefined);
+});
+
+it("lets the keyboard open a pinned note, with the pin as a separate control", async () => {
+  vi.mocked(getPinnedNotes).mockReturnValue(["/notes/Test.md"]);
+  try {
+    const onOpenNote = vi.fn();
+    await act(async () => root.render(createElement(NotesView, { inline: true, onOpenNote })));
+    const open = host.querySelector<HTMLButtonElement>("[data-vault-item] > button.notes-quick-open")!;
+    expect(open.type).toBe("button");
+    expect(open.querySelector("button")).toBeNull();
+    const pin = open.parentElement!.querySelector<HTMLButtonElement>(':scope > button[aria-label="Unpin Test"]');
+    expect(pin).not.toBeNull();
+    await act(async () => open.focus());
+    expect(document.activeElement).toBe(open);
+    await act(async () => open.click());
+    expect(onOpenNote).toHaveBeenCalledExactlyOnceWith("/notes/Test.md", "Test.md", undefined);
+  } finally {
+    vi.mocked(getPinnedNotes).mockReturnValue([]);
+  }
 });

@@ -13,7 +13,6 @@
 .compact-control:disabled, .compact-button:disabled, fieldset:disabled .compact-control { opacity: .5; cursor: not-allowed; }
 .compact-textarea { height: auto; min-height: 64px; resize: vertical; field-sizing: fixed; line-height: 1.6; }
 .compact-native-select { display: block; position: relative; min-width: 0; width: 100%; }
-.compact-native-select > svg { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
 .compact-select { appearance: none; padding-right: 30px; cursor: pointer; }
 .compact-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; }
 .compact-select-trigger > svg { width: 13px; height: 13px; }

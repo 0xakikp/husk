@@ -20,9 +20,10 @@ function Probe({ name, active }: { name: string; active?: boolean }) {
     createElement("button", { onClick: () => setDraft("retained selection") }, "Set selection"));
 }
 
-vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFileAtLine, onCollapse }: { active: boolean; onOpenFileAtLine?: (path: string, name: string, line: number) => void; onCollapse?: () => void }) => createElement("div", null,
+vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFileAtLine, ...rest }: { active: boolean; onOpenFileAtLine?: (path: string, name: string, line: number) => void }) => createElement("div", null,
   createElement(Probe, { name: "explorer", active }),
-  createElement("button", { "aria-label": "Collapse Files sidebar", onClick: onCollapse }, "Collapse"),
+  // A header collapse action would duplicate the title bar toggle, ⌘B and the rail.
+  "onCollapse" in rest ? createElement("button", { "aria-label": "Collapse Files sidebar" }, "Collapse") : null,
   createElement("button", { "aria-label": "Open Files search result", onClick: () => onOpenFileAtLine?.("/project/nested/check.ts", "check.ts", 23) }, "Open result")) }));
 vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void }) => createElement("nav", { "aria-label": "Sidebar sections" },
   createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files")) }));
@@ -168,15 +169,11 @@ it("supports compact dismissal through the existing toggle callback when no clos
   expect(props.cycleSidebarView).toHaveBeenCalledExactlyOnceWith("kubernetes");
 });
 
-it("wires the Files header collapse action and returns focus to visible navigation", async () => {
-  const close = vi.fn();
-  await render({ sidebarView: "explorer", onCloseSidebar: close });
-  const collapse = host.querySelector<HTMLButtonElement>('[aria-label="Collapse Files sidebar"]')!;
-  collapse.focus();
-  await act(async () => collapse.click());
-  expect(close).toHaveBeenCalledOnce();
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Files");
-  expect(props.cycleSidebarView).not.toHaveBeenCalled();
+it("gives the Files header no second way to hide the sidebar", async () => {
+  // The title bar's sidebar toggle, ⌘B / Ctrl+B and the rail hide and restore it.
+  await render({ sidebarView: "explorer", onCloseSidebar: vi.fn() });
+  expect(host.querySelector('[data-view="explorer"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="Collapse Files sidebar"]')).toBeNull();
 });
 
 it("moves focus out of covered terminal content on compact open and back to visible rail on collapse", async () => {

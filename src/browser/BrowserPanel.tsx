@@ -530,7 +530,7 @@ export function BrowserPanel({
             </button>
           )}
         </div>
-        <form className="browser-location" role="search" onSubmit={(event) => { event.preventDefault(); void navigate(input); }}>
+        <form className="browser-location" data-field="" role="search" onSubmit={(event) => { event.preventDefault(); void navigate(input); }}>
           <span className={`browser-location-dot is-${phase}`} aria-hidden="true" />
           {badge ? <span className="browser-location-badge" title={server ? `Started by ${server.command}` : badge}>{badge}</span> : null}
           <input

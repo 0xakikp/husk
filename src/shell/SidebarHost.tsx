@@ -260,7 +260,6 @@ export function SidebarHost({
               {id === "explorer" ? (
                 <div className="h-full min-h-0 overflow-hidden">
                   <FileExplorer onOpenFile={openFile} onOpenNote={openNote ? (path, name) => openNote(path, name) : undefined} activeFile={activeFile} openFiles={openFiles} remoteHost={remoteHost}
-                    onCollapse={closeSidebar}
                     active={explorerOpen && sidebarView === "explorer"}
                     onOpenFileAtLine={(path, name, line) => {
                       // Search is local-only; never borrow an SSH editor source.

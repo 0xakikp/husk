@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { readFileSync } from "node:fs";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addBookmark, getBookmarks, replaceBookmarks } from "../bookmarks/store";
@@ -8,16 +9,22 @@ import { WorkingSet } from "./WorkingSet";
 
 let host: HTMLDivElement; let root: Root;
 const onOpen = vi.fn();
+const KEYS = ["husk.workingSet.collapsed", "husk.workingSet.groups", "husk.workingSet.height"];
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  replaceBookmarks([]); onOpen.mockReset(); localStorage.removeItem("husk.workingSet.collapsed");
+  replaceBookmarks([]); onOpen.mockReset(); KEYS.forEach((key) => localStorage.removeItem(key));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); replaceBookmarks([]); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); replaceBookmarks([]); vi.restoreAllMocks(); });
 
+const mount = (node: ReactNode) => act(async () => root.render(node));
 const render = (workspace: string | null, openFiles: string[] = [], changes: Record<string, string> = {}) =>
-  act(async () => root.render(<WorkingSet root={workspace} openFiles={openFiles} activeFile="/relay/src/app.ts" changes={changes} onOpenFile={onOpen} />));
+  mount(<WorkingSet root={workspace} openFiles={openFiles} activeFile="/relay/src/app.ts" changes={changes} onOpenFile={onOpen} />);
 const groups = () => [...host.querySelectorAll('[role="group"]')].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll(".working-set-name")].map((node) => node.textContent)]);
+// Palette history and sessions outlive a test; look only at the groups set up.
+const fileGroups = () => groups().filter(([label]) => label === "Pinned" || label === "Open");
+const groupHead = (label: string) => host.querySelector<HTMLButtonElement>(`[role="group"][aria-label="${label}"] .working-set-group-head`)!;
+const file = (path: string) => host.querySelector<HTMLButtonElement>(`[data-path="${path}"]`)!;
 
 it("groups pinned, open, recent and changed files for this workspace and opens them", async () => {
   addBookmark({ type: "file", label: "router.ts", path: "/relay/src/router.ts" });
@@ -28,7 +35,7 @@ it("groups pinned, open, recent and changed files for this workspace and opens t
     ["Pinned", ["router.ts"]], ["Open", ["app.ts"]], ["Recent", ["cache.test.ts"]], ["Changed", ["cache.ts"]],
   ]);
   expect(host.querySelector(".working-set-row.active .working-set-name")?.textContent).toBe("app.ts");
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="/relay/src/cache.ts"]')!.click());
+  await act(async () => file("/relay/src/cache.ts").click());
   expect(onOpen).toHaveBeenCalledWith("/relay/src/cache.ts", "cache.ts");
 });
 
@@ -64,15 +71,18 @@ it("lists pinned notes and this folder's conversations beside the files, and ope
   const other = sessions.createSession({ name: "Elsewhere", workspacePath: "/other" });
   sessions.appendSessionMessage(other.id, { role: "user", content: "hi" });
   const onNote = vi.fn();
-  await act(async () => root.render(<WorkingSet root="/relay" openFiles={[]} changes={{}} onOpenFile={onOpen} onOpenNote={onNote} />));
+  await mount(<WorkingSet root="/relay" openFiles={[]} changes={{}} onOpenFile={onOpen} onOpenNote={onNote} />);
   expect(groups().filter(([label]) => label === "Notes" || label === "Conversations")).toEqual([["Notes", ["relay plan"]], ["Conversations", ["Cache bug"]]]);
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="/notes/relay plan.md"]')!.click());
+  // One icon language: the file box, with the Notes view's and Ask Glyph's icons.
+  expect([...host.querySelectorAll(".working-set-icon")].map((icon) => icon.getAttribute("data-entry-icon"))).toEqual(["note", "conversation"]);
+  await act(async () => file("/notes/relay plan.md").click());
   expect(onNote).toHaveBeenCalledWith("/notes/relay plan.md", "relay plan");
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
+  const conversation = () => host.querySelector<HTMLButtonElement>(`[data-conversation="${mine.id}"]`)!;
+  await act(async () => conversation().click());
   // Opens through the docked composer's own opener when one is registered.
   expect(opened).toEqual([mine.id]);
   unregister();
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="Open Cache bug in Ask Glyph"]')!.click());
+  await act(async () => conversation().click());
   expect(sessions.getActiveSessionId()).toBe(mine.id);
   unpinNote("/notes/relay plan.md");
 });
@@ -91,17 +101,54 @@ it("remembers collapse, and shows the count only while collapsed", async () => {
   expect(host.querySelector(".working-set-head")?.getAttribute("aria-expanded")).toBe("false");
 });
 
+it("collapses each group on its own, says how many items it holds, and remembers it", async () => {
+  addBookmark({ type: "file", label: "router.ts", path: "/relay/src/router.ts" });
+  await render("/relay", ["/relay/src/app.ts", "/relay/src/api.ts"]);
+  expect(groupHead("Open").textContent).toContain(", 2 items");
+  expect(groupHead("Open").getAttribute("aria-controls")).toBe(host.querySelector('[aria-label="Open"] .working-set-rows')?.id);
+  await act(async () => groupHead("Open").click());
+  expect(groupHead("Open").getAttribute("aria-expanded")).toBe("false");
+  expect(fileGroups()).toEqual([["Pinned", ["router.ts"]], ["Open", []]]);
+  expect(JSON.parse(localStorage.getItem("husk.workingSet.groups")!)).toEqual(["open"]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await render("/relay", ["/relay/src/app.ts", "/relay/src/api.ts"]);
+  expect(fileGroups()).toEqual([["Pinned", ["router.ts"]], ["Open", []]]);
+  await act(async () => groupHead("Open").click());
+  expect(fileGroups()[1]).toEqual(["Open", ["app.ts", "api.ts"]]);
+  expect(JSON.parse(localStorage.getItem("husk.workingSet.groups")!)).toEqual([]);
+});
+
 it("marks changed files with a compact code, its label as the description, and pins from the row", async () => {
   await render("/relay", ["/relay/src/app.ts"], { "/relay/src/app.ts": "M", "/relay/new.ts": "?" });
-  const app = host.querySelector<HTMLButtonElement>('[title="/relay/src/app.ts"]')!;
+  const app = file("/relay/src/app.ts");
   expect(app.querySelector(".working-set-git")?.textContent).toBe("M");
   expect(app.getAttribute("aria-description")).toBe("Modified");
-  expect(host.querySelector('[title="/relay/new.ts"] .working-set-git')?.textContent).toBe("U");
+  expect(host.querySelector('[data-path="/relay/new.ts"] .working-set-git')?.textContent).toBe("U");
   // Verbose labels are not printed in the row.
   expect(host.textContent).not.toContain("Modified");
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Pin app.ts in working set"]')!.click());
   expect(getBookmarks().map((bookmark) => bookmark.path)).toEqual(["/relay/src/app.ts"]);
   expect(groups()[0]).toEqual(["Pinned", ["app.ts"]]);
+});
+
+it("keeps every row's trailing columns, so a clean file's name ends where a changed one's does", async () => {
+  await render("/relay", ["/relay/src/app.ts", "/relay/src/api.ts"], { "/relay/src/app.ts": "M" });
+  // Icon and name, then the folder hint and the status column, on both rows.
+  const trailing = (path: string) => [...file(path).children].slice(2).map((node) => node.className);
+  expect(file("/relay/src/api.ts").querySelector(".working-set-git")?.textContent).toBe("");
+  expect(trailing("/relay/src/api.ts")).toEqual(trailing("/relay/src/app.ts"));
+});
+
+it("names each row in full, with its relative path and status, in a tooltip that keyboard focus opens", async () => {
+  await render("/relay", ["/relay/src/app.ts"], { "/relay/src/app.ts": "M" });
+  const app = file("/relay/src/app.ts");
+  expect(app.hasAttribute("title")).toBe(false);
+  await act(async () => app.focus());
+  const description = document.getElementById(app.getAttribute("aria-describedby") ?? "");
+  expect(description?.textContent).toBe("src/app.ts, Modified");
+  const tip = document.body.querySelector(".working-set-tip")!;
+  expect([...tip.querySelectorAll('[class^="working-set-tip-"]')].map((line) => line.textContent)).toEqual(["app.ts", "src/app.ts", "Modified"]);
 });
 
 it("keeps conversation message counts out of the row while describing them to assistive tech", async () => {
@@ -110,8 +157,50 @@ it("keeps conversation message counts out of the row while describing them to as
   sessions.appendSessionMessage(chat.id, { role: "user", content: "why" });
   sessions.appendSessionMessage(chat.id, { role: "user", content: "and" });
   await render("/relay");
-  const row = host.querySelector<HTMLButtonElement>('[title="Open Router cache in Ask Glyph"]')!;
+  const row = host.querySelector<HTMLButtonElement>(`[data-conversation="${chat.id}"]`)!;
   expect(row.textContent).toBe("Router cache");
   expect(row.getAttribute("aria-description")).toBe("2 messages");
   expect(row.querySelector(".working-set-icon")).not.toBeNull();
+});
+
+it("resizes against the tree from its seam, by keyboard and pointer, and fits again on double-click", async () => {
+  const heights: Record<string, number> = { "files-tree": 400, "working-set": 120 };
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const height = Object.entries(heights).find(([name]) => this.classList.contains(name))?.[1] ?? 0;
+    return { x: 0, y: 0, top: 0, left: 0, width: 240, height, right: 240, bottom: height, toJSON: () => ({}) } as DOMRect;
+  });
+  await mount(<div className="explorer"><div className="files-tree" />
+    <WorkingSet root="/relay" openFiles={["/relay/src/app.ts"]} changes={{}} onOpenFile={onOpen} /></div>);
+  const section = host.querySelector<HTMLElement>(".working-set")!;
+  const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+  expect(seam.getAttribute("aria-orientation")).toBe("horizontal");
+  // The tree keeps 96px: 120 + 400 - 96.
+  expect([seam.getAttribute("aria-valuenow"), seam.getAttribute("aria-valuemax")]).toEqual(["120", "424"]);
+  const key = (name: string) => act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
+  await key("ArrowUp");
+  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["144px", "144"]);
+  expect(section.hasAttribute("data-sized")).toBe(true);
+  await key("End");
+  expect(section.style.height).toBe("424px");
+  await key("Home");
+  expect(section.style.height).toBe("88px");
+  await act(async () => {
+    seam.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientY: 300, pointerId: 1 }));
+    seam.dispatchEvent(new PointerEvent("pointermove", { clientY: 260, pointerId: 1 }));
+    seam.dispatchEvent(new PointerEvent("pointerup", { clientY: 260, pointerId: 1 }));
+  });
+  // Dragging up by 40px grows the measured 120px section to 160px.
+  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["160px", "160"]);
+  await act(async () => { seam.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["", null]);
+  // Collapsed, the section is only its heading and offers no seam.
+  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
+  expect(host.querySelector('[role="separator"]')).toBeNull();
+});
+
+it("shows the folder hint only in comfortable density and reserves the status and action columns", () => {
+  const css = readFileSync("src/explorer/WorkingSet.css", "utf8");
+  expect(css).toContain(':root[data-density="compact"] .working-set-detail { display: none; }');
+  expect(css).toMatch(/\.working-set-git \{[^}]*flex: 0 0 16px;/);
+  expect(css).toMatch(/\.working-set-action, \.working-set-action-slot \{ flex: 0 0 24px;/);
 });

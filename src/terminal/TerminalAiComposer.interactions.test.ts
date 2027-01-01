@@ -220,3 +220,14 @@ it("names the workspace switches for assistive technology, not by their on/off t
   expect(source).toContain('role="switch"\n                      aria-label="Reviewable workspace edits"');
   expect(source).toContain('role="switch"\n                      aria-label="Auto-apply safe proposals"');
 });
+
+it("keeps Maximize and Restore in the persistent full-chat header, and guards Escape", () => {
+  const header = source.slice(source.indexOf('<div className="composer-header">'), source.indexOf("{terminalWorkspaceMoved &&"));
+  expect(header).toContain('{variant === "full" && onToggleMaximize && (');
+  expect(header).toContain('aria-label={maximized ? "Restore workspace layout" : "Maximize Ask Glyph"}');
+  expect(header).toContain("icon={maximized ? MinimizeScreenIcon : FullScreenIcon}");
+  const escape = source.slice(source.indexOf("Escape restores a maximized Ask Glyph"), source.indexOf("}, [variant, maximized, onToggleMaximize"));
+  for (const guard of ["event.defaultPrevented", "event.isComposing", "panelRef.current?.contains(target)", '[role="dialog"]', "agentDropdownOpen", "slashOpen", "previewChipId !== null", "busy || automaticBusy"]) {
+    expect(escape, guard).toContain(guard);
+  }
+});

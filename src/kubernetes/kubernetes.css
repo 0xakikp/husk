@@ -22,8 +22,8 @@
 .k8s-surface .text-\[11px\] { font-size: var(--k8s-label-size); }
 .k8s-surface .text-\[12px\] { font-size: var(--k8s-body-size); }
 .k8s-surface :is(button, input, select) { font-family: inherit; line-height: 1.5; }
-.k8s-surface :is(button, summary, input, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.k8s-surface :is(input:not([type="checkbox"]), select) { max-width: 100%; min-width: 0; min-height: 28px; font-size: var(--k8s-label-size); }
+/* The shared inline search field (glyph.css "Search") keeps its own size. */
+.k8s-surface :is(input:not([type="checkbox"], .glyph-search-input), select) { max-width: 100%; min-width: 0; min-height: 28px; font-size: var(--k8s-label-size); }
 .k8s-surface :is(input[type="checkbox"]) { accent-color: var(--primary); }
 .k8s-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; padding: 7px var(--glyph-space-3); gap: 3px 8px; }
 .k8s-header > .k8s-source-caption { grid-column: 1 / -1; }
@@ -67,7 +67,6 @@
 .k8s-access-results .k8s-access-error { grid-column: 1 / -1; color: var(--k8s-muted); }
 .k8s-access-error { min-width: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .k8s-access-diagnostics > summary { cursor: pointer; min-height: 24px; line-height: 24px; }
-.k8s-access-diagnostics > summary:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
 .k8s-access-diagnostics > pre { max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--k8s-label-size)/1.5 var(--font-mono); padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-xs); background: var(--k8s-panel); }
 .k8s-body { min-width: 0; padding: 12px; container: k8s-content / inline-size; scrollbar-width: thin; }
 .k8s-surface :is(.k8s-body, .k8s-code, .k8s-tabs) { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent) transparent; }
@@ -125,6 +124,8 @@
 .k8s-check-warnings { min-width: 0; max-width: 100%; font-size: var(--k8s-label-size); }
 .k8s-check-warnings > summary { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; cursor: pointer; list-style: none; }
 .k8s-check-warnings > summary::-webkit-details-marker { display: none; }
+/* Its own marker leads the label; the shared chevron would be a third item. */
+.k8s-check-warnings > summary::before { content: none; }
 .k8s-check-leading { min-width: 0; }
 .k8s-check-label { margin-left: auto; color: var(--k8s-warning); overflow-wrap: anywhere; }
 .k8s-check-label::before { content: ""; display: inline-block; margin-right: 6px; border-left: 4px solid currentColor; border-top: 3px solid transparent; border-bottom: 3px solid transparent; vertical-align: 1px; }
@@ -211,9 +212,12 @@
 .k8s-browser .k8s-browse-tabs > button { min-width: 0; min-height: 30px; padding: 4px 2px; border: 0; border-radius: 0; font-size: var(--k8s-label-size); color: var(--k8s-muted); background: transparent; }
 .k8s-browser .k8s-browse-tabs > button:hover { color: var(--foreground); }
 .k8s-browser .k8s-browse-tabs > button[aria-pressed="true"] { color: var(--foreground); font-weight: 600; text-decoration: underline; text-decoration-color: var(--k8s-muted); text-decoration-thickness: 1px; text-underline-offset: 7px; }
-.k8s-browse-heading { display: flex; align-items: center; gap: 8px; font-size: var(--k8s-body-size); font-weight: 600; }
+/* The sidebar heading voice (sentence case, no tracking), as in Remotes. */
+.k8s-browse-heading { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; padding-inline: var(--glyph-side-row-pad-inline, 8px); color: var(--glyph-secondary, var(--k8s-muted)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
 .k8s-count { color: var(--k8s-muted); font-size: var(--k8s-label-size); font-weight: 400; }
-.k8s-browse-row:hover { background: var(--k8s-panel); }
+/* Browse rows are the shared sidebar rows (glyph.css "Sidebar rows"). */
+.k8s-browse-row { padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); }
+.k8s-browse-row:hover { background: var(--glyph-side-row-hover, var(--k8s-panel)); }
 .k8s-browser .k8s-browse-row { min-height: 40px; }
 .k8s-browser .k8s-browse-row > span { flex-shrink: 0; }
 .k8s-surface :is(.text-emerald-400, .text-emerald-500) { color: var(--status-success); }
@@ -251,14 +255,13 @@
   width: 100%;
   padding: 7px 9px;
   border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-sm);
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
   background: transparent;
   color: var(--foreground);
   text-align: left;
   font: inherit;
   cursor: pointer;
 }
-.k8s-surface .k8s-last-resource:hover { background: var(--muted); }
-.k8s-surface .k8s-last-resource:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
+.k8s-surface .k8s-last-resource:hover { background: var(--glyph-side-row-hover, var(--muted)); }
 .k8s-surface .k8s-last-resource > span { overflow-wrap: anywhere; }
 .k8s-empty { display:grid; gap:6px; padding:14px 2px 6px; }
