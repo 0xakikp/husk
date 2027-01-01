@@ -46,7 +46,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { readDir } from "./fs";
 import { continuedEditorTabs, createEditorTabsRecorder, restorableEditorTabs } from "./workspace/editorContinuation";
 import { useWallpaperLayer } from "./settings/wallpaperImage";
-import { THEME_CHOICES, chooseWallpaperImage, cycleWallpaper, openAppearanceStudio, setThemeChoice, setWallpaperShown, shuffleWallpaper, themeChoiceOf } from "./settings/quickAppearance";
+import { ICON_CHOICES, THEME_CHOICES, chooseWallpaperImage, cycleWallpaper, openAppearanceStudio, setIconChoice, setThemeChoice, setWallpaperShown, shuffleWallpaper, themeChoiceOf } from "./settings/quickAppearance";
 import { ToastContainer, toast } from "./toast";
 import { setBridgeHandler } from "./bridge";
 import { openSettingsWindow } from "./settingsWindow";
@@ -790,6 +790,14 @@ function App() {
         keywords: `theme appearance colour color ${choice.keywords}`,
         run: () => setThemeChoice(choice.value),
       })),
+      ...ICON_CHOICES.map((choice) => ({
+        id: `icons-${choice.value}`,
+        label: `Icons: ${choice.label}`,
+        hint: prefs.interfaceIcons === choice.value ? "current" : undefined,
+        group: "Appearance",
+        keywords: `icons icon appearance ${choice.keywords}`,
+        run: () => setIconChoice(choice.value),
+      })),
       {
         id: "appearance-studio",
         label: "Open Appearance Studio",
@@ -924,7 +932,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, prefs.darkTheme, prefs.background.enabled, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
+    [prefs.aiEnabled, prefs.theme, prefs.darkTheme, prefs.background.enabled, prefs.interfaceIcons, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
   );
 
   // ── Terminal tab universal shortcuts ──

@@ -32,6 +32,10 @@ export function applyWindowChrome(prefs: Prefs, target = document): void {
     else root.style.removeProperty(property);
   }
   root.dataset.density = prefs.interfaceDensity;
+  // Semantic is the stylesheet's default; only Monochrome needs naming
+  // (glyph.css: html[data-icons="mono"] turns every identity hue to slate).
+  if (prefs.interfaceIcons === "mono") root.dataset.icons = "mono";
+  else delete root.dataset.icons;
   if (prefs.terminalPaddingMode === "custom") {
     root.dataset.terminalPadding = "custom";
     root.style.setProperty("--terminal-pad-x", `${prefs.terminalPadding}px`);
@@ -65,7 +69,7 @@ export function useWindowChrome(): void {
   useEffect(() => {
     applyWindowChrome(prefs);
   }, [prefs.theme, prefs.darkTheme, prefs.fontFamily, prefs.accentColor, prefs.panelGaps, prefs.activePanelGlow, prefs.customCSS, prefs.animationsEnabled,
-    prefs.interfaceFont, prefs.interfaceDensity, prefs.terminalPaddingMode, prefs.terminalPadding]);
+    prefs.interfaceFont, prefs.interfaceDensity, prefs.interfaceIcons, prefs.terminalPaddingMode, prefs.terminalPadding]);
   useEffect(() => {
     const query = window.matchMedia?.(REDUCED_MOTION_QUERY);
     const reconcile = () => applyMotionPreference(prefs.animationsEnabled);

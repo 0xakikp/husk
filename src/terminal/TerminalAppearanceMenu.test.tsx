@@ -40,7 +40,7 @@ beforeEach(() => {
   onBack.mockReset();
   vi.mocked(openDialog).mockReset().mockResolvedValue(null);
   setWindowPreview(null);
-  setPrefs({ theme: "dark", darkTheme: "carbon", background: { ...original.background, path: "", dir: "", enabled: false } });
+  setPrefs({ theme: "dark", darkTheme: "carbon", interfaceIcons: "semantic", background: { ...original.background, path: "", dir: "", enabled: false } });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -49,7 +49,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   setWindowPreview(null);
-  setPrefs({ theme: original.theme, darkTheme: original.darkTheme, background: original.background });
+  setPrefs({ theme: original.theme, darkTheme: original.darkTheme, interfaceIcons: original.interfaceIcons, background: original.background });
 });
 
 const submenu = () => document.querySelector<HTMLElement>('[role="menu"][aria-label="Appearance"]');
@@ -78,6 +78,22 @@ it("switches theme at once and closes the menu", async () => {
   await press(trigger());
   await press(item("Graphite"));
   expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "graphite" });
+  expect(onDone).toHaveBeenCalledWith(false);
+});
+
+it("offers Icons after Theme with the Studio's wording, marks the current choice and applies the other at once", async () => {
+  await act(async () => root.render(<Harness />));
+  await press(trigger());
+  const group = submenu()!.querySelector<HTMLElement>('[role="group"][aria-labelledby$="-icons"]')!;
+  expect(group.querySelector(".husk-context-menu-label")?.textContent).toBe("Icons");
+  const choices = [...group.querySelectorAll('[role="menuitemradio"]')];
+  expect(choices.map((node) => [node.textContent, node.getAttribute("aria-checked")])).toEqual([["Semantic", "true"], ["Monochrome", "false"]]);
+  // Theme keeps its place first; Icons follow it, before Wallpaper.
+  const labels = [...submenu()!.querySelectorAll(".husk-context-menu-label")].map((node) => node.textContent);
+  expect(labels).toEqual(["Theme", "Icons", "Wallpaper"]);
+  await press(item("Monochrome"));
+  expect(getPrefs().interfaceIcons).toBe("mono");
+  expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "carbon" });
   expect(onDone).toHaveBeenCalledWith(false);
 });
 
@@ -134,7 +150,7 @@ it("holds appearance changes while the Appearance Studio previews a draft", asyn
   await act(async () => root.render(<Harness />));
   await press(trigger());
   expect(submenu()!.textContent).toContain("Apply or cancel your Appearance Studio changes first.");
-  for (const name of ["Graphite", "Next wallpaper", "Choose image…"]) expect(item(name).disabled, name).toBe(true);
+  for (const name of ["Graphite", "Monochrome", "Next wallpaper", "Choose image…"]) expect(item(name).disabled, name).toBe(true);
   expect(item("Open Appearance Studio…").disabled).toBe(false);
   await press(item("Open Appearance Studio…"));
   expect(openSettingsTo).toHaveBeenCalledWith("appearance");

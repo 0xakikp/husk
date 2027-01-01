@@ -7,7 +7,7 @@ import { getPrefs, subscribePrefs, type Prefs } from "./preferences";
  * someone drags a slider. Nothing here is written to storage or config. */
 export const WINDOW_PREVIEW_KEYS = [
   "theme", "darkTheme", "accentColor", "animationsEnabled",
-  "interfaceFont", "interfaceDensity", "background", "editorWallpaperOpacity",
+  "interfaceFont", "interfaceDensity", "interfaceIcons", "background", "editorWallpaperOpacity",
 ] as const satisfies readonly (keyof Prefs)[];
 export type WindowPreview = Partial<Pick<Prefs, typeof WINDOW_PREVIEW_KEYS[number]>>;
 

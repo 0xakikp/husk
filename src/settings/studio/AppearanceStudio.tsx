@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { setPrefs, type InterfaceDensity, type InterfaceFont, type Prefs, type TerminalCursorStyle } from "../preferences";
+import { setPrefs, type InterfaceDensity, type InterfaceFont, type InterfaceIcons, type Prefs, type TerminalCursorStyle } from "../preferences";
 import { setWindowPreview } from "../appearancePreview";
 import { useSettingsDraft } from "../settingsDrafts";
 import { CfgBool, CfgColor, CfgEnum, CfgRow, CfgSlider } from "../config/controls";
@@ -8,7 +8,7 @@ import { FONT_FAMILIES, isFamilyInstalled, type FontFamilyId } from "../../style
 import { buildTerminalTheme, TERMINAL_THEME_PRESETS, type TerminalThemePreset } from "../../styles/terminalTheme";
 import { BUILT_IN_WALLPAPERS, WALLPAPER_EXTENSIONS, builtInWallpaperPath, getBuiltInWallpaper, wallpaperName } from "../wallpapers";
 import { classifyWallpaperError, describeWallpaperProblem, loadWallpaperImage, useWallpaperStatus, wallpaperFailure } from "../wallpaperImage";
-import { THEME_CHOICES, themeChoiceOf, themePatch, type ThemeChoice } from "../quickAppearance";
+import { ICON_CHOICES, THEME_CHOICES, themeChoiceOf, themePatch, type ThemeChoice } from "../quickAppearance";
 import { studioChanges, studioDefaults, studioPreview, type StudioDraft } from "./studioDraft";
 import { StudioTerminal } from "./StudioTerminal";
 import { stagePadding } from "./stagePadding";
@@ -18,7 +18,7 @@ export const ACCENT_PRESETS = ["#95c4a5", "#8cb9c7", "#11c700", "#00d4ff", "#ff6
 
 const CHANGE_LABELS: Partial<Record<keyof StudioDraft, string>> = {
   theme: "theme", darkTheme: "theme", accentColor: "accent", terminalTheme: "palette",
-  interfaceFont: "interface font", interfaceDensity: "density", animationsEnabled: "motion",
+  interfaceFont: "interface font", interfaceDensity: "density", interfaceIcons: "icons", animationsEnabled: "motion",
   fontFamily: "terminal font", terminalFontSize: "text size", terminalLineHeight: "line height",
   terminalLetterSpacing: "letter spacing", terminalBoldFont: "weight", terminalPaddingMode: "padding", terminalPadding: "padding",
   terminalCursorStyle: "cursor", cursorBlink: "cursor", terminalCursorColor: "cursor",
@@ -211,6 +211,13 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
                 value={preview.interfaceDensity}
                 onChange={(interfaceDensity) => edit({ interfaceDensity })}
                 options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]}
+              />
+            </CfgRow>
+            <CfgRow name="icons" searchId="appearance.Icons" comment="Semantic gives each feature's icon its own colour: mint for Glyph, blue for files, lavender for Source Control, cyan for connections. Monochrome draws every icon in one slate.">
+              <CfgEnum<InterfaceIcons>
+                value={preview.interfaceIcons}
+                onChange={(interfaceIcons) => edit({ interfaceIcons })}
+                options={ICON_CHOICES.map(({ value, label }) => ({ value, label }))}
               />
             </CfgRow>
             <CfgRow name="animations" searchId="appearance.Animations" comment={reducedMotion ? "macOS Reduce Motion is on, so Glyph keeps motion minimal whatever this is set to." : "Panel, menu and arrival transitions. Glyph also follows macOS Reduce Motion."}>

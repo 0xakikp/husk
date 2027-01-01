@@ -1,7 +1,7 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "../toast/store";
 import { hasWindowPreview } from "./appearancePreview";
-import { getPrefs, setPrefs, type DarkTheme, type Prefs } from "./preferences";
+import { getPrefs, setPrefs, type DarkTheme, type InterfaceIcons, type Prefs } from "./preferences";
 import { openSettingsTo } from "./settingsNavigation";
 import { WALLPAPER_EXTENSIONS, applyWallpaper, randomWallpaper, stepWallpaper } from "./wallpapers";
 
@@ -53,6 +53,19 @@ export function setThemeChoice(choice: ThemeChoice): void {
   const prefs = getPrefs();
   if (prefs.theme === patch.theme && (patch.theme === "light" || prefs.darkTheme === patch.darkTheme)) return;
   setPrefs(patch);
+}
+
+/** Icon colour, worded the same in the Studio, the Command Center and the
+ *  terminal menu: Semantic (each feature's hue) or Monochrome (one slate). */
+export const ICON_CHOICES: readonly { value: InterfaceIcons; label: string; keywords: string }[] = [
+  { value: "semantic", label: "Semantic", keywords: "colour color hue coloured colored default" },
+  { value: "mono", label: "Monochrome", keywords: "mono slate neutral grey gray plain" },
+];
+
+export function setIconChoice(choice: InterfaceIcons): void {
+  if (quickAppearanceBlocked()) return;
+  if (getPrefs().interfaceIcons === choice) return;
+  setPrefs({ interfaceIcons: choice });
 }
 
 export function selectWallpaper(path: string): void {

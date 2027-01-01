@@ -456,6 +456,18 @@ describe("Phase 08 appearance and welcome preferences", () => {
     const invalid = validatePreferences({ terminalLetterSpacing: 9, terminalPaddingMode: "wide", terminalPadding: 3.5, terminalCursorColor: "red", interfaceFont: "comic", interfaceDensity: "tiny" });
     expect(invalid).toMatchObject({ terminalLetterSpacing: 0, terminalPaddingMode: "auto", terminalPadding: 16, terminalCursorColor: "", interfaceFont: "theme", interfaceDensity: "comfortable" });
   });
+
+  it("keeps the icon preference in the same profile as density: Semantic by default, Monochrome when chosen", () => {
+    expect(validatePreferences({}).interfaceIcons).toBe("semantic");
+    expect(validatePreferences({ interfaceIcons: "mono" }).interfaceIcons).toBe("mono");
+    // An unknown or retired value returns to the default without touching density.
+    expect(validatePreferences({ interfaceIcons: "rainbow", interfaceDensity: "compact" })).toMatchObject({ interfaceIcons: "semantic", interfaceDensity: "compact" });
+    // It persists through the same write as every other preference.
+    setPrefs({ interfaceIcons: "mono" });
+    expect(getPrefs().interfaceIcons).toBe("mono");
+    expect(vi.mocked(persistNativeConfigSection)).toHaveBeenLastCalledWith("preferences", expect.objectContaining({ interfaceIcons: "mono" }), expect.anything());
+    setPrefs({ interfaceIcons: "semantic" });
+  });
 });
 
 describe("Phase 08B side-by-side width mode", () => {

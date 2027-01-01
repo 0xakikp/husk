@@ -134,6 +134,25 @@ it("previews terminal typography, padding and cursor on the stage only", async (
   expect(getEffectivePrefs()).toBe(getPrefs());
 });
 
+it("offers the icon preference beside density, previews it on the window and saves it only on Apply", async () => {
+  const saved = structuredClone(getPrefs());
+  await render();
+  const interfaceRows = [...row("Density").parentElement!.querySelectorAll<HTMLElement>("[data-setting-key]")].map(node => node.dataset.settingKey);
+  expect(interfaceRows).toEqual(["appearance.Interface font", "appearance.Density", "appearance.Icons", "appearance.Animations"]);
+  expect([...row("Icons").querySelectorAll('[role="radio"]')].map(node => node.textContent)).toEqual(["Semantic", "Monochrome"]);
+  expect(radio("Icons", "Semantic").getAttribute("aria-checked")).toBe("true");
+  await press(radio("Icons", "Monochrome"));
+  // The window preview carries it (windowChrome sets data-icons from it); nothing is saved yet.
+  expect(getEffectivePrefs().interfaceIcons).toBe("mono");
+  expect(getPrefs()).toEqual(saved);
+  expect(host.querySelector(".studio-head [role=status]")?.textContent).toContain("Previewing icons");
+  const write = vi.spyOn(preferences, "setPrefs");
+  await press(actionButton("Apply"));
+  expect(write).toHaveBeenCalledWith({ interfaceIcons: "mono" });
+  expect(getPrefs()).toEqual({ ...saved, interfaceIcons: "mono" });
+  expect(searchSettings("monochrome icons")).toEqual(expect.arrayContaining([expect.objectContaining({ area: "appearance", target: "appearance.Icons" })]));
+});
+
 it("keeps interface typography independent of terminal and editor text", async () => {
   await render();
   const before = terminalOptionsFor(getPrefs());

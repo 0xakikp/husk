@@ -100,6 +100,7 @@ const appearanceFields: [target: string, label: string, keywords: string][] = [
   ["Terminal palette", "ANSI palette · Pitch Black", "terminal theme color colour glyph husk hacker ocean rose"],
   ["Interface font", "Interface font", "typeface typography geist inter system ui"],
   ["Density", "Interface density", "compact comfortable spacing rows tabs explorer"],
+  ["Icons", "Icons", "icon colour color semantic monochrome mono slate neutral hue"],
   ["Animations", "Animations", "motion reduce transitions"],
   ["Letter spacing", "Terminal letter spacing", "tracking characters"],
   ["Terminal padding", "Terminal padding", "inset margin gutter"],

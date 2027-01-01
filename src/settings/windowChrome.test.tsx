@@ -35,6 +35,29 @@ afterEach(async () => {
   delete document.documentElement.dataset.motion;
   delete document.documentElement.dataset.darkTheme;
   delete document.documentElement.dataset.glyph;
+  delete document.documentElement.dataset.icons;
+  delete document.documentElement.dataset.density;
+});
+
+it("names Monochrome icons in data-icons on <html>, the way density is named, and removes it for Semantic", async () => {
+  fixture.prefs = { ...fixture.prefs, interfaceDensity: "compact", interfaceIcons: "semantic" };
+  applyWindowChrome(fixture.prefs);
+  expect(document.documentElement.dataset.density).toBe("compact");
+  expect(document.documentElement.hasAttribute("data-icons")).toBe(false);
+  fixture.prefs = { ...fixture.prefs, interfaceIcons: "mono" };
+  applyWindowChrome(fixture.prefs);
+  expect(document.documentElement.dataset.icons).toBe("mono");
+  // Live: the hook follows the preference without a restart, both ways.
+  await act(async () => root.render(<Chrome />));
+  fixture.prefs = { ...fixture.prefs, interfaceIcons: "semantic" };
+  await act(async () => root.render(<Chrome />));
+  expect(document.documentElement.hasAttribute("data-icons")).toBe(false);
+  fixture.prefs = { ...fixture.prefs, interfaceIcons: "mono" };
+  await act(async () => root.render(<Chrome />));
+  expect(document.documentElement.dataset.icons).toBe("mono");
+  // Theme and density are untouched by the icon choice.
+  expect(document.documentElement.dataset.glyph).toBe("graphite");
+  expect(document.documentElement.dataset.density).toBe("compact");
 });
 
 it("names the appearance in data-glyph so every theme gets the CORE treatment, keeping personal accent and terminal font", async () => {

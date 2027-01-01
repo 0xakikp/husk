@@ -4,7 +4,7 @@ import { validatePreferences, type Prefs } from "../preferences";
  * presets, custom CSS, wallpaper folder) keeps its own immediate controls. */
 export const STUDIO_KEYS = [
   "theme", "darkTheme", "accentColor", "terminalTheme",
-  "interfaceFont", "interfaceDensity", "animationsEnabled",
+  "interfaceFont", "interfaceDensity", "interfaceIcons", "animationsEnabled",
   "fontFamily", "terminalFontSize", "terminalLineHeight", "terminalLetterSpacing", "terminalBoldFont",
   "terminalPaddingMode", "terminalPadding",
   "terminalCursorStyle", "cursorBlink", "terminalCursorColor",

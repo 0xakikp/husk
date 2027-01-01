@@ -23,6 +23,8 @@ describe("settings search", () => {
     ["letter spacing", "appearance", "appearance.Letter spacing"],
     ["cursor colour", "appearance", "appearance.Cursor colour"],
     ["compact density", "appearance", "appearance.Density"],
+    ["monochrome icons", "appearance", "appearance.Icons"],
+    ["icon colour", "appearance", "appearance.Icons"],
     ["Pitch Black", "appearance", "appearance.Theme"],
     ["graphite", "appearance", "appearance.Theme"],
     ["terminal theme", "appearance", "appearance.Terminal palette"],

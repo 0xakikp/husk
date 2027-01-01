@@ -6,12 +6,14 @@ import { IS_MAC } from "../lib/platform";
 import { hasWindowPreview } from "../settings/appearancePreview";
 import { usePrefs } from "../settings/preferences";
 import {
+  ICON_CHOICES,
   STUDIO_PREVIEW_NOTICE,
   THEME_CHOICES,
   chooseWallpaperImage,
   cycleWallpaper,
   openAppearanceStudio,
   selectWallpaper,
+  setIconChoice,
   setThemeChoice,
   setWallpaperShown,
   shuffleWallpaper,
@@ -147,6 +149,18 @@ export function AppearanceSubmenu({ triggerRef, focusFirst, onBack, onDone }: {
             onClick={() => run(() => setThemeChoice(choice.value))}>
             <Check on={current === choice.value} />
             <span className="ectx-theme-swatch" data-glyph={choice.value} aria-hidden="true" />
+            <span className="ectx-item-label">{choice.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="ectx-separator" role="separator" />
+      <div role="group" aria-labelledby={`${id}-icons`}>
+        <div id={`${id}-icons`} className="husk-context-menu-label" aria-hidden="true">Icons</div>
+        {ICON_CHOICES.map((choice) => (
+          <button key={choice.value} type="button" role="menuitemradio" aria-checked={prefs.interfaceIcons === choice.value}
+            className="ectx-item ectx-choice" disabled={blocked}
+            onClick={() => run(() => setIconChoice(choice.value))}>
+            <Check on={prefs.interfaceIcons === choice.value} />
             <span className="ectx-item-label">{choice.label}</span>
           </button>
         ))}
