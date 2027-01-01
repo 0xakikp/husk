@@ -69,6 +69,8 @@ it("lays the vault out on the Files tree's columns and type, with its icons in t
   expect(css).toMatch(/\.notes-search-input \{[^}]*font-size: var\(--glyph-type-row, 13px\);/);
   expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   expect(css).not.toMatch(/uppercase|letter-spacing: \.04em|11\.5px/);
+  // Buttons in hints and the footer take their type, not the native control size.
+  expect(css).toContain(".notes-search-hint button, .notes-footer button { font: inherit; }");
   // Row actions: the Working Set's trailing size, slate until the pointer, the pin's accent only when pinned.
   expect(css).toMatch(/\.notes-view :is\(\.notes-tree-actions > \.notes-icon-action, \.notes-quick-pin\) \{[^}]*width: var\(--glyph-control-sm, 24px\);[^}]*height: var\(--glyph-control-sm, 24px\);[^}]*color: var\(--glyph-icon-neutral/);
   expect(view).not.toMatch(/notes-icon-action rounded bg-\[var\(--bg-2\)\]|isNotePinned\(node\.path\) && "text-primary/);

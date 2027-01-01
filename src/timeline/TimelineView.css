@@ -68,6 +68,8 @@
 .timeline-filter:hover { color: var(--foreground); }
 .timeline-filter[aria-pressed="true"] { background: var(--glyph-search-selected, var(--hover)); color: var(--text-strong, var(--foreground)); }
 .timeline-search { margin-top: 8px; }
+/* The selection bar's buttons speak its type, not the native control size. */
+.timeline-selection button { font: inherit; }
 .timeline-empty { padding: 32px var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); text-align: center; }
 /* The footer's words start on the sidebars' content edge (8px + the inset). */
 .timeline-footer { padding: 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px)); border-top: 1px solid var(--glyph-edge-faint, var(--border)); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/1.5 var(--font-sans); }

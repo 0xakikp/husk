@@ -165,6 +165,9 @@
   color: var(--text-strong, var(--foreground));
 }
 .notes-search-hint { padding: 0 var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
+/* Buttons inside a hint or the footer speak its type, not the native
+   control size (there is no preflight). */
+.notes-search-hint button, .notes-footer button { font: inherit; }
 
 /* Row tools must be discoverable with a keyboard and on touch, not only hover. */
 .notes-item-actions { opacity: 0; transition: opacity var(--motion-fast) var(--motion-ease); }

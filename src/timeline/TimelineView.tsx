@@ -420,7 +420,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
           </div>
         </div> : null}
         {selectingCommands ? (
-          <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/[0.05] px-2 py-1 text-[11px]">
+          <div className="timeline-selection mt-1.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/[0.05] px-2 py-1 text-[11px]">
             <span className="min-w-0 flex-1 text-muted-foreground">
               Select safe commands · oldest first in draft · {selectedCommandIds.size}/100 selected
             </span>

@@ -33,6 +33,9 @@ it("draws events as the shared sidebar rows, with filters as the search chips an
   expect(view).toContain('<div className="glyph-search timeline-search">');
   expect(view).toContain('className="glyph-search-input" />');
   expect(view).not.toContain("focus:outline-none");
+  // The selection bar's buttons take its type, not the native control size.
+  expect(view).toContain('<div className="timeline-selection ');
+  expect(css).toContain(".timeline-selection button { font: inherit; }");
   // The footer's words start on the sidebars' content edge.
   expect(css).toContain(".timeline-footer { padding: 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));");
   // Actions are quiet outlined buttons, not accent-tinted ones.
