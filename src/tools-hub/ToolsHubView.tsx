@@ -13,7 +13,8 @@ import { PanelHeader } from "../shell/PanelHeader";
 import { PortsView } from "../ports/PortsView";
 import { DevToolsView } from "../dev-tools/DevToolsView";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem } from "../components/HuskContextMenu";
+import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import { copyMenuText } from "../components/copyMenuText";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import "./ToolsHubView.css";
@@ -31,6 +32,7 @@ function ToolRow({ name, description, icon, hue, onClick, status, detail, extra 
   extra?: ReactNode;
   name: string; description: string; icon: ReactNode; hue?: "connect"; onClick: () => void; status?: string; detail?: string;
 }) {
+  const openCommandCenter = useOpenCommandCenter();
   return <HuskContextMenu><Tooltip>
     <HuskContextMenuTrigger asChild><TooltipTrigger asChild><button type="button" className="tools-hub-row" onClick={onClick}>
       <span className="tools-hub-icon" data-hue={hue} aria-hidden="true">{icon}</span>
@@ -45,6 +47,10 @@ function ToolRow({ name, description, icon, hue, onClick, status, detail, extra 
       <HuskContextMenuItem onSelect={onClick}>Open tool</HuskContextMenuItem>
       {extra}
       <HuskContextMenuItem onSelect={() => void copyMenuText(name, "Tool name")}>Copy tool name</HuskContextMenuItem>
+      {openCommandCenter && <>
+        <HuskContextMenuSeparator />
+        <HuskContextMenuItem shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>
+      </>}
     </HuskContextMenuContent>
   </HuskContextMenu>;
 }

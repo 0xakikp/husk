@@ -25,6 +25,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: mock.ask }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./FilesSearch", () => ({ FilesSearch: ({ root, active }: { root: string; active: boolean }) => <div>Recursive search: {root} · {String(active)}<input autoFocus aria-label="Find files by name or path" /></div> }));
 import { FileExplorer } from "./FileExplorer";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { onFileChanged, onRepositoryFilesChanged } from "../editor/fileChanges";
 const entry = (path: string, is_dir = false) => ({ path, name: path.split("/").pop()!, is_dir });
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>((yes) => { resolve = yes; }); return { promise, resolve }; };
@@ -319,4 +320,32 @@ it("ends tree rows with the Working Set's git letters, U for untracked and ! for
   expect(["new", "clash", "edit"].map((name) => letter(`/repo/${name}.ts`)?.dataset.git)).toEqual(["U", "!", "M"]);
   expect(["new", "clash", "edit"].map((name) => letter(`/repo/${name}.ts`)?.title)).toEqual(["Git: Untracked", "Git: Conflict", "Git: Modified"]);
   expect(letter("/repo/clean.ts")).toBeNull();
+});
+
+it("ends each entry's menu with the Command Center as its own group when the workspace offers it, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(<CommandCenterContext.Provider value={open}><FileExplorer onOpenFile={onOpen} /></CommandCenterContext.Provider>));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+  await context("/repo/readme.md");
+  let labels = items().map(label);
+  // The Properties toggle heads every entry menu; the entry's own actions follow it.
+  expect(labels.slice(0, 2)).toEqual(["Properties", "Open"]);
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
+  expect(labels.filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(labels).not.toContain("Search command history…");
+  const center = items().slice(-1)[0];
+  expect(center.classList.contains("files-menu-group")).toBe(true);
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(onOpen).not.toHaveBeenCalled(); expect(mock.run).not.toHaveBeenCalled();
+  await context("/repo/src");
+  labels = items().map(label);
+  expect(labels.slice(0, 2)).toEqual(["Properties", "New File"]);
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
 });

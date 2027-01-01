@@ -6,7 +6,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal } from "../components/Modal";
-import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem } from "../components/HuskContextMenu";
+import { HuskContextMenu, HuskContextMenuTrigger, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import { copyMenuText } from "../components/copyMenuText";
 import { PanelHeader } from "../shell/PanelHeader";
 import { getWorkspaceRoot, useWorkspaceRoot } from "../workspace/store";
@@ -112,6 +113,7 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   // The folder Git reads: the opened repository, or else the workspace.
   const cwd = opened?.root ?? workspace;
   const [snapshot, setSnapshot] = useState<RepositorySnapshot | null>(null);
+  const openCommandCenter = useOpenCommandCenter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -506,6 +508,10 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
         <HuskContextMenuItem disabled={disabled} onSelect={changeStage}>{stageLabel}</HuskContextMenuItem>
         <HuskContextMenuItem onSelect={() => void copyMenuText(file.path, "Repository path")}>Copy relative path</HuskContextMenuItem>
         {file.originalPath && <HuskContextMenuItem onSelect={() => void copyMenuText(file.originalPath!, "Original path")}>Copy original path</HuskContextMenuItem>}
+        {openCommandCenter && <>
+          <HuskContextMenuSeparator />
+          <HuskContextMenuItem shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>
+        </>}
       </HuskContextMenuContent>
     </HuskContextMenu>;
   }

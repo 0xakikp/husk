@@ -38,6 +38,7 @@ import { getActiveRemoteTerminal, readActiveTerminalCommand, runInActiveTerminal
 import { addConnection, recordConnection, removeRecentConnection } from "../remote/connectionManager";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { RemotesView } from "./RemotesView";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { decodeSftpTarget, encodeSftpTarget } from "./sftpTarget";
 import { toast } from "../toast";
 
@@ -353,4 +354,30 @@ it("tints a connection's glyph with its colour instead of drawing an edge stripe
     expect(row.querySelector<HTMLElement>(".remote-row-icon")?.style.color).toBeTruthy();
     expect(row.querySelector(".remote-row-icon")?.getAttribute("aria-hidden")).toBe("true");
   }
+});
+
+it("ends every Remotes menu with the Command Center when the workspace offers it, and never with Recall", async () => {
+  fixture.connections = [profile()]; fixture.recent = fixture.connections;
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(RemotesView, { inline: true, onSftp }))));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const labels = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(label);
+  const escape = () => act(async () => { document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  await openContextMenu(connectionRow("recent"));
+  expect(labels()).toEqual(["Connect in active terminal", "Open SFTP", "Edit connection…", "Duplicate", "Port forwards…", "Copy SSH command", "Copy address", "Remove from Recent", "Command Center…"]);
+  await escape();
+  await openContextMenu(connectionRow("saved"));
+  expect(labels()).toEqual(["Connect in active terminal", "Open SFTP", "Edit connection…", "Duplicate", "Port forwards…", "Copy SSH command", "Copy address", "Delete saved connection…", "Command Center…"]);
+  await escape();
+  await openContextMenu(container.querySelector<HTMLElement>(".remote-view")!);
+  expect(labels()).toEqual(["New connection…", "Refresh SSH config", "Command Center…"]);
+  const center = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].slice(-1)[0];
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(runInActiveTerminal).not.toHaveBeenCalled(); expect(onSftp).not.toHaveBeenCalled();
+  expect(ConnectionDialog).not.toHaveBeenCalled();
 });

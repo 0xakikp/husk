@@ -24,6 +24,7 @@ import {
   Move01Icon,
   MoreHorizontalIcon,
   Refresh01Icon,
+  Search01Icon,
   Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -47,7 +48,10 @@ import {
   huskContextMenuContentClass,
   huskContextMenuDangerClass,
   huskContextMenuItemClass,
+  HuskContextMenuShortcut,
+  type MenuShortcut,
 } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import { markHostConnected, markHostDisconnected } from "../remote/connectionStore";
 import {
   activateSftpTransferQueue,
@@ -149,12 +153,15 @@ function ToolbarButton({
 function ContextAction({
   children,
   icon,
+  shortcut,
   onClick,
   danger = false,
   disabled = false,
 }: {
   children: ReactNode;
   icon: Parameters<typeof HugeiconsIcon>[0]["icon"];
+  /** Shown after the label and announced through aria-keyshortcuts. */
+  shortcut?: MenuShortcut;
   onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -163,6 +170,7 @@ function ContextAction({
     <button
       type="button"
       disabled={disabled}
+      aria-keyshortcuts={shortcut?.aria}
       onClick={onClick}
       className={cn(
         huskContextMenuItemClass,
@@ -171,6 +179,7 @@ function ContextAction({
     >
       <HugeiconsIcon icon={icon} size={13} strokeWidth={1.65} className="shrink-0 opacity-75" />
       <span className="min-w-0 flex-1 truncate">{children}</span>
+      {shortcut && <HuskContextMenuShortcut>{shortcut.label}</HuskContextMenuShortcut>}
     </button>
   );
 }
@@ -273,6 +282,7 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
   const connected = true;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const openCommandCenter = useOpenCommandCenter();
   const contextMenuRef = useMenuPosition(contextMenu);
   const [clipboard, setClipboard] = useState<RemoteClipboard | null>(null);
   const [renameTarget, setRenameTarget] = useState<SftpEntry | null>(null);
@@ -742,6 +752,12 @@ function ConnectedSftpView({ host, queueHost, label, onClose }: { host: string; 
                 <ContextDivider />
                 <ContextAction icon={Refresh01Icon} onClick={() => { void load(cwd); setContextMenu(null); }}>Refresh</ContextAction>
                 <ContextAction icon={LinkSquare01Icon} onClick={() => { void copyMenuText(cwd, "Remote folder path"); setContextMenu(null); }}>Copy folder path</ContextAction>
+              </>
+            )}
+            {openCommandCenter && (
+              <>
+                <ContextDivider />
+                <ContextAction icon={Search01Icon} shortcut={commandCenterShortcut()} onClick={() => { setContextMenu(null); openCommandCenter(); }}>Command Center…</ContextAction>
               </>
             )}
           </div>

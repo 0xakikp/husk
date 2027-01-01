@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PlayIcon, Edit02Icon, Delete02Icon, Copy01Icon, RepeatIcon, PinIcon, PinOffIcon, File02Icon } from "@hugeicons/core-free-icons";
+import { PlayIcon, Edit02Icon, Delete02Icon, Copy01Icon, RepeatIcon, PinIcon, PinOffIcon, File02Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator, HuskContextMenuTrigger } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import type { Workflow } from "./store";
 import type { LinkedScript, WorkflowLibrary } from "./library";
 import { workflowRunKey, type WorkflowRunStatus } from "./runStatus";
@@ -31,6 +32,7 @@ function relativeTime(at: number, now: number): string {
 
 export function WorkflowLibraryItems(props: Props) {
   const [now, setNow] = useState(Date.now);
+  const openCommandCenter = useOpenCommandCenter();
   useEffect(() => {
     if (!props.active || !props.runs.size) return;
     setNow(Date.now());
@@ -97,6 +99,10 @@ export function WorkflowLibraryItems(props: Props) {
           <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyMenuText(item.value.path, "Script path")}>Copy script path</HuskContextMenuItem>
           <HuskContextMenuSeparator />
           <HuskContextMenuItem icon={Delete02Icon} danger onSelect={() => props.onRemoveScript(item.value)}>Remove link…</HuskContextMenuItem>
+        </>}
+        {openCommandCenter && <>
+          <HuskContextMenuSeparator />
+          <HuskContextMenuItem icon={Search01Icon} shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>
         </>}
       </HuskContextMenuContent>
     </HuskContextMenu>;

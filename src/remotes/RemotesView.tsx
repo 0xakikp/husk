@@ -10,6 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DatabaseIcon,
   Refresh01Icon,
+  Search01Icon,
   PlayIcon,
   FolderCloudIcon,
   Add01Icon,
@@ -50,6 +51,7 @@ import {
   HuskContextMenuSeparator,
   HuskContextMenuTrigger,
 } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 
 type RowGlyph = Parameters<typeof HugeiconsIcon>[0]["icon"];
 
@@ -145,6 +147,12 @@ export function RemotesView({
   const activeRemote = useActiveRemoteTerminal();
   const savedConnections = useConnections();
   const [showConnDialog, setShowConnDialog] = useState(false);
+  const openCommandCenter = useOpenCommandCenter();
+  /* Last in each menu here, after the row's or the view's own actions. */
+  const commandCenterEntry = openCommandCenter ? <>
+    <HuskContextMenuSeparator />
+    <HuskContextMenuItem icon={Search01Icon} shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>
+  </> : null;
   const [editingConn, setEditingConn] = useState<string | undefined>();
   const [showPfDialog, setShowPfDialog] = useState<string | undefined>();
   const [importingHost, setImportingHost] = useState<string | undefined>();
@@ -402,6 +410,7 @@ export function RemotesView({
                     <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(sshConnectionAddress(conn), "Address")}>Copy address</HuskContextMenuItem>
                     <HuskContextMenuSeparator />
                     <HuskContextMenuItem icon={ClockIcon} onSelect={() => forgetRecentConnection(conn)}>Remove from Recent</HuskContextMenuItem>
+                    {commandCenterEntry}
                   </HuskContextMenuContent>
                 </HuskContextMenu>
                 );
@@ -496,6 +505,7 @@ export function RemotesView({
                   <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(sshConnectionAddress(conn), "Address")}>Copy address</HuskContextMenuItem>
                   <HuskContextMenuSeparator />
                   <HuskContextMenuItem icon={Delete02Icon} danger onSelect={() => removeSavedConnection(conn)}>Delete saved connection…</HuskContextMenuItem>
+                  {commandCenterEntry}
                 </HuskContextMenuContent>
               </HuskContextMenu>
               );
@@ -585,6 +595,7 @@ export function RemotesView({
                       <HuskContextMenuSeparator />
                       <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(`ssh ${shq(h)}`, "SSH command")}>Copy SSH command</HuskContextMenuItem>
                       <HuskContextMenuItem icon={Copy01Icon} onSelect={() => void copyConnectionText(h, "Host")}>Copy host</HuskContextMenuItem>
+                      {commandCenterEntry}
                     </HuskContextMenuContent>
                   </HuskContextMenu>
                   );
@@ -606,6 +617,7 @@ export function RemotesView({
               New connection…
             </HuskContextMenuItem>
             <HuskContextMenuItem icon={Refresh01Icon} onSelect={load}>Refresh SSH config</HuskContextMenuItem>
+            {commandCenterEntry}
           </HuskContextMenuContent>
         </HuskContextMenu>
       </Modal>

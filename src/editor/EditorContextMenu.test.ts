@@ -6,13 +6,17 @@ import type { editor as MonacoEditor } from "monaco-editor";
 
 vi.mock("@/lib/utils", () => ({ cn: (...classes: unknown[]) => classes.filter(Boolean).join(" ") }));
 vi.mock("@hugeicons/react", () => ({ HugeiconsIcon: () => null }));
-vi.mock("../components/HuskContextMenu", () => ({ huskContextMenuContentClass: "menu", huskContextMenuItemClass: "item" }));
+vi.mock("../components/HuskContextMenu", () => ({
+  huskContextMenuContentClass: "menu", huskContextMenuItemClass: "item",
+  HuskContextMenuShortcut: ({ children }: { children: string }) => createElement("kbd", { "aria-hidden": "true" }, children),
+}));
 const fixture = vi.hoisted(() => ({ enabled: true }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: fixture.enabled }) }));
 vi.mock("../ai/ScreenAiPopover", () => ({
   ScreenAiPopover: ({ selection }: { selection: { text: string; source: string } }) => createElement("div", { "data-peek": true }, `${selection.source}: ${selection.text}`),
 }));
 import { EditorContextMenu } from "./EditorContextMenu";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -60,4 +64,23 @@ it("ignores another editor's context event and hides Peek when AI is disabled", 
   fixture.enabled = false; await render(); await context(host);
   expect(container.textContent).not.toContain("Explain here");
   expect(container.textContent).toContain("Copy");
+});
+
+it("ends with the Command Center when the workspace offers it, closing first, and never with Recall", async () => {
+  await render(); await context(host);
+  expect(container.textContent).not.toContain("Command Center…");
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(EditorContextMenu, { editor }))));
+  await context(host);
+  const buttons = [...container.querySelectorAll("button")];
+  const center = buttons[buttons.length - 1];
+  expect(center.textContent).toBe(`Command Center…${commandCenterShortcut().label}`);
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(buttons.filter((button) => button.textContent?.startsWith("Command Center…"))).toHaveLength(1);
+  expect(container.textContent).not.toContain("Search command history…");
+  expect(center.previousElementSibling?.className).toBe("husk-context-menu-separator");
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(container.querySelector(".menu")).toBeNull();
+  expect(editor.trigger).not.toHaveBeenCalled();
 });

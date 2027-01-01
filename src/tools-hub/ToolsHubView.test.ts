@@ -17,6 +17,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { loadPlugins, type LoadedPlugin } from "../plugins/loader";
 import { setPrefs } from "../settings/preferences";
 import { ToolsHubView } from "./ToolsHubView";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 let root: Root; let container: HTMLDivElement;
 const plugin = { plugin: { id: "test", name: "Test plugin", views: [{ title: "View", command: "tool list" }] } };
 beforeEach(() => {
@@ -207,4 +208,27 @@ it("handles folder-picker cancellation and errors without changing preferences",
   await render(); await openManager(); await click("Choose folder"); expect(setPrefs).not.toHaveBeenCalled();
   await click("Choose folder"); expect(container.querySelector('[role="alert"]')?.textContent).toContain("dialog unavailable");
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it("ends a tool's menu with the Command Center when the workspace offers it, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(ToolsHubView, { active: true, onSelectView: fixture.onSelectView, onTypeCommand: vi.fn(), onOpenTotp: fixture.onOpenTotp, onOpenBrowser: vi.fn() }))));
+  const row = [...container.querySelectorAll<HTMLElement>(".tools-hub-row")].find((node) => node.textContent?.includes("Ports"))!;
+  await act(async () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const labels = items.map(label);
+  expect(labels[0]).toBe("Open tool");
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
+  expect(labels.filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(labels).not.toContain("Search command history…");
+  const center = items.slice(-1)[0];
+  expect(center.previousElementSibling?.getAttribute("role")).toBe("separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(container.textContent).not.toContain("Local ports");
 });

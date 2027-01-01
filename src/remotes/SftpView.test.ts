@@ -26,6 +26,7 @@ import { sftpConnect, sftpDisconnect, sftpListDir, sftpPreviewTarget } from "../
 import { activateSftpTransferQueue, enqueueSftpTransfer } from "../remote/sftpTransfers";
 import { markHostDisconnected } from "../remote/connectionStore";
 import { SftpView } from "./SftpView";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { encodeSftpTarget } from "./sftpTarget";
 
 let root: Root; let container: HTMLDivElement;
@@ -127,4 +128,28 @@ it("ignores late directory contents after hiding the view", async () => {
   expect(container.textContent).not.toContain("stale-secret-name");
   expect(container.textContent).toContain("Browse remote files");
   expect(sftpConnect).toHaveBeenCalledTimes(1); expect(enqueueSftpTransfer).not.toHaveBeenCalled();
+});
+
+it("ends the remote folder's menu with the Command Center when the workspace offers it, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(SftpView, { host: reference, active: true, onClose }))));
+  await click("Connect & browse");
+  await act(async () => container.querySelector("main")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40 })));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = [...container.querySelectorAll<HTMLElement>('[role="menu"] button')];
+  const labels = items.map(label);
+  expect(labels[0]).toBe("Upload files…");
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
+  expect(labels.filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(labels).not.toContain("Search command history…");
+  const center = items.slice(-1)[0];
+  expect(center.previousElementSibling?.className).toBe("husk-context-menu-separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+  expect(sftpListDir).toHaveBeenCalledTimes(1);
 });

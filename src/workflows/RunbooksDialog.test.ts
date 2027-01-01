@@ -27,6 +27,7 @@ vi.mock("../fs", () => ({ writeFile: vi.fn(), readFileScoped: vi.fn() }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("../toast", () => ({ toast: vi.fn() }));
 import { RunbooksDialog } from "./RunbooksDialog";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { saveWorkflows } from "./store";
 import { captureWorkflowTarget, executeWorkflow, workflowTargetError } from "./execution";
 import { compileWorkflow } from "./params";
@@ -392,5 +393,29 @@ it("shows observed failure output without rerunning and stays closable if the re
   await act(async () => close.click());
   expect(document.querySelector('.workflow-dialog')).toBeNull();
   expect(container.querySelector('[inert]')).toBeNull();
+  expect(executeWorkflow).not.toHaveBeenCalled();
+});
+
+it("ends a library item's menu with the Command Center when the workspace offers it, after its own actions, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => { root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(RunbooksDialog, { inline: true, active: true }))); await vi.dynamicImportSettled(); });
+  const card = container.querySelector<HTMLElement>(".wf-library-item")!;
+  await act(async () => card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const labels = items.map(label);
+  expect(labels[0]).toBe("Pin to top");
+  expect(labels).toContain("Review & run…");
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
+  expect(labels.filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(labels).not.toContain("Search command history…");
+  const center = items.slice(-1)[0];
+  expect(center.previousElementSibling?.getAttribute("role")).toBe("separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
   expect(executeWorkflow).not.toHaveBeenCalled();
 });

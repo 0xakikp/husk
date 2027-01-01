@@ -34,6 +34,7 @@ vi.mock("./client", () => ({ isRepo: mock.isRepo, runGit: mock.runGit, repositor
   filePaths: (file: { path: string; originalPath?: string }) => file.originalPath ? [file.path, file.originalPath] : [file.path], stagePaths: (file: { path: string }) => [file.path],
 }));
 import { SourceControlPanel } from "./SourceControlPanel";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { clearState, markModified } from "../editor/dirtyStore";
 import { requestAiReview, takeAiReviewRequest } from "./aiReviewRequests";
 import type { GitFile, RepositorySnapshot } from "./client";
@@ -845,4 +846,24 @@ it("sends a finding to draft to the pull request it reviewed, in this repository
   await render(); await settle();
   await act(async () => requestAiReview({ kind: "pull", number: 7, head: "c".repeat(40), base: "refs/remotes/origin/main" })); await settle();
   expect(button("Stand-in draft")).toBeUndefined();
+});
+
+it("ends a changed file's menu with the Command Center when the workspace offers it, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(<CommandCenterContext.Provider value={open}><SourceControlPanel inline /></CommandCenterContext.Provider>));
+  const row = host.querySelector<HTMLElement>(".git-file-row");
+  expect(row).not.toBeNull();
+  await act(async () => row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(items.map(label)).toEqual(["View diff", "Stage file", "Copy relative path", "Command Center…"]);
+  const center = items.slice(-1)[0];
+  expect(center.previousElementSibling?.getAttribute("role")).toBe("separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(mock.stage).not.toHaveBeenCalled(); expect(mock.copy).not.toHaveBeenCalled();
 });

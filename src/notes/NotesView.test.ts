@@ -21,6 +21,7 @@ vi.mock("../explorer/iconResolver", () => ({ folderIconUrl: () => "" }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 
 import { NotesView } from "./NotesView";
+import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { getPinnedNotes, searchNotesContent } from "./store";
 import { expandVaultLensQuery } from "./notesAi";
 
@@ -184,4 +185,28 @@ it("lets the keyboard open a pinned note, with the pin as a separate control", a
   } finally {
     vi.mocked(getPinnedNotes).mockReturnValue([]);
   }
+});
+
+it("ends the vault menu with the Command Center when the workspace offers it, and never with Recall", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(NotesView, { inline: true }))));
+  const row = host.querySelector<HTMLElement>("[data-vault-item]");
+  expect(row).not.toBeNull();
+  await act(async () => row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 40 })));
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+  const labels = items.map(label);
+  expect(labels[0]).toBe("Edit note");
+  expect(labels.slice(-1)[0]).toBe("Command Center…");
+  expect(labels.filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(labels).not.toContain("Search command history…");
+  const center = items.slice(-1)[0];
+  expect(center.previousElementSibling?.className).toBe("husk-context-menu-separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
 });

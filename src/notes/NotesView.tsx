@@ -90,7 +90,10 @@ import {
   huskContextMenuContentClass,
   huskContextMenuDangerClass,
   huskContextMenuItemClass,
+  HuskContextMenuShortcut,
+  type MenuShortcut,
 } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 
 function noteTitle(name: string): string {
   return name.replace(/\.(md|mdx|txt)$/i, "");
@@ -155,12 +158,15 @@ type VaultClipboard = {
 function VaultContextAction({
   icon,
   label,
+  shortcut,
   onClick,
   danger = false,
   disabled = false,
 }: {
   icon: Parameters<typeof HugeiconsIcon>[0]["icon"];
   label: string;
+  /** Shown after the label and announced through aria-keyshortcuts. */
+  shortcut?: MenuShortcut;
   onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -170,6 +176,7 @@ function VaultContextAction({
       type="button"
       role="menuitem"
       disabled={disabled}
+      aria-keyshortcuts={shortcut?.aria}
       onClick={onClick}
       className={cn(
         huskContextMenuItemClass,
@@ -178,6 +185,7 @@ function VaultContextAction({
     >
       <HugeiconsIcon icon={icon} size={16} strokeWidth={1.7} className="shrink-0 opacity-80" />
       <span className="truncate">{label}</span>
+      {shortcut && <HuskContextMenuShortcut>{shortcut.label}</HuskContextMenuShortcut>}
     </button>
   );
 }
@@ -196,6 +204,7 @@ export function NotesView({
   onOpenNote?: (path: string, name: string, line?: number) => void;
 }) {
   const [tree, setTree] = useState<FileNode[]>([]);
+  const openCommandCenter = useOpenCommandCenter();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState(false);
@@ -1302,6 +1311,12 @@ export function NotesView({
             )}
             {vaultContext.target.kind === "root" && (
               <VaultContextAction icon={Refresh01Icon} label="Refresh Vault" onClick={() => { setVaultContext(null); void loadTree(); }} />
+            )}
+            {openCommandCenter && (
+              <>
+                <VaultContextDivider />
+                <VaultContextAction icon={Search01Icon} label="Command Center…" shortcut={commandCenterShortcut()} onClick={() => { setVaultContext(null); openCommandCenter(); }} />
+              </>
             )}
           </div>
         </>,

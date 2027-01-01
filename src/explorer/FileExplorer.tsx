@@ -27,6 +27,8 @@ import { clearMenuTypeahead, createMenuTypeahead, handleMenuKey } from "../compo
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ComputerTerminal02Icon, Delete02Icon, Edit02Icon, File02Icon, Folder01Icon, Link01Icon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
 import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Copy01Icon, FileAddIcon, FolderAddIcon, Search01Icon, MoreHorizontalIcon, GlobalIcon, FolderTreeIcon, Move01Icon } from "@hugeicons/core-free-icons";
+import { HuskContextMenuShortcut } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import { PanelHeader } from "../shell/PanelHeader";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem, DropdownMenuCheckboxItem } from "../components/ui/dropdown-menu";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -1095,6 +1097,7 @@ function ContextMenu({
   const close = useRef(onClose);
   close.current = onClose;
   const typeahead = useRef(createMenuTypeahead());
+  const openCommandCenter = useOpenCommandCenter();
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const menuElement = element.current;
@@ -1128,6 +1131,15 @@ function ContextMenu({
             {it.label}
           </button>
         ))}
+        {openCommandCenter && (
+          /* Last, as its own group, after the entry's own actions. */
+          <button type="button" className="ectx-item files-menu-group" role="menuitem" aria-keyshortcuts={commandCenterShortcut().aria}
+            onClick={() => { close.current(); openCommandCenter(); }}
+            onPointerMove={(event) => { if (event.pointerType !== "touch") event.currentTarget.focus({ preventScroll: true }); }}>
+            <HugeiconsIcon icon={Search01Icon} size={14} strokeWidth={1.6} aria-hidden="true" />
+            Command Center…<HuskContextMenuShortcut>{commandCenterShortcut().label}</HuskContextMenuShortcut>
+          </button>
+        )}
       </div>
     </>,
     document.body

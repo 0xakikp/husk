@@ -4,14 +4,17 @@ import {
   Copy01Icon,
   Scissor01Icon,
   ClipboardIcon,
+  Search01Icon,
   SelectIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import {
+  HuskContextMenuShortcut,
   huskContextMenuContentClass,
   huskContextMenuItemClass,
 } from "../components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 
 import type { editor as MonacoEditor } from "monaco-editor";
 import { ScreenAiPopover, type ScreenAiSelection } from "../ai/ScreenAiPopover";
@@ -26,6 +29,7 @@ interface EditorContextMenuProps {
 
 export function EditorContextMenu({ editor }: EditorContextMenuProps) {
   const prefs = usePrefs();
+  const openCommandCenter = useOpenCommandCenter();
   const [peek, setPeek] = useState<ScreenAiSelection | null>(null);
   const [menu, setMenu] = useState<{
     x: number;
@@ -204,6 +208,13 @@ export function EditorContextMenu({ editor }: EditorContextMenuProps) {
           editor?.trigger("editor", action, null);
         }}>{label}</button>
       ))}
+      {openCommandCenter && <>
+        <div className="husk-context-menu-separator" />
+        <button type="button" className={huskContextMenuItemClass} aria-keyshortcuts={commandCenterShortcut().aria} onClick={() => { handleClose(); openCommandCenter(); }}>
+          <HugeiconsIcon icon={Search01Icon} size={13} strokeWidth={1.5} />
+          Command Center…<HuskContextMenuShortcut>{commandCenterShortcut().label}</HuskContextMenuShortcut>
+        </button>
+      </>}
     </div>
     }
     </>
