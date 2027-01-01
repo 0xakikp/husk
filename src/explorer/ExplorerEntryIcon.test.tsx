@@ -77,3 +77,17 @@ it("limits colored artwork to Pitch Black and preserves forced-color outline vis
   expect(css).not.toMatch(/box-shadow|drop-shadow|animation:/);
   expect(css).not.toContain("files-entry-name");
 });
+
+it("draws Pitch Black's folders as outlines in the Files hue, and every icon as an outline in Monochrome", () => {
+  const css = readFileSync(new URL("./ExplorerEntryIcon.css", import.meta.url), "utf8");
+  const rule = (property: string) => css.match(new RegExp(`([^{}]+)\\{\\s*display: ${property};\\s*\\}`, "g")) ?? [];
+  const outlines = rule("block").join("\n");
+  const artwork = rule("none").join("\n");
+  for (const text of [outlines, artwork]) {
+    expect(text).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"])');
+    expect(text).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"][data-icons="mono"]');
+  }
+  // The folder hue itself is the sidebar's (SidebarHost.css), the same in every appearance.
+  const host = readFileSync(new URL("../shell/SidebarHost.css", import.meta.url), "utf8");
+  expect(host).toContain('.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {\n  color: var(--glyph-hue-files');
+});

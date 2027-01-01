@@ -48,13 +48,20 @@ it("marks the current note without an edge stripe and draws Notes folders with t
   expect(notes).not.toContain("folderIconUrl");
 });
 
-it("lines the Files tree's columns up with the Working Set's: a root file's icon at 22px", () => {
+it("lines the Files tree's columns up with the Working Set's and every sidebar's row inset", () => {
   const explorer = read("../explorer/FileExplorer.tsx");
-  expect(explorer).toContain("const indent = { paddingLeft: 6 + depth * 12 };");
-  expect(read("../explorer/WorkingSet.css")).toMatch(/\.working-set-open \{[^}]*padding: 0 0 0 22px;/);
-  // 6px indent + a 12px caret + 6px gap - 2px = 22px.
+  expect(explorer).toContain("const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + ${depth * 12}px)` });");
+  expect(explorer.match(/treeIndent\(depth\)/g)).toHaveLength(2);
+  const set = read("../explorer/WorkingSet.css");
+  // The inset + a 12px caret + 6px gap - 2px: a root file's icon 16px past the inset.
+  expect(set).toMatch(/\.working-set-open \{[^}]*padding: 0 0 0 calc\(var\(--glyph-side-row-pad-inline, 6px\) \+ 16px\);/);
   expect(rule(host, ".precision-sidebar-panel .enode")).toContain("gap: 6px");
   expect(rule(host, ".precision-sidebar-panel .enode-caret")).toMatch(/flex: 0 0 12px;[^}]*margin-inline-end: -2px;/);
+  // The Working Set's heading and group carets start on the same inset, and
+  // every sidebar's header title on the content edge it makes (8px + inset).
+  expect(set).toMatch(/\.working-set-head \{[^}]*padding: 0 0 0 var\(--glyph-side-row-pad-inline, 6px\);/);
+  expect(rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header")).toContain("padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));");
+  expect(rule(host, ".workspace-identity")).toContain("padding: 12px 12px 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));");
 });
 
 it("ends tree rows with the Working Set's status column and shares its git colours", () => {
@@ -68,10 +75,16 @@ it("ends tree rows with the Working Set's status column and shares its git colou
   expect(read("../explorer/FileExplorer.tsx")).toContain('const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };');
 });
 
-it("tints folders from the appearance accent in Carbon and Light only, leaving Graphite's palette and Pitch Black's artwork", () => {
-  const folders = host.slice(host.indexOf(':where(:root[data-glyph="carbon"], :root[data-glyph="light"])'));
-  expect(folders).toMatch(/^[^{]*\.explorer-entry-icon:where\(\[data-entry-icon="folder"\], \[data-entry-icon="folder-open"\]\) \{\s*color: color-mix\(in srgb, var\(--glyph-accent\) \d+%, var\(--glyph-secondary\)\);/);
+it("draws folders in the Files hue in every appearance, leaving Graphite's file palette and Pitch Black's file artwork", () => {
+  expect(rule(host, '.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"])'))
+    .toContain("color: var(--glyph-hue-files, var(--text-muted));");
+  // Files are slate, brightening on the selected row; no accent tint on icons.
+  expect(rule(host, ".precision-sidebar-panel .explorer-entry-icon")).toContain("color: var(--glyph-icon-neutral, var(--text-muted));");
+  expect(host).not.toMatch(/explorer-entry-icon[^{]*\{[^}]*--glyph-accent/);
   expect(host).toContain(':where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel');
+  expect(host).toContain('&:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-hue-files');
+  // Monochrome turns Graphite's per-type palette slate as well.
+  expect(host).toContain(':where(:root[data-icons="mono"]) .precision-sidebar-panel .explorer-entry-icon');
   expect(read("../explorer/ExplorerEntryIcon.css")).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color');
 });
 

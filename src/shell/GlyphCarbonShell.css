@@ -241,9 +241,12 @@
 :root[data-glyph] .precision-sidebar-panel {
   animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
 }
+/* Every sidebar's header: the Working Set heading's height, the title on
+   the sidebars' content edge (the container's 8px and the rows' inset) and
+   its actions on the rows' trailing edge. */
 :root[data-glyph] .precision-sidebar-panel .panel-header {
-  min-height: 34px;
-  padding: 4px 6px 4px 9px;
+  min-height: calc(var(--glyph-control-md) + 6px);
+  padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));
   border-bottom: 0;
   background: transparent;
 }

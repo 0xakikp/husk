@@ -299,7 +299,7 @@ it("shows the folder hint only in comfortable density and reserves the status an
   expect(css).toMatch(/\.working-set-action, \.working-set-action-slot \{ flex: 0 0 24px;/);
   // The heading's chevron sits in the status column and each group's count too.
   expect(css).toMatch(/\.working-set-chevron \{[^}]*flex: 0 0 16px;/);
-  expect(css).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 6px;/);
+  expect(css).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 var\(--glyph-side-row-pad-inline, 6px\);/);
 });
 
 it("keeps group headings in view over their rows, and gives each row's icon its feature's hue", () => {

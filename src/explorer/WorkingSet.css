@@ -3,9 +3,9 @@
    and each scrolls on its own (workingSetLayout.ts allocates the space): the
    set's heading and its group headings stay in view while its rows scroll.
    Its top edge is the boundary with the tree, a hairline with a short grip.
-   Rows share the tree's columns (a root file's icon sits at 22px: 6px indent,
-   12px caret, 4px gap), row height, corner and states, and end in fixed
-   status and action columns, so nothing moves on hover. */
+   Rows share the tree's columns (a root file's icon sits 16px past the
+   sidebar rows' inset: a 12px caret and 4px), row height, corner and states,
+   and end in fixed status and action columns, so nothing moves on hover. */
 .working-set {
   position: relative;
   flex: 0 0 auto;
@@ -80,7 +80,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 0 0 0 6px;
+  padding: 0 0 0 var(--glyph-side-row-pad-inline, 6px);
   border-radius: var(--glyph-radius-sm);
   color: var(--glyph-secondary, var(--text-muted));
   font: 560 12px/16px var(--font-sans);
@@ -129,7 +129,7 @@
   gap: 4px;
   width: 100%;
   min-height: calc(var(--glyph-node, 31px) - 5px);
-  padding: 0 29px 0 6px;
+  padding: 0 29px 0 var(--glyph-side-row-pad-inline, 6px);
   border-radius: var(--glyph-radius-sm);
   color: var(--glyph-secondary, var(--text-muted));
   font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);
@@ -169,7 +169,7 @@
   align-items: center;
   gap: 6px;
   min-height: var(--glyph-node, 31px);
-  padding: 0 0 0 22px;
+  padding: 0 0 0 calc(var(--glyph-side-row-pad-inline, 6px) + 16px);
   border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
   color: color-mix(in srgb, var(--glyph-text, var(--text)) 86%, var(--chrome-surface, transparent));
   font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans);

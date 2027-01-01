@@ -61,6 +61,7 @@ import { IS_MAC, IS_WINDOWS } from "../lib/platform";
 const REVEAL_LABEL = IS_MAC ? "Reveal in Finder" : IS_WINDOWS ? "Show in Explorer" : "Show in File Manager";
 
 const joinPath = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`;
+const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + ${depth * 12}px)` });
 const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
@@ -865,7 +866,9 @@ function Node({
     if (!result.ok) toast({ title: "Could not change terminal folder", message: result.message || "Select an idle matching terminal with an empty prompt, then try again.", variant: "info" });
   };
 
-  const indent = { paddingLeft: 6 + depth * 12 };
+  /* Every sidebar row's inset (glyph.css), then 12px a level: carets, icons
+     and names share columns with the Working Set and the other sidebars. */
+  const indent = treeIndent(depth);
 
   const transferItems = onMutated
     ? [
@@ -1078,7 +1081,7 @@ function EditRow({
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="enode enode-edit" style={{ paddingLeft: 6 + depth * 12 }}>
+    <div className="enode enode-edit" style={treeIndent(depth)}>
       <span className="enode-caret" />
       <ExplorerEntryIcon name={value || initial || ""} directory={directory} />
       <input

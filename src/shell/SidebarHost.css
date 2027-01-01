@@ -82,11 +82,12 @@
   background: var(--glyph-side-row-selected, var(--bg-elev));
   color: var(--foreground);
 }
-.precision-sidebar-panel .explorer-entry-icon { color: var(--text-muted); }
-.precision-sidebar-panel .enode.active .explorer-entry-icon { color: var(--foreground); }
-/* Columns shared with the Working Set: a 6px start (and 12px a level), the
-   12px caret and 4px to the icon, so a root file's icon sits at 22px in both
-   lists; the icon keeps 6px to its name. */
+.precision-sidebar-panel .explorer-entry-icon { color: var(--glyph-icon-neutral, var(--text-muted)); }
+.precision-sidebar-panel .enode.active .explorer-entry-icon { color: var(--glyph-icon-strong, var(--foreground)); }
+/* Columns shared with the Working Set and every sidebar: the sidebar rows'
+   inset (and 12px a level, FileExplorer.tsx), the 12px caret and 4px to the
+   icon, so a root file's icon sits 16px past the inset in both lists; the
+   icon keeps 6px to its name. */
 .precision-sidebar-panel .enode-caret { display: inline-flex; flex: 0 0 12px; align-items: center; justify-content: center; margin-inline-end: -2px; }
 /* Trailing status sits at the row's end, after the name. The git letter is
    the Working Set's and Source Control's status column: no chip, U for an
@@ -107,12 +108,12 @@
 .precision-sidebar-panel .enode-git[data-git="M"] { color: var(--glyph-git-modified, var(--chrome-accent, var(--primary))); }
 .precision-sidebar-panel .enode-git:is([data-git="A"], [data-git="U"]) { color: var(--glyph-git-added, var(--success, currentColor)); }
 .precision-sidebar-panel .enode-git[data-git="!"] { color: var(--glyph-git-conflict, var(--destructive, currentColor)); }
-/* Folders carry a quiet tint of the appearance's accent so structure reads
-   at a glance; files keep their muted ink. Graphite keeps its own palette
-   below and Pitch Black its artwork (ExplorerEntryIcon.css). Low specificity,
-   so the selected row's icon colour still wins. */
-:where(:root[data-glyph="carbon"], :root[data-glyph="light"]) .precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {
-  color: color-mix(in srgb, var(--glyph-accent) 42%, var(--glyph-secondary));
+/* Folders take the Files hue in every appearance (glyph.css, semantic
+   colour), so structure reads at a glance; files keep their muted slate, or
+   Graphite's muted per-type palette below. Pitch Black draws its folders the
+   same way and keeps its file artwork (ExplorerEntryIcon.css). */
+.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {
+  color: var(--glyph-hue-files, var(--text-muted));
 }
 .precision-sidebar-panel .enode.efile-modified { color: var(--chrome-accent, var(--primary)); }
 .precision-sidebar-panel .enode.efile-new { color: var(--success, #95c4a5); }
@@ -140,25 +141,36 @@
   & .enode-caret { color: var(--text-muted); }
   & .explorer-entry-icon {
     color: #b5c2d0;
-    &:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: #a6c8e6; }
+    &:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-hue-files, #a6c8e6); }
     &:where([data-entry-icon="code"]) { color: #92cfc4; }
     &:where([data-entry-icon="data"], [data-entry-icon="config"]) { color: #d6b780; }
     &:where([data-entry-icon="image"]) { color: #c5afe2; }
   }
+}
+/* Monochrome icons: Graphite's file palette gives way to the slate too. */
+:where(:root[data-icons="mono"]) .precision-sidebar-panel .explorer-entry-icon:where(:not([data-entry-icon="folder"], [data-entry-icon="folder-open"])) {
+  color: var(--glyph-icon-neutral, var(--text-muted));
 }
 .precision-sidebar-panel .files-search { font-size: 12px; }
 .precision-sidebar-panel :is(code, pre, .files-search-result-path, .files-search-result-text, .tools-hub-folder, .git-repo-path, .git-upstream:not(.git-upstream--none), .git-branch-picker, .git-file-name) {
   font-family: var(--font-mono);
 }
 
+/* The sidebar meets the well in a faint hairline, drawn only along the
+   well's straight edge (clear of its corners); Pitch Black, where both are
+   black, keeps a firmer one. */
 .precision-sidebar-resize {
   flex: 0 0 1px;
   width: 1px;
+  box-sizing: border-box;
+  padding-block: var(--glyph-radius-lg, 12px);
   cursor: col-resize;
-  background: var(--chrome-border, var(--border));
+  background: var(--glyph-edge-faint, var(--chrome-border, var(--border)));
+  background-clip: content-box;
   outline: none;
   z-index: 3;
 }
+:root[data-glyph="pitch-black"] .precision-sidebar-resize { background-color: var(--glyph-edge); }
 
 /* The divider itself stays one pixel. Its transparent 11px target is usable
    without adding a visual gutter, glowing grip or gap between surfaces. */
@@ -242,16 +254,16 @@
 /* Workspace identity above every sidebar view (CORE aside): the workspace's
    mark, its name and where it is. The mark is a neutral tile, the rail card's
    material, whose initial takes the Files hue (a workspace is a folder) and
-   keeps the Glyph leaf corners. Its left edge sits on the Files tree's caret
-   column (14px) and the name on its names (52px). Density changes the
-   block's height, never its type. */
+   keeps the Glyph leaf corners. Its left edge sits on the sidebars' content
+   edge (the Files tree's carets) and the name on the tree's names. Density
+   changes the block's height, never its type. */
 .workspace-identity {
   display: flex;
   flex: 0 0 auto;
   min-width: 0;
   align-items: center;
   gap: var(--glyph-space-2, 8px);
-  padding: 12px 12px 8px 14px;
+  padding: 12px 12px 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));
 }
 .workspace-identity-mark {
   display: grid;

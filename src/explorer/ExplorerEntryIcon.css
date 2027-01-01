@@ -23,9 +23,15 @@
   background: var(--explorer-colored-icon) center / contain no-repeat;
   filter: saturate(.8) brightness(1.12);
 }
-:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"]) .explorer-entry-color {
-  filter: saturate(.55) brightness(1.05);
-  opacity: .9;
+/* Folders keep the Files hue here too (glyph.css, semantic colour): their
+   outline, not artwork. Monochrome icons bring every outline back. */
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"]) .explorer-entry-outline,
+:root[data-theme="dark"][data-dark-theme="pitch-black"][data-icons="mono"] .explorer-entry-outline {
+  display: block;
+}
+:root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"]) .explorer-entry-color,
+:root[data-theme="dark"][data-dark-theme="pitch-black"][data-icons="mono"] .explorer-entry-color {
+  display: none;
 }
 
 /* Preserve the system's contrast palette when forced colors are requested. */
