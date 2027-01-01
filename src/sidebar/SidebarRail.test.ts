@@ -21,7 +21,7 @@ it.each(["tools-hub", "docker", "kubernetes", "tailscale"] as const)("keeps Tool
   expect(container.querySelectorAll(".sidebar-rail-button.is-active")).toHaveLength(1);
   expect(container.querySelector('[aria-label="Plugins"]')).toBeNull();
 });
-it("moves the accent state with the selected destination", async () => {
+it("moves the selected state with the selected destination", async () => {
   const select = vi.fn();
   await act(async () => root.render(createElement(SidebarRail, { view: "tools-hub", onSelectView: select })));
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: select })));
@@ -215,4 +215,22 @@ it("draws the rail as one floating card whose footprint the fold and the sidebar
   expect(rail).not.toMatch(/box-shadow|drop-shadow|backdrop-filter/);
   // One ring: focus comes from glyph.css, never restated here.
   expect(rail).not.toMatch(/outline/);
+});
+
+it("marks the open destination by its fill and icon alone, with no accent key", () => {
+  const rail = readFileSync(resolve("src/sidebar/SidebarRail.css"), "utf8");
+  // The strip beside the selected button is gone; the fill carries the state.
+  expect(rail).not.toMatch(/is-active::before/);
+  expect(rail).not.toMatch(/content: "";/);
+  // The selection a step deeper, from the shared selection token and accent.
+  expect(rail).toContain("--rail-selected: color-mix(in srgb, var(--glyph-accent, var(--chrome-accent, var(--primary))) 8%, var(--glyph-selection, var(--glyph-side-row-selected)));");
+  const active = rail.match(/\n(:root\[data-glyph\] \.sidebar-rail button\.sidebar-rail-button\.is-active,\n\.sidebar-rail-button\.is-active,\n\.sidebar-rail-button\.is-active:hover) \{([^}]*)\}/);
+  expect(active?.[2]).toContain("background: var(--rail-selected);");
+  // Pitch Black's older rule (0,5,0) yields to the rail's element-typed one.
+  const pitch = readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8");
+  if (pitch.includes(".sidebar-rail-button.is-active")) expect(active?.[1]).toContain("button.sidebar-rail-button.is-active");
+  // The open icon takes its full hue (rail-hue), so colour never stands alone:
+  // the button is pressed (aria-pressed) and forced colours draw an edge.
+  expect(rail).toMatch(/\.sidebar-rail-button:is\(:hover, :focus-visible, \.is-active, \[data-state="open"\]\) > svg \{\s*color: var\(--rail-hue\);/);
+  expect(rail).toMatch(/@media \(forced-colors: active\) \{\s*\.sidebar-rail-button\.is-active \{ border: 1px solid Highlight; \}/);
 });

@@ -15,6 +15,11 @@
   --rail-edge: var(--glyph-edge-faint);
   /* The pointer's row tone (interaction.css), translucent so it reads on the card. */
   --row-hover-fill: color-mix(in srgb, var(--glyph-text, var(--foreground)) 6%, transparent);
+  /* The open destination: the selection a step deeper (8% more accent), as
+     the fill alone now marks it. On the card the rows' own selection would
+     sit barely above the hover tone in Graphite, Pitch Black and Light; this
+     holds about 1.4:1 or more against the card in every appearance. */
+  --rail-selected: color-mix(in srgb, var(--glyph-accent, var(--chrome-accent, var(--primary))) 8%, var(--glyph-selection, var(--glyph-side-row-selected)));
   position: relative;
   z-index: 2;
   display: flex;
@@ -42,8 +47,9 @@
 }
 
 /* A destination: quiet at rest, the pointer's translucent tone on hover, a
-   deeper one while pressed, and the sidebar rows' selection while its panel
-   is open, keyed by a short accent line. Focus is the shared ring. */
+   deeper one while pressed, and the rail's selection with its icon in full
+   hue while its panel is open: no accent key beside it. Focus is the shared
+   ring. */
 .sidebar-rail-button {
   /* Slate by default; a destination with an identity hue (data-hue) shows it
      in the quiet mix at rest and in full on hover, focus or while open. */
@@ -61,21 +67,13 @@
 .sidebar-rail-button:active:not(.is-active) {
   background-color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent);
 }
+/* The element type outranks Pitch Black's older rail rule (appearanceThemes.css),
+   whose faint AMOLED selection needed the key line. */
+:root[data-glyph] .sidebar-rail button.sidebar-rail-button.is-active,
 .sidebar-rail-button.is-active,
 .sidebar-rail-button.is-active:hover {
-  background: var(--glyph-side-row-selected, color-mix(in srgb, var(--chrome-accent, var(--primary)) 12%, transparent));
+  background: var(--rail-selected);
   color: var(--text-strong, var(--foreground));
-}
-.sidebar-rail-button.is-active::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 2px;
-  height: 16px;
-  border-radius: 0 2px 2px 0;
-  background: var(--glyph-accent, var(--chrome-accent, var(--primary)));
-  transform: translateY(-50%);
 }
 .sidebar-rail-button > svg {
   color: var(--rail-rest);
@@ -120,4 +118,10 @@
 }
 
 .sidebar-rail-tip { gap: 8px; }
+
+/* Forced colours drop fills and hues: a system-colour edge marks the open
+   destination instead. */
+@media (forced-colors: active) {
+  .sidebar-rail-button.is-active { border: 1px solid Highlight; }
+}
 .sidebar-rail-tip-meta { color: var(--glyph-secondary, var(--muted-foreground)); }
