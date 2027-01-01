@@ -89,7 +89,7 @@ it("names whatever tab is active, and a lone pane needs no count", async () => {
   const file = { path: "/w/src/main.rs", name: "main.rs", content: "", dirty: false } as ComponentProps<typeof TabBar>["openFiles"][number];
   await render({ focusMode: true, openFiles: [file], active: { kind: "file", path: file.path } });
   expect(capsule()!.getAttribute("aria-label")).toBe("main.rs. Show all tabs");
-  expect(capsule()!.querySelector("img.glyph-focus-icon")).not.toBeNull();
+  expect(capsule()!.querySelector(".glyph-focus-icon.explorer-entry-icon")?.getAttribute("data-entry-icon")).toBe("code");
   await render({ focusMode: true, aiOpen: true, active: { kind: "ai" } });
   expect(capsule()!.getAttribute("aria-label")).toBe(`${BRAND.ask}. Show all tabs`);
   await render({ focusMode: true, settingsOpen: true, active: { kind: "settings" } });

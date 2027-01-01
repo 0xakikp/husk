@@ -1062,7 +1062,7 @@ export function TabBar({
             mounted, hidden, so nothing in it is lost (FocusBar.css). */}
         {focusMode && (
           <FocusBar
-            target={focusBarTarget(active, termTabs, openFiles, indicators, previews)}
+            target={focusBarTarget(active, termTabs, openFiles, indicators, previews, remoteTabs)}
             navigatorOpen={focusNavigatorOpen}
             onOpenNavigator={onShowAllTabs}
             onExit={onExitFocus}
@@ -1315,7 +1315,7 @@ function TrailingActions({ controls }: { controls: PaneControls | null }) {
 
 /* What the Focus Capsule names: the active tab, a terminal's pane count, and
    the state dot the tab's chip would show. */
-function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenFile[], indicators: TabIndicators, previews: readonly Preview[] = NO_PREVIEWS): FocusBarTarget {
+function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenFile[], indicators: TabIndicators, previews: readonly Preview[] = NO_PREVIEWS, remoteTabs: ReadonlyMap<number, readonly string[]> = NO_REMOTE_TABS): FocusBarTarget {
   switch (active.kind) {
     case "term": {
       const tab = termTabs.find((t) => t.id === active.id);
@@ -1323,6 +1323,7 @@ function focusBarTarget(active: ActiveTab, termTabs: TermTab[], openFiles: OpenF
         kind: "term",
         title: tab?.title ?? "Terminal",
         panes: tab ? leafIds(tab.root).length : 1,
+        remoteHosts: remoteTabs.get(active.id),
         indicator: indicators.running.has(active.id) ? "running" : undefined,
       };
     }
@@ -1376,6 +1377,7 @@ function PaneActions({ controls }: { controls: PaneControls }) {
 }
 
 const NO_PREVIEWS: readonly Preview[] = [];
+const NO_REMOTE_TABS: ReadonlyMap<number, readonly string[]> = new Map();
 
 /** A preview tab's address, for hover text and Copy address. */
 function previewAddress(preview: Preview): string | null {

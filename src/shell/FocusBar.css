@@ -89,8 +89,13 @@
   display: inline-flex;
   flex: none;
 }
-.glyph-focus-icon { flex: none; width: 13px; height: 13px; color: var(--text-muted); }
-:root[data-glyph] .glyph-focus-icon { width: 15px; height: 15px; color: var(--glyph-secondary); }
+.glyph-focus-icon { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
+/* The tab's icon box and identity hue (glyph.css, semantic colour); the
+   utilities stay slate. */
+:root[data-glyph] .glyph-focus-icon { width: var(--glyph-icon-sm); height: var(--glyph-icon-sm); color: var(--glyph-icon-neutral); }
+:root[data-glyph] .glyph-focus-identity[data-hue="files"] .glyph-focus-icon { color: var(--glyph-hue-files); }
+:root[data-glyph] .glyph-focus-identity[data-hue="glyph"] .glyph-focus-icon { color: var(--glyph-hue-glyph); }
+:root[data-glyph] .glyph-focus-identity[data-hue="connect"] .glyph-focus-icon { color: var(--glyph-hue-connect); }
 /* The tab strip's own dot, as a badge: accent while a command runs. */
 .glyph-focus-state {
   position: absolute;

@@ -11,7 +11,7 @@ vi.mock("@/lib/platform", () => ({
   get USE_CUSTOM_WINDOW_CONTROLS() { return !platform.mac; },
 }));
 vi.mock("./AppHeader", () => ({ WindowControls: () => createElement("div", { className: "husk-window-controls" }) }));
-vi.mock("../explorer/iconResolver", () => ({ fileIconUrl: (name: string) => `icon:${name}` }));
+vi.mock("../explorer/iconResolver", () => ({ fileIconUrl: (name: string) => `icon:${name}`, folderIconUrl: (name: string) => `folder:${name}` }));
 
 import { FocusBar } from "./FocusBar";
 
@@ -68,8 +68,25 @@ describe("Focus Capsule", () => {
     expect(state()).toBeNull();
     await render({ target: { kind: "file", title: "index.ts", fileName: "index.ts", indicator: "modified" } });
     expect(capsule().getAttribute("aria-label")).toBe("index.ts, unsaved changes. Show all tabs");
-    expect(host.querySelector<HTMLImageElement>("img.glyph-focus-icon")?.getAttribute("src")).toBe("icon:index.ts");
+    // The tab's own icon: the Explorer's type icon in the Files hue, its artwork in Pitch Black.
+    const icon = host.querySelector<HTMLElement>(".glyph-focus-icon.explorer-entry-icon")!;
+    expect(icon.dataset.entryIcon).toBe("code");
+    expect(icon.getAttribute("style")).toContain("icon:index.ts");
+    expect(icon.closest(".glyph-focus-identity")!.getAttribute("data-hue")).toBe("files");
+    expect(host.querySelector("img")).toBeNull();
     expect(state()!.getAttribute("data-state")).toBe("modified");
+  });
+
+  it("names a remote shell as its tab does, with the Remotes icon in cyan", async () => {
+    await render({ target: { kind: "term", title: "deploy", panes: 1, remoteHosts: ["prod-1"], indicator: "running" } });
+    expect(capsule().getAttribute("aria-label")).toBe("deploy, remote: prod-1, running. Show all tabs");
+    expect(host.querySelector(".glyph-focus-identity")!.getAttribute("data-hue")).toBe("connect");
+    await render({ target: { kind: "term", title: "deploy", panes: 2, remoteHosts: [] } });
+    expect(capsule().getAttribute("aria-label")).toBe("deploy, 2 panes, remote. Show all tabs");
+    await render({ target: { kind: "term", title: "api", panes: 1 } });
+    expect(host.querySelector(".glyph-focus-identity")!.hasAttribute("data-hue")).toBe(false);
+    await render({ target: { kind: "ai", title: "Ask Glyph" } });
+    expect(host.querySelector(".glyph-focus-identity")!.getAttribute("data-hue")).toBe("glyph");
   });
 
   it("keeps a long title whole for its tooltip and accessible name while the pill shortens it", async () => {
