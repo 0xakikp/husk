@@ -1,59 +1,76 @@
 /* App.css intentionally resets native buttons outside Tailwind's layers.
-   Keep these local action styles unlayered too, without changing other panels. */
+   Keep these local action styles unlayered too, without changing other panels.
+   An action is a quiet outlined button in the small type at the medium
+   weight; Delete speaks in the danger ink beside its words. The pointer's
+   tone is interaction.css's and focus the shared ring (glyph.css). */
 .timeline-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  box-sizing: border-box;
+  min-height: var(--glyph-control-sm, 24px);
+  padding: 2px 8px;
+  border: 1px solid var(--glyph-edge, var(--border));
   border-radius: var(--glyph-radius-sm);
-  background: color-mix(in srgb, var(--primary) 7%, transparent);
-  color: var(--primary);
-  font-size:11px;
-  line-height: 1.5;
+  background: transparent;
+  color: var(--glyph-text, var(--foreground));
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.5 var(--font-sans);
   transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 .timeline-action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
-}
-.timeline-action:focus-visible {
-  outline: 1px solid var(--primary);
-  outline-offset: 2px;
+  background: var(--action-hover-fill, var(--hover));
+  border-color: var(--glyph-edge-strong, var(--border));
 }
 .timeline-action:disabled { cursor: default; opacity: 0.5; }
-.timeline-action-danger { --primary: var(--destructive); }
-.timeline-action-neutral { --primary: var(--muted-foreground); }
-/* Events are the shared sidebar rows (glyph.css): one corner, the pointer's
-   hover (interaction.css), commands picked for a workflow draft as the
-   selection, and an open event as a quiet raised card, not an accent frame.
-   Day headings take the sidebar heading voice on the panel's own surface. */
+.timeline-action-danger { color: var(--glyph-status-danger, var(--destructive)); }
+.timeline-action-neutral { color: var(--glyph-secondary, var(--muted-foreground)); }
+/* Events are the shared sidebar rows (glyph.css): one corner, the rows'
+   padding and type, the pointer's hover (interaction.css), commands picked
+   for a workflow draft as the selection, and an open event as a quiet raised
+   card, not an accent frame. Day headings take the sidebar heading voice on
+   the panel's own surface. */
 .timeline-event, .timeline-event-toggle { border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); }
+.timeline-event-toggle { gap: 6px; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px); }
 .timeline-event-toggle:hover { background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 5%, transparent)); }
-.timeline-event-toggle[aria-expanded="true"] { color: var(--primary); }
 .timeline-event[data-expanded] { border-color: var(--glyph-edge-faint, var(--border)); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 3%, transparent); }
 .timeline-event[data-selected] { background: var(--glyph-side-row-selected, color-mix(in srgb, var(--primary) 10%, transparent)); }
-.timeline-day-heading { position: sticky; top: 0; z-index: 1; min-height: 24px; padding: 4px var(--glyph-side-row-pad-inline, 6px); background: var(--chrome-surface, var(--background)); color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
+.timeline-event-check { margin-inline-start: var(--glyph-side-row-pad-inline, 6px); }
+/* The time in meta type and a fixed mark column, so summaries line up. The
+   marks are the Timeline's slate (glyph.css, semantic colour) and an outcome
+   takes its status colour beside its shape, ✓ or ✕. The disclosure is a
+   slate control, brighter under the pointer and the accent while open. */
+.timeline-event-time { flex: none; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); font-variant-numeric: tabular-nums; }
+.timeline-event-mark { flex: 0 0 12px; color: var(--glyph-icon-neutral, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); text-align: center; }
+.timeline-event-mark[data-tone="success"] { color: var(--glyph-status-success, var(--status-success)); }
+.timeline-event-mark[data-tone="danger"] { color: var(--glyph-status-danger, var(--destructive)); }
+.timeline-event-summary { color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent)); font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans); }
+.timeline-event-chevron { flex: none; color: var(--glyph-icon-neutral, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); transition: color var(--motion-fast) var(--motion-ease); }
+.timeline-event-toggle:hover .timeline-event-chevron { color: var(--glyph-icon-strong, var(--foreground)); }
+.timeline-event-toggle[aria-expanded="true"] .timeline-event-chevron { color: var(--glyph-accent, var(--primary)); }
+.timeline-event-details { padding: 4px var(--glyph-side-row-pad-inline, 6px) 12px; font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
+.timeline-day-heading { position: sticky; top: 0; z-index: 1; min-height: 24px; padding: 4px var(--glyph-side-row-pad-inline, 6px); background: var(--chrome-surface, var(--background)); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0; }
+/* Filters are the Command Center's filter chips, as Files' search modes are
+   (FileExplorer.css): small type at the medium weight, pressed on the
+   search selection. */
 .timeline-filter {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 26px;
-  padding: 3px 7px;
-  border: 1px solid transparent;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 0;
   border-radius: var(--glyph-radius-sm);
   color: var(--muted-foreground);
-  background: transparent;
-  font: 11px/1.4 var(--font-sans);
+  background: var(--glyph-search-hover, transparent);
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.2 var(--font-sans);
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-.timeline-filter:hover { background: var(--hover); color: var(--foreground); }
-.timeline-filter[aria-pressed="true"] { border-color: var(--border); background: var(--muted); color: var(--foreground); }
-.timeline-filter:focus-visible { outline: 1px solid var(--primary); outline-offset: 1px; }
-.timeline-event-success { color: #95c4a5; }
-.timeline-event-git { color: #b6a0cf; }
-[data-theme="light"] .timeline-event-success { color: #21683a; }
-[data-theme="light"] .timeline-event-git { color: #7047a0; }
+.timeline-filter:hover { color: var(--foreground); }
+.timeline-filter[aria-pressed="true"] { background: var(--glyph-search-selected, var(--hover)); color: var(--text-strong, var(--foreground)); }
+.timeline-search { margin-top: 8px; }
+.timeline-empty { padding: 32px var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); text-align: center; }
+/* The footer's words start on the sidebars' content edge (8px + the inset). */
+.timeline-footer { padding: 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px)); border-top: 1px solid var(--glyph-edge-faint, var(--border)); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/1.5 var(--font-sans); }
 @media (prefers-reduced-motion: reduce) {
   .timeline-action { transition: none; }
 }

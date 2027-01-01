@@ -105,7 +105,7 @@ it("speaks in one sentence-case heading voice in every sidebar view", () => {
   expect(rule(strip(read("../tools-hub/ToolsHubView.css")), ".tools-hub h3")).toMatch(voice);
   expect(rule(strip(read("../workflows/workflowLibrary.css")), ".wf-library-heading")).toMatch(voice);
   expect(rule(strip(read("../notes/NotesView.css")), ".notes-section-heading")).toMatch(meta);
-  expect(rule(strip(read("../timeline/TimelineView.css")), ".timeline-day-heading")).toMatch(voice);
+  expect(rule(strip(read("../timeline/TimelineView.css")), ".timeline-day-heading")).toMatch(meta);
   expect(rule(strip(read("../remotes/RemotesView.css")), ".remote-section-heading")).toMatch(voice);
   for (const path of ["../tools-hub/ToolsHubView.css", "../workflows/workflowLibrary.css"]) expect(strip(read(path)), path).not.toContain("uppercase");
   expect(read("../notes/NotesView.tsx")).not.toMatch(/notes-section-heading[^"]*uppercase|uppercase tracking-\[0\.12em\] text-muted-foreground">\s*<HugeiconsIcon/);
@@ -118,6 +118,7 @@ it("leaves keyboard focus to the one shared ring instead of thinner restated one
   const files = [
     "./SidebarHost.css", "./PanelHeader.css", "../explorer/FileExplorer.css", "../notes/NotesView.css",
     "../workflows/workflowLibrary.css", "../workflows/workflowUi.css", "../tools-hub/ToolsHubView.css",
+    "../timeline/TimelineView.css",
   ];
   for (const path of files) expect(strip(read(path)), path).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
   // The tree's treeitems are buttons, so the shared ring draws on them.

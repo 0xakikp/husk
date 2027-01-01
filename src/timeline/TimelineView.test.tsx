@@ -109,7 +109,11 @@ it("shows load errors with retry instead of a misleading empty or previous timel
   expect(host.textContent).not.toContain("private path"); await click("Retry"); expect(host.textContent).toContain("Ran pnpm test");
 });
 it("resets workflow selection on filters and builds selected commands in chronological order", async () => {
-  mock.query.mockResolvedValue([event(2, "pnpm build"), event(1, "pnpm test")]); await render(); await click("Create workflow from Timeline commands");
+  mock.query.mockResolvedValue([event(2, "pnpm build"), event(1, "pnpm test")]); await render();
+  // The selection mode is a toggle, and says so.
+  expect(button("Create workflow from Timeline commands").getAttribute("aria-pressed")).toBe("false");
+  await click("Create workflow from Timeline commands");
+  expect(button("Create workflow from Timeline commands").getAttribute("aria-pressed")).toBe("true");
   const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
   await act(async () => { boxes[0].click(); boxes[1].click(); });
   await click("review workflow"); expect(mock.stage).toHaveBeenCalledWith(expect.objectContaining({ steps: ["pnpm test", "pnpm build"] }));

@@ -4,12 +4,14 @@ import { cn } from "../lib/utils";
 import { timelinePresentation } from "./presentation";
 import type { TimelineEvent } from "./store";
 
-const glyphs: Record<string, { glyph: string; color: string }> = {
-  command: { glyph: "✓", color: "timeline-event-success" },
-  command_failed: { glyph: "✕", color: "text-destructive" },
-  ai: { glyph: "✦", color: "text-primary" },
-  git: { glyph: "⌥", color: "timeline-event-git" },
-  file: { glyph: "✎", color: "text-muted-foreground" },
+/* Event marks (glyph.css, semantic colour): an outcome takes its status
+   colour beside its shape, ✓ or ✕; every other kind is the Timeline's slate. */
+const glyphs: Record<string, { glyph: string; tone?: "success" | "danger" }> = {
+  command: { glyph: "✓", tone: "success" },
+  command_failed: { glyph: "✕", tone: "danger" },
+  ai: { glyph: "✦" },
+  git: { glyph: "⌥" },
+  file: { glyph: "✎" },
 };
 
 export function TimelineEventRow({ event, expanded, onExpand, selecting, selectable, selected, onSelect }: {
@@ -24,7 +26,7 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
   const detailsId = useId();
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "error">("idle");
   const detail = useMemo(() => timelinePresentation(event), [event]);
-  const { glyph, color } = glyphs[event.event_type] ?? { glyph: "·", color: "text-muted-foreground" };
+  const { glyph, tone } = glyphs[event.event_type] ?? { glyph: "·" };
   const date = new Date(event.ts * 1_000);
   useEffect(() => {
     if (copyState !== "copied") return;
@@ -38,20 +40,20 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
         {selecting ? (
           <input type="checkbox" aria-label={`Select ${detail.summary}`} checked={selected} disabled={!selectable} onChange={onSelect}
             title={selectable ? "Include in workflow draft" : "Only safe, successful, complete commands can be selected"}
-            className="ml-1.5 size-3 shrink-0 accent-primary disabled:opacity-30" />
+            className="timeline-event-check size-3 shrink-0 accent-primary disabled:opacity-30" />
         ) : null}
         <button type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={onExpand}
-          className="timeline-event-toggle group flex min-w-0 flex-1 items-baseline gap-1.5 px-1.5 py-1.5 text-left transition-colors">
-          <time dateTime={date.toISOString()} className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          className="timeline-event-toggle flex min-w-0 flex-1 items-baseline text-left">
+          <time dateTime={date.toISOString()} className="timeline-event-time">
             {date.toLocaleTimeString(undefined, { hour12: false, hour: "2-digit", minute: "2-digit" })}
           </time>
-          <span aria-hidden="true" className={cn("shrink-0 text-[11px]", color)}>{glyph}</span>
-          <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{detail.summary}</span>
-          <span aria-hidden="true" className={cn("shrink-0 text-[11px] text-muted-foreground group-hover:text-primary", expanded && "text-primary")}>{expanded ? "⌄" : "›"}</span>
+          <span aria-hidden="true" className="timeline-event-mark" data-tone={tone}>{glyph}</span>
+          <span className="timeline-event-summary min-w-0 flex-1 truncate">{detail.summary}</span>
+          <span aria-hidden="true" className="timeline-event-chevron">{expanded ? "⌄" : "›"}</span>
         </button>
       </div>
       {expanded ? (
-        <div id={detailsId} className="space-y-2 px-2.5 pb-3 pt-1 text-[11px]">
+        <div id={detailsId} className="timeline-event-details space-y-2">
           <div className="text-[11px] leading-relaxed text-muted-foreground">{date.toLocaleString()}</div>
           <pre className="m-0 select-text whitespace-pre-wrap break-words rounded border border-border/50 bg-background/35 p-2 font-mono text-[12px] leading-relaxed text-foreground [overflow-wrap:anywhere]">{detail.command?.command ?? detail.summary}</pre>
           {detail.fields.length > 0 ? <dl className="space-y-1">

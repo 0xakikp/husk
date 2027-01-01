@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Delete02Icon, Folder01Icon, InformationCircleIcon, TimelineListIcon, WorkflowCircle01Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Folder01Icon, InformationCircleIcon, Search01Icon, TimelineListIcon, WorkflowCircle01Icon } from "@hugeicons/core-free-icons";
 
 import { cn } from "../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -346,12 +346,11 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               }}
               title="Select successful commands and turn them into a reviewed workflow"
               className={cn(
-                "panel-header-action rounded-md border transition-colors",
-                selectingCommands
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border/50 text-muted-foreground hover:border-primary/30 hover:text-foreground",
+                "panel-header-action transition-colors",
+                selectingCommands ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground",
               )}
               aria-label="Create workflow from Timeline commands"
+              aria-pressed={selectingCommands}
             >
               <HugeiconsIcon icon={WorkflowCircle01Icon} size={16} strokeWidth={1.7} />
             </button>
@@ -401,15 +400,19 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               aria-pressed={filter === f.id}
               className="timeline-filter"
             >
-              <span aria-hidden="true" className="shrink-0 text-[11px]">{f.glyph}</span>
+              <span aria-hidden="true" className="shrink-0">{f.glyph}</span>
               <span className="truncate">{f.label}</span>
             </button>
           ))}
         </div>
-        <input type="search" aria-label="Search loaded timeline events" placeholder="Search loaded events…" value={search}
-          onChange={(event) => { setSearch(event.target.value); setSelectedCommandIds(new Set()); }}
-          className="mt-2 w-full min-w-0 rounded-md border border-border/55 bg-background/30 px-2 py-1.5 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-primary/45 focus:outline-none" />
-        {confirmClear ? <div role="group" aria-label="Confirm timeline deletion" className="mt-2 space-y-2 rounded-md border border-red-400/30 bg-red-400/[0.04] p-2 text-[11px]">
+        {/* The shared inline search field (glyph.css "Search"), as Files' is. */}
+        <div className="glyph-search timeline-search">
+          <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="glyph-search-icon" aria-hidden="true" />
+          <input type="search" aria-label="Search loaded timeline events" placeholder="Search loaded events…" value={search}
+            onChange={(event) => { setSearch(event.target.value); setSelectedCommandIds(new Set()); }}
+            className="glyph-search-input" />
+        </div>
+        {confirmClear ? <div role="group" aria-label="Confirm timeline deletion" className="mt-2 space-y-2 rounded-md border border-destructive/30 bg-destructive/[0.04] p-2 text-[12px]">
           <p className="m-0 break-words leading-relaxed">Delete all Timeline entries for <strong>{baseName(effectiveRoot)}</strong>? This cannot be undone. Terminal output and shell history stay intact.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={clearing} onClick={() => setConfirmClear(false)} className="timeline-action timeline-action-neutral">Cancel</button>
@@ -433,7 +436,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         ) : loading ? (
           <EmptyState text="loading…" />
         ) : error ? (
-          <div role="alert" className="px-3 py-8 text-center text-[11px] text-muted-foreground">
+          <div role="alert" className="timeline-empty">
             Could not load this timeline.
             <div className="mt-2"><button type="button" className="timeline-action" onClick={() => { setLoading(true); void load(); }}>Retry</button></div>
           </div>
@@ -479,7 +482,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         {!loading && !error && events.length >= limit && limit < 1_000 ? <button type="button" onClick={() => setLimit((value) => Math.min(1_000, value + 200))} className="timeline-action my-2 w-full">Load 200 more</button> : null}
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-border/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+      <div className="timeline-footer shrink-0 space-y-1">
         <div>{needle ? `${visibleEvents.length} matches · ${events.length} loaded` : `${events.length} loaded · last 90 days`}{events.length >= 1_000 ? " · latest 1,000 per filter" : ""}</div>
         <div title="Stored locally in ~/.husk/state.sqlite. Expired entries are pruned on the next write.">Local summaries · click an entry for details</div>
       </div>
@@ -488,5 +491,5 @@ export function TimelineView({ inline }: { inline?: boolean }) {
 }
 
 function EmptyState({ text }: { text: string }) {
-  return <div className="px-3 py-8 text-center text-[11px] leading-relaxed text-muted-foreground">{text}</div>;
+  return <div className="timeline-empty">{text}</div>;
 }
