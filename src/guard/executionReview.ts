@@ -169,6 +169,9 @@ function componentFor(target: InfraTarget, elsewhere: boolean, observed: Observe
   }
   if (target.kind === "kubernetes-context") return [{ ...base, value: observed?.kubernetes?.context ?? null }];
   if (target.kind === "other" && target.scope === "docker-context") {
+    // Named in the command, the default context is this computer’s own engine
+    // only if the terminal exports no DOCKER_HOST, which Docker uses for it.
+    if (target.value === "default") return observed?.dockerHost === false ? [] : [{ ...base, value: null }];
     // The default context is this computer’s own engine.
     if (observed?.docker?.context === "default") return [];
     return [{ ...base, value: observed?.docker?.context ?? null }];
@@ -341,9 +344,10 @@ function buildFacts(command: string, review: { classification: CommandClassifica
       note: evidence.scopeToken ? "This session only; a restart or reconnect needs a new review" : "Glyph could not verify this terminal’s session" });
   const location = evidence.location;
   facts.push(location.kind === "local"
-    ? { id: "host", label: "Runs on", value: "This computer", status: "verified" }
+    ? { id: "host", label: "Runs on", value: "This computer", status: evidence.verified ? "verified" : "unverified", ...(evidence.verified ? {} : { note: `Not proved: ${evidence.reason}` }) }
     : location.kind === "ssh"
-      ? { id: "host", label: "Runs on", value: `${location.host} (SSH)`, status: "verified", note: "The SSH host this terminal reported" }
+      // The name typed after ssh; SSH's own configuration may send it elsewhere.
+      ? { id: "host", label: "Runs on", value: `${location.host} (SSH)`, status: "unverified", note: "The host name typed for SSH, not resolved through SSH configuration" }
       : { id: "host", label: "Runs on", value: "Not verified", status: "unknown", note: `Glyph cannot tell where this runs: ${location.reason}` });
 
   const moves = plan ? plan.moves.map((folder) => folder ?? "a folder chosen at run time") : [];
@@ -426,6 +430,8 @@ function decide(command: string, classification: CommandClassification, evidence
     reasons.push(protection.reasons.find((reason) => reason.level === "reviewed")?.text ?? "Reviewed execution: every command waits for its own approval.");
   }
   if (options.requireApproval) reasons.push(options.requireApproval);
+  // An unproved terminal's reports could come from anything it displays.
+  if (!evidence.verified && evidence.reason && evidence.location.kind !== "unknown") reasons.push(`Where this runs is not proved: ${evidence.reason}.`);
   if (change) reasons.push(change.message);
   const first = classification.reasons[0];
   if (classification.risk === "destructive") reasons.push(`It is destructive${first ? `: ${first}` : "."}`);

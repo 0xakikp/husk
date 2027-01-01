@@ -86,6 +86,15 @@ describe("credential files with no telling key name (Phase 12 audit)", () => {
     ["address with a password", "redis://:sekrit@cache.example.invalid:6379"],
     // Assembled here so the fixture is not a webhook URL in the source, which push protection blocks.
     ["Slack webhook", ["https://hooks.slack.com", "services", "T00000000", "B00000000", "X".repeat(24)].join("/")],
+    // A container's environment as docker inspect prints it (infrastructure review).
+    ["assigned secret", '"Env": [\n  "GITLAB_TOKEN=fixture-not-a-real-value",\n  "DB_PASS=fixture-not-real"\n]'],
+    ["assigned secret", "MYSQL_PWD=fixture-not-real\n"],
+    ["assigned secret", "ENCRYPTION_KEY: fixture-not-a-real-value\n"],
+    ["API key", ["sk", "live", "0123456789abcdefABCDEF"].join("_")],
+    ["GitLab token", `glpat-${"x".repeat(20)}`],
+    ["Vault token", `hvs.${"x".repeat(24)}`],
+    ["Kubernetes Secret", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: app\ndata:\n  DB_URL: cG9zdGdyZXM6Ly9maXh0dXJl\n"],
+    ["Kubernetes Secret", '{"apiVersion":"v1","kind":"Secret","data":{"tls.key":"Zml4dHVyZQ=="}}'],
   ])("finds a %s", (reason, text) => {
     expect(scanForSecrets("output", text)).toContain(reason);
   });
@@ -97,6 +106,10 @@ describe("credential files with no telling key name (Phase 12 audit)", () => {
     ["a grep match", "src/a.ts:12:const x = 1;"],
     ["kubectl output", "NAME   READY   STATUS\napi-1  1/1     Running"],
     ["advice", "Set a password with --password-file, never on the command line."],
+    ["variable references", "variables:\n  GITLAB_TOKEN: $CI_JOB_TOKEN\n  DB_PASS: ${DB_PASS}\n"],
+    ["code", "const csrf_token = request.cookies.get(name);\nconst MAX_KEY = 1024;\n"],
+    ["secret-related kinds", "kind: SealedSecret\n---\nkind: ExternalSecret\n---\nkind: SecretStore\n"],
+    ["a file-name variable", "GITLAB_TOKEN_FILE=/run/secrets/gitlab\n"],
   ])("leaves %s alone", (_name, text) => {
     expect(scanForSecrets("output", text)).toEqual([]);
   });

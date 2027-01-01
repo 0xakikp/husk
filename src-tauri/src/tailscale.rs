@@ -21,6 +21,22 @@ pub struct TailscalePrefs {
     pub tailnet: String,
 }
 
+/// What the page learns about the settings: never the key itself.
+#[derive(Serialize, Clone, Debug)]
+pub struct TailscalePrefsView {
+    pub tailnet: String,
+    pub has_key: bool,
+}
+
+/// One client per request, with a bound: an API that never answers must not
+/// leave the panel loading forever.
+fn api_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TailscaleDeviceList {
     pub devices: Vec<TailscaleDevice>,
@@ -56,7 +72,7 @@ pub async fn tailscale_list_devices(
         (prefs.api_key.clone(), prefs.tailnet.clone())
     };
 
-    let client = reqwest::Client::new();
+    let client = api_client()?;
     let url = format!(
         "https://api.tailscale.com/api/v2/tailnet/{}/devices",
         tailnet
@@ -119,7 +135,7 @@ pub async fn tailscale_test_connection(state: State<'_, TailscaleState>) -> Resu
         (prefs.api_key.clone(), prefs.tailnet.clone())
     };
 
-    let client = reqwest::Client::new();
+    let client = api_client()?;
     let url = format!(
         "https://api.tailscale.com/api/v2/tailnet/{}/devices",
         tailnet
@@ -141,16 +157,39 @@ pub async fn tailscale_set_prefs(
     prefs: TailscalePrefs,
 ) -> Result<(), String> {
     let mut guard = state.prefs.lock().map_err(|e| e.to_string())?;
-    *guard = Some(prefs);
+    *guard = Some(merged_prefs(guard.as_ref(), prefs)?);
     Ok(())
+}
+
+/// The key stays in memory for this session only. An empty key keeps the one
+/// already set, since the page is never given it back to resend.
+fn merged_prefs(
+    current: Option<&TailscalePrefs>,
+    next: TailscalePrefs,
+) -> Result<TailscalePrefs, String> {
+    let api_key = if next.api_key.trim().is_empty() {
+        current
+            .map(|prefs| prefs.api_key.clone())
+            .filter(|key| !key.is_empty())
+            .ok_or("Enter a Tailscale API key.")?
+    } else {
+        next.api_key
+    };
+    Ok(TailscalePrefs {
+        api_key,
+        tailnet: next.tailnet,
+    })
 }
 
 #[tauri::command]
 pub async fn tailscale_get_prefs(
     state: State<'_, TailscaleState>,
-) -> Result<Option<TailscalePrefs>, String> {
+) -> Result<Option<TailscalePrefsView>, String> {
     let guard = state.prefs.lock().map_err(|e| e.to_string())?;
-    Ok(guard.clone())
+    Ok(guard.as_ref().map(|prefs| TailscalePrefsView {
+        tailnet: prefs.tailnet.clone(),
+        has_key: !prefs.api_key.is_empty(),
+    }))
 }
 
 #[tauri::command]
@@ -169,4 +208,37 @@ pub async fn tailscale_generate_ssh_command(
         message: "Tailscale SSH uses your tailnet ACLs for authorization. No password needed."
             .to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prefs(key: &str, tailnet: &str) -> TailscalePrefs {
+        TailscalePrefs {
+            api_key: key.into(),
+            tailnet: tailnet.into(),
+        }
+    }
+
+    #[test]
+    fn an_empty_key_keeps_the_one_already_set_and_the_view_never_carries_it() {
+        let current = prefs("fixture-key", "old.example");
+        let merged = merged_prefs(Some(&current), prefs("  ", "new.example")).unwrap();
+        assert_eq!(merged.api_key, "fixture-key");
+        assert_eq!(merged.tailnet, "new.example");
+        assert_eq!(
+            merged_prefs(Some(&current), prefs("replacement", "new.example"))
+                .unwrap()
+                .api_key,
+            "replacement"
+        );
+        assert!(merged_prefs(None, prefs("", "new.example")).is_err());
+        let view = serde_json::to_string(&TailscalePrefsView {
+            tailnet: merged.tailnet,
+            has_key: true,
+        })
+        .unwrap();
+        assert!(!view.contains("fixture-key"));
+    }
 }

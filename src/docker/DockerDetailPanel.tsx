@@ -15,12 +15,14 @@ import {
   Copy01Icon,
 } from "@hugeicons/core-free-icons";
 import {
-  startContainer,
-  stopContainer,
-  removeContainer,
+  runContainerAction,
   describeContainer,
   describeImage,
   getContainerStats,
+  isLocalEngine,
+  stagedDockerCommand,
+  type ContainerAction,
+  type DockerTarget,
   type DockerContainerDetail,
   type DockerImageDetail,
   type DockerContainerStats,
@@ -29,11 +31,16 @@ import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolComm
 import { shq } from "../lib/shellQuote";
 import { cn } from "@/lib/utils";
 import { toast } from "../toast";
+import { useProtectionAssignments } from "../guard/assignments";
+import { resolveProtection, type ProtectionAssignment, type ProtectionLevel } from "../guard/policy";
+import { ProtectionLevelBadge } from "../guard/ProtectionLevelBadge";
 import "./docker.css";
 
+/** A resource as listed, with the daemon it was listed from. The detail
+ *  panel reads and acts only there. */
 export type DockerResourceSelection =
-  | { kind: "container"; id: string; name?: string }
-  | { kind: "image"; id: string; repo?: string; tag?: string };
+  | { kind: "container"; id: string; name?: string; target: DockerTarget }
+  | { kind: "image"; id: string; repo?: string; tag?: string; target: DockerTarget };
 
 export function DockerDetailPanel({
   selection,
@@ -44,11 +51,43 @@ export function DockerDetailPanel({
   onClose: () => void;
   onAction?: (fn: () => Promise<unknown>, label: string) => Promise<void>;
 }) {
+  // Another daemon's resource is another resource, even with the same ID.
+  const key = `${selection.target.context}\n${selection.target.host}\n${selection.id}`;
   if (selection.kind === "container") {
-    return <ContainerDetailPanel key={selection.id} selection={selection} onClose={onClose} onAction={onAction} />;
+    return <ContainerDetailPanel key={key} selection={selection} onClose={onClose} onAction={onAction} />;
   }
-  return <ImageDetailPanel key={selection.id} selection={selection} onClose={onClose} />;
+  return <ImageDetailPanel key={key} selection={selection} onClose={onClose} />;
 }
+
+/** The Production Guard level of a Docker daemon: this computer's own engine
+ *  is trusted development; an assigned context has its level; anything else,
+ *  including the default context pointed elsewhere, is unknown infrastructure. */
+export function dockerTargetLevel(target: DockerTarget, assignments: readonly ProtectionAssignment[]): ProtectionLevel {
+  const components = isLocalEngine(target)
+    ? []
+    : [{ kind: "other" as const, scope: "docker-context", value: target.context === "default" ? null : target.context }];
+  return resolveProtection({ location: { kind: "local", folder: null }, components }, assignments).level;
+}
+
+function DockerTargetLine({ target }: { target: DockerTarget }) {
+  return (
+    <span className="truncate docker-meta docker-target" title={`${target.context} · ${target.host}`}>
+      Context {target.context} · {isLocalEngine(target) ? "this computer’s engine" : target.host}
+    </span>
+  );
+}
+
+const ACTION_VERB: Readonly<Record<ContainerAction, { ask: string; confirm: string; busy: string; done: string }>> = {
+  start: { ask: "Start", confirm: "Start container", busy: "Starting…", done: "Started" },
+  stop: { ask: "Stop", confirm: "Stop container", busy: "Stopping…", done: "Stopped" },
+  remove: { ask: "Remove", confirm: "Remove container", busy: "Removing…", done: "Removed" },
+};
+
+const ACTION_EFFECT: Readonly<Record<ContainerAction, string>> = {
+  start: "",
+  stop: " Its processes get SIGTERM, then SIGKILL after Docker’s timeout.",
+  remove: " The container’s writable data will be lost. Images and named volumes are kept.",
+};
 
 function ContainerDetailPanel({
   selection,
@@ -64,11 +103,13 @@ function ContainerDetailPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"overview" | "logs" | "network" | "volumes" | "inspect" | "stats">("overview");
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [pending, setPending] = useState<ContainerAction | null>(null);
   const [acting, setActing] = useState(false);
   const requestId = useRef(0);
   const actionInFlight = useRef(false);
   const mounted = useRef(true);
+  const { target } = selection;
+  const level = dockerTargetLevel(target, useProtectionAssignments());
 
   const load = useCallback(async () => {
     const request = ++requestId.current;
@@ -76,8 +117,8 @@ function ContainerDetailPanel({
     setError(null);
     try {
       const [d, s] = await Promise.all([
-        describeContainer(selection.id),
-        getContainerStats(selection.id).catch(() => null),
+        describeContainer(target, selection.id),
+        getContainerStats(target, selection.id).catch(() => null),
       ]);
       if (request !== requestId.current) return;
       setDetail(d);
@@ -88,7 +129,7 @@ function ContainerDetailPanel({
     } finally {
       if (request === requestId.current) setLoading(false);
     }
-  }, [selection.id]);
+  }, [target, selection.id]);
 
   useEffect(() => {
     mounted.current = true;
@@ -97,29 +138,36 @@ function ContainerDetailPanel({
   }, [load]);
 
   const sendToTerminal = (cmd: string) => {
-    void stageLocalToolCommandWithNotice(cmd);
+    void stageLocalToolCommandWithNotice(stagedDockerCommand(target.context, cmd));
   };
 
   const name = detail?.name || selection.name || selection.id;
   const state = detail?.state || "";
+  const toggle: ContainerAction = state === "running" ? "stop" : "start";
 
-  const runAction = async (fn: () => Promise<unknown>, label: string, removed = false) => {
+  /* Runs only after its confirmation, on the inspected container's full ID;
+     runContainerAction checks the daemon and the container again first. */
+  const runAction = async (action: ContainerAction) => {
     if (actionInFlight.current || loading || !detail || error) return;
     actionInFlight.current = true;
     setActing(true);
     let succeeded = false;
-    const execute = async () => { await fn(); succeeded = true; };
+    const label = `${ACTION_VERB[action].done} ${name}`;
+    const id = detail.id;
+    const execute = async () => { await runContainerAction(target, id, action); succeeded = true; };
     try {
       if (onAction) await onAction(execute, label);
       else { await execute(); toast({ title: label, variant: "success" }); }
       if (!mounted.current) return;
-      if (succeeded && removed) onClose();
-      else if (succeeded) await load();
+      if (succeeded && action === "remove") onClose();
+      else await load();
     } catch (reason) {
       toast({ title: "Docker action failed", message: reason instanceof Error ? reason.message : String(reason), variant: "error" });
+      // What the panel shows may be why it was refused.
+      if (mounted.current) await load();
     } finally {
       actionInFlight.current = false;
-      if (mounted.current) { setActing(false); setConfirmRemove(false); }
+      if (mounted.current) { setActing(false); setPending(null); }
     }
   };
   const actionsDisabled = loading || acting || !detail || Boolean(error);
@@ -134,6 +182,7 @@ function ContainerDetailPanel({
             <span className="truncate docker-meta" title={detail?.image}>
               {detail?.image || "…"} · {state || "…"}
             </span>
+            <DockerTargetLine target={target} />
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -170,44 +219,47 @@ function ContainerDetailPanel({
 
       <div className="docker-actions">
         <ActionButton
-          icon={state === "running" ? PauseIcon : PlayIcon}
-          label={state === "running" ? "Stop" : "Start"}
+          icon={toggle === "stop" ? PauseIcon : PlayIcon}
+          label={ACTION_VERB[toggle].ask}
           disabled={actionsDisabled}
-          onClick={() =>
-            runAction(
-              () => (state === "running" ? stopContainer(selection.id) : startContainer(selection.id)),
-              `${state === "running" ? "Stopped" : "Started"} ${name}`,
-            )
-          }
+          onClick={() => setPending(toggle)}
         />
         <ActionButton
           icon={Delete02Icon}
           label="Remove"
           disabled={actionsDisabled}
           danger
-          onClick={() => setConfirmRemove(true)}
+          onClick={() => setPending("remove")}
         />
         <ActionButton
           icon={ArrowRight01Icon}
           label="Stage logs"
-          onClick={() => sendToTerminal(`docker logs --tail 500 -f ${shq(name)}`)}
+          onClick={() => sendToTerminal(`logs --tail 500 -f ${shq(name)}`)}
         />
         <ActionButton
           icon={File01Icon}
           label="Stage inspect"
-          onClick={() => sendToTerminal(`docker inspect ${shq(name)}`)}
+          onClick={() => sendToTerminal(`inspect ${shq(name)}`)}
         />
         <ActionButton
           icon={BotIcon}
           label="Stage shell"
-          onClick={() => sendToTerminal(`docker exec -it ${shq(name)} sh`)}
+          onClick={() => sendToTerminal(`exec -it ${shq(name)} sh`)}
         />
       </div>
 
-      {confirmRemove && <div className="docker-confirm" role="group" aria-label="Confirm container removal">
-        <p>Remove <strong>{name}</strong>? The container’s writable data will be lost. Images and named volumes are kept.</p>
-        <button type="button" className="docker-action" autoFocus disabled={acting} onClick={() => setConfirmRemove(false)}>Cancel</button>
-        <button type="button" className="docker-action" data-danger="true" disabled={actionsDisabled} onClick={() => void runAction(() => removeContainer(selection.id), `Removed ${name}`, true)}>{acting ? "Removing…" : "Remove container"}</button>
+      {/* Every action is confirmed here with the daemon it reaches; the
+          Guard's level for that daemon is shown when it is not this
+          computer's trusted engine. */}
+      {pending && <div className="docker-confirm" role="group" aria-label={`Confirm ${ACTION_VERB[pending].ask.toLowerCase()}`}>
+        <p>
+          {ACTION_VERB[pending].ask} <strong>{name}</strong> on Docker context <strong>{target.context}</strong>
+          {isLocalEngine(target) ? " (this computer’s engine)" : <> at <span className="docker-identifier">{target.host}</span></>}?
+          {ACTION_EFFECT[pending]}
+          {level !== "trusted" && <> <ProtectionLevelBadge level={level} /></>}
+        </p>
+        <button type="button" className="docker-action" autoFocus disabled={acting} onClick={() => setPending(null)}>Cancel</button>
+        <button type="button" className="docker-action" data-danger={pending === "start" ? undefined : "true"} disabled={actionsDisabled} onClick={() => void runAction(pending)}>{acting ? ACTION_VERB[pending].busy : ACTION_VERB[pending].confirm}</button>
       </div>}
 
       <div className="docker-tabs" aria-label="Container details">
@@ -355,12 +407,12 @@ function ImageDetailPanel({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    describeImage(selection.id)
+    describeImage(selection.target, selection.id)
       .then((value) => { if (!cancelled) setDetail(value); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [selection.id]);
+  }, [selection.target, selection.id]);
 
   const title = detail ? `${detail.repo}:${detail.tag}` : `${selection.repo || "image"}:${selection.tag || ""}`;
 
@@ -374,6 +426,7 @@ function ImageDetailPanel({
             <span className="truncate docker-meta">
               {detail?.size || "…"} · {detail?.architecture || "…"}
             </span>
+            <DockerTargetLine target={selection.target} />
           </div>
         </div>
         <div className="flex items-center gap-1">

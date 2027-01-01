@@ -109,6 +109,10 @@ export type TerminalHandle = {
   getPtyId: () => number | null;
   getPromptReadiness: () => PromptReadiness;
   getStagingScope: () => { token: string; ptyId: number; cwd: string; isRemote: boolean; host: string | null } | null;
+  /** This shell has proved a report with its key (shellKey.ts). A shell
+   *  without Glyph's integration never does: its reports are believed, not
+   *  proved, and anything it displays could have made them. */
+  isShellKeyed: () => boolean;
   getScreenElement: () => HTMLElement | null;
 };
 
@@ -1565,6 +1569,7 @@ export function getSessionHandle(leafId: number): TerminalHandle | null {
       }
       return session.promptTracker.readiness();
     },
+    isShellKeyed: () => session.shellKeyed,
     getScreenElement: () => session.screenEl,
   };
 }

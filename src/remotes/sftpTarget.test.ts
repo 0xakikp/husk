@@ -11,7 +11,8 @@ describe("SFTP public target metadata", () => {
   });
 
   it("extracts only public settings from a saved profile", () => {
-    const profile: SshConnection = { id: "test", name: "Production", host: "prod.example", port: 2200, user: "dev", authType: "key", privateKeyPath: "/fixture/key", passphrase: "secret", password: "secret", jumpHost: "jump.example", tags: [], connectCount: 1 };
+    // Shaped like a profile from a version that still saved these.
+    const profile = { id: "test", name: "Production", host: "prod.example", port: 2200, user: "dev", authType: "key", privateKeyPath: "/fixture/key", passphrase: "secret", password: "secret", jumpHost: "jump.example", tags: [], connectCount: 1 } as SshConnection;
     expect(sftpTargetFromConnection(profile)).toEqual({ host: "prod.example", port: 2200, user: "dev", authType: "key", identityFile: "/fixture/key", jumpHost: "jump.example" });
     expect(sftpTargetFromConnection({ ...profile, authType: "password" })).not.toHaveProperty("identityFile");
   });

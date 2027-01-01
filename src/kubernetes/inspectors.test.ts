@@ -275,3 +275,27 @@ it("ignores late generic detail responses when only the config fingerprint chang
   expect(host.textContent).not.toContain("stale-cluster-a-key");
   expect(client.describeSecret).toHaveBeenLastCalledWith("team", "web", configScope(configB));
 });
+
+it("auto-refreshes logs only while the inspector is on screen, not from a hidden or parked dock", async () => {
+  let shown = true;
+  Object.defineProperty(HTMLElement.prototype, "checkVisibility", { configurable: true, value: () => shown });
+  vi.useFakeTimers();
+  try {
+    await render(PodDetailPanel); await click("Logs");
+    const auto = [...host.querySelectorAll("label")].find(label => label.textContent?.includes("Refresh every 3s"))!.querySelector("input")!;
+    await act(async () => auto.click());
+    const reads = () => vi.mocked(client.getPodLogs).mock.calls.length;
+    const start = reads();
+    await act(async () => vi.advanceTimersByTimeAsync(3100));
+    expect(reads()).toBe(start + 1);
+    shown = false;
+    await act(async () => vi.advanceTimersByTimeAsync(9300));
+    expect(reads()).toBe(start + 1);
+    shown = true;
+    await act(async () => vi.advanceTimersByTimeAsync(3100));
+    expect(reads()).toBe(start + 2);
+  } finally {
+    vi.useRealTimers();
+    delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility;
+  }
+});

@@ -14,6 +14,8 @@ import "./tailscale.css";
 
 export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
   const [apiKey, setApiKey] = useState("");
+  // A key set earlier this session stays on the native side; empty keeps it.
+  const [hasKey, setHasKey] = useState(false);
   const [tailnet, setTailnet] = useState("");
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -25,7 +27,7 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
     getPrefs().then((prefs) => {
       if (cancelled) return;
       if (prefs) {
-        setApiKey(prefs.api_key);
+        setHasKey(prefs.has_key);
         setTailnet(prefs.tailnet);
       }
     }).catch(() => {
@@ -34,9 +36,11 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
     return () => { cancelled = true; };
   }, []);
 
+  const ready = (apiKey.trim() !== "" || hasKey) && tailnet.trim() !== "";
+
   const handleTest = async () => {
     if (inFlight.current || loading) return;
-    if (!apiKey.trim() || !tailnet.trim()) {
+    if (!ready) {
       toast({ title: "Please fill in both fields", variant: "error" });
       return;
     }
@@ -61,7 +65,7 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
 
   const handleSave = async () => {
     if (inFlight.current || loading) return;
-    if (!apiKey.trim() || !tailnet.trim()) {
+    if (!ready) {
       toast({ title: "Please fill in both fields", variant: "error" });
       return;
     }
@@ -69,7 +73,7 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
     setSaving(true);
     try {
       await setPrefs({ api_key: apiKey.trim(), tailnet: tailnet.trim() });
-      toast({ title: "Tailscale settings saved", variant: "success" });
+      toast({ title: "Tailscale settings set for this session", variant: "success" });
       onSaved?.();
       onClose();
     } catch (e) {
@@ -106,7 +110,7 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="tskey-api-..."
+            placeholder={hasKey ? "Set for this session; enter a new key to replace it" : "tskey-api-..."}
             disabled={loading || testing || saving}
             autoComplete="off"
             autoCapitalize="none"
@@ -127,13 +131,13 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
             </a>
           </p>
         </div>
-        <p className="tailscale-settings-note">Save &amp; test stores these settings before checking API access.</p>
+        <p className="tailscale-settings-note">Save &amp; test stores these settings before checking API access. Glyph keeps the key in memory until you quit; it is never written to disk or shown again.</p>
       </CompactForm>
 
       <div className="tailscale-settings-actions">
         <CompactButton
           onClick={handleTest}
-          disabled={loading || testing || saving || !apiKey.trim() || !tailnet.trim()}
+          disabled={loading || testing || saving || !ready}
         >
           <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} className="mr-1.5" />
           {testing ? "Testing…" : "Save & test"}
@@ -141,7 +145,7 @@ export function TailscaleSettingsDialog({ onClose, onSaved }: { onClose: () => v
         <CompactButton
           variant="primary"
           onClick={handleSave}
-          disabled={loading || testing || saving || !apiKey.trim() || !tailnet.trim()}
+          disabled={loading || testing || saving || !ready}
         >
           <HugeiconsIcon icon={ArrowRight01Icon} size={14} className="mr-1.5" />
           {saving ? "Saving..." : "Save"}

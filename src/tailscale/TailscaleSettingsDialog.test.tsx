@@ -17,7 +17,7 @@ const close = vi.fn(); const saved = vi.fn();
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === label)!;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); vi.clearAllMocks();
-  vi.mocked(getPrefs).mockResolvedValue({ api_key: "fixture-key", tailnet: "example.ts.net" });
+  vi.mocked(getPrefs).mockResolvedValue({ has_key: true, tailnet: "example.ts.net" });
   vi.mocked(setPrefs).mockResolvedValue(); vi.mocked(testConnection).mockResolvedValue(true);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -27,9 +27,13 @@ async function render() { await act(async () => root.render(createElement(Tailsc
 it("uses shared theme controls and makes the test persistence explicit", async () => {
   await render();
   expect(host.querySelectorAll(".compact-control")).toHaveLength(2);
-  expect(host.querySelector<HTMLInputElement>('[type="password"]')?.value).toBe("fixture-key");
+  // The page is never given the key back; an empty field keeps it.
+  expect(host.querySelector<HTMLInputElement>('[type="password"]')?.value).toBe("");
+  expect(host.querySelector<HTMLInputElement>('[type="password"]')?.placeholder).toContain("Set for this session");
   expect(button("Save & test")).toBeDefined();
+  expect(button("Save").disabled).toBe(false);
   expect(host.textContent).toContain("stores these settings before checking API access");
+  expect(host.textContent).toContain("in memory until you quit; it is never written to disk");
 });
 
 it("opens the admin console in the system browser itself, never in Glyph's window", async () => {

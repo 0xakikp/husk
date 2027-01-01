@@ -56,14 +56,20 @@ struct ForwardHandle {
 #[derive(Default)]
 pub struct PortForwardManager {
     forwards: Arc<Mutex<HashMap<String, ForwardHandle>>>,
+    /// Why a tunnel stopped by itself, until it is started again.
+    failures: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl PortForwardManager {
     pub fn new() -> Self {
-        Self {
-            forwards: Arc::new(Mutex::new(HashMap::new())),
-        }
+        Self::default()
     }
+}
+
+fn lock_failures(
+    m: &Mutex<HashMap<String, String>>,
+) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+    m.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl Drop for PortForwardManager {
@@ -78,14 +84,16 @@ fn remove_if_current(
     forwards: &Mutex<HashMap<String, ForwardHandle>>,
     id: &str,
     abort: &Arc<AtomicBool>,
-) {
+) -> bool {
     let mut forwards = lock_forwards(forwards);
     if forwards
         .get(id)
         .is_some_and(|handle| Arc::ptr_eq(&handle.abort, abort))
     {
         forwards.remove(id);
+        return true;
     }
+    false
 }
 
 #[tauri::command]
@@ -98,6 +106,7 @@ pub fn port_forward_start(
 
     let abort = Arc::new(AtomicBool::new(false));
     let id = config.id.clone();
+    lock_failures(&state.failures).remove(&id);
     {
         let mut forwards = lock_forwards(&state.forwards);
         if let Some(existing) = forwards.insert(
@@ -112,15 +121,21 @@ pub fn port_forward_start(
     }
 
     let worker_forwards = state.forwards.clone();
+    let worker_failures = state.failures.clone();
     let worker_id = id.clone();
     let worker_abort = abort.clone();
     if let Err(error) = thread::Builder::new()
         .name("husk-port-forward".into())
         .spawn(move || {
             let result = run_ssh_forward(ssh_args, worker_abort.clone());
-            remove_if_current(&worker_forwards, &worker_id, &worker_abort);
+            let current = remove_if_current(&worker_forwards, &worker_id, &worker_abort);
             if let Err(error) = result {
                 eprintln!("Port forward {worker_id} error: {error}");
+                // Only the tunnel still listed reports why it stopped; one that
+                // was replaced or stopped on purpose has nothing to say.
+                if current {
+                    lock_failures(&worker_failures).insert(worker_id, error);
+                }
             }
         })
     {
@@ -140,6 +155,7 @@ pub fn port_forward_stop(
     state: tauri::State<'_, PortForwardManager>,
     id: String,
 ) -> Result<PortForwardStatus, String> {
+    lock_failures(&state.failures).remove(&id);
     let mut forwards = lock_forwards(&state.forwards);
     if let Some(handle) = forwards.remove(&id) {
         handle.abort.store(true, Ordering::Release);
@@ -156,14 +172,25 @@ pub fn port_forward_stop(
 #[tauri::command]
 pub fn port_forward_list(state: tauri::State<'_, PortForwardManager>) -> Vec<PortForwardStatus> {
     let forwards = lock_forwards(&state.forwards);
-    forwards
+    let mut statuses: Vec<PortForwardStatus> = forwards
         .values()
         .map(|h| PortForwardStatus {
             id: h.config.id.clone(),
             active: true,
             error: None,
         })
-        .collect()
+        .collect();
+    statuses.extend(
+        lock_failures(&state.failures)
+            .iter()
+            .filter(|(id, _)| !forwards.contains_key(*id))
+            .map(|(id, error)| PortForwardStatus {
+                id: id.clone(),
+                active: false,
+                error: Some(error.clone()),
+            }),
+    );
+    statuses
 }
 
 fn build_ssh_args(config: &PortForwardConfig) -> Result<Vec<String>, String> {
@@ -192,8 +219,11 @@ fn build_ssh_args(config: &PortForwardConfig) -> Result<Vec<String>, String> {
         "ServerAliveInterval=30".to_string(),
         "-o".to_string(),
         "ServerAliveCountMax=3".to_string(),
+        // Only a host whose key the person has already accepted, in a
+        // terminal where SSH shows its fingerprint: a tunnel never trusts a
+        // new key by itself or writes known_hosts.
         "-o".to_string(),
-        "StrictHostKeyChecking=accept-new".to_string(),
+        "StrictHostKeyChecking=yes".to_string(),
         "-p".to_string(),
         config.port.to_string(),
     ];
@@ -250,16 +280,66 @@ fn build_ssh_args(config: &PortForwardConfig) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
+const STDERR_TAIL: usize = 2048;
+
+/// Keep only the end of what SSH says, read as it arrives so a long-lived
+/// tunnel never blocks on a full pipe.
+fn push_tail(tail: &mut String, line: &str) {
+    tail.push_str(line);
+    tail.push('\n');
+    if tail.len() > STDERR_TAIL {
+        let mut cut = tail.len() - STDERR_TAIL;
+        while !tail.is_char_boundary(cut) {
+            cut += 1;
+        }
+        tail.drain(..cut);
+    }
+}
+
+/// The message for a tunnel SSH ended, from the last thing it said.
+fn exit_message(said: &str, code: Option<i32>) -> String {
+    if said.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+        return "This host's key has changed since it was accepted, so SSH refused to connect. Check with whoever runs the host before trusting the new key.".into();
+    }
+    if said.contains("host key is known for") || said.contains("Host key verification failed") {
+        return "This host's key is not known yet. Connect to it once in a terminal to check and accept its key, then start the tunnel again.".into();
+    }
+    match said
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .last()
+    {
+        Some(line) => format!("SSH stopped the tunnel: {line}"),
+        None => format!("SSH port forward exited with code: {:?}", code),
+    }
+}
+
 fn run_ssh_forward(ssh_args: Vec<String>, abort: Arc<AtomicBool>) -> Result<(), String> {
     let mut cmd = Command::new("ssh");
     cmd.args(&ssh_args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn SSH: {}", e))?;
+    let tail = Arc::new(Mutex::new(String::new()));
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    if let Some(stderr) = child.stderr.take() {
+        let tail = tail.clone();
+        thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                push_tail(
+                    &mut tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
+                    &line,
+                );
+            }
+            let _ = done_tx.send(());
+        });
+    }
 
     loop {
         if abort.load(Ordering::Acquire) {
@@ -270,10 +350,13 @@ fn run_ssh_forward(ssh_args: Vec<String>, abort: Arc<AtomicBool>) -> Result<(), 
         match child.try_wait() {
             Ok(Some(status)) => {
                 if !status.success() {
-                    return Err(format!(
-                        "SSH port forward exited with code: {:?}",
-                        status.code()
-                    ));
+                    // A proxy SSH started may still hold the pipe; wait briefly.
+                    let _ = done_rx.recv_timeout(Duration::from_millis(500));
+                    let said = tail
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .clone();
+                    return Err(exit_message(&said, status.code()));
                 }
                 return Ok(());
             }
@@ -286,6 +369,29 @@ fn run_ssh_forward(ssh_args: Vec<String>, abort: Arc<AtomicBool>) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tunnel_failures_say_why_and_keep_only_a_bounded_tail() {
+        assert!(exit_message("No ED25519 host key is known for fixture.invalid and you have requested strict checking.\nHost key verification failed.\n", Some(255)).contains("not known yet"));
+        assert!(exit_message("@@@@\nWARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\n@@@@\nHost key verification failed.\n", Some(255)).contains("has changed"));
+        assert_eq!(
+            exit_message(
+                "debug\nbind [127.0.0.1]:8080: Address already in use\n\n",
+                Some(255)
+            ),
+            "SSH stopped the tunnel: bind [127.0.0.1]:8080: Address already in use"
+        );
+        assert!(exit_message("", Some(1)).contains("exited with code"));
+        let mut tail = String::new();
+        for _ in 0..400 {
+            push_tail(
+                &mut tail,
+                "channel 2: open failed: connect failed: Connection refused ü",
+            );
+        }
+        assert!(tail.len() <= STDERR_TAIL);
+        assert!(tail.ends_with("ü\n"));
+    }
 
     fn config(forward_type: &str) -> PortForwardConfig {
         PortForwardConfig {

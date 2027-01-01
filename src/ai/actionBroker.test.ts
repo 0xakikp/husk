@@ -251,6 +251,36 @@ describe("model-facing sensitive tool results", () => {
     },
   );
 
+  it.each([
+    ["infra/terraform.tfstate", "its name may identify sensitive data"],
+    ["deploy/tls.key", "its name may identify sensitive data"],
+    ["ops/service-account.json", "its name may identify sensitive data"],
+    ["logs/app.log", "can contain customer data"],
+    ["exports/customers.csv", "can contain customer data"],
+    ["backup/dump.sql", "can contain customer data"],
+  ])("refuses %s as the Guard does a command that prints it, before reading it", async (path, why) => {
+    fixtures.files.set(`/workspace/${path}`, "ordinary");
+    const result = await executeHuskAction({ kind: "workspace.read", path }, context());
+    expect(result).toMatchObject({ state: "refused", summary: "Sensitive file needs review" });
+    expect(result.result).toContain(why);
+    expect(result.result).toMatch(guidance);
+    expect(readFileScoped).not.toHaveBeenCalled();
+  });
+
+  it("still reads ordinary files whose names only suggest credentials", async () => {
+    fixtures.files.set("/workspace/src/ForgotPassword.tsx", "export function ForgotPassword() { return null; }");
+    fixtures.files.set("/workspace/src/styles/tokens.css", ":root { --radius-2: 6px; }");
+    expect(await executeHuskAction({ kind: "workspace.read", path: "src/ForgotPassword.tsx" }, context())).toMatchObject({ state: "complete" });
+    expect(await executeHuskAction({ kind: "workspace.read", path: "src/styles/tokens.css" }, context())).toMatchObject({ state: "complete" });
+  });
+
+  it("withholds a Kubernetes Secret manifest, whose values are only base64", async () => {
+    fixtures.files.set("/workspace/k8s/app.yaml", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: app\ndata:\n  DB_URL: cG9zdGdyZXM6Ly9maXh0dXJl\n");
+    const result = await executeHuskAction({ kind: "workspace.read", path: "k8s/app.yaml" }, context());
+    expect(result).toMatchObject({ state: "complete", summary: "Completed; sensitive output withheld" });
+    expect(JSON.stringify(result)).not.toContain("cG9zdGdyZXM6Ly9maXh0dXJl");
+  });
+
   it("withholds secrets in an innocuously named file, without returning the raw output", async () => {
     fixtures.files.set("/workspace/readme.txt", `Docs\n${fakeToken}`);
     const result = await executeHuskAction({ kind: "workspace.read", path: "readme.txt" }, context());

@@ -11,9 +11,7 @@ export interface SshConnection {
   authType: "password" | "key" | "agent";
   /** Use this host as an SSH-config alias; stored manual fields do not override it. */
   inheritSshConfig?: boolean;
-  password?: string;
   privateKeyPath?: string;
-  passphrase?: string;
   jumpHost?: string;
   tags: string[];
   lastConnected?: number;
@@ -31,9 +29,17 @@ export function connectionInheritsSshConfig(connection: SshConnection): boolean 
     && !connection.user.trim()
     && connection.authType === "agent"
     && !connection.privateKeyPath?.trim()
-    && !connection.jumpHost?.trim()
-    && !connection.password
-    && !connection.passphrase;
+    && !connection.jumpHost?.trim();
+}
+
+/** Older versions saved an SSH password and key passphrase here in plain
+ *  text, though nothing used them: SSH asks for them in the terminal. Loading
+ *  drops them. A saved one made the profile a customized one, which an
+ *  explicit marker now keeps. */
+function withoutSavedSecrets(raw: SshConnection & { password?: unknown; passphrase?: unknown }): { connection: SshConnection; had: boolean } {
+  const { password, passphrase, ...connection } = raw;
+  const had = password !== undefined || passphrase !== undefined;
+  return { connection: had ? { ...connection, inheritSshConfig: connection.inheritSshConfig ?? false } : connection, had };
 }
 
 export interface PortForward {
@@ -53,8 +59,10 @@ try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) {
     const parsed = JSON.parse(raw);
-    connections = parsed.connections || [];
+    const loaded = (parsed.connections || []).map(withoutSavedSecrets);
+    connections = loaded.map((item: { connection: SshConnection }) => item.connection);
     portForwards = parsed.portForwards || [];
+    if (loaded.some((item: { had: boolean }) => item.had)) localStorage.setItem(LS_KEY, JSON.stringify({ connections, portForwards }));
   }
 } catch {
   connections = [];

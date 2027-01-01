@@ -65,9 +65,13 @@ describe("terminal context signals", () => {
       output: "GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz123456",
       at: 10,
     });
-    expect(getSensitiveOutput(leaf)).toMatchObject({
+    const record = getSensitiveOutput(leaf);
+    // Both patterns match: the ghp_ format and an assigned *_TOKEN value.
+    expect(record).toMatchObject({
       command: "printenv",
-      reasons: ["GitHub token"],
+      reasons: ["GitHub token", "assigned secret"],
     });
+    // Only why the output looks sensitive is kept, never the value.
+    expect(JSON.stringify(record)).not.toContain("ghp_");
   });
 });

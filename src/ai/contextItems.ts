@@ -124,6 +124,15 @@ const SECRET_PATTERNS: { re: RegExp; reason: string }[] = [
   { re: /^[^\s:#][^\s:]*:(?:\d{1,5}|\*):[^\s:]+:[^\s:]+:[^\s:]{4,}$/m, reason: "pgpass password" },
   { re: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:[^\s@/]{3,}@[^\s/]+/i, reason: "address with a password" },
   { re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}/, reason: "Slack webhook" },
+  /* Environment-style names and token formats the patterns above miss, as a
+     container's or CI job's environment shows them (infrastructure review).
+     Upper case only, so code such as csrf_token = … is left alone. */
+  { re: /\b[A-Z0-9_]*(?:_TOKEN|_PASS|_PWD|(?:PRIVATE|SIGNING|ENCRYPTION|MASTER|CLIENT|APP|LICENSE)_KEY)["']?\s*[:=]\s*["']?(?!\$)[^\s"']{8,}/, reason: "assigned secret" },
+  { re: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/, reason: "API key" },
+  { re: /\bglpat-[A-Za-z0-9_-]{20,}/, reason: "GitLab token" },
+  { re: /\bhvs\.[A-Za-z0-9_-]{24,}/, reason: "Vault token" },
+  /* A Kubernetes Secret's values are only base64, under any key name. */
+  { re: /^\s*kind\s*:\s*["']?Secret["']?\s*$|"kind"\s*:\s*"Secret"/m, reason: "Kubernetes Secret" },
 ];
 
 const SENSITIVE_FILENAME_RE = /(?:^|\/)\.env(?:\.|$)|(?:^|\/)(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|credentials|secrets?)(?:\.|$)|(?:^|\/)\.(?:npmrc|netrc|pgpass|pypirc|git-credentials)$|(?:^|\/)\.kube\/config$|(?:^|\/)kubeconfig(?:\.|$)|(?:^|\/)\.docker\/config\.json$/i;

@@ -34,6 +34,9 @@ export type ObservedContexts = {
    *  reported it: each variable on its own, and whether access keys are
    *  set, which win over both. Absent when the terminal was not read. */
   awsShell?: { profile: string | null; defaultProfile: string | null; keys: boolean } | null;
+  /** Whether the terminal exports DOCKER_HOST, from the fingerprinted
+   *  snapshot; absent when the read was refused or discarded. */
+  dockerHost?: boolean;
 };
 
 export type ContextWants = { kubernetes: boolean; docker: boolean; aws?: boolean; gcloud?: boolean; azure?: boolean; oci?: boolean; terraform?: boolean };
@@ -89,6 +92,7 @@ export async function observeTerminalContexts(evidence: TerminalEvidence, want: 
     kubernetesReason: parsed.kubernetes ? null : parsed.kubernetesReason ?? (want.kubernetes ? "No Kubernetes context could be read." : null),
     docker: parsed.docker ? { context: parsed.docker.context } : dockerDefault ? { context: "default" } : null,
     dockerReason: parsed.docker || dockerDefault ? null : parsed.dockerReason ?? (want.docker ? "No Docker context could be read." : null),
+    ...(want.docker ? { dockerHost: capture.dockerHost } : {}),
     ...(wantsCloud ? {
       aws: parsed.aws ?? null, gcloud: parsed.gcloud ?? null, azure: parsed.azure ?? null, oci: parsed.oci ?? null, terraform: parsed.terraform ?? null,
       awsShell: want.aws ? { profile: capture.awsProfile, defaultProfile: capture.awsDefaultProfile, keys: capture.awsEnvironmentCredentials } : null,

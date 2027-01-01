@@ -61,7 +61,9 @@ export function IngressDetailPanel({
                       {r.paths.map((p, j) => (
                         <div key={j} className="k8s-wrap flex flex-col gap-1 text-[12px] text-foreground">
                           <span>{p.path || "/"} → port {p.port}</span>
-                          <RelationshipLinks items={[{ kind: "service", name: p.service, namespace }]} />
+                          {p.service
+                            ? <RelationshipLinks items={[{ kind: "service", name: p.service, namespace }]} />
+                            : <span className="k8s-wrap text-muted-foreground">{p.resource ? `Resource backend ${p.resource}` : "No backend"}</span>}
                         </div>
                       ))}
                     </div>

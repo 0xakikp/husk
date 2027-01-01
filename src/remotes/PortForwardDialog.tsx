@@ -73,6 +73,9 @@ export function PortForwardDialog({
         const previous = saved.find((candidate) => candidate.id === forward.id);
         if (previous && previous.active !== forward.active) {
           updatePortForward(forward.id, { active: forward.active });
+          // A tunnel that stopped by itself says why, once, as it turns off.
+          const failure = statuses.find((status) => status.id === forward.id && !status.active && status.error)?.error;
+          if (!forward.active && failure) toast({ title: `Tunnel stopped: ${getDescription(forward)}`, message: failure, variant: "error" });
         }
       }
       setForwards((current) => {
@@ -166,9 +169,7 @@ export function PortForwardDialog({
             port: conn.port,
             user: conn.user,
             authType: conn.authType,
-            password: conn.password,
             privateKeyPath: conn.privateKeyPath,
-            passphrase: conn.passphrase,
             forwardType: pf.type,
             localPort: pf.localPort,
             remoteHost: pf.remoteHost,

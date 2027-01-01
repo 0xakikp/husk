@@ -30,7 +30,7 @@ export const PROTECTION_LEVEL_LABEL: Readonly<Record<ProtectionLevel, string>> =
 export const PROTECTION_LEVEL_DESCRIPTION: Readonly<Record<ProtectionLevel, string>> = {
   protected: "Analysis and reviewed suggestions only. AI never runs a command here; it can put one at the prompt for you to run, or copy it.",
   reviewed: "Every command from AI or automation waits for its own explicit approval.",
-  trusted: "Narrowly scoped automation runs. Infrastructure changes, destructive and unknown commands still wait for approval.",
+  trusted: "Narrowly scoped automation runs. Commands Glyph recognises as infrastructure changes, destructive or unknown still wait for approval; recognition reads the command text and is not a guarantee.",
 };
 
 const RANK: Readonly<Record<ProtectionLevel, number>> = { trusted: 0, reviewed: 1, protected: 2 };

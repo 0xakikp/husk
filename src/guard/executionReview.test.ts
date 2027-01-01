@@ -11,6 +11,8 @@ type FakeTerminal = {
   scope: { token: string; ptyId: number; cwd: string; isRemote: boolean; host: string | null } | null;
   status: { scopeKey: string; scope: "local" | "remote" | "unknown"; host: string | null; cwd: string | null; atPrompt: boolean; promptRevision: number } | null;
   snapshot: Record<string, unknown>;
+  /** The shell proved a report with its key; false without Glyph's integration. */
+  keyed?: boolean;
 };
 
 const fake = vi.hoisted(() => ({
@@ -29,6 +31,7 @@ vi.mock("../terminal/registry", () => ({
   getSessionHandle: (leafId: number) => leafId === fake.terminal.leafId ? {
     getPtyId: () => fake.terminal.ptyId,
     getStagingScope: () => fake.terminal.scope,
+    isShellKeyed: () => fake.terminal.keyed !== false,
   } : null,
   getTerminalContextSnapshot: (leafId: number) => leafId === fake.terminal.leafId ? { ...fake.terminal.snapshot } : { available: false, reason: "Terminal context is unavailable." },
 }));
@@ -103,6 +106,21 @@ beforeEach(() => {
   fake.repositoryReads = [];
   resetLocalHomeForTests();
   vi.mocked(invoke).mockClear();
+});
+
+describe("a shell without Glyph’s integration", () => {
+  it("is never proved local: each command asks, contexts stay unread and a protected folder still blocks", async () => {
+    fake.terminal.keyed = false;
+    const plain = await review("ls -la");
+    expect(plain.evidence).toMatchObject({ location: { kind: "local" }, verified: false });
+    expect(fact(plain, "host")).toMatchObject({ value: "This computer", status: "unverified", note: expect.stringContaining("not proved") });
+    expect(plain.decision.kind).toBe("approve");
+    const docker = await review("docker ps");
+    expect(invoke).not.toHaveBeenCalledWith("terminal_resolve_contexts", expect.anything());
+    expect(docker.components).toEqual([{ kind: "other", scope: "docker-context", value: null }]);
+    const guarded = await review("ls -la", [ws("/srv/app", "protected")]);
+    expect(guarded.decision).toMatchObject({ kind: "blocked", canStage: false });
+  });
 });
 
 describe("trusted development", () => {
@@ -219,7 +237,7 @@ describe("SSH and unverified terminals", () => {
     const result = await review("ls");
     expect(result.protection.level).toBe("reviewed");
     expect(result.decision.kind).toBe("approve");
-    expect(fact(result, "host")).toMatchObject({ value: "ops@build.example.invalid (SSH)", status: "verified" });
+    expect(fact(result, "host")).toMatchObject({ value: "ops@build.example.invalid (SSH)", status: "unverified", note: expect.stringContaining("not resolved through SSH configuration") });
     expect(fact(result, "folder")).toMatchObject({ value: "/home/ops", status: "unverified" });
   });
 
@@ -320,6 +338,25 @@ describe("observed contexts", () => {
     expect((await review("docker ps", [{ kind: "other", scope: "docker-context", value: "desktop-linux", level: "trusted" }])).decision).toEqual({ kind: "run" });
     fake.contexts = { kubernetes: null, docker: null, kubernetesReason: null, dockerReason: "DOCKER_HOST overrides the configured Docker context in this terminal." };
     expect((await review("docker ps")).components).toEqual([{ kind: "other", scope: "docker-context", value: null }]);
+  });
+
+  it("Docker’s default context named in the command is this computer only while the terminal exports no DOCKER_HOST", async () => {
+    fake.contexts = { kubernetes: null, docker: { context: "desktop-linux", source: "config" }, kubernetesReason: null, dockerReason: null };
+    for (const command of ["docker --context default restart api", "docker -cdefault restart api", "DOCKER_CONTEXT=default docker compose up -d"]) {
+      const local = await review(command);
+      expect(local.components).toEqual([]);
+      expect(local.decision).toEqual({ kind: "run" });
+    }
+    fake.terminal.snapshot = { ...fake.terminal.snapshot, dockerHost: true };
+    fake.contexts = { kubernetes: null, docker: null, kubernetesReason: null, dockerReason: "DOCKER_HOST overrides the configured Docker context in this terminal." };
+    for (const command of ["docker --context default restart api", "docker -cdefault restart api", "DOCKER_CONTEXT=default docker compose up -d"]) {
+      const exported = await review(command);
+      expect(exported.components).toEqual([{ kind: "other", scope: "docker-context", value: null }]);
+      expect(exported.protection.level).toBe("reviewed");
+      expect(exported.decision.kind).toBe("approve");
+    }
+    fake.terminal = sshTerminal();
+    expect((await review("docker --context default restart api")).components).toEqual([{ kind: "other", scope: "docker-context", value: null }]);
   });
 
   it("cloud and Terraform defaults are unidentified", async () => {

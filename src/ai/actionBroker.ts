@@ -17,6 +17,7 @@ import { sshReadDirScoped, sshReadFileScoped } from "../remote/remoteFs";
 import { getActiveRemoteTerminal } from "./terminalContext";
 import { loadRemoteProjectLensSnapshot } from "./remoteProjectLens";
 import { scanForSecrets } from "./contextItems";
+import { credentialFilePath, dataReadPath } from "../guard/classifyArgs";
 import { getAllSessions } from "./sessionStore";
 import { integrationRefusal } from "../guard/externalAgents";
 import {
@@ -116,6 +117,15 @@ function isScopeResult(value: ReturnType<typeof workspaceScope>): value is HuskA
   return "state" in value;
 }
 
+/** Why a file the model asks for is never read for it unreviewed: its name
+ *  or kind marks credentials, or it is a log, export, dump or database whose
+ *  contents can be customer data, the rule the Guard applies to a command
+ *  that prints one (review M2). */
+function sensitiveSource(path: string): "secrets" | "data" | null {
+  if (scanForSecrets(path, path).length || credentialFilePath(path)) return "secrets";
+  return dataReadPath(path) ? "data" : null;
+}
+
 const SENSITIVE_REVIEW_GUIDANCE = "Do not repeat the action or retrieve the same content through another tool. Ask the user to attach a reviewed, redacted excerpt through the normal chat attachment review if it is needed. Secret detection is best-effort, not a guarantee.";
 
 /** The attachment review does not authorize later, unseen tool results. Keep
@@ -125,7 +135,7 @@ const SENSITIVE_REVIEW_GUIDANCE = "Do not repeat the action or retrieve the same
  * side effect, and must not make a successful operation look safe to retry. */
 function protectToolResult(result: HuskActionResult, activity: string, sources: readonly string[] = []): HuskActionResult {
   const text = [result.summary, result.activity, result.result ?? ""].join("\n");
-  if (!scanForSecrets("", text).length && !sources.some((source) => scanForSecrets(source, source).length)) return result;
+  if (!scanForSecrets("", text).length && !sources.some((source) => sensitiveSource(source) !== null)) return result;
   const outcome = result.state === "complete"
     ? "The requested action completed, but its output was withheld because its source or content may contain sensitive data."
     : "The requested action reported an error, but its error details were withheld because they may contain sensitive data. The action was attempted and may already have had side effects.";
@@ -220,11 +230,14 @@ export async function executeHuskAction(
       case "workspace.read": {
         const scope = workspaceScope(context, request.path);
         if (isScopeResult(scope)) return scope;
-        if (scanForSecrets(scope.resolved, scope.resolved).length) {
+        const sensitive = sensitiveSource(scope.resolved);
+        if (sensitive) {
           return {
             state: "refused",
             summary: "Sensitive file needs review",
-            result: `Glyph did not read this file because its name may identify sensitive data. ${SENSITIVE_REVIEW_GUIDANCE}`,
+            result: `Glyph did not read this file because ${sensitive === "data"
+              ? "logs, exports, dumps and databases can contain customer data"
+              : "its name may identify sensitive data"}. ${SENSITIVE_REVIEW_GUIDANCE}`,
             activity: "read file",
           };
         }

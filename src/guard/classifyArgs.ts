@@ -257,7 +257,8 @@ export function shown(list: readonly ShellWord[], limit = 6): string[] {
 
 /* ── Paths ──────────────────────────────────────────────────────────────── */
 
-const SENSITIVE_READ = [
+/** Files that hold credentials by what they are, whatever else is in them. */
+const CREDENTIAL_FILES = [
   /(?:^|\/)\.env(?:\.[\w.-]+)?$/i,
   /(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)(?:-cert)?$/i,
   /\.(?:pem|key|p12|pfx|jks|keystore|kdbx|ovpn|asc|gpg)$/i,
@@ -266,8 +267,6 @@ const SENSITIVE_READ = [
   /(?:^|\/)\.config\/(?:gh|gcloud|hub|op|doctl|helm)(?:\/|$)/i,
   /(?:^|\/)kubeconfig[^/]*$/i,
   /(?:^|\/)credentials?(?:\.[a-z]+)?$/i,
-  /(?:^|\/)[^/]*(?:secret|password|passwd)s?(?:\.[a-z0-9]+)?$/i,
-  /(?:^|\/)(?:[\w-]*[-_.])?(?:access[-_]?|api[-_]?|auth[-_]?)?tokens?(?:\.[a-z0-9]+)?$/i,
   /(?:^|\/)[^/]*private[-_]?key[^/]*$/i,
   /^\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)/,
   /\.tfstate(?:\.backup)?$/i,
@@ -277,11 +276,26 @@ const SENSITIVE_READ = [
   /(?:^|\/)Library\/Keychains\//,
 ];
 
+/** Names that suggest credentials but are as often ordinary files (a
+ *  ForgotPassword.tsx, design tokens.css): a command that prints one asks
+ *  first, while a tool read relies on scanning the content. */
+const CREDENTIAL_NAMES = [
+  /(?:^|\/)[^/]*(?:secret|password|passwd)s?(?:\.[a-z0-9]+)?$/i,
+  /(?:^|\/)(?:[\w-]*[-_.])?(?:access[-_]?|api[-_]?|auth[-_]?)?tokens?(?:\.[a-z0-9]+)?$/i,
+];
+
 /** A path whose contents are likely credentials. Checked on the literal
  *  text: `~/.aws/credentials` and `$HOME/.aws/credentials` both match. */
 export function sensitiveReadPath(path: string): boolean {
   const value = path.trim();
-  return value.length > 0 && SENSITIVE_READ.some((pattern) => pattern.test(value));
+  return value.length > 0 && (credentialFilePath(value) || CREDENTIAL_NAMES.some((pattern) => pattern.test(value)));
+}
+
+/** A path that is a credential file by its kind or place (keys, kubeconfigs,
+ *  Terraform state, cloud and SSH folders), not only by a telling name. */
+export function credentialFilePath(path: string): boolean {
+  const value = path.trim();
+  return value.length > 0 && CREDENTIAL_FILES.some((pattern) => pattern.test(value));
 }
 
 /** Names the read list stands for, for patterns: a pattern that could name

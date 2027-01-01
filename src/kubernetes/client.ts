@@ -124,7 +124,8 @@ export type K8sIngress = {
   hosts: string[];
   class?: string;
   age: string;
-  rules: { host?: string; paths: { path: string; service: string; port: string }[] }[];
+  /** `service` is empty for a resource backend, which `resource` names as kind/name. */
+  rules: { host?: string; paths: { path: string; service: string; resource?: string; port: string }[] }[];
 };
 
 export type K8sDeployment = {
@@ -478,8 +479,6 @@ export async function listContexts(config?: K8sConfigSource): Promise<string[]> 
   return s.trim().split("\n").filter(Boolean);
 }
 
-export const useContext = (ctx: string) => shell(`kubectl config use-context ${shq(ctx)}`);
-
 /**
  * Layout after nsCols(): NAMESPACE NAME READY STATUS RESTARTS… AGE
  *
@@ -823,7 +822,10 @@ export async function describeIngress(namespace: string, name: string, context?:
     host: r.host,
     paths: (r.http?.paths || []).map((p: any) => ({
       path: p.path || "/",
-      service: p.backend?.service?.name || p.backend?.resource?.name || "-",
+      // A resource backend (a storage bucket, say) is not a Service, even
+      // when a Service of the same name exists.
+      service: p.backend?.service?.name || "",
+      resource: p.backend?.resource ? `${p.backend.resource.kind || "resource"}/${p.backend.resource.name || "-"}` : undefined,
       port: String(p.backend?.service?.port?.number || p.backend?.service?.port?.name || "-"),
     })),
   }));
@@ -1182,10 +1184,4 @@ function podAgeFromDate(iso: string): string {
   if (days > 0) return `${days}d ${hours % 24}h`;
   if (hours > 0) return `${hours}h ${minutes % 60}m`;
   return `${minutes}m`;
-}
-
-export async function getResourceYaml(namespace: string, kind: string, name: string, context?: K8sReadScope): Promise<string> {
-  if (/^secrets?(?:\.v1)?$/i.test(kind)) return (await describeSecret(namespace, name, context)).yaml;
-  if (!/^[a-z][a-z0-9.-]*$/i.test(kind)) throw new Error("Invalid resource kind.");
-  return clusterRead(context)(`kubectl get ${shq(kind)} -n ${shq(namespace)} ${shq(name)} -o yaml`, 15);
 }

@@ -117,10 +117,13 @@ const click = async (label: string) => {
   await act(async () => button!.click());
 };
 const pod = (name: string) => ({ name, namespace: "default", ready: "1/1", status: "Running", restarts: "0", age: "1m" });
+/** A picked context or namespace is read once the choice settles (300 ms). */
+const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 320)); });
 const select = async (label: string, value: string) => {
   const picker = host.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)!;
   expect(picker, label).not.toBeNull();
   await act(async () => { picker.value = value; picker.dispatchEvent(new Event("change", { bubbles: true })); });
+  if (label === "Context" || label === "Namespace") await settle();
 };
 const enterNamespace = async (value: string) => {
   await click("Enter manually");
@@ -130,7 +133,24 @@ const enterNamespace = async (value: string) => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await click("Use namespace");
+  await settle();
 };
+
+it("reads a picked context only once the choice settles, never each one passed over", async () => {
+  await render();
+  vi.mocked(client.listNamespaces).mockClear(); vi.mocked(client.listPods).mockClear();
+  const picker = host.querySelector<HTMLSelectElement>('[aria-label="Context"]')!;
+  // Arrowing through a closed list: prod is passed over, dev is where it stops.
+  await act(async () => { picker.value = "prod"; picker.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => { picker.value = "dev"; picker.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(client.listNamespaces).not.toHaveBeenCalled();
+  expect(client.listPods).not.toHaveBeenCalled();
+  await settle();
+  const contexts = (calls: unknown[][]) => calls.map(([first, second]) => JSON.stringify(second ?? first)).join(" ");
+  expect(contexts(vi.mocked(client.listNamespaces).mock.calls)).not.toContain("prod");
+  expect(contexts(vi.mocked(client.listPods).mock.calls)).not.toContain("prod");
+  expect(client.listPods).toHaveBeenLastCalledWith("default", scoped("dev"));
+});
 
 it("labels resource navigation and associates each category with its visible list", async () => {
   await render();
@@ -204,6 +224,7 @@ it("clears inspectors on context switch and ignores an old cluster response", as
   const contextPicker = host.querySelector<HTMLSelectElement>('[aria-label="Context"]')!;
   await act(async () => { contextPicker.value = "prod"; contextPicker.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(inspect).toHaveBeenCalledWith(null);
+  await settle();
   expect(client.listPods).toHaveBeenLastCalledWith("default", scoped("prod"));
   await act(async () => finishOld([pod("stale-dev-pod")]));
   expect(host.textContent).toContain("prod-api");

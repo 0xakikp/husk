@@ -18,6 +18,12 @@ export interface TailscalePrefs {
   tailnet: string;
 }
 
+/** What the native side tells the page about the settings: never the key. */
+export interface TailscalePrefsView {
+  tailnet: string;
+  has_key: boolean;
+}
+
 export interface TailscaleDeviceList {
   devices: TailscaleDevice[];
 }
@@ -46,8 +52,8 @@ export async function setPrefs(prefs: TailscalePrefs): Promise<void> {
   await invoke("tailscale_set_prefs", { prefs });
 }
 
-export async function getPrefs(): Promise<TailscalePrefs | null> {
-  return await invoke<TailscalePrefs | null>("tailscale_get_prefs");
+export async function getPrefs(): Promise<TailscalePrefsView | null> {
+  return await invoke<TailscalePrefsView | null>("tailscale_get_prefs");
 }
 
 export async function generateSshCommand(req: TailscaleSshRequest): Promise<TailscaleSshResponse> {

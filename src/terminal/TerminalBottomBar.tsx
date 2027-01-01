@@ -196,8 +196,12 @@ function useLocalGit(snapshot: TerminalStatusSnapshot | null, connected: boolean
       finally { pending = false; }
     };
     void refresh();
-    const interval = window.setInterval(() => void refresh(), 10_000);
-    return () => { cancelled = true; window.clearInterval(interval); };
+    // Nothing reads the bar while Glyph is hidden: skip Git then, and catch up
+    // when it shows again.
+    const visibleRefresh = () => { if (!document.hidden) void refresh(); };
+    const interval = window.setInterval(visibleRefresh, 10_000);
+    document.addEventListener("visibilitychange", visibleRefresh);
+    return () => { cancelled = true; window.clearInterval(interval); document.removeEventListener("visibilitychange", visibleRefresh); };
   }, [key, cwd, busy, completedAt]);
   return key && result?.key === key ? result : null;
 }

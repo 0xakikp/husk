@@ -23,7 +23,9 @@ export type TerminalEvidence = {
   location: ProtectionLocation;
   /** The folder the shell reported. Over SSH, the remote shell's own report. */
   folder: string | null;
-  /** The terminal's integration proved local or SSH, and the local folder. */
+  /** The terminal's keyed integration proved local or SSH, and the local
+   *  folder. An unkeyed shell's reports still name them, so assignments on
+   *  that folder or host still apply, but nothing is proved. */
   verified: boolean;
   /** Why the location is not verified. */
   reason: string | null;
@@ -55,12 +57,15 @@ export function captureTerminalEvidence(leafId: number | null = getActiveTermina
   if (statusRemote !== null && statusRemote !== scope.isRemote) {
     return unknownEvidence(leafId, "the terminal’s connection reports disagree", { ...base, scopeToken: scope.token, folder: null });
   }
+  // Fakes in tests may leave the method out; every real handle has it.
+  const proved = handle.isShellKeyed?.() !== false;
+  const unproved = proved ? null : "this terminal’s shell does not use Glyph’s shell integration, so its folder and connection reports are not proved";
   if (scope.isRemote) {
     if (!scope.host) return unknownEvidence(leafId, "the SSH host is unknown", { ...base, scopeToken: scope.token });
     return {
       ...base, scopeToken: scope.token, location: { kind: "ssh", host: scope.host },
-      folder: status?.scope === "remote" ? status.cwd : null, verified: true, reason: null,
+      folder: status?.scope === "remote" ? status.cwd : null, verified: proved, reason: unproved,
     };
   }
-  return { ...base, scopeToken: scope.token, location: { kind: "local", folder: scope.cwd }, folder: scope.cwd, verified: true, reason: null };
+  return { ...base, scopeToken: scope.token, location: { kind: "local", folder: scope.cwd }, folder: scope.cwd, verified: proved, reason: unproved };
 }

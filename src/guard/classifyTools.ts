@@ -182,7 +182,7 @@ const ENV_TARGETS: Readonly<Record<string, EnvTarget>> = {
   OS_PROJECT_NAME: () => ENV_TARGETS.OS_AUTH_URL(null),
   OS_PROJECT_ID: () => ENV_TARGETS.OS_AUTH_URL(null),
   TF_WORKSPACE: (value) => ({ targets: [{ kind: "terraform-workspace", value, source: "command" }], selectors: [{ kind: "terraform-workspace", value }], what: "Terraform workspace" }),
-  DOCKER_CONTEXT: (value) => ({ targets: value === "default" ? [] : [{ kind: "other", scope: "docker-context", value, source: "command" }], selectors: [{ kind: "docker-context", value }], what: "Docker context" }),
+  DOCKER_CONTEXT: (value) => ({ targets: [value === "default" ? { kind: "other", scope: "docker-context", value, source: "default" } : { kind: "other", scope: "docker-context", value, source: "command" }], selectors: [{ kind: "docker-context", value }], what: "Docker context" }),
   DOCKER_HOST: (value) => ({ targets: [{ kind: "other", scope: "docker-context", value: null, source: "command" }], selectors: [{ kind: "docker-host", value }], what: "Docker host" }),
   CONTAINER_HOST: (value) => ({ targets: [{ kind: "other", scope: "podman-connection", value: null, source: "command" }], selectors: [{ kind: "docker-host", value }], what: "Podman host" }),
   PGHOST: (value) => ({ targets: [{ kind: "other", scope: "database", value, source: "command" }], selectors: [{ kind: "database-host", value }], what: "database host" }),

@@ -41,11 +41,9 @@ export function ConnectionDialog({
   const [authType, setAuthType] = useState<
     "password" | "key" | "agent"
   >(existing?.authType || "agent");
-  const [password, setPassword] = useState(existing?.password || "");
   const [privateKeyPath, setPrivateKeyPath] = useState(
     existing?.privateKeyPath || ""
   );
-  const [passphrase, setPassphrase] = useState(existing?.passphrase || "");
   const [jumpHost, setJumpHost] = useState(existing?.jumpHost || "");
   const [tags, setTags] = useState(existing?.tags.join(", ") || "");
   const [color, setColor] = useState(existing?.color || "");
@@ -97,9 +95,7 @@ export function ConnectionDialog({
       port: inheritSshConfig ? 22 : parseInt(port, 10),
       user: inheritSshConfig ? "" : user.trim(),
       authType: inheritSshConfig ? "agent" as const : authType,
-      password: inheritSshConfig ? undefined : password || undefined,
       privateKeyPath: inheritSshConfig ? undefined : privateKeyPath || undefined,
-      passphrase: inheritSshConfig ? undefined : passphrase || undefined,
       jumpHost: inheritSshConfig ? undefined : jumpHost.trim() || undefined,
       tags: tags
         .split(",")
@@ -200,10 +196,7 @@ export function ConnectionDialog({
           </Select>}
         </div>
 
-        {!inheritSshConfig && authType === "password" && <div className="compact-field">
-          <CompactLabel htmlFor="conn-password">Password</CompactLabel>
-          <CompactInput id="conn-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Optional — will prompt if empty" autoComplete="current-password" />
-        </div>}
+        {!inheritSshConfig && authType === "password" && <p className="compact-help">SSH asks for the password in the terminal when you connect. Glyph never saves it.</p>}
 
         {!inheritSshConfig && authType === "key" && <>
           <div className="compact-field">
@@ -214,10 +207,7 @@ export function ConnectionDialog({
             </div>
             {fieldError("key")}
           </div>
-          <div className="compact-field">
-            <CompactLabel htmlFor="conn-passphrase">Key Passphrase (optional)</CompactLabel>
-            <CompactInput id="conn-passphrase" type="password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} autoComplete="off" />
-          </div>
+          <p className="compact-help">If the key has a passphrase, your SSH agent or the terminal asks for it. Glyph never saves it.</p>
         </>}
 
         <div className="compact-field">

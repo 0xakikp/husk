@@ -473,6 +473,7 @@ const DOCKER_MUTATING = new Set([
   "sign", "revoke", "annotate", "bake", "inspect-image",
 ]);
 const DOCKER_DESTRUCTIVE = new Set(["rm", "rmi", "remove", "prune", "leave"]);
+const DOCKER_ENV_INSPECT = new Set(["container", "image", "service", "secret", "config", "volume", "plugin"]);
 const DOCKER_GROUPS = new Set(["container", "image", "volume", "network", "system", "builder", "buildx", "context", "swarm", "service", "stack", "secret", "config", "node", "plugin", "trust", "manifest", "checkpoint"]);
 const DOCKER_CLUSTER_GROUPS = new Set(["swarm", "service", "stack", "secret", "config", "node"]);
 
@@ -491,7 +492,9 @@ function dockerTargets(input: ToolInput, parsed: ParsedArgs, kind: "docker" | "p
   if (context !== undefined || envContext) {
     const value = context !== undefined ? context : lit(envContext);
     selectors.push({ kind: "docker-context", value: value || null });
-    if (kind === "docker" && value === "default") return { targets: [], selectors };
+    // Docker's default context is this computer's engine only while the
+    // terminal exports no DOCKER_HOST; the review checks that (componentFor).
+    if (kind === "docker" && value === "default") return { targets: [{ kind: "other", scope, value: "default", source: "default" }], selectors };
     return { targets: [{ kind: "other", scope, value: value || null, source: "command" }], selectors };
   }
   if (kind === "podman") {
@@ -568,8 +571,11 @@ function containerTool(input: ToolInput, kind: "docker" | "podman"): ToolVerdict
   }
   if (verb === "push" || args.some((word) => word.value === "--push")) return { ...common, risk: "mutating", operation, resources, infrastructure: true, impact: "Publishes an image to a registry." };
   if (DOCKER_READ.has(verb)) {
-    const secretRead = group === "secret" && verb === "inspect";
-    return { ...common, risk: "read-only", operation, resources, sensitive: secretRead ? "secrets" : null };
+    // Inspect output carries environment variables and driver options, where
+    // credentials often live; a plain inspect can be a container or an image.
+    const secretRead = verb === "inspect" && (group === null || DOCKER_ENV_INSPECT.has(group));
+    return { ...common, risk: "read-only", operation, resources, sensitive: secretRead ? "secrets" : null,
+      ...(secretRead ? { reasons: ["Its output includes environment variables or options, which often hold credentials."] } : {}) };
   }
   if (group === "volume" && verb === "create") {
     // The local driver binds a host folder or disk given as device=.
@@ -612,6 +618,7 @@ function compose(input: ToolInput, args: readonly ShellWord[], base: Partial<Too
   const dry = hasOption(head, "--dry-run") && literalOnly(head) && head.rest.every((word) => !word.dynamic);
   const family = "docker" as const;
   if (verb === "logs") return { ...base, family, risk: "read-only", operation, resources, sensitive: "data", reasons: ["Container logs can contain customer data."] };
+  if (verb === "config" || verb === "convert") return { ...base, family, risk: "read-only", operation, resources, sensitive: "secrets", reasons: ["The resolved compose file includes its environment values and secrets."] };
   if (COMPOSE_READ.has(verb)) return { ...base, family, risk: "read-only", operation, resources };
   if (dry && (COMPOSE_MUTATING.has(verb) || verb === "down" || verb === "rm")) return { ...base, family, risk: "read-only", operation: `${operation} (dry run)`, resources };
   if (verb === "down" || verb === "rm") {

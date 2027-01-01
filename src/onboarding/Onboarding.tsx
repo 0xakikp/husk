@@ -270,7 +270,7 @@ function OperationsStage() {
       </ul>
       <aside className="ob-guard" aria-label="Production Guard">
         <h3>Production Guard</h3>
-        <p><strong>Ask Glyph has no unrestricted permission to act on production infrastructure.</strong> Where you mark an environment as protected, and wherever {BRAND.name} cannot tell, it analyses and suggests; each command waits for your review, and changes to protected targets are never applied by themselves.</p>
+        <p><strong>Ask Glyph has no unrestricted permission to act on production infrastructure.</strong> Where you mark an environment as protected, and wherever {BRAND.name} cannot tell, it analyses and suggests: each command it would run waits for your review, and it never applies a change to a protected target by itself. It recognises commands from their text, a safeguard rather than a guarantee, and AI command-line tools keep their own permission settings.</p>
         <p className="ob-note">Commands you type yourself are never blocked. Protection levels live in Settings → Permissions.</p>
       </aside>
     </div>

@@ -11,6 +11,7 @@ import {
   ArrowRight01Icon,
   AiNetworkIcon,
   Copy01Icon,
+  Search01Icon,
 } from "@hugeicons/core-free-icons";
 import {
   describePod,
@@ -74,6 +75,7 @@ export function PodDetailPanel({
   const [refresh, setRefresh] = useState(0);
   const identity = JSON.stringify([readScope, namespace, name]);
   const identityRef = useRef(identity);
+  const rootRef = useRef<HTMLDivElement>(null);
   identityRef.current = identity;
   const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -137,7 +139,11 @@ export function PodDetailPanel({
       }
     };
     void fetchLogs();
-    const timer = tailLive && !previousLogs ? setInterval(() => void fetchLogs(), 3000) : null;
+    /* Auto-refresh reads only while this panel is on screen. The inspector
+       stays mounted when its dock page is switched, the dock is collapsed or
+       parked (all display: none), and a production Pod must not be read every
+       3 s for nobody. It catches up on the next tick once shown. */
+    const timer = tailLive && !previousLogs ? setInterval(() => { if (isShown(rootRef.current)) void fetchLogs(); }, 3000) : null;
     const onVisible = () => { if (document.visibilityState !== "hidden") void fetchLogs(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -166,7 +172,7 @@ export function PodDetailPanel({
   };
 
   return (
-    <div className="k8s-surface flex h-full flex-col bg-background text-foreground">
+    <div ref={rootRef} className="k8s-surface flex h-full flex-col bg-background text-foreground">
       <div className="k8s-header flex shrink-0 items-center justify-between border-b border-border">
         <div className="flex min-w-0 items-center gap-2">
           <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
@@ -556,7 +562,11 @@ function LogsTab({
         <button type="button" disabled={logLoading || !selected} onClick={refresh} className="rounded border border-border/40 px-2 py-1 text-[11px] disabled:opacity-40">Refresh logs</button>
       </div>
       <div className="k8s-log-tools">
-        <input aria-label="Search loaded logs" placeholder="Search loaded logs…" value={search} onChange={(event) => setSearch(event.target.value)} className="h-7 rounded border border-border/40 bg-muted/20 px-2 text-[12px]" />
+        {/* The shared inline search field with its glyph (glyph.css "Search"). */}
+        <div className="glyph-search">
+          <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="glyph-search-icon" aria-hidden="true" />
+          <input aria-label="Search loaded logs" placeholder="Search loaded logs…" value={search} onChange={(event) => setSearch(event.target.value)} className="glyph-search-input" />
+        </div>
         <CrashTimeline detail={detail} />
       </div>
       <p className="text-[11px] text-muted-foreground">Last 200 lines{search && ` · ${matching.length} matching lines`}. {previous ? "Only the previous container instance, if retained. Older logs may be unavailable." : "Bounded snapshots, not a continuous log stream."}</p>
@@ -735,3 +745,9 @@ function NodeTab({ node, pending, assigned, error }: { node: K8sNodeInfo | null;
 
 
 export default PodDetailPanel;
+
+/** Rendered with a box: false inside anything display: none. */
+function isShown(element: HTMLElement | null): boolean {
+  if (!element) return false;
+  return typeof element.checkVisibility === "function" ? element.checkVisibility() : element.getClientRects().length > 0;
+}

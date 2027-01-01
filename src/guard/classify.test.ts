@@ -320,6 +320,15 @@ describe("credentials and customer data", () => {
     "printenv",
     "env",
     "history",
+    // Inspect output includes environment variables and driver options.
+    "docker inspect api",
+    "docker container inspect api",
+    "docker image inspect nginx",
+    "docker --context prod service inspect web",
+    "docker volume inspect share",
+    "podman inspect api",
+    "docker compose config",
+    "docker compose -f prod.yml convert",
   ])("%s can show credentials", (command) => {
     expect(classifyCommand(command).sensitive).toBe("secrets");
   });
@@ -334,7 +343,7 @@ describe("credentials and customer data", () => {
     expect(classifyCommand(command).sensitive).toBe("data");
   });
 
-  it.each(["ls", "aws ssm get-parameter --name x", "git status"])("%s shows neither", (command) => {
+  it.each(["ls", "aws ssm get-parameter --name x", "git status", "docker ps", "docker network inspect bridge", "docker context inspect"])("%s shows neither", (command) => {
     expect(classifyCommand(command).sensitive).toBeNull();
   });
 });
@@ -407,6 +416,10 @@ describe("infrastructure targets", () => {
     expect(targets("terraform plan")[0]).toMatchObject({ kind: "terraform-workspace", value: null, source: "default" });
     expect(targets("docker --context prod ps")[0]).toMatchObject({ kind: "other", scope: "docker-context", value: "prod" });
     expect(targets("docker -H ssh://ops@example.invalid ps")[0]).toMatchObject({ scope: "docker-context", value: null, source: "command" });
+    // Named, the default context still depends on the terminal's DOCKER_HOST.
+    for (const command of ["docker --context default ps", "docker -c default ps", "docker --context=default ps", "DOCKER_CONTEXT=default docker ps", "env DOCKER_CONTEXT=default docker compose up -d"]) {
+      expect(targets(command)).toEqual([expect.objectContaining({ scope: "docker-context", value: "default", source: "default" })]);
+    }
     expect(targets("ssh prod-db.example.invalid uptime")).toContainEqual(expect.objectContaining({ kind: "ssh-host", value: "prod-db.example.invalid" }));
     expect(targets("psql -h db.example.invalid -c 'select 1'")[0]).toMatchObject({ kind: "other", scope: "database", value: "db.example.invalid" });
     expect(targets("pulumi stack select prod")).toContainEqual(expect.objectContaining({ scope: "pulumi-stack", value: "prod" }));

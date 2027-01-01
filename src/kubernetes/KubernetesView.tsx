@@ -68,6 +68,9 @@ export type K8sResourceSelection = {
     "statefulset" | "daemonset" | "job" | "configmap" | "secret" | "pvc" | "quota";
 };
 
+/* How long a picked context or namespace must stay chosen before it is read. */
+const CHOICE_SETTLE_MS = 300;
+
 const TABS: { id: K8sResourceKind; label: string }[] = [
   { id: "pods", label: "Pods" },
   { id: "workloads", label: "Workloads" },
@@ -124,6 +127,8 @@ export function KubernetesView({
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const namespaceScope = JSON.stringify([config?.fingerprint, ctx]);
   const [namespaceSelection, setNamespaceSelection] = useState({ scope: "", value: "" });
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<number | undefined>(undefined);
   const namespace = namespaceSelection.scope === namespaceScope ? namespaceSelection.value : "";
   const namespaceChoiceRef = useRef(0);
   const [namespaceDefault, setNamespaceDefault] = useState({ scope: "", value: "", loading: false, error: "" });
@@ -338,24 +343,37 @@ export function KubernetesView({
     let cancelled = false;
     setNamespaces([]);
     setNamespaceError(null);
-    if (!ctx) return;
+    if (!ctx || settling) return;
     void listNamespaces(readScope).then((items) => {
       if (!cancelled) setNamespaces(items);
     }).catch((error) => {
       if (!cancelled) setNamespaceError(`Namespaces unavailable: ${String(error)}`);
     });
     return () => { cancelled = true; };
-  }, [ctx, readScope, namespaceRevision]);
+  }, [ctx, readScope, namespaceRevision, settling]);
 
   useEffect(() => {
+    if (settling) return;
     void refresh();
     return () => {
       requestRef.current++;
     };
-  }, [refresh]);
+  }, [refresh, settling]);
+
+  /* A context or namespace picked from the list reads the cluster only once
+     the choice settles. Arrowing through a closed list changes the value on
+     every key, and each read of another context runs its credential plugin
+     against a cluster nobody chose. */
+  const settleChoice = () => {
+    setSettling(true);
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => setSettling(false), CHOICE_SETTLE_MS);
+  };
+  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
 
   const switchCtx = (c: string) => {
     if (c === ctx) return;
+    settleChoice();
     onBrowseSelectionChange?.();
     requestRef.current++;
     onInspectResource?.(null);
@@ -367,6 +385,7 @@ export function KubernetesView({
 
   const switchNamespace = (value: string) => {
     if (value !== "_all" && !isValidNamespace(value)) return;
+    settleChoice();
     onBrowseSelectionChange?.();
     namespaceChoiceRef.current++;
     requestRef.current++;

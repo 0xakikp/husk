@@ -97,6 +97,17 @@ it("shows unknown rather than a stale running switch when native status cannot b
   expect(host.querySelector<HTMLButtonElement>('[aria-label^="Remove localhost"]')?.disabled).toBe(true);
 });
 
+it("says why a tunnel stopped by itself, once, as it turns off", async () => {
+  const { toast } = await import("../toast");
+  vi.mocked(toast).mockClear();
+  fixture.forwards[0].active = true;
+  const why = "This host's key is not known yet. Connect to it once in a terminal to check and accept its key, then start the tunnel again.";
+  fixture.invoke.mockImplementation(async (command: string) => command === "port_forward_list" ? [{ id: "forward-1", active: false, error: why }] : undefined);
+  await act(async () => root.render(<PortForwardDialog connectionId="connection-1" onClose={() => {}} />));
+  expect(fixture.forwards[0].active).toBe(false);
+  expect(toast).toHaveBeenCalledExactlyOnceWith({ title: "Tunnel stopped: localhost:8080 → localhost:80", message: why, variant: "error" });
+});
+
 it("does not overwrite a user action while its native command is pending", () => {
   const result = reconcileForwardActivity([{ ...forward, active: true }], [], new Set([forward.id]));
   expect(result[0].active).toBe(true);

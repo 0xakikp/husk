@@ -96,7 +96,7 @@ it("preserves normalized save values and accessible color choices", async () => 
   await enter("conn-jump", " bastion.example "); await click("Color #3b82f6");
   expect(button("Color #3b82f6").getAttribute("aria-pressed")).toBe("true"); expect(button("No color").getAttribute("aria-pressed")).toBe("false");
   await click("Save");
-  expect(addConnection).toHaveBeenCalledExactlyOnceWith({ name: "Production", host: "host.example", inheritSshConfig: false, port: 2222, user: "dev", authType: "agent", password: undefined, privateKeyPath: undefined, passphrase: undefined, jumpHost: "bastion.example", tags: ["prod", "aws"], color: "#3b82f6" });
+  expect(addConnection).toHaveBeenCalledExactlyOnceWith({ name: "Production", host: "host.example", inheritSshConfig: false, port: 2222, user: "dev", authType: "agent", privateKeyPath: undefined, jumpHost: "bastion.example", tags: ["prod", "aws"], color: "#3b82f6" });
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: "new" })); expect(invoke).not.toHaveBeenCalled();
 });
 
@@ -109,14 +109,17 @@ it("switches auth fields and opens the native key picker only on explicit click"
   // The dialog plugin's picker: the registered command, never a renderer-built path.
   expect(open).toHaveBeenCalledExactlyOnceWith({ title: "Choose a private key", multiple: false, directory: false });
   expect(invoke).not.toHaveBeenCalled();
-  expect(input("conn-key").value).toBe("/keys/id_ed25519"); expect(input("conn-passphrase").type).toBe("password");
-  await authentication("Password"); expect(document.getElementById("conn-key")).toBeNull(); expect(input("conn-password").type).toBe("password");
+  expect(input("conn-key").value).toBe("/keys/id_ed25519"); expect(document.getElementById("conn-passphrase")).toBeNull();
+  expect(document.body.textContent).toContain("your SSH agent or the terminal asks for it. Glyph never saves it.");
+  await authentication("Password"); expect(document.getElementById("conn-key")).toBeNull(); expect(document.getElementById("conn-password")).toBeNull();
+  expect(document.body.textContent).toContain("SSH asks for the password in the terminal when you connect. Glyph never saves it.");
 });
 
 it("keeps edit and confirmed deletion behavior", async () => {
-  fixture.existing = existing({ authType: "password", password: "saved-password" }); await render();
-  expect(input("conn-password").value).toBe("saved-password"); await enter("conn-name", "Updated"); await click("Save");
-  expect(updateConnection).toHaveBeenCalledWith("existing", expect.objectContaining({ name: "Updated", authType: "password", password: "saved-password" }));
+  fixture.existing = existing({ authType: "password" }); await render();
+  await enter("conn-name", "Updated"); await click("Save");
+  expect(updateConnection).toHaveBeenCalledWith("existing", expect.objectContaining({ name: "Updated", authType: "password" }));
+  expect(vi.mocked(updateConnection).mock.calls[0][1]).not.toHaveProperty("password");
   expect(addConnection).not.toHaveBeenCalled();
   confirmDelete.mockReturnValueOnce(false).mockReturnValueOnce(true);
   await click("Delete"); expect(deleteConnection).not.toHaveBeenCalled(); expect(onClose).not.toHaveBeenCalled();
@@ -125,12 +128,12 @@ it("keeps edit and confirmed deletion behavior", async () => {
 });
 
 it("preserves the chosen private key when file selection is cancelled", async () => {
-  fixture.existing = existing({ authType: "key", privateKeyPath: "/keys/existing", passphrase: "key-passphrase" }); await render();
+  fixture.existing = existing({ authType: "key", privateKeyPath: "/keys/existing" }); await render();
   expect(open).not.toHaveBeenCalled(); vi.mocked(open).mockResolvedValueOnce(null);
   await click("Choose private key file"); expect(input("conn-key").value).toBe("/keys/existing");
   vi.mocked(open).mockRejectedValueOnce(new Error("picker unavailable"));
   await click("Choose private key file"); expect(input("conn-key").value).toBe("/keys/existing");
-  await click("Save"); expect(updateConnection).toHaveBeenCalledWith("existing", expect.objectContaining({ privateKeyPath: "/keys/existing", passphrase: "key-passphrase", authType: "key" }));
+  await click("Save"); expect(updateConnection).toHaveBeenCalledWith("existing", expect.objectContaining({ privateKeyPath: "/keys/existing", authType: "key" }));
 });
 
 it("cancel closes without saving or connecting", async () => {

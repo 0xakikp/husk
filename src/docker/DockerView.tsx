@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkDocker,
+  isLocalEngine,
   listContainers,
   listImages,
+  resolveDockerTarget,
+  sameDockerTarget,
   type DockerContainer,
   type DockerImage,
+  type DockerTarget,
 } from "./client";
 import { toast } from "../toast";
 import { Modal } from "../components/Modal";
@@ -15,6 +19,17 @@ import { DockerDetailPanel, type DockerResourceSelection } from "./DockerDetailP
 import "./docker.css";
 
 export type { DockerResourceSelection };
+
+/* This computer's engine is cheap to ask. Any other endpoint may be another
+   machine, where each docker command over ssh:// opens a new connection, so
+   it is asked a quarter as often. Refresh always asks at once. */
+const LOCAL_POLL_MS = 5_000;
+const REMOTE_POLL_MS = 20_000;
+
+/** A row as listed; the view adds the daemon it was listed from. */
+type ListedResource =
+  | { kind: "container"; id: string; name?: string }
+  | { kind: "image"; id: string; repo?: string; tag?: string };
 
 export function DockerView({
   onClose,
@@ -43,6 +58,11 @@ export function DockerView({
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(true);
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  /* The daemon the lists below came from. Rows carry it into the detail
+     panel, which reads and acts only there. */
+  const [target, setTarget] = useState<DockerTarget | null>(null);
+  const targetRef = useRef<DockerTarget | null>(null);
+  const lastRefresh = useRef(0);
   const inFlight = useRef(false);
   const generation = useRef(0);
   const canRefresh = useRef(active && visible); canRefresh.current = active && visible;
@@ -55,6 +75,7 @@ export function DockerView({
   const refresh = useCallback(async () => {
     if (inFlight.current || !canRefresh.current) return;
     inFlight.current = true;
+    lastRefresh.current = Date.now();
     const request = generation.current;
     setLoading(true);
     setError(null);
@@ -62,16 +83,29 @@ export function DockerView({
       const ok = await checkDocker();
       if (request !== generation.current || !canRefresh.current) return;
       if (ok) {
+        const next = await resolveDockerTarget();
+        if (request !== generation.current || !canRefresh.current) return;
+        // Both lists come from this one daemon, whatever the current context
+        // becomes while they load.
         // Hold the single-flight gate until both requests settle, even if one
         // fails early while the other native command is still running.
-        const [nextContainers, nextImages] = await Promise.allSettled([listContainers(), listImages()]);
+        const [nextContainers, nextImages] = await Promise.allSettled([listContainers(next), listImages(next)]);
         if (request !== generation.current || !canRefresh.current) return;
+        if (!sameDockerTarget(targetRef.current, next)) {
+          // Rows and a detail opened from another daemon's list no longer
+          // belong here.
+          setSelectedResource(null);
+          setContainers([]); setImages([]);
+          targetRef.current = next;
+          setTarget(next);
+        }
         if (nextContainers.status === "rejected") throw nextContainers.reason;
         if (nextImages.status === "rejected") throw nextImages.reason;
         setContainers(nextContainers.value);
         setImages(nextImages.value);
       } else {
         setContainers([]); setImages([]);
+        targetRef.current = null; setTarget(null);
       }
       setAvailable(ok);
       setStale(false);
@@ -93,7 +127,11 @@ export function DockerView({
     setStale(true);
     if (!active || !visible) return;
     void refresh();
-    const timer = setInterval(() => void refresh(), 5000);
+    const timer = setInterval(() => {
+      const remote = targetRef.current !== null && !isLocalEngine(targetRef.current);
+      if (remote && Date.now() - lastRefresh.current < REMOTE_POLL_MS) return;
+      void refresh();
+    }, LOCAL_POLL_MS);
     return () => { clearInterval(timer); generation.current += 1; };
   }, [refresh, active, visible]);
 
@@ -124,14 +162,15 @@ export function DockerView({
     </button>
   ) : undefined;
 
-  const handleSelect = (sel: DockerResourceSelection) => {
-    if (loading || stale || error || !active || !visible) return;
+  const handleSelect = (row: ListedResource) => {
+    if (loading || stale || error || !active || !visible || !target) return;
+    const selection: DockerResourceSelection = { ...row, target };
     if (onInspectResource) {
-      onInspectResource(sel);
+      onInspectResource(selection);
       return;
     }
     // Fallback for dialog mode: show inline detail panel.
-    setSelectedResource(sel);
+    setSelectedResource(selection);
   };
 
   const handleBack = () => setSelectedResource(null);
@@ -151,11 +190,17 @@ export function DockerView({
   };
 
   return (
-    <Modal title="Docker" icon={ContainerIcon} context="Local CLI" onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
+    <Modal title="Docker" icon={ContainerIcon} context={target ? `Context ${target.context}` : "This computer’s Docker CLI"} onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
       <div className="docker-surface docker-browser">
       <details className="docker-source text-muted-foreground">
-        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Local Docker configuration</summary>
-        <p className="mt-1">Uses this computer’s Docker CLI and configured connection, not the active SSH terminal. The configured Docker daemon may be remote.</p>
+        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">{target ? `Docker context ${target.context}` : "Docker context"}</summary>
+        {target ? (
+          <p className="mt-1">
+            Endpoint <span className="docker-identifier">{target.host}</span>{isLocalEngine(target) ? ", this computer’s engine" : ""}. Read with this computer’s Docker CLI, not the active SSH terminal. Actions name this context and check its endpoint and the container again before they run.
+          </p>
+        ) : (
+          <p className="mt-1">Read with this computer’s Docker CLI, not the active SSH terminal. The daemon it uses may be remote.</p>
+        )}
       </details>
       {error && (() => {
         const hadData = containers.length > 0 || images.length > 0;

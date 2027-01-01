@@ -53,7 +53,6 @@ describe("context-bound Kubernetes reads", () => {
     await client.getPodUsage("team", "fixture", context);
     await client.getNodeInfo("worker", context);
     await client.getServicesForPod("team", { app: "web" }, context);
-    await client.getResourceYaml("team", "service", "fixture", context);
     await client.getSecretYaml("team", "fixture", context);
     for (const kind of ["replicaset", "statefulset", "daemonset"] as const) await client.describeWorkload(kind, "team", "fixture", context);
     expect(mockInvoke.mock.calls.length).toBeGreaterThan(40);
@@ -112,7 +111,6 @@ describe("explicit kubeconfig sources", () => {
     await client.getPodUsage("team", "fixture", scope);
     await client.getNodeInfo("worker", scope);
     await client.getServicesForPod("team", { app: "web" }, scope);
-    await client.getResourceYaml("team", "service", "fixture", scope);
     await client.getSecretYaml("team", "fixture", scope);
     for (const kind of ["replicaset", "statefulset", "daemonset"] as const) await client.describeWorkload(kind, "team", "fixture", scope);
 
@@ -157,9 +155,21 @@ describe("explicit kubeconfig sources", () => {
     expect(mockInvoke.mock.calls.map(([, payload]) => (payload as { kubeconfigPaths: string[] }).kubeconfigPaths)).toEqual([config.paths, otherConfig.paths, otherConfig.paths, config.paths]);
   });
 
+  it("keeps an Ingress resource backend apart from any Service with the same name", async () => {
+    route((args) => args.includes("json") ? json({ metadata: { name: "site" }, spec: { rules: [{ host: "a.example.test", http: { paths: [
+      { path: "/static", backend: { resource: { apiGroup: "storage.example.test", kind: "StorageBucket", name: "assets" } } },
+      { path: "/", backend: { service: { name: "web", port: { number: 80 } } } },
+    ] } }] } }) : ok("kind: Ingress"));
+    const { ingress } = await client.describeIngress("team", "site", scope);
+    expect(ingress.rules[0].paths).toEqual([
+      { path: "/static", service: "", resource: "StorageBucket/assets", port: "-" },
+      { path: "/", service: "web", resource: undefined, port: "80" },
+    ]);
+  });
+
   it("keeps redacted and explicit Secret reads on the chosen source", async () => {
     route((args) => args.includes("json") ? json({ data: { password: "secret-fixture" } }) : ok("data:\n  password: secret-fixture"));
-    expect(await client.getResourceYaml("team", "secret", "web", scope)).not.toContain("secret-fixture");
+    expect((await client.describeSecret("team", "web", scope)).yaml).not.toContain("secret-fixture");
     expect(commands()).toHaveLength(1);
     expect(commands()[0]).not.toContain("yaml");
     expect(await client.getSecretYaml("team", "web", scope)).toContain("secret-fixture");
@@ -335,7 +345,7 @@ describe("Secret reveal boundary", () => {
 
   it("requires the explicit reveal function to request raw YAML", async () => {
     route((args) => args.includes("json") ? json({ data: { password: "sensitive" } }) : ok("data:\n  password: sensitive"));
-    expect(await client.getResourceYaml("team", "secret", "db", "prod")).not.toContain("sensitive");
+    expect((await client.describeSecret("team", "db", "prod")).yaml).not.toContain("sensitive");
     expect(await client.getSecretYaml("team", "db", "prod")).toContain("sensitive");
     expect(commands().filter((args) => args.includes("yaml"))).toHaveLength(1);
   });

@@ -7,6 +7,8 @@ export type DockerContainer = {
   status: string;
   state: string;
   ports: string;
+  /** The Docker context it was listed from, where a caller keeps one. */
+  context?: string;
   created?: string;
   command?: string;
   networks?: string;
@@ -82,15 +84,71 @@ type ShellOutput = {
   truncated: boolean;
 };
 
-async function shell(program: string, args: string[]): Promise<string> {
+async function shell(program: string, args: string[], timeoutSecs = 15): Promise<string> {
   const out = await invoke<ShellOutput>("shell_run_command", {
     program,
     args,
     cwd: null,
-    timeoutSecs: 15,
+    timeoutSecs,
   });
+  if (out.timed_out) throw new Error(`Docker did not answer within ${timeoutSecs} seconds.`);
   if (out.exit_code !== 0) throw new Error(out.stderr || `exit ${out.exit_code ?? "?"}`);
   return out.stdout;
+}
+
+/**
+ * The daemon a Docker view reads: the context Docker resolved when the view
+ * was read (after `DOCKER_HOST`, `DOCKER_CONTEXT` and the configured current
+ * context), and the endpoint that context named then. Every later command
+ * names the context, so `docker context use` elsewhere cannot move an
+ * inspection or an action to another daemon, and an action checks the
+ * endpoint again before it runs.
+ */
+export type DockerTarget = { context: string; host: string };
+
+/** Docker's own rule for context names, which also keeps a name from reading
+ *  as an option. */
+const CONTEXT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.+-]*$/;
+const FULL_ID = /^[0-9a-f]{64}$/;
+
+function parseContext(stdout: string): DockerTarget {
+  let record: { Name?: unknown; Endpoints?: { docker?: { Host?: unknown } } } | null = null;
+  try {
+    record = JSON.parse(stdout.trim().split("\n")[0] ?? "");
+  } catch {
+    record = null;
+  }
+  const context = typeof record?.Name === "string" ? record.Name : "";
+  const host = typeof record?.Endpoints?.docker?.Host === "string" ? record.Endpoints.docker.Host : "";
+  if (!context || !host) throw new Error("Docker did not report which context and endpoint it uses.");
+  if (!CONTEXT_NAME.test(context)) throw new Error(`Docker reported a context name Glyph cannot use safely: ${context}`);
+  return { context, host };
+}
+
+/** The context and endpoint this computer's Docker CLI uses now. */
+export async function resolveDockerTarget(): Promise<DockerTarget> {
+  return parseContext(await shell("docker", ["context", "inspect", "--format", "{{json .}}"]));
+}
+
+/** Docker's built-in default context on this computer's own engine socket.
+ *  Any other context, or the default one pointed elsewhere with `DOCKER_HOST`,
+ *  may be another machine's daemon. */
+export function isLocalEngine(target: DockerTarget): boolean {
+  return target.context === "default" && /^(unix|npipe):\/\//i.test(target.host);
+}
+
+export function sameDockerTarget(a: DockerTarget | null | undefined, b: DockerTarget | null | undefined): boolean {
+  return Boolean(a && b && a.context === b.context && a.host === b.host);
+}
+
+const inContext = (target: DockerTarget, args: string[]) => [`--context=${target.context}`, ...args];
+
+/** A command for the person to run at a local prompt, naming the context its
+ *  container was listed from. The default context needs no flag: it is
+ *  whatever that shell's Docker uses, which the staging notice asks them to
+ *  check. A name is already limited to characters the shell leaves alone. */
+export function stagedDockerCommand(context: string, command: string): string {
+  return context === "default" || !CONTEXT_NAME.test(context) ? `docker ${command}` : `docker --context ${context} ${command}`;
 }
 
 export async function checkDocker(): Promise<boolean> {
@@ -102,13 +160,14 @@ export async function checkDocker(): Promise<boolean> {
   }
 }
 
-export async function listContainers(): Promise<DockerContainer[]> {
-  const stdout = await shell("docker", [
+export async function listContainers(target: DockerTarget): Promise<DockerContainer[]> {
+  const stdout = await shell("docker", inContext(target, [
     "ps",
     "-a",
+    "--no-trunc",
     "--format",
     "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.State}}\t{{.Ports}}",
-  ]);
+  ]));
   return stdout
     .trim()
     .split("\n")
@@ -126,12 +185,13 @@ export async function listContainers(): Promise<DockerContainer[]> {
     });
 }
 
-export async function listImages(): Promise<DockerImage[]> {
-  const stdout = await shell("docker", [
+export async function listImages(target: DockerTarget): Promise<DockerImage[]> {
+  const stdout = await shell("docker", inContext(target, [
     "images",
+    "--no-trunc",
     "--format",
     "{{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Size}}\t{{.CreatedAt}}",
-  ]);
+  ]));
   return stdout
     .trim()
     .split("\n")
@@ -142,14 +202,37 @@ export async function listImages(): Promise<DockerImage[]> {
     });
 }
 
-export const startContainer = (id: string) => shell("docker", ["start", id]);
-export const stopContainer = (id: string) => shell("docker", ["stop", id]);
-export const removeContainer = (id: string) => shell("docker", ["rm", id]);
+export type ContainerAction = "start" | "stop" | "remove";
 
-export async function describeContainer(id: string): Promise<DockerContainerDetail> {
+/** Why an action did not run: what it was confirmed for is no longer true. */
+export class DockerActionRefused extends Error {}
+
+/**
+ * Start, stop or remove the container that was inspected, on the daemon it
+ * was inspected on. Immediately before the command, the context must still
+ * name the same endpoint, and the container with this full ID must still be
+ * there in a state the action expects; otherwise nothing runs. Docker itself
+ * still refuses to remove a running container.
+ */
+export async function runContainerAction(target: DockerTarget, id: string, action: ContainerAction): Promise<void> {
+  if (!FULL_ID.test(id)) throw new DockerActionRefused("Glyph needs the container's full ID to act on it. Refresh and try again.");
+  if (!CONTEXT_NAME.test(target.context)) throw new DockerActionRefused("This Docker context name cannot be used safely. Nothing ran.");
+  const now = parseContext(await shell("docker", ["context", "inspect", "--format", "{{json .}}", target.context]));
+  if (now.host !== target.host) {
+    throw new DockerActionRefused(`Docker context ${target.context} now points at ${now.host}, not ${target.host}. Nothing ran.`);
+  }
+  const [currentId, state] = (await shell("docker", inContext(target, ["inspect", "--type=container", "--format", "{{.Id}}\t{{.State.Status}}", id])))
+    .trim().split("\t");
+  if (currentId !== id) throw new DockerActionRefused("This container is no longer the one that was inspected. Nothing ran.");
+  if (action === "stop" && state !== "running") throw new DockerActionRefused(`It is ${state || "not running"} now, not running. Nothing ran.`);
+  if (action === "start" && state === "running") throw new DockerActionRefused("It is already running. Nothing ran.");
+  await shell("docker", inContext(target, [action === "remove" ? "rm" : action, id]), 30);
+}
+
+export async function describeContainer(target: DockerTarget, id: string): Promise<DockerContainerDetail> {
   const [json, logs] = await Promise.all([
-    shell("docker", ["inspect", id, "--format", "{{json .}}"]),
-    shell("docker", ["logs", "--tail", "200", id]).catch(() => ""),
+    shell("docker", inContext(target, ["inspect", "--type=container", "--format", "{{json .}}", id])),
+    shell("docker", inContext(target, ["logs", "--tail", "200", id])).catch(() => ""),
   ]);
   const c = JSON.parse(json);
   const config = c.Config || {};
@@ -200,14 +283,14 @@ export async function describeContainer(id: string): Promise<DockerContainerDeta
   };
 }
 
-export async function getContainerStats(id: string): Promise<DockerContainerStats | null> {
-  const out = await shell("docker", [
+export async function getContainerStats(target: DockerTarget, id: string): Promise<DockerContainerStats | null> {
+  const out = await shell("docker", inContext(target, [
     "stats",
     "--no-stream",
     "--format",
     "{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}\t{{.PIDs}}",
     id,
-  ]).catch(() => "");
+  ])).catch(() => "");
   if (!out.trim()) return null;
   const p = out.trim().split("\t");
   return {
@@ -221,10 +304,10 @@ export async function getContainerStats(id: string): Promise<DockerContainerStat
   };
 }
 
-export async function describeImage(id: string): Promise<DockerImageDetail> {
+export async function describeImage(target: DockerTarget, id: string): Promise<DockerImageDetail> {
   const [json, history] = await Promise.all([
-    shell("docker", ["inspect", id, "--format", "{{json .}}"]),
-    shell("docker", ["history", "--format", "{{.CreatedBy}}\t{{.Size}}\t{{.CreatedAt}}", "--no-trunc", id]).catch(() => ""),
+    shell("docker", inContext(target, ["inspect", "--type=image", "--format", "{{json .}}", id])),
+    shell("docker", inContext(target, ["history", "--format", "{{.CreatedBy}}\t{{.Size}}\t{{.CreatedAt}}", "--no-trunc", id])).catch(() => ""),
   ]);
   const im = JSON.parse(json);
   const config = im.Config || {};
