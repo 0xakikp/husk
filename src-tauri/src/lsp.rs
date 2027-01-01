@@ -1191,9 +1191,12 @@ mod tests {
 
     #[test]
     fn trust_store_reads_old_and_new_forms_and_drops_invalid_entries() {
-        assert_eq!(parse_trust("[\"/b\",\"/a\",\"/a\",\"relative\"]").roots, vec!["/a".to_string(), "/b".to_string()]);
-        let store = parse_trust(r#"{"roots":["/w"],"approved":[{"serverId":"x","path":"/p","args":[]},{"serverId":"bad id!","path":"/p","args":[]},{"serverId":"y","path":"rel","args":[]}]}"#);
-        assert_eq!(store.roots, vec!["/w".to_string()]);
+        // Absolute on this platform: a Windows path starts with its drive.
+        let at = |name: &str| if cfg!(windows) { format!("C:/{name}") } else { format!("/{name}") };
+        let (a, b, w, p) = (at("a"), at("b"), at("w"), at("p"));
+        assert_eq!(parse_trust(&format!(r#"["{b}","{a}","{a}","relative"]"#)).roots, vec![a.clone(), b.clone()]);
+        let store = parse_trust(&format!(r#"{{"roots":["{w}"],"approved":[{{"serverId":"x","path":"{p}","args":[]}},{{"serverId":"bad id!","path":"{p}","args":[]}},{{"serverId":"y","path":"rel","args":[]}}]}}"#));
+        assert_eq!(store.roots, vec![w]);
         assert_eq!(store.approved.len(), 1);
         assert_eq!(parse_trust("not json"), TrustStore::default());
     }

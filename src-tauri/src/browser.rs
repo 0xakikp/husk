@@ -989,7 +989,8 @@ mod tests {
     fn a_previews_address_is_never_read_through_wry_on_macos() {
         // wry's WebKit `url()` unwraps a nil URL: a preview whose first load
         // was refused, restored at launch, aborted Glyph through browser_state.
-        let source = include_str!("browser.rs");
+        // As committed: a Windows checkout turns LF into CRLF.
+        let source = include_str!("browser.rs").replace("\r\n", "\n");
         let start = source.find("pub async fn browser_state").unwrap();
         let body = &source[start..start + source[start..].find("\n}\n").unwrap()];
         let mac = &body[body.find("#[cfg(target_os = \"macos\")]").unwrap()..body.find("#[cfg(not(target_os = \"macos\"))]").unwrap()];

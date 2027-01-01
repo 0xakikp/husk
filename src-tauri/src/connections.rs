@@ -1702,7 +1702,7 @@ mod tests {
         assert_eq!(act.args, strings(&["pr", "comment", "42", "--repo", "github.example.test/team/app", "--body=Fine."]));
         for (run, timeout) in [(&view, view_timeout), (&act, act_timeout)] {
             // Outside any repository, as the named account only.
-            assert_eq!(run.cwd.as_deref(), Some("/"));
+            assert_eq!(run.cwd.as_deref(), Some(neutral_folder().as_str()));
             assert_eq!(timeout, Duration::from_secs(60));
             assert_eq!(env_value(run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
             assert_eq!(env_value(run, "GH_HOST"), Some("github.example.test"));
@@ -1760,7 +1760,7 @@ mod tests {
         assert_eq!(gh.count(), 2);
         let (run, timeout) = gh.call(1);
         assert_eq!(run.args, expected);
-        assert_eq!(run.cwd.as_deref(), Some("/"));
+        assert_eq!(run.cwd.as_deref(), Some(neutral_folder().as_str()));
         assert_eq!(timeout, Duration::from_secs(45));
         assert_eq!(env_value(&run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
         assert!(!output.stdout.contains(FAKE_TOKEN));
@@ -1819,7 +1819,7 @@ mod tests {
             expected.extend(extra.iter().map(|value| value.to_string()));
             assert_eq!(act.args, expected);
             for run in [&check, &act] {
-                assert_eq!(run.cwd.as_deref(), Some("/"));
+                assert_eq!(run.cwd.as_deref(), Some(neutral_folder().as_str()));
                 assert_eq!(env_value(run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
             }
         }
@@ -1923,7 +1923,7 @@ mod tests {
                 "--title=Cache the index", "--body=Why:\n--draft is text here", "--draft",
             ])
         );
-        assert_eq!(run.cwd.as_deref(), Some("/"));
+        assert_eq!(run.cwd.as_deref(), Some(neutral_folder().as_str()));
         assert_eq!(timeout, Duration::from_secs(60));
         assert_eq!(env_value(&run, "GH_ENTERPRISE_TOKEN"), Some(FAKE_TOKEN));
         for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_REPO", "GIT_DIR"] {
