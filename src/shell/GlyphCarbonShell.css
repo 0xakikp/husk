@@ -235,11 +235,9 @@
 
 /* Sidebar · sentence-case section labels and UI-type rows; content and
    behaviour unchanged. Rows share the sidebar-row corner and selection
-   (glyph.css) with every other sidebar list. The workspace identity is
+   (glyph.css) with every other sidebar list. The workspace identity and the
+   panel's arrival (opacity only, so terminals never refit per frame) are
    SidebarHost.css's, one geometry in every appearance. */
-:root[data-glyph] .precision-sidebar-panel {
-  animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
-}
 /* Every sidebar's header: the Working Set heading's height, the title on
    the sidebars' content edge (the container's 8px and the rows' inset) and
    its actions on the rows' trailing edge. */
