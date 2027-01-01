@@ -34,7 +34,9 @@
 .dev-tools-modes { display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 8px; border-bottom: 1px solid var(--border); }
 .dev-tools-modes button { min-width: 0; padding: 6px 8px; color: var(--muted-foreground); text-align: left; }
 .dev-tools-modes button:hover { color: var(--foreground); background: var(--muted); }
-.dev-tools-modes button[aria-pressed=true] { background: var(--muted); color: var(--foreground); box-shadow: inset 2px 0 var(--primary); }
+/* The open mode is the shared selected row, its fill and ink, without an
+   accent key (as the rail's open destination). */
+.dev-tools-modes button[aria-pressed=true] { background: var(--glyph-side-row-selected, var(--muted)); color: var(--glyph-side-row-selected-ink, var(--foreground)); }
 .dev-tools-mode-label { display: block; font-size: var(--glyph-type-small, 12px); }
 .dev-tools-mode-hint { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: var(--glyph-type-meta, 11px); }
 .dev-tools-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 10px; }
@@ -61,3 +63,8 @@
 .ports-confirm > p { margin: 0; }
 .ports-confirm .utility-help { margin: 4px 0 8px; }
 .ports-confirm .utility-actions { justify-content: flex-end; }
+/* Forced colours drop the fill: a thin line keeps the open mode marked,
+   beneath the shared focus ring, which still wins while it is focused. */
+@media (forced-colors: active) {
+  :where(.dev-tools-modes button[aria-pressed=true]) { outline: 1px solid Highlight; outline-offset: -1px; }
+}

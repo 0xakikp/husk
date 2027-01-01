@@ -12,6 +12,15 @@ describe("Precision utility surfaces", () => {
     const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
   });
+  it("marks the open Dev Tools mode as the shared selected row, without an accent key", () => {
+    const css = readFileSync("src/tools-hub/UtilityPanel.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const pressed = css.match(/\.dev-tools-modes button\[aria-pressed=true\] \{([^}]*)\}/)![1];
+    expect(pressed).toContain("background: var(--glyph-side-row-selected, var(--muted));");
+    expect(pressed).toContain("color: var(--glyph-side-row-selected-ink, var(--foreground));");
+    expect(pressed).not.toMatch(/box-shadow|border-left/);
+    // Without its fill, forced colours keep it marked, beneath the focus ring.
+    expect(css).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.dev-tools-modes button\[aria-pressed=true\]\) \{ outline: 1px solid Highlight;/);
+  });
   it("keeps utilities scrollable and readable without card glows", () => {
     const css = readFileSync("src/tools-hub/UtilityPanel.css", "utf8");
     expect(css).toContain("scrollbar-width: thin"); expect(css).toContain("overscroll-behavior: contain");
