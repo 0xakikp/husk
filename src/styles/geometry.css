@@ -62,8 +62,8 @@
      heights, never type. Off-scale sizes (11.5px, 17px) are retired as their
      surfaces are refined. */
   --glyph-type-meta: 11px;  /* section headings, counts, paths, timestamps */
-  --glyph-type-small: 12px; /* secondary text, search fields, hints */
-  --glyph-type-row: 13px;   /* tree and list rows, menu items, controls */
+  --glyph-type-small: 12px; /* secondary text, hints, sidebar panel titles (at strong) */
+  --glyph-type-row: 13px;   /* tree and list rows, menu items, controls, search fields */
   --glyph-type-title: 15px; /* workspace and panel titles */
   --glyph-weight-text: 400;
   --glyph-weight-medium: 500; /* names, active rows, buttons */
