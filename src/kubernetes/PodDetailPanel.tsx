@@ -175,7 +175,7 @@ export function PodDetailPanel({
     <div ref={rootRef} className="k8s-surface flex h-full flex-col bg-background text-foreground">
       <div className="k8s-header flex shrink-0 items-center justify-between border-b border-border">
         <div className="flex min-w-0 items-center gap-2">
-          <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
+          <HugeiconsIcon icon={Database01Icon} size={16} strokeWidth={1.75} className="k8s-header-icon" aria-hidden="true" />
           <div className="flex min-w-0 flex-col">
             <span title={name} className="k8s-title truncate font-semibold text-foreground">{name}</span>
             <span title={`${context} · ${namespace} · ${detail?.phase || "…"}`} className="k8s-meta k8s-wrap">
@@ -225,7 +225,7 @@ export function PodDetailPanel({
             onClick={() => setTab(t.id as typeof tab)}
             className="flex items-center gap-1.5 text-[11px] font-medium transition-colors"
           >
-            <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
+            <HugeiconsIcon icon={t.icon} size={14} strokeWidth={1.75} />
             {t.label}
           </button>
         ))}
@@ -239,8 +239,8 @@ export function PodDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div role="alert" className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div role="alert" className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !detail ? (
           <p className="text-center text-[12px] text-muted-foreground">No data</p>
@@ -474,15 +474,10 @@ function EventsTab({ events, error }: { events: K8sPodDetail["events"]; error?: 
         events.map((e, i) => (
           <div
             key={i}
-            className="flex flex-col gap-0.5 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5"
+            className="k8s-resource-row flex flex-col gap-0.5"
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0 text-[11px] font-semibold uppercase",
-                  e.type === "Warning" ? "bg-amber-500/15 text-amber-400" : "bg-emerald-500/15 text-emerald-400",
-                )}
-              >
+              <span className="k8s-badge" data-variant={e.type === "Warning" ? "warning" : "success"}>
                 {e.type}
               </span>
               <span className="k8s-wrap text-[12px] font-medium text-foreground">{e.reason}</span>
@@ -577,7 +572,7 @@ function LogsTab({
           ))}
         </div>
       ) : (
-        <pre className="k8s-code min-h-0 flex-1 rounded-md border border-border/40 bg-muted/20 text-foreground" tabIndex={0} aria-label="Container logs">
+        <pre className="k8s-code min-h-0 flex-1 text-foreground" tabIndex={0} aria-label="Container logs">
           {!selected ? "No container is available for logs." : !logs ? "No log output was returned for this container instance." : matching.length === 0 ? "No loaded lines match your search." : matching.join("\n")}
         </pre>
       )}
@@ -615,9 +610,9 @@ function NetworkTab({
             <span className="text-[12px] text-muted-foreground">{servicesError ? "Service relationships unavailable" : servicesPending ? "Checking Service selectors…" : "No Services select this Pod by label"}</span>
           ) : (
             services.map((s) => (
-              <div key={s.name} className="flex flex-col gap-0.5 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5">
+              <div key={s.name} className="k8s-resource-row flex flex-col gap-0.5">
                 <div className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={AiNetworkIcon} size={11} className="text-primary" />
+                  <HugeiconsIcon icon={AiNetworkIcon} size={14} className="k8s-identity-icon" aria-hidden="true" />
                   <RelationshipLinks items={[{ kind: "service", name: s.name, namespace: s.namespace }]} />
                 </div>
                 <div className="text-[11px] text-muted-foreground">
@@ -668,7 +663,7 @@ function ResourcesTab({
             <span className="text-[12px] text-muted-foreground">No resource configuration</span>
           ) : (
             resources.map((r) => (
-              <div key={r.name} className="flex flex-col gap-1 rounded-md border border-border/40 bg-muted/20 p-3">
+              <div key={r.name} className="k8s-card flex flex-col gap-1">
                 <span className="text-[12px] font-semibold text-foreground">{r.name}</span>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex flex-col gap-0.5 rounded bg-background/60 px-2 py-1">

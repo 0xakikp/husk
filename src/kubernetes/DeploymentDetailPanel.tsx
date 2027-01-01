@@ -38,8 +38,8 @@ export function DeploymentDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !data ? (
           <p className="text-[12px] text-muted-foreground">No data</p>

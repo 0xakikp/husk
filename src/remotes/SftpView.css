@@ -1,23 +1,35 @@
+/* SFTP, on the shared scale (geometry.css): small-type chrome around a file
+   table whose column headings speak in the sidebar heading voice (meta type at
+   the strong weight, sentence case, no tracking). Connection state takes the
+   status colours only beside the session's name; paths and output stay mono. */
 .sftp-panel {
   min-width: 0;
-  font: 12px/1.5 var(--font-sans);
+  font: var(--glyph-type-small, 12px)/1.5 var(--font-sans);
   container: sftp-panel / inline-size;
 }
 .sftp-toolbar { flex-wrap: wrap; gap: 6px; }
 .sftp-toolbar > div:last-child { flex-wrap: wrap; margin-left: auto; }
+.sftp-connection-name { font-size: var(--glyph-type-small, 12px); font-weight: var(--glyph-weight-strong, 600); }
 .sftp-connection-state.is-connected { background: var(--status-success); }
 .sftp-connection-state.is-disconnected { background: var(--status-error); }
 .sftp-panel :is(nav, main) { scrollbar-width: thin; overscroll-behavior: contain; }
 .sftp-panel nav { font-family: var(--font-mono); }
-.sftp-panel th { font: 500 10px/1.5 var(--font-sans); letter-spacing: .04em; }
-.sftp-panel td { font-size: 12px; }
+.sftp-panel th { font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; }
+.sftp-panel td { font-size: var(--glyph-type-small, 12px); }
 .sftp-panel :is(code, pre) { font-family: var(--font-mono); }
-.sftp-transfer-queue > header { flex-wrap: wrap; min-height: 32px; height: auto; padding-block: 4px; font-size: 11.5px; letter-spacing: .04em; }
-.sftp-transfer-queue button { font-size: 11px; }
+/* Entries: folders in the Files hue, files in the neutral slate (glyph.css
+   "Semantic colour"); transfer state keeps the status tokens. */
+.sftp-entry-icon[data-kind="folder"] { color: var(--glyph-hue-files, var(--primary)); }
+.sftp-entry-icon[data-kind="file"] { color: var(--glyph-icon-neutral, var(--muted-foreground)); }
+.sftp-panel .text-red-400 { color: var(--status-error); }
+.sftp-panel .text-amber-400 { color: var(--status-warning); }
+.sftp-transfer-queue > header { flex-wrap: wrap; min-height: var(--glyph-control-lg, 32px); height: auto; padding-block: 4px; font-size: var(--glyph-type-meta, 11px); letter-spacing: 0; text-transform: none; }
+.sftp-transfer-queue > header > .sftp-transfer-title { font-weight: var(--glyph-weight-strong, 600); }
+.sftp-transfer-queue button { font-size: var(--glyph-type-meta, 11px); }
 @container sftp-panel (max-width: 480px) {
   .sftp-toolbar > div:first-child { flex-basis: 100%; }
   .sftp-toolbar > div:last-child { margin-left: 0; }
   .sftp-transfer-queue > header { gap: 5px; }
 }
-.sftp-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-xs); }
-.sftp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
+.sftp-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--glyph-control-md, 28px); width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px); padding: 0; border: 0; border-radius: var(--glyph-radius-sm); }
+.sftp-icon-action > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }

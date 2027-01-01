@@ -32,7 +32,7 @@ function DeviceRow({
       onClick={() => onSelect(device)}
       aria-label={`${device.name}, ${device.online ? "online" : "offline"}. View details`}
     >
-      <HugeiconsIcon icon={ComputerIcon} size={17} strokeWidth={1.5} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      <HugeiconsIcon icon={ComputerIcon} size={16} strokeWidth={1.5} className="tailscale-device-icon" aria-hidden="true" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="tailscale-device-name">{device.name}</span>
@@ -54,12 +54,7 @@ function DeviceRow({
         strokeWidth={1.5}
         className="shrink-0 text-muted-foreground"
       />
-      <span
-        className={cn(
-          "size-2 shrink-0 rounded-full",
-          device.online ? "bg-emerald-500" : "bg-muted-foreground/30",
-        )}
-      />
+      <span className="tailscale-state-dot" data-online={device.online ? "true" : "false"} aria-hidden="true" />
     </button>
   );
 }
@@ -143,13 +138,14 @@ export function TailscaleView({
 
       <div className="tailscale-body">
       <details className="tailscale-source">
-        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Configured Tailscale API</summary>
+        <summary className="cursor-pointer rounded">Configured Tailscale API</summary>
         <p className="mt-1">Devices come from the tailnet and API credentials in Tailscale settings, not the active terminal’s Tailscale CLI. SSH commands are staged for your review.</p>
       </details>
 
       {/* The backend reports a missing API key with this fixed message (tailscale.rs);
           that is a setup step, not a failure, so it is not styled as an alert. */}
       {notConfigured ? <div className="tailscale-setup" role="status">
+        <span className="tailscale-setup-icon" aria-hidden="true"><HugeiconsIcon icon={CloudIcon} size={20} strokeWidth={1.6} /></span>
         <p className="tailscale-setup-title">Tailscale is not set up</p>
         <p>Add an API key in Tailscale settings to list your tailnet’s devices here.</p>
         <button type="button" onClick={() => setSettingsOpen(true)} className="tailscale-text-action">Set up Tailscale</button>
@@ -224,7 +220,7 @@ function DeviceDetailPanel({
 
   return (
     <div className="tailscale-detail">
-      <div className="flex items-center gap-2 border-b border-border/40 pb-2">
+      <div className="tailscale-detail-header">
         <button
           type="button"
           onClick={onBack}
@@ -235,14 +231,11 @@ function DeviceDetailPanel({
           <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={1.75} />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <HugeiconsIcon icon={ComputerIcon} size={18} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
+          <HugeiconsIcon icon={ComputerIcon} size={16} strokeWidth={1.5} className="tailscale-device-icon" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <div className="tailscale-device-name">{device.name}</div>
             <div className="flex items-center gap-1.5 tailscale-meta">
-              <span className={cn(
-                "size-1.5 rounded-full",
-                device.online ? "bg-emerald-500" : "bg-muted-foreground/30",
-              )} />
+              <span className="tailscale-state-dot" data-online={device.online ? "true" : "false"} aria-hidden="true" />
               {device.online ? "Online" : "Offline"}
               {device.ssh_enabled && (
                 <span className="tailscale-badge">SSH</span>
@@ -258,7 +251,7 @@ function DeviceDetailPanel({
         disabled={!device.online || !device.ssh_enabled}
         className="tailscale-stage"
       >
-        <HugeiconsIcon icon={BotIcon} size={13} strokeWidth={1.75} />
+        <HugeiconsIcon icon={BotIcon} size={16} strokeWidth={1.75} />
         Stage SSH command
       </button>
 

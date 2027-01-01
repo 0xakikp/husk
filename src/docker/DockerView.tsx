@@ -193,7 +193,7 @@ export function DockerView({
     <Modal title="Docker" icon={ContainerIcon} context={target ? `Context ${target.context}` : "This computer’s Docker CLI"} onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
       <div className="docker-surface docker-browser">
       <details className="docker-source text-muted-foreground">
-        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">{target ? `Docker context ${target.context}` : "Docker context"}</summary>
+        <summary className="cursor-pointer rounded">{target ? `Docker context ${target.context}` : "Docker context"}</summary>
         {target ? (
           <p className="mt-1">
             Endpoint <span className="docker-identifier">{target.host}</span>{isLocalEngine(target) ? ", this computer’s engine" : ""}. Read with this computer’s Docker CLI, not the active SSH terminal. Actions name this context and check its endpoint and the container again before they run.
@@ -214,12 +214,12 @@ export function DockerView({
       })()}
       {stale && !error && !loading && (containers.length > 0 || images.length > 0) && <p role="status" className="docker-meta">Waiting for a fresh Docker snapshot. Resource actions are paused.</p>}
       {available === false ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-muted">
-            <HugeiconsIcon icon={ContainerIcon} size={20} className="text-muted-foreground" />
-          </div>
+        <div className="docker-state">
+          <span className="docker-state-icon" aria-hidden="true">
+            <HugeiconsIcon icon={ContainerIcon} size={20} strokeWidth={1.6} />
+          </span>
           <p className="docker-title">Docker not found</p>
-          <p className="max-w-[240px] docker-meta">
+          <p className="docker-meta">
             Start Docker Desktop and refresh, or install Docker.
           </p>
         </div>
@@ -268,11 +268,7 @@ export function DockerView({
                     className="docker-resource-row"
                   >
                     <div className="flex items-start gap-2">
-                      <span
-                        className={`mt-1 size-1.5 shrink-0 rounded-full ${
-                          c.state === "running" ? "bg-emerald-500" : "bg-muted-foreground/40"
-                        }`}
-                      />
+                      <span className="docker-state-dot" data-state={c.state === "running" ? "running" : "stopped"} aria-hidden="true" />
                       <div className="min-w-0 flex-1">
                         <div className="docker-resource-name">
                           {c.name}

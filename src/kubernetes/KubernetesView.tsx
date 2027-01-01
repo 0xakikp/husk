@@ -430,11 +430,11 @@ export function KubernetesView({
     <Modal title="Kubernetes" icon={Database01Icon} context="Local CLI" onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
       <div className="k8s-surface k8s-browser">
       <details className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
-        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Local kubeconfig</summary>
+        <summary className="cursor-pointer rounded">Local kubeconfig</summary>
         <p className="mt-1">Uses this computer’s kubectl, not an SSH terminal. The selected config source and context are pinned. Terminal exports are captured only when you explicitly choose that source. Existing terminals may need a fresh shell for integration support.</p>
       </details>
       <details className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
-        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Read only</summary>
+        <summary className="cursor-pointer rounded">Read only</summary>
         <p className="mt-1">{K8S_READ_ONLY_NOTE}</p>
       </details>
       <K8sConfigSourcePicker source={config} onChange={next => {
@@ -442,20 +442,20 @@ export function KubernetesView({
         selectConfig(next);
       }} />
       {!config ? <p className="k8s-meta">Choose a config source to browse resources.</p> : available === null ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
+        <div className="k8s-state">
           {/* Rotation, not a pulse: a fading icon can read as a static gradient,
               and this is the wait that can take several seconds. */}
-          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
-            <Spinner size={18} className="text-primary" />
-          </div>
-          <p className="text-[12px] font-medium text-foreground">Analyzing cluster…</p>
+          <span className="k8s-state-icon" aria-hidden="true">
+            <Spinner size={18} />
+          </span>
+          <p className="k8s-state-title">Analyzing cluster…</p>
         </div>
       ) : available === false ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
-            <HugeiconsIcon icon={Database01Icon} size={20} className="text-primary" />
-          </div>
-          <p className="text-[12px] font-medium text-foreground">kubectl not found</p>
+        <div className="k8s-state">
+          <span className="k8s-state-icon" aria-hidden="true">
+            <HugeiconsIcon icon={Database01Icon} size={20} strokeWidth={1.6} />
+          </span>
+          <p className="k8s-state-title">kubectl not found</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -463,7 +463,7 @@ export function KubernetesView({
           {!ctx && contexts.length > 0 && <p className="text-[12px] text-muted-foreground">Select a context to browse resources.</p>}
           {contextsLoaded && contexts.length === 0 && !discoveryError && (
             <div className="k8s-empty" role="status">
-              <p className="text-[12.5px] font-medium text-foreground">No contexts in this config</p>
+              <p className="text-[12px] font-medium text-foreground">No contexts in this config</p>
               <p className="text-[12px] leading-relaxed text-muted-foreground">kubectl found no contexts in the selected source. Add a cluster with your usual tooling, then choose Reload.</p>
             </div>
           )}
@@ -667,16 +667,14 @@ function ResourceRow({
   status: "ok" | "warn" | "error";
   onClick: () => void;
 }) {
-  const color =
-    status === "ok" ? "bg-emerald-500" : status === "warn" ? "bg-amber-500" : "bg-rose-500";
   return (
     <button
       type="button"
       onClick={onClick}
       title={`${label}\n${sub}${ownership ? `\n${ownership.title}` : ""}`}
-      className="k8s-browse-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/10"
+      className="k8s-browse-row flex w-full items-center gap-2 text-left"
     >
-      <span className={`size-1.5 shrink-0 rounded-full ${color}`} />
+      <span className="k8s-status-dot" data-status={status} aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[12px] text-foreground">{label}</span>
         <span className="truncate text-[11px] text-muted-foreground">{sub}</span>

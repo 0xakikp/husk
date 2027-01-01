@@ -53,12 +53,13 @@ import {
 
 type RowGlyph = Parameters<typeof HugeiconsIcon>[0]["icon"];
 
-/** A row's 18px glyph. A connection's own colour tints it (it used to be an
- *  edge stripe); the dot is drawn only for an SFTP session that the SFTP view
- *  itself reports open (connectionStore), never from a saved profile. */
+/** A row's 16px glyph in the Connections hue (RemotesView.css). A connection's
+ *  own colour replaces the hue (it used to be an edge stripe); the dot is drawn
+ *  only for an SFTP session that the SFTP view itself reports open
+ *  (connectionStore), never from a saved profile. */
 function RowIcon({ icon, color, open = false }: { icon: RowGlyph; color?: string; open?: boolean }) {
   return <span className="remote-row-icon" style={color ? { color } : undefined} aria-hidden="true">
-    <HugeiconsIcon icon={icon} size={18} strokeWidth={1.6} />
+    <HugeiconsIcon icon={icon} size={16} strokeWidth={1.6} />
     {open ? <span className="remote-row-open" /> : null}
   </span>;
 }

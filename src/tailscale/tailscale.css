@@ -1,41 +1,62 @@
-.tailscale-surface { min-width: 0; color: var(--foreground); font: 13px/1.5 var(--font-sans); }
+/* Tailscale, on the shared scale (geometry.css) and the operational-panel
+   treatment every infrastructure panel shares (see docker.css): device rows
+   are the shared sidebar rows led by a 16px glyph in the Connections hue,
+   badges are meta type on the chip material, facts are a small secondary term
+   over a row-type value, and a device's online state takes the status colour
+   only beside the word "Online" or "Offline". */
+.tailscale-surface { min-width: 0; color: var(--foreground); font: var(--glyph-type-row, 13px)/1.5 var(--font-sans); }
 .tailscale-surface, .tailscale-surface * { box-sizing: border-box; }
 .tailscale-surface :is(p, dl, dd) { margin: 0; }
 .tailscale-surface :is(button, input) { font-family: inherit; }
 .tailscale-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent) transparent; }
 .tailscale-body::-webkit-scrollbar { display: block; width: 5px; }
 .tailscale-body::-webkit-scrollbar-thumb { border-radius: var(--glyph-radius-xs); background: color-mix(in srgb, var(--muted-foreground) 35%, transparent); }
-.tailscale-source { flex-shrink: 0; margin-bottom: 10px; font-size: 12px; color: var(--muted-foreground); }
-.tailscale-source summary { min-height: 28px; line-height: 28px; }
-.tailscale-meta { color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
-.tailscale-identifier { font-family: var(--font-mono); font-size: 12px; }
+.tailscale-source { flex-shrink: 0; margin-bottom: 10px; font-size: var(--glyph-type-small, 12px); color: var(--glyph-secondary, var(--muted-foreground)); }
+.tailscale-source summary { min-height: var(--glyph-control-md, 28px); line-height: var(--glyph-control-md, 28px); }
+.tailscale-meta { color: var(--glyph-secondary, var(--muted-foreground)); font-size: var(--glyph-type-small, 12px); overflow-wrap: anywhere; }
+.tailscale-identifier { font-family: var(--font-mono); font-size: var(--glyph-type-small, 12px); }
 /* The shared inline search field (glyph.css "Search"): the field material on
    its own corners, with the shared focus ring. */
-.tailscale-search { box-sizing: border-box; height: var(--glyph-search-inline, 32px); width: 100%; min-width: 0; margin: 0; padding: 0 10px; border: 0; border-radius: var(--glyph-radius-md); background: var(--glyph-field, var(--background)); box-shadow: var(--glyph-field-edge, inset 0 0 0 1px var(--border)); color: var(--glyph-text, var(--foreground)); font-size: 13px; line-height: 1.4; appearance: none; -webkit-appearance: none; }
+.tailscale-search { box-sizing: border-box; height: var(--glyph-search-inline, 32px); width: 100%; min-width: 0; margin: 0; padding: 0 10px; border: 0; border-radius: var(--glyph-radius-md); background: var(--glyph-field, var(--background)); box-shadow: var(--glyph-field-edge, inset 0 0 0 1px var(--border)); color: var(--glyph-text, var(--foreground)); font-size: var(--glyph-type-row, 13px); line-height: 1.4; appearance: none; -webkit-appearance: none; }
 .tailscale-search::placeholder { color: var(--glyph-placeholder, var(--muted-foreground)); opacity: 1; }
 .tailscale-device-list { min-width: 0; }
 /* Device rows are the shared sidebar rows (glyph.css "Sidebar rows"). */
-.tailscale-device-row { display: flex; align-items: center; gap: var(--glyph-side-row-gap, 9px); width: 100%; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); text-align: left; background: transparent; color: var(--foreground); cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease); }
+.tailscale-device-row { display: flex; align-items: center; gap: var(--glyph-side-row-gap, 10px); width: 100%; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); text-align: left; background: transparent; color: var(--foreground); cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease); }
 .tailscale-device-row:hover { background: var(--glyph-side-row-hover, var(--muted)); }
 @media (prefers-reduced-motion: reduce) { .tailscale-device-row { transition: none; } }
-.tailscale-device-name { min-width: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
-.tailscale-badge { display: inline-block; border-radius: var(--glyph-radius-xs); padding: 0 4px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 500; }
+/* The identity glyph: the Connections hue on the icon only (glyph.css
+   "Semantic colour"); Monochrome turns it slate with every other hue. */
+.tailscale-device-icon { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); color: var(--glyph-hue-connect, var(--glyph-secondary, var(--muted-foreground))); }
+.tailscale-device-name { min-width: 0; font-size: var(--glyph-type-row, 13px); font-weight: var(--glyph-weight-medium, 500); overflow-wrap: anywhere; }
+/* Device state: the dot takes a status colour only beside its words. */
+.tailscale-state-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--glyph-icon-faint, color-mix(in srgb, var(--muted-foreground) 40%, transparent)); }
+.tailscale-state-dot[data-online="true"] { background: var(--glyph-status-success, var(--status-success)); }
+.tailscale-badge { display: inline-flex; align-items: center; height: 18px; border-radius: var(--glyph-radius-xs); padding: 0 6px; background: var(--glyph-chip, var(--muted)); color: var(--glyph-chip-text, var(--muted-foreground)); font-size: var(--glyph-type-meta, 11px); font-weight: var(--glyph-weight-medium, 500); line-height: 18px; }
 .tailscale-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.tailscale-stage { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; min-height: 30px; padding: 5px 9px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: transparent; color: var(--foreground); font-size: 12px; }
-.tailscale-stage:hover:not(:disabled) { background: var(--muted); }
+.tailscale-detail-header { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-bottom: 8px; border-bottom: 1px solid var(--glyph-edge, var(--border)); }
+.tailscale-detail-header .tailscale-device-name { font-weight: var(--glyph-weight-strong, 600); }
+/* Action rows: the chip button (glyph.css "Chips"), control-md high. */
+.tailscale-stage { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; min-height: var(--glyph-control-md, 28px); padding: 0 10px; border: 0; border-radius: var(--glyph-radius-sm); background: var(--glyph-chip, color-mix(in srgb, var(--primary) 8%, transparent)); color: var(--glyph-chip-text, var(--foreground)); font-size: var(--glyph-type-small, 12px); font-weight: var(--glyph-weight-medium, 500); }
+.tailscale-stage > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+.tailscale-stage:hover:not(:disabled) { background: var(--glyph-raised, var(--muted)); color: var(--foreground); }
 .tailscale-stage:disabled { cursor: not-allowed; opacity: .5; }
 .tailscale-facts { display: grid; gap: 10px; min-width: 0; }
 .tailscale-fact { display: grid; gap: 2px; min-width: 0; }
-.tailscale-fact dt { color: var(--muted-foreground); font-size: 12px; }
-.tailscale-fact dd { font-size: 13px; overflow-wrap: anywhere; user-select: text; }
-.tailscale-fact dd[data-code="true"] { font-family: var(--font-mono); font-size: 12px; }
-.tailscale-setup { display: grid; gap: 4px; margin: 4px 0 10px; padding: 4px 2px; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
-.tailscale-setup p { margin: 0; }
-.tailscale-setup-title { color: var(--foreground); font-size: 12.5px; font-weight: 500; }
-.tailscale-setup .tailscale-text-action { justify-self: start; margin-top: 4px; }
-.tailscale-error { display: grid; gap: 6px; margin-bottom: 10px; padding: 8px; border-left: 2px solid var(--destructive); font-size: 12px; overflow-wrap: anywhere; }
-.tailscale-text-action { justify-self: start; min-height: 26px; border: 0; padding: 0; background: transparent; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.tailscale-fact dt { color: var(--glyph-secondary, var(--muted-foreground)); font-size: var(--glyph-type-small, 12px); }
+.tailscale-fact dd { font-size: var(--glyph-type-row, 13px); overflow-wrap: anywhere; user-select: text; }
+.tailscale-fact dd[data-code="true"] { font-family: var(--font-mono); font-size: var(--glyph-type-small, 12px); }
+/* Not set up is the shared empty state (see docker.css .docker-state): a
+   40px plate with a 20px identity glyph, a row-type title and small copy. */
+.tailscale-setup { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 32px 12px; text-align: center; font-size: var(--glyph-type-small, 12px); line-height: 1.5; color: var(--glyph-secondary, var(--muted-foreground)); }
+.tailscale-setup p { max-width: 30ch; margin: 0; }
+.tailscale-setup-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 4px; border-radius: var(--glyph-radius-lg); background: var(--glyph-side-row-hover, var(--muted)); color: var(--glyph-hue-connect, var(--glyph-secondary, var(--muted-foreground))); }
+.tailscale-setup-icon > svg { width: var(--glyph-icon-xl, 20px); height: var(--glyph-icon-xl, 20px); }
+.tailscale-setup-title { color: var(--foreground); font-size: var(--glyph-type-row, 13px); font-weight: var(--glyph-weight-medium, 500); line-height: 18px; }
+.tailscale-setup .tailscale-text-action { margin-top: 4px; }
+/* Banners: a status-coloured rule on the leading edge, the case in words. */
+.tailscale-error { display: grid; gap: 6px; margin-bottom: 10px; padding: 8px 10px; border-inline-start: 2px solid var(--glyph-status-danger, var(--status-error)); font-size: var(--glyph-type-small, 12px); line-height: 1.5; color: var(--glyph-secondary, var(--muted-foreground)); overflow-wrap: anywhere; }
+.tailscale-text-action { justify-self: start; min-height: var(--glyph-control-md, 28px); border: 0; padding: 0; background: transparent; color: var(--foreground); font-size: var(--glyph-type-small, 12px); font-weight: var(--glyph-weight-medium, 500); text-decoration: underline; text-underline-offset: 3px; }
 .tailscale-settings { gap: 14px; }
 .tailscale-settings-field { display: grid; gap: 5px; min-width: 0; }
-.tailscale-settings-note { margin: 0; color: var(--muted-foreground); font: 12px/1.5 var(--font-sans); }
+.tailscale-settings-note { margin: 0; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
 .tailscale-settings-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 16px; }

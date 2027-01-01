@@ -142,21 +142,15 @@ export function KVGrid({ rows }: { rows: { label: string; value: string; wide?: 
 
 export function YamlView({ yaml }: { yaml: string }) {
   return (
-    <pre className="k8s-code rounded-md border border-border/40 bg-muted/20 text-foreground" tabIndex={0} aria-label="Resource YAML">
+    <pre className="k8s-code text-foreground" tabIndex={0} aria-label="Resource YAML">
       {yaml}
     </pre>
   );
 }
 
 export function Badge({ children, variant = "default" }: { children: React.ReactNode; variant?: "default" | "success" | "warning" | "error" }) {
-  const classes = {
-    default: "bg-muted/40 text-foreground",
-    success: "bg-emerald-500/15 text-emerald-400",
-    warning: "bg-amber-500/15 text-amber-400",
-    error: "bg-rose-500/15 text-rose-400",
-  };
   return (
-    <span className={cn("rounded px-1.5 py-0 text-[11px] font-semibold", classes[variant])}>
+    <span className="k8s-badge" data-variant={variant}>
       {children}
     </span>
   );
@@ -171,7 +165,7 @@ export function Labels({ labels }: { labels: Record<string, string> }) {
         Object.entries(labels).map(([k, v]) => (
           <span
             key={k}
-            className="k8s-label rounded-md border border-border/40 bg-muted/20 px-1.5 py-0.5 text-[11px] text-foreground"
+            className="k8s-label"
           >
             {k}: {v}
           </span>
@@ -188,7 +182,7 @@ export function ResourceList({ items, empty }: { items: { label: string; sub?: s
         <span className="text-[12px] text-muted-foreground">{empty}</span>
       ) : (
         items.map((item, i) => (
-          <div key={i} className="k8s-resource-row rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5">
+          <div key={i} className="k8s-resource-row">
             {item.onClick ? <button type="button" onClick={item.onClick} className="w-full text-left text-[12px] text-foreground underline decoration-border underline-offset-2 hover:text-primary focus-visible:outline focus-visible:outline-ring">{item.label}</button> :
             <div className="text-[12px] text-foreground">{item.label}</div>
             }
@@ -238,10 +232,10 @@ export function RelationshipLinks({ items }: { items: { kind: string; name: stri
   return <div aria-label="Related resources" className="k8s-relations flex flex-wrap gap-1.5">
     {items.map((item, index) => {
       const label = item.label || `${item.kind} · ${item.name}`;
-      const classes = "rounded border border-border/60 px-2 py-1 text-[11px]";
+      const classes = "k8s-relation";
       return context && inspectableKinds.has(item.kind.toLowerCase()) ?
-        <button key={`${item.kind}/${item.name}/${index}`} type="button" title={label} onClick={() => navigate(item.kind, item.name, item.namespace)} className={`${classes} text-foreground hover:border-primary/50 focus-visible:outline focus-visible:outline-ring`}>{label} →</button> :
-        <span key={`${item.kind}/${item.name}/${index}`} className={`${classes} text-muted-foreground`} title={label}>{label}</span>;
+        <button key={`${item.kind}/${item.name}/${index}`} type="button" title={label} onClick={() => navigate(item.kind, item.name, item.namespace)} className={classes}>{label} →</button> :
+        <span key={`${item.kind}/${item.name}/${index}`} className={classes} title={label}>{label}</span>;
     })}
   </div>;
 }
@@ -250,7 +244,7 @@ export function FindingCard({ title, evidence, meaning, next, onEvidence, onNext
   title: string; evidence: string; meaning: string; next: string;
   onEvidence?: () => void; onNext?: () => void; concept?: string;
 }) {
-  return <section aria-label={title} className="k8s-finding rounded-md border border-border bg-muted/10">
+  return <section aria-label={title} className="k8s-finding">
     <h3 className="m-0 text-[12px] font-semibold text-foreground">{title}</h3>
     <p className="k8s-finding-evidence text-muted-foreground"><span className="text-foreground">Evidence: </span>{evidence}</p>
     <p className="k8s-finding-meaning text-muted-foreground">{meaning}</p>

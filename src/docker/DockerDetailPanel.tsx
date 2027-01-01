@@ -29,7 +29,6 @@ import {
 } from "./client";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
 import { shq } from "../lib/shellQuote";
-import { cn } from "@/lib/utils";
 import { toast } from "../toast";
 import { useProtectionAssignments } from "../guard/assignments";
 import { resolveProtection, type ProtectionAssignment, type ProtectionLevel } from "../guard/policy";
@@ -176,7 +175,7 @@ function ContainerDetailPanel({
     <div className="docker-surface flex h-full flex-col bg-background text-foreground">
       <div className="docker-header">
         <div className="flex min-w-0 items-center gap-2">
-          <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
+          <HugeiconsIcon icon={Database01Icon} size={16} strokeWidth={1.75} className="docker-header-icon" aria-hidden="true" />
           <div className="flex min-w-0 flex-col">
             <span className="truncate docker-title" title={name}>{name}</span>
             <span className="truncate docker-meta" title={detail?.image}>
@@ -279,7 +278,7 @@ function ContainerDetailPanel({
             onClick={() => setTab(t.id)}
             aria-pressed={tab === t.id}
           >
-            <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
+            <HugeiconsIcon icon={t.icon} size={14} strokeWidth={1.75} />
             {t.label}
           </button>
         ))}
@@ -293,11 +292,11 @@ function ContainerDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="docker-notice">
+            <p className="docker-notice-title">{error}</p>
           </div>
         ) : !detail ? (
-          <p className="text-center text-[12px] text-muted-foreground">No data</p>
+          <p className="py-4 text-center docker-meta">No data</p>
         ) : (
           <div className="docker-stack">
             {tab === "overview" && (
@@ -318,14 +317,8 @@ function ContainerDetailPanel({
                 </Section>
                 <Section title="Health">
                   <div
-                    className={cn(
-                      "rounded-md px-2.5 py-1.5 text-[11px] font-medium",
-                      detail.health === "healthy"
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : detail.health === "unhealthy"
-                          ? "bg-rose-500/15 text-rose-400"
-                          : "bg-muted/20 text-muted-foreground",
-                    )}
+                    className="docker-badge"
+                    data-variant={detail.health === "healthy" ? "success" : detail.health === "unhealthy" ? "error" : "default"}
                   >
                     {detail.health || "No healthcheck configured"}
                   </div>
@@ -420,7 +413,7 @@ function ImageDetailPanel({
     <div className="docker-surface flex h-full flex-col bg-background text-foreground">
       <div className="docker-header">
         <div className="flex min-w-0 items-center gap-2">
-          <HugeiconsIcon icon={Database01Icon} size={14} strokeWidth={1.75} className="text-primary" />
+          <HugeiconsIcon icon={Database01Icon} size={16} strokeWidth={1.75} className="docker-header-icon" aria-hidden="true" />
           <div className="flex min-w-0 flex-col">
             <span className="truncate docker-title" title={title}>{title}</span>
             <span className="truncate docker-meta">
@@ -457,7 +450,7 @@ function ImageDetailPanel({
             onClick={() => setTab(t.id)}
             aria-pressed={tab === t.id}
           >
-            <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
+            <HugeiconsIcon icon={t.icon} size={14} strokeWidth={1.75} />
             {t.label}
           </button>
         ))}
@@ -471,11 +464,11 @@ function ImageDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="docker-notice">
+            <p className="docker-notice-title">{error}</p>
           </div>
         ) : !detail ? (
-          <p className="text-center text-[12px] text-muted-foreground">No data</p>
+          <p className="py-4 text-center docker-meta">No data</p>
         ) : (
           <div className="docker-stack">
             {tab === "overview" && (
@@ -562,7 +555,7 @@ function ActionButton({
       data-danger={danger}
       className="docker-action"
     >
-      <HugeiconsIcon icon={icon} size={11} strokeWidth={1.75} />
+      <HugeiconsIcon icon={icon} size={16} strokeWidth={1.75} />
       {label}
     </button>
   );

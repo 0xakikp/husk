@@ -40,8 +40,8 @@ export function ConfigMapDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !data ? (
           <p className="text-[12px] text-muted-foreground">No data</p>
@@ -105,8 +105,8 @@ export function SecretDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !data ? (
           <p className="text-[12px] text-muted-foreground">No data</p>
@@ -164,8 +164,8 @@ export function PvcDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !data ? (
           <p className="text-[12px] text-muted-foreground">No data</p>
@@ -225,8 +225,8 @@ export function QuotaDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/20 bg-rose-500/10 px-3 py-2">
-            <p className="text-[12px] text-rose-400">{error}</p>
+          <div className="k8s-notice">
+            <p>{error}</p>
           </div>
         ) : !data ? (
           <p className="text-[12px] text-muted-foreground">No data</p>
@@ -249,7 +249,7 @@ export function QuotaDetailPanel({
                   <span className="text-[12px] text-muted-foreground">No limits configured</span>
                 ) : (
                   Object.entries(data.hard).map(([k, v]) => (
-                    <div key={k} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1.5">
+                    <div key={k} className="k8s-resource-row flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                       <span className="k8s-wrap text-[12px] text-foreground">{k}</span>
                       <span className="k8s-wrap text-[12px] text-muted-foreground">
                         {data.used[k] || "0"} / {v}

@@ -1,3 +1,5 @@
+/* Port forwards, on the shared scale (geometry.css): rows on the field
+   material inside the shared edge, a small-type endpoint over a meta-type kind. */
 .port-forwards { font-family: var(--font-sans); }
 .port-forward-list { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
 .port-forward-row {
@@ -7,13 +9,13 @@
   align-items: center;
   gap: 8px;
   padding: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glyph-edge, var(--border));
   border-radius: var(--glyph-radius-sm);
-  background: var(--bg-input);
+  background: var(--glyph-field, var(--bg-input));
 }
 .port-forward-summary { flex: 1 1 160px; min-width: 0; }
-.port-forward-endpoint { color: var(--foreground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.port-forward-type { margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
+.port-forward-endpoint { color: var(--foreground); font-size: var(--glyph-type-small, 12px); line-height: 1.5; overflow-wrap: anywhere; }
+.port-forward-type { margin-top: 3px; color: var(--glyph-secondary, var(--muted-foreground)); font-size: var(--glyph-type-meta, 11px); }
 .port-forward-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
-.port-forward-remove:hover:not(:disabled) { color: var(--destructive); }
-.port-forward-add { padding: 10px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--background); }
+.port-forward-remove:hover:not(:disabled) { color: var(--glyph-status-danger, var(--status-error)); }
+.port-forward-add { padding: 10px; border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-sm); background: var(--glyph-canvas, var(--background)); }

@@ -211,7 +211,7 @@ it("shows Pod controller kinds and names without changing Pod navigation or heal
   ]);
   expect(rows[0].title).toContain("via ReplicaSet checkout-rs");
   expect(rows[3].title).toContain("Metadata denied");
-  expect(rows[3].querySelector(".bg-emerald-500")).not.toBeNull();
+  expect(rows[3].querySelector('.k8s-status-dot[data-status="ok"]')).not.toBeNull();
   await act(async () => rows[0].click());
   expect(inspect).toHaveBeenLastCalledWith({ context: "dev", config, kind: "pod", namespace: "default", name: "api" });
 });
@@ -245,7 +245,7 @@ it("does not colour unready Deployments or StatefulSets healthy", async () => {
   await render(); await click("Workloads");
   for (const name of ["api", "db"]) {
     const row = [...host.querySelectorAll("button")].find(item => item.textContent?.startsWith(name))!;
-    expect(row.querySelector(".bg-amber-500")).not.toBeNull();
+    expect(row.querySelector('.k8s-status-dot[data-status="warn"]')).not.toBeNull();
   }
 });
 
