@@ -104,15 +104,41 @@ pub fn check_file_url(url: &Url, root: &Path) -> Result<PathBuf, Refusal> {
     if url.scheme() != "file" {
         return Err(Refusal::Scheme);
     }
-    // `to_file_path` refuses a file URL that names another host.
+    // `to_file_path` refuses a file URL that names another host (Windows
+    // makes it a network path, which is not inside the folder either).
     let path = url.to_file_path().map_err(|_| Refusal::OutsideFolder)?;
     // As written: no `..` (including one decoded from %2F), nothing hidden.
-    inside(path.strip_prefix(root).map_err(|_| Refusal::OutsideFolder)?)?;
+    inside(path.strip_prefix(plain(root)).map_err(|_| Refusal::OutsideFolder)?)?;
     // As resolved: a symlink inside the folder may point anywhere.
     if let Ok(real) = fs::canonicalize(&path) {
         inside(real.strip_prefix(root).map_err(|_| Refusal::OutsideFolder)?)?;
     }
     Ok(path)
+}
+
+/// `fs::canonicalize` gives a Windows path its verbatim form (`\\?\C:\…`),
+/// which a file URL does not keep, and `strip_prefix` tells the two apart.
+/// This is the folder without it, for comparing with a path from a URL.
+#[cfg(windows)]
+fn plain(path: &Path) -> PathBuf {
+    use std::path::Prefix;
+    let mut components = path.components();
+    let head = match components.next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimDisk(disk) => format!("{}:", disk as char),
+            Prefix::VerbatimUNC(server, share) => format!(r"\\{}\{}", server.to_string_lossy(), share.to_string_lossy()),
+            _ => return path.to_path_buf(),
+        },
+        _ => return path.to_path_buf(),
+    };
+    let mut plain = PathBuf::from(head);
+    plain.push(components.as_path());
+    plain
+}
+
+#[cfg(not(windows))]
+fn plain(path: &Path) -> PathBuf {
+    path.to_path_buf()
 }
 
 /// The scheme local previews load through (see the module notes).
@@ -479,7 +505,7 @@ mod tests {
         let fx = Fixture::new("scheme-refuse");
         let root = fx.path("site");
         let base = SCHEME_BASE;
-        for (path, refusal) in [
+        let mut cases = vec![
             (".env", Refusal::HiddenFile),
             (".git/config", Refusal::HiddenFile),
             // The URL parser resolves an encoded `..` itself; what is left is hidden.
@@ -488,10 +514,12 @@ mod tests {
             ("pages%2F..%2F.env", Refusal::OutsideFolder),
             ("%00index.html", Refusal::OutsideFolder),
             ("bad%zz.html", Refusal::OutsideFolder),
-            ("link.html", Refusal::OutsideFolder),
-            ("out/secret.html", Refusal::OutsideFolder),
-            ("env.txt", Refusal::HiddenFile),
-        ] {
+        ];
+        // The fixture makes its symlinks on Unix only.
+        if cfg!(unix) {
+            cases.extend([("link.html", Refusal::OutsideFolder), ("out/secret.html", Refusal::OutsideFolder), ("env.txt", Refusal::HiddenFile)]);
+        }
+        for (path, refusal) in cases {
             let url = Url::parse(&format!("{base}{path}")).unwrap();
             assert_eq!(scheme_file(&url, &root), Err(refusal), "{path}");
         }
