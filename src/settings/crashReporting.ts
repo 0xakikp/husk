@@ -12,9 +12,10 @@ function readConsent(): boolean {
   // This is the single consent gate for both the SDK and native reporting.
   if (isGlyphDevProfile()) return false;
   try {
-    // Preserve the existing preference for installations without an explicit
-    // choice. If storage itself is unavailable, fail closed.
-    return localStorage.getItem(STORAGE_KEY) !== "false";
+    // Opt-in: only an explicit choice to report turns it on. A choice saved
+    // by HUSK under the same key ("true" or "false") is kept; no saved choice
+    // means off. If storage itself is unavailable, fail closed.
+    return localStorage.getItem(STORAGE_KEY) === "true";
   } catch {
     return false;
   }

@@ -132,7 +132,7 @@ Glyph works on its own. These tools unlock the features that use them:
 - Settings live in `~/.husk/config.toml`, custom agents in `~/.husk/agents/` and notes in `~/.husk/notes/`. The `husk` folder name is kept so HUSK installations carry over.
 - API keys and integration secrets are stored in the system keychain.
 - Conversations, history and sessions stay on this device.
-- Crash reports are on by default. They send error messages, stack traces and app and version details, and the error text can include diagnostic information. Turn them off in **Settings → Privacy**.
+- Crash reports are off until you turn them on in **Settings → Privacy**. When on, they send error messages, stack traces and app and version details, and the error text can include diagnostic information. A choice you made in HUSK is kept.
 
 ## Updating from HUSK
 

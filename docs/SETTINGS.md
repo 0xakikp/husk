@@ -41,7 +41,8 @@ MCP arguments are a JSON string array, such as
 `["--directory", "/path with spaces/project", ""]`. Each element is one argument;
 spaces, quotes, empty arguments, and newlines are preserved without shell splitting.
 
-The crash-reporting switch takes effect in open windows immediately. Opting out
+Crash reporting is opt-in: it stays off until the switch is turned on, and a
+choice saved by HUSK is kept. The switch takes effect in open windows immediately. Opting out
 blocks new events and pending SDK startup, but cannot recall already-sent
 requests. Reports can include error messages and stack traces, so diagnostic
 text may contain private information. Automatic request/user context and

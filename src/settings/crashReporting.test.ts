@@ -75,12 +75,44 @@ describe("crash reporting consent lifecycle", () => {
     expect(f.load).not.toHaveBeenCalled();
   });
 
-  it("preserves the legacy enabled default while deferring startup", async () => {
+  it("stays off without an explicit choice: a new installation loads nothing and tells native no", async () => {
     const f = await fixture(null);
-    expect(f.consent.getSentryEnabled()).toBe(true);
-    expect(f.init).not.toHaveBeenCalled();
+    expect(f.consent.getSentryEnabled()).toBe(false);
     await f.start();
+    expect(f.schedule).not.toHaveBeenCalled();
+    expect(f.load).not.toHaveBeenCalled();
+    expect(f.init).not.toHaveBeenCalled();
+    expect(f.syncNative.mock.calls).toEqual([[false]]);
+  });
+
+  it("starts only once the person opts in", async () => {
+    const f = await fixture(null);
+    expect(f.consent.setSentryEnabled(true)).toBe(true);
+    await Promise.resolve(); await Promise.resolve();
+    expect(localStorage.getItem(KEY)).toBe("true");
     expect(f.init).toHaveBeenCalledOnce();
+    expect(f.syncNative.mock.calls[f.syncNative.mock.calls.length - 1]).toEqual([true]);
+  });
+
+  it("keeps an explicit choice saved by an earlier version, deferring startup when it was on", async () => {
+    const on = await fixture(true);
+    expect(on.consent.getSentryEnabled()).toBe(true);
+    expect(on.init).not.toHaveBeenCalled();
+    await on.start();
+    expect(on.init).toHaveBeenCalledOnce();
+    dispose!(); dispose = undefined;
+
+    vi.resetModules();
+    const off = await fixture(false);
+    expect(off.consent.getSentryEnabled()).toBe(false);
+    await off.start();
+    expect(off.load).not.toHaveBeenCalled();
+  });
+
+  it("treats any stored value other than an explicit yes as off", async () => {
+    localStorage.setItem(KEY, "1");
+    const f = await fixture(null);
+    expect(f.consent.getSentryEnabled()).toBe(false);
   });
 
   it("cancels idle startup and rechecks consent even if the cancelled callback runs", async () => {
