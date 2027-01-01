@@ -61,29 +61,48 @@ it("gives pointer and keyboard highlights the shared sidebar row without recolor
     // No accent frame: the rows elsewhere in the sidebar have none.
     expect(row?.[2]).not.toContain("border-color");
     expect(row?.[2]).not.toMatch(/(?:^|;)\s*color\s*:/);
+    // A utility's slate mark brightens with its row, never taking the accent.
     const icon = rules.find((rule) => rule[1].split(",").some((selector) => selector.trim() === `.tools-hub-row:${state} .tools-hub-icon`));
-    expect(icon?.[2]).toContain("color: var(--primary)");
+    expect(icon?.[2]).toContain("color: var(--glyph-icon-strong, var(--foreground))");
   }
+  // Infrastructure marks: the Remotes hue, quiet at rest and full with their row.
+  expect(rules.find((rule) => rule[1].trim() === '.tools-hub-icon[data-hue="connect"]')?.[2])
+    .toContain("color: color-mix(in srgb, var(--glyph-hue-connect, var(--muted-foreground)) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--muted-foreground)))");
+  expect(rules.find((rule) => rule[1].trim() === '.tools-hub-row:is(:hover, :focus-visible) .tools-hub-icon[data-hue="connect"]')?.[2])
+    .toContain("color: var(--glyph-hue-connect, var(--foreground))");
+  expect(css).not.toContain("var(--primary)");
   const row = rules.find((rule) => rule[1].trim() === ".tools-hub-row")?.[2];
   expect(row).toContain("border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm))");
   expect(row).toContain("border: 0");
+  // The shared rows' padding around a 20px mark box: 32px rows, 28px compact.
+  expect(row).toContain("min-height: calc(20px + 2 * var(--glyph-side-row-pad-block, 6px))");
+  expect(row).toContain("padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px)");
+  expect(rules.find((rule) => rule[1].trim() === ".tools-hub-row-title")?.[2]).toContain("font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans)");
   // Sentence-case section labels and the one shared focus ring.
   expect(rules.find((rule) => rule[1].trim() === ".tools-hub h3")?.[2]).toContain("text-transform: none");
   expect(css).not.toContain("uppercase");
   expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
 });
-it("keeps brand colors on icon elements while utility icons inherit their row highlight", async () => {
+it("marks infrastructure tools in the Remotes hue, keeps a plugin's own colour and leaves utilities to their row", async () => {
   fixture.dir = "/plugins";
   vi.mocked(loadPlugins).mockResolvedValueOnce([{ plugin: { ...plugin.plugin, brand: "#f97316" } }]);
   await render();
-  const icon = (name: string) => [...container.querySelectorAll(".tools-hub-row")]
-    .find((row) => row.querySelector(".tools-hub-row-title")?.textContent === name)?.querySelector<SVGElement>(".tools-hub-icon svg");
-  expect(icon("Kubernetes")?.getAttribute("fill")).toBe("#326CE5");
-  expect(icon("Docker")?.getAttribute("fill")).toBe("#2496ED");
+  const box = (name: string) => [...container.querySelectorAll(".tools-hub-row")]
+    .find((row) => row.querySelector(".tools-hub-row-title")?.textContent === name)?.querySelector<HTMLElement>(".tools-hub-icon");
+  const icon = (name: string) => box(name)?.querySelector<SVGElement>("svg");
+  // Logos draw in currentColor, so the semantic hue (and Monochrome) reaches them; one 16px mark size.
+  for (const name of ["Kubernetes", "Docker", "Tailscale"]) {
+    expect(box(name)?.getAttribute("data-hue")).toBe("connect");
+    expect(icon(name)?.getAttribute("fill")).toBe("currentColor");
+    expect(icon(name)?.getAttribute("width")).toBe("16");
+  }
   expect(icon("Test plugin")?.style.color).toBe("#f97316");
+  expect(box("Test plugin")?.hasAttribute("data-hue")).toBe(false);
   for (const name of ["2FA Codes", "Ports", "Dev Tools"]) {
     expect(icon(name)).not.toBeNull();
+    expect(box(name)?.hasAttribute("data-hue")).toBe(false);
     expect(icon(name)?.style.color).toBe("");
+    expect(icon(name)?.getAttribute("width")).toBe("16");
     expect(icon(name)?.querySelector('[stroke="currentColor"]')).not.toBeNull();
   }
 });

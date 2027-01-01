@@ -18,19 +18,22 @@ import { copyMenuText } from "../components/copyMenuText";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import "./ToolsHubView.css";
 
+/* The infrastructure tools are connections (glyph.css, semantic colour):
+   their marks take the Remotes hue through currentColor, as the Context Bar
+   draws the same logos, rather than fixed brand inks. */
 const TOOLS = [
-  { id: "kubernetes", bin: "kubectl", name: "Kubernetes", description: "Contexts, workloads, and logs", Icon: SiKubernetes, brand: "#326CE5" },
-  { id: "docker", bin: "docker", name: "Docker", description: "Containers, images, and logs", Icon: SiDocker, brand: "#2496ED" },
-  { id: "tailscale", bin: null, name: "Tailscale", description: "Tailnet devices and SSH connections", Icon: SiTailscale, brand: "currentColor" },
+  { id: "kubernetes", bin: "kubectl", name: "Kubernetes", description: "Contexts, workloads, and logs", Icon: SiKubernetes },
+  { id: "docker", bin: "docker", name: "Docker", description: "Containers, images, and logs", Icon: SiDocker },
+  { id: "tailscale", bin: null, name: "Tailscale", description: "Tailnet devices and SSH connections", Icon: SiTailscale },
 ] as const;
 
-function ToolRow({ name, description, icon, onClick, status, detail, extra }: {
+function ToolRow({ name, description, icon, hue, onClick, status, detail, extra }: {
   extra?: ReactNode;
-  name: string; description: string; icon: ReactNode; onClick: () => void; status?: string; detail?: string;
+  name: string; description: string; icon: ReactNode; hue?: "connect"; onClick: () => void; status?: string; detail?: string;
 }) {
   return <HuskContextMenu><Tooltip>
     <HuskContextMenuTrigger asChild><TooltipTrigger asChild><button type="button" className="tools-hub-row" onClick={onClick}>
-      <span className="tools-hub-icon" aria-hidden="true">{icon}</span>
+      <span className="tools-hub-icon" data-hue={hue} aria-hidden="true">{icon}</span>
       <span className="tools-hub-row-title">{name}</span>
       {status && <span className="tools-hub-row-status">{status}</span>}
     </button></TooltipTrigger></HuskContextMenuTrigger>
@@ -114,7 +117,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
     <ToolRow key={entry.plugin.id + ":" + index} name={entry.plugin.name} description={entry.plugin.description || entry.plugin.views.length + " views"}
       detail="Custom tool · review its command before running."
       extra={<HuskContextMenuItem onSelect={() => setManaging(true)}>Manage custom plugins…</HuskContextMenuItem>}
-      icon={<HugeiconsIcon icon={PuzzleIcon} size={14} style={{ color: entry.plugin.brand }} />}
+      icon={<HugeiconsIcon icon={PuzzleIcon} size={16} style={{ color: entry.plugin.brand }} />}
       onClick={() => { setManaging(false); setSelected({ plugin: entry.plugin, dir }); }} />,
   ] : []);
 
@@ -159,23 +162,23 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="border border-border">
-            <DropdownMenuItem disabled={checking} onSelect={() => void checkTools()} className="rounded-md px-2 py-1.5 text-[11px]">{checking ? "Checking CLIs…" : "Check CLIs"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setManaging(true)} className="rounded-md px-2 py-1.5 text-[11px]">Manage custom plugins…</DropdownMenuItem>
+            <DropdownMenuItem disabled={checking} onSelect={() => void checkTools()}>{checking ? "Checking CLIs…" : "Check CLIs"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setManaging(true)}>Manage custom plugins…</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       } />
       <div className="tools-hub-content">
         <section aria-labelledby="tools-utilities-heading">
           <h3 id="tools-utilities-heading">Utilities</h3>
-          <ToolRow name="2FA Codes" description="Generate locally stored time-based codes" icon={<HugeiconsIcon icon={SecurityCheckIcon} size={14} />} onClick={onOpenTotp} />
-          <ToolRow name="Ports" description="Local listeners and development servers" icon={<HugeiconsIcon icon={ComputerTerminal02Icon} size={14} />} onClick={() => setUtility("ports")} />
-          <ToolRow name="Dev Tools" description="Format, decode, convert, and generate locally" icon={<HugeiconsIcon icon={CodeIcon} size={14} />} onClick={() => setUtility("dev-tools")} />
+          <ToolRow name="2FA Codes" description="Generate locally stored time-based codes" icon={<HugeiconsIcon icon={SecurityCheckIcon} size={16} />} onClick={onOpenTotp} />
+          <ToolRow name="Ports" description="Local listeners and development servers" icon={<HugeiconsIcon icon={ComputerTerminal02Icon} size={16} />} onClick={() => setUtility("ports")} />
+          <ToolRow name="Dev Tools" description="Format, decode, convert, and generate locally" icon={<HugeiconsIcon icon={CodeIcon} size={16} />} onClick={() => setUtility("dev-tools")} />
         </section>
         <section aria-labelledby="tools-infrastructure-heading">
           <h3 id="tools-infrastructure-heading">Infrastructure</h3>
           {checkError && <p className="tools-hub-error" role="alert">{checkError}</p>}
           {TOOLS.map(({ Icon, ...tool }) => <ToolRow key={tool.id} name={tool.name} description={tool.description}
-            icon={<Icon size={14} color={tool.brand} />} onClick={() => onSelectView(tool.id)}
+            icon={<Icon size={16} />} hue="connect" onClick={() => onSelectView(tool.id)}
             extra={tool.bin && <HuskContextMenuItem disabled={checking} onSelect={() => void checkTools()}>Check CLIs</HuskContextMenuItem>}
             status={tool.bin && installed && !installed.has(tool.bin) ? "Unavailable" : undefined}
             detail={!tool.bin ? "Uses the API connection configured in Tailscale." : installed
@@ -187,7 +190,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
           <h3 id="tools-custom-heading">Custom plugins</h3>
           {currentCatalog.loading ? <p role="status" className="tools-hub-help">Loading plugins…</p> : pluginRows}
           {(currentCatalog.error || invalidCount > 0) && <ToolRow name="Plugin setup" description="Review plugin loading errors and retry in Manage custom plugins."
-            status="Needs attention" icon={<HugeiconsIcon icon={PuzzleIcon} size={14} />} onClick={() => setManaging(true)} />}
+            status="Needs attention" icon={<HugeiconsIcon icon={PuzzleIcon} size={16} />} onClick={() => setManaging(true)} />}
         </section>}
       </div>
     </div></TooltipProvider>

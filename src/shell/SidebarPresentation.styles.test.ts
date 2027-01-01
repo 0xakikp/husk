@@ -102,7 +102,7 @@ it("speaks in one sentence-case heading voice in every sidebar view", () => {
   const voice = /font: (?:560 12px|var\(--glyph-weight-strong(?:, 600)?\) var\(--glyph-type-(?:meta|small)(?:, 1[12]px)?\))\/(?:16|24)px var\(--font-sans\); letter-spacing: 0;/;
   // Notes, Timeline, Workflows and the tools have adopted them: meta type at strong.
   const meta = /font: var\(--glyph-weight-strong, 600\) var\(--glyph-type-meta, 11px\)\/(?:16|24)px var\(--font-sans\); letter-spacing: 0;/;
-  expect(rule(strip(read("../tools-hub/ToolsHubView.css")), ".tools-hub h3")).toMatch(voice);
+  expect(rule(strip(read("../tools-hub/ToolsHubView.css")), ".tools-hub h3")).toMatch(meta);
   expect(rule(strip(read("../workflows/workflowLibrary.css")), ".wf-library-heading")).toMatch(meta);
   expect(rule(strip(read("../notes/NotesView.css")), ".notes-section-heading")).toMatch(meta);
   expect(rule(strip(read("../timeline/TimelineView.css")), ".timeline-day-heading")).toMatch(meta);
