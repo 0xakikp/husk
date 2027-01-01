@@ -115,8 +115,8 @@
 /* Leading icons name the tab's kind in its feature's hue (glyph.css, semantic
    colour): Ask Glyph mint, files blue, a remote shell cyan; terminals,
    previews and Settings slate. Quiet at rest and full on hover or when
-   active, as on the rail; the accent stays on the active tab's cap and
-   underline. A colour the user gave a tab wins. The strip's menu lists each
+   active, as on the rail; the accent stays on the active tab's tinted
+   surface and underline. A colour the user gave a tab wins. The strip's menu lists each
    tab with the same icon at its full hue. */
 .husk-tab-chip,
 .husk-tab-menu-item {

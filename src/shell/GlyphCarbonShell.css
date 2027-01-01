@@ -104,8 +104,8 @@
   background: transparent;
 }
 
-/* Tabs · a quiet row above the well; the active tab joins the canvas and
-   carries a short accent cap. Explicit per-tab colours keep their spine. */
+/* Tabs · a quiet row above the well; the selected tab sits on an accent-tinted
+   surface with one underline. Explicit per-tab colours keep their spine. */
 :root[data-glyph] .husk-tab-bar {
   flex-basis: var(--glyph-tab);
   height: var(--glyph-tab);
@@ -130,25 +130,21 @@
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
+/* The selected tab, whatever it holds (terminal, file, Settings, Ask Glyph):
+   a restrained accent tint over the bar's raised tone, so it follows every
+   appearance and the chosen accent, plus one underline. It used to paint the
+   window canvas so it could run into the well below; once the well took its
+   own surface (Precision.css, shell gaps) that read as a black stub against
+   the Graphite bar. Terminal backgrounds and wallpapers are untouched. */
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"] {
-  background: var(--bg);
+  background: color-mix(in srgb, var(--chrome-accent) 10%, var(--bg-elev, var(--chrome-surface)));
   color: var(--text-strong);
   font-weight: var(--glyph-weight-medium);
 }
 :root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }
-/* CORE active tab: an underline into the well plus a short cap at the top. */
+/* CORE active tab: the single accent underline into the well. */
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
   box-shadow: inset 0 -2px 0 var(--chrome-accent);
-}
-:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {
-  content: "";
-  position: absolute;
-  top: 1px;
-  left: 15px;
-  width: 17px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--chrome-accent);
 }
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
   opacity: 0;

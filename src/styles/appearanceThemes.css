@@ -47,10 +47,6 @@
 
 /* Small, purposeful accents. Colour stays on icons and active navigation,
    never on entire panels. Explicit per-tab identity colours remain intact. */
-:root[data-theme="dark"][data-dark-theme="pitch-black"] .husk-tab-chip[data-active-tab="true"] {
-  background: var(--pitch-selection);
-  color: var(--text-strong);
-}
 :root[data-theme="dark"][data-dark-theme="pitch-black"] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
   height: 1px;
   border-radius: 0;

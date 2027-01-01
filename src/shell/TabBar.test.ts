@@ -471,6 +471,22 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
 });
 
+it("selects a tab with a restrained accent tint over the bar's raised tone and one underline, in every appearance", () => {
+  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
+  const active = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip[data-active-tab="true"] {')).split("}")[0];
+  // The tint follows the chosen accent and the appearance's raised tone: never the window
+  // canvas, which read as a black stub once the well took its own surface.
+  expect(active).toContain("background: color-mix(in srgb, var(--chrome-accent) 10%, var(--bg-elev, var(--chrome-surface)));");
+  expect(active).not.toMatch(/background: var\(--bg\)/);
+  // One accent underline; the short cap above the label is gone.
+  expect(shell).toContain(':root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {\n  box-shadow: inset 0 -2px 0 var(--chrome-accent);\n}');
+  expect(shell).not.toMatch(/data-active-tab="true"\]:not\(\[data-tab-color="true"\]\)::before/);
+  // Pitch Black no longer paints its own selected-tab surface: one rule serves the four appearances.
+  const pitch = readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8");
+  expect(pitch).not.toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{/);
+  expect(pitch).toContain('.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine');
+});
+
 it("shows tabs in the shared visual order that ⌘1–9, Ctrl+Tab and the navigator use", async () => {
   const leaf = (id: number) => ({ kind: "leaf" as const, id });
   const state = {
