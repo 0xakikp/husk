@@ -979,7 +979,7 @@ export function TerminalAiComposer({
     const path = normalizeRemotePath(remotePathDraft ?? "");
     if (!activeRemoteTerminal.isRemote || !host) {
       setRemotePathDraft(null);
-      toast({ title: "SSH terminal changed", message: "Glyph did not enable remote access. Focus the intended SSH terminal and try again.", variant: "warning" });
+      toast({ title: activeRemoteTerminal.reason ? "This SSH session can't be reproduced" : "SSH terminal changed", message: activeRemoteTerminal.reason ? `Glyph did not enable remote access: ${activeRemoteTerminal.reason}. Save the connection in Remotes, or connect with -l, -p and -J only.` : "Glyph did not enable remote access. Focus the intended SSH terminal and try again.", variant: "warning" });
       return;
     }
     if (!path) {

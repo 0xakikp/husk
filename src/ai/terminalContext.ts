@@ -176,7 +176,9 @@ export function searchActiveTerminal(query: string): boolean {
 
 let activeCwd = "";
 let lastExit: number | null = null;
-export type ActiveRemoteTerminal = { isRemote: boolean; host?: string };
+/** `host` is the target label Glyph may reach files through. A remote shell
+ * without one can't be reproduced safely, and `reason` says why. */
+export type ActiveRemoteTerminal = { isRemote: boolean; host?: string; reason?: string };
 let activeRemote: ActiveRemoteTerminal = { isRemote: false };
 const stateSubscribers = new Set<() => void>();
 
@@ -195,8 +197,10 @@ export function getActiveTerminalCwd(): string {
 }
 
 export function setActiveRemoteTerminal(next: ActiveRemoteTerminal): void {
-  const normalized = next.isRemote ? { isRemote: true, ...(next.host ? { host: next.host } : {}) } : { isRemote: false };
-  if (activeRemote.isRemote === normalized.isRemote && activeRemote.host === normalized.host) return;
+  const normalized: ActiveRemoteTerminal = next.isRemote
+    ? { isRemote: true, ...(next.host ? { host: next.host } : next.reason ? { reason: next.reason } : {}) }
+    : { isRemote: false };
+  if (activeRemote.isRemote === normalized.isRemote && activeRemote.host === normalized.host && activeRemote.reason === normalized.reason) return;
   activeRemote = normalized;
   emitTerminalState();
 }

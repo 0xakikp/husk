@@ -56,7 +56,7 @@ import { readEditablePrompt, type PromptReadiness } from "./promptDraft";
 import { TerminalPromptTracker } from "./promptTracker";
 import { ShellCommandMarkers } from "./shellCommandMarkers";
 import { TerminalRunReceipts, type TerminalRunTarget } from "./runReceipts";
-import { parseRemoteShellTarget } from "./remoteShell";
+import { parseRemoteShell, parseRemoteShellTarget } from "./remoteShell";
 import { CommandOutputScopeTracker } from "./commandOutputCapture";
 import { KUBECONFIG_OSC, KubeconfigOutputFilter, TerminalKubeconfigCapture, type TerminalKubeconfigSnapshot } from "./kubeconfigCapture";
 import { CONTEXT_OSC, TerminalContextCapture, type TerminalContextSnapshot } from "./contextCapture";
@@ -80,6 +80,11 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** What Ask Glyph and the explorer may know about a session's remote shell. */
+function activeRemoteOf(session: { isRemoteShell: boolean; remoteTarget: string | null; remoteReason: string | null }) {
+  return { isRemote: session.isRemoteShell, ...(session.remoteTarget ? { host: session.remoteTarget } : {}), ...(session.remoteReason ? { reason: session.remoteReason } : {}) };
+}
 
 export type TerminalHandle = {
   write: (data: string) => void;
@@ -186,6 +191,8 @@ type Session = {
   menuOpen: boolean;
   isRemoteShell: boolean;
   remoteTarget: string | null;
+  /** Why a remote shell has no usable target (remoteShell.ts). */
+  remoteReason: string | null;
   lastCompletedRun: CommandRun | null;
   recentHistory: SessionCommandHistory;
   /** Start of the editable prompt for this PTY (not globally shared). */
@@ -451,6 +458,7 @@ export async function restartSession(leafId: number): Promise<void> {
     if (session.isRemoteShell) session.cwd = session.initialCwd ?? "";
     session.isRemoteShell = false;
     session.remoteTarget = null;
+    session.remoteReason = null;
     session.commandOutputScope = new CommandOutputScopeTracker();
     session.liveOutputTail = "";
     session.decoder = new TextDecoder();
@@ -719,6 +727,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     menuOpen: false,
     isRemoteShell: false,
     remoteTarget: null,
+    remoteReason: null,
     lastCompletedRun: null,
     recentHistory: new SessionCommandHistory(),
     promptTracker: new TerminalPromptTracker(term),
@@ -964,6 +973,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       // shell. When the session ends, the shell is local again.
       session.isRemoteShell = false;
       session.remoteTarget = null;
+      session.remoteReason = null;
       observeStatusScope(session, undefined, endedRemoteShell);
       if (session.active) setActiveRemoteTerminal({ isRemote: false });
     }
@@ -1012,15 +1022,18 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     // Treat an interactive ssh/mosh session as remote for the duration of the
     // command. The remote shell usually doesn't have Husk integration, so the
     // only reliable signal is the local command that started it.
-    const remoteTarget = parseRemoteShellTarget(cmd);
-    if (remoteTarget) {
+    const remoteShell = parseRemoteShell(cmd);
+    if (remoteShell.remote) {
       dismissTerminalWelcome(leafId);
       session.commandOutputScope.enterRemote();
       session.isRemoteShell = true;
-      session.remoteTarget = remoteTarget;
-      if (session.active) setActiveRemoteTerminal({ isRemote: true, host: remoteTarget });
+      // A session Glyph can't reproduce exactly is still remote (so commands
+      // are judged as remote), but files on it stay out of reach.
+      session.remoteTarget = remoteShell.label;
+      session.remoteReason = remoteShell.label ? null : remoteShell.reason ?? null;
+      if (session.active) setActiveRemoteTerminal(activeRemoteOf(session));
     }
-    observeStatusScope(session, undefined, Boolean(remoteTarget));
+    observeStatusScope(session, undefined, remoteShell.remote);
     startTerminalStatusCommand(leafId, cmd, session.commandStartedAt);
     return true;
   });
@@ -1051,9 +1064,9 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
       if (cmd.isRemote) session.commandOutputScope.enterRemote();
       else session.commandOutputScope.leaveRemote();
       session.isRemoteShell = cmd.isRemote;
-      if (!cmd.isRemote) session.remoteTarget = null;
+      if (!cmd.isRemote) { session.remoteTarget = null; session.remoteReason = null; }
       observeStatusScope(session, undefined, true);
-      if (session.active) setActiveRemoteTerminal({ isRemote: cmd.isRemote, ...(session.remoteTarget ? { host: session.remoteTarget } : {}) });
+      if (session.active) setActiveRemoteTerminal(activeRemoteOf(session));
       return true;
     }
     // Only Glyph's own `husk` function acts at once; any other request is
@@ -1393,7 +1406,7 @@ export function setSessionActive(leafId: number, active: boolean): void {
   if (active) {
     syncCommandState(session.commandStartedAt ? { command: session.currentCommand, startedAt: session.commandStartedAt } : null);
     setActiveTerminalCommandReader(() => session.active && !session.disposed ? session.currentCommand : "");
-    setActiveRemoteTerminal({ isRemote: session.isRemoteShell, ...(session.remoteTarget ? { host: session.remoteTarget } : {}) });
+    setActiveRemoteTerminal(activeRemoteOf(session));
     setActiveTerminalPromptReader(() => session.active && !session.disposed ? session.promptTracker.position() : null);
     setActiveTerminalPtyId(session.ptyId);
     setActiveTerminalPane(session.paneKey ? { key: session.paneKey, leafId } : null);

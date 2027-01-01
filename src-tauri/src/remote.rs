@@ -1,5 +1,5 @@
 //! SSH remote filesystem commands.
-//! Spawns `ssh host "command"` subprocesses to reuse the user's existing
+//! Spawns `ssh [-l user] [-p port] [-J jump] -- host "command"` subprocesses to reuse the user's existing
 //! SSH config, keys, and agent.
 
 use std::io::{Read, Write};
@@ -8,23 +8,76 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MAX_OUT: usize = 256 * 1024;
 const SSH_TIMEOUT: u64 = 15;
 
-fn validate_host(host: &str) -> Result<(), String> {
-    let valid = !host.is_empty()
-        && host.len() <= 255
-        && !host.starts_with('-')
-        && host
+fn valid_name(value: &str, extra: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 255
+        && !value.starts_with('-')
+        && value
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_.:@[]-".contains(c));
-    if valid {
+            .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+}
+
+fn validate_host(host: &str) -> Result<(), String> {
+    if valid_name(host, "_.:@[]%-") {
         Ok(())
     } else {
         Err("Invalid SSH target".to_string())
     }
+}
+
+/// The exact SSH destination the webview resolved from a target label
+/// (src/remote/remoteTarget.ts): `ssh` is given the user, port and jump host
+/// explicitly, so a bare name is never left for the SSH config to reinterpret
+/// unless the label was a bare alias.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteTarget {
+    pub host: String,
+    #[serde(default)]
+    pub user: Option<String>,
+    #[serde(default)]
+    pub port: Option<u32>,
+    #[serde(default)]
+    pub jump_host: Option<String>,
+    #[serde(default)]
+    pub identity_file: Option<String>,
+}
+
+fn ssh_arguments(target: &RemoteTarget) -> Result<Vec<String>, String> {
+    validate_host(&target.host)?;
+    let mut args = vec!["-o".into(), "BatchMode=yes".into(), "-o".into(), "ConnectTimeout=5".into()];
+    if let Some(user) = target.user.as_deref() {
+        if !valid_name(user, "_.-") {
+            return Err("Invalid SSH username".to_string());
+        }
+        args.extend(["-l".to_string(), user.to_string()]);
+    }
+    if let Some(port) = target.port {
+        if !(1..=65535).contains(&port) {
+            return Err("Invalid SSH port".to_string());
+        }
+        args.extend(["-p".to_string(), port.to_string()]);
+    }
+    if let Some(jump) = target.jump_host.as_deref() {
+        if !valid_name(jump, "_.:@[]%-") {
+            return Err("Invalid SSH jump host".to_string());
+        }
+        args.extend(["-J".to_string(), jump.to_string()]);
+    }
+    if let Some(identity) = target.identity_file.as_deref() {
+        if identity.is_empty() || identity.len() > 4096 || identity.starts_with('-') || identity.chars().any(|c| c.is_control()) {
+            return Err("Invalid identity-file path".to_string());
+        }
+        args.extend(["-i".to_string(), identity.to_string(), "-o".to_string(), "IdentitiesOnly=yes".to_string()]);
+    }
+    args.push("--".into());
+    args.push(target.host.clone());
+    Ok(args)
 }
 
 fn validate_scoped_paths(root: &str, path: &str) -> Result<(), String> {
@@ -126,10 +179,9 @@ fn complete_remote_text(bytes: Vec<u8>) -> Result<String, String> {
 
 /// Pass file content over stdin, never a shell argument. Bound both output
 /// pipes and kill the SSH child on timeout instead of abandoning a live writer.
-fn run_ssh(host: &str, cmd: &str, input: Option<&str>) -> Result<Output, String> {
-    validate_host(host)?;
+fn run_ssh(target: &RemoteTarget, cmd: &str, input: Option<&str>) -> Result<Output, String> {
     let mut command = Command::new("ssh");
-    command.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, cmd]);
+    command.args(ssh_arguments(target)?).arg(cmd);
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -193,7 +245,7 @@ fn run_ssh(host: &str, cmd: &str, input: Option<&str>) -> Result<Output, String>
 }
 
 /// Run an SSH command and return stdout on success.
-fn ssh_stdout(host: &str, cmd: &str) -> Result<String, String> {
+fn ssh_stdout(host: &RemoteTarget, cmd: &str) -> Result<String, String> {
     let output = run_ssh(host, cmd, None)?;
     if !output.status.success() {
         return Err(format!(
@@ -204,7 +256,7 @@ fn ssh_stdout(host: &str, cmd: &str) -> Result<String, String> {
     complete_remote_text(output.stdout)
 }
 
-fn ssh_stdin(host: &str, cmd: &str, contents: &str, label: &str) -> Result<(), String> {
+fn ssh_stdin(host: &RemoteTarget, cmd: &str, contents: &str, label: &str) -> Result<(), String> {
     if contents.len() > MAX_OUT {
         return Err("Remote write exceeds the 256 KiB limit; nothing was changed.".to_string());
     }
@@ -225,11 +277,11 @@ fn shq(s: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn ssh_read_dir(host: String, path: String) -> Result<Vec<DirEntry>, String> {
+pub async fn ssh_read_dir(host: RemoteTarget, path: String) -> Result<Vec<DirEntry>, String> {
     crate::shell::run_blocking_command(move || ssh_read_dir_impl(host, path)).await
 }
 
-fn ssh_read_dir_impl(host: String, path: String) -> Result<Vec<DirEntry>, String> {
+fn ssh_read_dir_impl(host: RemoteTarget, path: String) -> Result<Vec<DirEntry>, String> {
     let output = ssh_stdout(&host, &directory_command(&path)?)?;
     parse_dir_entries(&output, &path)
 }
@@ -253,7 +305,7 @@ fn parse_properties(output: &str) -> Result<crate::fs::FileProperties, String> {
 
 #[tauri::command]
 pub async fn ssh_file_properties(
-    host: String,
+    host: RemoteTarget,
     path: String,
 ) -> Result<crate::fs::FileProperties, String> {
     crate::shell::run_blocking_command(move || {
@@ -269,7 +321,7 @@ pub async fn ssh_file_properties(
 
 #[tauri::command]
 pub async fn ssh_read_dir_scoped(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
 ) -> Result<Vec<DirEntry>, String> {
@@ -277,7 +329,7 @@ pub async fn ssh_read_dir_scoped(
 }
 
 fn ssh_read_dir_scoped_impl(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
 ) -> Result<Vec<DirEntry>, String> {
@@ -287,42 +339,42 @@ fn ssh_read_dir_scoped_impl(
 }
 
 #[tauri::command]
-pub async fn ssh_read_file(host: String, path: String) -> Result<String, String> {
+pub async fn ssh_read_file(host: RemoteTarget, path: String) -> Result<String, String> {
     crate::shell::run_blocking_command(move || ssh_read_file_impl(host, path)).await
 }
 
-fn ssh_read_file_impl(host: String, path: String) -> Result<String, String> {
+fn ssh_read_file_impl(host: RemoteTarget, path: String) -> Result<String, String> {
     validate_remote_path(&path)?;
     ssh_stdout(&host, &format!("cat {}", shq(&path)))
 }
 
 #[tauri::command]
 pub async fn ssh_read_file_scoped(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
 ) -> Result<String, String> {
     crate::shell::run_blocking_command(move || ssh_read_file_scoped_impl(host, root, path)).await
 }
 
-fn ssh_read_file_scoped_impl(host: String, root: String, path: String) -> Result<String, String> {
+fn ssh_read_file_scoped_impl(host: RemoteTarget, root: String, path: String) -> Result<String, String> {
     validate_scoped_paths(&root, &path)?;
     ssh_stdout(&host, &scoped_existing_cmd(&root, &path, "cat \"$target\""))
 }
 
 #[tauri::command]
-pub async fn ssh_write_file(host: String, path: String, contents: String) -> Result<(), String> {
+pub async fn ssh_write_file(host: RemoteTarget, path: String, contents: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_write_file_impl(host, path, contents)).await
 }
 
-fn ssh_write_file_impl(host: String, path: String, contents: String) -> Result<(), String> {
+fn ssh_write_file_impl(host: RemoteTarget, path: String, contents: String) -> Result<(), String> {
     validate_remote_path(&path)?;
     ssh_stdin(&host, &format!("tee {}", shq(&path)), &contents, "write")
 }
 
 #[tauri::command]
 pub async fn ssh_write_file_scoped(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
     contents: String,
@@ -334,7 +386,7 @@ pub async fn ssh_write_file_scoped(
 }
 
 fn ssh_write_file_scoped_impl(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
     contents: String,
@@ -350,7 +402,7 @@ fn ssh_write_file_scoped_impl(
 
 #[tauri::command]
 pub async fn ssh_create_file_scoped(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
     contents: String,
@@ -362,12 +414,12 @@ pub async fn ssh_create_file_scoped(
 }
 
 fn ssh_create_file_scoped_impl(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
     contents: String,
 ) -> Result<(), String> {
-    validate_host(&host)?;
+    validate_host(&host.host)?;
     validate_scoped_paths(&root, &path)?;
     let slash = path
         .rfind('/')
@@ -382,14 +434,14 @@ fn ssh_create_file_scoped_impl(
 
 #[tauri::command]
 pub async fn ssh_delete_file_scoped(
-    host: String,
+    host: RemoteTarget,
     root: String,
     path: String,
 ) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_delete_file_scoped_impl(host, root, path)).await
 }
 
-fn ssh_delete_file_scoped_impl(host: String, root: String, path: String) -> Result<(), String> {
+fn ssh_delete_file_scoped_impl(host: RemoteTarget, root: String, path: String) -> Result<(), String> {
     validate_scoped_paths(&root, &path)?;
     ssh_stdout(
         &host,
@@ -399,11 +451,11 @@ fn ssh_delete_file_scoped_impl(host: String, root: String, path: String) -> Resu
 }
 
 #[tauri::command]
-pub async fn ssh_create_file(host: String, path: String) -> Result<(), String> {
+pub async fn ssh_create_file(host: RemoteTarget, path: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_create_file_impl(host, path)).await
 }
 
-fn ssh_create_file_impl(host: String, path: String) -> Result<(), String> {
+fn ssh_create_file_impl(host: RemoteTarget, path: String) -> Result<(), String> {
     validate_remote_path(&path)?;
     ssh_stdout(
         &host,
@@ -413,22 +465,22 @@ fn ssh_create_file_impl(host: String, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn ssh_create_dir(host: String, path: String) -> Result<(), String> {
+pub async fn ssh_create_dir(host: RemoteTarget, path: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_create_dir_impl(host, path)).await
 }
 
-fn ssh_create_dir_impl(host: String, path: String) -> Result<(), String> {
+fn ssh_create_dir_impl(host: RemoteTarget, path: String) -> Result<(), String> {
     validate_remote_path(&path)?;
     ssh_stdout(&host, &format!("mkdir {}", shq(&path)))?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn ssh_rename_path(host: String, from: String, to: String) -> Result<(), String> {
+pub async fn ssh_rename_path(host: RemoteTarget, from: String, to: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_rename_path_impl(host, from, to)).await
 }
 
-fn ssh_rename_path_impl(host: String, from: String, to: String) -> Result<(), String> {
+fn ssh_rename_path_impl(host: RemoteTarget, from: String, to: String) -> Result<(), String> {
     validate_remote_transfer(&from, &to)?;
     let command = python_command(RENAME_EXCLUSIVE, &[&from, &to]);
     ssh_stdout(&host, &command)?;
@@ -436,11 +488,11 @@ fn ssh_rename_path_impl(host: String, from: String, to: String) -> Result<(), St
 }
 
 #[tauri::command]
-pub async fn ssh_copy_path(host: String, from: String, to: String) -> Result<(), String> {
+pub async fn ssh_copy_path(host: RemoteTarget, from: String, to: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_copy_path_impl(host, from, to)).await
 }
 
-fn ssh_copy_path_impl(host: String, from: String, to: String) -> Result<(), String> {
+fn ssh_copy_path_impl(host: RemoteTarget, from: String, to: String) -> Result<(), String> {
     validate_remote_transfer(&from, &to)?;
     let command = python_command(COPY_EXCLUSIVE, &[&from, &to]);
     ssh_stdout(&host, &command)?;
@@ -448,11 +500,11 @@ fn ssh_copy_path_impl(host: String, from: String, to: String) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub async fn ssh_delete_path(host: String, path: String) -> Result<(), String> {
+pub async fn ssh_delete_path(host: RemoteTarget, path: String) -> Result<(), String> {
     crate::shell::run_blocking_command(move || ssh_delete_path_impl(host, path)).await
 }
 
-fn ssh_delete_path_impl(host: String, path: String) -> Result<(), String> {
+fn ssh_delete_path_impl(host: RemoteTarget, path: String) -> Result<(), String> {
     validate_remote_path(&path)?;
     if path.split('/').all(|part| part.is_empty() || part == ".") {
         return Err("Refusing to delete a remote filesystem root".into());
@@ -554,7 +606,7 @@ except OSError as error:
 "#;
 
 #[tauri::command]
-pub async fn ssh_home_dir(host: String) -> Result<String, String> {
+pub async fn ssh_home_dir(host: RemoteTarget) -> Result<String, String> {
     crate::shell::run_blocking_command(move || {
         let home = ssh_stdout(&host, "echo $HOME")?;
         Ok(home.trim().to_string())
@@ -563,7 +615,7 @@ pub async fn ssh_home_dir(host: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn ssh_pwd(host: String) -> Result<String, String> {
+pub async fn ssh_pwd(host: RemoteTarget) -> Result<String, String> {
     crate::shell::run_blocking_command(move || {
         let pwd = ssh_stdout(&host, "pwd")?;
         Ok(pwd.trim().to_string())
@@ -574,6 +626,39 @@ pub async fn ssh_pwd(host: String) -> Result<String, String> {
 #[cfg(test)]
 mod ai_remote_tests {
     use super::*;
+
+    fn target(host: &str) -> RemoteTarget {
+        RemoteTarget { host: host.into(), user: None, port: None, jump_host: None, identity_file: None }
+    }
+
+    #[test]
+    fn ssh_arguments_carry_user_port_jump_and_identity_explicitly() {
+        let mut t = target("prod");
+        t.user = Some("deploy".into());
+        t.port = Some(2222);
+        t.jump_host = Some("ops@bastion:22".into());
+        t.identity_file = Some("/keys/id".into());
+        assert_eq!(
+            ssh_arguments(&t).unwrap(),
+            ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-l", "deploy", "-p", "2222", "-J", "ops@bastion:22", "-i", "/keys/id", "-o", "IdentitiesOnly=yes", "--", "prod"]
+        );
+        assert_eq!(ssh_arguments(&target("alias")).unwrap()[4..], ["--", "alias"]);
+    }
+
+    #[test]
+    fn ssh_arguments_refuse_anything_that_could_become_an_option_or_another_target() {
+        for host in ["-oProxyCommand=x", "a b", "", "host;id"] {
+            assert!(ssh_arguments(&target(host)).is_err(), "{host}");
+        }
+        for bad in [
+            RemoteTarget { user: Some("-l".into()), ..target("prod") },
+            RemoteTarget { port: Some(0), ..target("prod") },
+            RemoteTarget { jump_host: Some("-J evil".into()), ..target("prod") },
+            RemoteTarget { identity_file: Some("-F/other".into()), ..target("prod") },
+        ] {
+            assert!(ssh_arguments(&bad).is_err());
+        }
+    }
 
     #[test]
     fn file_properties_accept_only_numeric_remote_metadata() {
@@ -607,7 +692,7 @@ mod ai_remote_tests {
     #[test]
     fn large_write_is_rejected_before_ssh_is_started() {
         assert!(
-            ssh_stdin("invalid host", "unused", &"x".repeat(MAX_OUT + 1), "write")
+            ssh_stdin(&RemoteTarget { host: "invalid host".into(), user: None, port: None, jump_host: None, identity_file: None }, "unused", &"x".repeat(MAX_OUT + 1), "write")
                 .unwrap_err()
                 .contains("256 KiB")
         );

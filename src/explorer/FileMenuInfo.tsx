@@ -1,3 +1,4 @@
+import { sshFileProperties } from "../remote/remoteFs";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
@@ -43,7 +44,7 @@ export function FileMenuInfo({ entry }: { entry: FileMenuEntry }) {
     if (metadata) return;
     let current = true;
     const request = remoteHost
-      ? invoke<Metadata>("ssh_file_properties", { host: remoteHost, path })
+      ? sshFileProperties(remoteHost, path) as Promise<Metadata>
       : invoke<Metadata>("file_properties", { path });
     void request.then(result => { if (current) setLoaded(result); }, () => { if (current) setLoaded(null); });
     return () => { current = false; };

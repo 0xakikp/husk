@@ -62,6 +62,7 @@ import { SHOW_WALKTHROUGH_EVENT, type WalkthroughDestination } from "./onboardin
 import type { SettingsAreaId } from "./settings/settingsSearch";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScope";
 import { useActiveSshHost, setActiveSshHost } from "./remote/store";
+import { remoteLabelForHost } from "./remote/remoteTarget";
 import type { OpenPanelKind } from "./git/types";
 import { readActiveTerminal, getActiveTerminalExit, subscribeTerminalState, focusActiveTerminal } from "./ai/terminalContext";
 import { listTerminalWork, openActiveTerminalLogs } from "./terminal/registry";
@@ -1407,7 +1408,7 @@ function App() {
       openWorkflows: () => showSidebarView("workflows"),
       openJobs: () => setJobsOpen(true),
       connectRemote: (host) => {
-        setActiveSshHost(host);
+        setActiveSshHost(remoteLabelForHost(host));
         showSidebarView("remotes");
       },
       openBookmarks: () => showSidebarView("bookmarks"),
@@ -1648,7 +1649,7 @@ function App() {
     onOpenConversation: (id) => { setActiveSessionId(id); openAi(); },
     onOpenNote: (path) => openNote(path, path.split(/[\\/]/).pop() || path),
     onOpenWorkflows: () => leaveHomeTo("workflows"),
-    onOpenRemote: (host) => { if (host) setActiveSshHost(host); leaveHomeTo("remotes"); },
+    onOpenRemote: (host) => { if (host) setActiveSshHost(remoteLabelForHost(host)); leaveHomeTo("remotes"); },
     onOpenSourceControl: () => leaveHomeTo("source-control"),
     onChangeStartup: () => openSettingsTo("config", "openAtStartup"),
     onShowWalkthrough: showWelcome,

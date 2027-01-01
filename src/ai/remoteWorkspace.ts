@@ -7,7 +7,8 @@ export type RemoteWorkspaceScope = {
   path: string;
 };
 
-const SAFE_SSH_TARGET = /^(?!-)[A-Za-z0-9_.:@\[\]-]+$/;
+/** A target label: `[user@]host[:port][ via jump]` (remote/remoteTarget.ts). */
+const SAFE_SSH_TARGET = /^(?!-)[A-Za-z0-9_.:@%\[\]-]+(?: via (?!-)[A-Za-z0-9_.:@%\[\]-]+)?$/;
 
 export function normalizeRemoteHost(value: unknown): string {
   if (typeof value !== "string") return "";
