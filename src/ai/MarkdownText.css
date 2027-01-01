@@ -63,3 +63,64 @@
   background: color-mix(in srgb, var(--glyph-accent) 16%, var(--glyph-chip));
   color: var(--glyph-accent);
 }
+
+/* Nested list items step in by their own marker's width; deeper bullets are
+   open circles, so a sub-step never reads as a sibling. */
+:root[data-glyph] .wb-md-li[data-depth="1"] { margin-inline-start: 1.35em; }
+:root[data-glyph] .wb-md-li[data-depth="2"] { margin-inline-start: 2.7em; }
+:root[data-glyph] .wb-md-li[data-depth="3"] { margin-inline-start: 4.05em; }
+/* Headings lead by weight first; only the top two levels step up in size. */
+:root[data-glyph] .wb-md-heading[data-level="1"] { font-size: 1.14em; }
+:root[data-glyph] .wb-md-heading[data-level="3"] { font-size: 1em; }
+/* A thematic break is one faint hairline with a paragraph's air around it. */
+:root[data-glyph] .wb-md-rule {
+  flex: none;
+  width: 100%;
+  height: 0;
+  margin: 0.55em 0;
+  border: 0;
+  border-top: var(--glyph-border-width) solid var(--glyph-edge);
+}
+
+/* Tables: as wide as their content and never wider than the reply. A wide
+   one scrolls inside its own frame (the faint edge code blocks use) instead
+   of widening the conversation; words wrap only at their own boundaries, so
+   columns keep a readable width. The header sits on the code tone, which
+   stays black in Pitch Black, and rows are divided by hairlines. */
+:root[data-glyph] .wb-md-table {
+  box-sizing: border-box;
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.35em 0 0.5em;
+  overflow-x: auto;
+  border: var(--glyph-border-width) solid var(--glyph-edge-faint);
+  border-radius: var(--glyph-radius-md);
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  scrollbar-width: thin;
+}
+:root[data-glyph] .wb-md-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93em;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-glyph] .wb-md-table :is(th, td) {
+  padding: 0.45em 0.85em;
+  text-align: start;
+  vertical-align: top;
+}
+:root[data-glyph] .wb-md-table th {
+  background: var(--glyph-ask-code);
+  color: var(--glyph-text);
+  font-weight: var(--glyph-weight-strong);
+}
+:root[data-glyph] .wb-md-table td {
+  border-top: var(--glyph-border-width) solid var(--glyph-edge-faint);
+  color: var(--glyph-text);
+}
+:root[data-glyph] .wb-md-table [data-align="center"] { text-align: center; }
+:root[data-glyph] .wb-md-table [data-align="right"] { text-align: end; }

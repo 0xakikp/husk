@@ -9,6 +9,66 @@ import "./MarkdownText.css";
 /** "[ ] step" or "[x] step" at the start of a list item: a checklist, such as
  *  the plan Task Mode asks for. */
 const TASK_ITEM = /^\[([ xX])\]\s+(.*)$/;
+/** A thematic break: three or more of one of - * _, spaces allowed between. */
+const RULE = /^([-*_])(?:[ \t]*\1){2,}$/;
+/** A table's delimiter cell: dashes with an optional colon at either end. */
+const DELIMITER_CELL = /^:?-+:?$/;
+
+export type TableAlign = "left" | "center" | "right" | undefined;
+export type MarkdownTable = { header: string[]; align: TableAlign[]; rows: string[][] };
+
+/** The cells of a pipe table row. Outer pipes are optional; an escaped pipe
+ *  (\|) stays in its cell as text. */
+export function tableCells(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  const cells: string[] = [];
+  let cell = "";
+  for (let i = 0; i < row.length; i++) {
+    if (row[i] === "\\" && row[i + 1] === "|") { cell += "|"; i++; continue; }
+    if (row[i] === "|") { cells.push(cell.trim()); cell = ""; continue; }
+    cell += row[i];
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+function delimiterAlign(line: string): TableAlign[] | null {
+  if (!line.includes("|") && !line.includes("-")) return null;
+  const cells = tableCells(line);
+  if (!cells.length || !cells.every((cell) => DELIMITER_CELL.test(cell))) return null;
+  return cells.map((cell) => cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : undefined);
+}
+
+/** A GitHub-style table starting at `lines[start]`: a header row with a pipe,
+ *  then a delimiter row with as many cells. Rows continue until a line without
+ *  a pipe. Returns the table and the index after it, or null. Nothing is
+ *  interpreted as markup; cells render through the escaped inline renderer. */
+export function readMarkdownTable(lines: string[], start: number): { table: MarkdownTable; end: number } | null {
+  const head = lines[start]?.trim() ?? "";
+  if (!head.includes("|") || start + 1 >= lines.length) return null;
+  const align = delimiterAlign(lines[start + 1].trim());
+  const header = tableCells(head);
+  if (!align || align.length !== header.length || (header.length < 2 && !lines[start + 1].includes("|"))) return null;
+  const rows: string[][] = [];
+  let end = start + 2;
+  while (end < lines.length) {
+    const line = lines[end].trim();
+    if (!line || !line.includes("|")) break;
+    const cells = tableCells(line);
+    rows.push(header.map((_, column) => cells[column] ?? ""));
+    end++;
+  }
+  return { table: { header, align, rows }, end };
+}
+
+/** Nesting from leading whitespace: two to four spaces (or a tab) per level,
+ *  at most three levels, so a nested step reads as one. */
+function listDepth(line: string): number {
+  const indent = (line.match(/^[\t ]*/)?.[0] ?? "").replace(/\t/g, "    ").length;
+  return Math.min(3, Math.ceil(indent / 4));
+}
 
 function renderInline(text: string, workspaceRoot?: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -53,43 +113,71 @@ function renderInline(text: string, workspaceRoot?: string): ReactNode[] {
   return nodes;
 }
 
-export function MarkdownText({ text, workspaceRoot }: { text: string; workspaceRoot?: string }) {
-  const lines = text.split("\n");
+/* A wide table scrolls inside its own frame, never the reply, and the frame
+   takes keyboard focus so it can be scrolled without a pointer. */
+function Table({ table, workspaceRoot }: { table: MarkdownTable; workspaceRoot?: string }) {
   return (
-    <div className="wb-md">
-      {lines.map((line, i) => {
-        const trimmed = line.trim();
-        const heading = trimmed.match(/^#{1,6}\s+(.+)$/);
-        if (heading) return <div key={i} className="wb-md-heading" role="heading" aria-level={3}><strong>{renderInline(heading[1], workspaceRoot)}</strong></div>;
-        if (trimmed.startsWith("> ")) return <blockquote key={i}>{renderInline(trimmed.slice(2), workspaceRoot)}</blockquote>;
-        const bullet = trimmed.match(/^[-*]\s+(.*)$/);
-        const numbered = trimmed.match(/^(\d+)\.\s+(.*)$/);
-        const item = bullet ? bullet[1] : numbered?.[2];
-        if (item !== undefined) {
-          const task = item.match(TASK_ITEM);
-          const done = Boolean(task && task[1] !== " ");
-          return (
-            <div key={i} className={cn("wb-md-li", task && "wb-md-task", done && "is-done")}>
-              {(numbered || !task) && <span className="wb-md-marker">{numbered ? `${numbered[1]}.` : "•"}</span>}
-              {task && (
-                <span className="wb-md-task-mark" aria-hidden="true">
-                  <HugeiconsIcon icon={done ? Tick02Icon : CircleIcon} size={11} strokeWidth={1.8} />
-                </span>
-              )}
-              <span className="wb-md-li-text">
-                {renderInline(task ? task[2] : item, workspaceRoot)}
-                {done ? <span className="sr-only"> (done)</span> : null}
-              </span>
-            </div>
-          );
-        }
-        if (!trimmed) return <div key={i} className="wb-md-gap" />;
-        return (
-          <div key={i} className="wb-md-p">
-            {renderInline(line, workspaceRoot)}
-          </div>
-        );
-      })}
+    <div className="wb-md-table" role="region" aria-label="Table" tabIndex={0}>
+      <table>
+        <thead>
+          <tr>{table.header.map((cell, column) => <th key={column} scope="col" data-align={table.align[column]}>{renderInline(cell, workspaceRoot)}</th>)}</tr>
+        </thead>
+        {table.rows.length > 0 && <tbody>
+          {table.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column} data-align={table.align[column]}>{renderInline(cell, workspaceRoot)}</td>)}</tr>)}
+        </tbody>}
+      </table>
     </div>
   );
+}
+
+export function MarkdownText({ text, workspaceRoot }: { text: string; workspaceRoot?: string }) {
+  const lines = text.split("\n");
+  const blocks: ReactNode[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    const table = trimmed.includes("|") ? readMarkdownTable(lines, i) : null;
+    if (table) {
+      blocks.push(<Table key={i} table={table.table} workspaceRoot={workspaceRoot} />);
+      i = table.end - 1;
+      continue;
+    }
+    const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      blocks.push(<div key={i} className="wb-md-heading" role="heading" aria-level={3} data-level={Math.min(3, heading[1].length)}><strong>{renderInline(heading[2], workspaceRoot)}</strong></div>);
+      continue;
+    }
+    if (RULE.test(trimmed)) { blocks.push(<hr key={i} className="wb-md-rule" />); continue; }
+    if (trimmed.startsWith("> ")) { blocks.push(<blockquote key={i}>{renderInline(trimmed.slice(2), workspaceRoot)}</blockquote>); continue; }
+    const bullet = trimmed.match(/^[-*+]\s+(.*)$/);
+    const numbered = trimmed.match(/^(\d+)[.)]\s+(.*)$/);
+    const item = bullet ? bullet[1] : numbered?.[2];
+    if (item !== undefined) {
+      const task = item.match(TASK_ITEM);
+      const done = Boolean(task && task[1] !== " ");
+      const depth = listDepth(line);
+      blocks.push(
+        <div key={i} className={cn("wb-md-li", task && "wb-md-task", done && "is-done")} data-depth={depth || undefined}>
+          {(numbered || !task) && <span className="wb-md-marker">{numbered ? `${numbered[1]}.` : depth ? "◦" : "•"}</span>}
+          {task && (
+            <span className="wb-md-task-mark" aria-hidden="true">
+              <HugeiconsIcon icon={done ? Tick02Icon : CircleIcon} size={11} strokeWidth={1.8} />
+            </span>
+          )}
+          <span className="wb-md-li-text">
+            {renderInline(task ? task[2] : item, workspaceRoot)}
+            {done ? <span className="sr-only"> (done)</span> : null}
+          </span>
+        </div>,
+      );
+      continue;
+    }
+    if (!trimmed) { blocks.push(<div key={i} className="wb-md-gap" />); continue; }
+    blocks.push(
+      <div key={i} className="wb-md-p">
+        {renderInline(line, workspaceRoot)}
+      </div>,
+    );
+  }
+  return <div className="wb-md">{blocks}</div>;
 }
