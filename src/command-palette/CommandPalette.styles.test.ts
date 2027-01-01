@@ -105,3 +105,17 @@ it("draws errors and the footer as quiet hairlines on the card", () => {
   expect(rule(".launcher-palette .launcher-filters")).not.toContain("border-bottom");
   expect(rule(".launcher-palette .launcher-filters button")).toContain("border: 0");
 });
+
+it("gives each result's leading glyph its feature's identity, quiet at rest and full when selected, on the shared type scale", () => {
+  for (const hue of ["glyph", "files", "scm", "connect", "flow", "notes"]) {
+    expect(stylesheet).toContain(`.launcher-palette .launcher-kind-icon[data-hue="${hue}"] { --launcher-hue: var(--glyph-hue-${hue}); }`);
+  }
+  expect(rule(".launcher-palette .launcher-kind-icon[data-hue]")).toContain("var(--glyph-hue-quiet");
+  expect(rule(".launcher-palette .launcher-kind-icon")).toContain("color: var(--glyph-icon-neutral");
+  expect(rule('.launcher-palette [cmdk-item][data-selected="true"] .launcher-kind-icon')).toContain("color: var(--launcher-hue)");
+  // Status lines are read in full at full contrast.
+  expect(rule(".launcher-palette [cmdk-item].launcher-status-row")).toContain("opacity: 1");
+  expect(rule(".launcher-palette [cmdk-group-heading]")).toContain("font-size: var(--glyph-type-meta, 11px)");
+  expect(rule(".launcher-palette [cmdk-item]")).toContain("font: var(--glyph-type-row, 13px)/1.4");
+  expect(stylesheet).not.toMatch(/\b(?:10\.5|11\.5|13\.5)px|font-weight: 560/);
+});

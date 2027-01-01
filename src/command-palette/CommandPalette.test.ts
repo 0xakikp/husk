@@ -10,7 +10,7 @@ vi.mock("./history", () => ({
   getFrecencyScore: (id: string) => id === "old" ? 100 : 0,
   recordCommandUse: history.record,
 }));
-import { CommandPalette, type Command, type LauncherKind } from "./CommandPalette";
+import { CommandPalette, launcherHue, type Command, type LauncherKind } from "./CommandPalette";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -720,4 +720,25 @@ it("drops from the Focus Capsule when anchored, and keeps where it opened until 
   await show(false, true);
   await show(true, true);
   expect(surface().classList.contains("launcher-palette-anchored")).toBe(true);
+});
+
+it("gives every result the identity its feature wears everywhere, and statuses none", () => {
+  expect(launcherHue("git-history", "command")).toBe("scm");
+  expect(launcherHue("source-control", "command")).toBe("scm");
+  expect(launcherHue("open-folder", "command")).toBe("files");
+  expect(launcherHue("preview-file", "command")).toBe("files");
+  expect(launcherHue("docker", "command")).toBe("connect");
+  expect(launcherHue("remotes", "command")).toBe("connect");
+  expect(launcherHue("runbooks", "command")).toBe("flow");
+  expect(launcherHue("ai-ask-pane", "command")).toBe("glyph");
+  expect(launcherHue("home", "command")).toBe("glyph");
+  // Utilities, settings and terminals are slate; an inherited name is not a feature.
+  for (const id of ["settings", "new-terminal", "open-clipboard", "session-outline", "constructor", "to-string"]) expect(launcherHue(id, "command"), id).toBeUndefined();
+  expect(launcherHue("tab:file:/work/readme.md", "tab")).toBe("files");
+  expect(launcherHue("tab:ai", "tab")).toBe("glyph");
+  expect(launcherHue("tab:3", "tab")).toBeUndefined();
+  expect(launcherHue("note:1", "note")).toBe("notes");
+  expect(launcherHue("session:7", "session")).toBe("glyph");
+  expect(launcherHue("k8s:pod", "k8s")).toBe("connect");
+  expect(launcherHue("grep:status", "grep", true)).toBeUndefined();
 });

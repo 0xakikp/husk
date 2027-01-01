@@ -298,6 +298,36 @@ function getIcon(id: string, kind: LauncherKind): typeof Search01Icon {
   return KIND_META[kind].icon;
 }
 
+/* The feature a result belongs to, for its icon's identity hue (glyph.css
+   "Semantic colour"), so a result wears the colour its feature wears
+   everywhere else: files and folders blue, Source Control lavender,
+   connections cyan, workflows sage, notes sand, Ask Glyph and Home mint.
+   Utilities, settings, terminals and statuses stay slate. */
+export type LauncherHue = "glyph" | "files" | "scm" | "connect" | "flow" | "notes";
+const KIND_HUE: Partial<Record<LauncherKind, LauncherHue>> = {
+  note: "notes", bookmark: "notes",
+  file: "files", grep: "files", code: "files",
+  container: "connect", k8s: "connect", remote: "connect",
+  workflow: "flow", job: "flow",
+  session: "glyph", ai: "glyph",
+};
+const COMMAND_HUE: Record<string, LauncherHue> = {
+  "source-control": "scm", git: "scm", github: "scm", diff: "scm",
+  explorer: "files", folder: "files", file: "files", directory: "files",
+  remotes: "connect", remote: "connect", ssh: "connect", docker: "connect", k8s: "connect", kubernetes: "connect", aws: "connect", cloud: "connect", tailscale: "connect",
+  workflow: "flow", workflows: "flow", runbooks: "flow", jobs: "flow",
+  ai: "glyph", ask: "glyph", chat: "glyph", suggest: "glyph", explain: "glyph", home: "glyph",
+  note: "notes", notes: "notes", vault: "notes", bookmark: "notes",
+};
+export function launcherHue(id: string, kind: LauncherKind, status?: boolean): LauncherHue | undefined {
+  if (status) return undefined;
+  if (kind === "tab") return id.startsWith("tab:file:") ? "files" : id === "tab:ai" ? "glyph" : undefined;
+  if (kind !== "command") return KIND_HUE[kind];
+  const named = (key: string) => Object.prototype.hasOwnProperty.call(COMMAND_HUE, key) ? COMMAND_HUE[key] : undefined;
+  // The whole id, then its first word that names a feature: git-history, open-folder.
+  return named(id) ?? id.split(/[-:._]/).map(named).find(Boolean);
+}
+
 function getGroup(id: string, label: string): string {
   const lower = `${id} ${label}`.toLowerCase();
   if (lower.includes("ai") || lower.includes("suggest") || lower.includes("explain")) return "AI";
@@ -975,6 +1005,7 @@ export function CommandPalette({
           )}
           <CommandList onPointerMove={() => { navigatedRef.current = true; }}>
             <CommandEmpty className="launcher-empty">
+              <HugeiconsIcon icon={Search01Icon} size={20} strokeWidth={1.6} className="launcher-empty-mark" aria-hidden="true" />
               <p>{actionTarget ? "No matching actions." : "No results found."}</p>
               <p>{actionTarget ? "Try a different action name." : "Try a command, file name, or source such as files:."}</p>
               {rawInput && <button type="button" className="launcher-empty-clear" disabled={running} onClick={() => {
@@ -989,7 +1020,7 @@ export function CommandPalette({
                 {visibleActions.map((action) => (
                   <CommandItem key={action.index} value={"action:" + action.index} disabled={running} onSelect={() => requestAction(actionTarget, action)}>
                     <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={1.6} />
+                      <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={1.6} aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{action.label}</span>
                     {action.hint && <CommandShortcut>{action.hint}</CommandShortcut>}
@@ -1004,12 +1035,14 @@ export function CommandPalette({
                     value={command.id}
                     // A file row is named by its full path; keep its visible hint (unsaved, current) in that name.
                     aria-label={filePresentation(command) ? [filePresentation(command)!.path, command.hint].filter(Boolean).join(", ") : undefined}
-                    title={filePresentation(command)?.path}
+                    // A long name that the row truncates is whole in its tooltip.
+                    title={filePresentation(command)?.path ?? (command.label.length > 56 ? command.label : undefined)}
+                    className={command.status ? "launcher-status-row" : undefined}
                     disabled={command.status || running || undefined}
                     onSelect={() => requestAction(command, primaryAction(command))}
                   >
-                    <span aria-hidden="true" data-kind={command.kind ?? "command"} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={16} strokeWidth={1.6} />
+                    <span aria-hidden="true" data-kind={command.kind ?? "command"} data-hue={launcherHue(command.id, command.kind ?? "command", command.status)} className="launcher-kind-icon">
+                      <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={16} strokeWidth={1.6} aria-hidden="true" />
                     </span>
                     <ResultLabel command={command} query={query} />
                     {command.hint && <span className="launcher-item-hint" title={command.hint}>{command.hint}</span>}
