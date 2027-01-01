@@ -1,8 +1,9 @@
-/* Session outline (CORE `.outline`, design/core/core.css): a quiet column on
-   the terminal's right, on the chrome's own surface with one hairline. Shape,
-   spacing, edges and focus come from geometry.css; materials from glyph.css,
-   so Carbon, Graphite, AMOLED and Light each supply their own. It is not a
-   floating surface, so it casts no shadow. */
+/* Session outline (CORE `.outline`, design/core/core.css): the contextual
+   panel, a quiet column the shell gap right of the well (Precision.css), on
+   the chrome's own surface, so a hairline gives it its edge, with the well's
+   large corner. Shape, spacing, edges and focus come from geometry.css;
+   materials from glyph.css, so Carbon, Graphite, Pitch Black and Light each
+   supply their own. It is not a floating surface, so it casts no shadow. */
 .session-outline {
   position: relative;
   display: flex;
@@ -11,7 +12,8 @@
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  border-left: var(--glyph-border-width) solid var(--chrome-border, var(--border));
+  border: var(--glyph-border-width) solid var(--shell-edge, var(--glyph-edge-faint));
+  border-radius: var(--glyph-radius-lg);
   background: var(--chrome-surface, var(--bg-2));
   color: var(--text);
   font: var(--glyph-type-row, 13px)/1.45 var(--font-sans);
@@ -26,15 +28,16 @@
 /* Focus is the shared ring (glyph.css), drawn inside each control; the
    search field draws it once on its own edge. */
 
-/* The inner edge resizes it, as the sidebar's seam does: one pixel at rest
-   with a wider invisible target, the accent while held or focused. */
+/* The gap before it resizes it, as the sidebar's seam does: nothing drawn
+   at rest, an accent line down the gap's middle (clear of the corners) while
+   pointed at, held or focused, with a target 2px into each edge. */
 .session-outline-resize {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(-1 * var(--glyph-border-width));
+  left: calc(-1 * (var(--shell-gap, var(--glyph-space-2)) + var(--glyph-border-width)));
   z-index: 3;
-  width: var(--glyph-border-width);
+  width: var(--shell-gap, var(--glyph-space-2));
   cursor: col-resize;
   outline: none;
   touch-action: none;
@@ -42,20 +45,21 @@
 .session-outline-resize::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--glyph-space-1) - 1px);
+  inset: 0 -2px;
 }
 .session-outline-resize::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--glyph-border-width);
+  top: var(--glyph-radius-lg);
+  bottom: var(--glyph-radius-lg);
+  left: 50%;
+  width: 2px;
+  border-radius: 1px;
+  transform: translateX(-50%);
   background: transparent;
   transition: background var(--glyph-change, 160ms) var(--glyph-ease, ease);
 }
 .session-outline-resize:is(:hover, :focus-visible, [data-dragging])::after {
-  width: 2px;
   background: var(--chrome-accent, var(--glyph-accent));
 }
 

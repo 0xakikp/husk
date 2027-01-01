@@ -179,10 +179,12 @@
 .glyph-focus-end .husk-window-controls { margin: 0 -10px 0 6px; }
 
 /* ── The canvas ───────────────────────────────────────────────────────────
-   With the strip gone, the well's margin and rounded corners would frame
-   the terminals inside the window; the canvas runs to the edges instead. */
+   With the strip gone, the well's gaps, edge and rounded corners would
+   frame the terminals inside the window; the canvas runs to the edges
+   instead (Precision.css drops the window-edge gap). */
 :root[data-glyph] .precision-app[data-focus-mode] .precision-content {
   margin: 0;
+  border-width: 0;
   border-radius: 0;
 }
 

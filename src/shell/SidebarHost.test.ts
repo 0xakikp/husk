@@ -112,7 +112,7 @@ it("uses flush opaque surfaces regardless of legacy gaps, glass, glow or shadow 
   expect(host.querySelector('[aria-label="Resize sidebar"]')?.className).toContain("precision-sidebar-resize");
 });
 
-it("docks the open panel against the rail card, and leaves the card its gap while hidden or overlaid", async () => {
+it("docks the open panel the shell gap from the rail card, as it does while hidden or overlaid", async () => {
   await render({});
   const region = () => host.querySelector(".precision-sidebar-region")!;
   expect(region().classList.contains("is-docked")).toBe(true);
@@ -125,9 +125,11 @@ it("docks the open panel against the rail card, and leaves the card its gap whil
 
 it("overlays compact panels within workspace width without mounting hidden destinations", async () => {
   Object.defineProperty(host, "clientWidth", { configurable: true, value: 280 });
+  host.style.setProperty("--shell-gap", "4px");
   await render({ compact: true, explorerWidth: 600 });
-  // The workspace less the rail card and the gap before it.
-  expect(panel().style.maxWidth).toBe("224px");
+  // The workspace less the rail card and the gap before it, the shell gap
+  // after the card and the window-edge gap.
+  expect(panel().style.maxWidth).toBe("212px");
   expect(panel().style.minWidth).toBe("0");
   expect(host.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
   expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("224px");

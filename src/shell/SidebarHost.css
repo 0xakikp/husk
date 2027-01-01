@@ -9,11 +9,13 @@
   min-height: 0;
   font-family: var(--font-sans);
 }
-/* The docked panel meets the rail card directly; its own rows keep their
-   inset from the card. A hidden or overlaid panel leaves the card the gap
-   on both sides. */
-.precision-sidebar-region.is-docked > .sidebar-rail { margin-inline-end: 0; }
+/* The rail card keeps the window-edge gap outside it and the shell gap
+   (Precision.css) before whatever stands next: the docked panel, the well
+   while the panel is hidden, or an overlaid panel. */
+.precision-sidebar-region > .sidebar-rail { margin-inline-end: var(--shell-gap, var(--glyph-surface-gap)); }
 
+/* The sidebar panel: on the chrome, so a hairline gives it its edge, with
+   the well's large corner; the gap after it is its resize seam. */
 .precision-sidebar-panel {
   position: relative;
   display: flex;
@@ -22,6 +24,8 @@
   min-height: 0;
   box-sizing: border-box;
   overflow: hidden;
+  border: var(--glyph-border-width, 1px) solid var(--shell-edge, var(--glyph-edge-faint));
+  border-radius: var(--glyph-radius-lg);
   background: var(--chrome-surface, var(--bg-2, var(--bg-elev, var(--background))));
 }
 
@@ -156,37 +160,36 @@
   font-family: var(--font-mono);
 }
 
-/* The sidebar meets the well in a faint hairline, drawn only along the
-   well's straight edge (clear of its corners); Pitch Black, where both are
-   black, keeps a firmer one. */
+/* The seam is the gap between the sidebar and the well: nothing drawn at
+   rest, the chrome between the two surfaces says where they part. Under the
+   pointer, the keyboard or a drag an accent line runs down its middle, clear
+   of the surfaces' corners. Its target reaches 2px into each edge. */
 .precision-sidebar-resize {
-  flex: 0 0 1px;
-  width: 1px;
+  flex: 0 0 var(--shell-gap, var(--glyph-surface-gap));
+  width: var(--shell-gap, var(--glyph-surface-gap));
   box-sizing: border-box;
-  padding-block: var(--glyph-radius-lg, 12px);
   cursor: col-resize;
-  background: var(--glyph-edge-faint, var(--chrome-border, var(--border)));
-  background-clip: content-box;
+  background: transparent;
   outline: none;
   z-index: 3;
 }
-:root[data-glyph="pitch-black"] .precision-sidebar-resize { background-color: var(--glyph-edge); }
 
-/* The divider itself stays one pixel. Its transparent 11px target is usable
-   without adding a visual gutter, glowing grip or gap between surfaces. */
 .precision-sidebar-resize.husk-resize-seam::before {
-  inset: 0 -5px;
+  inset: 0 -2px;
   pointer-events: auto;
 }
 
 .precision-sidebar-resize.husk-resize-seam::after {
-  inset: 0;
-  width: 1px;
+  top: var(--glyph-radius-lg, 12px);
+  bottom: var(--glyph-radius-lg, 12px);
+  left: 50%;
+  width: 2px;
   height: auto;
-  border-radius: 0;
-  transform: none;
+  border-radius: 1px;
+  transform: translateX(-50%);
   background: transparent;
   box-shadow: none;
+  transition: background-color var(--motion-fast) var(--motion-ease);
 }
 
 .precision-sidebar-resize.husk-resize-seam:hover::after,
@@ -197,17 +200,21 @@
   background: var(--chrome-accent, var(--primary));
   box-shadow: none;
 }
+@media (prefers-reduced-motion: reduce) {
+  .precision-sidebar-resize.husk-resize-seam::after { transition: none; }
+}
 
-.precision-sidebar-region.is-compact { width: calc(var(--sidebar-rail-edge) + var(--glyph-surface-gap)); }
+.precision-sidebar-region.is-compact { width: calc(var(--sidebar-rail-edge) + var(--shell-gap, var(--glyph-surface-gap))); }
 .precision-sidebar-region.is-overlay-open { z-index: 40; }
 
+/* A narrow window lays the panel over the well, the shell gap from the rail
+   card, with the same corner and edge; the terminal keeps its size. */
 .precision-sidebar-region.is-compact .precision-sidebar-panel {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--sidebar-rail-edge);
+  left: calc(var(--sidebar-rail-edge) + var(--shell-gap, var(--glyph-surface-gap)));
   z-index: 2;
-  border-right: 1px solid var(--chrome-border, var(--border));
 }
 
 .precision-sidebar-backdrop {

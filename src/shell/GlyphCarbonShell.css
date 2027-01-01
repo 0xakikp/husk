@@ -81,13 +81,15 @@
 }
 
 /* Workspace well · the terminal/editor column sits on canvas with a soft
-   edge, separated from the chrome by space instead of rules. */
+   edge, separated from the chrome by the shell gap instead of rules; its
+   hairline shows only where the canvas is the chrome's tone (Precision.css). */
 :root[data-glyph] .precision-workspace {
   background: var(--chrome-surface);
 }
 :root[data-glyph] .precision-content {
-  margin: 0 9px 0 0;
+  margin: 0;
   overflow: hidden;
+  border: var(--glyph-border-width) solid var(--shell-well-edge, transparent);
   border-radius: var(--glyph-radius-lg);
   background: var(--bg);
 }

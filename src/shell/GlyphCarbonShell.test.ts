@@ -70,3 +70,40 @@ it("lets a shown wallpaper through the workspace fills, in the dark themes only"
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   expect(app).toMatch(/className="precision-app[^"]*"[^>]*data-wallpaper=\{bgDataUrl && appearance\.theme === "dark" \? "" : undefined\}/);
 });
+
+it("parts the rail, the sidebar, the well and the contextual panel by one shell gap, with one corner and a hairline only where tones meet", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const precision = read("./Precision.css");
+  const host = read("./SidebarHost.css");
+  const outline = read("../outline/SessionOutline.css");
+  const focus = read("./FocusBar.css");
+  // One gap: the surface gap, 4px between surfaces in a narrow window.
+  expect(precision).toMatch(/\.precision-workspace \{\s*--shell-gap: var\(--glyph-surface-gap, 8px\);/);
+  expect(precision).toMatch(/@media \(max-width: 900px\) \{\s*\.precision-workspace \{ --shell-gap: var\(--glyph-space-1, 4px\); \}/);
+  // After the rail card, as the sidebar's seam, and between the well and the contextual panel.
+  expect(host).toContain(".precision-sidebar-region > .sidebar-rail { margin-inline-end: var(--shell-gap, var(--glyph-surface-gap)); }");
+  expect(host).toMatch(/\.precision-sidebar-resize \{\s*flex: 0 0 var\(--shell-gap, var\(--glyph-surface-gap\)\);\s*width: var\(--shell-gap, var\(--glyph-surface-gap\)\);[^}]*background: transparent;/);
+  expect(host).not.toMatch(/pitch-black"\] \.precision-sidebar-resize/);
+  expect(host).toMatch(/\.is-compact \.precision-sidebar-panel \{[^}]*left: calc\(var\(--sidebar-rail-edge\) \+ var\(--shell-gap, var\(--glyph-surface-gap\)\)\);/);
+  expect(precision).toMatch(/\.precision-workspace \.workflow-workspace-content \{\s*column-gap: var\(--shell-gap\);\s*padding-inline-end: var\(--glyph-surface-gap, 8px\);\s*\}/);
+  expect(outline).toMatch(/\.session-outline-resize \{[^}]*left: calc\(-1 \* \(var\(--shell-gap, var\(--glyph-space-2\)\) \+ var\(--glyph-border-width\)\)\);[^}]*width: var\(--shell-gap/);
+  // The well keeps no margin of its own, only its corner and (where needed) its edge.
+  const well = rules.find((rule) => rule.selectors.includes(`${SCOPE}.precision-content`))!.body;
+  expect(well).toMatch(/margin: 0;[\s\S]*border: var\(--glyph-border-width\) solid var\(--shell-well-edge, transparent\);[\s\S]*border-radius: var\(--glyph-radius-lg\);/);
+  // One corner family: the sidebar and contextual panels take the well's, inside a hairline, with no shadow.
+  for (const panel of [host.match(/\n\.precision-sidebar-panel \{([^}]*)\}/)![1], outline.match(/\n\.session-outline \{([^}]*)\}/)![1]]) {
+    expect(panel).toContain("border-radius: var(--glyph-radius-lg);");
+    expect(panel).toMatch(/border: var\(--glyph-border-width(?:, 1px)?\) solid var\(--shell-edge, var\(--glyph-edge-faint\)\);/);
+    expect(panel).not.toMatch(/box-shadow/);
+  }
+  // The hairlines: faint where a panel meets the chrome, none on Carbon's and
+  // Graphite's well (its canvas differs), firmer where the tones are one.
+  expect(precision).toMatch(/--shell-edge: var\(--glyph-edge-faint\);\s*--shell-well-edge: transparent;/);
+  expect(precision).toMatch(/:root\[data-glyph="pitch-black"\] \.precision-workspace \{\s*--shell-edge: var\(--glyph-edge\);\s*--shell-well-edge: var\(--glyph-edge\);/);
+  expect(precision).toMatch(/:root\[data-glyph="light"\] \.precision-workspace \{\s*--shell-edge: var\(--glyph-edge\);\s*--shell-well-edge: var\(--glyph-edge-faint\);/);
+  const shell = precision.slice(precision.indexOf(".precision-workspace {"), precision.indexOf(".precision-settings-layer"));
+  expect(shell).not.toMatch(/#[0-9a-fA-F]{3,8}\b|box-shadow/);
+  // Focus Mode's canvas runs to the window's edges.
+  expect(precision).toContain(".precision-app[data-focus-mode] .precision-workspace .workflow-workspace-content { padding-inline-end: 0; }");
+  expect(focus).toMatch(/\.precision-app\[data-focus-mode\] \.precision-content \{\s*margin: 0;\s*border-width: 0;\s*border-radius: 0;/);
+});

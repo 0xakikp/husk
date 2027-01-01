@@ -2,7 +2,7 @@ import { WorkspaceIdentity } from "./WorkspaceIdentity";
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
-import { RAIL_EDGE } from "../sidebar/railGeometry";
+import { RAIL_EDGE, RAIL_GAP } from "../sidebar/railGeometry";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
 import { shq } from "../lib/shellQuote";
 import { lazyPanel } from "./lazy";
@@ -120,7 +120,7 @@ export function SidebarHost({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const compactWasOpen = useRef(false);
   const dragCleanup = useRef<(() => void) | null>(null);
-  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+  const [compactRoom, setCompactRoom] = useState<{ width: number; gap: number } | null>(null);
   const focusRail = useCallback(() => {
     const region = regionRef.current;
     (region?.querySelector<HTMLButtonElement>('.sidebar-rail-button[aria-pressed="true"], .sidebar-rail-button.is-active')
@@ -143,13 +143,16 @@ export function SidebarHost({
   }, [compact, explorerOpen, focusRail]);
   // A narrow window overlays the panel instead of squeezing the terminal. Use
   // the containing workspace, not screen pixels, so webview zoom is respected.
+  // The sheet starts the shell gap (Precision.css) after the rail card and
+  // keeps the window-edge gap; its backdrop covers everything past the card.
   useLayoutEffect(() => {
     if (!compact) return;
     const workspace = regionRef.current?.parentElement;
     if (!workspace) return;
     const measure = () => {
       const width = workspace.clientWidth;
-      if (width > 0) setAvailableWidth(Math.max(0, width - RAIL_EDGE));
+      const gap = parseFloat(getComputedStyle(workspace).getPropertyValue("--shell-gap")) || 0;
+      if (width > 0) setCompactRoom((old) => old?.width === width && old.gap === gap ? old : { width, gap });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -202,7 +205,7 @@ export function SidebarHost({
         className="precision-sidebar-backdrop"
         aria-label="Dismiss sidebar"
         tabIndex={-1}
-        style={availableWidth === null ? undefined : { width: availableWidth }}
+        style={compactRoom === null ? undefined : { width: Math.max(0, compactRoom.width - RAIL_EDGE) }}
         onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
         onClick={(event) => { event.preventDefault(); event.stopPropagation(); closeSidebar(); }}
       />}
@@ -219,7 +222,9 @@ export function SidebarHost({
           display: explorerOpen ? undefined : "none",
           width: explorerWidth,
           minWidth: compact ? 0 : sidebarMinWidth,
-          maxWidth: compact ? (availableWidth ?? `calc(100vw - ${RAIL_EDGE}px)`) : sidebarMaxWidth,
+          maxWidth: compact
+            ? (compactRoom ? Math.max(0, compactRoom.width - RAIL_EDGE - compactRoom.gap - RAIL_GAP) : `calc(100vw - ${RAIL_EDGE + RAIL_GAP}px - var(--shell-gap, 0px))`)
+            : sidebarMaxWidth,
         }}
       >
         {compact && <div className="precision-sidebar-compact-toolbar">
