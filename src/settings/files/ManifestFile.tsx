@@ -1,13 +1,15 @@
 import { BRAND } from "../../brand/brand";
 import { GlyphLockup } from "../../brand/GlyphLogo";
 import { useEffect, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import { getTauriVersion, getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { checkForUpdates } from "../../updater";
 import { ConfigEditor } from "../config/controls";
 import { useNativeConfigStatus } from "../nativeConfig";
 import { DiagnosticsButton } from "../DiagnosticsButton";
 import { openSettingsArea } from "../settingsNavigation";
+import { SettingsFacts } from "../config/layout";
+import { isGlyphDevProfile } from "../../devProfile";
 
 /* The repository is renamed from husk before 1.0 is published
    (GLYPH_REPOSITORY_MIGRATION.md); GitHub redirects the old links. */
@@ -38,6 +40,7 @@ const PRINCIPLES: { title: string; body: string }[] = [
 
 export function ManifestFile() {
   const [version, setVersion] = useState("");
+  const [runtime, setRuntime] = useState("");
   const config = useNativeConfigStatus();
   const mac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
   const mod = mac ? "⌘" : "Ctrl";
@@ -47,6 +50,8 @@ export function ManifestFile() {
     void getVersion()
       .then(setVersion)
       .catch(() => setVersion(__APP_VERSION__));
+    // The desktop runtime this build ships with; left out if it cannot be read.
+    void Promise.resolve().then(() => getTauriVersion()).then(setRuntime).catch(() => {});
   }, []);
 
   const configPath = config.path ?? "~/.husk/config.toml";
@@ -67,19 +72,32 @@ export function ManifestFile() {
     <ConfigEditor>
       <article className="about-page" aria-label={`About ${BRAND.name}`}>
         <header className="about-hero">
-          <GlyphLockup height={44} className="about-lockup" />
-          <h2 className="about-headline">Your terminal. Reimagined.</h2>
-          <p className="about-lede">A terminal-native workspace for building software, understanding systems and working with intelligence.</p>
-          <p className="about-build" aria-label="Build information">
-            <span>Version {version || "…"}</span>
-            <span aria-hidden="true">·</span>
-            <span>{platformLabel()}</span>
-            <span aria-hidden="true">·</span>
-            <span>MIT License</span>
-          </p>
-          <div className="about-actions">
-            <button type="button" className="about-primary-action" onClick={() => void checkForUpdates(true)}>Check for updates</button>
-            <button type="button" className="about-text-action" onClick={() => void openUrl(RELEASES_URL)}>What's new ↗</button>
+          <div className="about-hero-copy">
+            <GlyphLockup height={44} className="about-lockup" />
+            <h2 className="about-headline">Your terminal. Reimagined.</h2>
+            <p className="about-lede">A terminal-native workspace for building software, understanding systems and working with intelligence.</p>
+            <div className="about-actions">
+              <button type="button" className="about-primary-action" onClick={() => void checkForUpdates(true)}>Check for updates</button>
+              <button type="button" className="about-text-action" onClick={() => void openUrl(RELEASES_URL)}>What's new ↗</button>
+            </div>
+          </div>
+          {/* What this build is and how it updates: read from the app, never assumed. */}
+          <div className="about-facts">
+            <SettingsFacts
+              label="Build information"
+              facts={[
+                { label: "Version", value: version || "…" },
+                { label: "Platform", value: platformLabel() },
+                ...(runtime ? [{ label: "Runtime", value: `Tauri ${runtime}` }] : []),
+                { label: "License", value: "MIT" },
+                {
+                  label: "Updates",
+                  value: isGlyphDevProfile() ? "Off in the development profile" : "Checked when Glyph starts",
+                  detail: isGlyphDevProfile() ? "This profile never replaces itself with a release." : "Each download is signature-checked, and installs only after you confirm.",
+                },
+                { label: "Settings", value: configState, tone: config.error ? "attention" : config.ready ? "ok" : undefined },
+              ]}
+            />
           </div>
         </header>
 

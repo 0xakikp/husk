@@ -10,6 +10,7 @@ import { buildTerminalTheme, TERMINAL_THEME_PRESETS, type TerminalThemePreset } 
 import { BUILT_IN_WALLPAPERS, builtInWallpaperPath, getBuiltInWallpaper, wallpaperName } from "../wallpapers";
 import { studioChanges, studioDefaults, studioPreview, type StudioDraft } from "./studioDraft";
 import { StudioTerminal } from "./StudioTerminal";
+import { stagePadding } from "./stagePadding";
 import "./studio.css";
 
 export const ACCENT_PRESETS = ["#95c4a5", "#8cb9c7", "#11c700", "#00d4ff", "#ff6b9d", "#f1c40f", "#e74c3c", "#9b59b6", "#3498db", "#e67e22", "#1abc9c", "#ff79c6"];
@@ -45,10 +46,21 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Horizontal terminal inset for the Studio stage: a single pane's automatic
- *  inset (App.css .terminal-host-wrap) or the custom value. */
-function stagePadding(p: Prefs): string {
-  return p.terminalPaddingMode === "custom" ? `14px ${p.terminalPadding}px 10px` : "14px 24px 10px";
+type ThemeChoice = DarkTheme | "light";
+const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
+  { value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" },
+  { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" },
+];
+
+/** A miniature of each appearance drawn from its own CORE tokens (glyph.css
+ *  scopes them by data-glyph), so the card shows the real materials. */
+function ThemeSwatch({ theme }: { theme: ThemeChoice }) {
+  return (
+    <span className="studio-theme-swatch" data-glyph={theme} aria-hidden="true">
+      <span className="studio-theme-rail" />
+      <span className="studio-theme-canvas"><i /><i /><i /></span>
+    </span>
+  );
 }
 
 /**
@@ -109,7 +121,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
     value: id,
     label: isFamilyInstalled(id) ? FONT_FAMILIES[id].name : `${FONT_FAMILIES[id].name} (not installed)`,
   }));
-  const themeValue: DarkTheme | "light" = preview.theme === "light" ? "light" : preview.darkTheme;
+  const themeValue: ThemeChoice = preview.theme === "light" ? "light" : preview.darkTheme;
   const pitchBlack = preview.theme === "dark" && preview.darkTheme === "pitch-black";
   const builtIn = getBuiltInWallpaper(preview.background.path);
   const summary = [...new Set(changed.map((key) => CHANGE_LABELS[key] ?? key))];
@@ -156,10 +168,11 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
         <div className="studio-controls">
           <Group title="Theme & colour">
             <CfgRow name="theme" searchId="appearance.Theme" comment="Carbon is Glyph's material. Graphite and Pitch Black are the earlier dark themes; Light suits bright rooms.">
-              <CfgEnum<DarkTheme | "light">
+              <CfgEnum<ThemeChoice>
                 value={themeValue}
+                variant="cards"
                 onChange={(theme) => edit(theme === "light" ? { theme } : { theme: "dark", darkTheme: theme })}
-                options={[{ value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" }, { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" }]}
+                options={THEME_CHOICES.map((choice) => ({ ...choice, preview: <ThemeSwatch theme={choice.value} /> }))}
               />
             </CfgRow>
             <CfgRow name="accent" searchId="appearance.Accent" comment="Selection, focus rings and the terminal cursor unless you choose a cursor colour.">

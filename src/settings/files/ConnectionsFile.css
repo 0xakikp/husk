@@ -1,18 +1,29 @@
-/* Settings → Connections (Phase 08B). Calm rows, no cards or micro-labels. */
+/* Settings → Connections (Phase 08B). Calm rows, no micro-labels; each list
+   is one grouped surface with inset dividers, like every settings group. */
 .conn-list {
   list-style: none;
-  margin: 4px 0 8px;
+  margin: 4px 0 10px;
   padding: 0;
   max-width: 720px;
+  border: 1px solid var(--settings-surface-edge, var(--settings-hairline));
+  border-radius: var(--settings-radius, var(--glyph-radius-md));
+  background: var(--settings-surface, transparent);
 }
 .conn-row {
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--settings-hairline);
+  padding: 14px var(--settings-inset, 16px);
 }
-.conn-row:last-child { border-bottom: none; }
+/* A found row's tint and ring follow the list's corners. */
+.conn-row:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.conn-row:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.conn-row + .conn-row {
+  background-image: linear-gradient(var(--settings-divider, var(--settings-hairline)), var(--settings-divider, var(--settings-hairline)));
+  background-position: top center;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 2 * var(--settings-inset, 16px)) 1px;
+}
 .conn-main { flex: 1; min-width: 0; }
 .conn-title {
   display: flex;
@@ -58,38 +69,50 @@ p.conn-meta { display: flex; flex-wrap: wrap; gap: 12px; }
   background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
 }
 .conn-state[data-state="ready"] .conn-dot,
-.conn-state[data-state="authenticated"] .conn-dot { background: #7fd1a0; }
-.conn-state[data-state="installed"] .conn-dot { background: #d7b45f; }
+.conn-state[data-state="authenticated"] .conn-dot { background: var(--status-success, #7fd1a0); }
+.conn-state[data-state="installed"] .conn-dot { background: var(--glyph-warn, var(--status-warning, #d7b45f)); }
 .conn-state[data-state="unavailable"] .conn-dot { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--muted-foreground) 70%, transparent); }
 .conn-tag {
-  font-size: 11.5px;
-  color: color-mix(in srgb, var(--accent, #9fd6a8) 85%, var(--foreground));
+  border-radius: var(--glyph-radius-xs);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
+/* The settings switch (.cfg-bool) exactly: same track, thumb, colours and
+   timing, so every switch in Settings looks and moves alike. */
 .conn-switch {
+  box-sizing: border-box;
   flex-shrink: 0;
   position: relative;
   width: 34px;
   height: 20px;
   margin-top: 2px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, var(--foreground) 10%);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
-  transition: background-color 160ms ease;
+  background: var(--muted);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 .conn-switch span {
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 2px;
+  left: 2px;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--foreground);
-  transition: transform 160ms ease;
+  background: color-mix(in srgb, var(--foreground) 62%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .25);
+  transition: transform var(--motion-normal) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
 }
-.conn-switch[aria-checked="true"] { background: var(--accent, #9fd6a8); }
-.conn-switch[aria-checked="true"] span { transform: translateX(14px); background: #0b0d0c; }
+.conn-switch:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+.conn-switch[aria-checked="true"] { border-color: var(--primary); background: var(--primary); }
+.conn-switch[aria-checked="true"] span { transform: translateX(14px); background: var(--primary-foreground); }
 .conn-switch:focus-visible,
 .conn-actions button:focus-visible,
-.conn-inline-action:focus-visible { outline: 2px solid var(--accent, #9fd6a8); outline-offset: 2px; }
+.conn-inline-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 80%, transparent); outline-offset: 2px; }
 .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 18px; }
 .conn-actions button,
 .conn-inline-action {

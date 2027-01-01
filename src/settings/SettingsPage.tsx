@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   Search01Icon, Cancel01Icon, Settings02Icon, PaintBoardIcon, ComputerTerminal01Icon, SourceCodeIcon,
   AiBrain01Icon, Shield01Icon, Wrench01Icon, InformationCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { Input } from "@/components/ui/input";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { CompactButton } from "@/components/compact-form";
 import { SETTINGS_AREAS, SETTINGS_SECTIONS, resolveSettingsArea, searchSettings, type SettingsAreaId } from "./settingsSearch";
 import { confirmSettingsNavigation, useSettingsDraftState } from "./settingsDrafts";
@@ -41,7 +42,7 @@ const NAVIGATION_ICONS: Record<string, IconSvgElement> = {
   about: InformationCircleIcon,
 };
 function NavigationIcon({ section }: { section: string }) {
-  return <HugeiconsIcon className="settings-navigation-icon" icon={NAVIGATION_ICONS[section]} size={15} strokeWidth={1.6} aria-hidden="true" />;
+  return <HugeiconsIcon className="settings-navigation-icon" icon={NAVIGATION_ICONS[section]} size={16} strokeWidth={1.6} aria-hidden="true" />;
 }
 
 /* Primary sections grouped the way people look for them. Route IDs and the
@@ -120,6 +121,21 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
   const sidebar = useRef<HTMLElement>(null);
   const deepLinked = useRef(Boolean(initialTarget));
   const shell = useRef<HTMLDivElement>(null);
+  const pageHead = useRef<HTMLElement>(null);
+
+  // Sticky page parts (the Studio's action bar, previews) sit below the page
+  // heading, whatever height its description wraps to.
+  useLayoutEffect(() => {
+    const head = pageHead.current;
+    const root = shell.current;
+    if (!head || !root) return;
+    const sync = () => root.style.setProperty("--settings-head-h", `${Math.ceil(head.getBoundingClientRect().height)}px`);
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(head);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     if (!visible) return;
     const takeFocus = () => {
@@ -226,6 +242,7 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
   const saveTone = config.phase === "error" ? "error" : busy || config.dirty || drafts.length ? "pending" : "saved";
 
   return (
+    <TooltipProvider delayDuration={300}>
     <div ref={shell} className="settings-shell flex h-full flex-col overflow-hidden bg-background text-foreground" onKeyDown={onShellKeyDown}>
       {(config.error || closeError) && <div className="settings-save-error" role="alert"><span>Could not save settings. {config.error || closeError}</span><button type="button" onClick={() => { setCloseError(null); void retryNativeConfig().catch(cause => setCloseError(String(cause))); }}>Retry</button></div>}
       <div className="settings-body flex min-h-0 flex-1 overflow-hidden">
@@ -253,8 +270,9 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
           </nav>}
         </aside>
         <main ref={content} tabIndex={-1} className="settings-native-content min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={activeDef.label}>
-          <header className="settings-page-head">
-            <div className="settings-native-heading"><h1>{sectionDef.label}</h1><p>{sectionDef.description}</p></div>
+          <header ref={pageHead} className="settings-page-head">
+            <span key={`icon:${sectionDef.id}`} className="settings-page-icon" aria-hidden="true"><HugeiconsIcon icon={NAVIGATION_ICONS[activeDef.section]} size={20} strokeWidth={1.6} /></span>
+            <div key={sectionDef.id} className="settings-native-heading"><h1>{sectionDef.label}</h1><p>{sectionDef.description}</p></div>
             <span className={`settings-save-status${config.error ? " is-error" : ""}`} data-tone={saveTone} role="status">{saveLabel}</span>
             <CompactButton icon variant="ghost" onClick={() => void close()} aria-label="Close settings" className="settings-close"><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></CompactButton>
           </header>
@@ -276,5 +294,6 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
         </main>
       </div>
     </div>
+    </TooltipProvider>
   );
 }

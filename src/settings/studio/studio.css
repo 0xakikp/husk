@@ -7,7 +7,7 @@
 .settings-native-frame:has(.appearance-studio) { width: min(100%, 1160px); }
 .appearance-studio { container: studio / inline-size; margin: 2px 0 8px; }
 
-.studio-head { position: sticky; top: 64px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: 0 0 14px; padding: 10px 0 12px; border-bottom: 1px solid var(--settings-hairline); background: color-mix(in srgb, var(--background) 94%, transparent); backdrop-filter: blur(10px); }
+.studio-head { position: sticky; top: var(--settings-sticky-top, 84px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: 0 0 18px; padding: 10px 0 12px; border-bottom: 1px solid var(--settings-divider, var(--settings-hairline)); background: color-mix(in srgb, var(--background) 94%, transparent); backdrop-filter: blur(10px); }
 .studio-head-copy { min-width: 0; flex: 1 1 280px; }
 .studio-head h2:focus { outline: none; }
 .studio-head h2 { margin: 0; color: var(--foreground); font-size: 15px; font-weight: 580; line-height: 1.35; }
@@ -25,14 +25,14 @@
 .studio-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 @container studio (min-width: 840px) {
   .studio-body { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); gap: 28px; align-items: start; }
-  .studio-stage { position: sticky; top: calc(64px + var(--studio-head-h, 64px) + 14px); grid-column: 2; grid-row: 1; }
+  .studio-stage { position: sticky; top: calc(var(--settings-sticky-top, 84px) + var(--studio-head-h, 64px) + 14px); grid-column: 2; grid-row: 1; }
   .studio-main { height: 300px; }
   .studio-controls { grid-column: 1; grid-row: 1; }
 }
 
 /* Stage: a miniature of the real workspace drawn with workspace tokens. */
 .studio-stage { margin: 0; min-width: 0; }
-.studio-window { overflow: hidden; border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-lg); background: var(--bg-2, var(--background)); box-shadow: 0 18px 40px -24px rgb(0 0 0 / .55); font-family: var(--glyph-ui, var(--font-sans)); }
+.studio-window { overflow: hidden; border: 1px solid var(--settings-surface-edge, var(--settings-hairline)); border-radius: var(--settings-radius, var(--glyph-radius-lg)); background: var(--bg-2, var(--background)); box-shadow: 0 18px 40px -24px rgb(0 0 0 / .55); font-family: var(--glyph-ui, var(--font-sans)); }
 .studio-tabs { display: flex; align-items: flex-end; gap: 2px; height: var(--glyph-tab, 34px); padding: 0 10px; border-bottom: 1px solid var(--settings-hairline); background: var(--background); }
 .studio-tab { display: inline-flex; align-items: center; gap: 6px; height: calc(100% - 6px); padding: 0 12px; border-radius: var(--glyph-radius-sm) var(--glyph-radius-sm) 0 0; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .studio-tab small { color: var(--muted-foreground); font-size: 11px; opacity: .8; }
@@ -55,14 +55,27 @@
 
 /* Controls */
 .studio-controls { min-width: 0; }
-.studio-group + .studio-group { margin-top: 26px; }
-.studio-group-title { margin: 0 0 2px; color: var(--foreground); font-size: 13px; font-weight: 570; line-height: 1.4; }
-.studio-palette { padding: 10px 0; box-shadow: inset 0 1px 0 var(--settings-hairline); }
+.studio-group + .studio-group { margin-top: 30px; }
+/* The same heading voice as every settings section. */
+.studio-group-title { margin: 0 0 10px; color: var(--foreground); font-size: 15px; font-weight: 600; letter-spacing: -.005em; line-height: 1.35; }
+/* The ANSI palette block is a row of its group's surface (config-theme.css
+   closes the run and draws the divider). */
+.studio-palette { box-sizing: border-box; border: 0 solid var(--settings-surface-edge); border-inline-width: 1px; padding: 12px var(--settings-inset); background: var(--settings-surface); }
 .studio-palette-copy .cfg-comment { margin-bottom: 8px; }
 .studio-palette .terminal-palette-options label[aria-disabled] { opacity: .5; cursor: not-allowed; }
 .studio-palette-swatches { display: flex; gap: 3px; grid-column: 1 / -1; }
 .studio-palette-swatches i { width: 14px; height: 8px; border-radius: 2px; }
-.studio-wallpapers { margin: 2px 0 10px; }
+.studio-wallpapers { margin: 12px 0; }
+
+/* Theme cards: each miniature takes the real CORE materials of its
+   appearance from glyph.css, scoped by its data-glyph attribute. */
+.studio-theme-swatch { display: grid; grid-template-columns: 24% minmax(0, 1fr); height: 48px; overflow: hidden; border-radius: var(--glyph-radius-sm); background: var(--glyph-canvas); box-shadow: inset 0 0 0 1px var(--glyph-edge); }
+.studio-theme-rail { background: var(--glyph-surface); box-shadow: inset -1px 0 0 var(--glyph-edge-faint); }
+.studio-theme-canvas { display: grid; align-content: center; gap: 5px; min-width: 0; padding: 0 10px; }
+.studio-theme-canvas i { display: block; height: 3px; border-radius: 2px; background: var(--glyph-text); opacity: .5; }
+.studio-theme-canvas i:nth-child(1) { width: 58%; background: var(--glyph-accent); opacity: 1; }
+.studio-theme-canvas i:nth-child(2) { width: 84%; }
+.studio-theme-canvas i:nth-child(3) { width: 44%; opacity: .3; }
 .studio-wallpaper-local { background: repeating-linear-gradient(135deg, var(--muted) 0 6px, transparent 6px 12px); }
 
 @media (prefers-reduced-motion: reduce) {

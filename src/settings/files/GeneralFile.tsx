@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BRAND } from "../../brand/brand";
 import { usePrefs, setPrefs } from "../preferences";
 import type { ClosedTerminalRetention } from "../../terminal/closedTerminals";
@@ -28,7 +29,12 @@ import {
   CfgText,
 } from "../config/controls";
 import { BANNERS } from "../config/banners";
+import { SettingsPanelPending, SettingsPreviewBoundary, SettingsSplit } from "../config/layout";
 import { useNativeConfigStatus } from "../nativeConfig";
+
+/* Previews load with their page only: xterm for Terminal, Monaco for Editor. */
+const TerminalPreview = lazy(() => import("../studio/TerminalPreview").then((m) => ({ default: m.TerminalPreview })));
+const EditorPreview = lazy(() => import("../studio/EditorPreview").then((m) => ({ default: m.EditorPreview })));
 
 const px = (a: number[]) => a.map((n) => ({ value: n, label: `${n}px` }));
 const STARTUP_VIEWS: { value: StartupView; label: string }[] = [
@@ -78,7 +84,11 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       <CfgBlank />
       </>}
 
-      {section === "editor" && <>
+      {section === "editor" && <SettingsSplit
+        asideFirst
+        asideLabel="Editor preview"
+        aside={<SettingsPreviewBoundary><Suspense fallback={<SettingsPanelPending />}><EditorPreview prefs={p} /></Suspense></SettingsPreviewBoundary>}
+      >
       <CfgSection name="editor" />
       <CfgRow name="vimMode" comment="Vim keybindings in the code editor.">
         <CfgBool value={p.vimMode} onChange={(v) => setPrefs({ vimMode: v })} />
@@ -188,8 +198,7 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       <CfgRow name="notesDirectory" comment="Leave empty to use ~/.husk/notes/">
         <CfgText value={p.notesDirectory} onChange={(notesDirectory) => setPrefs({ notesDirectory })} placeholder="~/.husk/notes" />
       </CfgRow>
-      <CfgBlank />
-      </>}
+      </SettingsSplit>}
 
       {section === "general" && <>
       <CfgSection name="workflows" />
@@ -216,7 +225,11 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
       <CfgBlank />
       </>}
 
-      {section === "terminal" && <>
+      {section === "terminal" && <SettingsSplit
+        asideFirst
+        asideLabel="Terminal preview"
+        aside={<SettingsPreviewBoundary><Suspense fallback={<SettingsPanelPending />}><TerminalPreview prefs={p} /></Suspense></SettingsPreviewBoundary>}
+      >
       <CfgRow name="welcomeBanner" comment="A small welcome using your profile name (or GLYPH) in fresh local terminals: only the first one each launch, every new pane, or never. It stays until you clear the terminal or output fills the screen; restored sessions and SSH logins are excluded, and no commands or shell probes are run.">
         <CfgEnum<TerminalWelcomeScope>
           value={p.terminalWelcomeScope}
@@ -322,7 +335,7 @@ export function GeneralFile({ section = "general" }: { section?: "general" | "te
         </div>
       </details>
       <CfgComment>Saved output, retention, and deletion are managed in Privacy &amp; Data. In-memory scrollback above is independent.</CfgComment>
-      </>}
+      </SettingsSplit>}
       <CfgBlank />
       <CfgComment>
         {config.error ? `Changes have not been saved: ${config.error}` : config.path

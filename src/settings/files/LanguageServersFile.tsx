@@ -9,6 +9,8 @@ import {
 } from "../../lsp/registry";
 import { nativeSessions, resolveCommands, revokeCommand, trustList, type ApprovedCommand, type NativeSession } from "../../lsp/native";
 import type { ServerStatus } from "../../lsp/manager";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { SettingsFacts, SettingsPanel, SettingsSplit, type SettingsFact } from "../config/layout";
 import "./LanguageServersFile.css";
 
 /* Language servers (Phase 10A §17). Glyph never installs a server: this page
@@ -70,6 +72,39 @@ function uptime(ms: number) {
 
 function megabytes(bytes: number | null) { return bytes == null ? null : `${Math.round(bytes / (1024 * 1024))} MB`; }
 
+const IDLE_LABEL: Record<number, string> = { 0: "Never", 5: "After 5 min", 10: "After 10 min", 30: "After 30 min", 60: "After 1 hour" };
+
+/** The page's own state, summarised: what is running, installed, switched on
+ *  and trusted. Nothing here is read separately or guessed. */
+function LanguageServersGlance({ statuses, adapters, settings, found, trust }: {
+  statuses: ServerStatus[]; adapters: ServerAdapter[]; settings: LanguageServerSettings;
+  found: Map<string, string | null>; trust: { roots: string[]; approved: ApprovedCommand[] } | null;
+}) {
+  const running = statuses.filter((status) => status.state.kind === "running" || status.state.kind === "starting").length;
+  const failing = statuses.filter((status) => status.state.kind === "error" || status.state.kind === "unavailable").length;
+  const detected = found.size > 0;
+  const installed = adapters.filter((adapter) => adapter.launch.some((candidate) => found.get(candidate.command))).length;
+  const enabled = adapters.filter((adapter) => serverEnabled(adapter, settings)).length;
+  const facts: SettingsFact[] = [
+    {
+      label: "Running",
+      value: running ? `${running} server${running === 1 ? "" : "s"}` : "None",
+      tone: failing ? "attention" : running ? "ok" : "off",
+      detail: failing ? `${failing} need${failing === 1 ? "s" : ""} attention` : running ? undefined : "One starts when you open a file it serves.",
+    },
+    { label: "Installed", value: detected ? `${installed} of ${adapters.length} found` : "Checking…", detail: detected ? "On your login PATH." : undefined },
+    { label: "Switched on", value: `${enabled} of ${adapters.length}` },
+    { label: "Trusted folders", value: trust ? String(trust.roots.length) : "…", detail: trust && !trust.roots.length ? "Servers run only inside trusted folders." : undefined },
+    { label: "Approved executables", value: trust ? String(trust.approved.length) : "…" },
+    { label: "Idle stop", value: IDLE_LABEL[settings.idleMinutes] ?? `After ${settings.idleMinutes} min` },
+  ];
+  return (
+    <SettingsPanel title="At a glance" caption={standalone ? "Open Settings in the main window to trust folders or start and stop servers." : undefined}>
+      <SettingsFacts label="Language servers" facts={facts} />
+    </SettingsPanel>
+  );
+}
+
 export function LanguageServersFile() {
   const prefs = usePrefs();
   const settings = useMemo(() => validateLanguageServerSettings(prefs.languageServers), [prefs.languageServers]);
@@ -108,7 +143,9 @@ export function LanguageServersFile() {
   }));
 
   return (
+    <TooltipProvider delayDuration={300}>
     <ConfigEditor>
+      <SettingsSplit asideLabel="Language servers at a glance" aside={<LanguageServersGlance statuses={statuses} adapters={adapters} settings={settings} found={found} trust={trust} />}>
       <aside className="settings-integration-notice" role="note">
         <span className="settings-integration-notice-mark" aria-hidden="true">i</span>
         <p>
@@ -196,7 +233,9 @@ export function LanguageServersFile() {
         </div>
       ))}
       <CustomServerForm existing={settings.custom} />
+      </SettingsSplit>
     </ConfigEditor>
+    </TooltipProvider>
   );
 }
 
@@ -264,7 +303,12 @@ function ServerRow({ adapter, settings, path, detected, onToggle }: {
       <div className="cfg-setting-copy">
         <span className="cfg-key-line">
           <span className="cfg-key" id={`lsp-${adapter.id}-label`}>{adapter.name}</span>
-          <span className="lsp-settings-badge" data-level={verification} title={VERIFICATION_HINT[verification]}>{VERIFICATION_LABEL[verification]}</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="lsp-settings-badge" data-level={verification}>{VERIFICATION_LABEL[verification]}<span className="sr-only">. {VERIFICATION_HINT[verification]}</span></span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6} className="max-w-[280px]">{VERIFICATION_HINT[verification]}</TooltipContent>
+          </Tooltip>
         </span>
         <span className="cfg-help">{extensions}{adapter.note ? ` · ${adapter.note}` : ""}</span>
         <span className="cfg-help lsp-settings-path">

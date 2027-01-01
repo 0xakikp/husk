@@ -189,12 +189,15 @@ export function CfgEnum<T extends string | number>({
   variant = "auto",
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  /** `preview` is decoration for the cards variant; it must carry no text. */
+  options: { value: T; label: string; preview?: ReactNode }[];
   onChange: (v: T) => void;
-  variant?: "auto" | "select" | "segmented";
+  /** Cards: the same radio group, drawn as a row of visual choices. */
+  variant?: "auto" | "select" | "segmented" | "cards";
 }) {
   const field = useField();
-  const segmented = variant === "segmented" || (variant === "auto" && options.length > 1 && options.length <= SEGMENT_MAX_OPTIONS && options.every((option) => option.label.length <= SEGMENT_MAX_LABEL));
+  const cards = variant === "cards";
+  const segmented = cards || variant === "segmented" || (variant === "auto" && options.length > 1 && options.length <= SEGMENT_MAX_OPTIONS && options.every((option) => option.label.length <= SEGMENT_MAX_LABEL));
   const group = useRef<HTMLDivElement>(null);
   const choose = (next: T) => { if (next === value) return; field.willChange(); onChange(next); };
 
@@ -210,7 +213,7 @@ export function CfgEnum<T extends string | number>({
       group.current?.querySelectorAll<HTMLButtonElement>("[role=radio]")[index]?.focus();
     };
     return (
-      <div ref={group} role="radiogroup" {...field.props} className="cfg-segmented" onKeyDown={onKeyDown}>
+      <div ref={group} role="radiogroup" {...field.props} className={cards ? "cfg-cards" : "cfg-segmented"} onKeyDown={onKeyDown}>
         {options.map((option, index) => {
           const checked = option.value === value;
           return (
@@ -220,10 +223,10 @@ export function CfgEnum<T extends string | number>({
               role="radio"
               aria-checked={checked}
               tabIndex={checked || (selectedIndex < 0 && index === 0) ? 0 : -1}
-              className="cfg-segment"
+              className={cards ? "cfg-card" : "cfg-segment"}
               onClick={() => choose(option.value)}
             >
-              {option.label}
+              {cards ? <>{option.preview}<span className="cfg-card-label">{option.label}</span></> : option.label}
             </button>
           );
         })}

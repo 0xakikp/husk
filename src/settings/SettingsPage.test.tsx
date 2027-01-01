@@ -26,7 +26,14 @@ vi.mock("./files/AgentsFile", async () => {
   } };
 });
 vi.mock("./files/AppearanceFile", () => ({ AppearanceFile: () => <div data-appearance>Appearance content</div> }));
-vi.mock("./files/ModelsFile", () => ({ ModelsFile: () => <div data-setting-key="defaultModel"><input aria-label="Default model" /></div> }));
+vi.mock("./files/ModelsFile", () => ({
+  ModelsFile: () => <div data-setting-key="defaultModel"><input aria-label="Default model" /></div>,
+  useProviderAvailability: () => ({ ready: false, state: "fixture CLI not found" }),
+}));
+// The previews' xterm and Monaco are covered by their own tests; here they only
+// have to take their place beside the controls.
+vi.mock("./studio/TerminalPreview", () => ({ TerminalPreview: () => <div data-terminal-preview>Terminal preview</div> }));
+vi.mock("./studio/EditorPreview", () => ({ EditorPreview: () => <div data-editor-preview>Editor preview</div> }));
 vi.mock("./files/CrashFile", () => ({ CrashFile: () => <div data-privacy>Crash reporting privacy</div> }));
 
 import { SettingsPage } from "./SettingsPage";
@@ -285,6 +292,37 @@ describe("Precision settings sections", () => {
     const row = host.querySelector<HTMLElement>('[data-setting-key="editor.cursorStyle"]')!;
     expect(row.closest("details")?.open).toBe(true);
     expect(document.activeElement).toBe(row.querySelector('[role="radio"][aria-checked="true"]'));
+  });
+});
+
+describe("Settings Studio asides", () => {
+  it("sets a live preview beside the Terminal and Editor controls, never as a search target", async () => {
+    await render(); await click(button("Terminal"));
+    const terminal = host.querySelector<HTMLElement>('aside[aria-label="Terminal preview"]')!;
+    expect(terminal.querySelector("[data-terminal-preview]")).not.toBeNull();
+    expect(terminal.querySelector("[data-setting-key]")).toBeNull();
+    // Stacked, the preview leads the controls it shows.
+    const split = terminal.closest(".settings-split")!;
+    expect(split.getAttribute("data-aside")).toBe("first");
+    expect(split.querySelector('.settings-split-main [data-setting-key="terminal.fontSize"]')).not.toBeNull();
+    await click(button("Editor & Files"));
+    const editor = host.querySelector<HTMLElement>('aside[aria-label="Editor preview"]')!;
+    expect(editor.querySelector("[data-editor-preview]")).not.toBeNull();
+    expect(editor.querySelector("[data-setting-key]")).toBeNull();
+  });
+
+  it("follows the AI and Privacy controls with a summary of real state", async () => {
+    await render(); await click(button("AI"));
+    const ai = host.querySelector<HTMLElement>('aside[aria-label="AI at a glance"]')!;
+    expect(ai.closest(".settings-split")?.getAttribute("data-aside")).toBe("last");
+    expect(ai.querySelector("[data-setting-key]")).toBeNull();
+    expect(ai.textContent).toContain("fixture CLI not found");
+    await search("terminal retention"); await click(button("Terminal history retention"));
+    const privacy = host.querySelector<HTMLElement>('aside[aria-label="Privacy at a glance"]')!;
+    expect(privacy.querySelector("[data-setting-key]")).toBeNull();
+    expect(privacy.textContent).toContain("Terminal output");
+    // Search still lands on the control itself, not on its summary.
+    expect(document.activeElement?.closest("aside")).toBeNull();
   });
 });
 

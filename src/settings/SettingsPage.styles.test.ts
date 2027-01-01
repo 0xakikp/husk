@@ -23,15 +23,18 @@ it("includes padding in density-aware row heights across standard and Appearance
     const row = rule(selector);
     expect(row).toContain("box-sizing: border-box");
     expect(row).toContain("min-height: var(--settings-row)");
-    expect(row).toContain("padding: 10px 0");
+    // The inset lets a run of rows share one rounded surface (see below).
+    expect(row).toContain("padding: 10px var(--settings-inset)");
+    expect(row).toContain("background: var(--settings-surface)");
   }
   expect(rule(".settings-shell")).toContain("--settings-row: 52px");
   expect(rule('[data-density="compact"] .settings-shell')).toContain("--settings-row: 44px");
 });
 
-it("uses the CORE type scale: 20px page, 13px group, 14px label, 13px help clamped to two lines", () => {
-  expect(rule(".settings-native-heading h1")).toMatch(/font-size: 20px; font-weight: 580/);
-  expect(rule(".settings-native-form .cfg-sec")).toMatch(/font-size: 13px; font-weight: 570/);
+it("uses the Studio type scale: 26px page, 15px group, 14px label, 13px help clamped to two lines", () => {
+  // Page titles and section headings were raised for the Settings Studio (1.0).
+  expect(rule(".settings-native-heading h1")).toMatch(/font-size: 26px; font-weight: 620/);
+  expect(rule(".settings-native-form .cfg-sec")).toMatch(/font-size: 15px; font-weight: 600/);
   expect(rule(".settings-native-form .cfg-key")).toMatch(/font-size: 14px; font-weight: 520/);
   expect(rule(".settings-native-form .cfg-comment")).toMatch(/font-size: 13px; line-height: 1.5/);
   expect(rule(".settings-native-form .cfg-help:not([data-expanded])")).toContain("-webkit-line-clamp: 2");
@@ -65,6 +68,34 @@ it("groups settings and advanced controls without stacked separator lines", () =
   expect(stylesheet).not.toMatch(/(?:settings-advanced-group|appearance-custom-css)\[open\]\s*>?\s*summary\s*\{[^}]*border-bottom/);
   expect(stylesheet).not.toContain('content: "expand"');
   expect(stylesheet).not.toContain('content: "collapse"');
+});
+
+it("draws a run of rows as one rounded surface with inset dividers, not stacked full-width lines", () => {
+  const rows = ":is(.cfg-setting, .appearance-control, .studio-palette)";
+  expect(stylesheet).toContain(`.settings-native-form ${rows}:not(${rows} + *) { border-top-width: 1px; border-start-start-radius: var(--settings-radius);`);
+  expect(stylesheet).toContain(`.settings-native-form ${rows}:not(:has(+ ${rows})) { border-bottom-width: 1px; border-end-start-radius: var(--settings-radius);`);
+  const divider = rule(`.settings-native-form ${rows} + ${rows}`);
+  expect(divider).toContain("background-size: calc(100% - 2 * var(--settings-inset)) 1px");
+  expect(divider).not.toMatch(/border-top|box-shadow/);
+  expect(stylesheet).not.toMatch(/\.cfg-setting \+ \.cfg-setting \{[^}]*box-shadow/);
+  // Each appearance's own card material, so Light gets white surfaces on its grey canvas.
+  expect(rule(".settings-shell")).toContain("--settings-surface: var(--card, var(--bg-2, var(--background)))");
+});
+
+it("places a preview or summary beside the controls only when the settings pane can hold both", () => {
+  expect(rule(".settings-split")).toContain("grid-template-columns: minmax(0, 1fr)");
+  const wide = stylesheet.slice(stylesheet.indexOf("@container settings-content (min-width: 1040px)"));
+  expect(wide).toContain("grid-template-columns: minmax(0, 1fr) minmax(288px, 360px)");
+  expect(wide).toContain("position: sticky; top: calc(var(--settings-sticky-top) + 16px)");
+  // Only a side-by-side page widens; stacked, the controls keep the 760px measure.
+  expect(wide).toContain(".settings-native-frame:has(.settings-split) { width: min(100%, 1180px); }");
+  expect(stylesheet.slice(0, stylesheet.indexOf("@container settings-content (min-width: 1040px)"))).not.toContain(".settings-native-frame:has(.settings-split)");
+  // Where the heading scrolls away, nothing sticks under where it was.
+  const narrow = stylesheet.slice(stylesheet.indexOf("@container settings-shell (max-width: 720px)"));
+  expect(narrow).toContain(".settings-native-content { --settings-sticky-top: 0px; }");
+  expect(rule(".cfg-cards")).toContain("grid-template-columns: repeat(4, minmax(0, 1fr))");
+  const compact = stylesheet.slice(stylesheet.indexOf("@container settings-content (max-width: 600px)"));
+  expect(compact).toContain(".cfg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }");
 });
 
 it("keeps disclosure help aligned below its label in narrow panes", () => {

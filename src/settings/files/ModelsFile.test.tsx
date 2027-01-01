@@ -139,6 +139,15 @@ it("continues saving both model and provider from the default-model selector", a
   expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ model: "gpt-4.1", providerId: "openai" });
 });
 
+it("shows a model chosen elsewhere as the default, not the list's first entry", async () => {
+  fixture.config = { providerId: "local", model: "glyph-fixture", baseURL: "http://127.0.0.1:1234/v1" };
+  await render();
+  const select = host.querySelector<HTMLSelectElement>('[data-setting-key="defaultModel"] select')!;
+  expect(select.value).toBe("glyph-fixture");
+  expect(select.selectedOptions[0]?.textContent).toBe(`glyph-fixture · ${PROVIDERS.find((provider) => provider.id === "local")!.label}`);
+  expect(fixture.update).not.toHaveBeenCalled();
+});
+
 it("keeps API connection management available from the provider directory", async () => {
   await render();
   const provider = [...host.querySelectorAll<HTMLButtonElement>(".model-provider-card")]

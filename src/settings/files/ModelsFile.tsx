@@ -174,7 +174,8 @@ function ProviderBlock({ provider }: { provider: Provider }) {
   );
 }
 
-function useProviderAvailability(provider: Provider) {
+/** Whether a provider can answer, from local facts only (shared with the AI summary). */
+export function useProviderAvailability(provider: Provider) {
   const apiKey = useKey(provider.id);
   const config = useConfig();
   useLocalCatalog();
@@ -343,7 +344,7 @@ export function ModelsFile() {
     return () => window.removeEventListener("focus", refresh);
   }, []);
 
-  const modelOptions = [
+  const listed = [
     ...MODELS.map((model) => ({
       value: model.id,
       label: `${model.label} · ${model.provider.label}`,
@@ -355,6 +356,12 @@ export function ModelsFile() {
       providerId: "codex",
     })),
   ];
+  /* A model chosen elsewhere, such as a local server's, is shown as it is,
+     not as the list's first entry. */
+  const currentProvider = PROVIDERS.find((provider) => provider.id === config.providerId);
+  const modelOptions = config.model && !listed.some((option) => option.value === config.model)
+    ? [{ value: config.model, label: `${config.model} · ${currentProvider?.label ?? config.providerId}`, providerId: config.providerId }, ...listed]
+    : listed;
 
   return (
     <ConfigEditor>

@@ -17,6 +17,8 @@ import { useAccountStore } from "../../connections/accountAssignments";
 import { readCommitIdentity, type CommitIdentity } from "../../git/commitIdentity";
 import { addressText, sourceText } from "../../git/CommitIdentityLine";
 import { displayEntryName } from "../../explorer/entryNames";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { SettingsFacts, SettingsPanel, SettingsSplit, type SettingsFactTone } from "../config/layout";
 import "./ConnectionsFile.css";
 
 /**
@@ -35,17 +37,23 @@ function EnableSwitch({ id, name }: { id: string; name: string }) {
   usePrefs();
   const enabled = connectionEnabled(id);
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      aria-label={`Offer ${name} in model pickers`}
-      title={enabled ? "Shown in model pickers. Turning this off does not sign you out." : "Hidden from model pickers. Still signed in; nothing was changed in the tool."}
-      className="conn-switch"
-      onClick={() => setConnectionEnabled(id, !enabled)}
-    >
-      <span aria-hidden="true" />
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={`Offer ${name} in model pickers`}
+          className="conn-switch"
+          onClick={() => setConnectionEnabled(id, !enabled)}
+        >
+          <span aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="left" sideOffset={8} className="max-w-[260px]">
+        {enabled ? "Shown in model pickers. Turning this off does not sign you out." : "Hidden from model pickers. Still signed in; nothing was changed in the tool."}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -71,8 +79,9 @@ function agentProvider(cli: string): Provider | undefined {
   return PROVIDERS.find((provider) => provider.cli === cli);
 }
 
-function CodingAgents() {
-  const { infos, refresh } = useCliInfo(AGENT_TOOLS);
+type CliInfos = Partial<Record<CliTool, CliInfo>>;
+
+function CodingAgents({ infos, refresh }: { infos: CliInfos; refresh: () => void }) {
   const config = useConfig();
   return <>
     <CfgSection name="codingAgents" />
@@ -168,35 +177,41 @@ function gitAuthorMark(git: CliInfo | null, root: string, read: IdentityRead): {
   return { state: "unavailable", label: "Not set here", detail: "No commit author is set for this workspace. Git will refuse to commit until one is set." };
 }
 
-function DeveloperServices() {
-  const { infos } = useCliInfo(SERVICE_TOOLS);
-  const root = useWorkspaceRoot();
-  // The same read as Source Control's "Commits as …", so both say the same.
+/** The same read as Source Control's "Commits as …", so both say the same. */
+function useIdentityRead(root: string, gitInstalled: boolean): IdentityRead {
   const [identityRead, setIdentityRead] = useState<IdentityRead>({ state: "idle" });
-  const mcpGitHub = loadMcpServers().some((server) => server.integration === "github" && server.enabled);
-  const gh = infos.gh ?? null;
-  const git = infos.git ?? null;
-  // gh's own list, from the last check, outranks the sign-in file: an
-  // account from GH_TOKEN, or kept elsewhere, has no hosts.yml.
-  const accountStore = useAccountStore();
-  const reported = accountStore.checkedAt !== null ? accountStore.listed.filter((entry) => entry.state === "ok").length : 0;
-
   useEffect(() => {
     let live = true;
-    const read = Boolean(root && git?.installed);
+    const read = Boolean(root && gitInstalled);
     setIdentityRead({ state: read ? "reading" : "idle" });
     if (read) void readCommitIdentity(root).then(
       (identity) => { if (live) setIdentityRead({ state: "read", identity }); },
       () => { if (live) setIdentityRead({ state: "failed" }); });
     return () => { live = false; };
-  }, [root, git?.installed]);
+  }, [root, gitInstalled]);
+  return identityRead;
+}
 
+/** GitHub's mark: gh's own list, from the last check, outranks the sign-in
+ *  file, because an account from GH_TOKEN, or kept elsewhere, has no hosts.yml. */
+function useGitHubMark(gh: CliInfo | null) {
+  const accountStore = useAccountStore();
+  const reported = accountStore.checkedAt !== null ? accountStore.listed.filter((entry) => entry.state === "ok").length : 0;
+  const state: ConnectionState = gh?.installed && reported > 0 ? "authenticated" : cliState(gh);
+  const fallback = stateLabel(state, gh).label;
+  const label = gh?.installed ? (reported > 0 ? `${reported === 1 ? "1 account" : `${reported} accounts`} signed in at the last check` : gh.signIn === "found" ? "GitHub CLI signed in" : fallback) : fallback;
+  return { state, label };
+}
+
+function DeveloperServices({ infos, root, identityRead }: { infos: CliInfos; root: string; identityRead: IdentityRead }) {
+  const mcpGitHub = loadMcpServers().some((server) => server.integration === "github" && server.enabled);
+  const gh = infos.gh ?? null;
+  const git = infos.git ?? null;
   const identity = identityRead.state === "read" ? identityRead.identity : null;
   const originRemote = identity?.remotes?.find((remote) => remote.name === "origin");
   const origin = originRemote ? (originRemote.pushConfigured ? originRemote.push[0] : originRemote.fetch[0]) ?? null : null;
   const author = gitAuthorMark(git, root, identityRead);
-  const ghState: ConnectionState = gh?.installed && reported > 0 ? "authenticated" : cliState(gh);
-  const ghLabel = stateLabel(ghState, gh);
+  const github = useGitHubMark(gh);
   return <>
     <CfgSection name="developerServices" />
     <CfgComment>GitHub and Git as your tools already have them. Glyph never changes accounts or SSH configuration, changes Git configuration and remotes only when you ask, and does not share these credentials with AI providers.</CfgComment>
@@ -205,7 +220,7 @@ function DeveloperServices() {
         <div className="conn-main">
           <div className="conn-title">
             <strong>GitHub</strong>
-            <StateMark state={ghState} label={gh?.installed ? (reported > 0 ? `${reported === 1 ? "1 account" : `${reported} accounts`} signed in at the last check` : gh.signIn === "found" ? "GitHub CLI signed in" : ghLabel.label) : ghLabel.label} />
+            <StateMark state={github.state} label={github.label} />
           </div>
           <p className="conn-detail">
             {gh?.installed
@@ -261,12 +276,60 @@ function ToolConnections() {
   </>;
 }
 
+const TONE: Record<ConnectionState, SettingsFactTone | undefined> = {
+  ready: "ok", authenticated: "ok", installed: "attention", unavailable: "off", unknown: undefined,
+};
+
+/** Account and CLI status from the same checks the rows below show; it
+ *  starts none of its own. */
+function ConnectionsGlance({ agents, services, root, identityRead }: { agents: CliInfos; services: CliInfos; root: string; identityRead: IdentityRead }) {
+  usePrefs();
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeKeys(() => setTick((value) => value + 1)), []);
+  const github = useGitHubMark(services.gh ?? null);
+  const author = gitAuthorMark(services.git ?? null, root, identityRead);
+  const apiProviders = PROVIDERS.filter((provider) => provider.kind !== "cli" && !provider.keyless);
+  const keyed = apiProviders.filter((provider) => Boolean(getKey(provider.id))).length;
+  const servers = loadMcpServers();
+  const enabledServers = servers.filter((server) => server.enabled).length;
+  return (
+    <SettingsPanel title="At a glance">
+      <SettingsFacts
+        label="Coding agent status"
+        facts={CLI_PROVIDER_IDS.map((cli) => {
+          const info = agents[cli] ?? null;
+          const state = cliState(info);
+          const provider = agentProvider(cli);
+          const hidden = provider ? !connectionEnabled(provider.id) : false;
+          return { label: cliDisplayName(cli), value: stateLabel(state, info).label, tone: TONE[state], detail: hidden ? "Hidden from model pickers" : undefined };
+        })}
+      />
+      <SettingsFacts
+        label="Service status"
+        facts={[
+          { label: "GitHub", value: github.label, tone: TONE[github.state] },
+          { label: "Git author", value: author.label, tone: TONE[author.state] },
+          { label: "API keys", value: `${keyed} of ${apiProviders.length} saved`, detail: "In the system keychain" },
+          { label: "MCP servers", value: servers.length ? `${enabledServers} of ${servers.length} on` : "None added" },
+        ]}
+      />
+    </SettingsPanel>
+  );
+}
+
 export function ConnectionsFile() {
-  return <ConfigEditor>
-    <CfgComment>Everything here stays on this device. There is no Glyph account: each tool keeps its own sign-in, and turning a connection off only hides it from Glyph’s pickers.</CfgComment>
-    <CodingAgents />
-    <AiProviders />
-    <DeveloperServices />
-    <ToolConnections />
-  </ConfigEditor>;
+  const agents = useCliInfo(AGENT_TOOLS);
+  const services = useCliInfo(SERVICE_TOOLS);
+  const root = useWorkspaceRoot();
+  const identityRead = useIdentityRead(root, Boolean(services.infos.git?.installed));
+  // Its own provider, as other surfaces keep, so the page renders anywhere.
+  return <TooltipProvider delayDuration={300}><ConfigEditor>
+    <SettingsSplit asideLabel="Connections at a glance" aside={<ConnectionsGlance agents={agents.infos} services={services.infos} root={root} identityRead={identityRead} />}>
+      <CfgComment>Everything here stays on this device. There is no Glyph account: each tool keeps its own sign-in, and turning a connection off only hides it from Glyph’s pickers.</CfgComment>
+      <CodingAgents infos={agents.infos} refresh={agents.refresh} />
+      <AiProviders />
+      <DeveloperServices infos={services.infos} root={root} identityRead={identityRead} />
+      <ToolConnections />
+    </SettingsSplit>
+  </ConfigEditor></TooltipProvider>;
 }
