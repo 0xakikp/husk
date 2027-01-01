@@ -394,11 +394,19 @@ html[data-glyph][data-motion="off"] {
   --glyph-git-modified: color-mix(in srgb, #d7a24a 80%, var(--glyph-text));
   --glyph-git-added: color-mix(in srgb, #5fb37a 80%, var(--glyph-text));
   --glyph-git-conflict: color-mix(in srgb, #e0675b 85%, var(--glyph-text));
+  /* A merged pull request, and the inks of added and removed lines wherever a
+     diff excerpt appears outside the editor's diff view. */
+  --glyph-git-merged: color-mix(in srgb, #a78bfa 78%, var(--glyph-text));
+  --glyph-diff-added-ink: #9be3b2;
+  --glyph-diff-removed-ink: #f3aaaa;
 }
 [data-glyph="light"] {
   --glyph-git-modified: #8a5a00;
   --glyph-git-added: #2f6b3f;
   --glyph-git-conflict: #a3332a;
+  --glyph-git-merged: #6d3fc4;
+  --glyph-diff-added-ink: #21683a;
+  --glyph-diff-removed-ink: #a22e37;
 }
 /* Semantic colour (operator briefs, 2027-01-01). Surfaces, type and controls
    stay neutral; colour marks what something is and what state it is in,

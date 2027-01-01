@@ -108,8 +108,8 @@
 /* Evidence is a patch: the diff's own ink (GitDiffView.css), contrast-checked. */
 .git-ai-evidence { display:grid; margin:6px 0; padding:5px 0; overflow-x:auto; border-radius:var(--glyph-radius-xs); background:color-mix(in srgb,var(--foreground) 4%,transparent); font:var(--glyph-type-small, 12px)/1.55 var(--font-mono); }
 .git-ai-evidence span { display:block; padding:0 8px 0 2px; white-space:pre; }
-.git-ai-evidence .is-added { color:#9be3b2; background:color-mix(in srgb,#9be3b2 8%,transparent); }
-.git-ai-evidence .is-removed { color:#f3aaaa; background:color-mix(in srgb,#f3aaaa 8%,transparent); }
+.git-ai-evidence .is-added { color: var(--glyph-diff-added-ink, #9be3b2); background: color-mix(in srgb, var(--glyph-diff-added-ink, #9be3b2) 8%, transparent); }
+.git-ai-evidence .is-removed { color: var(--glyph-diff-removed-ink, #f3aaaa); background: color-mix(in srgb, var(--glyph-diff-removed-ink, #f3aaaa) 8%, transparent); }
 .git-ai-suggestion { margin-top:6px; }
 .git-ai-suggestion strong { color:var(--muted-foreground); font-size:var(--glyph-type-meta, 11px); font-weight:var(--glyph-weight-strong, 600); }
 .git-repository-actions .git-ai-suggestion p { margin:2px 0 0; }
@@ -118,5 +118,3 @@
 .git-ai-finding-actions .git-action-checkbox input { margin-top:0; }
 .git-ai-confidence { margin-right:auto; color:var(--muted-foreground); font-size:var(--glyph-type-meta, 11px); }
 .git-repository-actions > footer.git-ai-review-group { flex-direction:column; align-items:flex-start; }
-[data-theme="light"] .git-ai-evidence .is-added { color:#21683a; background:color-mix(in srgb,#21683a 8%,transparent); }
-[data-theme="light"] .git-ai-evidence .is-removed { color:#a22e37; background:color-mix(in srgb,#a22e37 8%,transparent); }
