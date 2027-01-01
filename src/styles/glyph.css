@@ -396,3 +396,56 @@ html[data-glyph][data-motion="off"] {
   --glyph-git-added: #2f6b3f;
   --glyph-git-conflict: #a3332a;
 }
+/* Semantic colour (operator briefs, 2027-01-01). Surfaces, type and controls
+   stay neutral; colour marks what something is and what state it is in,
+   never decoration.
+   - Identity hues tint icon glyphs only: `color`, `fill` or `stroke`, never a
+     background, border, shadow, gradient, glow or block of text. One hue per
+     feature wherever it appears (rail, tabs, menus, Command Center results,
+     Home, the Working Set, Settings). An inactive destination may use the
+     quiet mix: color-mix(in srgb, var(--glyph-hue-…) var(--glyph-hue-quiet),
+     var(--glyph-icon-neutral)).
+   - The accent stays the interaction colour (selection, focus, the active
+     indicator). Status colours are reserved for state, and always come with
+     an icon shape or words: colour alone never carries production safety,
+     connection state, failures or permissions.
+   - Dark appearances mix each hue with their own text, so Pitch Black's dimmer
+     text dims the hues too; Light uses deeper tones. Every identity hue keeps
+     at least 4.5:1 on its appearance's canvas, surface and raised tones
+     (semanticColor.test.ts measures this and the usage rules).
+   - html[data-icons="mono"] turns every identity hue into the neutral slate;
+     status colours stay.
+   Terminal ANSI colours, syntax highlighting and terminal palettes are not
+   part of this system. */
+[data-glyph] {
+  --glyph-hue-glyph: color-mix(in srgb, #a3d9b6 80%, var(--glyph-text));   /* signature mint: Home, Ask Glyph, conversations */
+  --glyph-hue-files: color-mix(in srgb, #7b9ee0 72%, var(--glyph-text));   /* soft blue: files, folders, the editor */
+  --glyph-hue-scm: color-mix(in srgb, #a895d6 72%, var(--glyph-text));     /* muted lavender: Source Control, branches, commits, pull requests */
+  --glyph-hue-connect: color-mix(in srgb, #62c4c8 72%, var(--glyph-text)); /* cool cyan: SSH, Remotes, Tailscale, ports, Docker, Kubernetes, cloud */
+  --glyph-hue-flow: color-mix(in srgb, #a3b38c 72%, var(--glyph-text));    /* sage: Workflows and their runs */
+  --glyph-hue-notes: color-mix(in srgb, #cdb892 72%, var(--glyph-text));   /* soft sand: Notes, the Vault, bookmarks */
+  --glyph-icon-neutral: color-mix(in srgb, #8d9aab 55%, var(--glyph-secondary)); /* slate: utilities, tools, settings, generic controls */
+  --glyph-icon-strong: var(--glyph-text);   /* a neutral icon on hover or press */
+  --glyph-icon-faint: color-mix(in srgb, var(--glyph-secondary) 55%, transparent); /* unavailable */
+  --glyph-hue-quiet: 62%;
+  --glyph-status-success: var(--status-success);
+  --glyph-status-warning: var(--glyph-warn);
+  --glyph-status-danger: var(--status-error);
+}
+[data-glyph="light"] {
+  --glyph-hue-glyph: #3b7354;
+  --glyph-hue-files: #46699a;
+  --glyph-hue-scm: #6b5b9c;
+  --glyph-hue-connect: #36717f;
+  --glyph-hue-flow: #5a7048;
+  --glyph-hue-notes: #7a6744;
+  --glyph-icon-neutral: #5a6675;
+}
+html[data-glyph][data-icons="mono"] {
+  --glyph-hue-glyph: var(--glyph-icon-neutral);
+  --glyph-hue-files: var(--glyph-icon-neutral);
+  --glyph-hue-scm: var(--glyph-icon-neutral);
+  --glyph-hue-connect: var(--glyph-icon-neutral);
+  --glyph-hue-flow: var(--glyph-icon-neutral);
+  --glyph-hue-notes: var(--glyph-icon-neutral);
+}
