@@ -37,12 +37,18 @@
 .timeline-event-check { margin-inline-start: var(--glyph-side-row-pad-inline, 6px); }
 /* The time in meta type and a fixed mark column, so summaries line up. The
    marks are the Timeline's slate (glyph.css, semantic colour) and an outcome
-   takes its status colour beside its shape, ✓ or ✕. The disclosure is a
-   slate control, brighter under the pointer and the accent while open. */
+   takes its status colour beside its shape, ✓ or ✕. Ask Glyph's ✦ and Git's
+   ⌥ take their features' hues, quiet at rest and in full on the row's hover,
+   focus or while open, as every identity icon. The disclosure is a slate
+   control, brighter under the pointer and the accent while open. */
 .timeline-event-time { flex: none; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); font-variant-numeric: tabular-nums; }
 .timeline-event-mark { flex: 0 0 12px; color: var(--glyph-icon-neutral, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); text-align: center; }
 .timeline-event-mark[data-tone="success"] { color: var(--glyph-status-success, var(--status-success)); }
 .timeline-event-mark[data-tone="danger"] { color: var(--glyph-status-danger, var(--destructive)); }
+.timeline-event-mark[data-hue="glyph"] { --mark-hue: var(--glyph-hue-glyph); }
+.timeline-event-mark[data-hue="scm"] { --mark-hue: var(--glyph-hue-scm); }
+.timeline-event-mark[data-hue] { color: color-mix(in srgb, var(--mark-hue) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--muted-foreground))); transition: color var(--motion-fast) var(--motion-ease); }
+.timeline-event-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) .timeline-event-mark[data-hue] { color: var(--mark-hue); }
 .timeline-event-summary { color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent)); font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans); }
 .timeline-event-chevron { flex: none; color: var(--glyph-icon-neutral, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); transition: color var(--motion-fast) var(--motion-ease); }
 .timeline-event-toggle:hover .timeline-event-chevron { color: var(--glyph-icon-strong, var(--foreground)); }

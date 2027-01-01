@@ -47,14 +47,23 @@ it("uses shared popover elevation, and marks outcomes in the status colours besi
   expect(view).toContain("bg-popover");
   expect(view).toContain("text-popover-foreground");
   expect(view).toContain("shadow-[var(--elev-2)]");
-  // Timeline is slate (glyph.css, semantic colour); only outcomes take a
-  // status colour, and each keeps its mark: ✓ or ✕. Appearance tokens, so
+  // Timeline is slate (glyph.css, semantic colour); outcomes take a status
+  // colour, and each keeps its mark: ✓ or ✕. Appearance tokens, so
   // Light and the dark appearances need no fixed inks of their own.
   expect(row).toContain('command: { glyph: "✓", tone: "success" }');
   expect(row).toContain('command_failed: { glyph: "✕", tone: "danger" }');
   expect(css).toMatch(/\.timeline-event-mark \{[^}]*flex: 0 0 12px;[^}]*color: var\(--glyph-icon-neutral, var\(--muted-foreground\)\);/);
   expect(css).toContain('.timeline-event-mark[data-tone="success"] { color: var(--glyph-status-success, var(--status-success)); }');
   expect(css).toContain('.timeline-event-mark[data-tone="danger"] { color: var(--glyph-status-danger, var(--destructive)); }');
+  // Ask Glyph's mark in mint and Git's in lavender: the quiet mix at rest,
+  // the full hue on the row's hover, focus or while open.
+  expect(row).toContain('ai: { glyph: "✦", hue: "glyph" }');
+  expect(row).toContain('git: { glyph: "⌥", hue: "scm" }');
+  expect(row).toContain("data-tone={tone} data-hue={hue}");
+  expect(css).toContain('.timeline-event-mark[data-hue="glyph"] { --mark-hue: var(--glyph-hue-glyph); }');
+  expect(css).toContain('.timeline-event-mark[data-hue="scm"] { --mark-hue: var(--glyph-hue-scm); }');
+  expect(css).toMatch(/\.timeline-event-mark\[data-hue\] \{ color: color-mix\(in srgb, var\(--mark-hue\) var\(--glyph-hue-quiet, 62%\), var\(--glyph-icon-neutral, var\(--muted-foreground\)\)\);/);
+  expect(css).toContain('.timeline-event-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) .timeline-event-mark[data-hue] { color: var(--mark-hue); }');
   expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   expect(row).not.toMatch(/text-primary/);
   expect(view).not.toMatch(/red-400/);

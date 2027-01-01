@@ -6,11 +6,11 @@ import type { TimelineEvent } from "./store";
 
 /* Event marks (glyph.css, semantic colour): an outcome takes its status
    colour beside its shape, ✓ or ✕; every other kind is the Timeline's slate. */
-const glyphs: Record<string, { glyph: string; tone?: "success" | "danger" }> = {
+const glyphs: Record<string, { glyph: string; tone?: "success" | "danger"; hue?: "glyph" | "scm" }> = {
   command: { glyph: "✓", tone: "success" },
   command_failed: { glyph: "✕", tone: "danger" },
-  ai: { glyph: "✦" },
-  git: { glyph: "⌥" },
+  ai: { glyph: "✦", hue: "glyph" },
+  git: { glyph: "⌥", hue: "scm" },
   file: { glyph: "✎" },
 };
 
@@ -26,7 +26,7 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
   const detailsId = useId();
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "error">("idle");
   const detail = useMemo(() => timelinePresentation(event), [event]);
-  const { glyph, tone } = glyphs[event.event_type] ?? { glyph: "·" };
+  const { glyph, tone, hue } = glyphs[event.event_type] ?? { glyph: "·" };
   const date = new Date(event.ts * 1_000);
   useEffect(() => {
     if (copyState !== "copied") return;
@@ -47,7 +47,7 @@ export function TimelineEventRow({ event, expanded, onExpand, selecting, selecta
           <time dateTime={date.toISOString()} className="timeline-event-time">
             {date.toLocaleTimeString(undefined, { hour12: false, hour: "2-digit", minute: "2-digit" })}
           </time>
-          <span aria-hidden="true" className="timeline-event-mark" data-tone={tone}>{glyph}</span>
+          <span aria-hidden="true" className="timeline-event-mark" data-tone={tone} data-hue={hue}>{glyph}</span>
           <span className="timeline-event-summary min-w-0 flex-1 truncate">{detail.summary}</span>
           <span aria-hidden="true" className="timeline-event-chevron">{expanded ? "⌄" : "›"}</span>
         </button>
