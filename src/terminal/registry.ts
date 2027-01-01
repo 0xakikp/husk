@@ -604,6 +604,21 @@ export function openTerminalLogs(leafId: number): boolean {
   return true;
 }
 
+/**
+ * Recall from a menu (a pane header, a tab's menu): the path Ctrl+R takes,
+ * with no key of its own. The session is marked and its view asked to open
+ * the picker. As with the key, only the active session has a view listening,
+ * so for any other nothing happens and false comes back, which lets a menu
+ * leave the entry out rather than offer a dead one.
+ */
+export function openTerminalHistory(leafId: number): boolean {
+  const session = sessions.get(leafId);
+  if (!session || session.disposed || !session.active) return false;
+  session.historyOpen = true;
+  session.callbacks.onHistoryOpen?.();
+  return true;
+}
+
 export function subscribeTerminalOutput(leafId: number, listener: TerminalOutputListener): () => void {
   let listeners = outputListeners.get(leafId);
   if (!listeners) {

@@ -22,7 +22,7 @@ vi.mock("./sessionLifecycle", async importOriginal => {
 });
 
 import { invoke } from "@tauri-apps/api/core";
-import { createSession, disposeSession, getSessionHandle, setSessionActive, setSessionCallbacks } from "./registry";
+import { createSession, disposeSession, getSession, getSessionHandle, openTerminalHistory, setSessionActive, setSessionCallbacks } from "./registry";
 import { openActiveTerminalSearch, searchActiveTerminal } from "../ai/terminalContext";
 
 let leafId = 0;
@@ -48,5 +48,22 @@ it("opens terminal find from Cmd/Ctrl+F and the active search actions without sh
   expect(onSearchOpen).toHaveBeenLastCalledWith("needle");
   getSessionHandle(leafId)!.openSearch();
   expect(onSearchOpen).toHaveBeenCalledTimes(4);
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "pty_write")).toEqual([]);
+});
+
+it("opens Recall from a menu by the Ctrl+R path, for the active session only and never through the shell", async () => {
+  await createSession(++leafId, "/project");
+  const onHistoryOpen = vi.fn();
+  setSessionCallbacks(leafId, { onHistoryOpen });
+  // An inactive pane has no view listening, as with the key: the menu is told so.
+  expect(openTerminalHistory(leafId)).toBe(false);
+  expect(onHistoryOpen).not.toHaveBeenCalled();
+  expect(getSession(leafId)?.historyOpen).toBe(false);
+
+  setSessionActive(leafId, true);
+  expect(openTerminalHistory(leafId)).toBe(true);
+  expect(onHistoryOpen).toHaveBeenCalledExactlyOnceWith();
+  expect(getSession(leafId)?.historyOpen).toBe(true);
+  expect(openTerminalHistory(leafId + 1)).toBe(false);
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "pty_write")).toEqual([]);
 });
