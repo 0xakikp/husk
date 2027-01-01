@@ -72,7 +72,7 @@ function CaptureReview({ request }: { request: WorkflowCaptureRequest }) {
   };
   return <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
     <Dialog.Portal><Dialog.Content className="compact-panel compact-dialog workflow-dialog workflow-capture-dialog" aria-describedby="workflow-capture-description">
-      <PanelHeader icon={WorkflowCircle01Icon} title={<Dialog.Title className="workflow-dialog-title">Add to workflow</Dialog.Title>}
+      <PanelHeader icon={WorkflowCircle01Icon} hue="flow" title={<Dialog.Title className="workflow-dialog-title">Add to workflow</Dialog.Title>}
         actions={<Dialog.Close asChild><CompactButton type="button" variant="ghost" icon aria-label="Close workflow capture">×</CompactButton></Dialog.Close>} />
       <CompactForm className="compact-body workflow-dialog-body wf-form">
         <Dialog.Description className="compact-help wf-help" id="workflow-capture-description">{request.source === "ai-code" ? "AI shell code" : request.source === "terminal-history" ? "Observed commands" : "Terminal selection"} · draft only. Nothing runs, saves, or is sent to AI.</Dialog.Description>

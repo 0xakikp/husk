@@ -1,3 +1,29 @@
+/* The title in the small type at the strong weight and its context in meta,
+   on the shared scale (geometry.css). */
+.panel-header-title {
+  font-size: var(--glyph-type-small, 12px);
+  font-weight: var(--glyph-weight-strong, 600);
+}
+.panel-header-context {
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font-size: var(--glyph-type-meta, 11px);
+}
+
+/* The icon plate is a quiet neutral surface; only its glyph takes the
+   panel's identity hue, the one its rail destination shows, and is slate
+   without one. Monochrome icons turn every hue slate (glyph.css). */
+.panel-header-icon {
+  border-radius: var(--glyph-radius-sm, 6px);
+  background: var(--glyph-chip-quiet, color-mix(in srgb, var(--glyph-text, var(--foreground)) 7%, transparent));
+  color: var(--glyph-icon-neutral, var(--muted-foreground));
+}
+.panel-header-icon[data-hue="glyph"] { color: var(--glyph-hue-glyph); }
+.panel-header-icon[data-hue="files"] { color: var(--glyph-hue-files); }
+.panel-header-icon[data-hue="scm"] { color: var(--glyph-hue-scm); }
+.panel-header-icon[data-hue="connect"] { color: var(--glyph-hue-connect); }
+.panel-header-icon[data-hue="flow"] { color: var(--glyph-hue-flow); }
+.panel-header-icon[data-hue="notes"] { color: var(--glyph-hue-notes); }
+
 /* Pixel geometry keeps compact actions readable independently of the UI font
    scale. Zero padding also prevents native button padding squeezing the SVG. */
 .panel-header-actions button {

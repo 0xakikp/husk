@@ -130,7 +130,7 @@ export function TailscaleView({
 
   return (
     <div className={cn("tailscale-surface flex h-full min-h-0 flex-col", !inline && "p-3")}>
-      <PanelHeader icon={CloudIcon} title="Tailscale" context={onlineCount + "/" + devices.length + " online · API"} actions={<>
+      <PanelHeader icon={CloudIcon} hue="connect" title="Tailscale" context={onlineCount + "/" + devices.length + " online · API"} actions={<>
         {onBack && <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowLeft01Icon} size={16} /></button>}
         <button type="button" onClick={load} disabled={loading} aria-label="Refresh Tailscale" title="Refresh" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"><HugeiconsIcon icon={RefreshIcon} size={16} className={loading ? "animate-spin" : ""} /></button>
         <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Tailscale settings" title="Settings" className="panel-header-action text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={Settings01Icon} size={16} /></button>

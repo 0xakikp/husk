@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
-import { PanelHeader, type PanelIcon } from "../shell/PanelHeader";
+import { PanelHeader, type PanelHue, type PanelIcon } from "../shell/PanelHeader";
 import { CompactButton } from "./compact-form";
 import { SHEET_HOST_ID, sheetHost, useIsSidebarSheet } from "./sheetHost";
 import "./Modal.css";
@@ -23,6 +23,7 @@ export function Modal({
   leadingAction,
   headerActions,
   icon,
+  hue,
   context,
   compact = false,
 }: {
@@ -35,6 +36,8 @@ export function Modal({
   leadingAction?: ReactNode;
   headerActions?: ReactNode;
   icon?: PanelIcon;
+  /** The header icon's identity hue, as the panel's rail destination shows it. */
+  hue?: PanelHue;
   context?: ReactNode;
   /** Shared compact form shell, opt-in so unrelated dialogs retain their layout. */
   compact?: boolean;
@@ -56,7 +59,7 @@ export function Modal({
     return (
       <div className={cn("husk-inline-panel flex h-full min-h-0 min-w-0 flex-col", className)}>
         {icon ? (
-          <PanelHeader icon={icon} title={title} context={context} actions={headerActions} />
+          <PanelHeader icon={icon} hue={hue} title={title} context={context} actions={headerActions} />
         ) : (
           <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border/40 px-2">
             {leadingAction ? <div className="flex shrink-0 items-center">{leadingAction}</div> : null}
@@ -110,7 +113,7 @@ export function Modal({
           )}
         >
           {compact && icon ? <div {...(asSheet ? {} : { "data-drag-handle": true })} className={asSheet ? undefined : "cursor-move"}>
-            <PanelHeader icon={icon} title={<DialogPrimitive.Title className="compact-title truncate">{title}</DialogPrimitive.Title>}
+            <PanelHeader icon={icon} hue={hue} title={<DialogPrimitive.Title className="compact-title truncate">{title}</DialogPrimitive.Title>}
               actions={<DialogPrimitive.Close asChild><CompactButton icon variant="ghost" aria-label="Close">×</CompactButton></DialogPrimitive.Close>} />
           </div> : <div
             {...(asSheet ? {} : { "data-drag-handle": true })}

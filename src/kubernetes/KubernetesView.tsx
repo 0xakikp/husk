@@ -427,7 +427,7 @@ export function KubernetesView({
   ) : undefined;
 
   return (
-    <Modal title="Kubernetes" icon={Database01Icon} context="Local CLI" onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
+    <Modal title="Kubernetes" icon={Database01Icon} hue="connect" context="Local CLI" onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
       <div className="k8s-surface k8s-browser">
       <details className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
         <summary className="cursor-pointer rounded">Local kubeconfig</summary>

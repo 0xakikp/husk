@@ -39,7 +39,7 @@ export function WorkflowSidebarEditor() {
   };
   return <section className="compact-panel workflow-sidebar-editor" aria-label={isCommand ? "Saved command editor" : "Workflow editor"}
     onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && !session.busy) { event.stopPropagation(); collapseWorkflowEditor(session.key); } }}>
-    <PanelHeader icon={WorkflowCircle01Icon} title={`${session.original ? "Edit" : "New"} ${itemLabel}`} actions={<CompactButton type="button" variant="ghost" icon aria-label={`Collapse ${itemLabel} editor`} title="Collapse · keep draft" disabled={session.busy} onClick={() => collapseWorkflowEditor(session.key)}><HugeiconsIcon icon={MinusSignIcon} size={13} /></CompactButton>} />
+    <PanelHeader icon={WorkflowCircle01Icon} hue="flow" title={`${session.original ? "Edit" : "New"} ${itemLabel}`} actions={<CompactButton type="button" variant="ghost" icon aria-label={`Collapse ${itemLabel} editor`} title="Collapse · keep draft" disabled={session.busy} onClick={() => collapseWorkflowEditor(session.key)}><HugeiconsIcon icon={MinusSignIcon} size={13} /></CompactButton>} />
     <div className="compact-body workflow-sidebar-editor-body">
       <WorkflowEditor key={session.key} initial={session.original} draft={session.sourceDraft} value={session.workflow} busy={session.busy}
         onChange={(workflow) => updateWorkflowEditor(session.key, workflow)} onSave={save} onCancel={() => collapseWorkflowEditor(session.key)}

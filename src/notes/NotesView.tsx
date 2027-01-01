@@ -935,6 +935,7 @@ export function NotesView({
         {/* Header */}
         <PanelHeader
           icon={NotebookIcon}
+          hue="notes"
           title="Notes"
           className={inline ? "-mx-2 -mt-2 mb-1" : "-mx-4 -mt-4 mb-1"}
           actions={

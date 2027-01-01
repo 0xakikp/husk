@@ -19,7 +19,7 @@ export function WorkflowDialog({ title, onClose, children, busy = false, variant
   // hiding, and window size changes without reading screen coordinates.
   const content = <Dialog.Content className={"compact-panel compact-dialog workflow-dialog" + (variant === "run" ? " workflow-run-dialog" : "")} aria-describedby={undefined}
     onInteractOutside={(event) => event.preventDefault()} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
-    <PanelHeader icon={WorkflowCircle01Icon} title={<Dialog.Title className="workflow-dialog-title">{title}</Dialog.Title>}
+    <PanelHeader icon={WorkflowCircle01Icon} hue="flow" title={<Dialog.Title className="workflow-dialog-title">{title}</Dialog.Title>}
       actions={<Dialog.Close asChild><CompactButton type="button" variant="ghost" icon aria-label="Close workflow window" disabled={busy}>×</CompactButton></Dialog.Close>} />
     <CompactForm className="compact-body workflow-dialog-body" tabIndex={variant === "run" ? 0 : undefined}
       role={variant === "run" ? "region" : undefined} aria-label={variant === "run" ? "Workflow review content" : undefined}>{children}</CompactForm>

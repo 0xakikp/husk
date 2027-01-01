@@ -101,7 +101,7 @@ export function RunbooksDialog({ onClose, inline, active = true, onOpenScript }:
   };
   const exportCopy = async (wf: Workflow) => { await copy(exportWorkflowJson([wf])); };
   return <>
-    {editing ? <Suspense fallback={<div className="compact-body compact-help" role="status">Opening workflow editor…</div>}><WorkflowSidebarEditor /></Suspense> : <Modal icon={WorkflowCircle01Icon} title="Workflows" context={workflows.length + " saved"} onClose={onClose} inline={inline}
+    {editing ? <Suspense fallback={<div className="compact-body compact-help" role="status">Opening workflow editor…</div>}><WorkflowSidebarEditor /></Suspense> : <Modal icon={WorkflowCircle01Icon} hue="flow" title="Workflows" context={workflows.length + " saved"} onClose={onClose} inline={inline}
       headerActions={<>
         <button ref={searchButton} type="button" aria-label="Search saved items" title="Search commands, workflows and scripts" aria-expanded={searchOpen} disabled={mode.kind !== "list"} onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setQuery(""); }} className="panel-header-action text-muted-foreground"><HugeiconsIcon icon={Search01Icon} size={16} /></button>
         <button type="button" aria-label="New workflow" title="New workflow" disabled={busy || mode.kind !== "list" || editorSession?.busy} onClick={() => editWorkflow(null)} className="panel-header-action text-muted-foreground"><HugeiconsIcon icon={Add01Icon} size={16} /></button>

@@ -190,7 +190,7 @@ export function DockerView({
   };
 
   return (
-    <Modal title="Docker" icon={ContainerIcon} context={target ? `Context ${target.context}` : "This computer’s Docker CLI"} onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
+    <Modal title="Docker" icon={ContainerIcon} hue="connect" context={target ? `Context ${target.context}` : "This computer’s Docker CLI"} onClose={onClose} inline={inline} headerActions={<>{leadingAction}{headerActions}</>}>
       <div className="docker-surface docker-browser">
       <details className="docker-source text-muted-foreground">
         <summary className="cursor-pointer rounded">{target ? `Docker context ${target.context}` : "Docker context"}</summary>

@@ -95,7 +95,7 @@ export function PortsView({
 
   return (
     <div className="utility-panel">
-      <PanelHeader icon={ComputerTerminal02Icon} title="Ports" context={`Local · ${listeners.length} listening`} actions={<>
+      <PanelHeader icon={ComputerTerminal02Icon} hue="connect" title="Ports" context={`Local · ${listeners.length} listening`} actions={<>
         <button type="button" onClick={onBack} aria-label="Back to tools" title="Back to tools" className="utility-icon-button panel-header-action">
           <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
         </button>

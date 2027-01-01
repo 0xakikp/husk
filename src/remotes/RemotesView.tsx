@@ -323,7 +323,7 @@ export function RemotesView({
 
   return (
     <>
-      <Modal title="Remotes" icon={DatabaseIcon} context={`${savedConnections.length} saved`} onClose={onClose} inline={inline} headerActions={headerActions}>
+      <Modal title="Remotes" icon={DatabaseIcon} hue="connect" context={`${savedConnections.length} saved`} onClose={onClose} inline={inline} headerActions={headerActions}>
         <HuskContextMenu>
           <HuskContextMenuTrigger asChild>
             <div className="remote-view min-h-full min-w-0">

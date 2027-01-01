@@ -144,6 +144,7 @@ export function ConnectionDialog({
     <Modal
       compact
       icon={ComputerTerminal02Icon}
+      hue="connect"
       title={existing ? "Edit Connection" : "New SSH Connection"}
       onClose={onClose}
       className="max-w-lg"

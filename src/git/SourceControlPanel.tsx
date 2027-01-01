@@ -555,7 +555,7 @@ function RepositoryPanel({ workspace, opened, initialMessage, onMessage, onClose
   const ready = Boolean(workspace) && !loading && !error && Boolean(snapshot);
   const conflictCount = conflicts.length ? ` · ${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"}` : "";
   const body = <div className="git-panel">
-    {inline ? <PanelHeader icon={FolderGitTwoIcon} title="Git" actions={actions} /> : <div className="git-dialog-tools">{actions}</div>}
+    {inline ? <PanelHeader icon={FolderGitTwoIcon} hue="scm" title="Git" actions={actions} /> : <div className="git-dialog-tools">{actions}</div>}
     {!ready && back}
     {!workspace ? <div className="git-panel-empty">Open a local folder to use source control.</div> : loading ? <div className="git-panel-empty" role="status">Loading repository…</div>
       : error ? <div className="git-panel-empty" role="alert"><strong>Could not read repository</strong><p>{error}</p><button type="button" className="git-button" onClick={() => void refresh()}>Retry</button></div>

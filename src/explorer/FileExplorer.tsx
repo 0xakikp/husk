@@ -325,6 +325,7 @@ export function FileExplorer({
     <div className="explorer">
       <PanelHeader
         icon={remoteHost ? GlobalIcon : FolderTreeIcon}
+        hue={remoteHost ? "connect" : "files"}
         title={<span title={locationDescription}>Files</span>}
         actions={
           <>
