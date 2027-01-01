@@ -11,6 +11,8 @@ import { clearState, markDeleted, markModified, markNew, markSaved } from "../ed
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { keepPreview, setPresentation, type Preview } from "../browser/previewStore";
 import { FILL } from "../browser/viewport";
+import { BRAND } from "../brand/brand";
+import { CommandCenterContext, commandCenterShortcut } from "./menuShortcuts";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => undefined) }));
 vi.mock("../browser/previewStore", async (importOriginal) => ({
@@ -941,4 +943,64 @@ it("draws identity hues on icon colour only, keeps generic controls slate and ce
   expect(controls.match(/height: var\(--glyph-control-md\);/g)).toHaveLength(2);
   expect(controls).not.toMatch(/margin-bottom|29px/);
   expect(shell).not.toMatch(/\.husk-tab-trailing \{/);
+});
+
+it("ends every tab menu with the Command Center when the workspace offers it, and Recall only on the active terminal tab", async () => {
+  const open = vi.fn();
+  const onOpenTermHistory = vi.fn();
+  const props = tabBarProps({
+    termTabs: [
+      { id: 1, title: "api", root: { kind: "leaf", id: 1 }, focused: 1 },
+      { id: 2, title: "relay", root: { kind: "split", id: 9, dir: "row", ratio: 0.5, a: { kind: "leaf", id: 2 }, b: { kind: "leaf", id: 3 } }, focused: 3 },
+    ],
+    openFiles: [{ path: "/w/a.ts", name: "a.ts" }],
+    settingsOpen: true, aiOpen: true,
+    active: { kind: "term", id: 2 },
+    onOpenTermHistory,
+  });
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (item: Element) => [...item.childNodes]
+    .filter((node) => !(node instanceof Element && node.getAttribute("aria-hidden") === "true")).map((node) => node.textContent).join("").trim();
+  const items = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
+  const labels = () => items().map(label);
+  const menuOn = (target: Element) => act(async () => target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  const dismiss = () => act(async () => { document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  const tab = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((node) => node.getAttribute("aria-label")?.startsWith(name))!;
+
+  // Without a provider, neither entry: the existing menus are unchanged.
+  await act(async () => root.render(createElement(TabBar, tabBarProps({ ...props, onOpenTermHistory: undefined }))));
+  await menuOn(tab("relay"));
+  expect(labels()).not.toContain("Command Center…");
+  expect(labels()).not.toContain("Search command history…");
+  await dismiss();
+
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(TabBar, props))));
+  // The active terminal tab: both, after the tab's own actions, Recall aimed at its focused pane.
+  await menuOn(tab("relay"));
+  expect(labels().slice(-2)).toEqual(["Command Center…", "Search command history…"]);
+  expect(labels().filter((entry) => entry === "Command Center…")).toHaveLength(1);
+  expect(items().slice(-2)[0]!.previousElementSibling?.className).toBe("husk-context-menu-separator");
+  const recall = items().slice(-1)[0]!;
+  expect(recall.getAttribute("aria-keyshortcuts")).toBe("Control+R");
+  expect(recall.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe("Ctrl+R");
+  await act(async () => recall.click());
+  expect(onOpenTermHistory).toHaveBeenCalledExactlyOnceWith(3);
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+
+  // Another terminal, a file, Settings, Ask Glyph and the strip: the Command Center alone.
+  for (const target of [tab("api"), tab("a.ts"), tab("Settings"), tab(BRAND.ask), container.querySelector(".husk-tab-new")!]) {
+    await menuOn(target);
+    expect(labels().slice(-1)[0], target.getAttribute("aria-label") ?? "strip").toBe("Command Center…");
+    expect(labels()).not.toContain("Search command history…");
+    await dismiss();
+  }
+  await menuOn(tab("api"));
+  const center = items().slice(-1)[0]!;
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(props.onSelectTerm).not.toHaveBeenCalled();
+  expect(props.onNewTerm).not.toHaveBeenCalled();
 });

@@ -11,6 +11,7 @@ import { getSessionOutline, showSessionOutlineView, toggleSessionOutline, useSes
 import "./shell/FocusMode.css";
 import { usePendingReviewCount } from "./ai/pendingReviewCount";
 import { appModifier, globalTabShortcutAllowed, isReopenClosedShortcut } from "./shell/shortcutScope";
+import { CommandCenterContext } from "./shell/menuShortcuts";
 import { SPLIT_YIELD_QUERY, showSidebarState, sidebarVisible, sidebarYields, toggleSidebarState } from "./shell/sidebarYield";
 import { TabBar } from "./shell/TabBar";
 import { useCompactWorkspace, useMediaQuery } from "./shell/useCompactWorkspace";
@@ -65,7 +66,7 @@ import { useActiveSshHost, setActiveSshHost } from "./remote/store";
 import { remoteLabelForHost } from "./remote/remoteTarget";
 import type { OpenPanelKind } from "./git/types";
 import { readActiveTerminal, getActiveTerminalExit, subscribeTerminalState, focusActiveTerminal } from "./ai/terminalContext";
-import { listTerminalWork, openActiveTerminalLogs } from "./terminal/registry";
+import { listTerminalWork, openActiveTerminalLogs, openTerminalHistory } from "./terminal/registry";
 import { loadAccounts as loadTotpAccounts } from "./totp/store";
 import { useLauncherItems, type LauncherCtx } from "./command-palette/useLauncherItems";
 import { legacySavedFixCommands } from "./workflows/legacySavedFixes";
@@ -305,6 +306,8 @@ function App() {
   const { isOpen: welcomeOpen, show: showWelcome, dismiss: dismissWelcome, pause: pauseWelcome, startsAtHome } = useStartupWelcome();
   const welcomeWorkspacePath = useWorkspaceRoot();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /* One stable opener for the context menus (shell/menuShortcuts.ts). */
+  const openCommandCenter = useCallback(() => setPaletteOpen(true), []);
   const [paletteInput, setPaletteInput] = useState("");
   /* What the field holds when the palette next opens: `tabs: ` for the Tab
      Navigator, otherwise nothing. Cleared on close, so Cmd+K opens empty. */
@@ -1701,6 +1704,9 @@ function App() {
           context={headerContext(activeKind, activeFile, remoteHost)}
         />
 
+        {/* The context menus in the workspace end with the Command Center; the
+            dialogs outside <main> keep their own focus and offer none. */}
+        <CommandCenterContext.Provider value={openCommandCenter}>
         <main className="precision-workspace zoom-content relative flex min-h-0 flex-1 overflow-hidden">
           <SidebarHost
             onOpenSettings={openSettings}
@@ -1780,6 +1786,7 @@ function App() {
               onShowAllTabs={() => showAllTabs()}
               onCloseTerms={closeTerminalTabs}
               onCloseFiles={closeFileTabs}
+              onOpenTermHistory={openTerminalHistory}
               paneControls={paneControls}
               focusMode={focusMode}
               focusNavigatorOpen={paletteOpen && parseQuery(paletteInput).kind === "tab"}
@@ -1849,6 +1856,7 @@ function App() {
             )}
           </div><div ref={setContextSlot} className="precision-context-slot" style={{ display: "contents" }} /></WorkflowWorkspace>
         </main>
+        </CommandCenterContext.Provider>
         <WorkspaceFooter
           activeKind={activeKind}
           activeLeafId={term.tabs.find((tab) => tab.id === term.activeId)?.focused ?? null}

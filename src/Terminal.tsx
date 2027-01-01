@@ -44,7 +44,9 @@ import { showVaultCaptureToast } from "./notes/captureToast";
 import { formatTerminalRun, formatTerminalSelection } from "./notes/terminalCapture";
 import { toast } from "./toast";
 import { copyMenuText } from "./components/copyMenuText";
+import { HuskContextMenuShortcut } from "./components/HuskContextMenu";
 import { useMenuPosition } from "./components/useMenuPosition";
+import { commandCenterShortcut, historyShortcut, useOpenCommandCenter } from "./shell/menuShortcuts";
 import { clearMenuTypeahead, createMenuTypeahead, handleMenuKey } from "./components/menuNavigation";
 import { AppearanceMenuTrigger, AppearanceSubmenu } from "./terminal/TerminalAppearanceMenu";
 import { requestWorkflowCapture } from "./workflows/captureRequest";
@@ -155,6 +157,7 @@ export function TerminalView({
     draft: string;
   } | null>(null);
   const prefs = usePrefs();
+  const openCommandCenter = useOpenCommandCenter();
   const terminalTheme = useMemo(
     () => buildTerminalTheme(prefs.terminalTheme, prefs.theme === "dark", prefs.background?.enabled, prefs.accentColor, prefs.darkTheme),
     [prefs.terminalTheme, prefs.theme, prefs.background?.enabled, prefs.accentColor, prefs.darkTheme],
@@ -1000,8 +1003,9 @@ export function TerminalView({
               onClick={() => { setMenu(null); openNavigation(); }}>
               Navigate output…
             </button>
-            <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); openHistory(); }}>
-              History…
+            <button type="button" role="menuitem" className="ectx-item flex items-center gap-2" aria-keyshortcuts={historyShortcut().aria}
+              onClick={() => { setMenu(null); openHistory(); }}>
+              Search command history…<HuskContextMenuShortcut>{historyShortcut().label}</HuskContextMenuShortcut>
             </button>
             {onOpenLogs && <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onOpenLogs(leafId); }}>Open terminal logs</button>}
             {menu.selectedText || menu.recentRun ? (
@@ -1056,6 +1060,15 @@ export function TerminalView({
               <button type="button" role="menuitem" className="ectx-item" onClick={() => { setMenu(null); onClose(); }}>
                 Close pane
               </button>
+            ) : null}
+            {openCommandCenter ? (
+              <>
+                <div className="ectx-separator" role="separator" />
+                <button type="button" role="menuitem" className="ectx-item flex items-center gap-2" aria-keyshortcuts={commandCenterShortcut().aria}
+                  onClick={() => { setMenu(null); openCommandCenter(); }}>
+                  Command Center…<HuskContextMenuShortcut>{commandCenterShortcut().label}</HuskContextMenuShortcut>
+                </button>
+              </>
             ) : null}
           </div>
           {appearanceMenu ? (

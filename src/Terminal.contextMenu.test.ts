@@ -48,6 +48,7 @@ import { stageScreenCommand } from "./terminal/stageScreenCommand";
 import { clearWorkflowCaptureRequest, getWorkflowCaptureRequest } from "./workflows/captureRequest";
 import { checkSessionHealth, createSession, restartSession, setSessionActive, setSessionCallbacks, setSessionFocused, setSessionVisible } from "./terminal/registry";
 import { disposeTerminalWelcome, getTerminalWelcome, initializeTerminalWelcome, observeTerminalWelcomePrompt } from "./terminal/terminalWelcomeState";
+import { CommandCenterContext, commandCenterShortcut } from "./shell/menuShortcuts";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -73,18 +74,22 @@ afterEach(async () => {
   for (const leafId of state.handles.keys()) disposeTerminalWelcome(leafId);
 });
 
-async function render(leafIds = [73]) {
+async function render(leafIds = [73], openCommandCenter: (() => void) | null = null) {
   leafIds.forEach(handle);
-  await act(async () => root.render(createElement("div", {}, ...leafIds.map((leafId, index) => createElement(TerminalView, {
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: openCommandCenter }, createElement("div", {}, ...leafIds.map((leafId, index) => createElement(TerminalView, {
     key: leafId, leafId, active: index === leafIds.length - 1, canClose: true, onClose: vi.fn(), onSplit: vi.fn(),
-  })))));
+  }))))));
 }
 async function openMenu(index = 0) {
   const terminal = container.querySelectorAll(".terminal-host")[index]; expect(terminal).toBeDefined();
   await act(async () => terminal.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 })));
 }
+/** An entry's label: its text without the shortcut hint, which is aria-hidden. */
+const menuLabel = (item: Element) => [...item.childNodes]
+  .filter((node) => !(node instanceof Element && node.getAttribute("aria-hidden") === "true")).map((node) => node.textContent).join("").trim();
+const menuLabels = () => [...container.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].map(menuLabel);
 function menuButton(label: string) {
-  const button = [...container.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((item) => item.textContent?.trim() === label);
+  const button = [...container.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((item) => menuLabel(item) === label);
   expect(button, `Expected context-menu action: ${label}`).toBeDefined(); return button!;
 }
 function expectNoShellMutation() {
@@ -442,9 +447,35 @@ it("copies the clicked pane's last command without writing to either shell", asy
 
 it("keeps standard context actions available with AI disabled", async () => {
   await render(); await openMenu();
-  for (const label of ["Copy", "Paste", "Select all", "Clear screen", "Erase scrollback…", "Find…", "History…", "Split right", "Split down", "Close pane"]) expect(menuButton(label).disabled).toBe(false);
-  await act(async () => menuButton("History…").click());
+  for (const label of ["Copy", "Paste", "Select all", "Clear screen", "Erase scrollback…", "Find…", "Search command history…", "Split right", "Split down", "Close pane"]) expect(menuButton(label).disabled).toBe(false);
+  await act(async () => menuButton("Search command history…").click());
   expect(getShellHistory).toHaveBeenCalledOnce(); expect(container.querySelector('[data-testid="history-panel"]')).not.toBeNull();
+  expectNoShellMutation();
+});
+
+it("names Recall with its Ctrl+R chord, kept out of the entry's name, and offers no Command Center where none is provided", async () => {
+  await render(); await openMenu();
+  const history = menuButton("Search command history…");
+  expect(history.getAttribute("aria-keyshortcuts")).toBe("Control+R");
+  expect(history.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe("Ctrl+R");
+  expect(history.querySelector('[data-slot="context-menu-shortcut"]')?.getAttribute("aria-hidden")).toBe("true");
+  expect(menuLabels()).not.toContain("Command Center…");
+  expect(menuLabels().filter((label) => label === "Search command history…")).toHaveLength(1);
+});
+
+it("ends with the Command Center, once, when the workspace offers it, closing the menu before the palette opens", async () => {
+  const open = vi.fn();
+  await render([73], open); await openMenu();
+  expect(menuLabels().slice(-1)[0]).toBe("Command Center…");
+  expect(menuLabels().filter((label) => label === "Command Center…")).toHaveLength(1);
+  const item = menuButton("Command Center…");
+  expect(item.previousElementSibling?.getAttribute("role")).toBe("separator");
+  expect(item.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(item.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => item.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+  expect(getShellHistory).not.toHaveBeenCalled();
   expectNoShellMutation();
 });
 

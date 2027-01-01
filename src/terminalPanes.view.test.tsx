@@ -27,9 +27,11 @@ vi.mock("./Terminal", async () => {
 });
 vi.mock("./terminal/registry", () => ({
   getSessionHandle: vi.fn((leafId: number) => state.handles.get(leafId)),
+  openTerminalHistory: vi.fn(() => true),
 }));
 
 import { PaneView, type Pane } from "./terminalPanes";
+import { CommandCenterContext, commandCenterShortcut } from "./shell/menuShortcuts";
 
 const layout: Pane = {
   kind: "split", id: 100, dir: "row", ratio: 0.5,
@@ -387,4 +389,27 @@ it("does not begin dragging a split with no usable space", async () => {
   expect((await pointer(control, "pointerdown")).defaultPrevented).toBe(false);
   expect(control.dataset.dragging).toBeUndefined(); expect(capture.setPointerCapture).not.toHaveBeenCalled();
   await pointer(window, "pointermove", { clientX: 390 }); expect(ops.onRatio).not.toHaveBeenCalled();
+});
+
+it("ends a divider's menu with the Command Center where the workspace offers it, but never Recall, which needs one pane", async () => {
+  const open = vi.fn();
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(PaneView, { node: layout, ...ops }))));
+  const divider = host.querySelector<HTMLElement>(".pane-divider.row")!;
+  await act(async () => divider.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  // The label without the shortcut hint, which is aria-hidden.
+  const label = (node: Element) => [...node.childNodes]
+    .filter((child) => !(child instanceof Element && child.getAttribute("aria-hidden") === "true")).map((child) => child.textContent).join("").trim();
+  expect(items.map(label)).toEqual(["Balance panes", "Give left two thirds", "Give right two thirds", "Command Center…"]);
+  const center = items.slice(-1)[0]!;
+  expect(center.previousElementSibling?.getAttribute("role")).toBe("separator");
+  expect(center.getAttribute("aria-keyshortcuts")).toBe(commandCenterShortcut().aria);
+  expect(center.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe(commandCenterShortcut().label);
+  await act(async () => center.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith();
+  expect(ops.onRatio).not.toHaveBeenCalled();
+  // Without a provider the divider's menu is as before.
+  await act(async () => root.render(createElement(PaneView, { node: layout, ...ops })));
+  await act(async () => host.querySelector<HTMLElement>(".pane-divider.row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(label)).toEqual(["Balance panes", "Give left two thirds", "Give right two thirds"]);
 });

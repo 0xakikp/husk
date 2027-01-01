@@ -1,7 +1,8 @@
-import { getSessionHandle } from "./registry";
+import { getSessionHandle, openTerminalHistory } from "./registry";
 import { askAboutFocusedTerminal } from "../ai/bubbleStore";
 import { usePrefs } from "../settings/preferences";
 import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator, HuskContextMenuTrigger } from "../components/HuskContextMenu";
+import { commandCenterShortcut, historyShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 
 /** Pane chrome is outside xterm: it never becomes terminal output or history. */
 export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, onSplit, onOpenLogs, maximized, onToggleMaximize, onMoveToTab }: {
@@ -17,6 +18,7 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
   onMoveToTab?: () => void;
 }) {
   const aiEnabled = usePrefs().aiEnabled;
+  const openCommandCenter = useOpenCommandCenter();
   const focusPane = () => {
     onFocus();
     getSessionHandle(leafId)?.focus();
@@ -81,6 +83,11 @@ export function TerminalPaneHeader({ leafId, label, active, onFocus, onClose, on
       <HuskContextMenuItem onSelect={() => onSplit("col")}>Split down</HuskContextMenuItem>
       <HuskContextMenuSeparator />
       <HuskContextMenuItem danger onSelect={onClose}>Close pane</HuskContextMenuItem>
+      {(openCommandCenter || active) && <HuskContextMenuSeparator />}
+      {openCommandCenter && <HuskContextMenuItem shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>}
+      {/* Recall takes the Ctrl+R path (registry.openTerminalHistory), which only
+          the active pane's view answers, so another pane's header leaves it out. */}
+      {active && <HuskContextMenuItem shortcut={historyShortcut()} onSelect={() => openTerminalHistory(leafId)}>Search command history…</HuskContextMenuItem>}
     </HuskContextMenuContent>
   </HuskContextMenu>;
 }

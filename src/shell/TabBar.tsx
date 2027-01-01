@@ -34,10 +34,12 @@ import "../browser/previewTabs.css";
 import { TAB_INDICATOR_WORDS, useTabIndicators, type TabIndicator, type TabIndicators } from "./tabIndicators";
 import { bulkCloseTargets, type BulkCloseMode } from "./bulkClose";
 import {
+  HuskContextMenuShortcut,
   huskContextMenuContentClass,
   huskContextMenuDangerClass,
   huskContextMenuItemClass,
 } from "../components/HuskContextMenu";
+import { commandCenterShortcut, historyShortcut, useOpenCommandCenter } from "./menuShortcuts";
 import "./TabBar.css";
 import { BRAND } from "../brand/brand";
 import { IS_MAC } from "@/lib/platform";
@@ -409,6 +411,7 @@ export function TabBar({
   onShowAllTabs,
   onCloseTerms,
   onCloseFiles,
+  onOpenTermHistory,
   focusMode = false,
   focusNavigatorOpen = false,
   onExitFocus,
@@ -456,6 +459,9 @@ export function TabBar({
   onCloseTerms?: (id: number, mode: BulkCloseMode) => unknown;
   /** Close other editor tabs, or those to the right of `path`. */
   onCloseFiles?: (path: string, mode: BulkCloseMode) => unknown;
+  /** Recall for a terminal tab's focused pane (registry.openTerminalHistory).
+   *  Offered on the active tab only: its pane is the one with a view listening. */
+  onOpenTermHistory?: (leafId: number) => void;
   /** True terminal Focus Mode: the bar is the only chrome. FocusBar's row,
    *  with the Focus Capsule, replaces the strip and carries the window's drag
    *  region and controls, and Exit Focus. */
@@ -478,6 +484,8 @@ export function TabBar({
   const menuFile = menu?.kind === "file" ? openFiles.find(f => f.path === menu.path) : undefined;
   const menuTerm = menu?.kind === "term" ? termTabs.find(t => t.id === menu.id) : undefined;
   const menuPreview = menu?.kind === "preview" ? previews.find((preview) => preview.id === menu.preview) : undefined;
+  const openCommandCenter = useOpenCommandCenter();
+  const recallLeaf = menuTerm && onOpenTermHistory && active.kind === "term" && active.id === menuTerm.id ? menuTerm.focused : null;
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {
@@ -1275,6 +1283,19 @@ export function TabBar({
                       </button>;
                     });
                   })() : null}
+                  {openCommandCenter || recallLeaf !== null ? (
+                    <>
+                      <div className="husk-context-menu-separator" />
+                      {openCommandCenter && <button type="button" role="menuitem" className={huskContextMenuItemClass} aria-keyshortcuts={commandCenterShortcut().aria}
+                        onClick={() => { setMenu(null); openCommandCenter(); }}>
+                        <span className="flex-1 text-left">Command Center…</span><HuskContextMenuShortcut>{commandCenterShortcut().label}</HuskContextMenuShortcut>
+                      </button>}
+                      {recallLeaf !== null && <button type="button" role="menuitem" className={huskContextMenuItemClass} aria-keyshortcuts={historyShortcut().aria}
+                        onClick={() => { setMenu(null); onOpenTermHistory?.(recallLeaf); }}>
+                        <span className="flex-1 text-left">Search command history…</span><HuskContextMenuShortcut>{historyShortcut().label}</HuskContextMenuShortcut>
+                      </button>}
+                    </>
+                  ) : null}
                 </div>
               </>,
               document.body,

@@ -3,7 +3,8 @@ import { TerminalView } from "./Terminal";
 import { resolveTerminalLaunchCwd } from "./terminal/launchOptions";
 import { TerminalPaneHeader } from "./terminal/TerminalPaneHeader";
 import { findLeaf } from "./terminal/paneUtils";
-import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuTrigger } from "./components/HuskContextMenu";
+import { HuskContextMenu, HuskContextMenuContent, HuskContextMenuItem, HuskContextMenuSeparator, HuskContextMenuTrigger } from "./components/HuskContextMenu";
+import { commandCenterShortcut, useOpenCommandCenter } from "./shell/menuShortcuts";
 import { createScrollbackKey, isScrollbackKey } from "./terminal/scrollbackIdentity";
 
 /** A tab's terminals form a binary tree: leaves are terminals, splits divide
@@ -205,6 +206,7 @@ function SplitView({
   ops: Ops;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const openCommandCenter = useOpenCommandCenter();
   const onRatioRef = useRef(ops.onRatio);
   onRatioRef.current = ops.onRatio;
   const dragRef = useRef<{
@@ -315,6 +317,11 @@ function SplitView({
                 : (node.dir === "row" ? "Give right two thirds" : "Give bottom two thirds")}
             </HuskContextMenuItem>
           ))}
+          {/* A divider sits between two panes, so Recall, which needs one, is not offered here. */}
+          {openCommandCenter && <>
+            <HuskContextMenuSeparator />
+            <HuskContextMenuItem shortcut={commandCenterShortcut()} onSelect={() => openCommandCenter()}>Command Center…</HuskContextMenuItem>
+          </>}
         </HuskContextMenuContent>
       </HuskContextMenu>
       <div className="pane-slot" style={slotStyle(node.b, 1 - node.ratio)}>

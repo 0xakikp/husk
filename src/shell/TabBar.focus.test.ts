@@ -12,6 +12,7 @@ vi.mock("@/lib/platform", () => ({
 }));
 
 import { TabBar } from "./TabBar";
+import { CommandCenterContext } from "./menuShortcuts";
 import { completeTerminalStatusCommand, disposeTerminalStatus, initializeTerminalStatus, startTerminalStatusCommand } from "../terminal/statusBarState";
 import { clearState, markModified, markSaved } from "../editor/dirtyStore";
 import { BRAND } from "../brand/brand";
@@ -204,4 +205,24 @@ it("gives the Focus bar on macOS the title bar's traffic-light inset in the clas
   expect(Number(header)).toBeGreaterThanOrEqual(78);
   expect(inset("src/shell/TabBar.css", ".husk-tab-bar.husk-tab-bar-focus-mac")).toBe(header);
   expect(inset("src/shell/FocusBar.css", ".husk-tab-bar[data-focus-mode].husk-tab-bar-focus-mac")).toBe(header);
+});
+
+it("writes the Command Center chord in a tab's menu as the platform does", async () => {
+  const open = vi.fn();
+  const show = () => act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open }, createElement(TabBar, props()))));
+  const entry = async () => {
+    await act(async () => container.querySelector<HTMLElement>('[role="tab"]')!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.startsWith("Command Center…"))!;
+  };
+  await show();
+  let item = await entry();
+  expect(item.getAttribute("aria-keyshortcuts")).toBe("Meta+K");
+  expect(item.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe("⌘K");
+  await act(async () => root.unmount());
+  platform.mac = false;
+  root = createRoot(container);
+  await show();
+  item = await entry();
+  expect(item.getAttribute("aria-keyshortcuts")).toBe("Control+K");
+  expect(item.querySelector('[data-slot="context-menu-shortcut"]')?.textContent).toBe("Ctrl+K");
 });
