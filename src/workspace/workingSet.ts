@@ -1,10 +1,11 @@
 /* Working set (Phase 08B): the files that matter in this workspace right now.
  *
- * Built only from existing sources, with no new store:
+ * Built only from existing sources, with no new store, and in this order of
+ * strength (a file appears once, in the first group that holds it):
  *   pinned     file bookmarks under the workspace root (src/bookmarks/store.ts)
  *   open       editor tabs under the root
+ *   suggested  files git reports as changed ("Changed"; optional)
  *   recent     palette frecency records for `file:` ids (src/command-palette/history.ts)
- *   suggested  files git reports as changed (optional; labelled as suggestions)
  *
  * Paths only: nothing here reads file contents, and nothing is sent to AI. */
 
@@ -64,11 +65,8 @@ export function buildWorkingSet(input: {
     if (!inside(root, path) || !take(path)) continue;
     empty.open.push({ path, name: baseName(path), kind: "open", detail: relative(root, path), git: git(path) });
   }
-  for (const recent of [...input.recents].sort((a, b) => b.lastUsed - a.lastUsed)) {
-    if (empty.recent.length >= WORKING_SET_LIMITS.recent) break;
-    if (!inside(root, recent.path) || !take(recent.path)) continue;
-    empty.recent.push({ path: recent.path, name: baseName(recent.path), kind: "recent", detail: relative(root, recent.path), git: git(recent.path) });
-  }
+  // Work in progress outranks history: a changed file you also opened
+  // recently is listed under Changed, with its status.
   if (input.suggestions !== false) {
     for (const [path, code] of Object.entries(input.changes ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       if (empty.suggested.length >= WORKING_SET_LIMITS.suggested) break;
@@ -76,6 +74,11 @@ export function buildWorkingSet(input: {
       if (code === "D" || !inside(root, path) || !take(path)) continue;
       empty.suggested.push({ path, name: baseName(path), kind: "suggested", detail: relative(root, path), git: git(path) });
     }
+  }
+  for (const recent of [...input.recents].sort((a, b) => b.lastUsed - a.lastUsed)) {
+    if (empty.recent.length >= WORKING_SET_LIMITS.recent) break;
+    if (!inside(root, recent.path) || !take(recent.path)) continue;
+    empty.recent.push({ path: recent.path, name: baseName(recent.path), kind: "recent", detail: relative(root, recent.path), git: git(recent.path) });
   }
   return empty;
 }

@@ -31,6 +31,16 @@ describe("buildWorkingSet", () => {
     expect(set.suggested.map((item) => [item.name, item.git])).toEqual([["new.ts", { code: "U", label: "Untracked" }], ["cache.ts", { code: "M", label: "Modified" }]]);
   });
 
+  it("lists a changed file you also opened recently under Changed, where its status belongs", () => {
+    const set = buildWorkingSet({
+      root, pins: [], openFiles: [],
+      recents: [{ path: `${root}/src/cache.ts`, lastUsed: 9 }, { path: `${root}/src/api.ts`, lastUsed: 5 }],
+      changes: { [`${root}/src/cache.ts`]: "M" },
+    });
+    expect(set.suggested.map((item) => [item.name, item.git?.code])).toEqual([["cache.ts", "M"]]);
+    expect(set.recent.map((item) => item.name)).toEqual(["api.ts"]);
+  });
+
   it("orders recents newest first, caps each group and can omit suggestions", () => {
     const recents = Array.from({ length: 10 }, (_, index) => ({ path: `${root}/r${index}.ts`, lastUsed: index }));
     const changes = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`${root}/c${index}.ts`, "M"]));
