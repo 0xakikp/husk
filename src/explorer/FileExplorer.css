@@ -34,7 +34,7 @@
 /* Files and Contents are the Command Center's filter chips; the field below
    is the shared inline search field (glyph.css "Search"). */
 .files-search-modes { display:flex; align-items:center; gap:4px; margin-bottom:8px; }
-.files-search-modes button:not(.files-search-close) { min-height:24px; padding:0 9px; border:0; border-radius:var(--glyph-radius-sm); background:var(--glyph-search-hover, transparent); color:var(--muted-foreground); font:500 11.5px/1.2 var(--font-sans); transition:background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
+.files-search-modes button:not(.files-search-close) { min-height:24px; padding:0 9px; border:0; border-radius:var(--glyph-radius-sm); background:var(--glyph-search-hover, transparent); color:var(--muted-foreground); font:var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.2 var(--font-sans); transition:background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
 .files-search-modes button:not(.files-search-close):hover { color:var(--foreground); }
 .files-search-modes button[aria-pressed="true"] { color:var(--text-strong, var(--foreground)); background:var(--glyph-search-selected, var(--hover)); }
 .files-search-modes .files-search-close, .files-parent-action { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:28px; height:28px; flex:0 0 28px; padding:0; border:0; border-radius:var(--glyph-radius-sm); }
