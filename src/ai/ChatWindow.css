@@ -276,6 +276,8 @@
   box-shadow: var(--elev-2);
   font-size: 12px;
 }
+/* The docked model menu's rows (TerminalAiComposer.css): the row scale, the
+   pointer's row tone, and the selection material in the selection ink. */
 .chat-popout .popout-model-menu > button {
   display: flex;
   width: 100%;
@@ -283,11 +285,14 @@
   gap: 10px;
   padding: 6px 8px;
   border-radius: var(--glyph-radius-sm);
+  color: var(--glyph-text, var(--text));
+  font: var(--glyph-type-row, 13px)/1.35 var(--glyph-ui, var(--font-sans));
   text-align: left;
 }
-.chat-popout .popout-model-menu > button:hover,
-.chat-popout .popout-model-menu > button.is-active { background: color-mix(in srgb, currentColor 8%, transparent); }
-.chat-popout .popout-model-menu small { opacity: 0.55; }
+.chat-popout .popout-model-menu > button:hover:not(:disabled) { background: var(--glyph-side-row-hover, color-mix(in srgb, currentColor 8%, transparent)); color: var(--glyph-text, var(--text)); }
+.chat-popout .popout-model-menu > button.is-active,
+.chat-popout .popout-model-menu > button.is-active:hover:not(:disabled) { background: var(--glyph-selection, color-mix(in srgb, currentColor 8%, transparent)); color: var(--glyph-side-row-selected-ink, var(--glyph-accent, var(--text))); }
+.chat-popout .popout-model-menu small { color: var(--glyph-secondary, var(--text-muted)); font-size: var(--glyph-type-meta, 11px); }
 .chat-popout .popout-model-menu p { margin: 4px 6px; line-height: 1.45; }
 .chat-popout .popout-model-actions { display: flex; justify-content: flex-end; gap: 6px; margin: 8px 4px 2px; }
 .chat-popout .popout-model-actions .is-primary { background: var(--glyph-accent, var(--accent)); color: var(--glyph-ink, var(--primary-foreground)); border-radius: var(--glyph-radius-sm); padding: 0 10px; }
