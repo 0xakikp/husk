@@ -37,6 +37,7 @@
 
   :root :is(
     .wf-library-action, .panel-header-action, .ai-session-action, .ai-session-heading-actions button,
+    .tools-hub-text-button, .wf-library-search-clear,
     .husk-header-actions button, .husk-tab-new, .husk-tab-close,
     .notes-icon-action, .notes-editor-action, .git-icon-button, .git-file-action,
     .remote-connection-action, .sftp-icon-action, .k8s-icon-action, .totp-icon-action,

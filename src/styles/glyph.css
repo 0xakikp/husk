@@ -381,6 +381,10 @@ html[data-glyph][data-motion="off"] {
   /* The selected name: the Glyph accent, deepened in Light, which holds AA on
      the selection for every personal accent (glyphAppearances.test.ts). */
   --glyph-side-row-selected-ink: var(--glyph-accent);
+  /* Row text, a step quieter than full ink; and the quiet chip fill used by
+     small status and mode chips. */
+  --glyph-side-row-ink: color-mix(in srgb, var(--glyph-text) 86%, var(--chrome-surface));
+  --glyph-chip-quiet: color-mix(in srgb, var(--glyph-text) 7%, transparent);
 }
 [data-glyph="pitch-black"] { --glyph-side-row-selected: var(--pitch-selection, var(--glyph-selection)); }
 /* Git status letters in sidebar lists (the Files tree, Working Set, Source
