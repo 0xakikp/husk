@@ -21,12 +21,12 @@ describe("where the outline goes", () => {
   });
 
   it("stands right of a left-docked chat while both leave the terminal its minimum", () => {
-    // 288 outline + 280 chat minimum + 480 terminal minimum, then narrower down to 240.
+    // 288 outline + 280 chat minimum + 8 gap + 480 terminal minimum, then narrower down to 240.
     const left = { ...base, composerOpen: true, composerDock: "left" as const };
-    expect(outlineLayout({ ...left, frameWidth: 1048 })).toEqual({ placement: "shown", width: 288, maxWidth: 288 });
-    expect(outlineLayout({ ...left, frameWidth: 1047 })).toEqual({ placement: "shown", width: 287, maxWidth: 287 });
-    expect(outlineLayout({ ...left, frameWidth: 1000 })).toEqual({ placement: "shown", width: OUTLINE_MIN_WIDTH, maxWidth: OUTLINE_MIN_WIDTH });
-    expect(outlinePlacement({ ...left, frameWidth: 999 })).toBe("narrow");
+    expect(outlineLayout({ ...left, frameWidth: 1056 })).toEqual({ placement: "shown", width: 288, maxWidth: 288 });
+    expect(outlineLayout({ ...left, frameWidth: 1055 })).toEqual({ placement: "shown", width: 287, maxWidth: 287 });
+    expect(outlineLayout({ ...left, frameWidth: 1008 })).toEqual({ placement: "shown", width: OUTLINE_MIN_WIDTH, maxWidth: OUTLINE_MIN_WIDTH });
+    expect(outlinePlacement({ ...left, frameWidth: 1007 })).toBe("narrow");
   });
 
   it("keeps the terminal's minimum, more when it is split into columns, giving up its own width first", () => {

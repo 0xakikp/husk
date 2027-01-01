@@ -86,6 +86,10 @@ it("parts the rail, the sidebar, the well and the contextual panel by one shell 
   expect(host).not.toMatch(/pitch-black"\] \.precision-sidebar-resize/);
   expect(host).toMatch(/\.is-compact \.precision-sidebar-panel \{[^}]*left: calc\(var\(--sidebar-rail-edge\) \+ var\(--shell-gap, var\(--glyph-surface-gap\)\)\);/);
   expect(precision).toMatch(/\.precision-workspace \.workflow-workspace-content \{\s*column-gap: var\(--shell-gap\);\s*padding-inline-end: var\(--glyph-surface-gap, 8px\);\s*\}/);
+  // The Ask dock keeps the gap on its inner side (chatWidth.ts reserves it), none over the row.
+  expect(precision).toMatch(/\.precision-surface-row > \.composer-dock-side \{[^}]*margin-inline: var\(--shell-gap, var\(--glyph-surface-gap, 8px\)\) 0;/);
+  expect(precision).toMatch(/\.precision-surface-row > \.composer-dock-left \{[^}]*margin-inline: 0 var\(--shell-gap, var\(--glyph-surface-gap, 8px\)\);/);
+  expect(precision).toMatch(/\.composer-dock-side\.composer-dock-overlay \{[^}]*margin: 0;/);
   expect(outline).toMatch(/\.session-outline-resize \{[^}]*left: calc\(-1 \* \(var\(--shell-gap, var\(--glyph-space-2\)\) \+ var\(--glyph-border-width\)\)\);[^}]*width: var\(--shell-gap/);
   // The well keeps no margin of its own, only its corner and (where needed) its edge.
   const well = rules.find((rule) => rule.selectors.includes(`${SCOPE}.precision-content`))!.body;

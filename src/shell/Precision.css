@@ -67,8 +67,12 @@
 .precision-breadcrumb-parent { flex: 0 1 auto; }
 .precision-breadcrumb-name { flex: 0 0 auto; max-width: 70%; color: var(--text); }
 
+/* The Ask dock beside the terminal or the editor keeps the shell gap on its
+   inner side, as the panels beside the well do; the width clamp reserves it
+   (chatWidth.ts DOCK_GAP), so the terminal keeps its minimum. */
 .precision-surface-row > .composer-dock-side {
   box-sizing: border-box;
+  margin-inline: var(--shell-gap, var(--glyph-surface-gap, 8px)) 0;
   border: 0;
   border-left: 1px solid var(--chrome-border);
   border-radius: 0;
@@ -77,6 +81,7 @@
 
 .precision-surface-row > .composer-dock-left {
   order: -1;
+  margin-inline: 0 var(--shell-gap, var(--glyph-surface-gap, 8px));
   border-left: 0;
   border-right: 1px solid var(--chrome-border);
 }
@@ -90,6 +95,7 @@
   z-index: 20;
   width: auto !important;
   max-width: none;
+  margin: 0;
   border: 0;
   background: var(--bg-elev);
 }

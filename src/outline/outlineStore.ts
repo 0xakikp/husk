@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { CHAT_MIN_WIDTH, terminalMinimum } from "../terminal/chatWidth";
+import { CHAT_MIN_WIDTH, DOCK_GAP, terminalMinimum } from "../terminal/chatWidth";
 
 /* Session outline (CORE `.outline`): the contextual panel beside the well,
    with two views, the focused pane's Outline and the Working Set. Whether it
@@ -50,9 +50,10 @@ export type OutlineLayout = Readonly<{ placement: OutlinePlacement; width: numbe
 
 /** One right column: the outline and a right-docked Ask Glyph chat never
  *  stand side by side. The terminal keeps the same minimum the chat keeps for
- *  it (chatWidth.ts), and a left-docked chat keeps its own minimum. In a
- *  narrower frame the outline gives up width first, down to its minimum, and
- *  only then steps aside; its saved width returns when the room does. */
+ *  it (chatWidth.ts), and a left-docked chat keeps its own minimum and the
+ *  shell gap before the terminal. In a narrower frame the outline gives up
+ *  width first, down to its minimum, and only then steps aside; its saved
+ *  width returns when the room does. */
 export function outlineLayout(input: OutlineLayoutInput): OutlineLayout {
   const saved = clampOutlineWidth(input.outlineWidth);
   const aside = (placement: OutlinePlacement): OutlineLayout => ({ placement, width: saved, maxWidth: OUTLINE_MAX_WIDTH });
@@ -61,7 +62,7 @@ export function outlineLayout(input: OutlineLayoutInput): OutlineLayout {
   if (input.composerOpen && input.composerDock === "right") return aside("yield");
   // Before the frame is measured, do not claim there is room.
   if (!(input.frameWidth > 0)) return aside("narrow");
-  const beside = input.composerOpen ? CHAT_MIN_WIDTH : 0;
+  const beside = input.composerOpen ? CHAT_MIN_WIDTH + DOCK_GAP : 0;
   const room = Math.floor(input.frameWidth - terminalMinimum(input.columns ?? 1) - beside);
   if (room < OUTLINE_MIN_WIDTH) return aside("narrow");
   const maxWidth = Math.min(OUTLINE_MAX_WIDTH, room);

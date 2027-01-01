@@ -7,6 +7,8 @@
  * a usable minimum, more when it is split into columns; when the chat cannot
  * fit beside that, it becomes a dedicated full-width chat over the row.
  * A manual width is kept as saved and only narrowed when the row cannot hold it.
+ * Beside the terminal the chat keeps the shell gap (DOCK_GAP), so the row
+ * holds the terminal, the gap and the chat.
  */
 
 export const CHAT_MIN_WIDTH = 280;
@@ -17,6 +19,11 @@ export const AUTO_MAX_WIDTH = 680;
 export const AUTO_RATIO = 0.39;
 export const TERMINAL_MIN_WIDTH = 480;
 export const TERMINAL_COLUMN_MIN_WIDTH = 200;
+/** The shell gap between the terminal and a chat docked beside it
+ *  (Precision.css, `--shell-gap`), reserved at its widest, the surface gap:
+ *  the terminal keeps its minimum in every window, 4px more where the gap
+ *  narrows. A chat over the row takes none. */
+export const DOCK_GAP = 8;
 
 export type ChatWidthMode = "auto" | "manual";
 /** `max` is the widest the side panel can be right now: the Manual maximum,
@@ -31,7 +38,7 @@ export function terminalMinimum(columns: number): number {
  *  is actually available beside the explorer and any other column. */
 export function chatLayout(input: { rowWidth: number; viewportWidth?: number; columns: number; mode: ChatWidthMode; manualWidth: number }): ChatLayout {
   const row = Math.max(0, Math.floor(input.rowWidth));
-  const room = row - terminalMinimum(input.columns);
+  const room = row - DOCK_GAP - terminalMinimum(input.columns);
   if (room < CHAT_MIN_WIDTH) return { layout: "overlay", width: row, max: row };
   const wanted = input.mode === "manual"
     ? Math.min(CHAT_MAX_WIDTH, Math.max(CHAT_MIN_WIDTH, Math.round(input.manualWidth)))
