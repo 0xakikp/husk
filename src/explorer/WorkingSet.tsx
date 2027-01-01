@@ -27,10 +27,14 @@ const GROUP_KEYS: readonly GroupKey[] = ["pinned", "open", "recent", "suggested"
 /* UI state stays where the working set already kept it (this browser's
    storage, as the sidebar width does): whether it is collapsed to its group
    headings, and which groups are closed. The items themselves come from the
-   existing stores only. (Under the Files tree it also kept its share of the
-   tree's height; in the contextual panel it has the whole view.) */
+   existing stores only. */
 const COLLAPSED_KEY = "husk.workingSet.collapsed";
 const GROUPS_KEY = "husk.workingSet.groups";
+/* Under the Files tree it also kept its share of the tree's height; in the
+   contextual panel it has the whole view, so nothing reads that value and
+   a stored one is dropped when the app loads. */
+const RETIRED_HEIGHT_KEY = "husk.workingSet.height";
+try { localStorage.removeItem(RETIRED_HEIGHT_KEY); } catch { /* storage unavailable */ }
 
 function readCollapsed(): boolean {
   try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }

@@ -7,6 +7,16 @@ import { addBookmark, getBookmarks, replaceBookmarks } from "../bookmarks/store"
 import { recordCommandUse } from "../command-palette/history";
 import { WorkingSet, useWorkingSetCollapsed } from "./WorkingSet";
 
+/* What an earlier version left in storage before this module loaded (run
+   ahead of the imports), and what is left of it once the module has. */
+const seeded = vi.hoisted(() => {
+  localStorage.setItem("husk.workingSet.height", "0.42");
+  localStorage.setItem("husk.workingSet.collapsed", "1");
+  localStorage.setItem("husk.workingSet.groups", '["recent"]');
+  return ["husk.workingSet.height", "husk.workingSet.collapsed", "husk.workingSet.groups"].map((key) => localStorage.getItem(key));
+});
+const afterLoad = ["husk.workingSet.height", "husk.workingSet.collapsed", "husk.workingSet.groups"].map((key) => localStorage.getItem(key));
+
 let host: HTMLDivElement; let root: Root;
 const onOpen = vi.fn();
 const KEYS = ["husk.workingSet.collapsed", "husk.workingSet.groups", "husk.workingSet.height"];
@@ -46,6 +56,11 @@ it("removes a pin by removing its bookmark, and offers removal only for pins", a
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove router.ts from working set"]')!.click());
   expect(getBookmarks()).toEqual([]);
   expect(groups().map(([label]) => label)).not.toContain("Pinned");
+});
+
+it("drops the retired height proportion from storage when it loads, and keeps the rest", () => {
+  expect(seeded).toEqual(["0.42", "1", '["recent"]']);
+  expect(afterLoad).toEqual([null, "1", '["recent"]']);
 });
 
 it("explains the empty state, collapsed or not, and renders nothing without a local root", async () => {
