@@ -96,13 +96,15 @@ it("reads staged files on a branch with no commits, and refuses the uncommitted 
 });
 
 it("keeps unusual names, renames and binary files exact", async () => {
-  writeFileSync(join(cwd, "café \"menu\".txt"), "soup\n");
+  // Windows forbids a double quote in a file name.
+  const unusual = process.platform === "win32" ? "café 'menu'.txt" : "café \"menu\".txt";
+  writeFileSync(join(cwd, unusual), "soup\n");
   writeFileSync(join(cwd, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1, 2, 3]));
-  setup(["add", "--", "café \"menu\".txt", "logo.png"]);
+  setup(["add", "--", unusual, "logo.png"]);
   setup(["mv", "cache.ts", "store-cache.ts"]);
   const source = await collectReview(await snapshot(), "staged");
   expect(source.files.map((file) => [file.path, file.change, file.binary, file.originalPath])).toEqual([
-    ["café \"menu\".txt", "added", false, undefined],
+    [unusual, "added", false, undefined],
     ["logo.png", "added", true, undefined],
     ["store-cache.ts", "renamed", false, "cache.ts"],
   ]);

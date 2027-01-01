@@ -105,7 +105,7 @@ it("finds real repositories and linked worktrees by reading folders only, and op
   expect(await repositoryAt(join(work, "empty"))).toBeNull();
   expect(await repositoryAt(join(work, "elsewhere", "nested"))).toBeNull();
   expect(mock.commands.every(({ args }) => args.includes("rev-parse"))).toBe(true);
-});
+}, 30_000); // dozens of Git processes, which start slowly on Windows
 
 it("runs no program a repository's config names until the repository is opened", async () => {
   repository(join(work, "downloaded"));
@@ -124,7 +124,10 @@ it("runs no program a repository's config names until the repository is opened",
   expect(snapshot).toMatchObject({ repoRoot: gitPath(join(work, "downloaded")), branch: "main", files: [] });
   expect(existsSync(marker)).toBe(false);
   // The trap is real: Git without those options runs it, as a Git-aware
-  // shell prompt would. So the assertions above are not empty.
+  // shell prompt would. So the assertions above are not empty. Git for
+  // Windows does not run this shell-script hook from a Windows path, so the
+  // control runs on macOS and Linux; the options Glyph passes are the same.
+  if (process.platform === "win32") return;
   run(["status", "--porcelain"], join(work, "downloaded"), false);
   expect(existsSync(marker)).toBe(true);
 });

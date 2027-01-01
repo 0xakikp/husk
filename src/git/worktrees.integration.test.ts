@@ -104,5 +104,5 @@ it("forgets worktrees whose folders are gone, and keeps locked ones", async () =
   expect((await listWorktrees(cwd)).find((entry) => entry.path === gone.path)?.prunable).toBeTruthy();
   await expect(inspectWorktreeRemoval(gone.path, cwd)).rejects.toThrow("Clean up");
   expect(await pruneWorktrees(cwd)).toBe(1);
-  expect((await listWorktrees(cwd)).map((entry) => entry.path)).toEqual([cwd, kept.path]);
+  expect((await listWorktrees(cwd)).map((entry) => entry.path)).toEqual([gitPath(cwd), kept.path]);
 });
