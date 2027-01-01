@@ -6,6 +6,12 @@ describe("Precision utility surfaces", () => {
     expect(css).toContain("var(--font-sans)"); expect(css).toContain("var(--muted-foreground)");
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i); expect(css).not.toContain("text-shadow");
   });
+  it.each(["src/tools-hub/UtilityPanel.css", "src/tools-hub/ToolsHubDialog.css", "src/tools-hub/ToolsHubView.css"])("leaves %s focus to the one shared ring", (path) => {
+    // An outside ring restated at the shared rule's specificity won by load
+    // order and could be clipped by the scrolling utility body.
+    const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/:focus-visible[^{]*\{[^}]*outline/);
+  });
   it("keeps utilities scrollable and readable without card glows", () => {
     const css = readFileSync("src/tools-hub/UtilityPanel.css", "utf8");
     expect(css).toContain("scrollbar-width: thin"); expect(css).toContain("overscroll-behavior: contain");

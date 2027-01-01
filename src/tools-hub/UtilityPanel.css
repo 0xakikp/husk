@@ -3,7 +3,8 @@
 .utility-panel button, .utility-panel input { font: inherit; }
 .utility-panel button { min-height: 28px; border-radius: var(--glyph-radius-xs); cursor: pointer; transition: color var(--motion-fast), background var(--motion-fast); }
 .utility-panel button:disabled { opacity: .5; cursor: default; }
-.utility-panel button:focus-visible, .utility-panel input:focus-visible, .utility-panel textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* Focus is the one shared ring (glyph.css), drawn inside each control so the
+   scrolling body never clips it; it is not restated here. */
 .utility-icon-button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; flex: 0 0 28px; padding: 0; color: var(--muted-foreground); }
 .utility-icon-button:hover { background: var(--muted); color: var(--foreground); }
 .utility-toolbar { flex: 0 0 auto; padding: 10px; border-bottom: 1px solid var(--border); }
