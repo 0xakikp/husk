@@ -1,6 +1,7 @@
 import { ContextPanel } from "./ContextPanel";
 import { closeContextInspector, useContextInspectorOpen } from "../workspace/contextInspector";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,9 @@ export function WorkspacePanels({
   activeFile,
   notesDock,
   onOpenNote,
+  contextSlot = null,
+  openFilePaths = NO_PATHS,
+  onOpenFile,
   settingsOpen,
   openPanel,
   closeSettings,
@@ -95,6 +99,14 @@ export function WorkspacePanels({
   activeFile: string | null;
   notesDock: NotesDockApi;
   onOpenNote: (path: string, name: string, line?: number, mode?: NotesOpeningMode) => void;
+  /** Where the contextual panel (the Session outline and the Working Set)
+   *  stands: beside the well, outside it, so Home covering the well leaves it
+   *  in view (App.tsx). */
+  contextSlot?: HTMLElement | null;
+  /** The Working Set's sources, as the Files sidebar had them: the local
+   *  editor tabs' paths and a local file opener. */
+  openFilePaths?: string[];
+  onOpenFile?: (path: string, name: string) => void;
   settingsOpen: boolean;
   openPanel: OpenPanelKind;
   closeSettings: () => void;
@@ -254,10 +266,31 @@ export function WorkspacePanels({
 
   const activeTermTab = term.tabs.find((tab) => tab.id === term.activeId);
   const activeLeafId = activeTermTab?.focused ?? null;
-  /* Session outline (src/outline): beside the terminal row, not in it, so the
-     row the Ask Glyph chat measures for its width never includes it. */
+  /* The contextual panel (src/outline): the Session outline and the Working
+     Set, beside the well rather than in it, so the row the Ask Glyph chat
+     measures for its width never includes it, and Home or another tab in
+     front leaves it where it is. Mounted only while it is wanted. */
   const outlineOpen = useSessionOutlineOpen();
   const outlinePanes = activeTermTab ? leafIds(activeTermTab.root) : [];
+  const contextPanel = outlineOpen && contextSlot ? createPortal(
+    <SessionOutline
+      leafId={activeLeafId}
+      tabTitle={activeTermTab?.title || "Terminal"}
+      paneIndex={activeLeafId === null ? 1 : Math.max(1, outlinePanes.indexOf(activeLeafId) + 1)}
+      paneCount={outlinePanes.length}
+      focusMode={focusMode}
+      viewActive={activeKind === "term"}
+      chatHere={activeKind === "term" || (activeKind === "file" && openFiles.length > 0)}
+      dock={aiLeft ? "left" : "right"}
+      onExitFocus={endFocus}
+      onOpenSourceControl={onOpenSourceControl}
+      openFiles={openFilePaths}
+      activeFile={activeFile}
+      onOpenFile={onOpenFile}
+      onOpenNote={onOpenNote}
+    />,
+    contextSlot,
+  ) : null;
 
   /* Single inspector slot. The two selections used to render as two independent
      overlays at the same z-index, so both could stack on top of each other; one
@@ -310,7 +343,6 @@ export function WorkspacePanels({
           )}
           data-workspace-layer aria-hidden={activeKind !== "term"}
         >
-          <div className="session-outline-frame flex min-h-0 min-w-0 flex-1 flex-row">
           <div className="precision-surface-row relative flex min-h-0 min-w-0 flex-1 flex-row">
             <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -341,20 +373,6 @@ export function WorkspacePanels({
                 dock={aiLeft ? "left" : "right"}
               />
             </Suspense>
-          </div>
-          {outlineOpen && activeTermTab && activeLeafId !== null ? (
-            <SessionOutline
-              leafId={activeLeafId}
-              tabTitle={activeTermTab.title || "Terminal"}
-              paneIndex={Math.max(1, outlinePanes.indexOf(activeLeafId) + 1)}
-              paneCount={outlinePanes.length}
-              focusMode={focusMode}
-              viewActive={activeKind === "term"}
-              dock={aiLeft ? "left" : "right"}
-              onExitFocus={endFocus}
-              onOpenSourceControl={onOpenSourceControl}
-            />
-          ) : null}
           </div>
           <FailureStrip
             leafId={activeLeafId}
@@ -561,8 +579,10 @@ export function WorkspacePanels({
       {editorStarted.current && <PersistentEditor targetRef={activeKind === "file" && openFiles.length ? fullEditorRef : hasDock ? noteEditorRef : parkingRef}>
         {lazyPanel(<EditorArea files={editorFiles} activePath={editorPath} visible={editorVisible} revealTarget={revealTarget} placementKey={activeKind === "file" ? "full-tab" : "panel"} />, "Editor")}
       </PersistentEditor>}
+      {contextPanel}
     </div>
   );
 }
 
 const NO_PREVIEWS: readonly Preview[] = [];
+const NO_PATHS: string[] = [];

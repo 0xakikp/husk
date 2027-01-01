@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     toast: vi.fn(),
     repositorySnapshot: vi.fn(),
     prefs: { aiEnabled: true },
+    workspace: "/work/ledger",
     handles: new Map<number, unknown>(),
     statuses: new Map<number, unknown>(),
     ready: { state: "ready" },
@@ -28,13 +29,14 @@ vi.mock("../ai/bubbleStore", () => ({
   isComposerOpen: () => mocks.composer.open,
   subscribeComposerOpen: (listener: () => void) => { mocks.composer.listeners.add(listener); return () => { mocks.composer.listeners.delete(listener); }; },
   toggleComposer: mocks.toggleComposer,
+  openConversation: vi.fn(),
 }));
 vi.mock("../terminal/investigateCommand", () => ({ investigateCommand: mocks.investigateCommand }));
 vi.mock("../workflows/captureRequest", () => ({ requestWorkflowStepsCapture: mocks.requestWorkflowStepsCapture }));
 vi.mock("../toast", () => ({ toast: mocks.toast }));
 vi.mock("../git/client", () => ({ repositorySnapshot: mocks.repositorySnapshot }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => mocks.prefs }));
-vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => "/work/ledger" }));
+vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mocks.workspace, useWorkspaceRoot: () => mocks.workspace }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("../terminal/registry", () => ({
   getSessionHandle: (leafId: number) => mocks.handles.get(leafId) ?? null,
@@ -47,7 +49,7 @@ vi.mock("../terminal/statusBarState", () => ({
 }));
 
 import { SessionOutline, RECENT_COMMANDS, clockTime } from "./SessionOutline";
-import { getSessionOutline, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline, useSessionOutline } from "./outlineStore";
+import { getSessionOutline, resetSessionOutlineForTests, setSessionOutlineView, setSessionOutlineWidth, showSessionOutline, useSessionOutline } from "./outlineStore";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -116,6 +118,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("test-frame") ? frameWidth : 0; } });
   mocks.composer.open = false;
   mocks.prefs.aiEnabled = true;
+  mocks.workspace = "/work/ledger";
   nav = navigation([
     command(1, "git status --short"),
     command(2, "npm test", { exitCode: 1, outputRows: 30, durationMs: 2_400 }),
@@ -404,6 +407,138 @@ describe("Session outline", () => {
     await act(async () => button("Hide session outline")!.click());
     expect(getSessionOutline().open).toBe(false);
     expect(focusTerminal).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Outline and Working Set, one contextual panel", () => {
+  const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]')];
+  const selected = () => tabs().find((tab) => tab.getAttribute("aria-selected") === "true")!;
+  const viewOf = (tab: HTMLElement) => document.getElementById(tab.getAttribute("aria-controls")!)!;
+  const groups = () => [...host.querySelectorAll('[role="group"]')].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll(".working-set-name")].map((node) => node.textContent)]);
+
+  it("switches views from the tabs in its header, by arrow keys, Home and End, and remembers the view", async () => {
+    await render();
+    expect(host.querySelector('[role="tablist"]')!.getAttribute("aria-label")).toBe("Session outline views");
+    expect(tabs().map((tab) => [tab.textContent, tab.getAttribute("aria-selected"), tab.tabIndex])).toEqual([["Outline", "true", 0], ["Working Set", "false", -1]]);
+    for (const tab of tabs()) expect(viewOf(tab).getAttribute("aria-labelledby")).toBe(tab.id);
+    expect(viewOf(tabs()[0]!).hidden).toBe(false);
+    expect(viewOf(tabs()[1]!).hidden).toBe(true);
+    tabs()[0]!.focus();
+    await key(tabs()[0]!, { key: "ArrowRight" });
+    expect(selected().textContent).toBe("Working Set");
+    expect(document.activeElement).toBe(selected());
+    expect(localStorage.getItem("husk.sessionOutline.view")).toBe("working-set");
+    expect(viewOf(tabs()[0]!).hidden).toBe(true);
+    expect(viewOf(tabs()[1]!).hidden).toBe(false);
+    // The header's actions follow the view: Ask Glyph about the pane, or the groups.
+    expect(button("Ask Glyph about ledger")).toBeUndefined();
+    expect(button("Collapse all groups")).toBeDefined();
+    await key(selected(), { key: "ArrowRight" });
+    expect(selected().textContent).toBe("Outline");
+    await key(selected(), { key: "ArrowLeft" });
+    expect(selected().textContent).toBe("Working Set");
+    await key(selected(), { key: "Home" });
+    expect([selected().textContent, document.activeElement === selected()]).toEqual(["Outline", true]);
+    await key(selected(), { key: "End" });
+    expect(selected().textContent).toBe("Working Set");
+    await act(async () => tabs()[0]!.click());
+    expect(getSessionOutline().view).toBe("outline");
+    expect(button("Ask Glyph about ledger")).toBeDefined();
+    // Arrow keys on the tabs never reach the terminal or the seam.
+    expect(focusTerminal).not.toHaveBeenCalled();
+    expect(getSessionOutline().width).toBe(288);
+  });
+
+  it("shows the Working Set beside any tab, with Git's changes, and the Outline asks for a terminal", async () => {
+    setSessionOutlineView("working-set");
+    resetSessionOutlineForTests();
+    const opened = vi.fn();
+    await render({ leafId: null, viewActive: false, openFiles: ["/work/ledger/src/transfer.js"], activeFile: "/work/ledger/src/transfer.js", onOpenFile: opened });
+    expect(outline().hidden).toBe(false);
+    expect(getSessionOutline().placement).toBe("shown");
+    expect(mocks.repositorySnapshot).toHaveBeenCalledWith("/work/ledger");
+    expect(groups().filter(([label]) => label === "Open" || label === "Changed")).toEqual([["Open", ["transfer.js"]], ["Changed", ["transfer.test.js"]]]);
+    expect(host.querySelector('[data-path="/work/ledger/src/transfer.js"] .working-set-git')?.textContent).toBe("M");
+    expect(host.querySelector(".working-set-row.active .working-set-name")?.textContent).toBe("transfer.js");
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-path="/work/ledger/tests/transfer.test.js"]')!.click());
+    expect(opened).toHaveBeenCalledWith("/work/ledger/tests/transfer.test.js", "transfer.test.js");
+    // No terminal in front: the Outline says so rather than disappearing.
+    await act(async () => tabs()[0]!.click());
+    expect(outline().hidden).toBe(false);
+    expect(viewOf(tabs()[0]!).textContent).toBe("Open a terminal to see its outline.");
+    expect(button("Ask Glyph about ledger")).toBeUndefined();
+    // Escape is left to the tab in front.
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => { tabs()[0]!.dispatchEvent(escape); });
+    expect(escape.defaultPrevented).toBe(false);
+    await act(async () => button("Hide session outline")!.click());
+    expect(getSessionOutline().open).toBe(false);
+    expect(focusTerminal).not.toHaveBeenCalled();
+  });
+
+  it("keeps a terminal's outline mounted while another tab is in front, and reads Git only for the view in sight", async () => {
+    await render();
+    const input = host.querySelector<HTMLInputElement>(".session-outline-search input")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setValue.call(input, "npm"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await render({ viewActive: false });
+    expect(host.querySelector<HTMLElement>(".session-outline-body")!.hidden).toBe(true);
+    expect(host.textContent).toContain("Open a terminal to see its outline.");
+    await render({ viewActive: true });
+    expect(host.querySelector<HTMLInputElement>(".session-outline-search input")!.value).toBe("npm");
+    // The outline's Git read is for the pane's folder; the Working Set's waits until it is shown.
+    expect(mocks.repositorySnapshot.mock.calls.every(([folder]) => folder === "/work/ledger")).toBe(true);
+    const before = mocks.repositorySnapshot.mock.calls.length;
+    await act(async () => setSessionOutlineView("working-set"));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(mocks.repositorySnapshot.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("collapses the Working Set to its group headings from the header, remembered", async () => {
+    setSessionOutlineView("working-set");
+    resetSessionOutlineForTests();
+    await render({ openFiles: ["/work/ledger/src/transfer.js"] });
+    expect(groups().find(([label]) => label === "Open")).toEqual(["Open", ["transfer.js"]]);
+    await act(async () => button("Collapse all groups")!.click());
+    expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("1");
+    expect(groups().find(([label]) => label === "Open")).toEqual(["Open", []]);
+    expect(button("Expand all groups")!.getAttribute("aria-controls")).toBe(viewOf(selected()).id);
+    await act(async () => button("Expand all groups")!.click());
+    expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("0");
+    expect(groups().find(([label]) => label === "Open")).toEqual(["Open", ["transfer.js"]]);
+  });
+
+  it("yields only to a right-docked chat that stands beside the tab in front", async () => {
+    mocks.composer.open = true;
+    setSessionOutlineView("working-set");
+    resetSessionOutlineForTests();
+    // Ask Glyph's own tab, Home or Settings in front: the docked chat is not showing.
+    await render({ leafId: null, viewActive: false, chatHere: false });
+    expect(outline().hidden).toBe(false);
+    await act(async () => showSessionOutline());
+    expect(mocks.toggleComposer).not.toHaveBeenCalled();
+    // Files in the editor: the chat stands beside them, so the panel yields.
+    await render({ leafId: null, viewActive: false, chatHere: true });
+    expect(getSessionOutline().placement).toBe("yield");
+    await act(async () => showSessionOutline());
+    expect(mocks.toggleComposer).toHaveBeenCalledOnce();
+  });
+
+  it("measures the frame around the workspace's slot, less the gaps, so the well keeps its minimum", async () => {
+    const frame = (paneCount: number) => <div className="test-frame" style={{ paddingRight: "8px", columnGap: "4px" }}>
+      <div className="precision-content"><div className="precision-surface-row" /></div>
+      <div style={{ display: "contents" }}>
+        <SessionOutline leafId={1} tabTitle="ledger" paneIndex={1} paneCount={paneCount} focusMode={false} viewActive dock="right" onOpenSourceControl={openSourceControl} />
+      </div>
+    </div>;
+    await act(async () => root.render(frame(1)));
+    // 780 less the window-edge gap (8), the gap before the panel (4) and the
+    // terminal's 480 leaves 288; the slot itself is never measured.
+    frameWidth = 780;
+    await act(async () => root.render(frame(2)));
+    const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+    expect(outline().hidden).toBe(false);
+    expect(seam.getAttribute("aria-valuemax")).toBe("288");
   });
 });
 

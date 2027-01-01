@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addBookmark, getBookmarks, replaceBookmarks } from "../bookmarks/store";
 import { recordCommandUse } from "../command-palette/history";
-import { WorkingSet } from "./WorkingSet";
+import { WorkingSet, useWorkingSetCollapsed } from "./WorkingSet";
 
 let host: HTMLDivElement; let root: Root;
 const onOpen = vi.fn();
@@ -48,13 +48,13 @@ it("removes a pin by removing its bookmark, and offers removal only for pins", a
   expect(groups().map(([label]) => label)).not.toContain("Pinned");
 });
 
-it("collapses, explains the empty state, and renders nothing without a local root", async () => {
+it("explains the empty state, collapsed or not, and renders nothing without a local root", async () => {
   await render("/empty");
   expect(host.querySelector(".working-set-empty")?.textContent).toContain("gather here");
-  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
-  expect(host.querySelector(".working-set-head")?.getAttribute("aria-expanded")).toBe("false");
-  expect(host.querySelector(".working-set-empty")).toBeNull();
-  expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("1");
+  // It is a view of its own now: no second heading, seam or expansion.
+  expect(host.querySelector(".working-set-head, .working-set-seam, .working-set-expand, [role='separator']")).toBeNull();
+  await mount(<WorkingSet root="/empty" openFiles={[]} changes={{}} onOpenFile={onOpen} collapsed />);
+  expect(host.querySelector(".working-set-empty")?.textContent).toContain("gather here");
   await render(null);
   expect(host.querySelector(".working-set")).toBeNull();
 });
@@ -87,18 +87,38 @@ it("lists pinned notes and this folder's conversations beside the files, and ope
   unpinNote("/notes/relay plan.md");
 });
 
-it("remembers collapse, and shows the count only while collapsed", async () => {
-  recordCommandUse("file:/relay/README.md");
-  await render("/relay", ["/relay/src/app.ts"]);
-  expect(host.querySelector(".working-set-count")).toBeNull();
-  const rows = host.querySelectorAll(".working-set-row").length;
-  expect(rows).toBeGreaterThanOrEqual(2);
-  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
-  expect(host.querySelector(".working-set-count")?.textContent).toBe(String(rows));
+/* The contextual panel's Collapse all groups (SessionOutline.tsx). */
+function Collapsible({ openFiles }: { openFiles: string[] }) {
+  const [collapsed, setCollapsed] = useWorkingSetCollapsed();
+  return <>
+    <button type="button" data-collapse-all onClick={() => setCollapsed(!collapsed)}>Toggle</button>
+    <WorkingSet root="/relay" openFiles={openFiles} changes={{}} onOpenFile={onOpen} collapsed={collapsed} onCollapsedChange={setCollapsed} />
+  </>;
+}
+
+it("collapses to its group headings and counts, remembered, and a heading opens its group and the set again", async () => {
+  addBookmark({ type: "file", label: "router.ts", path: "/relay/src/router.ts" });
+  localStorage.setItem("husk.workingSet.groups", JSON.stringify(["pinned"]));
+  await mount(<Collapsible openFiles={["/relay/src/app.ts"]} />);
+  expect(fileGroups()).toEqual([["Pinned", []], ["Open", ["app.ts"]]]);
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-collapse-all]")!.click());
+  expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("1");
+  expect(fileGroups()).toEqual([["Pinned", []], ["Open", []]]);
+  expect(groupHead("Open").getAttribute("aria-expanded")).toBe("false");
+  expect(groupHead("Open").querySelector(".working-set-group-count")?.textContent).toBe("1");
+  expect(host.querySelector(".working-set")?.hasAttribute("data-collapsed")).toBe(true);
+  // Remembered across launches.
   await act(async () => root.unmount());
   root = createRoot(host);
-  await render("/relay", ["/relay/src/app.ts"]);
-  expect(host.querySelector(".working-set-head")?.getAttribute("aria-expanded")).toBe("false");
+  await mount(<Collapsible openFiles={["/relay/src/app.ts"]} />);
+  expect(fileGroups()).toEqual([["Pinned", []], ["Open", []]]);
+  // A closed group's heading opens that group and the set; the others keep their own state.
+  await act(async () => groupHead("Pinned").click());
+  expect(localStorage.getItem("husk.workingSet.collapsed")).toBe("0");
+  expect(fileGroups()).toEqual([["Pinned", ["router.ts"]], ["Open", ["app.ts"]]]);
+  expect(JSON.parse(localStorage.getItem("husk.workingSet.groups")!)).toEqual([]);
+  // The retired height split is neither read nor written.
+  expect(localStorage.getItem("husk.workingSet.height")).toBeNull();
 });
 
 it("collapses each group on its own, says how many items it holds, and remembers it", async () => {
@@ -163,147 +183,20 @@ it("keeps conversation message counts out of the row while describing them to as
   expect(row.querySelector(".working-set-icon")).not.toBeNull();
 });
 
-/* happy-dom has no layout: give the tree, the set and the set's rows sizes. */
-function layout(heights: Record<string, number>, rows = 0) {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const height = Object.entries(heights).find(([name]) => this.classList.contains(name))?.[1] ?? 0;
-    return { x: 0, y: 0, top: 0, left: 0, width: 240, height, right: 240, bottom: height, toJSON: () => ({}) } as DOMRect;
-  });
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains("working-set-groups") ? rows : 0;
-  });
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains("working-set-groups") ? Math.max(0, (heights["working-set"] ?? 0) - 40) : 0;
-  });
-}
-const explorer = (openFiles = ["/relay/src/app.ts"]) => mount(<div className="explorer"><div className="files-tree" />
-  <WorkingSet root="/relay" openFiles={openFiles} changes={{}} onOpenFile={onOpen} /></div>);
-
-it("resizes against the tree from its seam, by keyboard and pointer, and fits again on double-click", async () => {
-  layout({ "files-tree": 400, "working-set": 120 });
-  await explorer();
-  const section = host.querySelector<HTMLElement>(".working-set")!;
-  const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
-  expect(seam.getAttribute("aria-orientation")).toBe("horizontal");
-  // The tree keeps 96px: 120 + 400 - 96. Naturally the set is as tall as its
-  // rows, up to 40% of the 520px the two share.
-  expect([seam.getAttribute("aria-valuenow"), seam.getAttribute("aria-valuemin"), seam.getAttribute("aria-valuemax")]).toEqual(["120", "88", "424"]);
-  expect([section.style.height, section.style.maxHeight]).toEqual(["", "208px"]);
-  const key = (name: string) => act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
-  await key("ArrowUp");
-  // The size is remembered as the set's share of the space, in the same key.
-  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["144px", "0.277"]);
-  expect(section.hasAttribute("data-sized")).toBe(true);
-  await key("End");
-  expect(section.style.height).toBe("424px");
-  await key("Home");
-  expect(section.style.height).toBe("88px");
-  await act(async () => {
-    seam.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientY: 300, pointerId: 1 }));
-    seam.dispatchEvent(new PointerEvent("pointermove", { clientY: 260, pointerId: 1 }));
-    seam.dispatchEvent(new PointerEvent("pointerup", { clientY: 260, pointerId: 1 }));
-  });
-  // Dragging up by 40px grows the measured 120px section to 160px.
-  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["160px", "0.308"]);
-  // A press on the seam without a drag keeps the size.
-  await act(async () => {
-    seam.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientY: 300, pointerId: 1 }));
-    seam.dispatchEvent(new PointerEvent("pointerup", { clientY: 300, pointerId: 1 }));
-  });
-  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.308");
-  await act(async () => { seam.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
-  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["", null]);
-  // Collapsed, the section is only its heading and offers no seam.
-  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
-  expect(host.querySelector('[role="separator"]')).toBeNull();
-  expect([section.style.height, section.style.maxHeight]).toEqual(["", ""]);
-});
-
-it("keeps a remembered proportion when the sidebar's height changes, and honours an earlier height in pixels", async () => {
-  localStorage.setItem("husk.workingSet.height", "0.25");
-  const heights = { "files-tree": 400, "working-set": 120 };
-  layout(heights);
-  await explorer();
-  const section = host.querySelector<HTMLElement>(".working-set")!;
-  expect(section.style.height).toBe("130px");
-  // A taller window: the set keeps a quarter of the space.
-  heights["files-tree"] = 920;
-  await explorer();
-  expect(section.style.height).toBe("260px");
-  // A short one: never under the set's minimum, nor over the tree's.
-  heights["files-tree"] = 100;
-  await explorer();
-  expect(section.style.height).toBe("88px");
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  localStorage.setItem("husk.workingSet.height", "300");
-  heights["files-tree"] = 400;
-  await explorer();
-  expect(host.querySelector<HTMLElement>(".working-set")!.style.height).toBe("300px");
-});
-
-it("does not grow on ArrowDown or Home when its rows are shorter than the minimum", async () => {
-  layout({ "files-tree": 400, "working-set": 60 });
-  await explorer();
-  const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
-  for (const name of ["ArrowDown", "Home"]) {
-    await act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
-  }
-  expect(localStorage.getItem("husk.workingSet.height")).toBeNull();
-  expect(host.querySelector<HTMLElement>(".working-set")!.style.height).toBe("");
-});
-
-it("expands over the tree for a while and restores, without remembering the expansion", async () => {
-  localStorage.setItem("husk.workingSet.height", "0.25");
-  layout({ "files-tree": 400, "working-set": 120 }, 600);
-  await explorer();
-  const section = host.querySelector<HTMLElement>(".working-set")!;
-  const expand = () => host.querySelector<HTMLButtonElement>(".working-set-expand")!;
-  expect(expand().getAttribute("aria-label")).toBe("Expand working set");
-  await act(async () => expand().click());
-  // All the room the tree can give, keeping its 96px.
-  expect([section.style.height, section.hasAttribute("data-expanded")]).toEqual(["424px", true]);
-  expect(expand().getAttribute("aria-label")).toBe("Restore working set size");
-  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.25");
-  await act(async () => expand().click());
-  expect([section.style.height, section.hasAttribute("data-expanded")]).toEqual(["130px", false]);
-  // Escape inside the set restores it too, and goes no further.
-  await act(async () => expand().click());
-  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  await act(async () => { host.querySelector<HTMLElement>(".working-set-open")!.dispatchEvent(escape); });
-  expect([section.style.height, escape.defaultPrevented]).toEqual(["130px", true]);
-  // So does collapsing: the set reopens at its remembered size.
-  await act(async () => expand().click());
-  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
-  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
-  expect(section.style.height).toBe("130px");
-  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.25");
-});
-
-it("offers expansion only while the rows overflow, in the action column the rows reserve", async () => {
-  layout({ "files-tree": 400, "working-set": 120 }, 60);
-  await explorer();
-  expect(host.querySelector(".working-set-expand")).toBeNull();
-  const heading = host.querySelector(".working-set-heading")!;
-  expect([...heading.children].map((node) => node.className)).toEqual(["working-set-head", "working-set-action-slot"]);
-  // Escape with nothing expanded is left to the rest of the app.
-  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  await act(async () => { host.querySelector<HTMLElement>(".working-set-open")!.dispatchEvent(escape); });
-  expect(escape.defaultPrevented).toBe(false);
-});
-
 it("shows the folder hint only in comfortable density and reserves the status and action columns", () => {
   const css = readFileSync("src/explorer/WorkingSet.css", "utf8");
   expect(css).toContain(':root[data-density="compact"] .working-set-detail { display: none; }');
   expect(css).toMatch(/\.working-set-git \{[^}]*flex: 0 0 16px;/);
   expect(css).toMatch(/\.working-set-action, \.working-set-action-slot \{ flex: 0 0 24px;/);
-  // The heading's chevron sits in the status column and each group's count too.
-  expect(css).toMatch(/\.working-set-chevron \{[^}]*flex: 0 0 16px;/);
+  // Each group's count sits in the rows' status column.
   expect(css).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 var\(--glyph-side-row-pad-inline, 6px\);/);
+  // No heading, seam or expansion of its own, and no share of a height.
+  expect(css).not.toMatch(/\.working-set-(?:head|heading|seam|chevron|expand)\b|data-sized|max-height/);
 });
 
-it("keeps group headings in view over their rows, and gives each row's icon its feature's hue", () => {
+it("scrolls its groups on their own under headings that stay in view, and gives each row's icon its feature's hue", () => {
   const css = readFileSync("src/explorer/WorkingSet.css", "utf8");
+  expect(css).toMatch(/\.working-set-groups \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow: auto;[^}]*padding: 0 var\(--glyph-space-2\) var\(--glyph-space-3\);/);
   expect(css).toMatch(/\.working-set-group-title \{[^}]*position: sticky;[^}]*top: 0;[^}]*background: var\(--chrome-surface/);
   expect(css).toContain(".working-set .working-set-open .explorer-entry-icon { color: var(--glyph-hue-files");
   expect(css).toContain('.working-set .working-set-icon[data-entry-icon="note"] { color: var(--glyph-hue-notes');

@@ -1,117 +1,32 @@
-/* Working set (E3): the Files sidebar's second surface, under the tree, not a
-   second panel and not a stack of cards. The two share the explorer's height
-   and each scrolls on its own (workingSetLayout.ts allocates the space): the
-   set's heading and its group headings stay in view while its rows scroll.
-   Its top edge is the boundary with the tree, a hairline with a short grip.
-   Rows share the tree's columns (a root file's icon sits 16px past the
-   sidebar rows' inset: a 12px caret and 4px), row height, corner and states,
-   and end in fixed status and action columns, so nothing moves on hover. */
+/* Working set (E3): the contextual panel's second view, beside the well, not
+   a stack of cards. Its groups scroll on their own under sticky headings
+   that stay in view. Rows share the Files tree's columns (a root file's icon
+   sits 16px past the sidebar rows' inset: a 12px caret and 4px), row height,
+   corner and states, and end in fixed status and action columns, so nothing
+   moves on hover. */
 .working-set {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  /* Until the first measurement; WorkingSet.tsx then caps the natural set at
-     40% of the space it shares with the tree, or gives it a height. */
-  max-height: 40%;
-  padding: 2px 8px 12px;
-  border-top: var(--glyph-border-width, 1px) solid var(--glyph-edge, var(--border));
-}
-/* A given height (remembered, dragged or expanded) holds until the window
-   leaves the tree too little room. */
-.working-set[data-sized] {
-  max-height: calc(100% - 96px);
-}
-
-/* The boundary: a short grip at rest says it moves; under the pointer, the
-   keyboard or a drag the whole edge takes the accent. The hit area is 11px
-   tall without drawing a gutter. */
-.working-set-seam {
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 1px;
-  z-index: 3;
-  cursor: row-resize;
-  outline: none;
-}
-.working-set-seam.husk-resize-seam::before {
-  inset: -5px 0;
-  pointer-events: auto;
-}
-.working-set-seam.husk-resize-seam::after {
-  top: -1px;
-  left: 50%;
-  width: 24px;
-  height: 3px;
-  border-radius: 2px;
-  transform: translateX(-50%);
-  background: var(--glyph-edge-strong, var(--border-2));
-  box-shadow: none;
-  transition: background-color var(--motion-fast) var(--motion-ease);
-}
-.working-set-seam.husk-resize-seam:is(:hover, :active, :focus-visible, [data-dragging="true"])::after {
-  top: 0;
-  left: 0;
-  right: 0;
-  width: auto;
-  height: 2px;
-  border-radius: 0;
-  transform: none;
-  background: var(--glyph-accent, var(--chrome-accent, var(--primary)));
-  box-shadow: none;
-}
-
-/* The heading: the sidebar heading voice with the Working Set's icon, the
-   count while collapsed, and its chevron in the rows' status column; the
-   expand control (or its empty slot) sits in their action column. */
-.working-set-heading {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  min-height: calc(var(--glyph-control-md, 28px) + 6px);
-}
-.working-set-head {
   display: flex;
   flex: 1 1 auto;
-  align-self: stretch;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0 0 0 var(--glyph-side-row-pad-inline, 6px);
-  border-radius: var(--glyph-radius-sm);
-  color: var(--glyph-secondary, var(--text-muted));
-  font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);
-  letter-spacing: 0;
-  text-align: left;
+  flex-direction: column;
+  min-height: 0;
 }
-.working-set-head:hover { color: var(--glyph-text, var(--foreground)); background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent)); }
-.working-set-head-icon {
-  flex: 0 0 16px;
-  color: color-mix(in srgb, var(--glyph-hue-files, var(--text-muted)) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--text-muted)));
-}
-.working-set-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.working-set-chevron {
-  display: inline-flex;
-  flex: 0 0 16px;
-  justify-content: center;
-  margin-left: auto;
-  color: var(--glyph-icon-neutral, var(--text-muted));
-  transition: transform var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
-}
-.working-set-head[aria-expanded="false"] .working-set-chevron { transform: rotate(-90deg); }
-.working-set-head:hover .working-set-chevron { color: var(--glyph-icon-strong, var(--foreground)); }
-.working-set-count, .working-set-group-count {
+.working-set-group-count {
   flex: 0 0 auto;
   color: var(--glyph-secondary, var(--text-muted));
   font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
-/* Groups scroll under their own sticky headings. */
-.working-set-groups { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Groups scroll under their own sticky headings; the end of the list keeps
+   the panel's bottom inset, clear of the Context Bar. */
+.working-set-groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--glyph-space-2) var(--glyph-space-3);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 .working-set-group + .working-set-group { margin-top: 6px; }
 .working-set-group-title {
   position: sticky;
@@ -150,7 +65,7 @@
 
 /* Revealed rows arrive on the shared surface motion; hiding is immediate. */
 .working-set-rows, .working-set-empty { animation: husk-surface-in var(--motion-normal) var(--motion-ease); }
-.working-set-empty { margin: 2px 6px 4px; color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
+.working-set-empty { margin: 0; padding: var(--glyph-space-1) var(--glyph-space-4); color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
 
 .working-set-row {
   position: relative;
@@ -225,13 +140,11 @@
   transition: opacity var(--motion-fast, 90ms) var(--motion-ease, ease), color var(--motion-fast, 90ms) var(--motion-ease, ease);
 }
 .working-set-row:hover .working-set-action, .working-set-row:focus-within .working-set-action { opacity: 1; }
-/* The heading's expand control is always shown while the rows overflow. */
-.working-set-heading .working-set-expand { opacity: 1; }
 .working-set-action:hover { color: var(--glyph-icon-strong, var(--foreground)); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 8%, transparent); }
 @media (hover: none) { .working-set-action { opacity: 1; } }
 
-/* Tooltip: the full name, then the path relative to the workspace (or the
-   notes folder) and the status, wrapped rather than cut. */
+/* Tooltip, toward the well: the full name, then the path relative to the
+   workspace (or the notes folder) and the status, wrapped rather than cut. */
 .working-set-tip {
   flex-direction: column;
   align-items: flex-start;

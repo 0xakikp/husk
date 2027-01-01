@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   OUTLINE_DEFAULT_WIDTH, OUTLINE_MAX_WIDTH, OUTLINE_MIN_WIDTH, clampOutlineWidth, closeSessionOutline, getSessionOutline,
-  outlineLayout, outlinePlacement, reportSessionOutlinePlacement, resetSessionOutlineForTests, setSessionOutlineWidth, showSessionOutline,
-  takeSessionOutlineRequest, toggleSessionOutline,
+  outlineLayout, outlinePlacement, reportSessionOutlinePlacement, resetSessionOutlineForTests, setSessionOutlineView, setSessionOutlineWidth,
+  showSessionOutline, showSessionOutlineView, takeSessionOutlineRequest, toggleSessionOutline,
 } from "./outlineStore";
 
-const base = { open: true, viewActive: true, focusMode: false, composerOpen: false, composerDock: "right" as const, frameWidth: 1200, outlineWidth: 288 };
+const base = { open: true, focusMode: false, composerOpen: false, composerDock: "right" as const, frameWidth: 1200, outlineWidth: 288 };
 
 beforeEach(() => { localStorage.clear(); resetSessionOutlineForTests(); });
 afterEach(() => { localStorage.clear(); resetSessionOutlineForTests(); });
@@ -50,10 +50,12 @@ describe("where the outline goes", () => {
     expect(outlinePlacement({ ...base, frameWidth: 0 })).toBe("narrow");
   });
 
-  it("is hidden in Focus Mode, on other tabs and when closed", () => {
+  it("is hidden in Focus Mode and when closed, and otherwise stands beside whatever tab is in front", () => {
     expect(outlinePlacement({ ...base, focusMode: true })).toBe("focus");
-    expect(outlinePlacement({ ...base, viewActive: false })).toBe("away");
     expect(outlinePlacement({ ...base, open: false })).toBe("closed");
+    // Either view keeps the same rules: there is no placement for another tab.
+    expect(outlinePlacement(base)).toBe("shown");
+    expect(outlinePlacement({ ...base, open: false, focusMode: true })).toBe("closed");
   });
 });
 
@@ -86,6 +88,25 @@ describe("what persists", () => {
     expect(localStorage.getItem("husk.sessionOutline.width")).toBeNull();
   });
 
+  it("shows the Outline until another view is chosen, then remembers the view without opening or closing the panel", () => {
+    expect(getSessionOutline().view).toBe("outline");
+    setSessionOutlineView("working-set");
+    expect(localStorage.getItem("husk.sessionOutline.view")).toBe("working-set");
+    expect(getSessionOutline()).toMatchObject({ view: "working-set", open: false, request: 0 });
+    resetSessionOutlineForTests();
+    expect(getSessionOutline().view).toBe("working-set");
+    setSessionOutlineView("outline");
+    resetSessionOutlineForTests();
+    expect(getSessionOutline().view).toBe("outline");
+    // Only the two views are read back.
+    localStorage.setItem("husk.sessionOutline.view", "timeline");
+    resetSessionOutlineForTests();
+    expect(getSessionOutline().view).toBe("outline");
+    // The open state and the width keep their own keys beside it.
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? "");
+    expect(keys.filter((key) => key.startsWith("husk.sessionOutline.")).sort()).toEqual(["husk.sessionOutline.view"]);
+  });
+
   it("ignores a stored width that is not a number", () => {
     localStorage.setItem("husk.sessionOutline.width", "wide");
     resetSessionOutlineForTests();
@@ -95,7 +116,7 @@ describe("what persists", () => {
 
 describe("the tab bar's toggle", () => {
   it("hides an outline that is showing, and otherwise asks for it once", () => {
-    toggleSessionOutline();
+    expect(toggleSessionOutline()).toBe(true);
     expect(getSessionOutline()).toMatchObject({ open: true, request: 1 });
     expect(takeSessionOutlineRequest()).toBe(true);
     expect(takeSessionOutlineRequest()).toBe(false);
@@ -104,8 +125,24 @@ describe("the tab bar's toggle", () => {
     toggleSessionOutline();
     expect(getSessionOutline()).toMatchObject({ open: true, request: 2 });
     reportSessionOutlinePlacement("shown");
-    toggleSessionOutline();
+    expect(toggleSessionOutline()).toBe(false);
     expect(getSessionOutline().open).toBe(false);
+  });
+
+  it("opens on the remembered view, and Show Working Set asks for the panel on that view", () => {
+    setSessionOutlineView("working-set");
+    toggleSessionOutline();
+    expect(getSessionOutline()).toMatchObject({ open: true, view: "working-set", request: 1 });
+    reportSessionOutlinePlacement("shown");
+    toggleSessionOutline();
+    setSessionOutlineView("outline");
+    showSessionOutlineView("working-set");
+    expect(getSessionOutline()).toMatchObject({ open: true, view: "working-set", request: 2 });
+    expect(localStorage.getItem("husk.sessionOutline.open")).toBe("1");
+    expect(localStorage.getItem("husk.sessionOutline.view")).toBe("working-set");
+    // Already showing, it is asked again, so a yielding panel comes forward.
+    showSessionOutlineView("working-set");
+    expect(getSessionOutline().request).toBe(3);
   });
 
   it("does not treat an outline restored at launch as a request", () => {

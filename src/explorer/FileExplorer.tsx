@@ -37,13 +37,12 @@ import { usePrefs, setPrefs } from "../settings/preferences";
 import { toast } from "../toast";
 import { getFileState, getUnsavedPathWithin, subscribeDirty } from "../editor/dirtyStore";
 import { setActiveSshHost } from "../remote/store";
-import { repositorySnapshot } from "../git/client";
 import { statusWord } from "../git/changedFiles";
 import { watchFileChanges, watchRepositoryChanges } from "../editor/fileChanges";
 import { FilesSearch } from "./FilesSearch";
 import { displayEntryName, entryNameError } from "./entryNames";
 import "./FileExplorer.css";
-import { WorkingSet } from "./WorkingSet";
+import { useFolderChanges } from "./folderChanges";
 import { addBookmark, getBookmarks, removeBookmark } from "../bookmarks/store";
 import { Modal } from "../components/Modal";
 import {
@@ -73,21 +72,16 @@ type ExplorerTransferRequest = {
 
 export function FileExplorer({
   onOpenFile,
-  onOpenNote,
   onOpenFileAtLine,
   activeFile,
   remoteHost,
   active = true,
-  openFiles = [],
 }: {
   onOpenFile: (path: string, name: string) => void;
-  onOpenNote?: (path: string, name: string) => void;
   onOpenFileAtLine?: (path: string, name: string, line: number) => void;
   activeFile?: string | null;
   remoteHost?: string | null;
   active?: boolean;
-  /** Editor tabs, for the working set. */
-  openFiles?: string[];
 }) {
   const wsRoot = useWorkspaceRoot();
   const termCwd = useActiveTerminalCwd();
@@ -106,7 +100,6 @@ export function FileExplorer({
   const [filterOpen, setFilterOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const focusingContentFromOptions = useRef(false);
-  const [gitMap, setGitMap] = useState<Record<string, string>>({});
   const [transferRequest, setTransferRequest] = useState<ExplorerTransferRequest | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
   const transferLock = useRef(false);
@@ -125,31 +118,9 @@ export function FileExplorer({
   useEffect(() => { if (!active) setOptionsOpen(false); }, [active]);
   const onRevealed = useCallback(() => setRevealKey(0), []);
 
-  // Fetch git status for workspace
-  useEffect(() => {
-    if (remoteHost || !root || !active) { setGitMap({}); return; }
-    let cancelled = false;
-    let reading = false;
-    const load = async () => {
-      if (reading || document.visibilityState === "hidden") return;
-      reading = true;
-      try {
-        const snapshot = await repositorySnapshot(root);
-        const map: Record<string, string> = {};
-        for (const f of snapshot?.files ?? []) {
-          const abs = joinPath(snapshot!.repoRoot, f.path);
-          // work tree status takes priority over index status
-          map[abs] = f.work !== " " ? f.work : f.index;
-        }
-        if (!cancelled) setGitMap(map);
-      } catch {
-        if (!cancelled) setGitMap({});
-      } finally { reading = false; }
-    };
-    load();
-    const t = setInterval(load, 10_000);
-    return () => { cancelled = true; clearInterval(t); };
-  }, [root, remoteHost, active, refreshKey]);
+  /* Git's letters for the tree, from the same map the Working Set reads
+     (folderChanges.ts): a local folder only, while Files is in view. */
+  const gitMap = useFolderChanges(remoteHost ? null : root, active, refreshKey);
 
   useEffect(() => {
     if (localTerminalCwd || wsRoot || home || remoteHost) return;
@@ -435,9 +406,6 @@ export function FileExplorer({
         }}
       />
       </div>
-      {!remoteHost && !filterOpen ? (
-        <WorkingSet root={root} openFiles={openFiles} activeFile={activeFile} changes={gitMap} onOpenFile={onOpenFile} onOpenNote={onOpenNote} />
-      ) : null}
       {transferRequest ? (
         <TransferDestinationPicker
           request={transferRequest}

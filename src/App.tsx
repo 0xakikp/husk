@@ -7,7 +7,7 @@ import type { PaneControls } from "./shell/TabBar";
 import { leafIds } from "./terminal/paneUtils";
 import { focusShortcutAllowed, isFocusModeShortcut, settleFocusAfterFocusMode } from "./shell/focusMode";
 import { crossFade } from "./styles/motion";
-import { toggleSessionOutline, useSessionOutlineShown } from "./outline/outlineStore";
+import { getSessionOutline, showSessionOutlineView, toggleSessionOutline, useSessionOutlineShown } from "./outline/outlineStore";
 import "./shell/FocusMode.css";
 import { usePendingReviewCount } from "./ai/pendingReviewCount";
 import { appModifier, globalTabShortcutAllowed, isReopenClosedShortcut } from "./shell/shortcutScope";
@@ -729,6 +729,7 @@ function App() {
   useEffect(() => { if (!yieldingSidebar) setSidebarOverride(false); }, [yieldingSidebar]);
   const sidebarShown = sidebarVisible({ open: explorerOpen, override: sidebarOverride }, yieldingSidebar);
   const sessionOutlineShown = useSessionOutlineShown();
+  const [contextSlot, setContextSlot] = useState<HTMLDivElement | null>(null);
   const paneControls: PaneControls | null = activeKind === "term" && activeTermTab ? {
     panes: leafIds(activeTermTab.root).length,
     outlineOpen: sessionOutlineShown,
@@ -853,7 +854,8 @@ function App() {
       { id: "jobs", label: "Open background jobs", run: () => setJobsOpen(true) },
       { id: "open-clipboard", label: "Open clipboard history", hint: "Ctrl/Cmd+Shift+V", run: () => setClipboardOpen(true) },
       { id: "context-inspector", label: "Show context", keywords: "inspector details pane project conversation focus", run: () => toggleContextInspector() },
-      { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session", run: () => { setActiveKind("term"); toggleSessionOutline(); } },
+      { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session", run: () => { if (toggleSessionOutline() && getSessionOutline().view === "outline") setActiveKind("term"); } },
+      { id: "working-set", label: "Show Working Set", keywords: "working set pinned open changed recent files notes conversations", run: () => showSessionOutlineView("working-set") },
       ...(prefs.aiEnabled
         ? [
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
@@ -1715,7 +1717,6 @@ function App() {
             prefs={prefs}
             bgDataUrl={bgDataUrl}
             activeFile={activeFile}
-            openFiles={localOpenPaths}
             remoteHost={remoteHost}
             openFile={openFile}
             openLocalFile={openLauncherFile}
@@ -1807,6 +1808,9 @@ function App() {
             activeFile={activeFile}
             notesDock={notesDock}
             onOpenNote={openNote}
+            contextSlot={contextSlot}
+            openFilePaths={localOpenPaths}
+            onOpenFile={(path, name) => openFile(path, name, null)}
             settingsOpen={settingsOpen}
             openPanel={openPanel}
             closeSettings={() => { void closeSettings(true); }}
@@ -1843,7 +1847,7 @@ function App() {
                 {...homeActions}
               />
             )}
-          </div></WorkflowWorkspace>
+          </div><div ref={setContextSlot} className="precision-context-slot" style={{ display: "contents" }} /></WorkflowWorkspace>
         </main>
         <WorkspaceFooter
           activeKind={activeKind}

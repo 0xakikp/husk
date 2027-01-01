@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, ArrowRight01Icon, File02Icon, FullScreenIcon, Layers01Icon, Message01Icon, MinimizeScreenIcon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, File02Icon, Message01Icon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { addBookmark, removeBookmark, useBookmarks } from "../bookmarks/store";
 import { getCommandRecords } from "../command-palette/history";
@@ -10,7 +10,6 @@ import { getAllSessions, setActiveSessionId, subscribeSessions } from "../ai/ses
 import { openConversation } from "../ai/bubbleStore";
 import { usePrefs } from "../settings/preferences";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
-import { formatShare, keyedHeight, readSplit, shareOf, splitHeight, splitLimits, type StoredSplit } from "./workingSetLayout";
 import "./WorkingSet.css";
 
 type GroupKey = WorkingSetKind | "notes" | "conversations";
@@ -26,13 +25,12 @@ const FILE_GROUPS: { kind: WorkingSetKind; label: string }[] = [
 const GROUP_KEYS: readonly GroupKey[] = ["pinned", "open", "recent", "suggested", "notes", "conversations"];
 
 /* UI state stays where the working set already kept it (this browser's
-   storage, as the sidebar width does): whether the section is collapsed,
-   which groups are, and the size a person gave it (now its share of the
-   space it shares with the tree; an earlier height in pixels still holds).
-   The items themselves come from the existing stores only. */
+   storage, as the sidebar width does): whether it is collapsed to its group
+   headings, and which groups are closed. The items themselves come from the
+   existing stores only. (Under the Files tree it also kept its share of the
+   tree's height; in the contextual panel it has the whole view.) */
 const COLLAPSED_KEY = "husk.workingSet.collapsed";
 const GROUPS_KEY = "husk.workingSet.groups";
-const HEIGHT_KEY = "husk.workingSet.height";
 
 function readCollapsed(): boolean {
   try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
@@ -43,50 +41,56 @@ function readClosedGroups(): Set<GroupKey> {
     return new Set(Array.isArray(stored) ? stored.filter((key): key is GroupKey => GROUP_KEYS.includes(key as GroupKey)) : []);
   } catch { return new Set(); }
 }
-function readStoredSplit(): StoredSplit {
-  try { return readSplit(localStorage.getItem(HEIGHT_KEY)); } catch { return null; }
-}
-function writeStoredSplit(share: number | null) {
-  try {
-    if (share === null) localStorage.removeItem(HEIGHT_KEY);
-    else localStorage.setItem(HEIGHT_KEY, formatShare(share));
-  } catch { /* storage unavailable */ }
+
+/** Whether the set shows only its group headings: the contextual panel's
+ *  Collapse all groups, remembered across launches. */
+export function useWorkingSetCollapsed(): [boolean, (collapsed: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const change = useCallback((next: boolean) => {
+    try { localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ }
+    setCollapsed(next);
+  }, []);
+  return [collapsed, change];
 }
 
 function baseName(path: string): string {
   return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 }
 
-/** Working set (E3): the files that matter in this workspace, under the tree
- *  as in CORE. It reads existing stores only: file bookmarks are its pins,
- *  editor tabs are open files, palette history supplies recents and git
- *  status supplies suggestions. Removing a pin removes that bookmark. */
-export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, onOpenNote }: {
+/** Working set (E3): the files that matter in this workspace, the
+ *  contextual panel's second view. It reads existing stores only: file
+ *  bookmarks are its pins, editor tabs are open files, palette history
+ *  supplies recents and git status supplies suggestions. Removing a pin
+ *  removes that bookmark. */
+export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, onOpenNote, collapsed = false, onCollapsedChange }: {
   root: string | null;
   openFiles: string[];
   activeFile?: string | null;
-  changes: Record<string, string>;
+  changes: Readonly<Record<string, string>>;
   onOpenFile: (path: string, name: string) => void;
   /** Opens a note in the Notes view; without it notes are not listed. */
   onOpenNote?: (path: string, name: string) => void;
+  /** Only the group headings show (useWorkingSetCollapsed). */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }) {
   const prefs = usePrefs();
   const sessions = useSyncExternalStore(subscribeSessions, getAllSessions);
   const bookmarks = useBookmarks();
   const groupsId = useId();
-  // Remembered across launches; the count shows only while collapsed.
-  const [collapsed, setCollapsed] = useState(readCollapsed);
-  const toggle = () => setCollapsed((value) => {
-    try { localStorage.setItem(COLLAPSED_KEY, value ? "0" : "1"); } catch { /* storage unavailable */ }
-    return !value;
-  });
   const [closedGroups, setClosedGroups] = useState(readClosedGroups);
-  const toggleGroup = (key: GroupKey) => setClosedGroups((current) => {
+  const setGroupOpen = (key: GroupKey, open: boolean) => setClosedGroups((current) => {
     const next = new Set(current);
-    if (!next.delete(key)) next.add(key);
+    if (open) next.delete(key); else next.add(key);
     try { localStorage.setItem(GROUPS_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
     return next;
   });
+  /* Each group opens and closes on its own; while the set is collapsed to its
+     headings, a heading opens its group and the set with it. */
+  const toggleGroup = (key: GroupKey) => {
+    if (collapsed) { onCollapsedChange?.(false); setGroupOpen(key, true); return; }
+    setGroupOpen(key, closedGroups.has(key));
+  };
   // Tooltips name a note by its place in the notes folder.
   const [notesDirectory, setNotesDirectory] = useState<string | null>(null);
   useEffect(() => {
@@ -119,17 +123,12 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [root, sessions, prefs.aiEnabled, onOpenNote, activeFile, openFiles.length],
   );
-  const boundary = useBoundary(!!root && !collapsed, root);
   if (!root) return null;
   const total = FILE_GROUPS.reduce((count, group) => count + set[group.kind].length, 0)
     + companions.notes.length + companions.conversations.length;
-  const height = collapsed ? null : boundary.height;
-  const cap = collapsed || height !== null ? null : boundary.cap;
-  // Expansion is offered only when the rows overflow (or to restore).
-  const expandable = !collapsed && total > 0 && (boundary.expanded || boundary.overflows);
 
   const group = (key: GroupKey, label: string, count: number, rows: ReactNode) => {
-    const open = !closedGroups.has(key);
+    const open = !collapsed && !closedGroups.has(key);
     const listId = `${groupsId}-${key}`;
     return (
       <div key={key} role="group" aria-label={label} className="working-set-group">
@@ -149,39 +148,8 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
 
   return (
     <TooltipProvider delayDuration={450} skipDelayDuration={250}>
-      <section ref={boundary.sectionRef} className="working-set" aria-label="Working set"
-        data-sized={height !== null ? "" : undefined} data-expanded={!collapsed && boundary.expanded ? "" : undefined}
-        style={height !== null ? { height } : cap !== null ? { maxHeight: cap } : undefined}
-        onKeyDown={collapsed ? undefined : boundary.onSectionKeyDown}>
-        {collapsed ? null : (
-          <div className="working-set-seam husk-resize-seam husk-resize-seam-horizontal absolute" role="separator" tabIndex={0}
-            aria-label="Resize working set" aria-orientation="horizontal"
-            aria-valuemin={boundary.range.min} aria-valuemax={boundary.range.max} aria-valuenow={boundary.range.now}
-            title="Drag or use the arrow keys to resize · double-click to fit"
-            data-dragging={boundary.dragging ? "true" : undefined}
-            onPointerDown={boundary.onPointerDown} onKeyDown={boundary.onKeyDown} onDoubleClick={boundary.reset} />
-        )}
-        <div className="working-set-heading">
-          <button type="button" className="working-set-head" aria-expanded={!collapsed} aria-controls={collapsed || !total ? undefined : groupsId}
-            onClick={() => { boundary.restore(); toggle(); }}>
-            <HugeiconsIcon icon={Layers01Icon} size={16} strokeWidth={1.5} className="working-set-head-icon" aria-hidden />
-            <span className="working-set-title">Working set</span>
-            {collapsed && total ? <span className="working-set-count" aria-label={`${total} item${total === 1 ? "" : "s"}`}>{total}</span> : null}
-            <span className="working-set-chevron" aria-hidden><HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.6} /></span>
-          </button>
-          {/* A temporary expansion over the tree, never remembered; Restore,
-              Escape, collapsing or resizing returns the set to its size. */}
-          {expandable ? (
-            <ActionTip label={boundary.expanded ? "Restore working set size" : "Expand working set"}>
-              <button type="button" className="working-set-action working-set-expand"
-                aria-label={boundary.expanded ? "Restore working set size" : "Expand working set"}
-                aria-controls={groupsId} onClick={boundary.toggleExpanded}>
-                <HugeiconsIcon icon={boundary.expanded ? MinimizeScreenIcon : FullScreenIcon} size={14} strokeWidth={1.6} aria-hidden />
-              </button>
-            </ActionTip>
-          ) : <span className="working-set-action-slot" aria-hidden />}
-        </div>
-        {collapsed ? null : total === 0 ? (
+      <div className="working-set" data-collapsed={collapsed ? "" : undefined}>
+        {total === 0 ? (
           <p className="working-set-empty">Open, pin or change files and they gather here, along with pinned notes and this folder's conversations.</p>
         ) : (
           <div id={groupsId} className="working-set-groups">
@@ -223,7 +191,7 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
             })) : null}
           </div>
         )}
-      </section>
+      </div>
     </TooltipProvider>
   );
 }
@@ -238,13 +206,14 @@ function RowIcon({ kind }: { kind: "note" | "conversation" }) {
   );
 }
 
-/** Full name and place, on hover and on keyboard focus; `label` is what
- *  assistive technology hears as the row's description. */
+/** Full name and place, on hover and on keyboard focus, toward the well the
+ *  panel stands beside; `label` is what assistive technology hears as the
+ *  row's description. */
 function RowTip({ children, name, path, meta, label }: { children: ReactNode; name: string; path?: string; meta?: string; label: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={10} collisionPadding={8} className="working-set-tip" aria-label={label}>
+      <TooltipContent side="left" sideOffset={10} collisionPadding={8} className="working-set-tip" aria-label={label}>
         <span className="working-set-tip-name">{name}</span>
         {path ? <span className="working-set-tip-path">{path}</span> : null}
         {meta ? <span className="working-set-tip-meta">{meta}</span> : null}
@@ -257,7 +226,7 @@ function ActionTip({ children, label }: { children: ReactNode; label: string }) 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8} collisionPadding={8}>{label}</TooltipContent>
+      <TooltipContent side="left" sideOffset={8} collisionPadding={8}>{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -294,123 +263,4 @@ function FileRow({ item, active, onOpenFile }: { item: WorkingSetItem; active: b
       )}
     </div>
   );
-}
-
-/** The boundary between the tree and the working set (workingSetLayout.ts):
- *  drag its seam, or focus it and use the arrow keys, Home and End; a
- *  double-click returns the section to its natural height. Either stores the
- *  set's share of the space, so the proportion holds when the window or the
- *  sidebar changes height. Expansion is temporary and is never stored. Only
- *  the split inside the sidebar moves: the sidebar's width and the terminal
- *  never resize. */
-function useBoundary(enabled: boolean, root: string | null) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const [stored, setStored] = useState<StoredSplit>(readStoredSplit);
-  const [expanded, setExpanded] = useState(false);
-  const [drag, setDrag] = useState<number | null>(null);
-  const [space, setSpace] = useState({ available: 0, now: 0, head: 0, overflows: false });
-
-  /** The space the set shares with the tree, its own height, its heading's
-   *  and whether its rows overflow it. */
-  const measure = () => {
-    const section = sectionRef.current;
-    const tree = section?.parentElement ? [...section.parentElement.children].find((node) => node.classList.contains("files-tree")) : undefined;
-    const own = section?.getBoundingClientRect().height ?? 0;
-    const treeHeight = tree?.getBoundingClientRect().height ?? 0;
-    const head = section?.querySelector(".working-set-heading")?.getBoundingClientRect().height ?? 0;
-    const groups = section?.querySelector<HTMLElement>(".working-set-groups");
-    return {
-      available: Math.round(own + treeHeight), now: Math.round(own), head: Math.round(head),
-      overflows: !!groups && groups.scrollHeight > groups.clientHeight + 1,
-    };
-  };
-  const update = () => setSpace((current) => {
-    const next = measure();
-    return next.available === current.available && next.now === current.now && next.head === current.head && next.overflows === current.overflows ? current : next;
-  });
-
-  // A new folder starts at its remembered size, not expanded.
-  useEffect(() => { setExpanded(false); }, [root]);
-  useEffect(() => { if (!enabled) { setExpanded(false); setDrag(null); } }, [enabled]);
-  // Every render may change the rows; measuring is a few reads.
-  useLayoutEffect(() => { if (enabled) update(); });
-  useLayoutEffect(() => {
-    const section = sectionRef.current;
-    if (!enabled || !section || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => update());
-    observer.observe(section);
-    if (section.parentElement) observer.observe(section.parentElement);
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
-
-  const measured = space.available > 0;
-  const limits = splitLimits(space.available, space.head);
-  const height = !measured ? null : drag ?? splitHeight(stored, expanded, limits, space.available);
-
-  const store = (value: number | null, available: number) => {
-    const share = value === null ? null : shareOf(value, available);
-    setExpanded(false);
-    setStored(share === null ? null : { share });
-    writeStoredSplit(share);
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const section = sectionRef.current;
-    if (event.button !== 0 || !section) return;
-    event.preventDefault();
-    const seam = event.currentTarget;
-    const startY = event.clientY;
-    const start = measure();
-    const bounds = splitLimits(start.available, start.head);
-    let next = start.now;
-    let moved = false;
-    seam.setPointerCapture?.(event.pointerId);
-    setDrag(next);
-    // Dragging up grows the section, so the delta is inverted.
-    const move = (moveEvent: PointerEvent) => {
-      moved = true;
-      next = Math.round(Math.min(bounds.max, Math.max(bounds.min, start.now + (startY - moveEvent.clientY))));
-      setDrag(next);
-    };
-    const end = () => {
-      seam.removeEventListener("pointermove", move);
-      seam.removeEventListener("pointerup", end);
-      seam.removeEventListener("pointercancel", end);
-      setDrag(null);
-      // A press without a drag (or the first half of a double-click) keeps the size.
-      if (moved) store(next, start.available);
-    };
-    seam.addEventListener("pointermove", move);
-    seam.addEventListener("pointerup", end);
-    seam.addEventListener("pointercancel", end);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const now = measure();
-    const next = keyedHeight(event.key, now.now, splitLimits(now.available, now.head));
-    if (next !== null) store(next, now.available);
-  };
-
-  /** Escape inside an expanded set restores it, before anything else sees it. */
-  const onSectionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape" || !expanded || event.defaultPrevented) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setExpanded(false);
-  };
-
-  return {
-    sectionRef, height, expanded, overflows: space.overflows,
-    cap: measured ? limits.natural : null,
-    range: { now: space.now, min: limits.min, max: limits.max },
-    dragging: drag !== null,
-    onPointerDown, onKeyDown, onSectionKeyDown,
-    toggleExpanded: () => setExpanded((value) => !value),
-    restore: () => setExpanded(false),
-    reset: () => store(null, space.available),
-  };
 }

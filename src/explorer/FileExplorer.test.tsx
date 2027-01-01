@@ -287,20 +287,24 @@ it("displays control characters explicitly and never sends such paths to a termi
   expect(mock.run).not.toHaveBeenCalled(); expect(mock.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "This path contains terminal control characters" }));
 });
 
-it("pins a local file into the working set from its menu and unpins it again", async () => {
+it("pins a local file into the working set from its menu and unpins it again, holding no Working Set of its own", async () => {
   const { getBookmarks, replaceBookmarks } = await import("../bookmarks/store");
   replaceBookmarks([]);
-  await render({ openFiles: ["/repo/readme.md"] });
-  expect([...host.querySelectorAll(".working-set .working-set-name")].map((node) => node.textContent)).toEqual(["readme.md"]);
+  await render();
+  // The Working Set is the contextual panel's view now (src/outline): one
+  // place, and the tree keeps the sidebar's whole height with no divider.
+  expect(host.querySelector(".working-set")).toBeNull();
+  expect(host.querySelector('[role="separator"]')).toBeNull();
+  expect(host.querySelector(".explorer")?.lastElementChild?.classList.contains("files-tree")).toBe(true);
   await context("/repo/readme.md");
   await click("Add to working set");
   expect(getBookmarks().map((bookmark) => [bookmark.type, bookmark.path])).toEqual([["file", "/repo/readme.md"]]);
-  expect(host.querySelector('.working-set [aria-label="Pinned"] .working-set-name')?.textContent).toBe("readme.md");
   await context("/repo/readme.md");
   await click("Remove from working set");
   expect(getBookmarks()).toEqual([]);
   await context("/repo/src");
   expect(button("Add to working set")).toBeUndefined();
+  expect(host.querySelector(".working-set")).toBeNull();
 });
 
 it("ends tree rows with the Working Set's git letters, U for untracked and ! for a conflict, named in words", async () => {

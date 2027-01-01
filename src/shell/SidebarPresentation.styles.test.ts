@@ -57,9 +57,9 @@ it("lines the Files tree's columns up with the Working Set's and every sidebar's
   expect(set).toMatch(/\.working-set-open \{[^}]*padding: 0 0 0 calc\(var\(--glyph-side-row-pad-inline, 6px\) \+ 16px\);/);
   expect(rule(host, ".precision-sidebar-panel .enode")).toContain("gap: 6px");
   expect(rule(host, ".precision-sidebar-panel .enode-caret")).toMatch(/flex: 0 0 12px;[^}]*margin-inline-end: -2px;/);
-  // The Working Set's heading and group carets start on the same inset, and
-  // every sidebar's header title on the content edge it makes (8px + inset).
-  expect(set).toMatch(/\.working-set-head \{[^}]*padding: 0 0 0 var\(--glyph-side-row-pad-inline, 6px\);/);
+  // The Working Set's group carets start on the same inset, and every
+  // sidebar's header title on the content edge it makes (8px + inset).
+  expect(set).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 var\(--glyph-side-row-pad-inline, 6px\);/);
   expect(rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header")).toContain("padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));");
   expect(rule(host, ".workspace-identity")).toContain("padding: 12px 12px 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));");
 });
@@ -89,13 +89,14 @@ it("draws folders in the Files hue in every appearance, leaving Graphite's file 
 });
 
 it("speaks in one sentence-case heading voice in every sidebar view", () => {
-  // Sidebar titles (every header and the Working Set's) are small type at the
-  // strong weight; section headings inside a panel are meta type at strong.
+  // Sidebar titles (every header, and the contextual panel's view tabs,
+  // Outline and Working Set) are small type at the strong weight; section
+  // headings inside a panel are meta type at strong.
   const title = rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header-title");
   expect(title).toContain("font-size: var(--glyph-type-small);");
   expect(title).toContain("font-weight: var(--glyph-weight-strong);");
+  expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tab")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);");
   const set = strip(read("../explorer/WorkingSet.css"));
-  expect(rule(set, ".working-set-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);");
   expect(rule(set, ".working-set-group-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
   // The other sidebars' section headings keep one sentence-case voice with no
   // tracking: the earlier 560 12px, or the type tokens as their owners adopt them.

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { CHAT_MIN_WIDTH, terminalMinimum } from "../terminal/chatWidth";
 
-/* Session outline (CORE `.outline`): whether it is wanted, how wide it is, and
-   where the panel last placed itself. Only these two preferences persist; the
-   commands, files and summaries it shows are read live from the terminal and
-   Git and are never stored. */
+/* Session outline (CORE `.outline`): the contextual panel beside the well,
+   with two views, the focused pane's Outline and the Working Set. Whether it
+   is wanted, how wide it is, which view it shows and where it last placed
+   itself. Only these three preferences persist; the commands, files and
+   summaries it shows are read live from the terminal, Git and the existing
+   stores and are never stored. */
 
 export const OUTLINE_MIN_WIDTH = 240;
 export const OUTLINE_MAX_WIDTH = 420;
@@ -13,11 +15,15 @@ export const OUTLINE_DEFAULT_WIDTH = 288;
 
 const OPEN_KEY = "husk.sessionOutline.open";
 const WIDTH_KEY = "husk.sessionOutline.width";
+const VIEW_KEY = "husk.sessionOutline.view";
 
-/** shown: beside the terminal. yield: the Ask Glyph side chat holds the same
- *  column. narrow: the terminal would lose its minimum width. focus: Focus
- *  Mode hides all workspace chrome. away: another tab kind is showing. */
-export type OutlinePlacement = "shown" | "yield" | "narrow" | "focus" | "away" | "closed";
+/** The panel's two views: the focused pane's outline, and the Working Set. */
+export type OutlineView = "outline" | "working-set";
+
+/** shown: beside the well, whatever tab is in front. yield: the Ask Glyph
+ *  side chat holds the same column. narrow: the well would lose its minimum
+ *  width. focus: Focus Mode hides all workspace chrome. */
+export type OutlinePlacement = "shown" | "yield" | "narrow" | "focus" | "closed";
 
 export function clampOutlineWidth(width: number): number {
   if (!Number.isFinite(width)) return OUTLINE_DEFAULT_WIDTH;
@@ -26,11 +32,11 @@ export function clampOutlineWidth(width: number): number {
 
 type OutlineLayoutInput = {
   open: boolean;
-  viewActive: boolean;
   focusMode: boolean;
+  /** The Ask Glyph side chat is open beside the tab in front. */
   composerOpen: boolean;
   composerDock: "left" | "right";
-  /** Everything the terminal row and the outline share. */
+  /** Everything the well and the panel share, less the gaps between them. */
   frameWidth: number;
   /** The saved width. */
   outlineWidth: number;
@@ -52,7 +58,6 @@ export function outlineLayout(input: OutlineLayoutInput): OutlineLayout {
   const aside = (placement: OutlinePlacement): OutlineLayout => ({ placement, width: saved, maxWidth: OUTLINE_MAX_WIDTH });
   if (!input.open) return aside("closed");
   if (input.focusMode) return aside("focus");
-  if (!input.viewActive) return aside("away");
   if (input.composerOpen && input.composerDock === "right") return aside("yield");
   // Before the frame is measured, do not claim there is room.
   if (!(input.frameWidth > 0)) return aside("narrow");
@@ -71,6 +76,10 @@ function readOpen(): boolean {
   try { return localStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
 }
 
+function readView(): OutlineView {
+  try { return localStorage.getItem(VIEW_KEY) === "working-set" ? "working-set" : "outline"; } catch { return "outline"; }
+}
+
 function readWidth(): number {
   try {
     const saved = Number(localStorage.getItem(WIDTH_KEY));
@@ -81,12 +90,13 @@ function readWidth(): number {
 type OutlineState = Readonly<{
   open: boolean;
   width: number;
+  view: OutlineView;
   placement: OutlinePlacement;
   /** Increments on each explicit request to show the outline. */
   request: number;
 }>;
 
-let state: OutlineState = { open: readOpen(), width: readWidth(), placement: "closed", request: 0 };
+let state: OutlineState = { open: readOpen(), width: readWidth(), view: readView(), placement: "closed", request: 0 };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<OutlineState>): void {
@@ -121,7 +131,7 @@ export function useSessionOutlineOpen(): boolean {
 }
 
 /** Pressed state for the tab bar's Session outline button: true only while
- *  the panel is actually beside the terminal. */
+ *  the panel is actually beside the well. */
 export function useSessionOutlineShown(): boolean {
   return useSyncExternalStore(subscribeSessionOutline, () => state.placement === "shown");
 }
@@ -133,16 +143,30 @@ export function showSessionOutline(): void {
   update({ open: true, request: state.request + 1 });
 }
 
+/** The panel's view, remembered; switching never opens or closes it. */
+export function setSessionOutlineView(view: OutlineView): void {
+  persist(VIEW_KEY, view);
+  update({ view });
+}
+
+/** Ask to show the panel on one view: "Show Working Set". */
+export function showSessionOutlineView(view: OutlineView): void {
+  setSessionOutlineView(view);
+  showSessionOutline();
+}
+
 export function closeSessionOutline(): void {
   persist(OPEN_KEY, "0");
   update({ open: false });
 }
 
-/** The tab bar and Command Center action: hide a showing outline, otherwise
- *  bring it forward (opening it if it was closed). */
-export function toggleSessionOutline(): void {
-  if (state.open && state.placement === "shown") closeSessionOutline();
-  else showSessionOutline();
+/** The tab bar and Command Center action: hide a showing panel, otherwise
+ *  bring it forward on its remembered view (opening it if it was closed).
+ *  True when it asked for the panel. */
+export function toggleSessionOutline(): boolean {
+  if (state.open && state.placement === "shown") { closeSessionOutline(); return false; }
+  showSessionOutline();
+  return true;
 }
 
 export function setSessionOutlineWidth(width: number, save = true): void {
@@ -168,7 +192,7 @@ export function takeSessionOutlineRequest(): boolean {
 
 /** Tests only. */
 export function resetSessionOutlineForTests(): void {
-  state = { open: readOpen(), width: readWidth(), placement: "closed", request: 0 };
+  state = { open: readOpen(), width: readWidth(), view: readView(), placement: "closed", request: 0 };
   answeredRequest = 0;
   for (const listener of listeners) listener();
 }
