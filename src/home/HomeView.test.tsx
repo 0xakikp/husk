@@ -39,6 +39,7 @@ vi.mock("../git/client", () => fx.git);
 vi.mock("../terminal/registry", () => ({ getSessionStatus: (id: number) => fx.states.get(id) ?? { state: "ready" }, subscribeSessionStatus: fx.subscribe }));
 vi.mock("../terminal/statusBarState", () => ({ getTerminalStatus: (id: number) => fx.statuses.get(id) ?? null, subscribeTerminalStatus: fx.subscribe }));
 import { HomeView, type HomeActions } from "./HomeView";
+import { HomeSidebarContext } from "./HomeContext";
 
 const SECRET = "export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789";
 let root: Root, host: HTMLDivElement;
@@ -82,6 +83,8 @@ async function render(tabs: TermTab[] = [], closed: ClosedTerminal[] = []) {
 const home = () => host.querySelector<HTMLElement>('[aria-label="Home"]')!;
 const button = (label: string) => Array.from(home().querySelectorAll("button")).find((el) => el.textContent?.includes(label) || el.getAttribute("aria-label") === label);
 const section = (title: string) => Array.from(home().querySelectorAll("section")).find((el) => el.querySelector("h2")?.textContent === title)!;
+/* Hints are the shared tooltip plus a hidden description that is always read. */
+const description = (el: Element) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
 const everything = () => `${home().textContent} ${Array.from(home().querySelectorAll("*")).map((el) => Array.from(el.attributes).map((a) => a.value).join(" ")).join(" ")}`;
 
 it("is honest when there is nothing yet, and starts nothing on its own", async () => {
@@ -152,8 +155,8 @@ it("marks restored panes as new shells and closed terminals as reopenable, never
   expect(home().querySelector(".glyph-home__shell")?.textContent).toContain("new shell in the saved folder");
   const rows = Array.from(section("Open sessions").querySelectorAll("button"));
   expect(rows.map((row) => row.textContent)).toEqual(["glyphAt prompt", "serverClosed · still running", "oldSaved layout"]);
-  expect(rows[0].title).toContain("Commands are never replayed");
-  expect(rows[2].title).toContain("starts new shells");
+  expect(description(rows[0])).toContain("Commands are never replayed");
+  expect(description(rows[2])).toContain("starts new shells");
   await act(async () => rows[2].click());
   expect(actions.onReopenClosed).toHaveBeenCalledWith(41);
   expect(actions.onSelectPane).not.toHaveBeenCalled();
@@ -216,4 +219,46 @@ it("guards the folder picker: one request at a time, and a generic error", async
   await act(async () => button("Open folder")!.click());
   expect(home().querySelector('[role="alert"]')?.textContent).toBe("Could not open the folder picker. Please try again.");
   expect(home().textContent).not.toContain("native failure");
+});
+
+it("leaves workspaces, connections and workflows to the sidebar while it is showing them", async () => {
+  fx.projectRoots = ["/work/api"];
+  fx.workflows = [{ id: "w1", name: "Release", steps: ["npm test"] }];
+  await act(async () => root.render(<HomeView tabs={[]} closed={[]} contextInSidebar {...actions} />));
+  for (const title of ["Workspaces", "Connections", "Saved workflows"]) expect(section(title), title).toBeUndefined();
+  expect(section("Open sessions")).toBeDefined();
+  expect(section("Pick up here")).toBeDefined();
+  expect(button("api")).toBeUndefined();
+  expect(button("Release")).toBeUndefined();
+});
+
+it("gives the sidebar Home's workspaces, connections and saved workflows, each opening only its own destination", async () => {
+  fx.root = "/work/glyph";
+  fx.projectRoots = ["/work/glyph", "/work/api"];
+  fx.connections = [{ id: "c1", name: "staging", host: "staging.example.test", user: "deploy", port: 22, password: "never-shown" }];
+  fx.connected = ["staging.example.test"];
+  fx.workflows = [{ id: "w1", name: "Release", steps: ["npm test"] }];
+  await act(async () => root.render(<HomeSidebarContext {...actions} />));
+  await act(async () => { await Promise.resolve(); });
+  const panel = host.querySelector<HTMLElement>(".glyph-home-context")!;
+  expect(Array.from(panel.querySelectorAll("h2")).map((heading) => heading.textContent)).toEqual(["Workspaces", "Connections", "Saved workflows"]);
+  expect(panel.querySelector(".glyph-home-context__shelf h2")?.textContent).toBe("Saved workflows");
+  const row = (label: string) => Array.from(panel.querySelectorAll<HTMLButtonElement>(".glyph-home__row")).find((el) => el.textContent?.includes(label))!;
+  expect(row("glyph").textContent).toContain("Current");
+  expect(row("staging").textContent).toContain("Connected");
+  expect(description(row("api"))).toBe("/work/api");
+  expect(panel.textContent).not.toContain("never-shown");
+  for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+
+  await act(async () => row("glyph").click());
+  expect(actions.onReturn).toHaveBeenCalledOnce();
+  await act(async () => row("api").click());
+  expect(actions.onOpenWorkspace).toHaveBeenCalledWith("/work/api");
+  await act(async () => row("staging").click());
+  expect(actions.onOpenRemote).toHaveBeenCalledWith("staging.example.test");
+  await act(async () => row("Release").click());
+  expect(actions.onOpenWorkflows).toHaveBeenCalledOnce();
+  await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Open a folder"]')!.click());
+  expect(actions.onOpenFolder).toHaveBeenCalledOnce();
+  expect(actions.onNewTerminal).not.toHaveBeenCalled();
 });

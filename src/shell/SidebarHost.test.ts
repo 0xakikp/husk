@@ -314,3 +314,43 @@ it("opens Files content matches locally and sends the matched line to the editor
     expect(view("explorer")?.dataset.active).toBe("false");
   } finally { window.removeEventListener("husk:reveal-line", revealed); }
 });
+
+it("covers the views with Home's context without unmounting or scrolling them, and sends rail choices through Home", async () => {
+  await render({ sidebarView: "explorer" });
+  const explorer = view("explorer")!;
+  await act(async () => explorer.querySelector("button")!.click());
+  explorer.scrollTop = 80;
+  const onSelectViewFromHome = vi.fn();
+  await render({ homeActive: true, homeContext: createElement("p", { "data-home": "" }, "Home context"), onSelectViewFromHome });
+  const body = host.querySelector<HTMLElement>(".precision-sidebar-body")!;
+  expect(body.style.visibility).toBe("hidden");
+  expect(body.hasAttribute("inert")).toBe(true);
+  expect(panel().dataset.homeContext).toBe("true");
+  expect(host.querySelector(".precision-sidebar-home [data-home]")?.textContent).toBe("Home context");
+  const files = host.querySelector<HTMLButtonElement>('[aria-label="Files"]')!;
+  expect(files.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => files.click());
+  expect(onSelectViewFromHome).toHaveBeenCalledWith("explorer");
+  expect(props.cycleSidebarView).not.toHaveBeenCalled();
+
+  await render({ homeActive: false, homeContext: null });
+  expect(view("explorer")).toBe(explorer);
+  expect(explorer.querySelector("input")!.value).toBe("retained selection");
+  expect(explorer.scrollTop).toBe(80);
+  expect(body.style.visibility).toBe("");
+  expect(body.hasAttribute("inert")).toBe(false);
+  expect(host.querySelector("[data-home]")).toBeNull();
+  expect(lifecycle.unmounted).not.toHaveBeenCalled();
+});
+
+it("starts no remembered view underneath Home and pauses a tool's own work while Home covers it", async () => {
+  await render({ homeActive: true, homeContext: createElement("p", null, "Home"), sidebarView: "docker" });
+  expect(view("docker")).toBeNull();
+  await render({ homeActive: false, homeContext: null });
+  expect(view("docker")?.dataset.active).toBe("true");
+  await render({ homeActive: true, homeContext: createElement("p", null, "Home") });
+  expect(view("docker")?.dataset.active).toBe("false");
+  await render({ homeActive: false, homeContext: null });
+  expect(view("docker")?.dataset.active).toBe("true");
+  expect(lifecycle.unmounted).not.toHaveBeenCalled();
+});

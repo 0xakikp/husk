@@ -1,0 +1,75 @@
+/* Home's lists, shared by the page and the sidebar's Home context: a quiet
+   label, rows on one compact shape, and plain empty notes. */
+.glyph-home__label {
+  margin: 0;
+  color: var(--glyph-secondary);
+  font-size: 11.5px;
+  font-weight: 560;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.glyph-home__section { min-width: 0; }
+.glyph-home__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--glyph-space-2);
+  min-width: 0;
+}
+/* One explicit column: an implicit auto track grows to a long title's full
+   width and pushes the row's details past the column's edge. */
+.glyph-home__rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: var(--glyph-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.glyph-home__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 2 * var(--glyph-space-2));
+  min-height: 38px;
+  box-sizing: border-box;
+  margin: 0 calc(-1 * var(--glyph-space-2));
+  padding: 0 var(--glyph-space-2);
+  border: 0;
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--glyph-change) var(--glyph-ease);
+}
+.glyph-home__row:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); }
+.glyph-home__row-icon { display: inline-flex; flex: none; color: var(--glyph-secondary); }
+.glyph-home__row-title { min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.glyph-home__row-detail {
+  flex: none;
+  max-width: 48%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--glyph-secondary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.glyph-home__row-detail[data-tone="live"] { color: var(--glyph-accent); }
+.glyph-home__row-detail[data-tone="failed"] { color: var(--glyph-warn); }
+.glyph-home__row-detail[data-tone="ended"] { opacity: 0.75; }
+.glyph-home__empty { margin: var(--glyph-space-2) 0 0; color: var(--glyph-secondary); font-size: 13px; line-height: 1.6; }
+/* No side padding: a link that wraps (the empty Connections note) starts on
+   the text's own edge. */
+.glyph-home__link {
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--glyph-radius-xs);
+  background: none;
+  color: var(--glyph-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.glyph-home__link:hover { text-decoration: underline; text-underline-offset: 3px; }

@@ -1,0 +1,43 @@
+/* The sidebar's Home context (CORE): Workspaces reads as the panel's title,
+   with the folder tool beside it; Connections follows, and saved workflows
+   sit on the bottom shelf. Rows take the sidebar's row metrics. */
+.glyph-home-context {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 0 8px 12px;
+  color: var(--glyph-text);
+  font-family: var(--glyph-ui, var(--font-sans));
+}
+:root[data-glyph] .glyph-home-context {
+  animation: glyph-sidebar-in var(--glyph-panel) var(--glyph-ease);
+}
+.glyph-home-context .glyph-home__section + .glyph-home__section,
+.glyph-home-context .glyph-home-context__error + .glyph-home__section { margin-top: 20px; }
+.glyph-home-context .glyph-home__label { padding-left: 4px; font-size: 11px; }
+.glyph-home-context .glyph-home__section--workspaces > .glyph-home__section-head { min-height: 48px; }
+.glyph-home-context .glyph-home__section--workspaces .glyph-home__label {
+  color: var(--glyph-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.glyph-home-context .glyph-home__section--workspaces .glyph-home__rows { margin-top: 0; }
+.glyph-home-context .glyph-home__rows { margin-top: 6px; }
+.glyph-home-context .glyph-home__row {
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: var(--glyph-radius-xs);
+}
+.glyph-home-context .glyph-home__row-title { font-size: 13px; }
+.glyph-home-context .glyph-home__row-detail { max-width: 45%; font-size: 11.5px; }
+.glyph-home-context .glyph-home__empty { margin-top: 4px; padding: 0 4px; font-size: 12.5px; line-height: 1.55; }
+.glyph-home-context__tool { margin-right: -2px; color: var(--glyph-secondary); }
+.glyph-home-context__tool:hover:not(:disabled) { color: var(--glyph-text); }
+.glyph-home-context__error { margin: 6px 4px 0; color: var(--glyph-warn); font-size: 12px; line-height: 1.5; }
+.glyph-home-context__shelf { margin-top: auto; padding-top: 24px; }

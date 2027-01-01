@@ -22,5 +22,6 @@ it("can be revisited from Settings → General, the Command Center and Home", ()
   const app = readFileSync(resolve("src/App.tsx"), "utf8");
   expect(app).toContain('{ id: "welcome", label: "Show the walkthrough"');
   expect(app).toMatch(/window\.addEventListener\(SHOW_WALKTHROUGH_EVENT, showWelcome\)/);
-  expect(app).toContain("onShowWalkthrough={showWelcome}");
+  // Home (page and sidebar) shares one action set; its walkthrough link shows the welcome.
+  expect(app).toContain("onShowWalkthrough: showWelcome,");
 });

@@ -54,7 +54,8 @@ import type { Command } from "./command-palette/CommandPalette";
 import { useClipboardListener } from "./clipboard/useClipboardListener";
 import { getWorkspaceRoot, pickWorkspaceFolder, setWorkspaceRoot, useWorkspaceRoot } from "./workspace/store";
 import { useStartupWelcome } from "./welcome/useStartupWelcome";
-import { HomeView } from "./home/HomeView";
+import { HomeView, type HomeActions } from "./home/HomeView";
+import { HomeSidebarContext } from "./home/HomeContext";
 import { SHOW_WALKTHROUGH_EVENT, type WalkthroughDestination } from "./onboarding/walkthrough";
 import type { SettingsAreaId } from "./settings/settingsSearch";
 import { normalizeWorkspacePath, resolveWorkspacePath } from "./ai/workspaceScope";
@@ -1611,6 +1612,36 @@ function App() {
     [launcherItems, tabNavigatorRows],
   );
 
+  /* A sidebar destination chosen on Home goes back to the workspace with
+     that view showing. Settings hides the sidebar, so from there it goes to
+     the terminal instead. */
+  const leaveHomeTo = (view: SidebarViewId) => {
+    if (homeReturnRef.current === "settings") showTerminal();
+    else leaveHome();
+    showSidebarView(view);
+  };
+  const homeActions: HomeActions = {
+    onReturn: leaveHome,
+    onNewTerminal: () => { term.addTab(); showTerminal(); },
+    onOpenFolder: async () => {
+      const path = await pickWorkspaceFolder();
+      if (path) showTerminal();
+      return !!path;
+    },
+    onOpenCommandCenter: () => setPaletteOpen(true),
+    onAskGlyph: openAi,
+    onOpenWorkspace: (path) => { setWorkspaceRoot(path); term.addTab(path); showTerminal(); },
+    onSelectPane: (tabId, leafId) => { term.setActiveId(tabId); term.focusLeaf(tabId, leafId); showTerminal(); },
+    onReopenClosed: (id) => { setActiveKind("term"); term.reopenClosed(id); },
+    onOpenConversation: (id) => { setActiveSessionId(id); openAi(); },
+    onOpenNote: (path) => openNote(path, path.split(/[\\/]/).pop() || path),
+    onOpenWorkflows: () => leaveHomeTo("workflows"),
+    onOpenRemote: (host) => { if (host) setActiveSshHost(host); leaveHomeTo("remotes"); },
+    onOpenSourceControl: () => leaveHomeTo("source-control"),
+    onChangeStartup: () => openSettingsTo("config", "openAtStartup"),
+    onShowWalkthrough: showWelcome,
+  };
+
   return (
     <TooltipProvider>
       <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground" data-focus-mode={focusMode ? "" : undefined}>
@@ -1649,6 +1680,8 @@ function App() {
             settingsActive={activeKind === "settings"}
             onOpenHome={openHome}
             homeActive={activeKind === "home"}
+            homeContext={homeOpen ? <HomeSidebarContext {...homeActions} /> : null}
+            onSelectViewFromHome={leaveHomeTo}
             compact={compactWorkspace}
             onCloseSidebar={() => setExplorerOpen(false)}
             explorerOpen={sidebarShown}
@@ -1780,25 +1813,8 @@ function App() {
               <HomeView
                 tabs={term.tabs}
                 closed={closedTerminals}
-                onReturn={leaveHome}
-                onNewTerminal={() => { term.addTab(); showTerminal(); }}
-                onOpenFolder={async () => {
-                  const path = await pickWorkspaceFolder();
-                  if (path) showTerminal();
-                  return !!path;
-                }}
-                onOpenCommandCenter={() => setPaletteOpen(true)}
-                onAskGlyph={openAi}
-                onOpenWorkspace={(path) => { setWorkspaceRoot(path); term.addTab(path); showTerminal(); }}
-                onSelectPane={(tabId, leafId) => { term.setActiveId(tabId); term.focusLeaf(tabId, leafId); showTerminal(); }}
-                onReopenClosed={(id) => { setActiveKind("term"); term.reopenClosed(id); }}
-                onOpenConversation={(id) => { setActiveSessionId(id); openAi(); }}
-                onOpenNote={(path) => openNote(path, path.split(/[\\/]/).pop() || path)}
-                onOpenWorkflows={() => { leaveHome(); showSidebarView("workflows"); }}
-                onOpenRemote={(host) => { if (host) setActiveSshHost(host); leaveHome(); showSidebarView("remotes"); }}
-                onOpenSourceControl={() => { leaveHome(); showSidebarView("source-control"); }}
-                onChangeStartup={() => openSettingsTo("config", "openAtStartup")}
-                onShowWalkthrough={showWelcome}
+                contextInSidebar={sidebarShown && !compactWorkspace}
+                {...homeActions}
               />
             )}
           </div></WorkflowWorkspace>

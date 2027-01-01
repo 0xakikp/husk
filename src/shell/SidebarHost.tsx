@@ -1,5 +1,5 @@
 import { WorkspaceIdentity } from "./WorkspaceIdentity";
-import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
@@ -42,6 +42,8 @@ export function SidebarHost({
   settingsActive = false,
   onOpenHome,
   homeActive = false,
+  homeContext = null,
+  onSelectViewFromHome,
   explorerOpen,
   explorerWidth,
   sidebarView,
@@ -109,6 +111,11 @@ export function SidebarHost({
   settingsActive?: boolean;
   onOpenHome?: () => void;
   homeActive?: boolean;
+  /** What the panel shows while Home is in front: its workspaces, connections
+      and workflows. The workspace's own views stay mounted underneath. */
+  homeContext?: ReactNode;
+  /** A rail view chosen on Home: back to the workspace with that view. */
+  onSelectViewFromHome?: (view: SidebarViewId) => void;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -164,12 +171,18 @@ export function SidebarHost({
     else cycleSidebarView(sidebarView);
   };
   /* Retain only views that have actually been opened. In particular, restoring
-     a closed sidebar must not start tools in its remembered view. */
-  const [visited, setVisited] = useState<Set<SidebarViewId>>(() => new Set(explorerOpen ? [sidebarView] : []));
+     a closed sidebar must not start tools in its remembered view. Home covers
+     the views rather than replacing them: each keeps its state, layout and
+     scroll, and a view nobody has opened yet is not started underneath it. */
+  const homeLayer = homeActive && homeContext !== null;
+  const [visited, setVisited] = useState<Set<SidebarViewId>>(() => new Set(explorerOpen && !homeLayer ? [sidebarView] : []));
   useEffect(() => {
-    if (!explorerOpen) return;
+    if (!explorerOpen || homeLayer) return;
     setVisited((prev) => (prev.has(sidebarView) ? prev : new Set(prev).add(sidebarView)));
-  }, [explorerOpen, sidebarView]);
+  }, [explorerOpen, homeLayer, sidebarView]);
+  /* Tools pause their own work while Home covers them. Files stays live, so
+     its Git badges are current, not reloading, on the way back. */
+  const shown = explorerOpen && !homeLayer;
 
   return (
     <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : ""}${compact && explorerOpen ? " is-overlay-open" : ""}`}
@@ -181,7 +194,8 @@ export function SidebarHost({
         event.stopPropagation();
         closeSidebar();
       }}>
-      <SidebarRail view={sidebarView} panelOpen={explorerOpen} onSelectView={cycleSidebarView}
+      <SidebarRail view={sidebarView} panelOpen={explorerOpen && !homeLayer}
+        onSelectView={homeLayer && onSelectViewFromHome ? onSelectViewFromHome : cycleSidebarView}
         onOpenSettings={onOpenSettings} settingsActive={settingsActive}
         onOpenHome={onOpenHome} homeActive={homeActive} />
       {compact && explorerOpen && <button
@@ -199,6 +213,7 @@ export function SidebarHost({
            components/sheetHost. */
         id={SHEET_HOST_ID}
         className="precision-sidebar-panel"
+        data-home-context={homeLayer || undefined}
         role="complementary"
         aria-label="Workspace sidebar"
         style={{
@@ -213,6 +228,10 @@ export function SidebarHost({
             <span aria-hidden="true">×</span> Close panel
           </button>
         </div>}
+        <div className="precision-sidebar-stack">
+        {/* Hidden, not removed, while Home is in front: layout and scroll
+            positions stay exactly where they were. */}
+        <div className="precision-sidebar-body" style={homeLayer ? { visibility: "hidden" } : undefined} inert={homeLayer || undefined}>
         {/* Everything in here is "inside the sidebar", so any Modal a view
             opens renders as a panel sheet rather than a centred dialog. */}
         <WorkspaceIdentity remoteHost={remoteHost} />
@@ -250,15 +269,15 @@ export function SidebarHost({
                     }} />
                 </div>
               ) : id === "source-control" ? (
-                lazyPanel(<SourceControlPanel inline active={explorerOpen && sidebarView === "source-control"} onOpenGitGraph={openGitGraph} onOpenIssues={openIssues} onOpenPullRequests={openPullRequests} onOpenFile={openLocalFile ?? (!remoteHost ? openFile : undefined)} />, "Source Control")
+                lazyPanel(<SourceControlPanel inline active={shown && sidebarView === "source-control"} onOpenGitGraph={openGitGraph} onOpenIssues={openIssues} onOpenPullRequests={openPullRequests} onOpenFile={openLocalFile ?? (!remoteHost ? openFile : undefined)} />, "Source Control")
               ) : id === "remotes" ? (
                 lazyPanel(<RemotesView inline onSftp={(h) => openSftp(h)} />, "Remotes")
               ) : id === "workflows" ? (
-                lazyPanel(<RunbooksDialog inline active={explorerOpen && sidebarView === "workflows"} onOpenScript={openLocalFile} />, "Workflows")
+                lazyPanel(<RunbooksDialog inline active={shown && sidebarView === "workflows"} onOpenScript={openLocalFile} />, "Workflows")
               ) : id === "tools-hub" ? (
                 lazyPanel(
                   <ToolsHubView
-                    active={explorerOpen && sidebarView === "tools-hub"}
+                    active={shown && sidebarView === "tools-hub"}
                     onSelectView={(v) => persistSidebarView(v)}
                     onTypeCommand={(cmd) => { void stageLocalToolCommandWithNotice(cmd); }}
                     onOpenTotp={openTotp}
@@ -286,7 +305,7 @@ export function SidebarHost({
                     onBack={() => persistSidebarView("tools-hub")}
                     /* The only view with a timer. Kept mounted it would poll
                        `docker ps` every 5s while you were reading Notes. */
-                    active={explorerOpen && sidebarView === "docker"}
+                    active={shown && sidebarView === "docker"}
                     onInspectResource={(sel) => setSelectedDockerResource(sel)}
                   />,
                   "Docker",
@@ -312,6 +331,9 @@ export function SidebarHost({
           ))}
         </div>
         </SidebarSheetContext.Provider>
+        </div>
+        {homeLayer ? <div className="precision-sidebar-home">{homeContext}</div> : null}
+        </div>
       </div>
       {/* Sidebar resize handle */}
       {explorerOpen && !compact && <div
