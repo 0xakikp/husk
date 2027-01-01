@@ -1,3 +1,4 @@
+import { K8S_READ_ONLY_NOTE } from "./readOnly";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { K8sConfigSourcePicker } from "./K8sConfigSourcePicker";
 import { K8sNamespacePicker } from "./K8sNamespacePicker";
@@ -431,6 +432,10 @@ export function KubernetesView({
       <details className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
         <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Local kubeconfig</summary>
         <p className="mt-1">Uses this computer’s kubectl, not an SSH terminal. The selected config source and context are pinned. Terminal exports are captured only when you explicitly choose that source. Existing terminals may need a fresh shell for integration support.</p>
+      </details>
+      <details className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
+        <summary className="cursor-pointer rounded outline-none focus-visible:ring-1 focus-visible:ring-ring">Read only</summary>
+        <p className="mt-1">{K8S_READ_ONLY_NOTE}</p>
       </details>
       <K8sConfigSourcePicker source={config} onChange={next => {
         if (config) onBrowseSelectionChange?.();

@@ -1,3 +1,4 @@
+import { kubernetesReadRefusal } from "./readOnly";
 import { invoke } from "@tauri-apps/api/core";
 import type { K8sReadScope } from "./configSource";
 import { boundedK8sDiagnostic, missingCredentialHelper } from "./commandErrors";
@@ -43,6 +44,8 @@ function contextOf(scope: K8sReadScope): string {
 }
 
 async function run(args: string[], scope: K8sReadScope): Promise<CommandOutput> {
+  const refusal = kubernetesReadRefusal(args);
+  if (refusal) throw new Error(refusal);
   // Arguments go directly to kubectl; neither namespace names nor context names
   // pass through a shell. Do not read or change kubectl's current context.
   const scopedArgs = [...args, `--context=${contextOf(scope)}`, `--request-timeout=${TIMEOUT_SECONDS}s`];

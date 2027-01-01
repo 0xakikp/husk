@@ -1,3 +1,4 @@
+import { kubernetesReadRefusal } from "./readOnly";
 import { invoke } from "@tauri-apps/api/core";
 import { shq, tokenizeCommand } from "../lib/shellQuote";
 import type { K8sConfigSource, K8sReadScope } from "./configSource";
@@ -272,6 +273,9 @@ async function shell(cmd: string, timeoutSecs = 15, config?: K8sConfigSource): P
   const tokens = tokenizeCommand(cmd);
   const [program, ...args] = tokens;
   if (!program) throw new Error("empty command");
+  if (program !== "kubectl") throw new Error("The Kubernetes inspector runs only kubectl.");
+  const refusal = kubernetesReadRefusal(args);
+  if (refusal) throw new Error(refusal);
   const out = await (config ? invoke<ShellOutput>("kubernetes_run_command", {
     args,
     kubeconfigPaths: config.paths,
