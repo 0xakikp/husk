@@ -94,6 +94,26 @@ describe("preference validation", () => {
   });
 });
 
+describe("default appearance for new and existing profiles", () => {
+  it("starts a new profile in Carbon and writes it to the first config", () => {
+    expect(validatePreferences({}).darkTheme).toBe("carbon");
+    expect(validatePreferences({ aiAgents: [] }).darkTheme).toBe("carbon");
+    // main.tsx creates a new profile's config.toml from exactly this.
+    expect(preferencesForNativeConfig(validatePreferences({})).darkTheme).toBe("carbon");
+  });
+
+  it("keeps Graphite for a profile saved without a dark surface", () => {
+    expect(validatePreferences({ userName: "Alex" }).darkTheme).toBe("graphite");
+    expect(validatePreferences({ hasSeenWelcome: true }).darkTheme).toBe("graphite");
+    expect(validatePreferences({ theme: "light" })).toMatchObject({ theme: "light", darkTheme: "graphite" });
+  });
+
+  it.each(["graphite", "pitch-black", "carbon"] as const)("keeps an explicit %s on new and existing profiles", (darkTheme) => {
+    expect(validatePreferences({ darkTheme }).darkTheme).toBe(darkTheme);
+    expect(validatePreferences({ darkTheme, userName: "Alex", theme: "light" }).darkTheme).toBe(darkTheme);
+  });
+});
+
 describe("Precision appearance compatibility", () => {
   it.each([undefined, null, "dark", "oled", 1, false, {}])("defaults missing or invalid dark surface %j to graphite", (darkTheme) => {
     expect(validatePreferences({ darkTheme, theme: "light", accentColor: "#445566", fontFamily: "fira" }))

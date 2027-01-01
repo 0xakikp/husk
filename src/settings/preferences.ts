@@ -253,7 +253,8 @@ export type Prefs = {
 
 const DEFAULT: Prefs = {
   theme: "dark",
-  darkTheme: "graphite",
+  // New profiles only; see validatePreferences for profiles saved earlier.
+  darkTheme: "carbon",
   zoomLevel: 1,
   hasSeenWelcome: false,
   showWelcomeOnStartup: true,
@@ -492,6 +493,11 @@ function validatedTemplates(value: unknown): PromptTemplate[] {
   });
 }
 
+/** A profile that saved any known preference has used an earlier build. */
+function isExistingProfile(current: Record<string, unknown>): boolean {
+  return Object.keys(current).some((key) => key !== "aiAgents" && key in DEFAULT);
+}
+
 /** Recover invalid fields independently, retaining the user's other choices.
  * Explicit allowlisting also removes retired keys and prototype-shaped input. */
 export function validatePreferences(value: unknown): Prefs {
@@ -551,8 +557,7 @@ export function validatePreferences(value: unknown): Prefs {
   // only. Existing profiles keep what they had: the old boolean showed it in
   // every new local pane, or nowhere when turned off.
   if (!PREF_ENUMS.terminalWelcomeScope!.includes(current.terminalWelcomeScope)) {
-    const existingProfile = Object.keys(current).some((key) => key !== "aiAgents" && key in DEFAULT);
-    merged.terminalWelcomeScope = !existingProfile ? "first" : current.terminalWelcomeEnabled === false ? "off" : "every";
+    merged.terminalWelcomeScope = !isExistingProfile(current) ? "first" : current.terminalWelcomeEnabled === false ? "off" : "every";
   } else if (typeof current.terminalWelcomeEnabled === "boolean" && current.terminalWelcomeEnabled !== (merged.terminalWelcomeScope !== "off")) {
     // This build always writes the two in agreement, so a disagreement means
     // the boolean was changed later (an older build or a legacy caller).
@@ -573,9 +578,11 @@ export function validatePreferences(value: unknown): Prefs {
   // First-run walkthrough: only a profile without saved preferences is new.
   // Everyone who used an earlier build keeps working as before.
   if (typeof current.onboardingCompleted !== "boolean") {
-    const existingProfile = Object.keys(current).some((key) => key !== "aiAgents" && key in DEFAULT);
-    merged.onboardingCompleted = existingProfile || current.hasSeenWelcome === true;
+    merged.onboardingCompleted = isExistingProfile(current) || current.hasSeenWelcome === true;
   }
+  // Dark surface (1.0): new profiles start in Carbon. A profile saved without
+  // a valid one has been showing Graphite, the earlier default, so it keeps it.
+  if (!PREF_ENUMS.darkTheme!.includes(current.darkTheme) && isExistingProfile(current)) merged.darkTheme = "graphite";
   if (current.aiFontSizeMode !== "terminal" && current.aiFontSizeMode !== "custom") {
     merged.aiFontSizeMode = finiteRange(current.aiMiniFontSize, 9, 18, true) && current.aiMiniFontSize !== 11 ? "custom" : "terminal";
   }
