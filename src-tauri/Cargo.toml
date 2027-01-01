@@ -1,6 +1,6 @@
 [package]
 name = "husk"
-version = "0.8.17"
+version = "1.0.0"
 description = "Glyph, a terminal-first workspace for developers and infrastructure"
 authors = ["you"]
 edition = "2021"
