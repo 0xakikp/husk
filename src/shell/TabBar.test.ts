@@ -448,7 +448,7 @@ it("keeps room for the widest layout actions whenever a terminal is open, so tab
 });
 
 it("sizes tabs to one shared width that compresses to a readable minimum, with compact pinned tabs", () => {
-  const css = readFileSync(resolve("src/shell/TabBar.css"), "utf8");
+  const css = readFileSync(resolve("src/shell/TabBar.css"), "utf8").replace(/\r\n/g, "\n");
   const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0];
   expect(css).toMatch(/--husk-tab-width: 1[6-9]\dpx;/);
   expect(css).toMatch(/--husk-tab-min-width: 1[0-4]\dpx;/);
@@ -462,7 +462,7 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   const copy = css.slice(css.lastIndexOf('.husk-tab-chip[data-pinned="true"] .husk-tab-label::after {')).split("}")[0];
   for (const declaration of ["content: attr(data-label)", "height: 0", "visibility: hidden"]) expect(copy).toContain(declaration);
   expect(css).not.toMatch(/(^|\n)\.husk-tab-label::after/);
-  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8");
+  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
   expect(shell).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: 530; }");
   expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: 530;/);
   // Chips fill the bar less its top padding in either density, never more.

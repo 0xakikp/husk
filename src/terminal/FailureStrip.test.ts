@@ -45,7 +45,8 @@ import { toast } from "../toast";
 import { clearFailure, collapseFailure, getFailure, recordFailure } from "./failureStore";
 import { FailureStrip, layoutFor, measurePlace, roomFor, visibleCommand } from "./FailureStrip";
 
-const css = readFileSync(resolve("src/terminal/FailureStrip.css"), "utf8");
+// As committed: a Windows checkout may turn LF into CRLF.
+const css = readFileSync(resolve("src/terminal/FailureStrip.css"), "utf8").replace(/\r\n/g, "\n");
 const rule = (selector: string) => {
   const start = css.indexOf(`\n${selector} {`);
   expect(start, selector).toBeGreaterThanOrEqual(0);

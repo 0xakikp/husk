@@ -158,7 +158,8 @@ describe("workspaces", () => {
 });
 
 describe("pick up here", () => {
-  const now = 10 * 86_400_000;
+  // Local mid-afternoon, so "1 h ago" stays today in every time zone.
+  const now = at(15).getTime();
   const task = (status: "running" | "paused" | "completed" | "stopped", updatedAt: number) => ({
     id: "t", objective: `Fix ${status}`, workspacePath: "/work/glyph", status, createdAt: 0, updatedAt, events: [],
   });

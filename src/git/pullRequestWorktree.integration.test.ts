@@ -20,6 +20,8 @@ import type { PullRequestAdapter, PullRequestContext } from "./pullRequests";
    credential is loaded. */
 
 let fixture: string, work: string, head: string;
+// Git names folders with forward slashes on Windows; expected paths use its form.
+const gitPath = (path: string) => (process.platform === "win32" ? path.replace(/\\/g, "/") : path);
 const env = () => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
   GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(fixture, "global.gitconfig"), GIT_TERMINAL_PROMPT: "0", HOME: fixture,
@@ -46,7 +48,7 @@ const provider = providerFromRemote("git@github.com:team/app.git", "origin", () 
 let context: PullRequestContext;
 
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "glyph-pr-checkout-")));
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "glyph-pr-checkout-")));
   writeFileSync(join(fixture, "global.gitconfig"), "");
   setup(["init", "-q", "--bare", "--template=", "remote.git"], fixture);
   work = join(fixture, "app"); mkdirSync(work);
@@ -78,7 +80,7 @@ afterEach(() => { rmSync(fixture, { recursive: true, force: true }); });
 
 it("checks out the head the person read in its own folder, untrusted before it has files, and runs none of its hooks", async () => {
   const plan = await planCheckout(adapter, context, 7, head);
-  expect(plan).toMatchObject({ path: join(fixture, "app.worktrees", "pull-7"), source: "refs/pull/7/head", target: "refs/glyph/pull/7", remote: "origin" });
+  expect(plan).toMatchObject({ path: gitPath(join(fixture, "app.worktrees", "pull-7")), source: "refs/pull/7/head", target: "refs/glyph/pull/7", remote: "origin" });
   const entry = await checkOutPullRequest(plan);
   expect(entry).toMatchObject({ path: plan.path, head, detached: true, branch: null });
   expect(readFileSync(join(plan.path, "feature.txt"), "utf8")).toBe("from the pull request\n");

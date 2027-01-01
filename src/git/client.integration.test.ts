@@ -8,6 +8,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("../workspace/store", () => ({ getWorkspaceRoot: () => mock.cwd }));
 vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => true) }));
 import { repositorySnapshot, status, stageFiles, unstageFiles, commit, structuredLog, diffFile, diffUntrackedFile, filePaths, stagePaths, push, pull, branchState, headState, worktreeLink, repositoryIdentity } from "./client";
+// Git names folders with forward slashes on Windows; expected paths use its form.
+const gitPath = (path: string) => (process.platform === "win32" ? path.replace(/\\/g, "/") : path);
 
 // Real Git, only in disposable repositories: no user's worktree, hooks,
 // credentials, global configuration or network remotes are involved.
@@ -31,7 +33,7 @@ function isFixtureDirectory(directory: unknown): directory is string {
   return within !== "" && within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within);
 }
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-git-fixture-"))); cwd = join(fixture, "work");
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-git-fixture-"))); cwd = join(fixture, "work");
   mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
   setup(["init", "--template=", "--initial-branch=main"]);
   gitRepoRoot = setup(["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
@@ -63,9 +65,9 @@ it("reads HEAD and its upstream together, and tells a linked worktree from the m
   const commitId = setup(["rev-parse", "HEAD"]).trim(); setup(["switch", "-q", "--detach", "HEAD"]);
   expect(await branchState(cwd)).toEqual({ branch: commitId.slice(0, 8), detached: true, unborn: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0 });
   setup(["switch", "-q", "main"]);
-  expect(await worktreeLink(cwd)).toEqual({ linked: false, commonDir: join(cwd, ".git") });
+  expect(await worktreeLink(cwd)).toEqual({ linked: false, commonDir: gitPath(join(cwd, ".git")) });
   const linked = join(fixture, "linked"); setup(["worktree", "add", "-q", "-b", "side", "--", linked]);
-  expect(await worktreeLink(linked)).toEqual({ linked: true, commonDir: join(cwd, ".git") });
+  expect(await worktreeLink(linked)).toEqual({ linked: true, commonDir: gitPath(join(cwd, ".git")) });
   expect(await branchState(linked)).toMatchObject({ branch: "side", upstream: null });
 });
 it("does not mistake a missing untracked file for a successful empty diff", async () => {
@@ -117,14 +119,14 @@ it("targets the configured upstream explicitly despite matching push defaults", 
   await pull(cwd); expect(setup(["status", "--porcelain"])).toBe("");
 });
 it("names the repository, worktree and HEAD a folder is in, and nothing outside one", async () => {
-  const gitDir = join(cwd, ".git");
+  const gitDir = gitPath(join(cwd, ".git"));
   mkdirSync(join(cwd, "nested"));
   expect(await repositoryIdentity(join(cwd, "nested"))).toEqual({ root: gitRepoRoot, gitDir, commonDir: gitDir, linked: false, branch: "main", detached: false, unborn: true });
   writeFileSync(join(cwd, "a.txt"), "a\n"); setup(["add", "--", "a.txt"]); setup(["commit", "-q", "-m", "First"]);
   expect(await repositoryIdentity(cwd)).toMatchObject({ branch: "main", unborn: false });
   const linked = join(fixture, "linked"); setup(["worktree", "add", "-q", "-b", "side", "--", linked]);
   const linkedRoot = setup(["rev-parse", "--show-toplevel"], linked).replace(/\r?\n$/, "");
-  expect(await repositoryIdentity(linked)).toEqual({ root: linkedRoot, gitDir: join(gitDir, "worktrees", "linked"), commonDir: gitDir, linked: true, branch: "side", detached: false, unborn: false });
+  expect(await repositoryIdentity(linked)).toEqual({ root: linkedRoot, gitDir: `${gitDir}/worktrees/linked`, commonDir: gitDir, linked: true, branch: "side", detached: false, unborn: false });
   setup(["switch", "-q", "--detach", "HEAD"], linked);
   expect(await repositoryIdentity(linked)).toMatchObject({ branch: setup(["rev-parse", "HEAD"], linked).trim().slice(0, 8), detached: true, linked: true });
   const plain = join(fixture, "plain"); mkdirSync(plain);

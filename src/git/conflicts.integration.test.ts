@@ -46,7 +46,7 @@ const head = () => setup(["rev-parse", "HEAD"]).trim();
 const branch = () => git(["symbolic-ref", "-q", "--short", "HEAD"]).stdout.trim();
 
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-git-conflicts-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-git-conflicts-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
   setup(["init", "-q", "--template=", "--initial-branch=main"]);
   setup(["config", "user.name", "Fixture"]); setup(["config", "user.email", "fixture@example.invalid"]);
   write("a.txt", "base\n"); write("other.txt", "untouched\n"); commitAll("Base");
@@ -78,7 +78,7 @@ it("names a stopped merge, uses one side after a checkpoint, and leaves the conf
   expect(mock.checkpoint).toHaveBeenCalledWith(cwd, "Before using theirs for a.txt", true);
   expect(read("a.txt")).toBe("theirs\n");
   expect(unmerged()).toBe(3);
-  expect(mock.changed).toHaveBeenCalledWith(join(cwd, "a.txt"));
+  expect(mock.changed).toHaveBeenCalledWith(`${cwd}/a.txt`);
   // A version other than the one shown, or no checkpoint, changes nothing.
   await expect(takeConflictSide("a.txt", "ours", versions.oids!.theirs!, cwd)).rejects.toThrow("changed since it was shown");
   mock.checkpoint.mockRejectedValueOnce("Too many untracked files.");

@@ -28,7 +28,7 @@ function inFixture(directory: unknown): directory is string {
   } catch { return false; }
 }
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-git-worktrees-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-git-worktrees-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
   setup(["init", "--template=", "--initial-branch=main"]);
   setup(["config", "user.name", "Fixture"]); setup(["config", "user.email", "fixture@example.invalid"]);
   writeFileSync(join(cwd, "tracked.txt"), "initial\n"); writeFileSync(join(cwd, ".gitignore"), ".env\nbuild/\n");
@@ -40,7 +40,9 @@ beforeEach(() => {
 });
 afterEach(() => { if (!fixture.includes("husk-git-worktrees-")) throw new Error("Invalid fixture cleanup target"); rmSync(fixture, { recursive: true, force: true }); });
 
-const beside = (folder: string) => join(fixture, "work.worktrees", folder);
+// Git names folders with forward slashes on Windows; expected paths use its form.
+const gitPath = (path: string) => (process.platform === "win32" ? path.replace(/\\/g, "/") : path);
+const beside = (folder: string) => gitPath(join(fixture, "work.worktrees", folder));
 
 it("adds a worktree for a new branch beside the repository, lists it and removes it", async () => {
   const added = await addWorktree({ folder: "feature-login", branch: "feature/login", createBranch: true }, cwd);
@@ -84,7 +86,7 @@ it("shows the ignored files Git would delete with a worktree, and removes nothin
 
 it("refuses the main worktree, the one on screen, a locked one and one with changes", async () => {
   const added = await addWorktree({ folder: "busy", branch: "busy", createBranch: true }, cwd);
-  await expect(inspectWorktreeRemoval(cwd, cwd)).rejects.toThrow("main worktree");
+  await expect(inspectWorktreeRemoval(gitPath(cwd), cwd)).rejects.toThrow("main worktree");
   await expect(inspectWorktreeRemoval(added.path, added.path)).rejects.toThrow("Glyph is showing this worktree");
   writeFileSync(join(added.path, "tracked.txt"), "unsaved work\n");
   const review = await inspectWorktreeRemoval(added.path, cwd);

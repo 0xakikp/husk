@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
    (docs/design-transformation/GLYPH_REPOSITORY_MIGRATION.md). */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bytes = (path: string) => readFileSync(join(root, path));
-const read = (path: string) => bytes(path).toString("utf8");
+// Text as committed: a Windows checkout may turn LF into CRLF.
+const read = (path: string) => bytes(path).toString("utf8").replace(/\r\n/g, "\n");
 const sha = (path: string) => createHash("sha256").update(bytes(path)).digest("hex");
 const config = JSON.parse(read("src-tauri/tauri.conf.json"));
 

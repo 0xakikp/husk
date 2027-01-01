@@ -22,6 +22,8 @@ function git(args: string[], directory = cwd) {
   return { stdout: result.stdout ?? "", stderr: result.stderr ?? "", exit_code: result.status, timed_out: Boolean(result.error), truncated: false };
 }
 function setup(args: string[], directory = cwd) { const result = git(args, directory); if (result.exit_code !== 0) throw new Error(result.stderr || "Fixture Git command failed"); return result.stdout; }
+// Git names folders with forward slashes on Windows; expected paths use its form.
+const gitPath = (path: string) => (process.platform === "win32" ? path.replace(/\\/g, "/") : path);
 function inFixture(directory: unknown): directory is string {
   if (typeof directory !== "string") return false;
   let resolved: string;
@@ -30,7 +32,7 @@ function inFixture(directory: unknown): directory is string {
   return within !== "" && within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within);
 }
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-git-fixture-"))); cwd = join(fixture, "work"); global = join(fixture, "global.gitconfig");
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-git-fixture-"))); cwd = join(fixture, "work"); global = gitPath(join(fixture, "global.gitconfig"));
   mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(global, ""); mock.cwd = cwd; mock.env = {}; mock.commands = [];
   setup(["init", "-q", "--template=", "--initial-branch=main"]);
   mock.invoke.mockReset().mockImplementation(async (command, args) => {
@@ -48,9 +50,9 @@ it("says where the author comes from: this repository, global config, or a file 
     nameSource: { kind: "config", key: "user.name", scope: "global", origin: global },
     emailSource: { kind: "config", key: "user.email", scope: "global", origin: global },
   });
-  const work = join(fixture, "work.gitconfig");
+  const work = gitPath(join(fixture, "work.gitconfig"));
   writeFileSync(work, `[user]\n\temail = work@example.invalid\n`);
-  writeFileSync(global, `[user]\n\tname = Global Person\n\temail = global@example.invalid\n[includeIf "gitdir:${cwd}/"]\n\tpath = ${work}\n`);
+  writeFileSync(global, `[user]\n\tname = Global Person\n\temail = global@example.invalid\n[includeIf "gitdir:${gitPath(cwd)}/"]\n\tpath = ${work}\n`);
   expect((await readCommitAuthor(cwd)).author).toMatchObject({ status: "set", email: "work@example.invalid", emailSource: { kind: "config", scope: "global", origin: work }, nameSource: { origin: global } });
   setup(["config", "user.email", "  local@example.invalid "]);
   expect((await readCommitAuthor(cwd)).author).toMatchObject({ email: "local@example.invalid", emailSource: { kind: "config", key: "user.email", scope: "local" } });

@@ -35,7 +35,7 @@ function init(directory: string) {
   setup(["config", "user.name", "Fixture"], directory); setup(["config", "user.email", "fixture@example.invalid"], directory);
 }
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-git-ai-review-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-git-ai-review-"))); cwd = join(fixture, "work"); mkdirSync(cwd); mkdirSync(join(fixture, "empty-hooks")); writeFileSync(join(fixture, "global.gitconfig"), ""); mock.cwd = cwd;
   init(cwd);
   writeFileSync(join(cwd, "cache.ts"), "export function read(key) {\n  const entry = store.get(key);\n  if (!entry) return null;\n  return entry.value;\n}\n");
   setup(["add", "--", "cache.ts"]); setup(["commit", "-m", "Add the cache reader"]);

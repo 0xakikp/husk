@@ -16,6 +16,8 @@ import { repositorySnapshot } from "./client";
    commands run exactly as Glyph sends them, so only the options Glyph adds
    decide whether a repository's fsmonitor setting runs. */
 let fixture: string; let work: string; let marker: string;
+// Git names folders with forward slashes on Windows; expected paths use its form.
+const gitPath = (path: string) => (process.platform === "win32" ? path.replace(/\\/g, "/") : path);
 function run(args: string[], cwd: string, protect: boolean) {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
   const result = spawnSync("git", [...(protect ? ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${join(fixture, "no-hooks")}`] : []), ...args], {
@@ -54,7 +56,7 @@ function repository(path: string) {
 }
 
 beforeEach(() => {
-  fixture = realpathSync(mkdtempSync(join(tmpdir(), "husk-repos-fixture-")));
+  fixture = realpathSync.native(mkdtempSync(join(tmpdir(), "husk-repos-fixture-")));
   work = join(fixture, "work"); marker = join(fixture, "fsmonitor-ran");
   mkdirSync(work); mkdirSync(join(fixture, "no-hooks")); writeFileSync(join(fixture, "global.gitconfig"), "");
   mock.commands = []; mock.reads = [];
@@ -91,14 +93,15 @@ it("finds real repositories and linked worktrees by reading folders only, and op
   const search = await findWorkspaceRepositories(work);
   expect(search.repositories.map((found) => found.relative)).toEqual(["api", "api-feature", "elsewhere/nested", "empty", "services/auth"]);
   expect(search.stopped).toBeNull();
-  expect(search.unreadable).toBe(process.getuid?.() === 0 ? 0 : 1);
+  // Windows ignores the POSIX mode that hides the folder, and root reads it anyway.
+  expect(search.unreadable).toBe(process.platform === "win32" || process.getuid?.() === 0 ? 0 : 1);
   expect(mock.commands).toEqual([]);
   expect(mock.reads).not.toContain(join(work, "linked"));
   expect(mock.reads.some((path) => path.includes("node_modules"))).toBe(false);
 
-  expect(await repositoryAt(join(work, "api"))).toBe(join(work, "api"));
-  expect(await repositoryAt(join(work, "api-feature"))).toBe(join(work, "api-feature"));
-  expect(await repositoryAt(join(work, "services", "auth"))).toBe(join(work, "services", "auth"));
+  expect(await repositoryAt(join(work, "api"))).toBe(gitPath(join(work, "api")));
+  expect(await repositoryAt(join(work, "api-feature"))).toBe(gitPath(join(work, "api-feature")));
+  expect(await repositoryAt(join(work, "services", "auth"))).toBe(gitPath(join(work, "services", "auth")));
   expect(await repositoryAt(join(work, "empty"))).toBeNull();
   expect(await repositoryAt(join(work, "elsewhere", "nested"))).toBeNull();
   expect(mock.commands.every(({ args }) => args.includes("rev-parse"))).toBe(true);
@@ -112,13 +115,13 @@ it("runs no program a repository's config names until the repository is opened",
 
   const search = await findWorkspaceRepositories(work);
   expect(search.repositories.map((found) => found.relative)).toEqual(["downloaded"]);
-  expect(await repositoryAt(join(work, "downloaded"))).toBe(join(work, "downloaded"));
+  expect(await repositoryAt(join(work, "downloaded"))).toBe(gitPath(join(work, "downloaded")));
   expect(existsSync(marker)).toBe(false);
   // Opening reads status, as Source Control does in any repository the
   // person works in. Glyph's own status read turns fsmonitor and hooks off,
   // so the hook still has not run.
   const snapshot = await repositorySnapshot(join(work, "downloaded"));
-  expect(snapshot).toMatchObject({ repoRoot: join(work, "downloaded"), branch: "main", files: [] });
+  expect(snapshot).toMatchObject({ repoRoot: gitPath(join(work, "downloaded")), branch: "main", files: [] });
   expect(existsSync(marker)).toBe(false);
   // The trap is real: Git without those options runs it, as a Git-aware
   // shell prompt would. So the assertions above are not empty.

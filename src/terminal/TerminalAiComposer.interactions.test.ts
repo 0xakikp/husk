@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8");
+// As committed: a Windows checkout may turn LF into CRLF.
+const source = readFileSync(new URL("./TerminalAiComposer.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 it("routes New conversation to creation, not destructive clearing", () => {
   const header = source.slice(source.indexOf('<div className="composer-header">'), source.indexOf("{terminalWorkspaceMoved &&"));
@@ -91,7 +92,7 @@ it("takes and returns the keyboard through the shared ownership rules, never on 
 });
 
 it("sends to a provider only from the composer's own Enter or Send", () => {
-  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   expect(app).toContain("setAiQueryListener((query) => {\n      openComposer(query);");
   expect(app).not.toContain("sendToComposer(");
 });
