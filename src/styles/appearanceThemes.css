@@ -55,7 +55,8 @@
   height: 1px;
   border-radius: 0;
 }
+/* Pitch Black keeps its own selection tone on the active rail item; the icon
+   keeps its destination hue (SidebarRail.css), never the accent. */
 :root[data-theme="dark"][data-dark-theme="pitch-black"] .sidebar-rail-button.is-active {
   background: var(--pitch-selection);
-  color: var(--chrome-accent);
 }
