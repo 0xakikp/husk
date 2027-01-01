@@ -54,8 +54,8 @@
 .precision-sidebar-panel .panel-header-icon { display: none; }
 .precision-sidebar-panel .panel-header-title {
   font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--glyph-type-small, 12px);
+  font-weight: var(--glyph-weight-strong, 600);
   letter-spacing: 0;
 }
 .precision-sidebar-panel .panel-header-actions { gap: 2px; }
@@ -101,7 +101,7 @@
   border-radius: 0;
   background: none;
   color: var(--glyph-secondary, var(--text-muted));
-  font: 600 11px/1 var(--font-sans);
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

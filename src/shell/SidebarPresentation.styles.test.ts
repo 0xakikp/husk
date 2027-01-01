@@ -89,7 +89,17 @@ it("draws folders in the Files hue in every appearance, leaving Graphite's file 
 });
 
 it("speaks in one sentence-case heading voice in every sidebar view", () => {
-  const voice = /font: 560 12px\/(?:16|24)px var\(--font-sans\); letter-spacing: 0;/;
+  // Sidebar titles (every header and the Working Set's) are small type at the
+  // strong weight; section headings inside a panel are meta type at strong.
+  const title = rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header-title");
+  expect(title).toContain("font-size: var(--glyph-type-small);");
+  expect(title).toContain("font-weight: var(--glyph-weight-strong);");
+  const set = strip(read("../explorer/WorkingSet.css"));
+  expect(rule(set, ".working-set-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);");
+  expect(rule(set, ".working-set-group-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
+  // The other sidebars' section headings keep one sentence-case voice with no
+  // tracking: the earlier 560 12px, or the type tokens as their owners adopt them.
+  const voice = /font: (?:560 12px|var\(--glyph-weight-strong(?:, 600)?\) var\(--glyph-type-(?:meta|small)(?:, 1[12]px)?\))\/(?:16|24)px var\(--font-sans\); letter-spacing: 0;/;
   expect(rule(strip(read("../tools-hub/ToolsHubView.css")), ".tools-hub h3")).toMatch(voice);
   expect(rule(strip(read("../workflows/workflowLibrary.css")), ".wf-library-heading")).toMatch(voice);
   expect(rule(strip(read("../notes/NotesView.css")), ".notes-section-heading")).toMatch(voice);

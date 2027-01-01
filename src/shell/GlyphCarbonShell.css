@@ -253,12 +253,13 @@
 :root[data-glyph] .precision-sidebar-panel .panel-header-icon {
   display: none;
 }
-/* Sentence case, no tracking: one heading voice for Files, Working set and
-   every sidebar section (operator review, 2026-12-23). */
+/* Sentence case, no tracking: one title voice for every sidebar's header
+   and the Working Set's (operator review, 2026-12-23), small type at the
+   strong weight; section headings inside a panel are meta type at strong. */
 :root[data-glyph] .precision-sidebar-panel .panel-header-title {
   color: var(--glyph-secondary);
-  font-size: 12px;
-  font-weight: 560;
+  font-size: var(--glyph-type-small);
+  font-weight: var(--glyph-weight-strong);
   letter-spacing: 0;
   text-transform: none;
 }
