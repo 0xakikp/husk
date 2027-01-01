@@ -108,10 +108,10 @@ They refine existing surfaces only: no new subsystem, configuration key or persi
   - Kubernetes pins the context name, not the API server.
   - Secret values are fetched into the webview for the redacted view.
   - Logs are fetched by pod name.
-  - The Kubernetes read-only mode is enforced in the UI layer.
+  - Kubernetes read-only is an allowlist Glyph applies to its own kubectl calls (both runners); it limits what Glyph runs, not what the credentials allow, and terminal commands are outside it.
   - Suggest sends the visible terminal output without a preview.
-  - Crash reporting is on by default (disclosed), and chat history has no retention limit.
-  - The remote explorer ignores the SSH user, port and jump host.
+  - Crash reporting is opt-in since `299166c`; chat history has no retention limit.
+  - Remote files are reached through the exact target label (`[user@]host[:port][ via jump]`); an ssh command with `-F`, most `-o` options or a control socket gives a remote terminal with no file target, by design.
   - The fake Docker CLI ignores `DOCKER_HOST` precedence; Glyph leaves that precedence to Docker's own `context inspect`.
   - Staged commands name the container, not its ID: the user reviews and runs them.
   - A `docker` command that hangs on `--version`, such as a broken shim, is reported as "Docker not found".
