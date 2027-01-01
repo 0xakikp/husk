@@ -26,13 +26,13 @@ const fileGroups = () => groups().filter(([label]) => label === "Pinned" || labe
 const groupHead = (label: string) => host.querySelector<HTMLButtonElement>(`[role="group"][aria-label="${label}"] .working-set-group-head`)!;
 const file = (path: string) => host.querySelector<HTMLButtonElement>(`[data-path="${path}"]`)!;
 
-it("groups pinned, open, recent and changed files for this workspace and opens them", async () => {
+it("groups pinned, open, changed and recent files for this workspace, strongest first, and opens them", async () => {
   addBookmark({ type: "file", label: "router.ts", path: "/relay/src/router.ts" });
   addBookmark({ type: "file", label: "other.ts", path: "/other/other.ts" });
   recordCommandUse("file:/relay/tests/cache.test.ts");
   await render("/relay", ["/relay/src/app.ts"], { "/relay/src/cache.ts": "M" });
   expect(groups()).toEqual([
-    ["Pinned", ["router.ts"]], ["Open", ["app.ts"]], ["Recent", ["cache.test.ts"]], ["Changed", ["cache.ts"]],
+    ["Pinned", ["router.ts"]], ["Open", ["app.ts"]], ["Changed", ["cache.ts"]], ["Recent", ["cache.test.ts"]],
   ]);
   expect(host.querySelector(".working-set-row.active .working-set-name")?.textContent).toBe("app.ts");
   await act(async () => file("/relay/src/cache.ts").click());
@@ -163,22 +163,36 @@ it("keeps conversation message counts out of the row while describing them to as
   expect(row.querySelector(".working-set-icon")).not.toBeNull();
 });
 
-it("resizes against the tree from its seam, by keyboard and pointer, and fits again on double-click", async () => {
-  const heights: Record<string, number> = { "files-tree": 400, "working-set": 120 };
+/* happy-dom has no layout: give the tree, the set and the set's rows sizes. */
+function layout(heights: Record<string, number>, rows = 0) {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const height = Object.entries(heights).find(([name]) => this.classList.contains(name))?.[1] ?? 0;
     return { x: 0, y: 0, top: 0, left: 0, width: 240, height, right: 240, bottom: height, toJSON: () => ({}) } as DOMRect;
   });
-  await mount(<div className="explorer"><div className="files-tree" />
-    <WorkingSet root="/relay" openFiles={["/relay/src/app.ts"]} changes={{}} onOpenFile={onOpen} /></div>);
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("working-set-groups") ? rows : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("working-set-groups") ? Math.max(0, (heights["working-set"] ?? 0) - 40) : 0;
+  });
+}
+const explorer = (openFiles = ["/relay/src/app.ts"]) => mount(<div className="explorer"><div className="files-tree" />
+  <WorkingSet root="/relay" openFiles={openFiles} changes={{}} onOpenFile={onOpen} /></div>);
+
+it("resizes against the tree from its seam, by keyboard and pointer, and fits again on double-click", async () => {
+  layout({ "files-tree": 400, "working-set": 120 });
+  await explorer();
   const section = host.querySelector<HTMLElement>(".working-set")!;
   const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
   expect(seam.getAttribute("aria-orientation")).toBe("horizontal");
-  // The tree keeps 96px: 120 + 400 - 96.
-  expect([seam.getAttribute("aria-valuenow"), seam.getAttribute("aria-valuemax")]).toEqual(["120", "424"]);
+  // The tree keeps 96px: 120 + 400 - 96. Naturally the set is as tall as its
+  // rows, up to 40% of the 520px the two share.
+  expect([seam.getAttribute("aria-valuenow"), seam.getAttribute("aria-valuemin"), seam.getAttribute("aria-valuemax")]).toEqual(["120", "88", "424"]);
+  expect([section.style.height, section.style.maxHeight]).toEqual(["", "208px"]);
   const key = (name: string) => act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
   await key("ArrowUp");
-  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["144px", "144"]);
+  // The size is remembered as the set's share of the space, in the same key.
+  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["144px", "0.277"]);
   expect(section.hasAttribute("data-sized")).toBe(true);
   await key("End");
   expect(section.style.height).toBe("424px");
@@ -190,12 +204,92 @@ it("resizes against the tree from its seam, by keyboard and pointer, and fits ag
     seam.dispatchEvent(new PointerEvent("pointerup", { clientY: 260, pointerId: 1 }));
   });
   // Dragging up by 40px grows the measured 120px section to 160px.
-  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["160px", "160"]);
+  expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["160px", "0.308"]);
+  // A press on the seam without a drag keeps the size.
+  await act(async () => {
+    seam.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientY: 300, pointerId: 1 }));
+    seam.dispatchEvent(new PointerEvent("pointerup", { clientY: 300, pointerId: 1 }));
+  });
+  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.308");
   await act(async () => { seam.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
   expect([section.style.height, localStorage.getItem("husk.workingSet.height")]).toEqual(["", null]);
   // Collapsed, the section is only its heading and offers no seam.
   await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
   expect(host.querySelector('[role="separator"]')).toBeNull();
+  expect([section.style.height, section.style.maxHeight]).toEqual(["", ""]);
+});
+
+it("keeps a remembered proportion when the sidebar's height changes, and honours an earlier height in pixels", async () => {
+  localStorage.setItem("husk.workingSet.height", "0.25");
+  const heights = { "files-tree": 400, "working-set": 120 };
+  layout(heights);
+  await explorer();
+  const section = host.querySelector<HTMLElement>(".working-set")!;
+  expect(section.style.height).toBe("130px");
+  // A taller window: the set keeps a quarter of the space.
+  heights["files-tree"] = 920;
+  await explorer();
+  expect(section.style.height).toBe("260px");
+  // A short one: never under the set's minimum, nor over the tree's.
+  heights["files-tree"] = 100;
+  await explorer();
+  expect(section.style.height).toBe("88px");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  localStorage.setItem("husk.workingSet.height", "300");
+  heights["files-tree"] = 400;
+  await explorer();
+  expect(host.querySelector<HTMLElement>(".working-set")!.style.height).toBe("300px");
+});
+
+it("does not grow on ArrowDown or Home when its rows are shorter than the minimum", async () => {
+  layout({ "files-tree": 400, "working-set": 60 });
+  await explorer();
+  const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
+  for (const name of ["ArrowDown", "Home"]) {
+    await act(async () => { seam.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
+  }
+  expect(localStorage.getItem("husk.workingSet.height")).toBeNull();
+  expect(host.querySelector<HTMLElement>(".working-set")!.style.height).toBe("");
+});
+
+it("expands over the tree for a while and restores, without remembering the expansion", async () => {
+  localStorage.setItem("husk.workingSet.height", "0.25");
+  layout({ "files-tree": 400, "working-set": 120 }, 600);
+  await explorer();
+  const section = host.querySelector<HTMLElement>(".working-set")!;
+  const expand = () => host.querySelector<HTMLButtonElement>(".working-set-expand")!;
+  expect(expand().getAttribute("aria-label")).toBe("Expand working set");
+  await act(async () => expand().click());
+  // All the room the tree can give, keeping its 96px.
+  expect([section.style.height, section.hasAttribute("data-expanded")]).toEqual(["424px", true]);
+  expect(expand().getAttribute("aria-label")).toBe("Restore working set size");
+  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.25");
+  await act(async () => expand().click());
+  expect([section.style.height, section.hasAttribute("data-expanded")]).toEqual(["130px", false]);
+  // Escape inside the set restores it too, and goes no further.
+  await act(async () => expand().click());
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => { host.querySelector<HTMLElement>(".working-set-open")!.dispatchEvent(escape); });
+  expect([section.style.height, escape.defaultPrevented]).toEqual(["130px", true]);
+  // So does collapsing: the set reopens at its remembered size.
+  await act(async () => expand().click());
+  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>(".working-set-head")!.click());
+  expect(section.style.height).toBe("130px");
+  expect(localStorage.getItem("husk.workingSet.height")).toBe("0.25");
+});
+
+it("offers expansion only while the rows overflow, in the action column the rows reserve", async () => {
+  layout({ "files-tree": 400, "working-set": 120 }, 60);
+  await explorer();
+  expect(host.querySelector(".working-set-expand")).toBeNull();
+  const heading = host.querySelector(".working-set-heading")!;
+  expect([...heading.children].map((node) => node.className)).toEqual(["working-set-head", "working-set-action-slot"]);
+  // Escape with nothing expanded is left to the rest of the app.
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await act(async () => { host.querySelector<HTMLElement>(".working-set-open")!.dispatchEvent(escape); });
+  expect(escape.defaultPrevented).toBe(false);
 });
 
 it("shows the folder hint only in comfortable density and reserves the status and action columns", () => {
@@ -203,4 +297,18 @@ it("shows the folder hint only in comfortable density and reserves the status an
   expect(css).toContain(':root[data-density="compact"] .working-set-detail { display: none; }');
   expect(css).toMatch(/\.working-set-git \{[^}]*flex: 0 0 16px;/);
   expect(css).toMatch(/\.working-set-action, \.working-set-action-slot \{ flex: 0 0 24px;/);
+  // The heading's chevron sits in the status column and each group's count too.
+  expect(css).toMatch(/\.working-set-chevron \{[^}]*flex: 0 0 16px;/);
+  expect(css).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 6px;/);
+});
+
+it("keeps group headings in view over their rows, and gives each row's icon its feature's hue", () => {
+  const css = readFileSync("src/explorer/WorkingSet.css", "utf8");
+  expect(css).toMatch(/\.working-set-group-title \{[^}]*position: sticky;[^}]*top: 0;[^}]*background: var\(--chrome-surface/);
+  expect(css).toContain(".working-set .working-set-open .explorer-entry-icon { color: var(--glyph-hue-files");
+  expect(css).toContain('.working-set .working-set-icon[data-entry-icon="note"] { color: var(--glyph-hue-notes');
+  expect(css).toContain('.working-set .working-set-icon[data-entry-icon="conversation"] { color: var(--glyph-hue-glyph');
+  // Motion only on the shared tokens, and never on the split's geometry.
+  for (const match of css.matchAll(/transition:\s*([^;]+);/g)) expect(match[1]).not.toMatch(/height|flex|max-height/);
+  expect(css).not.toMatch(/\b\d+ms\b(?![^;]*var\()/);
 });

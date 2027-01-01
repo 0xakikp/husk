@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, ArrowRight01Icon, File02Icon, Layers01Icon, Message01Icon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowRight01Icon, File02Icon, FullScreenIcon, Layers01Icon, Message01Icon, MinimizeScreenIcon, PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { addBookmark, removeBookmark, useBookmarks } from "../bookmarks/store";
 import { getCommandRecords } from "../command-palette/history";
@@ -10,29 +10,29 @@ import { getAllSessions, setActiveSessionId, subscribeSessions } from "../ai/ses
 import { openConversation } from "../ai/bubbleStore";
 import { usePrefs } from "../settings/preferences";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";
+import { formatShare, keyedHeight, readSplit, shareOf, splitHeight, splitLimits, type StoredSplit } from "./workingSetLayout";
 import "./WorkingSet.css";
 
 type GroupKey = WorkingSetKind | "notes" | "conversations";
 
+/* Strongest first, as buildWorkingSet ranks them: what you pinned, what is
+   open, work in progress, then history. */
 const FILE_GROUPS: { kind: WorkingSetKind; label: string }[] = [
   { kind: "pinned", label: "Pinned" },
   { kind: "open", label: "Open" },
-  { kind: "recent", label: "Recent" },
   { kind: "suggested", label: "Changed" },
+  { kind: "recent", label: "Recent" },
 ];
 const GROUP_KEYS: readonly GroupKey[] = ["pinned", "open", "recent", "suggested", "notes", "conversations"];
 
 /* UI state stays where the working set already kept it (this browser's
    storage, as the sidebar width does): whether the section is collapsed,
-   which groups are, and the height a person dragged it to. The items
-   themselves come from the existing stores only. */
+   which groups are, and the size a person gave it (now its share of the
+   space it shares with the tree; an earlier height in pixels still holds).
+   The items themselves come from the existing stores only. */
 const COLLAPSED_KEY = "husk.workingSet.collapsed";
 const GROUPS_KEY = "husk.workingSet.groups";
 const HEIGHT_KEY = "husk.workingSet.height";
-/** The section keeps its heading and about two rows; the tree keeps this much. */
-const MIN_SET_HEIGHT = 88;
-const MIN_TREE_HEIGHT = 96;
-const KEY_STEP = 24;
 
 function readCollapsed(): boolean {
   try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
@@ -43,16 +43,13 @@ function readClosedGroups(): Set<GroupKey> {
     return new Set(Array.isArray(stored) ? stored.filter((key): key is GroupKey => GROUP_KEYS.includes(key as GroupKey)) : []);
   } catch { return new Set(); }
 }
-function readHeight(): number | null {
-  try {
-    const value = Number(localStorage.getItem(HEIGHT_KEY));
-    return Number.isFinite(value) && value >= MIN_SET_HEIGHT ? Math.round(value) : null;
-  } catch { return null; }
+function readStoredSplit(): StoredSplit {
+  try { return readSplit(localStorage.getItem(HEIGHT_KEY)); } catch { return null; }
 }
-function writeHeight(value: number | null) {
+function writeStoredSplit(share: number | null) {
   try {
-    if (value === null) localStorage.removeItem(HEIGHT_KEY);
-    else localStorage.setItem(HEIGHT_KEY, String(Math.round(value)));
+    if (share === null) localStorage.removeItem(HEIGHT_KEY);
+    else localStorage.setItem(HEIGHT_KEY, formatShare(share));
   } catch { /* storage unavailable */ }
 }
 
@@ -122,11 +119,14 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [root, sessions, prefs.aiEnabled, onOpenNote, activeFile, openFiles.length],
   );
-  const boundary = useBoundary(!!root && !collapsed);
+  const boundary = useBoundary(!!root && !collapsed, root);
   if (!root) return null;
   const total = FILE_GROUPS.reduce((count, group) => count + set[group.kind].length, 0)
     + companions.notes.length + companions.conversations.length;
-  const sized = !collapsed && boundary.height !== null;
+  const height = collapsed ? null : boundary.height;
+  const cap = collapsed || height !== null ? null : boundary.cap;
+  // Expansion is offered only when the rows overflow (or to restore).
+  const expandable = !collapsed && total > 0 && (boundary.expanded || boundary.overflows);
 
   const group = (key: GroupKey, label: string, count: number, rows: ReactNode) => {
     const open = !closedGroups.has(key);
@@ -136,7 +136,7 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
         <h4 className="working-set-group-title">
           <button type="button" className="working-set-group-head" aria-expanded={open} aria-controls={open ? listId : undefined}
             onClick={() => toggleGroup(key)}>
-            <span className="working-set-caret" aria-hidden><HugeiconsIcon icon={open ? ArrowDown01Icon : ArrowRight01Icon} size={12} strokeWidth={1.5} /></span>
+            <span className="working-set-caret" aria-hidden><HugeiconsIcon icon={ArrowRight01Icon} size={12} strokeWidth={1.6} /></span>
             <span className="working-set-group-label">{label}</span>
             <span className="working-set-group-count" aria-hidden>{count}</span>
             <span className="sr-only">, {count} item{count === 1 ? "" : "s"}</span>
@@ -149,21 +149,38 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
 
   return (
     <TooltipProvider delayDuration={450} skipDelayDuration={250}>
-      <section ref={boundary.sectionRef} className="working-set" aria-label="Working set" data-sized={sized ? "" : undefined}
-        style={sized ? { height: boundary.height! } : undefined}>
+      <section ref={boundary.sectionRef} className="working-set" aria-label="Working set"
+        data-sized={height !== null ? "" : undefined} data-expanded={!collapsed && boundary.expanded ? "" : undefined}
+        style={height !== null ? { height } : cap !== null ? { maxHeight: cap } : undefined}
+        onKeyDown={collapsed ? undefined : boundary.onSectionKeyDown}>
         {collapsed ? null : (
           <div className="working-set-seam husk-resize-seam husk-resize-seam-horizontal absolute" role="separator" tabIndex={0}
             aria-label="Resize working set" aria-orientation="horizontal"
-            aria-valuemin={MIN_SET_HEIGHT} aria-valuemax={boundary.range.max} aria-valuenow={boundary.range.now}
+            aria-valuemin={boundary.range.min} aria-valuemax={boundary.range.max} aria-valuenow={boundary.range.now}
             title="Drag or use the arrow keys to resize · double-click to fit"
             data-dragging={boundary.dragging ? "true" : undefined}
             onPointerDown={boundary.onPointerDown} onKeyDown={boundary.onKeyDown} onDoubleClick={boundary.reset} />
         )}
-        <button type="button" className="working-set-head" aria-expanded={!collapsed} aria-controls={collapsed ? undefined : groupsId} onClick={toggle}>
-          <HugeiconsIcon icon={Layers01Icon} size={16} strokeWidth={1.5} className="working-set-head-icon" aria-hidden />
-          <span className="working-set-title">Working set</span>
-          {collapsed && total ? <span className="working-set-count" aria-label={`${total} item${total === 1 ? "" : "s"}`}>{total}</span> : null}
-        </button>
+        <div className="working-set-heading">
+          <button type="button" className="working-set-head" aria-expanded={!collapsed} aria-controls={collapsed || !total ? undefined : groupsId}
+            onClick={() => { boundary.restore(); toggle(); }}>
+            <HugeiconsIcon icon={Layers01Icon} size={16} strokeWidth={1.5} className="working-set-head-icon" aria-hidden />
+            <span className="working-set-title">Working set</span>
+            {collapsed && total ? <span className="working-set-count" aria-label={`${total} item${total === 1 ? "" : "s"}`}>{total}</span> : null}
+            <span className="working-set-chevron" aria-hidden><HugeiconsIcon icon={ArrowDown01Icon} size={14} strokeWidth={1.6} /></span>
+          </button>
+          {/* A temporary expansion over the tree, never remembered; Restore,
+              Escape, collapsing or resizing returns the set to its size. */}
+          {expandable ? (
+            <ActionTip label={boundary.expanded ? "Restore working set size" : "Expand working set"}>
+              <button type="button" className="working-set-action working-set-expand"
+                aria-label={boundary.expanded ? "Restore working set size" : "Expand working set"}
+                aria-controls={groupsId} onClick={boundary.toggleExpanded}>
+                <HugeiconsIcon icon={boundary.expanded ? MinimizeScreenIcon : FullScreenIcon} size={14} strokeWidth={1.6} aria-hidden />
+              </button>
+            </ActionTip>
+          ) : <span className="working-set-action-slot" aria-hidden />}
+        </div>
         {collapsed ? null : total === 0 ? (
           <p className="working-set-empty">Open, pin or change files and they gather here, along with pinned notes and this folder's conversations.</p>
         ) : (
@@ -212,7 +229,7 @@ export function WorkingSet({ root, openFiles, activeFile, changes, onOpenFile, o
 }
 
 /** The Notes view's note and Ask Glyph's conversation icon, in the file
- *  icons' 16px box, stroke and colour. */
+ *  icons' 16px box and stroke; each takes its feature's hue (WorkingSet.css). */
 function RowIcon({ kind }: { kind: "note" | "conversation" }) {
   return (
     <span className="explorer-entry-icon working-set-icon" data-entry-icon={kind} aria-hidden>
@@ -279,42 +296,64 @@ function FileRow({ item, active, onOpenFile }: { item: WorkingSetItem; active: b
   );
 }
 
-/** The boundary between the tree and the working set: drag its seam, or
- *  focus it and use the arrow keys, Home and End. A double-click returns the
- *  section to its natural height. Only the split inside the sidebar moves, so
- *  the sidebar's width and the terminal never resize. */
-function useBoundary(enabled: boolean) {
+/** The boundary between the tree and the working set (workingSetLayout.ts):
+ *  drag its seam, or focus it and use the arrow keys, Home and End; a
+ *  double-click returns the section to its natural height. Either stores the
+ *  set's share of the space, so the proportion holds when the window or the
+ *  sidebar changes height. Expansion is temporary and is never stored. Only
+ *  the split inside the sidebar moves: the sidebar's width and the terminal
+ *  never resize. */
+function useBoundary(enabled: boolean, root: string | null) {
   const sectionRef = useRef<HTMLElement>(null);
-  const [height, setHeight] = useState<number | null>(readHeight);
-  const [range, setRange] = useState({ now: MIN_SET_HEIGHT, max: MIN_SET_HEIGHT });
-  const [dragging, setDragging] = useState(false);
+  const [stored, setStored] = useState<StoredSplit>(readStoredSplit);
+  const [expanded, setExpanded] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [space, setSpace] = useState({ available: 0, now: 0, head: 0, overflows: false });
 
-  /** Live limits: the section may grow until the tree keeps its minimum. */
+  /** The space the set shares with the tree, its own height, its heading's
+   *  and whether its rows overflow it. */
   const measure = () => {
     const section = sectionRef.current;
     const tree = section?.parentElement ? [...section.parentElement.children].find((node) => node.classList.contains("files-tree")) : undefined;
     const own = section?.getBoundingClientRect().height ?? 0;
     const treeHeight = tree?.getBoundingClientRect().height ?? 0;
-    return { now: Math.round(own), max: Math.max(MIN_SET_HEIGHT, Math.floor(own + treeHeight - MIN_TREE_HEIGHT)) };
+    const head = section?.querySelector(".working-set-heading")?.getBoundingClientRect().height ?? 0;
+    const groups = section?.querySelector<HTMLElement>(".working-set-groups");
+    return {
+      available: Math.round(own + treeHeight), now: Math.round(own), head: Math.round(head),
+      overflows: !!groups && groups.scrollHeight > groups.clientHeight + 1,
+    };
   };
-  const clamp = (value: number, max: number) => Math.round(Math.min(max, Math.max(MIN_SET_HEIGHT, value)));
+  const update = () => setSpace((current) => {
+    const next = measure();
+    return next.available === current.available && next.now === current.now && next.head === current.head && next.overflows === current.overflows ? current : next;
+  });
 
+  // A new folder starts at its remembered size, not expanded.
+  useEffect(() => { setExpanded(false); }, [root]);
+  useEffect(() => { if (!enabled) { setExpanded(false); setDrag(null); } }, [enabled]);
+  // Every render may change the rows; measuring is a few reads.
+  useLayoutEffect(() => { if (enabled) update(); });
   useLayoutEffect(() => {
     const section = sectionRef.current;
-    if (!enabled || !section) return;
-    const update = () => setRange((current) => {
-      const next = measure();
-      return next.now === current.now && next.max === current.max ? current : next;
-    });
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
+    if (!enabled || !section || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => update());
     observer.observe(section);
     if (section.parentElement) observer.observe(section.parentElement);
     return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
-  const commit = (value: number | null) => { setHeight(value); writeHeight(value); };
+  const measured = space.available > 0;
+  const limits = splitLimits(space.available, space.head);
+  const height = !measured ? null : drag ?? splitHeight(stored, expanded, limits, space.available);
+
+  const store = (value: number | null, available: number) => {
+    const share = value === null ? null : shareOf(value, available);
+    setExpanded(false);
+    setStored(share === null ? null : { share });
+    writeStoredSplit(share);
+  };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const section = sectionRef.current;
@@ -322,18 +361,25 @@ function useBoundary(enabled: boolean) {
     event.preventDefault();
     const seam = event.currentTarget;
     const startY = event.clientY;
-    const { now, max } = measure();
-    let next = now;
+    const start = measure();
+    const bounds = splitLimits(start.available, start.head);
+    let next = start.now;
+    let moved = false;
     seam.setPointerCapture?.(event.pointerId);
-    setDragging(true);
+    setDrag(next);
     // Dragging up grows the section, so the delta is inverted.
-    const move = (moveEvent: PointerEvent) => { next = clamp(now + (startY - moveEvent.clientY), max); setHeight(next); };
+    const move = (moveEvent: PointerEvent) => {
+      moved = true;
+      next = Math.round(Math.min(bounds.max, Math.max(bounds.min, start.now + (startY - moveEvent.clientY))));
+      setDrag(next);
+    };
     const end = () => {
       seam.removeEventListener("pointermove", move);
       seam.removeEventListener("pointerup", end);
       seam.removeEventListener("pointercancel", end);
-      setDragging(false);
-      commit(next);
+      setDrag(null);
+      // A press without a drag (or the first half of a double-click) keeps the size.
+      if (moved) store(next, start.available);
     };
     seam.addEventListener("pointermove", move);
     seam.addEventListener("pointerup", end);
@@ -344,10 +390,27 @@ function useBoundary(enabled: boolean) {
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const { now, max } = measure();
-    commit(event.key === "Home" ? MIN_SET_HEIGHT : event.key === "End" ? max
-      : clamp(now + (event.key === "ArrowUp" ? KEY_STEP : -KEY_STEP), max));
+    const now = measure();
+    const next = keyedHeight(event.key, now.now, splitLimits(now.available, now.head));
+    if (next !== null) store(next, now.available);
   };
 
-  return { sectionRef, height, range, dragging, onPointerDown, onKeyDown, reset: () => commit(null) };
+  /** Escape inside an expanded set restores it, before anything else sees it. */
+  const onSectionKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || !expanded || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setExpanded(false);
+  };
+
+  return {
+    sectionRef, height, expanded, overflows: space.overflows,
+    cap: measured ? limits.natural : null,
+    range: { now: space.now, min: limits.min, max: limits.max },
+    dragging: drag !== null,
+    onPointerDown, onKeyDown, onSectionKeyDown,
+    toggleExpanded: () => setExpanded((value) => !value),
+    restore: () => setExpanded(false),
+    reset: () => store(null, space.available),
+  };
 }
