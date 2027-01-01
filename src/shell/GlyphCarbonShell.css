@@ -122,6 +122,16 @@
   border-radius: var(--glyph-radius-lg);
   background: var(--bg);
 }
+/* A shown wallpaper sits behind everything (App.tsx, z-index -2), and over
+   it the terminal is already transparent (terminalTheme.ts). App.tsx marks
+   data-wallpaper only while an image is shown in a dark theme, so these two
+   fills give way and the image is seen at the user's opacity and blur. The
+   rail, sidebar and tabs keep their own surfaces; Light keeps its opaque
+   canvas by design. */
+:root[data-glyph] .precision-app[data-wallpaper] .precision-workspace,
+:root[data-glyph] .precision-app[data-wallpaper] .precision-content {
+  background: transparent;
+}
 
 /* Tabs · a quiet row above the well; the active tab joins the canvas and
    carries a short accent cap. Explicit per-tab colours keep their spine. */

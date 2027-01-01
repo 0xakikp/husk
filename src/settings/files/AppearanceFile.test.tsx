@@ -287,3 +287,19 @@ it("does not change saved wallpaper or AI customizations when sections are opene
   expect(host.querySelector(".appearance-wallpaper-options > summary small")?.textContent).toBe("wallpapers");
   expect(row("Custom text size").closest("details")).toBeNull();
 });
+
+it("keeps the wallpaper cards as toggle buttons in one labelled group", async () => {
+  await selectWallpaper(builtInWallpaperPath(BUILT_IN_WALLPAPERS[0].id)); await render();
+  const gallery = host.querySelector<HTMLElement>(".studio-wallpapers")!;
+  expect(gallery.getAttribute("role")).toBe("group");
+  expect(gallery.getAttribute("aria-label")).toBe("Wallpapers");
+  const cards = [...gallery.querySelectorAll<HTMLButtonElement>(".cfg-wallpaper-card")];
+  expect(cards.length).toBe(BUILT_IN_WALLPAPERS.length + 1);
+  // No role overrides the native button, so aria-pressed is announced as a toggle.
+  for (const card of cards) {
+    expect(card.tagName).toBe("BUTTON");
+    expect(card.hasAttribute("role")).toBe(false);
+    expect(card.hasAttribute("aria-pressed")).toBe(true);
+  }
+  expect(cards.filter((card) => card.getAttribute("aria-pressed") === "true").map((card) => card.textContent)).toEqual([expect.stringContaining(BUILT_IN_WALLPAPERS[0].name)]);
+});

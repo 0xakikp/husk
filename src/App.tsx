@@ -1656,7 +1656,8 @@ function App() {
 
   return (
     <TooltipProvider>
-      <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground" data-focus-mode={focusMode ? "" : undefined}>
+      <div className="precision-app relative isolate flex h-screen flex-col overflow-hidden text-foreground" data-focus-mode={focusMode ? "" : undefined}
+        data-wallpaper={bgDataUrl && appearance.theme === "dark" ? "" : undefined}>
         {/* The isolated root keeps this negative layer behind Husk's surfaces
             without letting it fall behind the opaque document canvas. */}
         {bgDataUrl && (

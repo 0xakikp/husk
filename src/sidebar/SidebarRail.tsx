@@ -90,10 +90,9 @@ function RailTip({ label, meta, shortcut, children }: { label: string; meta?: st
   );
 }
 
-export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false }: {
+export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false }: {
   view: SidebarViewId;
   onSelectView: (v: SidebarViewId) => void;
-  changedCount?: number;
   panelOpen?: boolean;
   /** CORE keeps Settings at the foot of the rail. */
   onOpenSettings?: () => void;
@@ -112,7 +111,6 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
   const visible = SLOTS.slice(0, visibleCount);
   const hidden = SLOTS.slice(visibleCount);
   const hiddenActive = hidden.find((slot) => slot.id === parent);
-  const changes = changedCount > 0 ? `${changedCount} changed file${changedCount === 1 ? "" : "s"}` : undefined;
 
   useLayoutEffect(() => {
     const rail = railRef.current;
@@ -173,22 +171,17 @@ export function SidebarRail({ view, onSelectView, changedCount = 0, panelOpen = 
         {visible.map((slot, index) => {
           const selected = panelOpen && slot.id === parent;
           const remembered = slot.id === parent;
-          const badge = slot.id === "source-control" ? changes : undefined;
           return (
             <Fragment key={slot.id}>
               {startsGroup(index) ? <span className="sidebar-rail-rule" aria-hidden="true" /> : null}
-              <RailTip label={slot.label} meta={badge} shortcut={remembered ? SIDEBAR_SHORTCUT : undefined}>
+              <RailTip label={slot.label} shortcut={remembered ? SIDEBAR_SHORTCUT : undefined}>
                 <button type="button" data-rail-button aria-label={slot.label}
                   aria-pressed={selected}
                   aria-expanded={selected}
-                  aria-description={badge}
                   aria-keyshortcuts={remembered ? SIDEBAR_KEYS : undefined}
                   onClick={() => onSelectView(slot.id)}
                   className={buttonClass(selected)}>
                   <HugeiconsIcon icon={slot.icon} size={ICON} strokeWidth={STROKE} />
-                  {badge ? (
-                    <span className="sidebar-rail-badge" aria-hidden="true">{changedCount > 99 ? "99+" : changedCount}</span>
-                  ) : null}
                 </button>
               </RailTip>
             </Fragment>

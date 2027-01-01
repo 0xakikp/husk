@@ -58,3 +58,15 @@ it("drops the Tab Navigator from the Focus Capsule in Focus Mode, just under the
   // Without a fill mode, the end state must already be hidden, or it flashes back before unmounting.
   expect(closed).toMatch(/opacity:\s*0;/);
 });
+
+it("lets a shown wallpaper through the workspace fills, in the dark themes only", () => {
+  const through = rules.filter((rule) => rule.selectors.some((selector) => selector.includes(".precision-app[data-wallpaper]")));
+  expect(through.flatMap((rule) => rule.selectors)).toEqual([
+    ":root[data-glyph] .precision-app[data-wallpaper] .precision-workspace",
+    ":root[data-glyph] .precision-app[data-wallpaper] .precision-content",
+  ]);
+  expect(through[0].body.trim()).toBe("background: transparent;");
+  // The flag is set only while an image is shown in a dark theme, so Light keeps its opaque canvas.
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  expect(app).toMatch(/className="precision-app[^"]*"[^>]*data-wallpaper=\{bgDataUrl && appearance\.theme === "dark" \? "" : undefined\}/);
+});

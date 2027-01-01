@@ -277,11 +277,12 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
             <CfgRow name="wallpaper" searchId="appearance.Wallpaper" error={wallpaperError ?? undefined} comment={preview.background.path ? `${builtIn ? builtIn.name : wallpaperName(preview.background.path)} · ${builtIn ? "built into Glyph" : "from this device"}` : "An optional image behind the workspace."}>
               <CfgBool value={preview.background.enabled} onChange={(enabled) => editBackground({ enabled })} />
             </CfgRow>
-            <div className="cfg-wallpaper-gallery studio-wallpapers" role="list" aria-label="Glyph built-in wallpapers">
+            {/* A labelled group of toggle buttons: a list role on the buttons would replace their button role. */}
+            <div className="cfg-wallpaper-gallery studio-wallpapers" role="group" aria-label="Wallpapers">
               {BUILT_IN_WALLPAPERS.map((wallpaper) => {
                 const selected = builtIn?.id === wallpaper.id;
                 return (
-                  <button key={wallpaper.id} type="button" role="listitem" className={`cfg-wallpaper-card${selected ? " is-selected" : ""}`} aria-pressed={selected}
+                  <button key={wallpaper.id} type="button" className={`cfg-wallpaper-card${selected ? " is-selected" : ""}`} aria-pressed={selected}
                     onClick={() => editBackground({ enabled: true, path: builtInWallpaperPath(wallpaper.id) })}>
                     <img className="cfg-wallpaper-preview" src={wallpaper.thumb} alt="" decoding="async" aria-hidden="true" />
                     <span className="cfg-wallpaper-card-copy"><span>{wallpaper.name}</span><small>{wallpaper.description}</small></span>
@@ -327,7 +328,7 @@ function LocalWallpaperCard({ path, onChoose }: { path: string; onChoose: () => 
     return () => { cancelled = true; };
   }, [path]);
   return (
-    <button type="button" role="listitem" className={`cfg-wallpaper-card${path ? " is-selected" : ""}${problem ? " is-failed" : ""}`} aria-pressed={Boolean(path)} onClick={onChoose}
+    <button type="button" className={`cfg-wallpaper-card${path ? " is-selected" : ""}${problem ? " is-failed" : ""}`} aria-pressed={Boolean(path)} onClick={onChoose}
       title={problem ?? undefined}>
       {url
         ? <img className="cfg-wallpaper-preview" src={url} alt="" decoding="async" aria-hidden="true"

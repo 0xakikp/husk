@@ -347,23 +347,29 @@ launch() {
   local previous=""
   if [ "$SANDBOX" = "1" ]; then
     args+=(-g)
-    previous=$(frontmost_bundle)
+    previous=$(frontmost_pid)
   fi
   open ${args[@]+"${args[@]}"} "$APP"
   # tao activates the app once at launch regardless of -g; hand focus back to
-  # the operator's app as soon as that happens.
-  if [ -n "$previous" ] && [ "$previous" != "$BUNDLE_ID" ]; then
+  # the operator's app as soon as that happens. The app is remembered by
+  # process id, not bundle id: an unbundled `tauri dev` binary can't be
+  # activated by id, and an id could resolve to (and launch) an installed app.
+  if [[ "$previous" =~ ^[0-9]+$ ]]; then
     local i
     for i in $(seq 1 100); do
       if [ "$(frontmost_bundle)" = "$BUNDLE_ID" ]; then
-        osascript -e "tell application id \"$previous\" to activate" >/dev/null 2>&1 || true
+        osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $previous) to true" >/dev/null 2>&1 || true
         sleep 0.3
-        [ "$(frontmost_bundle)" = "$BUNDLE_ID" ] || { say "returned focus to $previous"; break; }
+        [ "$(frontmost_bundle)" = "$BUNDLE_ID" ] || { say "returned focus to process $previous"; break; }
       fi
       sleep 0.1
     done
   fi
   say "launched $DISPLAY_NAME ($BUNDLE_ID, profile $PROFILE)"
+}
+
+frontmost_pid() {
+  osascript -e 'tell application "System Events" to get unix id of first process whose frontmost is true' 2>/dev/null || true
 }
 
 frontmost_bundle() {

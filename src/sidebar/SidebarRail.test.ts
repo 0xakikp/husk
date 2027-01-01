@@ -162,13 +162,10 @@ it("sets the three destination groups and Home apart with quiet rules", async ()
   expect([...container.querySelectorAll(".sidebar-rail-rule")].every((rule) => rule.getAttribute("aria-hidden") === "true")).toBe(true);
 });
 
-it("draws every destination at one icon size and shows the changes badge only when Git reports changes", async () => {
-  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), changedCount: 3, onOpenSettings: vi.fn() })));
+it("draws every destination at one icon size, with no activity badge it has no state for", async () => {
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenSettings: vi.fn() })));
   expect(new Set([...container.querySelectorAll("[data-rail-button] svg")].map((icon) => icon.getAttribute("width")))).toEqual(new Set(["20"]));
-  const git = container.querySelector('[aria-label="Source control"]')!;
-  expect(git.querySelector(".sidebar-rail-badge")?.textContent).toBe("3");
-  expect(git.getAttribute("aria-description")).toBe("3 changed files");
-  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), changedCount: 0 })));
+  // No shared Git state reaches the rail, so it shows no count rather than a guess.
   expect(container.querySelector(".sidebar-rail-badge")).toBeNull();
   expect(container.querySelector('[aria-label="Source control"]')?.hasAttribute("aria-description")).toBe(false);
 });
