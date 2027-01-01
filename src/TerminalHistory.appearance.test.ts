@@ -64,3 +64,13 @@ it("refines the base into the Command Center's search card without changing its 
   expect(historyCss).toContain(".term-hist-modes > span:not(.term-hist-mode-switch) { margin-left: auto;");
   expect(historyCss).toContain(".term-hist *, .term-hist *::before, .term-hist *::after { transition: none !important; }");
 });
+
+it("keeps history entries slate, outcomes in words with the status ink, long commands bounded and type on the shared scale", () => {
+  expect(historyCss).toContain(".term-hist .term-hist-item-icon { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); min-width: var(--glyph-icon-md, 16px); margin-top: 0; color: var(--glyph-icon-neutral");
+  // The base's accent icon on the active row gives way to the brighter slate; the accent stays the marker.
+  expect(historyCss).toContain(".term-hist .term-hist-item:is(:hover, .active) .term-hist-item-icon { color: var(--glyph-icon-strong");
+  expect(historyCss).not.toMatch(/--glyph-hue-/);
+  expect(historyCss).toContain(".term-hist-recall-stat.is-failed { color: var(--glyph-status-danger");
+  expect(historyCss).toMatch(/\.term-hist \.term-hist-command \{[^}]*-webkit-line-clamp: 3;/);
+  expect(historyCss).not.toMatch(/font(?:-size)?:[^;]*\b(?:10|10\.5|11\.5|12\.5)px/);
+});

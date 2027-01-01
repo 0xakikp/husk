@@ -386,3 +386,20 @@ it("shows the same inline recovery when an AI-recalled history result cannot be 
   expect(writeText).toHaveBeenCalledExactlyOnceWith(rows[1].command);
   expect(close).not.toHaveBeenCalled();
 });
+
+it("says when nothing matches, with a next step, and keeps a long command whole in its name and tooltip", async () => {
+  const long = `kubectl logs deploy/api --since=1h ${"--selector tier=backend ".repeat(12)}`.trim();
+  await render(1, [long, "git status"], []); await query("no-such-command-anywhere");
+  const empty = container.querySelector(".term-hist-empty")!;
+  expect(empty.getAttribute("role")).toBe("status");
+  expect(empty.querySelector("strong")?.textContent).toBe("No matching history");
+  expect(empty.querySelector("small")?.textContent).toContain("Ask AI");
+  fixtures.enabled = false; await render(1, [long, "git status"], []);
+  expect(container.querySelector(".term-hist-empty small")?.textContent).not.toContain("Ask AI");
+  await query("kubectl");
+  const row = container.querySelector<HTMLButtonElement>(".term-hist-item")!;
+  // Three lines on screen (TerminalHistory.css); the whole command for the pointer and assistive technology.
+  expect(row.querySelector(".term-hist-command")?.textContent).toBe(long);
+  expect(row.title.split("\n")[0]).toBe(long);
+  expect(select).not.toHaveBeenCalled();
+});

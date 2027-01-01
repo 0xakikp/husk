@@ -585,8 +585,11 @@ export function TerminalHistoryPanel({
           ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span><span className="term-hist-recall-stage">stage</span></button>)
             : <div className="term-hist-empty">No strong match in this reviewed sample. Try another description or local search.</div>) : <>
           {scored.length === 0 ? (
-            <div className="term-hist-empty">
-              {loading ? "Loading history…" : query.trim() ? "No matching history" : "No history entries"}
+            <div className="term-hist-empty" role="status">
+              {loading ? "Loading history…" : query.trim() ? <>
+                <strong>No matching history</strong>
+                <small>{prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
+              </> : "No history entries"}
             </div>
           ) : (
             page.map(({ command, matchIndices, kind, recencyIndex }, pageIndex) => {
