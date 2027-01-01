@@ -87,9 +87,9 @@ it("draws Pitch Black's folders as outlines in the Files hue, and every icon as 
     expect(text).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-icon:is([data-entry-icon="folder"], [data-entry-icon="folder-open"])');
     expect(text).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"][data-icons="mono"]');
   }
-  // The folder hue itself is the sidebar's (SidebarHost.css), the same in every appearance.
+  // The folder colour itself is the sidebar's (SidebarHost.css): the neutral folder silver, the same in every appearance.
   const host = readFileSync(new URL("../shell/SidebarHost.css", import.meta.url), "utf8");
-  expect(host).toContain('.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {\n  color: var(--glyph-hue-files');
+  expect(host).toContain('.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {\n  color: var(--glyph-icon-folder');
 });
 
 it("draws a 14px icon beside tab labels from the same box, artwork included", () => {

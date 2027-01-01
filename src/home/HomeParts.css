@@ -53,6 +53,7 @@
 .glyph-home__icon { flex: none; color: var(--glyph-icon-neutral, var(--glyph-secondary)); }
 .glyph-home__icon:is([data-hue="glyph"], .glyph-home__mark) { color: var(--glyph-hue-glyph); }
 .glyph-home__icon[data-hue="files"] { color: var(--glyph-hue-files); }
+.glyph-home__icon[data-hue="folder"] { color: var(--glyph-icon-folder); }
 .glyph-home__icon[data-hue="scm"] { color: var(--glyph-hue-scm); }
 .glyph-home__icon[data-hue="connect"] { color: var(--glyph-hue-connect); }
 .glyph-home__icon[data-hue="flow"] { color: var(--glyph-hue-flow); }

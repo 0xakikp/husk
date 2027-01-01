@@ -242,7 +242,7 @@ export function HomeView({ tabs, closed, contextInSidebar = false, ...actions }:
 
         <nav className="glyph-home__actions" aria-label="Quick actions">
           <button type="button" onClick={actions.onNewTerminal}>{homeIcon(Add01Icon)}New terminal</button>
-          <button type="button" disabled={picker.busy} onClick={openFolder}>{homeIcon(FolderOpenIcon, "files")}{picker.busy ? "Opening picker…" : "Open folder"}</button>
+          <button type="button" disabled={picker.busy} onClick={openFolder}>{homeIcon(FolderOpenIcon, "folder")}{picker.busy ? "Opening picker…" : "Open folder"}</button>
           <button type="button" onClick={actions.onOpenCommandCenter}>{homeIcon(Search01Icon)}Command Center<kbd>{IS_MAC ? "⌘K" : "Ctrl K"}</kbd></button>
           {prefs.aiEnabled ? <button type="button" onClick={actions.onAskGlyph}><GlyphMark size={16} className="glyph-home__icon glyph-home__mark" />{BRAND.ask}</button> : null}
         </nav>

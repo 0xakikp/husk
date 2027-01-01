@@ -90,10 +90,11 @@
   font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans);
   text-align: left;
 }
-/* Each row's leading icon takes its feature's hue (glyph.css): files blue,
-   notes sand, conversations mint, selected or not. Pitch Black keeps its
-   file artwork (ExplorerEntryIcon.css). */
-.working-set .working-set-open .explorer-entry-icon { color: var(--glyph-hue-files, var(--text-muted)); }
+/* Each row's leading icon: files in the tree's neutral slate (colour stays
+   for selection, file types and Git status); notes sand and conversations
+   mint name their feature (glyph.css), selected or not. Pitch Black keeps
+   its file artwork (ExplorerEntryIcon.css). */
+.working-set .working-set-open .explorer-entry-icon { color: var(--glyph-icon-neutral, var(--text-muted)); }
 .working-set .working-set-icon[data-entry-icon="note"] { color: var(--glyph-hue-notes, var(--text-muted)); }
 .working-set .working-set-icon[data-entry-icon="conversation"] { color: var(--glyph-hue-glyph, var(--text-muted)); }
 /* The name keeps its width; the folder hint gives way first. */

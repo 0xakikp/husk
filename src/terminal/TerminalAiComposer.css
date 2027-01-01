@@ -309,8 +309,8 @@
 }
 .composer-crumb-mark { color: color-mix(in srgb, var(--glyph-hue-glyph, currentColor) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, currentColor)); }
 .composer-crumb.is-clickable:is(:hover, [aria-expanded="true"]) .composer-crumb-mark { color: var(--glyph-hue-glyph, currentColor); }
-.composer-workspace-scope-mark { color: color-mix(in srgb, var(--glyph-hue-files, currentColor) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, currentColor)); }
-.composer-workspace-scope:is(:hover, [aria-expanded="true"]) .composer-workspace-scope-mark { color: var(--glyph-hue-files, currentColor); }
+.composer-workspace-scope-mark { color: color-mix(in srgb, var(--glyph-icon-folder, currentColor) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, currentColor)); }
+.composer-workspace-scope:is(:hover, [aria-expanded="true"]) .composer-workspace-scope-mark { color: var(--glyph-icon-folder, currentColor); }
 /* A remote folder is a connection: the connections' cyan. */
 .composer-workspace-scope.is-remote .composer-workspace-scope-mark { color: var(--glyph-hue-connect, currentColor); }
 .composer-crumb-chevron {
@@ -779,7 +779,7 @@
   text-align: left;
   transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-.composer-workspace-menu-item svg { flex: none; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); color: var(--glyph-hue-files, currentColor); }
+.composer-workspace-menu-item svg { flex: none; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); color: var(--glyph-icon-folder, currentColor); }
 .composer-workspace-menu-item.is-remote svg { color: var(--glyph-hue-connect, currentColor); }
 
 .composer-workspace-menu-item:hover {

@@ -129,7 +129,9 @@ html[data-motion="off"] .glyph-home { --home-stagger: 0ms; }
   gap: var(--glyph-icon-gap, 6px);
   min-width: 0;
 }
-.glyph-home__change .explorer-entry-icon { color: var(--glyph-hue-files); }
+/* Changed files lead with the tree's neutral file icon; the Git letter beside
+   them carries the status colour (glyph.css, semantic colour). */
+.glyph-home__change .explorer-entry-icon { color: var(--glyph-icon-neutral, var(--text-muted)); }
 .glyph-home__change-name,
 .glyph-home__change-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glyph-home__change-name { color: var(--glyph-text); }

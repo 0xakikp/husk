@@ -20,9 +20,9 @@ it("speaks the sidebar heading voice in its table and transfer headings, with fo
   expect(css).not.toMatch(/font-size: \d|font: \d|letter-spacing: \.0/);
   expect(view).not.toMatch(/uppercase tracking-|text-\[11\.5px\]|text-\[10px\]/);
   expect(view).toContain('<span className="sftp-transfer-title text-foreground/85">Transfer queue</span>');
-  // Folders take the Files hue and files the neutral slate, on the icon only;
-  // the connection dot names its state for assistive technology.
-  expect(css).toContain('.sftp-entry-icon[data-kind="folder"] { color: var(--glyph-hue-files, var(--primary)); }');
+  // Folders take the neutral folder silver and files the neutral slate, on the
+  // icon only; the connection dot names its state for assistive technology.
+  expect(css).toContain('.sftp-entry-icon[data-kind="folder"] { color: var(--glyph-icon-folder, var(--primary)); }');
   expect(css).toContain('.sftp-entry-icon[data-kind="file"] { color: var(--glyph-icon-neutral, var(--muted-foreground)); }');
   expect(view).toContain('className="sftp-entry-icon shrink-0" data-kind={entry.is_dir ? "folder" : "file"}');
   expect(view).toContain('role="img" aria-label={connected ? "Connected" : "Disconnected"}');

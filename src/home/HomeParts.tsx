@@ -5,8 +5,9 @@ import "./HomeParts.css";
 
 export type HomeTone = "live" | "idle" | "ended" | "failed";
 export type HomeIconGlyph = Parameters<typeof HugeiconsIcon>[0]["icon"];
-/** A feature's identity hue (glyph.css, semantic colour); none is slate. */
-export type HomeHue = "glyph" | "files" | "scm" | "connect" | "flow" | "notes";
+/** A feature's identity hue (glyph.css, semantic colour), or "folder" for the
+    neutral folder silver that folders and workspaces take; none is slate. */
+export type HomeHue = "glyph" | "files" | "scm" | "connect" | "flow" | "notes" | "folder";
 
 /** One icon metric for Home's lists and previews, in the hue of the feature
  *  the icon names (HomeParts.css). */

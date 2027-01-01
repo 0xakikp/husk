@@ -47,12 +47,12 @@ function useHomeContextSections(actions: HomeContextActions, workspaceAction?: R
     workspaces: (
       <Section title="Workspaces" className="glyph-home__section--workspaces" action={workspaceAction} count={lists.pinned.length + lists.recent.length} empty="Open a folder to start a workspace.">
         {lists.pinned.map((entry) => (
-          <Row key={`pinned-${entry.path}`} icon={homeIcon(PinIcon, "files")} title={entry.name} hint={entry.path}
+          <Row key={`pinned-${entry.path}`} icon={homeIcon(PinIcon, "folder")} title={entry.name} hint={entry.path}
             detail={entry.current ? "Current" : "Pinned"} tone={entry.current ? "live" : undefined}
             onClick={() => open(entry)} />
         ))}
         {lists.recent.map((entry) => (
-          <Row key={`recent-${entry.path}`} icon={homeIcon(Folder01Icon, "files")} title={entry.name} hint={entry.path}
+          <Row key={`recent-${entry.path}`} icon={homeIcon(Folder01Icon, "folder")} title={entry.name} hint={entry.path}
             detail={entry.current ? "Current" : entry.lastUsed ? relativeTime(entry.lastUsed, now) : undefined} tone={entry.current ? "live" : undefined}
             onClick={() => open(entry)} />
         ))}

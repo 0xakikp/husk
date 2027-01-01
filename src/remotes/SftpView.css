@@ -19,9 +19,9 @@
 .sftp-panel th { font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; }
 .sftp-panel td { font-size: var(--glyph-type-small, 12px); }
 .sftp-panel :is(code, pre) { font-family: var(--font-mono); }
-/* Entries: folders in the Files hue, files in the neutral slate (glyph.css
-   "Semantic colour"); transfer state keeps the status tokens. */
-.sftp-entry-icon[data-kind="folder"] { color: var(--glyph-hue-files, var(--primary)); }
+/* Entries: folders in the neutral folder silver, files in the neutral slate
+   (glyph.css "Semantic colour"); transfer state keeps the status tokens. */
+.sftp-entry-icon[data-kind="folder"] { color: var(--glyph-icon-folder, var(--primary)); }
 .sftp-entry-icon[data-kind="file"] { color: var(--glyph-icon-neutral, var(--muted-foreground)); }
 .sftp-panel .text-red-400 { color: var(--status-error); }
 .sftp-panel .text-amber-400 { color: var(--status-warning); }

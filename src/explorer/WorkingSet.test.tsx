@@ -213,7 +213,7 @@ it("scrolls its groups on their own under headings that stay in view, and gives 
   const css = readFileSync("src/explorer/WorkingSet.css", "utf8");
   expect(css).toMatch(/\.working-set-groups \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow: auto;[^}]*padding: 0 var\(--glyph-space-2\) var\(--glyph-space-3\);/);
   expect(css).toMatch(/\.working-set-group-title \{[^}]*position: sticky;[^}]*top: 0;[^}]*background: var\(--chrome-surface/);
-  expect(css).toContain(".working-set .working-set-open .explorer-entry-icon { color: var(--glyph-hue-files");
+  expect(css).toContain(".working-set .working-set-open .explorer-entry-icon { color: var(--glyph-icon-neutral");
   expect(css).toContain('.working-set .working-set-icon[data-entry-icon="note"] { color: var(--glyph-hue-notes');
   expect(css).toContain('.working-set .working-set-icon[data-entry-icon="conversation"] { color: var(--glyph-hue-glyph');
   // Motion only on the shared tokens, and never on the split's geometry.

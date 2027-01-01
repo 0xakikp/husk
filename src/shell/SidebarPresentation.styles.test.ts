@@ -75,14 +75,16 @@ it("ends tree rows with the Working Set's status column and shares its git colou
   expect(read("../explorer/FileExplorer.tsx")).toContain('const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };');
 });
 
-it("draws folders in the Files hue in every appearance, leaving Graphite's file palette and Pitch Black's file artwork", () => {
+it("draws folders in the neutral folder silver in every appearance, leaving Graphite's file palette and Pitch Black's file artwork", () => {
   expect(rule(host, '.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"])'))
-    .toContain("color: var(--glyph-hue-files, var(--text-muted));");
+    .toContain("color: var(--glyph-icon-folder, var(--text-muted));");
   // Files are slate, brightening on the selected row; no accent tint on icons.
   expect(rule(host, ".precision-sidebar-panel .explorer-entry-icon")).toContain("color: var(--glyph-icon-neutral, var(--text-muted));");
   expect(host).not.toMatch(/explorer-entry-icon[^{]*\{[^}]*--glyph-accent/);
   expect(host).toContain(':where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel');
-  expect(host).toContain('&:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-hue-files');
+  expect(host).toContain('&:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-icon-folder');
+  // No folder rule anywhere in the sidebar takes the Files hue: that hue names the destination, not folders.
+  expect(host).not.toMatch(/folder[^{}]*\{[^{}]*--glyph-hue-files/);
   // Monochrome turns Graphite's per-type palette slate as well.
   expect(host).toContain(':where(:root[data-icons="mono"]) .precision-sidebar-panel .explorer-entry-icon');
   expect(read("../explorer/ExplorerEntryIcon.css")).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color');

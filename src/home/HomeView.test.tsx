@@ -296,6 +296,6 @@ it("names untracked and conflicted changes as Files and the Working Set do, and 
     const action = button(label)!;
     return action.querySelector(".glyph-home__mark") ? "mark" : action.querySelector(".glyph-home__icon")?.getAttribute("data-hue") ?? null;
   };
-  expect(["New terminal", "Open folder", "Command Center", "Ask Glyph"].map(actionHue)).toEqual([null, "files", null, "mark"]);
+  expect(["New terminal", "Open folder", "Command Center", "Ask Glyph"].map(actionHue)).toEqual([null, "folder", null, "mark"]);
   expect(section("Pick up here").querySelector(".glyph-home__icon")?.getAttribute("data-hue")).toBe("notes");
 });

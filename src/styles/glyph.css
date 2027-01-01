@@ -431,12 +431,13 @@ html[data-glyph][data-motion="off"] {
    part of this system. */
 [data-glyph] {
   --glyph-hue-glyph: color-mix(in srgb, #a3d9b6 80%, var(--glyph-text));   /* signature mint: Home, Ask Glyph, conversations */
-  --glyph-hue-files: color-mix(in srgb, #7b9ee0 72%, var(--glyph-text));   /* soft blue: files, folders, the editor */
+  --glyph-hue-files: color-mix(in srgb, #7b9ee0 72%, var(--glyph-text));   /* soft blue: the Files destination, file tabs, the editor */
   --glyph-hue-scm: color-mix(in srgb, #a895d6 72%, var(--glyph-text));     /* muted lavender: Source Control, branches, commits, pull requests */
   --glyph-hue-connect: color-mix(in srgb, #62c4c8 72%, var(--glyph-text)); /* cool cyan: SSH, Remotes, Tailscale, ports, Docker, Kubernetes, cloud */
   --glyph-hue-flow: color-mix(in srgb, #a3b38c 72%, var(--glyph-text));    /* sage: Workflows and their runs */
   --glyph-hue-notes: color-mix(in srgb, #cdb892 72%, var(--glyph-text));   /* soft sand: Notes, the Vault, bookmarks */
   --glyph-icon-neutral: color-mix(in srgb, #8d9aab 55%, var(--glyph-secondary)); /* slate: utilities, tools, settings, generic controls */
+  --glyph-icon-folder: color-mix(in srgb, #c9d1db 60%, var(--glyph-secondary));  /* soft silver: folders and directories everywhere; structure without a hue */
   --glyph-icon-strong: var(--glyph-text);   /* a neutral icon on hover or press */
   --glyph-icon-faint: color-mix(in srgb, var(--glyph-secondary) 55%, transparent); /* unavailable */
   --glyph-hue-quiet: 62%;
@@ -452,6 +453,7 @@ html[data-glyph][data-motion="off"] {
   --glyph-hue-flow: #5a7048;
   --glyph-hue-notes: #7a6744;
   --glyph-icon-neutral: #5a6675;
+  --glyph-icon-folder: #5f6b78;
 }
 html[data-glyph][data-icons="mono"] {
   --glyph-hue-glyph: var(--glyph-icon-neutral);

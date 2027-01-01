@@ -16,8 +16,8 @@
 .chat-popout svg { flex-shrink: 0; }
 .chat-popout header { padding: 7px 12px 7px var(--gutter); border-bottom: 1px solid var(--border); gap: 3px; }
 .popout-title { flex: 1; min-width: 0; gap: 9px; }
-/* The chat's folder: the files hue (semantic colour); its path is the title. */
-.popout-title svg { color: var(--glyph-hue-files, var(--text-muted)); }
+/* The chat's folder: the neutral folder silver (semantic colour); its path is the title. */
+.popout-title svg { color: var(--glyph-icon-folder, var(--text-muted)); }
 .popout-title strong, .chat-popout summary span:first-of-type, .popout-snippet-bar > span {
   overflow: hidden;
   white-space: nowrap;

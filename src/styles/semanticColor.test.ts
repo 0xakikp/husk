@@ -51,10 +51,13 @@ describe("semantic colour tokens", () => {
     }
     expect(value(dark, "glyph-icon-neutral")).toBeTruthy();
     expect(value(light, "glyph-icon-neutral")).toMatch(/^#[0-9a-f]{6}$/);
+    // Folders are structure, not a feature: a soft silver on the dark appearances, a slate on Light.
+    expect(value(dark, "glyph-icon-folder")).toMatch(/^color-mix\(in srgb, #[0-9a-f]{6} \d+%, var\(--glyph-secondary\)\)$/);
+    expect(value(light, "glyph-icon-folder")).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it.each(THEMES)("keeps every identity hue and the slate at 4.5:1 or more on %s's canvas, surface and raised tones", (theme) => {
-    for (const token of [...HUES.map((hue) => `glyph-hue-${hue}`), "glyph-icon-neutral"]) {
+    for (const token of [...HUES.map((hue) => `glyph-hue-${hue}`), "glyph-icon-neutral", "glyph-icon-folder"]) {
       const colour = resolve(theme, token);
       for (const ground of ["glyph-canvas", "glyph-surface", "glyph-raised"]) {
         expect(contrast(colour, material(theme, ground)), `${theme} ${token} on ${ground}`).toBeGreaterThanOrEqual(4.5);
@@ -107,6 +110,20 @@ describe("semantic colour usage", () => {
       }
       for (const match of text.matchAll(/\b(bg|border|shadow|ring|outline|from|via|to|decoration)-\[[^\]]*--glyph-hue-/g)) offenders.push(`${path}: ${match[1]}-[…]`);
       for (const match of text.matchAll(/\b(background\w*|border\w*|boxShadow|outline\w*|filter)\s*:\s*[^,}\n]*--glyph-hue-/g)) offenders.push(`${path}: ${match[1]}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws folder glyphs in the neutral folder silver, never the Files hue", () => {
+    // Every innermost rule whose selector names a folder (the tree, the Working
+    // Set, SFTP, Home, pickers) must not colour it with --glyph-hue-files; the
+    // hue stays on the Files destination (rail, panel header, tabs, capsule).
+    const offenders: string[] = [];
+    for (const path of files.filter((file) => file.endsWith(".css"))) {
+      const text = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const match of text.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+        if (/folder/i.test(match[1]) && /--glyph-hue-files/.test(match[2])) offenders.push(`${path}: ${match[1].trim().slice(0, 80)}`);
+      }
     }
     expect(offenders).toEqual([]);
   });
