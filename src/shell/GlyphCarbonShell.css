@@ -234,33 +234,12 @@
   font-size: 12px;
 }
 
-/* Sidebar · CORE identity, sentence-case section labels and UI-type rows;
-   content and behaviour unchanged. Rows share the sidebar-row corner and
-   selection (glyph.css) with every other sidebar list. */
+/* Sidebar · sentence-case section labels and UI-type rows; content and
+   behaviour unchanged. Rows share the sidebar-row corner and selection
+   (glyph.css) with every other sidebar list. The workspace identity is
+   SidebarHost.css's, one geometry in every appearance. */
 :root[data-glyph] .precision-sidebar-panel {
   animation: glyph-enter var(--glyph-panel) var(--glyph-ease);
-}
-:root[data-glyph] .workspace-identity {
-  gap: 12px;
-  padding: 10px 7px 15px 10px;
-}
-:root[data-glyph] .workspace-identity-mark {
-  flex-basis: 35px;
-  width: 35px;
-  height: 38px;
-  border-radius: 12px 4px 12px 4px;
-  background: var(--glyph-accent);
-  color: var(--glyph-ink);
-  font-size: 20px;
-  letter-spacing: -0.08em;
-}
-:root[data-glyph] .workspace-identity-text strong {
-  font-size: 16px;
-  font-weight: 580;
-  letter-spacing: -0.03em;
-}
-:root[data-glyph] .workspace-identity-text small {
-  font-size: 13px;
 }
 :root[data-glyph] .precision-sidebar-panel .panel-header {
   min-height: 34px;

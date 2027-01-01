@@ -106,7 +106,21 @@ it("lets the Command Center's shared search card stand: no older Jump-to geometr
   expect(shell).not.toMatch(/\[cmdk-item\]|command-input/);
 });
 
-it("tightens the workspace identity in compact density and keeps the CORE geometry otherwise", () => {
-  expect(rule(shell, ":root[data-glyph] .workspace-identity-mark")).toMatch(/width: 35px;\s*height: 38px;/);
-  expect(rule(host, ':root[data-glyph][data-density="compact"] .workspace-identity-mark')).toMatch(/width: 30px; height: 32px;/);
+it("sets the workspace identity on the type scale in both densities, which change only its height", () => {
+  // Every rule that names the selector, grouped or alone.
+  const declarations = (css: string, selector: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter((match) => match[1].split(",").map((part) => part.trim()).includes(selector)).map((match) => match[2]).join("\n");
+  // One geometry in every appearance, in one stylesheet.
+  expect(shell).not.toContain(".workspace-identity");
+  expect(declarations(host, ".workspace-identity-text strong")).toContain("font: var(--glyph-weight-strong) var(--glyph-type-title)/");
+  expect(declarations(host, ".workspace-identity-text small")).toContain("font: var(--glyph-weight-text) var(--glyph-type-meta)/");
+  const mark = declarations(host, ".workspace-identity-mark");
+  expect(mark).toMatch(/width: 30px;\s*height: 32px;/);
+  expect(mark).toContain("font: var(--glyph-weight-strong) var(--glyph-type-title)/1");
+  // The initial takes the Files hue on a neutral tile: never an accent or coloured block.
+  expect(mark).toContain("color: var(--glyph-hue-files");
+  expect(mark).not.toMatch(/background:[^;]*(accent|hue|primary)/);
+  const compact = [...host.matchAll(/([^{}]*data-density="compact"[^{}]*workspace-identity[^{}]*)\{([^}]*)\}/g)];
+  expect(compact.length).toBeGreaterThan(0);
+  for (const [, , body] of compact) expect(body).not.toMatch(/font|letter-spacing|width/);
 });

@@ -239,31 +239,54 @@
   color: var(--foreground);
 }
 
-/* Workspace identity above every sidebar view (CORE aside). */
-.workspace-identity { display: flex; flex: 0 0 auto; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px 8px; }
+/* Workspace identity above every sidebar view (CORE aside): the workspace's
+   mark, its name and where it is. The mark is a neutral tile, the rail card's
+   material, whose initial takes the Files hue (a workspace is a folder) and
+   keeps the Glyph leaf corners. Its left edge sits on the Files tree's caret
+   column (14px) and the name on its names (52px). Density changes the
+   block's height, never its type. */
+.workspace-identity {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--glyph-space-2, 8px);
+  padding: 12px 12px 8px 14px;
+}
 .workspace-identity-mark {
   display: grid;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 30px;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 32px;
+  box-sizing: border-box;
   place-items: center;
-  border-radius: 9px 3px 9px 3px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 15px;
-  font-weight: 620;
+  border: var(--glyph-border-width, 1px) solid var(--glyph-edge-faint, var(--border));
+  border-radius: var(--glyph-radius-md) var(--glyph-radius-xs) var(--glyph-radius-md) var(--glyph-radius-xs);
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5%, var(--chrome-surface, var(--bg-2)));
+  color: var(--glyph-hue-files, var(--primary));
+  font: var(--glyph-weight-strong) var(--glyph-type-title)/1 var(--font-sans);
 }
-.workspace-identity-text { display: flex; min-width: 0; flex-direction: column; }
+:root[data-glyph="pitch-black"] .workspace-identity-mark {
+  border-color: var(--glyph-edge);
+  background: var(--chrome-surface);
+}
+:root[data-glyph="light"] .workspace-identity-mark {
+  border-color: var(--glyph-edge);
+  background: var(--bg-elev);
+}
+.workspace-identity-text { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .workspace-identity-text strong,
 .workspace-identity-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-identity-text strong { color: var(--text-strong); font-size: 13px; font-weight: 600; }
-.workspace-identity-text small { color: var(--text-muted); font-size: 11px; }
-/* Compact density tightens the identity with the rest of the chrome (the
-   comfortable CORE geometry is GlyphCarbonShell.css's): 49px tall, not 63. */
-:root[data-glyph][data-density="compact"] .workspace-identity { gap: 10px; padding: 7px 7px 10px 10px; }
-:root[data-glyph][data-density="compact"] .workspace-identity-mark { flex-basis: 30px; width: 30px; height: 32px; border-radius: 10px 3px 10px 3px; font-size: 17px; }
-:root[data-glyph][data-density="compact"] .workspace-identity-text strong { font-size: 15px; }
-:root[data-glyph][data-density="compact"] .workspace-identity-text small { font-size: 12px; }
+.workspace-identity-text strong {
+  color: var(--text-strong);
+  font: var(--glyph-weight-strong) var(--glyph-type-title)/18px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.workspace-identity-text small {
+  color: var(--glyph-secondary, var(--text-muted));
+  font: var(--glyph-weight-text) var(--glyph-type-meta)/14px var(--font-sans);
+}
+:root[data-density="compact"] .workspace-identity { padding-block: 8px 6px; }
 
 /* Glyph · sidebar arrival (matrix M6). The workspace takes its new width in
    one step, so terminals refit once and never per frame; only the panel's
