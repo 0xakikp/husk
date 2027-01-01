@@ -53,9 +53,11 @@ it("sets every operational panel on the shared scale with one heading voice, one
   for (const name of ["docker", "kubernetes", "tailscale"] as const) {
     expect(PANELS[name], `${name} chip button`).toContain(CHIP_BUTTON);
   }
-  // Tailscale's header actions are the shared .panel-header-action.
+  // Icon actions keep the PanelHeader's pixel geometry (see
+  // tools-hub/ToolbarActions.styles.test.ts); Tailscale's header actions are
+  // the shared .panel-header-action.
   for (const name of ["docker", "kubernetes"] as const) {
-    expect(PANELS[name], `${name} icon action`).toContain("width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px)");
+    expect(PANELS[name], `${name} icon action`).toContain("flex: 0 0 28px; width: 28px; height: 28px; padding: 0");
   }
   expect(PANELS.docker).toContain(".docker-notice { display: grid; gap: 4px; padding: 8px 10px; border-inline-start: 2px solid var(--glyph-status-danger, var(--status-error));");
   expect(PANELS.tailscale).toContain(".tailscale-error { display: grid; gap: 6px; margin-bottom: 10px; padding: 8px 10px; border-inline-start: 2px solid var(--glyph-status-danger, var(--status-error));");

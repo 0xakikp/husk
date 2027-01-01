@@ -40,8 +40,9 @@
 /* Identity glyphs: the Connections hue on the icon only (glyph.css "Semantic
    colour"); Monochrome turns it slate with every other hue. */
 .k8s-header-icon, .k8s-identity-icon { flex: 0 0 auto; color: var(--glyph-hue-connect, var(--glyph-secondary, var(--muted-foreground))); }
-.k8s-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--glyph-control-md, 28px); width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px); padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); }
-.k8s-icon-action > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+/* Icon actions keep pixel geometry, as the shared PanelHeader actions do. */
+.k8s-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); }
+.k8s-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .k8s-icon-action:hover:not(:disabled) { color: var(--foreground); background: var(--glyph-side-row-hover, var(--muted)); }
 .k8s-title { font-size: var(--k8s-title-size); font-weight: var(--glyph-weight-strong, 600); line-height: 1.35; }
 .k8s-meta { color: var(--k8s-muted); font-size: var(--k8s-label-size); line-height: 1.4; }

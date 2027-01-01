@@ -47,8 +47,9 @@
 .docker-header > :last-child { flex-shrink: 0; }
 .docker-header .docker-title { font-weight: var(--glyph-weight-strong, 600); }
 .docker-header-icon { flex: 0 0 auto; color: var(--glyph-hue-connect, var(--glyph-secondary, var(--muted-foreground))); }
-.docker-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--glyph-control-md, 28px); width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px); padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); }
-.docker-icon-action > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+/* Icon actions keep pixel geometry, as the shared PanelHeader actions do. */
+.docker-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); }
+.docker-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .docker-icon-action:hover:not(:disabled) { color: var(--foreground); background: var(--glyph-side-row-hover, var(--muted)); }
 .docker-actions { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; padding: 8px 12px; }
 /* Action rows: the chip button (glyph.css "Chips"), control-md high. */

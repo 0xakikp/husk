@@ -55,10 +55,11 @@
 .remote-connection-trigger[data-section="recent"] .remote-connection-source { display: none; }
 .remote-connection-trigger[data-section="recent"] .remote-connection-address { flex: 1 1 0; width: auto; }
 
-/* Row actions sit on the name line: control-md targets with 16px glyphs. */
+/* Row actions sit on the name line: 28px targets with 16px glyphs, the pixel
+   geometry the shared PanelHeader actions keep. */
 .remote-connection-actions { position: absolute; inset-inline-end: 6px; top: calc(var(--glyph-side-row-pad-block, 6px) - 4px); display: flex; align-items: center; justify-content: flex-end; gap: 2px; opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--motion-ease); }
-.remote-connection-action, .remote-host-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--glyph-control-md, 28px); width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px); padding: 0; border: 0; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); background: transparent; cursor: pointer; transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease); }
-.remote-connection-action > svg, .remote-host-action > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+.remote-connection-action, .remote-host-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); background: transparent; cursor: pointer; transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease); }
+.remote-connection-action > svg, .remote-host-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .remote-connection-action:hover, .remote-host-action:hover { color: var(--foreground); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent); }
 .remote-connection-row:is(:hover, :focus-within) > .remote-connection-actions { opacity: 1; pointer-events: auto; }
 .remote-connection-row[data-actions]:is(:hover, :focus-within) .remote-connection-heading { padding-inline-end: var(--remote-action-room); }

@@ -31,5 +31,6 @@
   .sftp-toolbar > div:last-child { margin-left: 0; }
   .sftp-transfer-queue > header { gap: 5px; }
 }
-.sftp-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 var(--glyph-control-md, 28px); width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px); padding: 0; border: 0; border-radius: var(--glyph-radius-sm); }
-.sftp-icon-action > svg { flex: 0 0 var(--glyph-icon-md, 16px); width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+/* Icon actions keep pixel geometry, as the shared PanelHeader actions do. */
+.sftp-icon-action { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); }
+.sftp-icon-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }

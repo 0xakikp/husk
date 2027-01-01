@@ -40,7 +40,8 @@ it("gives every row a 16px glyph in the Connections hue, a row-type name and an 
 
 it("speaks the sidebar heading voice: meta type at the strong weight, sentence case, no tracking", () => {
   expect(rule(".remote-section-heading")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0;");
-  expect(rule(".remote-connection-action, .remote-host-action")).toContain("width: var(--glyph-control-md, 28px); height: var(--glyph-control-md, 28px)");
+  // Icon actions keep the PanelHeader's pixel geometry (tools-hub/ToolbarActions.styles.test.ts).
+  expect(rule(".remote-connection-action, .remote-host-action")).toContain("flex: 0 0 28px; width: 28px; height: 28px; padding: 0");
 });
 
 it("keeps actions and names apart at narrow widths and on touch, with the shared focus ring and reduced motion", () => {
