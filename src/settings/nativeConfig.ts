@@ -127,7 +127,7 @@ export async function readNativeConfig(): Promise<ConfigLoad> {
     setStatus({ path: result.path, ...(result.error ? { error: result.error } : {}) });
     return result;
   } catch (cause) {
-    const error = "Could not open Husk config: " + String(cause instanceof Error ? cause.message : cause);
+    const error = "Could not open Glyph config: " + String(cause instanceof Error ? cause.message : cause);
     setStatus({ error });
     return { path: "", exists: false, document: null, error };
   }
@@ -158,7 +158,7 @@ export async function initialiseNativeConfig(loaded: ConfigLoad, legacy: HuskCon
     revision = newer.revision;
     setStatus({ ready: true, path: newer.path, error: null });
   } catch (cause) {
-    setStatus({ ready: false, path: loaded.path || status.path, error: "Could not create Husk config: " + String(cause instanceof Error ? cause.message : cause) });
+    setStatus({ ready: false, path: loaded.path || status.path, error: "Could not create Glyph config: " + String(cause instanceof Error ? cause.message : cause) });
   }
   return clone(documentCache);
 }
@@ -191,7 +191,7 @@ export function persistNativeConfigSection(section: ConfigSection, value: unknow
 export async function flushNativeConfig(): Promise<void> {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   if (activeSave) { await activeSave; return flushNativeConfig(); }
-  if (!status.ready || !documentCache) throw new Error(status.error ?? "Husk config is not ready to save.");
+  if (!status.ready || !documentCache) throw new Error(status.error ?? "Glyph config is not ready to save.");
   if (!pending.length) {
     if (status.error) throw new Error(status.error);
     return;
@@ -209,7 +209,7 @@ export async function flushNativeConfig(): Promise<void> {
       } catch (cause) {
         pending = [...inFlight, ...pending];
         inFlight = [];
-        const error = "Could not save Husk config: " + String(cause instanceof Error ? cause.message : cause);
+        const error = "Could not save Glyph config: " + String(cause instanceof Error ? cause.message : cause);
         setStatus({ error });
         throw new Error(error);
       }
@@ -222,9 +222,9 @@ export async function flushNativeConfig(): Promise<void> {
 export async function retryNativeConfig(): Promise<void> {
   if (activeSave) return activeSave;
   const loaded = await readNativeConfig();
-  if (loaded.error || (loaded.exists && !loaded.document)) throw new Error(loaded.error ?? "Could not read Husk config.");
+  if (loaded.error || (loaded.exists && !loaded.document)) throw new Error(loaded.error ?? "Could not read Glyph config.");
   if (!loaded.document) {
-    if (!documentCache) throw new Error("Husk config has not been initialized.");
+    if (!documentCache) throw new Error("Glyph config has not been initialized.");
     const saved = await invoke<ConfigSave>("config_save", { document: documentCache });
     acceptDocument(saved);
   } else {
@@ -237,7 +237,7 @@ export async function retryNativeConfig(): Promise<void> {
 export async function readLatestNativeConfig(): Promise<HuskConfigDocument> {
   await flushNativeConfig();
   const loaded = await readNativeConfig();
-  if (loaded.error || !loaded.document) throw new Error(loaded.error ?? "Husk config is unavailable.");
+  if (loaded.error || !loaded.document) throw new Error(loaded.error ?? "Glyph config is unavailable.");
   acceptDocument({ path: loaded.path, document: loaded.document, revision: loaded.revision ?? revision });
   return clone(documentCache!);
 }
@@ -260,7 +260,7 @@ export async function commitNativeConfigSections(
   previous?: Partial<Omit<HuskConfigDocument, "config_version">>,
 ): Promise<HuskConfigDocument> {
   const baseline = previous ?? getNativeConfigSnapshot();
-  if (!baseline) throw new Error("Husk config has not been initialized.");
+  if (!baseline) throw new Error("Glyph config has not been initialized.");
   const patches = (["preferences", "ai", "mcp", "appearance_presets"] as const).flatMap((section) => (
     sections[section] ? diffConfigValues(baseline[section], sections[section], [section]) : []
   ));

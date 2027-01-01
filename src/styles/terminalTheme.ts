@@ -8,7 +8,7 @@ export const TERMINAL_THEME_PRESETS: Record<
   { name: string; fg: string }
 > = {
   husk: {
-    name: "Husk",
+    name: "Glyph",
     fg: "#e6eaf0",
   },
   hacker: {

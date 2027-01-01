@@ -224,7 +224,7 @@ export async function executeHuskAction(
           return {
             state: "refused",
             summary: "Sensitive file needs review",
-            result: `Husk did not read this file because its name may identify sensitive data. ${SENSITIVE_REVIEW_GUIDANCE}`,
+            result: `Glyph did not read this file because its name may identify sensitive data. ${SENSITIVE_REVIEW_GUIDANCE}`,
             activity: "read file",
           };
         }

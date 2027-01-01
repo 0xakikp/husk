@@ -9,9 +9,9 @@ import { useNativeConfigStatus } from "../nativeConfig";
 import { DiagnosticsButton } from "../DiagnosticsButton";
 import { openSettingsArea } from "../settingsNavigation";
 
-/* Repository links keep the current repository until the approved migration
-   (GLYPH_REPOSITORY_MIGRATION.md); GitHub redirects them after a rename. */
-const REPO_URL = "https://github.com/0xakikp/husk";
+/* The repository is renamed from husk before 1.0 is published
+   (GLYPH_REPOSITORY_MIGRATION.md); GitHub redirects the old links. */
+const REPO_URL = "https://github.com/0xakikp/glyph";
 const GUIDE_URL = `${REPO_URL}#readme`;
 const RELEASES_URL = `${REPO_URL}/releases`;
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;

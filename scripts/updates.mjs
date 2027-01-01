@@ -31,7 +31,7 @@ export function prepare(target,root,out){
   const matches=files.filter(f=>f.name.endsWith(ext));
   assert.equal(matches.length,1,"Expected exactly one "+ext+" for "+target);
   const f=matches[0],src=path.join(f.parentPath,f.name);
-  const name=ext===".app.tar.gz"?"husk_"+target.split("-")[1]+ext:f.name;
+  const name=ext===".app.tar.gz"?"Glyph_"+target.split("-")[1]+ext:f.name;
   assert.match(name,/^[A-Za-z0-9_.-]+$/);
   const dest=path.join(out,name);
   fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);

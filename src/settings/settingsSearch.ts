@@ -97,7 +97,7 @@ export function resolveSettingsArea(area: SettingsAreaId, target?: string): Sett
 const appearanceFields: [target: string, label: string, keywords: string][] = [
   ["Theme", "Theme", "carbon graphite pitch black dark light surfaces material studio"],
   ["Accent", "Accent colour", "color highlight selection focus"],
-  ["Terminal palette", "ANSI palette · Pitch Black", "terminal theme color colour husk hacker ocean rose"],
+  ["Terminal palette", "ANSI palette · Pitch Black", "terminal theme color colour glyph husk hacker ocean rose"],
   ["Interface font", "Interface font", "typeface typography geist inter system ui"],
   ["Density", "Interface density", "compact comfortable spacing rows tabs explorer"],
   ["Animations", "Animations", "motion reduce transitions"],

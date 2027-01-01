@@ -499,16 +499,16 @@ husk() {
       ;;
     help|*)
       cat <<'EOF'
-Husk — terminal ↔ GUI bridge commands (LOCAL ONLY)
+Glyph — terminal ↔ GUI bridge commands (LOCAL ONLY)
 
-These commands work in terminals spawned by Husk. They do NOT work on
+These commands work in terminals spawned by Glyph. They do NOT work on
 remote hosts accessed via SSH unless you add the husk function to the
 remote shell's rc file (e.g. ~/.bashrc). For remote file transfers,
-use scp/rsync or Husk's SFTP panel instead.
+use scp/rsync or Glyph's SFTP panel instead.
 
   husk open <path>         Open file in editor (images/HTML → preview pane)
   husk preview <path|url>  Open path or URL in preview pane
-  husk notify "message"    Send a desktop notification via Husk
+  husk notify "message"    Send a desktop notification via Glyph
   husk diff <l> <r>        Open both files in the editor
   husk help                Show this help
 EOF

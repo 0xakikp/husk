@@ -103,7 +103,7 @@ fn backup_path(path: &Path) -> PathBuf {
 }
 
 fn config_error(message: impl Into<String>) -> String {
-    format!("Husk config: {}", message.into())
+    format!("Glyph config: {}", message.into())
 }
 
 fn is_secret_name(name: &str) -> bool {

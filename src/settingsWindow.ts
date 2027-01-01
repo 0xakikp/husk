@@ -9,7 +9,7 @@ export async function openSettingsWindow(): Promise<void> {
   }
   const win = new WebviewWindow("settings", {
     url: "index.html?view=settings",
-    title: "Settings — huskv2",
+    title: "Settings — Glyph",
     width: 780,
     height: 640,
     resizable: true,

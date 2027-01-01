@@ -34,7 +34,7 @@ it("uses the existing updater and only links that exist", async () => {
   expect(mocks.check).toHaveBeenCalledWith(true);
   for (const [label, url] of [["What's new", "/releases"], ["License", "/blob/main/LICENSE"], ["Report an issue", "/issues/new"], ["Documentation", "#readme"]] as const) {
     await act(async () => button(label).click());
-    expect(mocks.openUrl).toHaveBeenLastCalledWith(`https://github.com/0xakikp/husk${url}`);
+    expect(mocks.openUrl).toHaveBeenLastCalledWith(`https://github.com/0xakikp/glyph${url}`);
   }
 });
 

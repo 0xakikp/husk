@@ -23,7 +23,7 @@ export function ToolsFile() {
       <CfgArt lines={BANNERS.tools} />
       <CfgBlank />
       <CfgComment>eza, bat, fzf, zoxide, lazygit, starship, and more.</CfgComment>
-      <CfgComment>husk detects what you have and pastes install</CfgComment>
+      <CfgComment>Glyph detects what you have and pastes install</CfgComment>
       <CfgComment>commands into the active terminal.</CfgComment>
       <CfgBlank />
 

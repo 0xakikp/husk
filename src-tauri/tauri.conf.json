@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "husk",
+  "productName": "Glyph",
   "version": "0.8.17",
   "identifier": "com.akikp.husk",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "husk",
+        "title": "Glyph",
         "width": 1200,
         "height": 800,
         "minWidth": 420,
@@ -54,6 +54,26 @@
       "signingIdentity": "-",
       "entitlements": null,
       "minimumSystemVersion": "10.15"
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "13fe2d3d-bc54-5e23-b6c7-095fb6d1ff03"
+      }
+    },
+    "linux": {
+      "deb": {
+        "conflicts": [
+          "husk"
+        ],
+        "replaces": [
+          "husk"
+        ]
+      },
+      "rpm": {
+        "obsoletes": [
+          "husk"
+        ]
+      }
     }
   },
   "plugins": {
@@ -62,6 +82,7 @@
       "dialog": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFGRDc1RkVBMjAzOEE2QUUKUldTdXBqZ2c2bC9YSDB6Z1dRQ1RiMHN1V2RwZ3hyaXg2Wiszc3hYQ2ZDU3VsblJEM0ptc3llOTYK",
       "endpoints": [
+        "https://github.com/0xakikp/glyph/releases/latest/download/latest.json",
         "https://github.com/0xakikp/husk/releases/latest/download/latest.json"
       ]
     }

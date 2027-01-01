@@ -18,7 +18,10 @@ assert.deepEqual(restart.webviews,['main'])
 assert.equal(restart.windows,undefined)
 assert(!read('src-tauri/capabilities/default.json').includes('process:allow-restart'))
 const old='https://github.com/0xakikp/husk/releases'
-assert.deepEqual(current.plugins.updater.endpoints,[old+'/latest/download/latest.json'])
+const renamed='https://github.com/0xakikp/glyph/releases'
+// 1.0 asks the renamed repository first and keeps the address every HUSK 0.8
+// build uses; the updater moves to the next endpoint when one fails.
+assert.deepEqual(current.plugins.updater.endpoints,[renamed+'/latest/download/latest.json',old+'/latest/download/latest.json'])
 const next=structuredClone(current)
 next.bundle.createUpdaterArtifacts=true
 assert.deepEqual(next.plugins.updater,current.plugins.updater)

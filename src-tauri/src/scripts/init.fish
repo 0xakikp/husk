@@ -284,16 +284,16 @@ function husk
             echo "husk cp was removed: anything a terminal displayed could trigger it. Use scp, rsync or the SFTP panel." >&2
             return 1
         case "help" "*"
-            echo "Husk — terminal ↔ GUI bridge commands (LOCAL ONLY)"
+            echo "Glyph — terminal ↔ GUI bridge commands (LOCAL ONLY)"
             echo ""
-            echo "These commands work in terminals spawned by Husk. They do NOT work on"
+            echo "These commands work in terminals spawned by Glyph. They do NOT work on"
             echo "remote hosts accessed via SSH unless you add the husk function to the"
             echo "remote shell's rc file (e.g. ~/.bashrc). For remote file transfers,"
-            echo "use scp/rsync or Husk's SFTP panel instead."
+            echo "use scp/rsync or Glyph's SFTP panel instead."
             echo ""
             echo "  husk open <path>         Open file in editor (images/HTML → preview pane)"
             echo "  husk preview <path|url>  Open path or URL in preview pane"
-            echo "  husk notify \"message\"    Send a desktop notification via Husk"
+            echo "  husk notify \"message\"    Send a desktop notification via Glyph"
             echo "  husk diff <l> <r>        Open both files in the editor"
             echo "  husk help                Show this help"
     end
