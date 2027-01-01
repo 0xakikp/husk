@@ -1,5 +1,121 @@
 # Live handoff · 2027-01-01 · Glyph 1.0.0 prepared; waiting for the operator's consolidated release approval
 
+**Interface refinement and the Porcelain icon (operator briefs, 2027-01-01).** The briefs covered:
+- visual consistency, and redundant sidebar controls
+- Ask Glyph maximize, wallpapers and quick appearance controls
+- the Remotes and Source Control sidebars, Glyph Recall, the navigation rail and the Working Set
+- the application icon
+
+They refine existing surfaces only: no new subsystem, configuration key or persistence system. UI state stays in the existing localStorage keys.
+- **Done:**
+  - `652444a` Infrastructure safety (the block below).
+  - `ff0acf1` Interface:
+    - **Search.** The Command Center, Glyph Recall, Settings and the sidebar filters share one search design. The Cmd+K and Ctrl+R focus outlines were fixed at their shared cause. Recall still inserts a command and never runs it.
+    - **Ask Glyph** maximizes and restores in both layouts, from the header, with Escape or from a Restore button in the pane. Drafts are kept and reduced motion is respected.
+    - **Wallpapers.** Local images are read off the main thread with a 50 MB limit, and built-in wallpapers have thumbnails. A missing, unsupported, unreadable, damaged or oversized image gets its own plain message. Light stays opaque by design.
+    - **Quick Appearance.** The terminal context menu has an Appearance submenu: themes, wallpaper on or off, the wallpapers, choose image, previous, next, random, and the Appearance Studio. The Command Center has the same actions. The status bar shows no theme, so it has no control. AMOLED is Pitch Black.
+    - **Remotes and SSH sidebar.** Connecting still needs a click on the row or its menu.
+    - **Source Control sidebar.** Nothing is staged, committed, pushed, merged or re-identified automatically.
+    - **Navigation rail.**
+      - Home comes first, then three groups with a rule between them: Files and Source control; Remotes and Tools; Workflows, Notes and Timeline. Settings stays at the bottom. Tools moved beside Remotes.
+      - 40px targets and 20px icons at one stroke weight.
+      - Tooltips give the label and a description. The view that ⌘B / Ctrl+B reopens also shows that shortcut.
+    - **Shared sidebar rows.** One set of tokens for row radius, hover, selection fill and ink, and Git colours, used by Files, Source Control, Remotes, Timeline, Notes, Workflows and the tools. Pitch Black's tree override is gone, so its selected name uses the accent like the other sidebars.
+    - **Working Set.**
+      - A heading with an icon and a count.
+      - Pinned, Open, Changed and Recent, plus notes and conversations, each collapse on their own.
+      - Accessible tooltips give the full name and relative path.
+      - The path detail shows only in comfortable density.
+      - The Git and pin columns have a fixed width, so hovering never moves a name.
+      - The boundary with Files can be dragged, moved with the arrow keys, Home or End, and reset with a double-click.
+    - **Files header.** The duplicate "Collapse sidebar" button is gone. The title-bar toggle, ⌘B / Ctrl+B and the rail still hide and restore the sidebar. No other sidebar header had a duplicate; their buttons act on their own panel.
+    - **Notes.** Pinned, recent and search-result rows are buttons, so the keyboard reaches them. Before, only the tree and Vault Lens rows were reachable.
+  - `ac1c97f` **Porcelain application icon** (approved for 1.0.0).
+    - The Direction F symbol in near-black on a white plate, with a hairline edge and the ≤32 px variant with opened counters.
+    - Exported over every platform icon with the same names, dimensions, ICNS representations and ICO frames.
+    - The in-app logo stays the theme-aware `currentColor` mark.
+    - `design/glyph/finishes` records the exploration, and the Obsidian plate remains as the Round 02 original.
+  - `e7fc330` Fixes from the native pass:
+    - **Wallpapers show behind the terminal in the dark themes.** The Glyph shell's opaque workspace fills had covered every wallpaper since the shell arrived (`044c94a`), although the terminal turns transparent for one. Light stays opaque.
+    - **Studio wallpaper cards** are toggle buttons again for assistive technology. Each carried `role="listitem"`, which replaced its button role.
+    - **The rail's change badge is removed.** It was never connected to any Git state, so it could never show.
+    - **`scripts/glyph-dev.sh`** returns focus by process ID. An unbundled `tauri dev` binary can't be activated by bundle ID, and activating a bundle ID could launch an installed app.
+- **Verified:**
+  - tsc clean.
+  - Full Vitest on the final code: 477 files passed and 1 skipped; 7,638 tests passed and 10 skipped. The earlier run had one failure: a test pinned the old list of secret reasons, and it was corrected.
+  - `cargo test --lib`: 365 passed. The startup bundle check passes.
+  - **Icons.** Every canvas keeps its size and a transparent corner, with a face within 2 px of the previous icon. iconutil extracts all ten ICNS representations, and the ICO keeps six 32-bit frames. `releaseIdentity.test.ts` pins the staged copies, and the development bundle carries the same ICNS.
+  - **Native pass**, in the sandbox profile's debug build with fixtures only:
+    - **Wallpapers.**
+      - ⌘⇧B moved through a folder's PNG, JPEG and WebP images and skipped a `.heic`.
+      - A damaged PNG, a 53 MB PNG, a missing saved image and a `.heic` each gave their own "Wallpaper could not be shown" message, with an Appearance link.
+      - After the fix, a wallpaper shows in Carbon, Graphite and Pitch Black, stays hidden in Light, and returns after a restart.
+      - In the Appearance Studio, a keyboard change to Image opacity previewed 30% without saving, Cancel restored 60%, and Apply saved a built-in wallpaper.
+    - **Appearance controls.** The Command Center lists the four themes, with the current one marked, and the wallpaper actions. The terminal context menu's Appearance submenu shows the themes, wallpapers, Choose image, Previous, Next (⌘⇧B), Random and the Studio. Each applied its choice.
+    - **Sidebar and rail.**
+      - The rail's groups and rules.
+      - Files' header, with only its options menu.
+      - ⌘B and the title-bar toggle hide and restore the sidebar.
+      - The Working Set's groups, counts and Git column.
+      - Selected rows in all four appearances.
+    - **Ask Glyph.** Maximize hid the rail, sidebar and tabs. "Restore workspace layout" and Escape brought them back.
+    - **Cleanup.** The sandbox's appearance settings were restored byte for byte, and no process is left.
+- **Not verified:**
+  - Tooltips that need hovering, because the driver can't hover.
+  - Notes rows natively, because the sandbox vault has no notes; tests cover them.
+  - The Tailscale and pod-log search fields natively, because there is no tailnet or cluster in the sandbox.
+  - Windows and Linux rendering by hand.
+  - The Dock itself, because the driver captures windows only.
+- **Known:**
+  - Tree rows keep native `title` tooltips.
+  - A wallpaper also shows in the gaps around the workspace well, as it did in HUSK.
+  - Staging the icons restarted a `tauri dev` session running from this worktree, because its watcher includes `src-tauri/icons`.
+- **Next action:** the consolidated release approval: rename the repository, fast-forward main, tag v1.0.0, and publish after checks.
+
+**Infrastructure safety and readiness (operator brief, 2027-01-01).** This was a focused verification before 1.0.0, not a feature phase. Synthetic fixtures only: a fake `docker` CLI in the sandbox profile, fake kubectl/Helm outputs in tests, and no real cluster, daemon, SSH host or cloud account. Verdict: ready for 1.0.0 with the corrections below. No release-blocking defect remains open in the reviewed scope, and the limitations are listed and stated in the product wherever they apply.
+- **Corrected:**
+  - **Docker.**
+    - Every read and action runs under `--context=<name>`, and the panel's target is re-resolved on each refresh.
+    - Actions use the full 64-character ID.
+    - Stop, Start and Remove confirm with the context, endpoint, effect and protection badge; Cancel has focus.
+    - Before running, Glyph re-inspects the context's endpoint and the container's ID and state. It refuses with "Docker context X now points at Y, not Z. Nothing ran." when either changed.
+    - The explicit `default` context counts as this computer only while the terminal exports no `DOCKER_HOST`.
+    - `inspect` of containers, images, services, secrets, configs, volumes and plugins, and `compose config`/`convert`, are treated as secret-bearing reads.
+    - Remote contexts are polled every 20 seconds instead of 5.
+  - **Kubernetes.** Context and namespace switches settle for 300 ms before loading. Pod logs refresh only while visible. Ingress resource backends are shown as such, and the dead `useContext` and `getResourceYaml` helpers were removed.
+  - **Production Guard.**
+    - A terminal without Glyph's shell integration is "not proved" for where it runs. It still gets its folder and host assignments, so Protected still blocks, and it asks for approval.
+    - The SSH "Runs on" fact is marked unverified: it is the typed host name.
+    - Policy, onboarding and descriptions say the classification reads command text and is a safeguard, not a guarantee.
+  - **Sensitive data.**
+    - Ask Glyph's `workspace.read` refuses credential files, logs, exports, dumps and databases before reading.
+    - The secret scanner adds assigned secrets, `sk_live_`/`rk_live_` keys, GitLab and Vault tokens, and Kubernetes Secret manifests.
+    - SSH passwords and passphrases are no longer stored: saved legacy values are removed on load, and SSH asks in the terminal.
+    - The Tailscale API key stays in memory, is never returned to the webview, and uses a 15-second client timeout.
+  - **Tunnels.** `StrictHostKeyChecking=yes` replaces accept-new. An SSH failure is kept and shown ("Tunnel stopped: …"), with plain-language host-key messages.
+  - **Polling.** The terminal bar's Git poll pauses while the window is hidden.
+- **Verified:** tsc clean. Guard, broker and scanner: 15 files, 1,907 passed. Remote and remotes: 14 files, 159 passed. The 44 affected files: 2,435 passed. Native tests for port forwarding and Tailscale: 6 passed. Native Docker checks against the fake CLI in the sandbox profile: the context header, reads by full ID under `--context`, the Stop confirmation text and its badge, Cancel (nothing ran), and the refusal when the context was repointed during confirmation (the calls log shows no `stop`). In the consolidated pass, against the same fake CLI:
+  - Stop, under a daemon that refuses actions: Glyph re-resolved the context, re-inspected the container by full ID, then ran `stop` with the full ID under `--context`. It showed "Docker action failed" with the CLI's reason.
+  - Remove: the same sequence, and the refreshed list dropped the container.
+  - A stopped daemon: "Could not refresh Docker. The list below may be out of date. Refresh before opening a resource."
+  - A hung daemon (only daemon calls delayed, by 20 s): the same banner, which appeared about 19 s after the refresh, with "Docker did not answer within 15 seconds." in Details.
+  - Changing the current context outside Glyph moved the header and every read to the new context on the next refresh.
+  - Stage logs put `docker --context staging-fixture logs --tail 500 -f 'api'` at the prompt without running it.
+- **Limitations (documented, not blocking):**
+  - Command classification reads text: it is a safeguard, not a security boundary.
+  - AI command-line tools keep their own permission settings.
+  - Podman connections can't be assigned protection, and `podman-compose` maps to the Docker context.
+  - Kubernetes pins the context name, not the API server.
+  - Secret values are fetched into the webview for the redacted view.
+  - Logs are fetched by pod name.
+  - The Kubernetes read-only mode is enforced in the UI layer.
+  - Suggest sends the visible terminal output without a preview.
+  - Crash reporting is on by default (disclosed), and chat history has no retention limit.
+  - The remote explorer ignores the SSH user, port and jump host.
+  - The fake Docker CLI ignores `DOCKER_HOST` precedence; Glyph leaves that precedence to Docker's own `context inspect`.
+  - Staged commands name the container, not its ID: the user reviews and runs them.
+  - A `docker` command that hangs on `--version`, such as a broken shim, is reported as "Docker not found".
+
 **Pre-release visual refinement (operator briefs, 2027-01-01).** Three focused briefs came before the release approval: Glyph Home, Ask Glyph's conversation design and the Settings Studio. They refine existing surfaces only. No feature, subsystem, setting, configuration key or storage write was added; outside `src/home`, `src/settings`, `src/ai`, `src/terminal`, `src/shell` and `src/onboarding`, only `src/App.tsx` changed.
 - **Done:**
   - `ce69bc5` Home. While Home is open, the sidebar shows the CORE context again: Workspaces (with Open a folder), Connections and Saved workflows, in place of the project's file tree. The workspace views stay mounted underneath, hidden and inert, so Files keeps its expanded folders, scroll position and Git badges and comes back unchanged. A rail click leaves Home for that view. When the sidebar is hidden or the window is compact, the page shows the same three columns itself. On the page: a larger greeting; Continue Working as the dominant card; shell previews built from each pane's real state (title, place, last command or "Sensitive command hidden", outcome or state, age, and for a restored shell that it opens fresh in the saved folder); Radix tooltips instead of native titles; no separators; and the arrival stagger on the existing motion tokens, zero under reduced motion.
@@ -14,7 +130,7 @@
   The sandbox was set back to Carbon and quit, with no process left.
 - **Not verified:** tooltips, because the driver can't hover; Windows and Linux rendering by hand; a real provider in the refined conversation.
 - **Known:** the detached window doesn't show the assistant preset. The preset beside Glyph is the one active now, as before this change; a finished reply's model comes from its saved trace. Reply actions still use native titles. General and a few other Settings pages have no preview by design, because there is nothing real to show.
-- **Next action:** the Final release block's, unchanged. Main fast-forwards to the head of `design/transformation`; the commits after `56a96c7` change documentation only.
+- **Next action:** the Final release block's, unchanged. Main fast-forwards to the head of `design/transformation` (see the two blocks above for the commits after `56a96c7`).
 
 **Final release (operator brief, 2027-01-01).** The operator accepted the Phase 12 checkpoint (`60c9c30`) and made the separate Astra audit optional: a focused release-readiness check replaces it. Release preparation is authorized. Merging into main, renaming the repository, tagging and publishing wait for one consolidated approval. No further mandatory audit phase.
 - **Done:**
