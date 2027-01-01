@@ -53,35 +53,61 @@
   font-family: var(--glyph-ui);
 }
 :root[data-glyph] .msg-block-head {
-  gap: 7px;
-  padding-bottom: 8px;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 6px;
 }
-/* "YOU" label and an emphasised question (N .reading > small, .question). */
-:root[data-glyph] .msg-role-user {
-  font: 590 11px/1 var(--glyph-ui);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--glyph-secondary);
-}
-:root[data-glyph] .msg-block-user .msg-block-body {
-  font-weight: 520;
-  color: var(--glyph-text);
-}
-/* The question is text in the column, not a bubble (N .reading > p). */
+/* The question · a quiet, rounded surface at the column's end, on the field
+   material it was written in (with the field's edge where the appearance
+   draws one: AMOLED and Light). Its side and surface say whose it is, so it
+   has no visible label and no rule; a visually hidden "You" names it for
+   screen readers. Its time, Copy and Reuse wait just beneath it, on hover or
+   keyboard focus, in the little extra space it keeps below. */
 :root[data-glyph] .msg-block-user {
-  align-self: stretch;
-  max-width: 100%;
+  position: relative;
+  align-self: flex-end;
+  max-width: min(88%, 620px);
+  margin-bottom: 6px;
   padding: 0;
+  border: 0;
   border-radius: 0;
   background: none;
 }
-:root[data-glyph] .msg-block-user .msg-block-body { border-left: 0; padding-left: 0; }
-/* Code sits on the canvas tone with one quiet label row. */
+:root[data-glyph] .msg-block-user .msg-block-body {
+  padding: 8px 13px;
+  border: 0;
+  border-radius: var(--glyph-radius-lg);
+  background: var(--glyph-field);
+  box-shadow: var(--glyph-field-edge);
+  color: var(--glyph-text);
+  font-weight: 400;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+/* One row at its own width, even under a one-word question or in a narrow
+   full chat, where replies' action rows may wrap. */
+:root[data-glyph] .msg-block-user .msg-block-after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  padding-top: 2px;
+}
+:root[data-glyph] .msg-block-user .msg-block-foot {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 0;
+  white-space: nowrap;
+}
+:root[data-glyph] .msg-block-user .msg-time { margin: 0 4px 0 0; }
+/* Code · the code tone in a contained block with one quiet label row, traced
+   by the faintest edge so it holds on every canvas, AMOLED and paper too. */
 :root[data-glyph] .composer-code-block {
+  margin-block: 10px 2px;
   border: 0;
   border-radius: var(--glyph-radius-md);
   background: var(--glyph-ask-code);
-  box-shadow: inset 2px 0 0 var(--glyph-ask-rule); /* CORE's quiet left rule */
+  box-shadow: inset 0 0 0 var(--glyph-border-width) var(--glyph-edge-faint);
 }
 :root[data-glyph] .composer-code-header {
   padding: 4px 6px 0 12px;
@@ -93,7 +119,7 @@
   letter-spacing: 0.04em;
   color: var(--glyph-secondary);
 }
-:root[data-glyph] .composer-code-pre { padding: 0 12px 11px; }
+:root[data-glyph] .composer-code-pre { padding: 2px 12px 12px; line-height: 1.55; }
 /* Header controls share the small control height and the press timing. Run
    is the one accent action; the target and the manual note stay quiet text
    that shortens before any control does. */
@@ -127,9 +153,13 @@
   padding: 0 8px;
   color: var(--glyph-text);
 }
-/* Author line (N .author): the mark and the agent in accent. */
+/* Author line (N .author): the mark and Glyph in accent, the reply's author
+   in every appearance; the assistant preset and (until a saved trace names
+   it) the model follow as quiet provenance. */
 :root[data-glyph] .msg-role-ai {
-  font: 560 13px/1.2 var(--glyph-ui);
+  flex: none;
+  font: 600 13px/1.2 var(--glyph-ui);
+  letter-spacing: -0.005em;
   text-transform: none;
   color: var(--glyph-accent);
 }
@@ -151,6 +181,36 @@
 :root[data-glyph] .msg-act:hover {
   background: var(--glyph-raised);
   color: var(--glyph-text);
+}
+/* Reply actions draw their icons on the scale's small size, labelled or not. */
+:root[data-glyph] .msg-act svg {
+  flex: none;
+  width: var(--glyph-icon-sm);
+  height: var(--glyph-icon-sm);
+}
+/* Where the dock shows them as icons alone, each is a square control. */
+@container (max-width: 640px) {
+  :root[data-glyph] .composer-dock-side .msg-block-foot .msg-act {
+    min-width: var(--glyph-control-sm);
+    padding: 0 5px;
+  }
+}
+/* The reply's provenance line (model, how it ran, its context) on the
+   interface face, quiet until pointed at. */
+:root[data-glyph] .ai-reply-trace-summary {
+  font: 12px/1.3 var(--glyph-ui);
+  color: var(--glyph-secondary);
+  transition: color var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] .ai-reply-trace-summary:hover,
+:root[data-glyph] .ai-reply-trace-summary[aria-expanded="true"] { color: var(--glyph-text); }
+/* One line beside the actions; the whole of it is the button's name and
+   one click away in the details. */
+:root[data-glyph] .ai-reply-trace-summary-provider {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* "show full answer" reads like the reply's other actions: quiet text on the
    small control height, raised on hover. */

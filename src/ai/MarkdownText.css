@@ -13,20 +13,45 @@
 :root[data-glyph] .wb-md-task.is-done .wb-md-task-mark { color: var(--glyph-accent); }
 
 /* Reply text in every appearance, docked and detached alike (this sheet loads
-   with MarkdownText in both windows): list markers sit on the text's
-   baseline, headings get a little air, and inline code and file references
-   are chips on the field material, without an outline. */
-:root[data-glyph] .wb-md-li { align-items: baseline; }
-:root[data-glyph] .wb-md-marker { padding-top: 0; color: var(--glyph-accent); }
-:root[data-glyph] .wb-md-heading { color: var(--glyph-text); }
-:root[data-glyph] .wb-md-heading:not(:first-child) { margin-top: var(--glyph-space-1); }
-:root[data-glyph] .wb-md-bold { color: var(--glyph-text); }
+   with MarkdownText in both windows). Measures follow the conversation size
+   (em), so the rhythm holds at every size: a blank line is a real paragraph
+   break, headings lead their section with a little air, list markers sit on
+   the text's baseline in a column of their own, quotes keep one quiet rule,
+   and inline code and file references are chips on the field material,
+   without an outline, that wrap with the sentence. */
+:root[data-glyph] .wb-md-gap { height: 0.65em; }
+:root[data-glyph] .wb-md-heading {
+  color: var(--glyph-text);
+  font-size: 1.07em;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+}
+:root[data-glyph] .wb-md-heading strong { font-weight: 620; }
+:root[data-glyph] .wb-md-heading:not(:first-child) { margin-top: 0.5em; }
+:root[data-glyph] .wb-md-li { align-items: baseline; gap: 0.5em; padding-left: 0.15em; }
+:root[data-glyph] .wb-md-li + .wb-md-li { margin-top: 0.15em; }
+:root[data-glyph] .wb-md-marker {
+  min-width: 0.9em;
+  padding-top: 0;
+  color: var(--glyph-accent);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-glyph] .wb-md-bold { color: var(--glyph-text); font-weight: 600; }
+:root[data-glyph] .wb-md blockquote {
+  margin: 0.15em 0;
+  padding-left: 0.85em;
+  border-left: 2px solid var(--glyph-ask-rule);
+  color: var(--glyph-secondary);
+}
 :root[data-glyph] .wb-inline-code {
-  padding: 1px 5px;
+  padding: 0.1em 0.38em;
   border: 0;
   border-radius: var(--glyph-radius-xs);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }

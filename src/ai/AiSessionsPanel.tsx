@@ -5,7 +5,7 @@ import {
   Delete02Icon,
   Cancel01Icon,
   MessageMultiple02Icon,
-  ComputerTerminal02Icon,
+  Message01Icon,
 } from "@hugeicons/core-free-icons";
 import { fontStack } from "../styles/fonts";
 import { getPrefs } from "../settings/preferences";
@@ -120,7 +120,7 @@ export function AiSessionsPanel({
               <button type="button" className="husk-popover-select" onClick={() => handleSelect(s.id)}>
               <span className="husk-popover-text">
                 <HugeiconsIcon
-                  icon={isTabSessionId(s.id) ? ComputerTerminal02Icon : MessageMultiple02Icon}
+                  icon={Message01Icon}
                   size={11}
                   strokeWidth={1.75}
                   style={{ marginRight: 6, opacity: 0.7 }}
@@ -128,7 +128,7 @@ export function AiSessionsPanel({
                 {s.name}
               </span>
               <span className="husk-popover-meta">
-                {s.messages.length} msgs · {formatDate(s.updatedAt)}
+                {isTabSessionId(s.id) ? "Terminal · " : ""}{s.messages.length} msgs · {formatDate(s.updatedAt)}
               </span>
               </button>
               {confirmDeleteId === s.id ? (

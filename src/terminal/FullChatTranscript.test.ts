@@ -78,6 +78,11 @@ describe("full-chat transcript layout boundaries", () => {
     expect(declaration(`${after} .msg-block-foot`, "height")).toBe("auto");
   });
 
+  it("draws no rule or label styling beside the question", () => {
+    expect(css).not.toMatch(/border-left|msg-role-user/);
+    expect(rules.some((rule) => /\.msg-block-user/.test(rule.selectorText))).toBe(false);
+  });
+
   it("lets older compact messages wrap without truncation or controls covering the text", () => {
     expect(declaration(".composer-full .msg-block-compact", "flex-wrap")).toBe("wrap");
     expect(declaration(".composer-full .msg-compact-text", "white-space")).toBe("pre-wrap");

@@ -62,3 +62,12 @@ it("hides Ask again when the main window would refuse it", async () => {
   expect(host.querySelector('[aria-label="Ask again"]')).toBeNull();
   expect(host.querySelector('[aria-label="Copy message"]')).not.toBeNull();
 });
+
+it("sets the question on its own surface, named for screen readers only, and replies under Glyph", async () => {
+  await act(async () => root.render(<ChatMessage role="user" content="synthetic question" />));
+  expect(host.querySelector(".popout-author")).toBeNull();
+  expect(host.querySelector(".sr-only")?.textContent).toBe("You");
+  expect(host.querySelector(".popout-question")?.textContent).toBe("synthetic question");
+  await act(async () => root.render(<ChatMessage role="assistant" content="Answer" />));
+  expect(host.querySelector(".popout-author")?.textContent).toBe("Glyph");
+});

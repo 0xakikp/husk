@@ -23,7 +23,7 @@ import {
   RepeatIcon,
   PlayIcon,
   CircleIcon,
-  BubbleChatIcon,
+  Message01Icon,
   ArrowDataTransferHorizontalIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "../lib/utils";
@@ -3553,19 +3553,24 @@ export function TerminalAiComposer({
                             onClick={() => activateDockedSession(item.id, item.id === routedSessionId && prefs.aiDefaultIncludeTerminal)}
                             title={`${item.name}${itemRoot ? ` · ${itemRoot}` : " · no workspace"}`}
                           >
+                            {/* One conversation icon for every chat; where it
+                                belongs (a pane, this terminal) is the quiet
+                                line beneath its title, beside its age. */}
                             <span className="composer-session-option-mark" aria-hidden="true">
-                              <HugeiconsIcon icon={isTabSessionId(item.id) ? ComputerTerminal02Icon : BubbleChatIcon} size={16} strokeWidth={1.6} />
+                              <HugeiconsIcon icon={Message01Icon} size={18} strokeWidth={1.6} />
                             </span>
                             <span className="composer-session-option-copy">
                               <strong>{item.name}</strong>
-                              <small>
-                                {(() => { const scope = scopeLabel(conversationScope(item)); return `${scope.kind} · ${scope.name}`; })()}
-                                {item.id === routedSessionId ? " · this terminal" : ""}
-                                {item.task && (item.task.status === "running" || item.task.status === "paused") ? ` · task ${item.task.status}` : ""}
-                                {` · ${latestSessionPreview(item)}`}
-                              </small>
+                              <span className="composer-session-option-meta">
+                                <small>
+                                  {(() => { const scope = scopeLabel(conversationScope(item)); return `${scope.kind} · ${scope.name}`; })()}
+                                  {item.id === routedSessionId ? " · this terminal" : ""}
+                                  {item.task && (item.task.status === "running" || item.task.status === "paused") ? ` · task ${item.task.status}` : ""}
+                                  {` · ${latestSessionPreview(item)}`}
+                                </small>
+                                <time>{compactSessionAge(item.updatedAt)}</time>
+                              </span>
                             </span>
-                            <time>{compactSessionAge(item.updatedAt)}</time>
                           </button>
                         );
                       })}
@@ -3760,6 +3765,11 @@ export function TerminalAiComposer({
             const timeLabel = msg.timestamp
               ? new Date(msg.timestamp).toLocaleTimeString(undefined, { hour12: false })
               : "";
+            /* Glyph is the author of every reply. The assistant preset, and
+               the model until the saved trace below names it, follow as quiet
+               provenance (Glyph's own names are not repeated). */
+            const assistantPreset = activeAgentName !== BRAND.name && activeAgentName !== BRAND.ask ? activeAgentName : "";
+            const assistantMeta = [assistantPreset, msg.trace ? "" : currentModel].filter(Boolean).join(" · ");
             const isCompact =
               !isUser &&
               !hasBlocks &&
@@ -3777,15 +3787,8 @@ export function TerminalAiComposer({
                   className={cn("msg-block msg-block-compact", isUser ? "msg-block-user" : "msg-block-ai")}
                   onContextMenu={isUser || msg.streaming ? undefined : (event) => openResponseContextMenu(event, msg.content, i)}
                 >
-                  <span
-                    className={cn(
-                      "msg-role",
-                      isUser ? "msg-role-user" : "msg-role-ai",
-                      !isUser && activeAgent?.color && `composer-label-accent-${activeAgent.color}`
-                    )}
-                  >
-                    {isUser ? "you" : activeAgentName.toLowerCase()}
-                  </span>
+                  <span className="msg-role msg-role-ai">{BRAND.name}</span>
+                  {assistantPreset && <span className="msg-meta"><span aria-hidden="true">· </span>{assistantPreset}</span>}
                   <span className="msg-compact-text">
                     {msg.content.trim() ? msg.content : msg.streaming ? <LoadingIndicator /> : ""}
                   </span>
@@ -3844,26 +3847,21 @@ export function TerminalAiComposer({
                 className={cn("msg-block", isUser ? "msg-block-user" : "msg-block-ai", i === latestReplyIndex && "is-latest")}
                 onContextMenu={!isUser && !msg.streaming ? (event) => openResponseContextMenu(event, msg.content, i) : undefined}
               >
-                <div className="msg-block-head">
-                  {!isUser && <GlyphActivity state={msg.streaming ? (msg.content.trim() ? "streaming" : "reading") : "idle"} size={14} className="msg-author-mark" />}
-                  <span
-                    className={cn(
-                      "msg-role",
-                      isUser ? "msg-role-user" : "msg-role-ai",
-                      !isUser && activeAgent?.color && `composer-label-accent-${activeAgent.color}`
-                    )}
-                  >
-                    {isUser ? "you" : activeAgentName.toLowerCase()}
-                  </span>
-                  {/* A reply with a saved trace names its model in the action row
-                      below; repeating it here was redundant metadata. */}
-                  {!isUser && !msg.trace && (
-                    <span className="msg-meta">
-                      {currentModel.toLowerCase()}
-                    </span>
-                  )}
-                  {timeLabel && <span className="msg-time">{timeLabel}</span>}
-                </div>
+                {isUser ? (
+                  /* The question's own surface, at the column's end, says whose
+                     it is; the name stays for screen readers. Its time sits
+                     with Copy and Reuse below it. */
+                  <span className="sr-only">You</span>
+                ) : (
+                  <div className="msg-block-head">
+                    <GlyphActivity state={msg.streaming ? (msg.content.trim() ? "streaming" : "reading") : "idle"} size={14} className="msg-author-mark" />
+                    <span className="msg-role msg-role-ai">{BRAND.name}</span>
+                    {/* A reply with a saved trace names its model in the action
+                        row below; repeating it here was redundant metadata. */}
+                    {assistantMeta && <span className="msg-meta"><span aria-hidden="true">· </span>{assistantMeta}</span>}
+                    {timeLabel && <span className="msg-time">{timeLabel}</span>}
+                  </div>
+                )}
                 <div className="msg-block-body">
                   {isUser ? (
                     <div className="whitespace-pre-wrap">{msg.content}</div>
@@ -3880,6 +3878,7 @@ export function TerminalAiComposer({
                 <div className={cn("msg-block-after", !isUser && msg.trace && "has-trace")}>
                   {!isUser && msg.trace && <AiReplyTraceRow trace={msg.trace} />}
                   {!msg.streaming && <div className="msg-block-foot">
+                    {isUser && timeLabel && <span className="msg-time">{timeLabel}</span>}
                     <button
                       type="button"
                       onClick={() => copyMessage(msg.content, i)}

@@ -58,19 +58,27 @@
   scrollbar-color: var(--border-2) transparent;
 }
 .popout-thread article, .chat-popout footer { max-width: 760px; margin-inline: auto; }
-.popout-thread article { margin-bottom: 22px; }
-/* The reading column of the docked chat (CORE .reading): the question is
-   emphasised text under a small "YOU", not a bubble; replies carry the
-   accent author line. */
+/* A question sits closer to its answer than to the turn before it. */
+.popout-thread article { margin-bottom: 24px; }
+.popout-thread article[data-user="true"] { margin-bottom: 16px; }
+/* The reading column of the docked chat: the question is a quiet rounded
+   surface at the column's end, on the field material it was written in (with
+   the field's edge where the appearance draws one), with no label or rule;
+   replies are open text under Glyph's accent author line. */
 .popout-thread { line-height: 1.64; }
-.popout-author { margin-bottom: 8px; color: var(--glyph-accent, var(--primary)); font: 560 13px/1.2 var(--glyph-ui, var(--font-sans)); }
+.popout-author { margin-bottom: 6px; color: var(--glyph-accent, var(--primary)); font: 600 13px/1.2 var(--glyph-ui, var(--font-sans)); letter-spacing: -0.005em; }
 .popout-question, .popout-thread .wb-md { white-space: pre-wrap; }
-.popout-question { font-weight: 520; color: var(--glyph-text, var(--text)); }
-.popout-thread [data-user="true"] .popout-author {
-  color: var(--glyph-secondary, var(--text-muted));
-  font: 590 11px/1 var(--glyph-ui, var(--font-sans));
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+.popout-thread article[data-user="true"] { display: flex; flex-direction: column; align-items: flex-end; }
+.popout-question {
+  box-sizing: border-box;
+  max-width: min(88%, 620px);
+  padding: 8px 13px;
+  border-radius: var(--glyph-radius-lg);
+  background: var(--glyph-field, var(--bg-2));
+  box-shadow: var(--glyph-field-edge, none);
+  color: var(--glyph-text, var(--text));
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 .popout-thread .wb-md-gap { height: 10px; }
 .popout-thread .wb-md-heading { color: var(--text-strong); font-size: 14px; margin-bottom: 5px; }
@@ -87,29 +95,28 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-/* Code as in the docked chat: the code tone, its quiet left rule and one
-   label row, with no outline. */
+/* Code as in the docked chat: the code tone in a contained block traced by
+   the faintest edge, and one quiet label row. */
 .popout-snippet {
-  margin: 12px 0;
+  margin: 10px 0 12px;
   overflow: hidden;
   border-radius: var(--glyph-radius-md);
   background: var(--glyph-ask-code, var(--bg-2));
-  box-shadow: inset 2px 0 0 var(--glyph-ask-rule, var(--border-2));
+  box-shadow: inset 0 0 0 var(--glyph-border-width, 1px) var(--glyph-edge-faint, var(--border));
 }
 .popout-snippet-bar { justify-content: space-between; padding: 4px 6px 0 12px; }
 .popout-snippet-bar > span {
   color: var(--glyph-secondary, var(--text-muted));
   font: 560 11px/1.4 var(--glyph-ui, var(--font-sans));
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .chat-popout .popout-snippet-bar button { min-height: var(--glyph-control-sm); padding: 0 7px; }
 .popout-snippet pre {
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: 2px 12px 11px;
+  padding: 2px 12px 12px;
   margin: 0;
-  font: 13px/1.6 var(--font-mono);
+  font: 13px/1.55 var(--font-mono);
   white-space: pre;
   overflow-wrap: normal;
   tab-size: 4;
@@ -267,12 +274,13 @@
   padding: 2px 0;
   border: 0;
   background: transparent;
-  color: var(--muted-foreground);
-  font: 11px/1.3 var(--font-sans);
+  color: var(--glyph-secondary, var(--muted-foreground));
+  font: 12px/1.3 var(--glyph-ui, var(--font-sans));
   text-align: left;
+  transition: color var(--glyph-press) var(--glyph-ease);
 }
 .popout-reply-summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.popout-reply-summary:hover, .popout-reply-summary[aria-expanded="true"] { color: var(--foreground); }
+.popout-reply-summary:hover, .popout-reply-summary[aria-expanded="true"] { color: var(--glyph-text, var(--foreground)); }
 .popout-reply-buttons { display: inline-flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
 .chat-popout .popout-reply-buttons button {
   display: inline-grid;
@@ -287,6 +295,7 @@
   color: var(--glyph-secondary, var(--muted-foreground));
 }
 .chat-popout .popout-reply-buttons button:hover:not(:disabled) { color: var(--glyph-text, var(--foreground)); background: var(--glyph-raised, var(--hover)); }
+.chat-popout .popout-reply-buttons svg { width: var(--glyph-icon-sm); height: var(--glyph-icon-sm); }
 /* Earlier replies reveal their buttons on hover or focus; the latest keeps them. */
 .chat-popout article:not(:last-of-type) .popout-reply-buttons { opacity: 0; transition: opacity var(--motion-fast) var(--motion-ease); }
 .chat-popout article:hover .popout-reply-buttons,

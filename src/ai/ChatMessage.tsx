@@ -86,11 +86,13 @@ export const ChatMessage = memo(function ChatMessage({
   role, content, streaming, notice, provenance, onAskAgain, onSaveNote,
 }: ChatView["messages"][number] & ReplyActions) {
   const user = role === "user";
+  /* As docked: the question's own surface, at the column's end, says whose it
+     is (the name stays for screen readers); replies carry Glyph's author line. */
   return <article data-user={user}>
-    <div className="popout-author">
-      {!user && <GlyphMark size={15} />}
-      {user ? "You" : BRAND.name}
-    </div>
+    {user ? <span className="sr-only">You</span> : <div className="popout-author">
+      <GlyphMark size={15} />
+      {BRAND.name}
+    </div>}
     {user ? <div className="popout-question">{content}</div> :
       parseComposerResponseParts(content).map((part, index) => {
         if (part.kind === "code") return <Snippet key={index} lang={part.lang} code={part.code} />;

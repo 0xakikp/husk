@@ -33,6 +33,19 @@ describe("Ask Glyph Carbon treatment", () => {
     }
   });
 
+  it("sets the question on a quiet rounded surface at the column's end, with no rule or visible label", () => {
+    const block = (selector: string) => rules.find((rule) => rule.selector === selector)?.block ?? "";
+    expect(block(":root[data-glyph] .msg-block-user")).toContain("align-self: flex-end");
+    const question = block(":root[data-glyph] .msg-block-user .msg-block-body");
+    expect(question).toContain("border-radius: var(--glyph-radius-lg)");
+    expect(question).toContain("background: var(--glyph-field)");
+    expect(question).toContain("overflow-wrap: anywhere");
+    expect(question).not.toMatch(/border-left|inset 2px/);
+    expect(css).not.toContain(".msg-role-user");
+    // Code is contained by an edge on every canvas, not a left rule.
+    expect(block(":root[data-glyph] .composer-code-block")).not.toContain("inset 2px");
+  });
+
   it("follows the CORE composer reference", () => {
     const field = rules.find((rule) => rule.selector.endsWith(" .wb-composer"))!.block;
     // Symmetric since the geometry brief (2026-12-31): the composer is the

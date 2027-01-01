@@ -19,7 +19,7 @@ vi.mock("../terminal/TerminalAiComposer", () => ({
 }));
 
 import { AiTabPanel, sessionMatchesQuery, workspaceGroup } from "./AiTabPanel";
-import { createSession, deleteSession, getAllSessions, getSession, setActiveSessionId, setSessionPinned, updateSession } from "./sessionStore";
+import { createSession, deleteSession, ensureSession, getAllSessions, getSession, setActiveSessionId, setSessionPinned, updateSession } from "./sessionStore";
 import { addPendingEdit, clearPendingEdits } from "./pendingEdits";
 import { addPendingMcpAction, getPendingMcpActions, removePendingMcpAction } from "./pendingActions";
 import { setPrefs } from "../settings/preferences";
@@ -53,6 +53,19 @@ it("renders readable 16px glyphs for compact chat header and row actions", async
   const actions = container.querySelectorAll(".ai-session-heading button svg, .ai-session-row-actions button svg");
   expect(actions.length).toBeGreaterThan(2);
   actions.forEach(icon => expect(icon.getAttribute("width")).toBe("16"));
+});
+it("gives every chat one conversation icon and says where a terminal chat belongs beneath its title", async () => {
+  ensureSession("tab-7", { name: "Terminal 7", source: "terminal", tabId: 7 });
+  for (const id of ["global", "tab-7"]) updateSession(id, (session) => ({ ...session, messages: [{ role: "user", content: "synthetic question" }] }));
+  await render();
+  const row = (id: string) => container.querySelector<HTMLElement>(`[data-session-id="${id}"]`)!;
+  const icon = (id: string) => row(id).querySelector(".ai-session-row-icon svg")!;
+  expect(icon("tab-7").getAttribute("width")).toBe("18");
+  expect(icon("tab-7").innerHTML).toBe(icon("global").innerHTML);
+  expect(row("tab-7").querySelector(".ai-session-row-where")?.textContent).toMatch(/^Terminal · /);
+  // The age shares that quiet line, so the title keeps the row's width.
+  expect(row("tab-7").querySelector(".ai-session-row-meta time")).not.toBeNull();
+  expect(row("tab-7").querySelector(".ai-session-row-title time")).toBeNull();
 });
 async function click(label: string) {
   const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((item) => item.getAttribute("aria-label") === label || item.textContent === label);

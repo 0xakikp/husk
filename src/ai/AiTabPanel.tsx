@@ -10,8 +10,7 @@ import {
   PencilEdit01Icon,
   FullScreenIcon,
   Cancel01Icon,
-  ComputerTerminal02Icon,
-  BubbleChatIcon,
+  Message01Icon,
   ArrowRight01Icon,
   PinIcon,
   PinOffIcon,
@@ -375,8 +374,10 @@ export function AiTabPanel({
                   aria-label={`${s.name}${s.pinned ? ", pinned" : ""}${isArchived ? ", archived" : ""}`}
                   className="ai-session-row-main"
                 >
+                  {/* One conversation icon for every chat; a terminal's chat
+                      says so in the quiet line beneath its title. */}
                   <span className="ai-session-row-icon" aria-hidden="true">
-                    <HugeiconsIcon icon={isTerminal ? ComputerTerminal02Icon : BubbleChatIcon} size={18} strokeWidth={1.6} />
+                    <HugeiconsIcon icon={Message01Icon} size={18} strokeWidth={1.6} />
                   </span>
                   <span className="ai-session-row-text">
                     <span className="ai-session-row-title">
@@ -385,14 +386,16 @@ export function AiTabPanel({
                     <span className="ai-session-row-meta">
                       <span className="ai-session-row-where">{meta}</span>
                       {state && <span className={cn("ai-session-state-badge", `is-${state.tone}`)} title={state.title}>{state.label}</span>}
+                      <time className="ai-session-row-time" dateTime={new Date(s.updatedAt).toISOString()}>{compactSessionAge(s.updatedAt)}</time>
                     </span>
                   </span>
-                  <time className="ai-session-row-time" dateTime={new Date(s.updatedAt).toISOString()}>{compactSessionAge(s.updatedAt)}</time>
                   <span className="ai-session-preview sr-only">{preview}</span>
                 </button>
               </TooltipTrigger>
               <TooltipContent side="right" align="start" sideOffset={10} className="ai-session-tooltip">
                 <strong>{s.name}</strong>
+                {/* What it belongs to, also where compact rows leave it out. */}
+                <small>{meta}</small>
                 {preview && preview !== "No messages yet" ? <span>{preview}</span> : null}
               </TooltipContent>
             </Tooltip>
