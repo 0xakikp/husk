@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   Search01Icon, Cancel01Icon, Settings02Icon, PaintBoardIcon, ComputerTerminal01Icon, SourceCodeIcon,
-  AiBrain01Icon, Shield01Icon, Wrench01Icon, InformationCircleIcon,
+  AiBrain01Icon, Shield01Icon, Wrench01Icon, InformationCircleIcon, ConnectIcon,
 } from "@hugeicons/core-free-icons";
 import { Input } from "@/components/ui/input";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -41,8 +41,15 @@ const NAVIGATION_ICONS: Record<string, IconSvgElement> = {
   tools: Wrench01Icon,
   about: InformationCircleIcon,
 };
+/** Identity hues (glyph.css "Semantic colour"): Settings' own sections stay
+ *  slate; a section that is a feature takes that feature's hue, on the glyph
+ *  only. Editor & Files is the files blue, AI the signature mint. */
+const SECTION_HUES: Record<string, "files" | "glyph"> = { editor: "files", ai: "glyph" };
+/** A page whose subject is not its section's: Connections (cyan, with the
+ *  other connection surfaces) rather than AI's brain. */
+const PAGE_ICONS: Record<string, { icon: IconSvgElement; hue: "connect" }> = { connections: { icon: ConnectIcon, hue: "connect" } };
 function NavigationIcon({ section }: { section: string }) {
-  return <HugeiconsIcon className="settings-navigation-icon" icon={NAVIGATION_ICONS[section]} size={16} strokeWidth={1.6} aria-hidden="true" />;
+  return <HugeiconsIcon className="settings-navigation-icon" data-hue={SECTION_HUES[section]} icon={NAVIGATION_ICONS[section]} size={16} strokeWidth={1.6} aria-hidden="true" />;
 }
 
 /* Primary sections grouped the way people look for them. Route IDs and the
@@ -271,7 +278,7 @@ export function SettingsPage({ onClose, initialArea = "config", initialTarget, a
         </aside>
         <main ref={content} tabIndex={-1} className="settings-native-content min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={activeDef.label}>
           <header ref={pageHead} className="settings-page-head">
-            <span key={`icon:${sectionDef.id}`} className="settings-page-icon" aria-hidden="true"><HugeiconsIcon icon={NAVIGATION_ICONS[activeDef.section]} size={20} strokeWidth={1.6} /></span>
+            <span key={`icon:${PAGE_ICONS[active] ? active : sectionDef.id}`} className="settings-page-icon" data-hue={PAGE_ICONS[active]?.hue ?? SECTION_HUES[activeDef.section]} aria-hidden="true"><HugeiconsIcon icon={PAGE_ICONS[active]?.icon ?? NAVIGATION_ICONS[activeDef.section]} size={20} strokeWidth={1.6} /></span>
             <div key={sectionDef.id} className="settings-native-heading"><h1>{sectionDef.label}</h1><p>{sectionDef.description}</p></div>
             <span className={`settings-save-status${config.error ? " is-error" : ""}`} data-tone={saveTone} role="status">{saveLabel}</span>
             <CompactButton icon variant="ghost" onClick={() => void close()} aria-label="Close settings" className="settings-close"><HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} /></CompactButton>

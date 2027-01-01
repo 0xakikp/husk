@@ -31,17 +31,69 @@ it("includes padding in density-aware row heights across standard and Appearance
   expect(rule('[data-density="compact"] .settings-shell')).toContain("--settings-row: 44px");
 });
 
-it("uses the Studio type scale: 26px page, 15px group, 14px label, 13px help clamped to two lines", () => {
-  // Page titles and section headings were raised for the Settings Studio (1.0).
+it("uses the shared type scale: 26px page, title-strong group, row-medium label, small help clamped to two lines", () => {
+  // The page title has no token role; everything under it is on the scale (geometry.css).
   expect(rule(".settings-native-heading h1")).toMatch(/font-size: 26px; font-weight: 620/);
-  expect(rule(".settings-native-form .cfg-sec")).toMatch(/font-size: 15px; font-weight: 600/);
-  expect(rule(".settings-native-form .cfg-key")).toMatch(/font-size: 14px; font-weight: 520/);
-  expect(rule(".settings-native-form .cfg-comment")).toMatch(/font-size: 13px; line-height: 1.5/);
+  expect(rule(".settings-native-heading p")).toContain("font-size: var(--glyph-type-row)");
+  expect(rule(".settings-native-form .cfg-sec")).toMatch(/font-size: var\(--glyph-type-title\); font-weight: var\(--glyph-weight-strong\)/);
+  expect(rule(".settings-native-form .cfg-key")).toMatch(/font-size: var\(--glyph-type-row\); font-weight: var\(--glyph-weight-medium\)/);
+  expect(rule(".settings-native-form .cfg-comment")).toMatch(/font-size: var\(--glyph-type-small\); line-height: 1.5/);
   expect(rule(".settings-native-form .cfg-help:not([data-expanded])")).toContain("-webkit-line-clamp: 2");
-  // Sentence case without tracking, one heading voice with the sidebar (2026-12-23).
+  // Sentence case without tracking; sidebar section headings are meta strong, panel titles small strong.
   expect(rule(".settings-navigation-group")).not.toContain("uppercase");
   expect(rule(".settings-navigation-group")).toContain("letter-spacing: 0");
+  expect(rule(".settings-navigation-group")).toContain("font-size: var(--glyph-type-meta); font-weight: var(--glyph-weight-strong)");
+  expect(rule(".model-provider-group-label")).toContain("font-size: var(--glyph-type-meta); font-weight: var(--glyph-weight-strong)");
+  expect(rule(".settings-panel-title")).toContain("font-size: var(--glyph-type-small); font-weight: var(--glyph-weight-strong)");
   expect(rule(".cfgx-tree-item")).toContain("min-height: var(--settings-nav-row)");
+  // No off-scale sizes or weights remain.
+  expect(stylesheet).not.toMatch(/font-size: (?:11\.5|12\.5|13\.5|17)px/);
+  expect(stylesheet).not.toMatch(/font-weight: (?:450|520|550|560|580|650)\b/);
+});
+
+it("takes controls, radii, edges and the focus ring from the shared scale", () => {
+  const shell = rule(".settings-shell");
+  expect(shell).toContain("--settings-control: var(--glyph-control-lg)");
+  expect(shell).toContain("--settings-nav-row: var(--glyph-control-lg)");
+  expect(shell).toContain("--settings-radius: var(--glyph-radius-md)");
+  expect(shell).toContain("--settings-hairline: var(--glyph-edge,");
+  expect(shell).toContain("--settings-surface-edge: var(--glyph-edge,");
+  // Density changes heights through the tokens, never type.
+  expect(rule('[data-density="compact"] .settings-shell')).not.toMatch(/--settings-control|--settings-nav-row|font/);
+  expect(rule(".cfg-act")).toContain("min-height: var(--glyph-control-md)");
+  expect(rule(".cfg-enum, .cfg-text, .settings-native-form .mcp-inline-input")).toContain("height: var(--settings-control)");
+  expect(rule(".cfg-swatch")).toContain("width: var(--glyph-control-md); height: var(--glyph-control-md)");
+  const focus = "outline: var(--glyph-focus-width) solid var(--glyph-focus-color); outline-offset: var(--glyph-focus-offset)";
+  expect(rule('.settings-shell :is(button, input, select, textarea, summary, [tabindex="0"]):focus-visible')).toContain(focus);
+  expect(rule(".cfg-wallpaper-card:focus-visible")).toContain(focus);
+  expect(stylesheet).not.toMatch(/:focus-visible[^{]*\{[^}]*outline: [12]px solid/);
+  // Colour comes from tokens: no hex literals, status told through the status tokens.
+  expect(stylesheet).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  expect(shell).toContain("--settings-ok: var(--glyph-status-success,");
+  expect(shell).toContain("--settings-danger: var(--glyph-status-danger,");
+  expect(rule(".model-provider-dot.is-ready")).toContain("background: var(--settings-ok)");
+  expect(rule(".settings-save-status::before")).toContain("background: var(--settings-ok)");
+});
+
+it("hues section and page icons by feature, on the glyph only, quiet until current", () => {
+  expect(rule(".settings-navigation-icon")).toContain("color: var(--glyph-icon-neutral, var(--muted-foreground))");
+  expect(rule('.settings-navigation-icon[data-hue="files"]')).toContain("color: color-mix(in srgb, var(--glyph-hue-files) var(--glyph-hue-quiet), var(--glyph-icon-neutral))");
+  expect(rule('.cfgx-tree-item:is(:hover, .active) .settings-navigation-icon[data-hue="glyph"]')).toContain("color: var(--glyph-hue-glyph)");
+  const plate = rule(".settings-page-icon");
+  expect(plate).toContain("color: var(--glyph-icon-neutral, var(--muted-foreground))");
+  expect(plate).toContain("background: var(--settings-surface)");
+  expect(plate).not.toContain("var(--primary)");
+  expect(rule('.settings-page-icon[data-hue="connect"]')).toContain("color: var(--glyph-hue-connect)");
+  // The hue never leaves the glyph: no hue token on a background, border or shadow.
+  for (const line of stylesheet.split("\n")) {
+    if (!line.includes("--glyph-hue-")) continue;
+    expect(line, line).not.toMatch(/(?:background|border|box-shadow|outline)[^;]*--glyph-hue-/);
+  }
+  const page = readFileSync(new URL("./SettingsPage.tsx", import.meta.url), "utf8");
+  expect(page).toContain('const SECTION_HUES: Record<string, "files" | "glyph"> = { editor: "files", ai: "glyph" }');
+  expect(page).toContain("connections: { icon: ConnectIcon, hue: \"connect\" }");
+  expect(page).toMatch(/className="settings-navigation-icon" data-hue=\{SECTION_HUES\[section\]\}/);
+  expect(page).toMatch(/className="settings-page-icon" data-hue=\{PAGE_ICONS\[active\]\?\.hue \?\? SECTION_HUES\[activeDef\.section\]\}/);
 });
 
 it("drops the config-file fiction: no line gutter, syntax colours, quotes or bracket actions", () => {
@@ -103,7 +155,7 @@ it("keeps disclosure help aligned below its label in narrow panes", () => {
   expect(responsive).toContain("padding: 4px 18px 28px");
   expect(responsive).toContain("grid-template-columns: 8px minmax(0, 1fr)");
   expect(responsive).toContain(`${disclosures} > summary small { grid-column: 2; }`);
-  expect(rule(`${disclosures} > summary:focus-visible`)).toContain("outline: 1px solid var(--primary)");
+  expect(rule(`${disclosures} > summary:focus-visible`)).toContain("outline: var(--glyph-focus-width) solid var(--glyph-focus-color)");
   expect(stylesheet).toContain("@container settings-shell (max-width: 720px)");
   expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)");
 });
@@ -123,7 +175,7 @@ it("presents subscription access as neutral settings information rather than an 
   expect(stylesheet).not.toContain(".settings-subscription-dot");
   expect(rule(".settings-subscription-heading")).toContain("flex-wrap: wrap");
   expect(rule(".settings-subscription-heading > div")).toContain("min-width: 0");
-  expect(rule("#api-provider-access:focus-visible")).toContain("outline: 1px solid var(--primary)");
+  expect(rule("#api-provider-access:focus-visible")).toContain("outline: var(--glyph-focus-width) solid var(--glyph-focus-color)");
 });
 
 it("keeps preset deletion large enough without native padding squeezing its icon", () => {

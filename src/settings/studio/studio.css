@@ -10,11 +10,13 @@
 .studio-head { position: sticky; top: var(--settings-sticky-top, 84px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: 0 0 18px; padding: 10px 0 12px; border-bottom: 1px solid var(--settings-divider, var(--settings-hairline)); background: color-mix(in srgb, var(--background) 94%, transparent); backdrop-filter: blur(10px); }
 .studio-head-copy { min-width: 0; flex: 1 1 280px; }
 .studio-head h2:focus { outline: none; }
-.studio-head h2 { margin: 0; color: var(--foreground); font-size: 15px; font-weight: 580; line-height: 1.35; }
-.studio-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.45; }
+/* The Studio's title is a panel title (title strong); its buttons are md
+   controls in row medium, as every settings action. */
+.studio-head h2 { margin: 0; color: var(--foreground); font-size: var(--glyph-type-title); font-weight: var(--glyph-weight-strong); line-height: 1.35; }
+.studio-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--glyph-type-row); line-height: 1.45; }
 .appearance-studio[data-dirty] .studio-head p { color: var(--foreground); }
 .studio-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
-.studio-button { box-sizing: border-box; min-height: 30px; border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); padding: 0 13px; color: var(--foreground); background: color-mix(in srgb, var(--muted) 40%, transparent); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease); }
+.studio-button { box-sizing: border-box; min-height: var(--glyph-control-md); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); padding: 0 13px; color: var(--foreground); background: color-mix(in srgb, var(--muted) 40%, transparent); font: inherit; font-size: var(--glyph-type-row); font-weight: var(--glyph-weight-medium); cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease); }
 .studio-button:hover:not(:disabled) { background: var(--muted); }
 .studio-button.is-quiet { border-color: transparent; color: var(--muted-foreground); background: transparent; }
 .studio-button.is-quiet:hover { color: var(--foreground); }
@@ -32,7 +34,7 @@
 
 /* Stage: a miniature of the real workspace drawn with workspace tokens. */
 .studio-stage { margin: 0; min-width: 0; }
-.studio-window { overflow: hidden; border: 1px solid var(--settings-surface-edge, var(--settings-hairline)); border-radius: var(--settings-radius, var(--glyph-radius-lg)); background: var(--bg-2, var(--background)); box-shadow: 0 18px 40px -24px rgb(0 0 0 / .55); font-family: var(--glyph-ui, var(--font-sans)); }
+.studio-window { overflow: hidden; border: 1px solid var(--settings-surface-edge, var(--settings-hairline)); border-radius: var(--settings-radius, var(--glyph-radius-md)); background: var(--bg-2, var(--background)); box-shadow: var(--glyph-shadow-sm, 0 18px 40px -24px rgb(0 0 0 / .55)); font-family: var(--glyph-ui, var(--font-sans)); }
 .studio-tabs { display: flex; align-items: flex-end; gap: 2px; height: var(--glyph-tab, 34px); padding: 0 10px; border-bottom: 1px solid var(--settings-hairline); background: var(--background); }
 .studio-tab { display: inline-flex; align-items: center; gap: 6px; height: calc(100% - 6px); padding: 0 12px; border-radius: var(--glyph-radius-sm) var(--glyph-radius-sm) 0 0; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .studio-tab small { color: var(--muted-foreground); font-size: 11px; opacity: .8; }
@@ -51,13 +53,13 @@
 .studio-terminal-host .xterm { height: 100%; }
 .studio-terminal-host .xterm-viewport { overflow-y: hidden !important; }
 .studio-statusbar { display: flex; gap: 14px; height: var(--glyph-footer, 26px); align-items: center; padding: 0 12px; border-top: 1px solid var(--settings-hairline); color: var(--muted-foreground); background: var(--background); font-size: 11px; }
-.studio-stage figcaption { margin-top: 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.45; }
+.studio-stage figcaption { margin-top: 8px; color: var(--muted-foreground); font-size: var(--glyph-type-small); line-height: 1.45; }
 
 /* Controls */
 .studio-controls { min-width: 0; }
 .studio-group + .studio-group { margin-top: 30px; }
 /* The same heading voice as every settings section. */
-.studio-group-title { margin: 0 0 10px; color: var(--foreground); font-size: 15px; font-weight: 600; letter-spacing: -.005em; line-height: 1.35; }
+.studio-group-title { margin: 0 0 10px; color: var(--foreground); font-size: var(--glyph-type-title); font-weight: var(--glyph-weight-strong); letter-spacing: -.005em; line-height: 1.35; }
 /* The ANSI palette block is a row of its group's surface (config-theme.css
    closes the run and draws the divider). */
 .studio-palette { box-sizing: border-box; border: 0 solid var(--settings-surface-edge); border-inline-width: 1px; padding: 12px var(--settings-inset); background: var(--settings-surface); }
@@ -66,6 +68,11 @@
 .studio-palette-swatches { display: flex; gap: 3px; grid-column: 1 / -1; }
 .studio-palette-swatches i { width: 14px; height: 8px; border-radius: 2px; }
 .studio-wallpapers { margin: 12px 0; }
+/* Wallpaper effects stay usable while the wallpaper is off (they are kept
+   for when it is on); their surface steps back and a line says so, rather
+   than controls greyed out. */
+.studio-wallpaper-effects[data-inactive] .cfg-setting { --settings-surface: color-mix(in srgb, var(--card, var(--bg-2, var(--background))) 55%, var(--background)); }
+.studio-wallpaper-note { margin: 8px 0 0; color: var(--muted-foreground); font-size: var(--glyph-type-small); line-height: 1.45; }
 
 /* Theme cards: each miniature takes the real CORE materials of its
    appearance from glyph.css, scoped by its data-glyph attribute. */

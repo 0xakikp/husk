@@ -311,6 +311,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
               <CfgRow name="editorTransparency" searchId="appearance.Editor opacity" comment="How much wallpaper shows through the code editor in a dark theme. Light theme stays opaque.">
                 <CfgSlider value={preview.editorWallpaperOpacity} min={0} max={50} step={5} unit="%" onChange={(editorWallpaperOpacity) => edit({ editorWallpaperOpacity })} />
               </CfgRow>
+              {!preview.background.enabled && <p className="studio-wallpaper-note" role="note">These take effect once the wallpaper is on.</p>}
             </div>
           </Group>
         </div>
