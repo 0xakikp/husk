@@ -20,24 +20,86 @@
   height: 16px;
 }
 .notes-icon-action:disabled { cursor: default; }
-.notes-tree-row { box-sizing: border-box; height: 28px; min-height: 28px; }
+/* The vault tree takes the Files tree's rows (SidebarHost.css): the node
+   height in both densities, the row type, the 12px caret on the content edge
+   with 4px on to the icon, and 6px from the icon to the name. */
+.notes-tree-row {
+  box-sizing: border-box;
+  gap: 6px;
+  height: var(--glyph-node, 31px);
+  min-height: var(--glyph-node, 31px);
+  padding-right: var(--glyph-side-row-pad-inline, 6px);
+  color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent));
+  font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans);
+}
+.notes-tree-caret { display: inline-flex; flex: 0 0 12px; align-items: center; justify-content: center; margin-inline-end: -2px; color: var(--glyph-icon-neutral, var(--muted-foreground)); }
+.notes-tree-count { flex: none; min-width: 16px; margin-left: auto; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/1 var(--font-sans); font-variant-numeric: tabular-nums; text-align: center; }
+/* Notes and the Vault take the Notes hue (glyph.css, semantic colour): a
+   note's icon and the vault's folders, selected or not. Other files kept in
+   the vault stay slate. */
+.notes-view .notes-entry-icon { flex: none; color: var(--glyph-icon-neutral, var(--muted-foreground)); }
+.notes-view .notes-entry-icon[data-hue="notes"],
+.notes-view .notes-tree-row .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-hue-notes, var(--muted-foreground)); }
+/* An AI action's mark takes the Glyph hue; the control stays neutral. */
+.notes-view :is(.notes-ai-action, .notes-search-lens) > svg { color: var(--glyph-hue-glyph, currentColor); }
 /* Notes rows are the shared sidebar rows (glyph.css): one corner, the
    pointer's hover (interaction.css) and the current note as the selection,
-   its name in the selection ink, never an edge stripe. Section labels take
-   the sidebar's heading voice: sentence case, no tracking. */
+   its name in the selection ink, never an edge stripe. */
 .notes-view [data-vault-item] { border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); }
 .notes-view [data-vault-item][aria-current="true"] { background: var(--glyph-side-row-selected, var(--muted)); }
 .notes-view [data-vault-item][aria-current="true"] .notes-row-title { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
-.notes-section-heading { min-height: 24px; color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; }
+/* Section headings: meta type at the strong weight, sentence case and no
+   tracking, on the content edge; their marks are slate. */
+.notes-section-heading { gap: 6px; min-height: 24px; padding: 0 var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0; }
+.notes-section-heading > svg { flex: none; color: var(--glyph-icon-neutral, currentColor); }
+.notes-section-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* Pinned and recent notes: a name over its folder on the rows' inset (48px,
+   44px compact), the time beside it and the pin in a fixed trailing slot,
+   so names never move when it shows. The open button fills the row up to
+   the pin, so its focus ring follows the row's corners. */
+.notes-view .notes-quick-open {
+  gap: 6px;
+  padding: var(--glyph-side-row-pad-block, 6px) 0 var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px);
+  border-radius: inherit;
+  color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent));
+  font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans);
+}
+.notes-quick-pin { margin-inline: 2px 4px; }
+.notes-row-detail, .notes-row-time { color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); }
+.notes-row-time { flex: none; padding-left: 8px; font-variant-numeric: tabular-nums; }
+/* Search results: the same rows, a name over detail lines that start under it. */
+.notes-result {
+  gap: 2px;
+  padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px);
+  color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent));
+  font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans);
+}
+.notes-result-head { gap: 6px; }
+.notes-result-detail { padding-left: 22px; }
+.notes-match-chip { flex: none; padding: 0 6px; border-radius: var(--glyph-radius-xs); background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 7%, transparent); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/18px var(--font-sans); }
+.notes-empty { padding: 16px var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); text-align: center; }
+.notes-footer { min-height: 24px; padding: 0 var(--glyph-side-row-pad-inline, 6px); border-top: 1px solid var(--glyph-edge-faint, var(--border)); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); font-variant-numeric: tabular-nums; }
 .notes-item-actions { flex-shrink: 0; }
-/* A quick row's open button fills the row up to its pin, so its focus ring follows the row's corners. */
-.notes-view .notes-quick-open { border-radius: inherit; }
-/* The row reserves the actions' room while they show, so they sit on the
+/* Row actions take the Working Set's trailing size and the slate, brighter
+   under the pointer; a pinned note's pin keeps the accent, and Delete shows
+   its danger only under the pointer. Tree rows reserve the actions' room
+   while they show (two actions, their gap and inset), so they sit on the
    row's own hover or selection rather than on a patch of panel colour. */
-.notes-item-actions > .notes-icon-action { background: transparent; }
-.notes-item-actions > .notes-icon-action:hover { background: var(--hover); }
+.notes-view :is(.notes-tree-actions > .notes-icon-action, .notes-quick-pin) {
+  flex-basis: var(--glyph-control-sm, 24px);
+  width: var(--glyph-control-sm, 24px);
+  min-width: var(--glyph-control-sm, 24px);
+  height: var(--glyph-control-sm, 24px);
+  border-radius: var(--glyph-radius-sm);
+  background: transparent;
+  color: var(--glyph-icon-neutral, var(--muted-foreground));
+}
+.notes-view :is(.notes-tree-actions > .notes-icon-action, .notes-quick-pin):hover:not(:disabled) { background: var(--action-hover-fill, var(--hover)); }
+.notes-view :is(.notes-tree-actions > .notes-icon-action, .notes-quick-pin):hover:not(:disabled, [data-pinned]) { color: var(--glyph-icon-strong, var(--foreground)); }
+.notes-view :is(.notes-tree-actions > .notes-icon-action, .notes-quick-pin)[data-pinned] { color: var(--glyph-accent, var(--primary)); }
+.notes-view .notes-tree-actions > .notes-delete-action:hover:not(:disabled) { color: var(--glyph-status-danger, var(--destructive)); }
 .group:hover > .notes-tree-row,
-.group:focus-within > .notes-tree-row { padding-right: 64px; }
+.group:focus-within > .notes-tree-row { padding-right: calc(2 * var(--glyph-control-sm, 24px) + 10px); }
 
 /* One shared search surface, not a native input box inside another border.
    These resets are scoped because Husk intentionally omits Tailwind preflight. */
@@ -73,7 +135,7 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--glyph-type-row, 13px);
   outline: none;
 }
 
@@ -87,32 +149,31 @@
   align-items: center;
   gap: 4px;
   height: 24px;
-  padding: 0 5px;
+  padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: var(--glyph-radius-xs);
+  border-radius: var(--glyph-radius-sm);
   color: var(--muted-foreground);
-  font-size:11px;
-  line-height: 1;
-  text-transform: uppercase;
-  letter-spacing: .04em;
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1 var(--font-sans);
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 
-.notes-search-lens:hover { background: var(--muted); color: var(--foreground); }
+/* Lens is a search mode, pressed as Files' search modes are (FileExplorer.css). */
+.notes-search-lens:hover { background: var(--glyph-search-hover, var(--muted)); color: var(--foreground); }
 .notes-search-lens[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
-  color: var(--primary);
+  background: var(--glyph-search-selected, var(--muted));
+  color: var(--text-strong, var(--foreground));
 }
+.notes-search-hint { padding: 0 var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
 
 /* Row tools must be discoverable with a keyboard and on touch, not only hover. */
 .notes-item-actions { opacity: 0; transition: opacity var(--motion-fast) var(--motion-ease); }
 .group:hover > .notes-item-actions,
 .group:focus-within > .notes-item-actions,
 .notes-item-actions:focus-visible { opacity: 1; }
-.notes-lens-notice { color: #d9ba77; }
-[data-theme="light"] .notes-lens-notice { color: #855a08; }
+/* A notice beside its words takes the appearance's warning ink. */
+.notes-lens-notice { color: var(--glyph-status-warning, var(--status-warning)); }
 @media (hover: none), (pointer: coarse) {
   .notes-item-actions { opacity: 1; }
-  .notes-tree-row { padding-right: 64px; }
+  .notes-tree-row { padding-right: calc(2 * var(--glyph-control-sm, 24px) + 10px); }
 }

@@ -20,6 +20,7 @@ import {
   PinOffIcon,
   Clock01Icon,
   File02Icon,
+  ArrowDown01Icon,
   ArrowRight01Icon,
   PencilEdit01Icon,
   Cancel01Icon,
@@ -781,7 +782,9 @@ export function NotesView({
   const renderNode = (node: FileNode, depth: number) => {
     const isExpanded = expanded.has(node.path) || node.expanded;
     const isActive = activeNotePath === node.path;
-    const indent = { paddingLeft: 7 + depth * 14 };
+    // The Files tree's columns: the sidebar rows' inset and 12px a level
+    // (FileExplorer.tsx), the caret on the content edge.
+    const indent = { paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + ${depth * 12}px)` };
 
     return (
       <div key={node.path}>
@@ -791,22 +794,23 @@ export function NotesView({
               type="button"
               data-vault-item
               aria-expanded={!!isExpanded}
-              className="notes-tree-row flex w-full items-center gap-1.5 pr-2 text-left font-sans text-[12px] font-medium text-foreground transition-colors"
+              className="notes-tree-row flex w-full items-center text-left"
               style={indent}
+              title={node.name}
               onClick={() => toggleExpanded(node.path)}
               onContextMenu={(event) => openVaultContext(event, { kind: "folder", path: node.path, name: node.name, isDirectory: true })}
             >
-              <span className="inline-flex w-3 shrink-0 justify-center text-[11px] text-muted-foreground">{isExpanded ? "▾" : "▸"}</span>
+              <span className="notes-tree-caret" aria-hidden="true"><HugeiconsIcon icon={isExpanded ? ArrowDown01Icon : ArrowRight01Icon} size={12} /></span>
               <ExplorerEntryIcon name={node.name} directory expanded={!!isExpanded} />
               <span className="truncate">{node.name}</span>
-              <span className="ml-auto text-[11px] font-normal text-muted-foreground">{notesInTree(node.children)}</span>
+              <span className="notes-tree-count">{notesInTree(node.children)}</span>
             </button>
           ) : (
             <button
               type="button"
               data-vault-item
               aria-current={isActive || undefined}
-              className="notes-tree-row flex w-full items-center gap-1.5 pr-2 text-left font-sans text-[12px] text-foreground transition-colors"
+              className="notes-tree-row flex w-full items-center text-left"
               style={indent}
               onClick={() => {
                 if (isNoteFile(node.name)) handleOpenNote(node.path);
@@ -817,15 +821,15 @@ export function NotesView({
                 name: node.name,
                 isDirectory: false,
               })}
-              title={isNoteFile(node.name) ? "Open in editor" : node.name}
+              title={node.name}
             >
-              <span className="w-3 shrink-0" />
-              <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground", isActive && "text-foreground")} />
+              <span className="notes-tree-caret" />
+              <HugeiconsIcon icon={File02Icon} size={16} className="notes-entry-icon" data-hue={isNoteFile(node.name) ? "notes" : undefined} />
               <span className="notes-row-title truncate">{noteTitle(node.name)}</span>
             </button>
           )}
 
-          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 notes-item-actions">
+          <div className="notes-tree-actions absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 notes-item-actions">
             {node.isDirectory && (
               <button
                 type="button"
@@ -835,7 +839,7 @@ export function NotesView({
                   setCreateDir(node.path);
                   setShowCreate(true);
                 }}
-                className="notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10"
+                className="notes-icon-action"
                 title="New note"
                 aria-label={`New note in ${node.name}`}
               >
@@ -849,10 +853,8 @@ export function NotesView({
                   e.stopPropagation();
                   togglePin(node.path);
                 }}
-                className={cn(
-                  "notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10",
-                  isNotePinned(node.path) && "text-primary opacity-100"
-                )}
+                className="notes-icon-action"
+                data-pinned={isNotePinned(node.path) || undefined}
                 title={isNotePinned(node.path) ? "Unpin note" : "Pin note"}
                 aria-label={`${isNotePinned(node.path) ? "Unpin" : "Pin"} ${noteTitle(node.name)}`}
               >
@@ -865,7 +867,7 @@ export function NotesView({
                 e.stopPropagation();
                 handleDelete(node.path, node.name);
               }}
-              className="notes-icon-action rounded bg-[var(--bg-2)] hover:bg-foreground/10 text-destructive"
+              className="notes-icon-action notes-delete-action"
               title="Delete"
               aria-label={`Delete ${node.name}`}
             >
@@ -883,27 +885,29 @@ export function NotesView({
 
   const renderQuickNote = (item: { path: string; name: string; openedAt?: number }, pinnedNote = false) => {
     const isActive = activeNotePath === item.path;
+    const folder = noteFolder(item.path, notesDirRef.current);
     return (
       <div
         key={item.path}
         data-vault-item
         aria-current={isActive || undefined}
-        className="group mx-1 flex items-center gap-1.5 pr-1 transition-colors"
+        className="group flex items-center"
         onContextMenu={(event) => openVaultContext(event, { kind: "note", path: item.path, name: item.name, isDirectory: false })}
       >
         {/* Opening is the row's own button so the keyboard reaches it; the pin stays a sibling, never nested. */}
         <button
           type="button"
-          className="notes-quick-open flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-[4px] pl-2 text-left"
+          className="notes-quick-open flex min-w-0 flex-1 cursor-pointer items-center text-left"
           aria-current={isActive || undefined}
+          title={folder === "Vault" ? item.name : `${folder}/${item.name}`}
           onClick={() => handleOpenNote(item.path)}
         >
-          <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className={cn("shrink-0 text-muted-foreground", isActive && "text-foreground")} />
-          <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-            <span className="notes-row-title truncate font-sans text-[12px] leading-[16px] text-foreground">{noteTitle(item.name)}</span>
-            <span className="truncate text-[11px] leading-[14px] text-muted-foreground">{noteFolder(item.path, notesDirRef.current)}</span>
+          <HugeiconsIcon icon={File02Icon} size={16} className="notes-entry-icon" data-hue="notes" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="notes-row-title truncate">{noteTitle(item.name)}</span>
+            <span className="notes-row-detail truncate">{folder}</span>
           </span>
-          {!pinnedNote && <span className="shrink-0 font-sans text-[11px] text-muted-foreground">{lastOpenedLabel(item.openedAt)}</span>}
+          {!pinnedNote && <span className="notes-row-time">{lastOpenedLabel(item.openedAt)}</span>}
         </button>
         <button
           type="button"
@@ -911,7 +915,8 @@ export function NotesView({
             e.stopPropagation();
             togglePin(item.path);
           }}
-          className={cn("notes-icon-action rounded text-muted-foreground notes-item-actions hover:text-foreground", pinnedNote && "text-primary")}
+          className="notes-icon-action notes-quick-pin notes-item-actions"
+          data-pinned={pinnedNote || undefined}
           title={pinnedNote ? "Unpin note" : "Pin note"}
           aria-label={`${pinnedNote ? "Unpin" : "Pin"} ${noteTitle(item.name)}`}
         >
@@ -931,7 +936,7 @@ export function NotesView({
         <PanelHeader
           icon={NotebookIcon}
           title="Notes"
-          className={inline ? "-mx-2 -mt-2 mb-3" : "-mx-4 -mt-4 mb-3"}
+          className={inline ? "-mx-2 -mt-2 mb-1" : "-mx-4 -mt-4 mb-1"}
           actions={
             <>
               <Tooltip>
@@ -969,7 +974,7 @@ export function NotesView({
                       onClick={() => void handleOrganizeNote()}
                       disabled={organizing}
                       aria-busy={organizing}
-                      className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-45"
+                      className="panel-header-action notes-icon-action notes-ai-action rounded text-muted-foreground transition-colors hover:text-foreground disabled:opacity-45"
                       aria-label="Organize current note with AI"
                     >
                       <HugeiconsIcon icon={SparklesIcon} size={16} />
@@ -1071,7 +1076,7 @@ export function NotesView({
             </button>
           </div>
           {lensMode && (
-            <div className="mt-1 flex items-center px-1 font-sans text-[11px] text-muted-foreground">
+            <div className="notes-search-hint mt-1 flex items-center">
               <span className="truncate">Search by meaning · Enter to run</span>
               {search.trim() && (
                 <button
@@ -1086,7 +1091,7 @@ export function NotesView({
               )}
             </div>
           )}
-          {lensNotice && <p className="notes-lens-notice mt-1 px-1 font-sans text-[11px] leading-relaxed">{lensNotice}</p>}
+          {lensNotice && <p className="notes-search-hint notes-lens-notice mt-1">{lensNotice}</p>}
         </div>
       )}
 
@@ -1096,21 +1101,21 @@ export function NotesView({
         <div className="mb-[14px] min-h-0 max-h-[45%] space-y-[14px] overflow-y-auto [scrollbar-width:thin]">
           {pinnedInfo.length > 0 && (
             <div className="flex flex-col gap-1">
-              <div className="notes-section-heading flex items-center gap-1 px-2">
+              <div className="notes-section-heading flex items-center">
                 <HugeiconsIcon icon={PinIcon} size={16} />
                 Pinned
               </div>
-              <div className="mt-[3px] space-y-[4px]">{pinnedInfo.map((item) => renderQuickNote(item, true))}</div>
+              <div className="space-y-[2px]">{pinnedInfo.map((item) => renderQuickNote(item, true))}</div>
             </div>
           )}
           {recentsInfo.length > 0 && (
             <div className="flex flex-col gap-1">
-              <div className="notes-section-heading flex items-center gap-1 px-2">
+              <div className="notes-section-heading flex items-center">
                 <HugeiconsIcon icon={Clock01Icon} size={16} />
                 Recently opened
-                <span className="ml-auto text-muted-foreground">{recentsInfo.length}</span>
+                <span className="notes-section-count">{recentsInfo.length}</span>
               </div>
-              <div className="mt-[3px] space-y-[4px]">{recentsInfo.map((item) => renderQuickNote(item))}</div>
+              <div className="space-y-[2px]">{recentsInfo.map((item) => renderQuickNote(item))}</div>
             </div>
           )}
         </div>
@@ -1126,10 +1131,10 @@ export function NotesView({
         }}
       >
         {loading || searching ? (
-          <div className="py-4 text-center text-[11px] text-muted-foreground">{searching ? (lensMode ? "Searching by meaning…" : "Searching…") : "Loading…"}</div>
+          <div className="notes-empty">{searching ? (lensMode ? "Searching by meaning…" : "Searching…") : "Loading…"}</div>
         ) : searchIsActive ? (
           (lensMode ? lensResults : searchResults).length === 0 ? (
-            <div className="px-3 py-4 text-center text-[11px] leading-4 text-muted-foreground">
+            <div className="notes-empty">
               {lensMode ? "Press Enter to search, or try a more specific question." : "No matches."}
             </div>
           ) : lensMode ? (
@@ -1140,19 +1145,19 @@ export function NotesView({
                   data-vault-item
                   key={result.id}
                   aria-current={activeNotePath === result.path || undefined}
-                  className="group flex w-full flex-col gap-1 px-2 py-2 text-left transition-colors"
+                  className="notes-result group flex w-full flex-col text-left"
                   onClick={() => void handleOpenNote(result.path, result.startLine)}
                   onContextMenu={(event) => openVaultContext(event, { kind: "note", path: result.path, name: result.name, isDirectory: false })}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <HugeiconsIcon icon={File02Icon} size={16} className="shrink-0 text-primary" />
-                    <span className="notes-row-title min-w-0 flex-1 truncate font-sans text-[12px] font-medium text-foreground">{noteTitle(result.name)}</span>
-                    <span className="shrink-0 font-sans text-[11px] text-muted-foreground">L{result.startLine}</span>
+                  <span className="notes-result-head flex min-w-0 items-center">
+                    <HugeiconsIcon icon={File02Icon} size={16} className="notes-entry-icon" data-hue="notes" />
+                    <span className="notes-row-title min-w-0 flex-1 truncate">{noteTitle(result.name)}</span>
+                    <span className="notes-row-time">L{result.startLine}</span>
                   </span>
-                  <span className="truncate pl-[18px] font-sans text-[11px] text-primary/80">§ {result.heading}</span>
-                  <span className="line-clamp-3 pl-[18px] text-[11px] leading-3.5 text-muted-foreground">{result.preview}</span>
+                  <span className="notes-row-detail notes-result-detail truncate">§ {result.heading}</span>
+                  <span className="notes-row-detail notes-result-detail line-clamp-3">{result.preview}</span>
                   {result.matchedTerms.length > 0 && (
-                    <span className="truncate pl-[18px] font-sans text-[11px] text-muted-foreground">matched · {result.matchedTerms.join(" · ")}</span>
+                    <span className="notes-row-detail notes-result-detail truncate">matched · {result.matchedTerms.join(" · ")}</span>
                   )}
                 </button>
               ))}
@@ -1165,33 +1170,33 @@ export function NotesView({
                   key={r.path}
                   data-vault-item
                   aria-current={activeNotePath === r.path || undefined}
-                  className="group flex w-full cursor-pointer flex-col gap-0.5 px-2 py-1.5 text-left"
+                  className="notes-result group flex w-full cursor-pointer flex-col text-left"
                   onClick={() => handleOpenNote(r.path)}
                   onContextMenu={(event) => openVaultContext(event, { kind: "note", path: r.path, name: r.name, isDirectory: false })}
                 >
-                  <span className="flex items-center gap-1.5">
-                    <HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.6} className="shrink-0 text-muted-foreground" />
-                    <span className="notes-row-title flex-1 min-w-0 truncate font-sans text-[12px] font-medium text-foreground">{noteTitle(r.name)}</span>
+                  <span className="notes-result-head flex min-w-0 items-center">
+                    <HugeiconsIcon icon={File02Icon} size={16} className="notes-entry-icon" data-hue="notes" />
+                    <span className="notes-row-title flex-1 min-w-0 truncate">{noteTitle(r.name)}</span>
                     {r.matchesContent && (
-                      <span className="text-[11px] px-1 rounded bg-primary/10 text-primary">content</span>
+                      <span className="notes-match-chip">content</span>
                     )}
                   </span>
                   {r.preview && (
-                    <span className="text-[11px] text-muted-foreground line-clamp-2 pl-5">{r.preview}</span>
+                    <span className="notes-row-detail notes-result-detail line-clamp-2">{r.preview}</span>
                   )}
                 </button>
               ))}
             </div>
           )
         ) : filteredTree.length === 0 ? (
-          <div className="py-4 text-center text-[11px] text-muted-foreground">
+          <div className="notes-empty">
             {search ? "No matches." : "No notes. Click + to create."}
           </div>
         ) : (
           <>
-            <div className="notes-section-heading mb-1 flex items-center px-2">
+            <div className="notes-section-heading mb-1 flex items-center">
               Browse
-              <span className="ml-auto text-muted-foreground">{folderCount} folders</span>
+              <span className="notes-section-count">{folderCount} folders</span>
             </div>
             {filteredTree.map((node) => renderNode(node, 0))}
           </>
@@ -1199,9 +1204,9 @@ export function NotesView({
       </div>
 
       {!searchIsActive && !loading && (
-        <div className="mt-1 flex min-h-6 shrink-0 items-center border-t border-border/55 px-2 font-sans text-[11px] leading-none text-muted-foreground">
+        <div className="notes-footer mt-1 flex shrink-0 items-center">
           <span>{allNotePaths.length} notes</span>
-          <span className="px-1.5 text-muted-foreground">·</span>
+          <span className="px-1.5">·</span>
           <span>{folderCount} {folderCount === 1 ? "folder" : "folders"}</span>
           {vaultClipboard && (
             <button

@@ -104,6 +104,17 @@ it("routes note selection to the dedicated dock callback instead of the generic 
   expect(onOpenFile).not.toHaveBeenCalled();
 });
 
+it("names vault rows in full and marks notes in the Notes hue, keeping rows as buttons the keyboard reaches", async () => {
+  await act(async () => root.render(createElement(NotesView, { inline: true })));
+  const row = host.querySelector<HTMLButtonElement>("button.notes-tree-row[data-vault-item]")!;
+  expect(row.type).toBe("button");
+  expect(row.getAttribute("title")).toBe("Test.md");
+  expect(row.style.paddingLeft).toBe("calc(var(--glyph-side-row-pad-inline, 6px) + 0px)");
+  expect(row.querySelector(".notes-entry-icon")?.getAttribute("data-hue")).toBe("notes");
+  await act(async () => row.focus());
+  expect(document.activeElement).toBe(row);
+});
+
 it("gives Notes header actions readable glyphs and explicit shared icon-control geometry", async () => {
   await act(async () => root.render(createElement(NotesView, { inline: true })));
   const actions = [...host.querySelectorAll<HTMLButtonElement>(".panel-header-action")];
@@ -162,6 +173,10 @@ it("lets the keyboard open a pinned note, with the pin as a separate control", a
     expect(open.querySelector("button")).toBeNull();
     const pin = open.parentElement!.querySelector<HTMLButtonElement>(':scope > button[aria-label="Unpin Test"]');
     expect(pin).not.toBeNull();
+    // The row names the note in full; its icon takes the Notes hue and the pin shows it is pinned.
+    expect(open.getAttribute("title")).toBe("Test.md");
+    expect(open.querySelector(".notes-entry-icon")?.getAttribute("data-hue")).toBe("notes");
+    expect(pin!.hasAttribute("data-pinned")).toBe(true);
     await act(async () => open.focus());
     expect(document.activeElement).toBe(open);
     await act(async () => open.click());
