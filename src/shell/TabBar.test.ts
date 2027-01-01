@@ -471,19 +471,28 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
 });
 
-it("selects a tab with a restrained accent tint over the bar's raised tone and one underline, in every appearance", () => {
+it("selects a tab with a surface that joins the well and a short accent indicator above the label, in every appearance", () => {
   const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
   const active = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip[data-active-tab="true"] {')).split("}")[0];
-  // The tint follows the chosen accent and the appearance's raised tone: never the window
-  // canvas, which read as a black stub once the well took its own surface.
-  expect(active).toContain("background: color-mix(in srgb, var(--chrome-accent) 10%, var(--bg-elev, var(--chrome-surface)));");
-  expect(active).not.toMatch(/background: var\(--bg\)/);
-  // One accent underline; the short cap above the label is gone.
-  expect(shell).toContain(':root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {\n  box-shadow: inset 0 -2px 0 var(--chrome-accent);\n}');
-  expect(shell).not.toMatch(/data-active-tab="true"\]:not\(\[data-tab-color="true"\]\)::before/);
-  // Pitch Black no longer paints its own selected-tab surface: one rule serves the four appearances.
+  // Halfway between the well (--bg) and the chrome surface: the tab runs into the content
+  // below without the bare canvas's near-black notch against the lifted bar, and without
+  // an accent block; the chosen accent shows only on the indicator.
+  expect(active).toContain("background: color-mix(in srgb, var(--bg) 50%, var(--chrome-surface));");
+  expect(active).not.toMatch(/background: var\(--bg\);|--chrome-accent/);
+  // No full-width underline. The indicator is a short accent cap every chip carries, shown on
+  // the selected one through one restrained transition on the shared timing.
+  expect(shell).not.toMatch(/data-active-tab="true"\][^{]*\{[^}]*box-shadow: inset 0 -2px 0/);
+  const cap = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip:not([data-tab-color="true"])::before {')).split("}")[0];
+  for (const declaration of [
+    "top: 1px", "left: 15px", "width: 17px", "height: 2px", "background: var(--chrome-accent)", "opacity: 0", "transform: scaleX(.6)",
+    "opacity var(--glyph-change) var(--glyph-ease)", "transform var(--glyph-change) var(--glyph-ease)", "pointer-events: none",
+  ]) expect(cap).toContain(declaration);
+  const shown = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {')).split("}")[0];
+  expect(shown).toContain("opacity: 1");
+  expect(shown).toContain("transform: none");
+  // Pitch Black keeps its faint accent selection: its well and bar are both black.
   const pitch = readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8");
-  expect(pitch).not.toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{/);
+  expect(pitch).toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{\n  background: var\(--pitch-selection\);\n  color: var\(--text-strong\);\n\}/);
   expect(pitch).toContain('.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine');
 });
 
