@@ -298,6 +298,26 @@ it("shows Clear only inside a populated search, restores input focus, and suppor
   expect(executeWorkflow).not.toHaveBeenCalled();
 });
 
+it("leads items with Review & run in the Workflows hue on the shared row type, outcomes in status colours", () => {
+  const css = readFileSync(resolve("src/workflows/workflowLibrary.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // Rows on the sidebars' content edge, the play glyph on it too.
+  expect(css).toContain(".wf-library-body { padding: 0; }");
+  expect(css).toContain("padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px) var(--glyph-side-row-pad-block, 6px) calc(var(--glyph-side-row-pad-inline, 6px) - 6px);");
+  expect(css).toMatch(/\.wf-library-name \{[^}]*font: var\(--glyph-weight-text, 400\) var\(--glyph-type-row, 13px\)\/20px var\(--font-sans\);/);
+  expect(css).toMatch(/\.wf-library-detail \{[^}]*font: var\(--glyph-type-meta, 11px\)\/16px var\(--font-sans\);/);
+  // Sage for the item's mark, slate for its other actions and the create controls, the accent only when pinned.
+  expect(css).toContain(".wf-library-action.wf-library-review { color: var(--glyph-hue-flow, var(--chrome-accent, var(--primary))); }");
+  expect(css).toMatch(/\.wf-library-action \{[^}]*color: var\(--glyph-icon-neutral, var\(--muted-foreground\)\);/);
+  expect(css).toMatch(/\.wf-library-create > button > svg \{[^}]*color: var\(--glyph-icon-neutral/);
+  expect(css).toMatch(/\.wf-library-action\[aria-pressed="true"\] \{[^}]*color: var\(--chrome-accent, var\(--primary\)\);/);
+  // A run's outcome is its words, with the status colour beside them.
+  expect(css).toContain('.wf-library-run[data-phase="succeeded"] > span { color: var(--glyph-status-success, var(--status-success)); }');
+  expect(css).toContain('.wf-library-run[data-phase="failed"] > span { color: var(--glyph-status-danger, var(--destructive)); }');
+  expect(css).not.toMatch(/11\.5px|#[0-9a-f]{3,8}\b/i);
+  // Menus keep the shared item type rather than a smaller local one.
+  expect(readFileSync(resolve("src/workflows/RunbooksDialog.tsx"), "utf8")).not.toContain("text-[11px]");
+});
+
 it("keeps the clear action inside the search input without adding a second row", () => {
   const css = readFileSync(resolve("src/workflows/workflowLibrary.css"), "utf8");
   expect(css).toMatch(/\.wf-library-search\s*\{[^}]*position: relative/);

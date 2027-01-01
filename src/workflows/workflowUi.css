@@ -57,11 +57,12 @@
 .workflow-sidebar-editor-body { flex: 1; }
 .workflow-sidebar-editor .wf-input-grid { grid-template-columns: minmax(0, 1fr); }
 .workflow-draft-bar { display: flex; flex-shrink: 0; align-items: center; gap: 8px; min-width: 0; min-height: 30px; margin-right: 8px; padding: 2px 8px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
-.workflow-draft-bar-label { flex-shrink: 0; font-size: 11.5px; }
-.workflow-draft-bar-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.workflow-draft-bar-label { flex-shrink: 0; font-size: var(--glyph-type-small, 12px); }
+.workflow-draft-bar-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--glyph-type-small, 12px); }
 .workflow-draft-bar .workflow-draft-resume { flex-shrink: 0; margin-left: auto; }
-.workflow-sidebar-draft { display: flex; width: 100%; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 7px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--muted); color: var(--foreground); font-size: 11.5px; text-align: left; cursor: pointer; }
-.workflow-sidebar-draft span { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The unsaved draft: a row-padded card in small type, its name beneath. */
+.workflow-sidebar-draft { display: flex; width: 100%; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px); border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); background: var(--muted); color: var(--foreground); font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.45 var(--font-sans); text-align: left; cursor: pointer; }
+.workflow-sidebar-draft span { color: var(--muted-foreground); font-weight: var(--glyph-weight-text, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-form .wf-disclosure { padding: 0; }
 .wf-form .wf-disclosure[open] > summary { margin-bottom: 8px; }
 .workflow-capture-dialog { width: min(600px, calc(100vw - 32px)); z-index: 100; }

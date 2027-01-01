@@ -1,41 +1,54 @@
 /* Not a compact-form: that column layout placed Clear below the field. */
 .wf-library-search { position: relative; min-width: 0; margin-bottom: 10px; }
-.wf-library-search .compact-control { min-width: 0; padding-right: 36px; }
-.wf-library-search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); cursor: pointer; }
+/* Search fields are row type (glyph.css "Type"). */
+.wf-library-search .compact-control { min-width: 0; padding-right: 36px; font-size: var(--glyph-type-row, 13px); }
+.wf-library-search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border-radius: var(--glyph-radius-sm); color: var(--glyph-icon-neutral, var(--muted-foreground)); cursor: pointer; }
 .wf-library-search-clear > svg { width: 16px; height: 16px; flex-shrink: 0; }
-.wf-library-search-clear:hover { background: var(--muted); color: var(--foreground); }
-.wf-library-body { padding: 3px; }
+.wf-library-search-clear:hover { background: var(--action-hover-fill, var(--muted)); color: var(--glyph-icon-strong, var(--foreground)); }
+/* Rows start on the panel body's edge, so their content sits on the
+   sidebars' content edge (8px + the rows' inset), as Files' does. */
+.wf-library-body { padding: 0; }
 .wf-library-items { display: flex; flex-direction: column; min-width: 0; gap: 16px; }
 .wf-library-items > section { min-width: 0; }
 .wf-library-list { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-/* The sidebar heading voice: sentence case, no tracking, the count beside. */
-.wf-library-heading { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin: 0 0 2px; padding: 0 var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: 560 12px/16px var(--font-sans); letter-spacing: 0; text-transform: none; }
-.wf-library-heading span { font-weight: 500; font-variant-numeric: tabular-nums; }
+/* The sidebar heading voice: meta type at the strong weight, sentence case,
+   no tracking, the count beside. */
+.wf-library-heading { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin: 0 0 2px; padding: 0 var(--glyph-side-row-pad-inline, 6px); color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0; text-transform: none; }
+.wf-library-heading span { font-variant-numeric: tabular-nums; }
 /* A shared sidebar row (glyph.css), not a framed card: one corner and inset,
    the pointer's hover (interaction.css) and the shared focus ring. Keep it
    independent of legacy .rb-* and .ai-icon geometry. A fixed action track and
    a shrinkable text track prevent controls being clipped in the 220px rail,
-   including when the UI font is enlarged. */
-.wf-library-item { display: grid; grid-template-columns: 28px minmax(0,1fr) 58px; align-items: center; gap: 2px 6px; box-sizing: border-box; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; }
+   including when the UI font is enlarged. Review & run leads the row with its
+   glyph on the content edge: the button's 6px around its 16px glyph comes
+   out of the inset. A name over one detail line, in row and meta type. */
+.wf-library-item { display: grid; grid-template-columns: 28px minmax(0,1fr) 58px; align-items: center; gap: 2px 6px; box-sizing: border-box; min-width: 0; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px) var(--glyph-side-row-pad-block, 6px) calc(var(--glyph-side-row-pad-inline, 6px) - 6px); border: 0; border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); background: transparent; }
 .wf-library-item:focus-within { background: var(--glyph-side-row-hover, var(--muted)); }
 .wf-library-meta { display: flex; flex-direction: column; min-width: 0; }
-.wf-library-name { overflow-wrap: anywhere; color: var(--text-strong); font-size: 13px; line-height: 1.4; }
-.wf-library-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 11.5px; line-height: 1.6; }
+.wf-library-name { overflow-wrap: anywhere; color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 86%, var(--chrome-surface, transparent)); font: var(--glyph-weight-text, 400) var(--glyph-type-row, 13px)/20px var(--font-sans); }
+.wf-library-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); }
 .wf-library-item-actions { display: flex; align-items: center; gap: 2px; }
-.wf-library-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 28px; width: 28px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.wf-library-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 0 0 28px; width: 28px; height: 28px; min-width: 28px; padding: 0; border: 0; border-radius: var(--glyph-radius-sm); background: transparent; color: var(--glyph-icon-neutral, var(--muted-foreground)); cursor: pointer; }
 .wf-library-action > svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .wf-library-action, .wf-library-create > button {
   transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
-.wf-library-action:hover:not(:disabled) { background: var(--hover); color: var(--chrome-accent); }
-.wf-library-action:is(.wf-library-review, [aria-pressed="true"]) { color: var(--chrome-accent, var(--primary)); }
-.wf-library-action[aria-pressed="true"] { background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 8%, transparent); }
+/* Actions are slate, brighter under the pointer (interaction.css gives its
+   tone). Review & run is each item's leading mark, in the Workflows hue
+   (glyph.css, semantic colour) at rest and under the pointer; a pinned
+   item's pin keeps the accent as its pressed state. */
+.wf-library-action:hover:not(:disabled) { background: var(--hover); }
+.wf-library-action:hover:not(:disabled, .wf-library-review, [aria-pressed="true"]) { color: var(--glyph-icon-strong, var(--foreground)); }
+.wf-library-action.wf-library-review { color: var(--glyph-hue-flow, var(--chrome-accent, var(--primary))); }
+.wf-library-action[aria-pressed="true"] { background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 8%, transparent); color: var(--chrome-accent, var(--primary)); }
 .wf-library-action:disabled { opacity: .45; cursor: not-allowed; }
-/* The last run is the row's second detail line, under its name. */
-.wf-library-run { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; color: var(--muted-foreground); font-size: 11.5px; line-height: 1.5; }
+/* The last run is the row's second detail line, under its name; its outcome
+   takes the status colour beside its words. */
+.wf-library-run { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-meta, 11px)/16px var(--font-sans); }
 .wf-library-run > span { flex: 1 1 130px; }
-.wf-library-run[data-phase="failed"] > span { color: var(--destructive, #d97070); }
-.wf-library-run button { white-space: nowrap; color: var(--foreground); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
+.wf-library-run[data-phase="succeeded"] > span { color: var(--glyph-status-success, var(--status-success)); }
+.wf-library-run[data-phase="failed"] > span { color: var(--glyph-status-danger, var(--destructive)); }
+.wf-library-run button { white-space: nowrap; color: var(--foreground); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
 .wf-library-create {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -54,28 +67,31 @@
   border-radius: var(--glyph-radius-sm);
   background: var(--bg-elev);
   color: var(--text);
-  font: 500 12px/1.4 var(--font-sans);
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.4 var(--font-sans);
   text-align: left;
   cursor: pointer;
 }
-.wf-library-create > button > svg { flex: 0 0 16px; color: var(--chrome-accent); }
+/* Create, save and link are generic controls: slate marks, the pointer's
+   tone, no accent frame (glyph.css, semantic colour). */
+.wf-library-create > button > svg { flex: 0 0 16px; color: var(--glyph-icon-neutral, var(--muted-foreground)); }
 .wf-library-create > button:hover {
-  border-color: var(--chrome-accent);
-  background: color-mix(in srgb, var(--chrome-accent) 8%, var(--bg-elev));
+  border-color: var(--glyph-edge-strong, var(--border-2));
+  background: var(--action-hover-fill, var(--hover));
 }
+.wf-library-create > button:hover > svg { color: var(--glyph-icon-strong, var(--foreground)); }
 .wf-library-create > button:active {
-  background: color-mix(in srgb, var(--chrome-accent) 16%, var(--bg-elev));
+  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 12%, var(--bg-elev));
 }
-.wf-library-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.6; text-align: center; }
-.wf-library-empty strong { color: var(--foreground); font-size: 12px; }
+.wf-library-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px 0; color: var(--glyph-secondary, var(--muted-foreground)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); text-align: center; }
+.wf-library-empty strong { color: var(--foreground); font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/20px var(--font-sans); }
 .wf-library-empty p { margin: 0; }
 .wf-library-suggestions { margin-bottom: 14px; }
-.wf-library-suggestion { margin-bottom: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--glyph-radius-sm); font-size: 11px; }
-.wf-library-suggestion strong { font-weight: 500; }
-.wf-library-suggestion p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); margin: 4px 0; }
-.wf-library-suggestion small { color: var(--muted-foreground); }
+.wf-library-suggestion { margin-bottom: 6px; padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 6px); border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-sm); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
+.wf-library-suggestion strong { font-weight: var(--glyph-weight-medium, 500); }
+.wf-library-suggestion p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--glyph-secondary, var(--muted-foreground)); margin: 4px 0; font-size: var(--glyph-type-meta, 11px); }
+.wf-library-suggestion small { color: var(--glyph-secondary, var(--muted-foreground)); font-size: var(--glyph-type-meta, 11px); }
 .wf-library-suggestion > div { display: flex; justify-content: flex-end; gap: 10px; }
-.wf-library-suggestion button { cursor: pointer; }
+.wf-library-suggestion button { font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/1.5 var(--font-sans); cursor: pointer; }
 .wf-run-output { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .wf-run-output p { margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .wf-run-output code, .wf-script-source code { font-size: 11px; overflow-wrap: anywhere; }
