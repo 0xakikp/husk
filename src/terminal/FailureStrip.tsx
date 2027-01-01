@@ -75,8 +75,8 @@ export function measurePlace(anchor: Box, screen: Box | null, covers: readonly B
 }
 
 /** Surfaces that can be drawn over a pane in this workspace layer: Ask Glyph's
- *  side dock (an overlay when the terminal is too narrow beside it). Looked
- *  for anywhere in the layer: the row sits inside the Session outline's frame. */
+ *  side dock (an overlay when the terminal is too narrow beside it), looked
+ *  for anywhere in the layer. */
 function coversNear(anchor: HTMLElement): HTMLElement[] {
   const layer = anchor.parentElement;
   return layer ? [...layer.querySelectorAll<HTMLElement>(".precision-surface-row > .composer-dock-side")] : [];

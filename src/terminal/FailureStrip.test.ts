@@ -265,10 +265,9 @@ it("draws nothing over Ask Glyph's overlay and keeps the failure for when the pa
     if (this.classList.contains("composer-dock-side")) return dockBox;
     return rect(0, 0, 0, 0);
   });
-  // The workspace's nesting: the row sits in the Session outline's frame.
+  // The workspace's nesting: the row and the strip share the terminal layer.
   const layer = () => createElement("div", null,
-    createElement("div", { className: "session-outline-frame" },
-      createElement("div", { className: "precision-surface-row" }, createElement("div", { className: "composer-dock-side composer-dock-overlay" }))),
+    createElement("div", { className: "precision-surface-row" }, createElement("div", { className: "composer-dock-side composer-dock-overlay" })),
     createElement(FailureStrip, { leafId: 10 }));
   const record = fail();
   await act(async () => root.render(layer()));
