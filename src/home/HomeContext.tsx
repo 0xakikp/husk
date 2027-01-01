@@ -47,12 +47,12 @@ function useHomeContextSections(actions: HomeContextActions, workspaceAction?: R
     workspaces: (
       <Section title="Workspaces" className="glyph-home__section--workspaces" action={workspaceAction} count={lists.pinned.length + lists.recent.length} empty="Open a folder to start a workspace.">
         {lists.pinned.map((entry) => (
-          <Row key={`pinned-${entry.path}`} icon={homeIcon(PinIcon)} title={entry.name} hint={entry.path}
+          <Row key={`pinned-${entry.path}`} icon={homeIcon(PinIcon, "files")} title={entry.name} hint={entry.path}
             detail={entry.current ? "Current" : "Pinned"} tone={entry.current ? "live" : undefined}
             onClick={() => open(entry)} />
         ))}
         {lists.recent.map((entry) => (
-          <Row key={`recent-${entry.path}`} icon={homeIcon(Folder01Icon)} title={entry.name} hint={entry.path}
+          <Row key={`recent-${entry.path}`} icon={homeIcon(Folder01Icon, "files")} title={entry.name} hint={entry.path}
             detail={entry.current ? "Current" : entry.lastUsed ? relativeTime(entry.lastUsed, now) : undefined} tone={entry.current ? "live" : undefined}
             onClick={() => open(entry)} />
         ))}
@@ -61,7 +61,7 @@ function useHomeContextSections(actions: HomeContextActions, workspaceAction?: R
     connections: (
       <Section title="Connections" count={ssh.length} empty={<>No saved SSH connections. <button type="button" className="glyph-home__link" onClick={() => actions.onOpenRemote(null)}>Open Remotes</button></>}>
         {ssh.map((connection) => (
-          <Row key={connection.id} icon={homeIcon(DatabaseIcon)} title={connection.name || connection.host}
+          <Row key={connection.id} icon={homeIcon(DatabaseIcon, "connect")} title={connection.name || connection.host}
             detail={connected.includes(connection.host) ? "Connected" : "SSH"} tone={connected.includes(connection.host) ? "live" : undefined}
             hint="Opens Remotes with this connection selected. Connecting is up to you."
             onClick={() => actions.onOpenRemote(connection.host)} />
@@ -71,7 +71,7 @@ function useHomeContextSections(actions: HomeContextActions, workspaceAction?: R
     workflows: (
       <Section title="Saved workflows" count={workflows.length} empty="Workflows you save appear here.">
         {workflows.map((item) => (
-          <Row key={item.id} icon={homeIcon(WorkflowCircle01Icon)} title={item.title} detail={item.detail}
+          <Row key={item.id} icon={homeIcon(WorkflowCircle01Icon, "flow")} title={item.title} detail={item.detail}
             hint="Opens Workflows. Running one is always its own step." onClick={actions.onOpenWorkflows} />
         ))}
       </Section>

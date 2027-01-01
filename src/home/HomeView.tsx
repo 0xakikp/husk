@@ -13,14 +13,17 @@ import { useWorkspaceRoot } from "../workspace/store";
 import { useSessions } from "../ai/sessionStore";
 import { getRecentNoteEntries } from "../notes/store";
 import { changesLabel, headLabel } from "../git/repositoryWording";
+import { splitPath, statusWord } from "../git/changedFiles";
+import type { GitFile } from "../git/client";
+import { ExplorerEntryIcon } from "../explorer/ExplorerEntryIcon";
 import type { ClosedTerminal } from "../terminal/closedTerminals";
 import type { TermTab } from "../useTerminalTabs";
 import {
-  basename, closedSessions, greeting, isLive, longDate, outcomeLabel, recentConversations, recentNotes,
+  basename, changedFileCode, closedSessions, greeting, isLive, longDate, outcomeLabel, recentConversations, recentNotes,
   relativeTime, unfinishedTasks, type PaneSession, type PickUpItem,
 } from "./homeModel";
 import { useMinuteClock, usePaneSessions, useWorkspaceGit } from "./useHomeData";
-import { Hint, homeIcon, Row, Section, useFolderPicker, type HomeTone } from "./HomeParts";
+import { Hint, homeIcon, Row, Section, useFolderPicker, type HomeHue, type HomeIconGlyph, type HomeTone } from "./HomeParts";
 import { HomeContextColumns } from "./HomeContext";
 import "./HomeView.css";
 
@@ -48,6 +51,48 @@ export type HomeActions = {
 
 const STARTUP_LABEL = { home: "Home", workspace: "your previous workspace", terminal: "a fresh terminal" } as const;
 
+/** What each item to pick up is: Ask Glyph's tasks and conversations in
+ *  mint, notes in sand and workflows in sage. */
+const PICK_UP_ICONS: Record<PickUpItem["kind"], [HomeIconGlyph, HomeHue]> = {
+  task: [Task01Icon, "glyph"],
+  conversation: [MessageMultiple02Icon, "glyph"],
+  note: [NotebookIcon, "notes"],
+  workflow: [WorkflowCircle01Icon, "flow"],
+};
+
+/** A terminal in slate; an observed remote shell with the Remotes icon in cyan. */
+const paneIcon = (pane: PaneSession) => pane.scope === "remote" ? homeIcon(DatabaseIcon, "connect") : homeIcon(ComputerTerminal02Icon);
+
+const SHOWN_CHANGES = 3;
+
+/* Changed files as the Working Set lists them: the file's own icon in the
+   Files hue, its name, then its folder, and the Git letter in a fixed
+   column. The words are in the button's name; the block opens Source
+   Control. */
+function ChangedFiles({ files, onOpen }: { files: readonly GitFile[]; onOpen: () => void }) {
+  const shown = files.slice(0, SHOWN_CHANGES).map((file) => ({ file, code: changedFileCode(file), ...splitPath(file.path) }));
+  const more = files.length - shown.length;
+  const name = [
+    ...shown.map(({ file, code }) => `${file.path}, ${statusWord(code).toLowerCase()}`),
+    ...(more > 0 ? [`and ${more} more in Source Control`] : []),
+  ].join("; ");
+  return (
+    <Hint text="Open Source Control" side="bottom">
+      <button type="button" className="glyph-home__changes" aria-label={`Changed files: ${name}`} onClick={onOpen}>
+        {shown.map(({ file, code, folder, name: fileName }) => (
+          <span key={file.path} className="glyph-home__change" aria-hidden="true">
+            <ExplorerEntryIcon name={fileName} />
+            <span className="glyph-home__change-name">{fileName}</span>
+            <span className="glyph-home__change-folder">{folder}</span>
+            <span className="glyph-home__change-git" data-git={code}>{code}</span>
+          </span>
+        ))}
+        {more > 0 ? <span className="glyph-home__changes-more" aria-hidden="true">and {more} more in Source Control</span> : null}
+      </button>
+    </Hint>
+  );
+}
+
 function paneTone(pane: PaneSession): HomeTone {
   if (pane.state === "running") return "live";
   if (!isLive(pane)) return "ended";
@@ -65,7 +110,7 @@ function ShellPreview({ pane, now, onSelect }: { pane: PaneSession; now: number;
   return (
     <button type="button" className="glyph-home__shell" onClick={onSelect} aria-label={`Open ${pane.title}`}>
       <span className="glyph-home__shell-head">
-        {homeIcon(pane.scope === "remote" ? DatabaseIcon : ComputerTerminal02Icon)}
+        {paneIcon(pane)}
         <span className="glyph-home__shell-title">{pane.title}</span>
         {place ? <span className="glyph-home__shell-place">{place}</span> : null}
       </span>
@@ -140,7 +185,7 @@ export function HomeView({ tabs, closed, contextInSidebar = false, ...actions }:
     else if (item.kind === "workflow") actions.onOpenWorkflows();
     else actions.onOpenConversation(item.id);
   };
-  const itemIcon = (item: PickUpItem) => homeIcon(item.kind === "task" ? Task01Icon : item.kind === "note" ? NotebookIcon : item.kind === "workflow" ? WorkflowCircle01Icon : MessageMultiple02Icon);
+  const itemIcon = (item: PickUpItem) => homeIcon(...PICK_UP_ICONS[item.kind]);
   const openFolder = () => { void picker.run(); };
 
   return (
@@ -169,19 +214,10 @@ export function HomeView({ tabs, closed, contextInSidebar = false, ...actions }:
               <p className="glyph-home__workspace">{root ? basename(root) : "No folder open yet"}</p>
             </Hint>
             <p className="glyph-home__meta">
-              {git.state === "repo" ? <HugeiconsIcon icon={GitBranchIcon} size={14} strokeWidth={1.7} aria-hidden="true" /> : null}
+              {git.state === "repo" ? <HugeiconsIcon icon={GitBranchIcon} size={14} strokeWidth={1.7} aria-hidden="true" className="glyph-home__icon" data-hue="scm" /> : null}
               {meta.join(" · ")}
             </p>
-            {changed.length > 0 ? (
-              <Hint text="Open Source Control" side="bottom">
-                <button type="button" className="glyph-home__changes" onClick={actions.onOpenSourceControl}>
-                  {changed.slice(0, 3).map((file) => (
-                    <span key={file.path}><b>{file.conflicted ? "U" : file.index.trim() || file.work.trim() || "M"}</b>{file.path}</span>
-                  ))}
-                  {changed.length > 3 ? <span className="glyph-home__changes-more">and {changed.length - 3} more in Source Control</span> : null}
-                </button>
-              </Hint>
-            ) : null}
+            {changed.length > 0 ? <ChangedFiles files={changed} onOpen={actions.onOpenSourceControl} /> : null}
             {root ? (
               <button ref={primary} type="button" className="glyph-home__primary" onClick={actions.onReturn}>
                 Return to workspace <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -206,9 +242,9 @@ export function HomeView({ tabs, closed, contextInSidebar = false, ...actions }:
 
         <nav className="glyph-home__actions" aria-label="Quick actions">
           <button type="button" onClick={actions.onNewTerminal}>{homeIcon(Add01Icon)}New terminal</button>
-          <button type="button" disabled={picker.busy} onClick={openFolder}>{homeIcon(FolderOpenIcon)}{picker.busy ? "Opening picker…" : "Open folder"}</button>
+          <button type="button" disabled={picker.busy} onClick={openFolder}>{homeIcon(FolderOpenIcon, "files")}{picker.busy ? "Opening picker…" : "Open folder"}</button>
           <button type="button" onClick={actions.onOpenCommandCenter}>{homeIcon(Search01Icon)}Command Center<kbd>{IS_MAC ? "⌘K" : "Ctrl K"}</kbd></button>
-          {prefs.aiEnabled ? <button type="button" onClick={actions.onAskGlyph}><GlyphMark size={16} />{BRAND.ask}</button> : null}
+          {prefs.aiEnabled ? <button type="button" onClick={actions.onAskGlyph}><GlyphMark size={16} className="glyph-home__icon glyph-home__mark" />{BRAND.ask}</button> : null}
         </nav>
         {picker.failed ? <p className="glyph-home__error" role="alert">Could not open the folder picker. Please try again.</p> : null}
 
@@ -216,7 +252,7 @@ export function HomeView({ tabs, closed, contextInSidebar = false, ...actions }:
           <Section title="Open sessions" count={Math.min(ordered.length, 6) + restorable.length} empty="No terminals are open.">
             {ordered.slice(0, 6).map((pane) => (
               <Row key={pane.leafId}
-                icon={homeIcon(pane.scope === "remote" ? DatabaseIcon : ComputerTerminal02Icon)}
+                icon={paneIcon(pane)}
                 title={pane.scope === "remote" && pane.host ? `${pane.title} · ${pane.host}` : pane.title}
                 detail={pane.stateLabel}
                 tone={paneTone(pane)}

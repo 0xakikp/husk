@@ -100,24 +100,56 @@ html[data-motion="off"] .glyph-home { --home-stagger: 0ms; }
   font-size: 13px;
 }
 .glyph-home__meta svg { flex: none; }
+/* Changed files, as the Working Set's Changed rows: the file's icon in the
+   Files hue, its name, its folder, and the Git letter in a fixed column at
+   the end. The block is one control that opens Source Control, drawn on the
+   row shape (its padding sits outside the text's edge). */
 .glyph-home__changes {
   display: grid;
-  gap: 3px;
-  margin: 0 0 20px;
-  padding: 2px 0;
+  gap: 2px;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--glyph-space-2));
+  max-width: none;
+  margin: -4px calc(-1 * var(--glyph-space-2)) 16px;
+  padding: 4px var(--glyph-space-2);
   border: 0;
-  border-radius: var(--glyph-radius-xs);
+  border-radius: var(--glyph-radius-sm);
   background: none;
   color: var(--glyph-secondary);
-  font: 12px/1.5 var(--glyph-literal, monospace);
+  font: var(--glyph-weight-text) var(--glyph-type-row)/20px var(--glyph-ui, var(--font-sans));
   text-align: left;
   cursor: pointer;
-  transition: color var(--glyph-change) var(--glyph-ease);
+  transition: background-color var(--glyph-change) var(--glyph-ease);
 }
-.glyph-home__changes span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.glyph-home__changes b { display: inline-block; width: 1.6ch; color: var(--glyph-warn); font-weight: 500; }
-.glyph-home__changes:hover { color: var(--glyph-text); }
-.glyph-home__changes-more { font-family: var(--glyph-ui); }
+.glyph-home__changes:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); }
+.glyph-home__change {
+  display: grid;
+  grid-template-columns: var(--glyph-icon-md, 16px) minmax(0, max-content) minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: var(--glyph-icon-gap, 6px);
+  min-width: 0;
+}
+.glyph-home__change .explorer-entry-icon { color: var(--glyph-hue-files); }
+.glyph-home__change-name,
+.glyph-home__change-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glyph-home__change-name { color: var(--glyph-text); }
+.glyph-home__change-folder { color: var(--glyph-secondary); font-size: var(--glyph-type-small, 12px); }
+/* The letter Files and the Working Set use; colour only reinforces it, and
+   the words are in the control's name. */
+.glyph-home__change-git {
+  color: var(--glyph-secondary);
+  font: var(--glyph-weight-strong) var(--glyph-type-meta)/1 var(--glyph-ui, var(--font-sans));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.glyph-home__change-git[data-git="M"] { color: var(--glyph-git-modified); }
+.glyph-home__change-git:is([data-git="A"], [data-git="U"]) { color: var(--glyph-git-added); }
+.glyph-home__change-git[data-git="!"] { color: var(--glyph-git-conflict); }
+/* On the names' edge, past the icon column. */
+.glyph-home__changes-more {
+  padding-left: calc(var(--glyph-icon-md, 16px) + var(--glyph-icon-gap, 6px));
+  font-size: var(--glyph-type-small, 12px);
+}
 .glyph-home__primary {
   display: inline-flex;
   align-items: center;

@@ -7,6 +7,7 @@ import type { TermTab } from "../useTerminalTabs";
 import type { AiSession } from "../ai/sessionStore";
 import type { Workflow } from "../workflows/store";
 import type { RecentNote } from "../notes/store";
+import type { GitFile } from "../git/client";
 
 /* Home (Phase 12, the CORE Home composition) is a view over what Glyph
    already knows locally. Everything here is pure: the view reads the stores
@@ -49,6 +50,15 @@ export function relativeTime(at: number, now: number): string {
 }
 
 export const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+/** A changed file's one-letter status as Files and the Working Set show it:
+ *  the work tree's change before the index's, U for an untracked file and !
+ *  for a conflict. */
+export function changedFileCode(file: Pick<GitFile, "index" | "work" | "conflicted">): string {
+  if (file.conflicted) return "!";
+  const code = file.work !== " " ? file.work : file.index;
+  return code === "?" ? "U" : code.trim() || "M";
+}
 
 /* ── Terminal sessions ─────────────────────────────────────────────────── */
 

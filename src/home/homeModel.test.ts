@@ -5,7 +5,7 @@ import type { ClosedTerminal } from "../terminal/closedTerminals";
 import type { AiSession } from "../ai/sessionStore";
 import type { Pane } from "../terminalPanes";
 import {
-  closedSessions, commandPreview, describePane, greeting, isLive, outcomeLabel, paneSessions, recentConversations,
+  changedFileCode, closedSessions, commandPreview, describePane, greeting, isLive, outcomeLabel, paneSessions, recentConversations,
   recentNotes, relativeTime, savedWorkflows, unfinishedTasks, workspaceLists,
 } from "./homeModel";
 
@@ -195,5 +195,20 @@ describe("pick up here", () => {
       { id: "c1", name: "ls", steps: ["ls"], kind: "command" },
       { id: "w2", name: "Lint", steps: ["npm run lint"] },
     ]).map((item) => [item.title, item.detail])).toEqual([["Release", "2 steps"], ["Lint", "1 step"]]);
+  });
+});
+
+describe("changed files", () => {
+  it("names a change with the letter Files and the Working Set use", () => {
+    const file = (index: string, work: string, conflicted = false) => ({ index, work, conflicted });
+    expect(changedFileCode(file(" ", "M"))).toBe("M");
+    expect(changedFileCode(file("M", " "))).toBe("M");
+    // The work tree's change comes first, as in Files.
+    expect(changedFileCode(file("A", "M"))).toBe("M");
+    expect(changedFileCode(file("R", " "))).toBe("R");
+    expect(changedFileCode(file(" ", "D"))).toBe("D");
+    expect(changedFileCode(file("?", "?"))).toBe("U");
+    expect(changedFileCode(file("U", "U", true))).toBe("!");
+    expect(changedFileCode(file("A", "A", true))).toBe("!");
   });
 });

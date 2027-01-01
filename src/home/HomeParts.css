@@ -3,8 +3,8 @@
 .glyph-home__label {
   margin: 0;
   color: var(--glyph-secondary);
-  font-size: 11.5px;
-  font-weight: 560;
+  font-size: var(--glyph-type-meta, 11px);
+  font-weight: var(--glyph-weight-strong, 600);
   letter-spacing: 0.08em;
   line-height: 1.4;
   text-transform: uppercase;
@@ -46,6 +46,20 @@
 }
 .glyph-home__row:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); }
 .glyph-home__row-icon { display: inline-flex; flex: none; color: var(--glyph-secondary); }
+/* An icon names what its row or action is, in that feature's hue (glyph.css,
+   semantic colour): Ask Glyph mint, files and workspaces blue, Source Control
+   lavender, connections cyan, workflows sage, notes sand. Terminals and
+   generic actions stay slate and brighten under the pointer. */
+.glyph-home__icon { flex: none; color: var(--glyph-icon-neutral, var(--glyph-secondary)); }
+.glyph-home__icon:is([data-hue="glyph"], .glyph-home__mark) { color: var(--glyph-hue-glyph); }
+.glyph-home__icon[data-hue="files"] { color: var(--glyph-hue-files); }
+.glyph-home__icon[data-hue="scm"] { color: var(--glyph-hue-scm); }
+.glyph-home__icon[data-hue="connect"] { color: var(--glyph-hue-connect); }
+.glyph-home__icon[data-hue="flow"] { color: var(--glyph-hue-flow); }
+.glyph-home__icon[data-hue="notes"] { color: var(--glyph-hue-notes); }
+:is(.glyph-home__row, .glyph-home__actions button, .glyph-home-context__tool):hover:not(:disabled) .glyph-home__icon:not([data-hue], .glyph-home__mark) {
+  color: var(--glyph-icon-strong, var(--glyph-text));
+}
 .glyph-home__row-title { min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .glyph-home__row-detail {
   flex: none;

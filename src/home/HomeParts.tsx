@@ -5,9 +5,14 @@ import "./HomeParts.css";
 
 export type HomeTone = "live" | "idle" | "ended" | "failed";
 export type HomeIconGlyph = Parameters<typeof HugeiconsIcon>[0]["icon"];
+/** A feature's identity hue (glyph.css, semantic colour); none is slate. */
+export type HomeHue = "glyph" | "files" | "scm" | "connect" | "flow" | "notes";
 
-/** One icon metric for Home's lists and previews. */
-export const homeIcon = (glyph: HomeIconGlyph, size = 16) => <HugeiconsIcon icon={glyph} size={size} strokeWidth={1.6} />;
+/** One icon metric for Home's lists and previews, in the hue of the feature
+ *  the icon names (HomeParts.css). */
+export const homeIcon = (glyph: HomeIconGlyph, hue?: HomeHue) => (
+  <HugeiconsIcon icon={glyph} size={16} strokeWidth={1.6} className="glyph-home__icon" data-hue={hue} />
+);
 
 /**
  * A hint in the shared tooltip. The tooltip shows on hover and focus, and a

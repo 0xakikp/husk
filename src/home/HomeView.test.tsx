@@ -113,9 +113,20 @@ it("continues the real workspace: branch, live shells and changes, and never an 
 
   expect(home().querySelector("h1")?.textContent).toContain(", Jules.");
   expect(home().textContent).toContain("main · 1 shell · 4 changes");
-  expect(home().textContent).toContain("src/a.ts");
-  expect(home().textContent).toContain("and 1 more in Source Control");
-  expect(home().textContent).not.toContain("README.md");
+  // Changed files as the Working Set lists them: the file's icon, its name,
+  // its folder and its letter; the words are in the control's name.
+  const changes = home().querySelector<HTMLButtonElement>(".glyph-home__changes")!;
+  expect(changes.getAttribute("aria-label")).toBe("Changed files: src/a.ts, modified; src/b.ts, modified; src/c.ts, modified; and 1 more in Source Control");
+  expect([...changes.querySelectorAll(".glyph-home__change")].map((row) => [
+    row.querySelector(".explorer-entry-icon")?.getAttribute("data-entry-icon"),
+    row.querySelector(".glyph-home__change-name")?.textContent,
+    row.querySelector(".glyph-home__change-folder")?.textContent,
+    row.querySelector(".glyph-home__change-git")?.textContent,
+  ])).toEqual([["code", "a.ts", "src", "M"], ["code", "b.ts", "src", "M"], ["code", "c.ts", "src", "M"]]);
+  expect(changes.textContent).toContain("and 1 more in Source Control");
+  expect(everything()).not.toContain("README.md");
+  await act(async () => changes.click());
+  expect(actions.onOpenSourceControl).toHaveBeenCalledOnce();
   const previews = home().querySelectorAll(".glyph-home__shell");
   expect(previews).toHaveLength(1);
   expect(previews[0].textContent).toContain("npm test");
@@ -261,4 +272,30 @@ it("gives the sidebar Home's workspaces, connections and saved workflows, each o
   await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Open a folder"]')!.click());
   expect(actions.onOpenFolder).toHaveBeenCalledOnce();
   expect(actions.onNewTerminal).not.toHaveBeenCalled();
+});
+
+it("names untracked and conflicted changes as Files and the Working Set do, and gives every icon its feature's hue", async () => {
+  fx.root = "/work/glyph";
+  fx.git.status.mockResolvedValue([
+    { path: "notes.md", index: "?", work: "?", staged: false, unstaged: true, conflicted: false },
+    { path: "src/merge.ts", index: "U", work: "U", staged: false, unstaged: true, conflicted: true },
+  ]);
+  fx.statuses.set(1, status(1, { scope: "remote", host: "prod-1", cwd: "/srv/app" }));
+  fx.notes = [{ path: "/notes/Plan.md" }];
+  await render([tab(1, "deploy", leaf(1))]);
+  const changes = home().querySelector<HTMLButtonElement>(".glyph-home__changes")!;
+  expect(changes.getAttribute("aria-label")).toBe("Changed files: notes.md, untracked; src/merge.ts, conflict");
+  expect([...changes.querySelectorAll(".glyph-home__change-git")].map((letter) => letter.getAttribute("data-git"))).toEqual(["U", "!"]);
+  // A file at the top of the repository has an empty folder column, so the letters stay in line.
+  expect(changes.querySelector(".glyph-home__change-folder")?.textContent).toBe("");
+  const hue = (selector: string) => home().querySelector(selector)?.getAttribute("data-hue") ?? null;
+  expect(hue(".glyph-home__meta .glyph-home__icon")).toBe("scm");
+  expect(hue(".glyph-home__shell-head .glyph-home__icon")).toBe("connect");
+  // Generic actions stay slate; Open folder is a Files action and Ask Glyph carries its mark.
+  const actionHue = (label: string) => {
+    const action = button(label)!;
+    return action.querySelector(".glyph-home__mark") ? "mark" : action.querySelector(".glyph-home__icon")?.getAttribute("data-hue") ?? null;
+  };
+  expect(["New terminal", "Open folder", "Command Center", "Ask Glyph"].map(actionHue)).toEqual([null, "files", null, "mark"]);
+  expect(section("Pick up here").querySelector(".glyph-home__icon")?.getAttribute("data-hue")).toBe("notes");
 });
