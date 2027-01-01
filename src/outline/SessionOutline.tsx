@@ -86,6 +86,19 @@ const VIEWS: readonly { id: OutlineView; label: string }[] = [
 
 const px = (value: string) => parseFloat(value) || 0;
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Where focus goes when the panel hides with no terminal in front: into the
+ *  well, at the tab in front, or, where Home covers the tabs, at Home's
+ *  first control. Never left on the page's body. */
+function focusWell(): void {
+  const well = document.querySelector<HTMLElement>(".precision-content");
+  if (!well) return;
+  const reachable = (element: HTMLElement) => !element.closest("[inert], [aria-hidden='true'], [hidden]");
+  const tab = well.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  (tab && reachable(tab) ? tab : [...well.querySelectorAll<HTMLElement>(FOCUSABLE)].find(reachable))?.focus();
+}
+
 /** The shell gaps in the frame (Precision.css): its padding, the gap between
  *  the well and the panel, and any margins they keep. None of it is room. */
 function frameGaps(frame: Element, items: readonly (Element | null | undefined)[]): number {
@@ -313,7 +326,7 @@ export function SessionOutline({
           <HugeiconsIcon icon={groupsCollapsed ? ArrowDownDoubleIcon : ArrowUpDoubleIcon} size={16} strokeWidth={1.75} aria-hidden />
         </button>}
         <button type="button" className="session-outline-icon" aria-label="Hide session outline" title="Hide session outline"
-          onClick={() => { closeSessionOutline(); focusTerminal(); }}>
+          onClick={() => { closeSessionOutline(); if (terminal) focusTerminal(); else focusWell(); }}>
           <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </header>

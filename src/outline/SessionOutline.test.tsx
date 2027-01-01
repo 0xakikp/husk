@@ -476,6 +476,29 @@ describe("Outline and Working Set, one contextual panel", () => {
     expect(focusTerminal).not.toHaveBeenCalled();
   });
 
+  it("hands focus to the well when it hides with no terminal in front: the tab in front, or Home's first control", async () => {
+    const well = document.createElement("div");
+    well.className = "precision-content";
+    well.innerHTML = '<div class="test-tabs"><div role="tablist"><div role="tab" aria-selected="false" tabindex="-1">ledger</div>'
+      + '<div role="tab" aria-selected="true" tabindex="0">transfer.js</div></div></div>'
+      + '<div aria-hidden="true"><button type="button">Hidden layer</button></div>'
+      + '<section aria-label="Home"><button type="button">Open folder</button></section>';
+    document.body.append(well);
+    try {
+      await render({ leafId: null, viewActive: false });
+      await act(async () => button("Hide session outline")!.click());
+      expect(getSessionOutline().open).toBe(false);
+      expect(document.activeElement?.textContent).toBe("transfer.js");
+      // Home covers the tabs and the layers: its first control takes focus.
+      well.querySelector(".test-tabs")!.setAttribute("inert", "");
+      await act(async () => { showSessionOutline(); });
+      expect(outline().hidden).toBe(false);
+      await act(async () => button("Hide session outline")!.click());
+      expect(document.activeElement?.textContent).toBe("Open folder");
+      expect(focusTerminal).not.toHaveBeenCalled();
+    } finally { well.remove(); }
+  });
+
   it("keeps a terminal's outline mounted while another tab is in front, and reads Git only for the view in sight", async () => {
     await render();
     const input = host.querySelector<HTMLInputElement>(".session-outline-search input")!;
