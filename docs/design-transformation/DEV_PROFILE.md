@@ -24,7 +24,7 @@ worktree or its parent `node_modules` (see [workflow](WORKFLOW.md)).
 then `tauri build --debug --no-bundle` with a generated config overlay
 (`.glyph-dev/tauri.dev.json`: frontend path, window title "Glyph", no bundling or
 updater artifacts). The debug binary is copied into a wrapper bundle with the
-Obsidian icon. No dev server or port is used, so it does not conflict with a
+Porcelain icon. No dev server or port is used, so it does not conflict with a
 running `pnpm tauri dev` on 1430. `.glyph-dev/` is ignored by Git.
 
 ## Isolation contract

@@ -23,8 +23,15 @@ for (const f of [
   fs.copyFileSync(source + f + ".svg", "master/" + f + ".svg");
 for (const name of ["activity", "startup"])
   fs.copyFileSync(source + name + ".mp4", "motion/" + name + ".mp4");
-const app = read("master/obsidian.svg"),
+// 1.0.0 ships the approved Porcelain finish (finishes/README.md): obsidian.svg's
+// symbol, plate geometry and <=32 px open counters on a white plate. master/
+// keeps obsidian.svg as the Round 02 original; porcelain.svg and small.svg are
+// the production app icon masters.
+const app = read("finishes/porcelain.svg"),
+  small = read("finishes/porcelain-small.svg"),
   mark = read("master/symbol.svg");
+write("master/porcelain.svg", app);
+write("master/small.svg", small);
 const render = (s, w) =>
   new Resvg(s, {
     font: { loadSystemFonts: false },
@@ -32,13 +39,6 @@ const render = (s, w) =>
   })
     .render()
     .asPng();
-// At small sizes widen the gap between strokes, without changing plate size.
-const small = app
-  .replace("M7 68", "M7 64")
-  .replace("H59L39", "H55L35")
-  .replace("M93 31", "M93 35")
-  .replace("H31L51", "H35L55");
-write("master/small.svg", small);
 const icon = (n) => render(n <= 32 ? small : app, n);
 const inv = [];
 for (const name of fs
@@ -61,7 +61,7 @@ for (const name of fs
 }
 write(
   "sizes.tsv",
-  ["PNG\tPixels\tHUSK face\tGlyph face", ...inv].join("\n") + "\n",
+  ["PNG\tPixels\tProduction face\tExport face", ...inv].join("\n") + "\n",
 );
 const tile = app.replace(
   'viewBox="0 0 1024 1024"',

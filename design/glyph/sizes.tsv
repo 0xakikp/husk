@@ -1,15 +1,15 @@
-PNG	Pixels	HUSK face	Glyph face
-128x128.png	128	104	105
-128x128@2x.png	256	209	210
+PNG	Pixels	Production face	Export face
+128x128.png	128	105	104
+128x128@2x.png	256	210	208
 32x32.png	32	26	26
 Square107x107Logo.png	107	87	87
 Square142x142Logo.png	142	116	116
-Square150x150Logo.png	150	123	122
+Square150x150Logo.png	150	122	122
 Square284x284Logo.png	284	232	232
 Square30x30Logo.png	30	24	24
-Square310x310Logo.png	310	254	254
+Square310x310Logo.png	310	254	252
 Square44x44Logo.png	44	36	36
-Square71x71Logo.png	71	58	59
+Square71x71Logo.png	71	59	59
 Square89x89Logo.png	89	73	73
-StoreLogo.png	50	41	40
-icon.png	512	419	420
+StoreLogo.png	50	40	40
+icon.png	512	420	418

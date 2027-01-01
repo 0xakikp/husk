@@ -9,7 +9,7 @@ cd "$(git rev-parse --show-toplevel)"   # the design-lab.local worktree
 scripts/glyph-dev.sh run        # build (~80 s warm) and open "Glyph Dev"
 ```
 
-You get the **real production app** (src/, src-tauri/) as a debug build in a Dock app with the Obsidian icon, the Glyph lockup and Carbon. The terminal, files, editor, Git, AI, Docker/K8s/SSH and tools are all the production implementations. Isolation: `~/.glyph-dev/home` as HOME, a separate WebKit store, `glyph-dev.*` Keychain services, no self-update, no crash reports. Your preferences are **copied** once and set to Carbon. Details and reset instructions: [DEV_PROFILE.md](DEV_PROFILE.md).
+You get the **real production app** (src/, src-tauri/) as a debug build in a Dock app with the Porcelain icon, the Glyph lockup and Carbon. The terminal, files, editor, Git, AI, Docker/K8s/SSH and tools are all the production implementations. Isolation: `~/.glyph-dev/home` as HOME, a separate WebKit store, `glyph-dev.*` Keychain services, no self-update, no crash reports. Your preferences are **copied** once and set to Carbon. Details and reset instructions: [DEV_PROFILE.md](DEV_PROFILE.md).
 
 ## 2. Commits (local, `design/transformation`)
 
@@ -26,7 +26,7 @@ No push, tag, release, version change, installed-app change, identifier/storage/
 
 | Surface | Production component | Change |
 |---|---|---|
-| Application icon | Dev wrapper `Info.plist` → `design/glyph/icons/icon.icns` | Obsidian in Dock and App Switcher. `src-tauri/icons` is deliberately unchanged until naming clearance (glyph README). |
+| Application icon | Dev wrapper `Info.plist` → `design/glyph/icons/icon.icns` | Porcelain in Dock and App Switcher. `src-tauri/icons` holds the same export, pinned by `src/releaseIdentity.test.ts` (glyph README). |
 | Title bar / header | `shell/AppHeader.tsx` | Lockup from master vectors (tested verbatim); drag region preserved; Ask Glyph with mark. Carbon: 49 px, CORE search field. |
 | Primary navigation | `sidebar/SidebarRail` | Carbon: borderless, raised selection, Glyph motion tokens. |
 | Workspace shell | `App.tsx` `.precision-content` | Carbon: terminal/editor column as one canvas well with a soft edge. |
