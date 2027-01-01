@@ -946,7 +946,7 @@ export function NotesView({
                     className="panel-header-action notes-icon-action rounded text-muted-foreground transition-colors hover:text-foreground"
                     aria-label="What is this?"
                   >
-                    <HugeiconsIcon icon={InformationCircleIcon} size={16} strokeWidth={1.75} />
+                    <HugeiconsIcon icon={InformationCircleIcon} size={16} />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent
@@ -1012,7 +1012,7 @@ export function NotesView({
                 title="New note"
                 aria-label="New note"
               >
-                <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
+                <HugeiconsIcon icon={PlusSignIcon} size={16} />
               </button>
             </>
           }

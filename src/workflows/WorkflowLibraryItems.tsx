@@ -63,15 +63,15 @@ export function WorkflowLibraryItems(props: Props) {
     return <HuskContextMenu key={`${kind}:${value.id}`}>
       <HuskContextMenuTrigger asChild><div className="wf-library-item" data-item-id={value.id} data-item-kind={label} onContextMenu={(event) => event.stopPropagation()}>
         <button type="button" className="wf-library-action wf-library-review" title={kind === "script" ? "Review & run local script" : "Review & run"} aria-label={"Review & run " + value.name}
-          onClick={() => item.kind === "workflow" ? props.onRun(item.value) : props.onRunScript(item.value)}><HugeiconsIcon icon={PlayIcon} size={16} strokeWidth={1.8} /></button>
+          onClick={() => item.kind === "workflow" ? props.onRun(item.value) : props.onRunScript(item.value)}><HugeiconsIcon icon={PlayIcon} size={16} /></button>
         <div className="wf-library-meta">
           <span className="wf-library-name" title={value.name}>{value.name}</span>
           <span className="wf-library-detail" title={item.kind === "script" ? item.value.path : label === "command" ? item.value.steps[0] : undefined}>{item.kind === "script" ? item.value.path : label === "command" ? "Terminal shell" : `${item.value.steps.length} step${item.value.steps.length === 1 ? "" : "s"}`}</span>
         </div>
         <div className="wf-library-item-actions">
-          <button type="button" className="wf-library-action" aria-label={pinLabel} title={pinLabel} aria-pressed={pinnedItem} onClick={pin}><HugeiconsIcon icon={pinnedItem ? PinOffIcon : PinIcon} size={16} strokeWidth={1.8} /></button>
-          {item.kind === "workflow" ? <button type="button" className="wf-library-action" title={"Edit " + label} aria-label={"Edit " + value.name} onClick={() => props.onEdit(item.value)}><HugeiconsIcon icon={Edit02Icon} size={16} strokeWidth={1.8} /></button>
-            : <button type="button" className="wf-library-action" disabled={!props.onOpenScript} title="Open original file" aria-label={"Open " + value.name} onClick={() => item.kind === "script" && props.onOpenScript?.(item.value)}><HugeiconsIcon icon={File02Icon} size={16} strokeWidth={1.8} /></button>}
+          <button type="button" className="wf-library-action" aria-label={pinLabel} title={pinLabel} aria-pressed={pinnedItem} onClick={pin}><HugeiconsIcon icon={pinnedItem ? PinOffIcon : PinIcon} size={16} /></button>
+          {item.kind === "workflow" ? <button type="button" className="wf-library-action" title={"Edit " + label} aria-label={"Edit " + value.name} onClick={() => props.onEdit(item.value)}><HugeiconsIcon icon={Edit02Icon} size={16} /></button>
+            : <button type="button" className="wf-library-action" disabled={!props.onOpenScript} title="Open original file" aria-label={"Open " + value.name} onClick={() => item.kind === "script" && props.onOpenScript?.(item.value)}><HugeiconsIcon icon={File02Icon} size={16} /></button>}
         </div>
         {run && <div className="wf-library-run" data-phase={run.phase}>
           <span title={new Date(run.submittedAt).toLocaleString()}>{workflowRunLabel(run)} · {relativeTime(run.completedAt ?? run.submittedAt, now)}</span>

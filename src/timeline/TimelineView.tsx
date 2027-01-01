@@ -352,7 +352,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               aria-label="Create workflow from Timeline commands"
               aria-pressed={selectingCommands}
             >
-              <HugeiconsIcon icon={WorkflowCircle01Icon} size={16} strokeWidth={1.7} />
+              <HugeiconsIcon icon={WorkflowCircle01Icon} size={16} strokeWidth={1.75} />
             </button>
             <TooltipProvider delayDuration={200}>
               <Tooltip>
@@ -381,7 +381,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
               aria-expanded={confirmClear}
               className="panel-header-action text-muted-foreground transition-colors hover:text-destructive"
             >
-              <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.7} />
+              <HugeiconsIcon icon={Delete02Icon} size={16} strokeWidth={1.75} />
             </button>
           </>
         }
@@ -407,7 +407,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         </div>
         {/* The shared inline search field (glyph.css "Search"), as Files' is. */}
         <div className="glyph-search timeline-search">
-          <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.8} className="glyph-search-icon" aria-hidden="true" />
+          <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.75} className="glyph-search-icon" aria-hidden="true" />
           <input type="search" aria-label="Search loaded timeline events" placeholder="Search loaded events…" value={search}
             onChange={(event) => { setSearch(event.target.value); setSelectedCommandIds(new Set()); }}
             className="glyph-search-input" />

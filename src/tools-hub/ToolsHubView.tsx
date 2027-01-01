@@ -158,7 +158,7 @@ export function ToolsHubView({ active = true, onSelectView, onTypeCommand, onOpe
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label="Tools options" className="tools-hub-menu-button panel-header-action">
-              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} strokeWidth={1.75} />
+              <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="border border-border">
