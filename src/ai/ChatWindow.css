@@ -16,7 +16,8 @@
 .chat-popout svg { flex-shrink: 0; }
 .chat-popout header { padding: 7px 12px 7px var(--gutter); border-bottom: 1px solid var(--border); gap: 3px; }
 .popout-title { flex: 1; min-width: 0; gap: 9px; }
-.popout-title svg { color: var(--text-muted); }
+/* The chat's folder: the files hue (semantic colour); its path is the title. */
+.popout-title svg { color: var(--glyph-hue-files, var(--text-muted)); }
 .popout-title strong, .chat-popout summary span:first-of-type, .popout-snippet-bar > span {
   overflow: hidden;
   white-space: nowrap;
@@ -48,7 +49,33 @@
   outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
   outline-offset: calc(var(--glyph-focus-width) * -1);
 }
-.chat-popout aside { padding: 6px 12px; background: var(--bg-2); font-size: 12px; }
+/* Notes about the window (privacy) and the composer (why sending waits):
+   a quiet band or line on the canvas, with the approval card's warning rule
+   where something needs attention. No grey blocks, so Pitch Black stays black. */
+.chat-popout > aside {
+  padding: 7px var(--gutter);
+  border-bottom: var(--glyph-border-width, 1px) solid var(--glyph-edge-faint, var(--border));
+  color: var(--glyph-secondary, var(--text-muted));
+  font: var(--glyph-type-small, 12px)/1.45 var(--glyph-ui, var(--font-sans));
+}
+.chat-popout footer > aside {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-warn-surface, transparent);
+  box-shadow: inset 2px 0 0 var(--glyph-warn, currentColor);
+  color: var(--glyph-text, var(--text));
+  font: var(--glyph-type-small, 12px)/1.45 var(--glyph-ui, var(--font-sans));
+  overflow-wrap: anywhere;
+}
+.chat-popout article aside {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--glyph-radius-md);
+  background: var(--glyph-ask-code, var(--bg-2));
+  color: var(--glyph-secondary, var(--text-muted));
+  font-size: var(--glyph-type-small, 12px);
+}
 .popout-thread {
   flex: 1;
   min-height: 0;
@@ -66,8 +93,8 @@
    the field's edge where the appearance draws one), with no label or rule;
    replies are open text under Glyph's accent author line. */
 .popout-thread { line-height: 1.64; }
-.popout-author { margin-bottom: 6px; color: var(--glyph-accent, var(--primary)); font: 600 13px/1.2 var(--glyph-ui, var(--font-sans)); letter-spacing: -0.005em; }
-.popout-question, .popout-thread .wb-md { white-space: pre-wrap; }
+.popout-author { margin-bottom: 6px; color: var(--glyph-accent, var(--primary)); font: var(--glyph-weight-strong, 600) var(--glyph-type-row, 13px)/1.2 var(--glyph-ui, var(--font-sans)); letter-spacing: -0.005em; }
+.popout-question { white-space: pre-wrap; }
 .popout-thread article[data-user="true"] { display: flex; flex-direction: column; align-items: flex-end; }
 .popout-question {
   box-sizing: border-box;
@@ -80,21 +107,36 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.popout-thread .wb-md-gap { height: 10px; }
-.popout-thread .wb-md-heading { color: var(--text-strong); font-size: 14px; margin-bottom: 5px; }
-.popout-thread .wb-md-li { display: flex; gap: 8px; margin: 3px 0; }
-.popout-thread .wb-md-marker { color: var(--primary); flex: none; }
-.popout-thread blockquote { padding-left: 10px; border-left: 2px solid var(--border-2); color: var(--text-muted); }
-.popout-thread .wb-inline-code {
-  font: 12px/1.5 var(--font-mono);
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  color: var(--text-strong);
-  border-radius: var(--glyph-radius-xs);
-  padding: 1px 4px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+/* Reply text (lists, tables, code spans, quotes) is MarkdownText.css, shared
+   with the docked chat, so both windows read the same. */
+/* Empty and connecting: the docked chat's mark, question and hint. */
+.popout-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+  margin: 12vh auto 0;
+  padding: 0 8px;
+  text-align: center;
 }
+.popout-empty .glyph-activity { margin-bottom: 4px; color: var(--glyph-hue-glyph, var(--glyph-accent, var(--primary))); }
+.popout-empty p { margin: 0; }
+.popout-empty-title { color: var(--glyph-text, var(--text)); font: var(--glyph-weight-strong, 600) var(--glyph-type-title, 15px)/1.35 var(--glyph-ui, var(--font-sans)); letter-spacing: -0.01em; }
+.popout-empty-sub { color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-row, 13px)/1.5 var(--glyph-ui, var(--font-sans)); }
+/* A reply's state, in the docked chat's words: Reading, then the notice of a
+   stopped or failed reply with its mark, in the warning tone. */
+.popout-status { margin: 0; color: var(--glyph-secondary, var(--text-muted)); font-size: var(--glyph-type-small, 12px); }
+.popout-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--glyph-text, var(--text));
+  font: var(--glyph-type-small, 12px)/1.5 var(--glyph-ui, var(--font-sans));
+  overflow-wrap: anywhere;
+}
+.popout-notice svg { flex: none; margin-top: 2px; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); color: var(--glyph-status-warning, var(--glyph-warn, currentColor)); }
 /* Code as in the docked chat: the code tone in a contained block traced by
    the faintest edge, and one quiet label row. */
 .popout-snippet {
@@ -125,7 +167,7 @@
 .popout-snippet [data-sign="+"] { color: var(--status-success); }
 .popout-snippet [data-sign="-"] { color: var(--status-error); }
 .chat-popout footer { box-sizing: border-box; width: 100%; padding: 0 var(--gutter) 14px; }
-.chat-popout details { max-height: 18vh; overflow: auto; padding: 8px 2px; font-size: 11px; color: var(--text-muted); }
+.chat-popout details { max-height: 18vh; overflow: auto; padding: 8px 2px; font-size: var(--glyph-type-meta, 11px); color: var(--glyph-secondary, var(--text-muted)); }
 .chat-popout summary { cursor: pointer; }
 /* The summary shows its own chevron icon. */
 .chat-popout summary::before { content: none; }
@@ -180,9 +222,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  color: var(--glyph-secondary, var(--text-muted));
+  font-size: var(--glyph-type-meta, 11px);
   font-weight: 400;
-  opacity: 0.6;
 }
 .chat-popout .popout-task {
   display: grid;
@@ -202,8 +244,8 @@
 .chat-popout .popout-task-bar span {
   display: block;
   height: 100%;
-  background: var(--accent, #9fd6a8);
-  transition: width 240ms ease;
+  background: var(--glyph-accent, var(--accent));
+  transition: width var(--motion-normal) var(--motion-ease);
 }
 /* Waiting for review: the docked approval card's material and warning rule. */
 .chat-popout .popout-review {

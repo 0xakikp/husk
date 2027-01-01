@@ -41,9 +41,14 @@
 }
 :root[data-glyph] .composer-title {
   gap: 8px;
-  font: 560 14px/1.3 var(--glyph-ui);
+  font: var(--glyph-weight-strong) var(--glyph-type-title)/1.3 var(--glyph-ui);
+  letter-spacing: -0.01em;
   color: var(--glyph-text);
 }
+/* The Ask identity mark takes the signature mint (semantic colour); while a
+   request waits for review it keeps the review tone. Reply author lines
+   keep the accent. */
+:root[data-glyph] .composer-title .glyph-activity:not([data-state="review"]) { color: var(--glyph-hue-glyph); }
 
 /* Transcript · N .reading 15/1.64 (the conversation size preference wins). */
 :root[data-glyph] .composer-messages {
@@ -114,9 +119,11 @@
   border-bottom: 0;
   background: none;
 }
+/* The language as written (sh, tsx), as in the detached window. */
 :root[data-glyph] .composer-code-header .lang {
-  font: 560 11px var(--glyph-ui);
-  letter-spacing: 0.04em;
+  font: var(--glyph-weight-medium) var(--glyph-type-meta) var(--glyph-ui);
+  letter-spacing: 0.02em;
+  text-transform: none;
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .composer-code-pre { padding: 2px 12px 12px; line-height: 1.55; }
@@ -129,7 +136,7 @@
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: none;
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   color: var(--glyph-secondary);
   transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
@@ -138,12 +145,12 @@
   padding: 0 8px;
   background: color-mix(in srgb, var(--glyph-accent) 14%, transparent);
   color: var(--glyph-accent);
-  font-weight: 560;
+  font-weight: var(--glyph-weight-medium);
 }
 :root[data-glyph] .composer-run-btn:hover { background: color-mix(in srgb, var(--glyph-accent) 22%, transparent); }
 :root[data-glyph] :is(.composer-code-header-btn, .composer-run-btn):active { background: color-mix(in srgb, var(--glyph-text) 8%, var(--glyph-raised)); }
 :root[data-glyph] :is(.composer-run-target, .composer-code-manual) {
-  font: 11px/1.3 var(--glyph-ui);
+  font: var(--glyph-type-meta)/1.3 var(--glyph-ui);
   color: var(--glyph-secondary);
 }
 /* Save menu rows: the menu height, inset in the card so corners nest. */
@@ -158,7 +165,7 @@
    it) the model follow as quiet provenance. */
 :root[data-glyph] .msg-role-ai {
   flex: none;
-  font: 600 13px/1.2 var(--glyph-ui);
+  font: var(--glyph-weight-strong) var(--glyph-type-row)/1.2 var(--glyph-ui);
   letter-spacing: -0.005em;
   text-transform: none;
   color: var(--glyph-accent);
@@ -166,15 +173,20 @@
 :root[data-glyph] .msg-meta,
 :root[data-glyph] .msg-time {
   font-family: var(--glyph-ui);
-  font-size: 12px;
+  font-size: var(--glyph-type-small);
   color: var(--glyph-secondary);
+}
+/* Times are metadata: the smallest step, in figures that do not jitter. */
+:root[data-glyph] .msg-time {
+  font-size: var(--glyph-type-meta);
+  font-variant-numeric: tabular-nums;
 }
 :root[data-glyph] .msg-act {
   gap: 5px;
   min-height: var(--glyph-control-sm);
   padding: 0 7px;
   border-radius: var(--glyph-radius-sm);
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   color: var(--glyph-secondary);
   transition: background var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
@@ -198,7 +210,7 @@
 /* The reply's provenance line (model, how it ran, its context) on the
    interface face, quiet until pointed at. */
 :root[data-glyph] .ai-reply-trace-summary {
-  font: 12px/1.3 var(--glyph-ui);
+  font: var(--glyph-type-small)/1.3 var(--glyph-ui);
   color: var(--glyph-secondary);
   transition: color var(--glyph-press) var(--glyph-ease);
 }
@@ -223,15 +235,32 @@
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: none;
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   color: var(--glyph-secondary);
   transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
 :root[data-glyph] .msg-details-toggle:hover { background: var(--glyph-raised); color: var(--glyph-text); }
+/* A stopped or failed reply: its notice beside the warning mark, in words,
+   on the reply's own column rather than a coloured card. */
+:root[data-glyph] .msg-block .msg-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--glyph-icon-gap);
+  margin: var(--glyph-space-2) 0 0;
+  color: var(--glyph-text);
+  font: var(--glyph-type-small)/1.5 var(--glyph-ui);
+}
+:root[data-glyph] .msg-block .msg-notice svg {
+  flex: none;
+  width: var(--glyph-icon-sm);
+  height: var(--glyph-icon-sm);
+  margin-top: 2px;
+  color: var(--glyph-status-warning);
+}
 
 /* Auto follow-up row: the same small controls as the reply actions. */
 :root[data-glyph] .composer-followup {
-  font: 12px/1.5 var(--glyph-ui);
+  font: var(--glyph-type-small)/1.5 var(--glyph-ui);
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .composer-followup label { gap: var(--glyph-icon-gap); color: var(--glyph-text); }
@@ -243,7 +272,7 @@
   border-radius: var(--glyph-radius-sm);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
 :root[data-glyph] .composer-followup button:hover:not(:disabled) {
@@ -263,26 +292,29 @@
   font-family: var(--glyph-ui);
   animation: glyph-ask-enter var(--glyph-change) var(--glyph-ease);
 }
-:root[data-glyph] .wb-empty-glyph { color: var(--glyph-accent); }
+:root[data-glyph] .wb-empty-glyph { color: var(--glyph-hue-glyph); }
 :root[data-glyph] .wb-empty-title {
-  font: 560 17px/1.35 var(--glyph-ui);
+  font: var(--glyph-weight-strong) var(--glyph-type-title)/1.35 var(--glyph-ui);
   letter-spacing: -0.01em;
   color: var(--glyph-text);
 }
 :root[data-glyph] .wb-empty-sub {
-  font: 13px/1.5 var(--glyph-ui);
+  max-width: 44ch;
+  font: var(--glyph-type-row)/1.5 var(--glyph-ui);
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .composer-prompt-template-btn {
   gap: 6px;
-  min-height: 30px;
+  min-height: var(--glyph-control-md);
   padding: 0 10px;
   border: 0;
-  border-radius: var(--glyph-radius-md);
+  border-radius: var(--glyph-radius-sm);
   background: var(--glyph-raised);
   color: var(--glyph-text);
-  font: 13px var(--glyph-ui);
+  font: var(--glyph-type-row) var(--glyph-ui);
+  transition: background-color var(--glyph-press) var(--glyph-ease);
 }
+:root[data-glyph] .composer-prompt-template-btn:hover { background: color-mix(in srgb, var(--glyph-text) 7%, var(--glyph-raised)); }
 
 /* Input column · N .command: centred, padding 6 0 15. */
 :root[data-glyph] .composer-input-wrapper {
@@ -296,7 +328,7 @@
   gap: 8px;
   min-height: 0;
   padding: 0 6px;
-  font: 13px/1.4 var(--glyph-ui);
+  font: var(--glyph-type-row)/1.4 var(--glyph-ui);
   color: var(--glyph-secondary);
 }
 :root[data-glyph] .ask-activity:not(:empty) {
@@ -340,7 +372,7 @@
   border-radius: var(--glyph-radius-sm);
   background: var(--glyph-chip);
   color: var(--glyph-chip-text);
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   text-decoration: none;
   animation: glyph-ask-enter var(--glyph-change) var(--glyph-ease);
 }
@@ -434,7 +466,7 @@
   border-radius: var(--glyph-radius-sm);
   background: none;
   color: var(--glyph-secondary);
-  font: 12px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   transition: background-color var(--glyph-press) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
 /* Icons on the scale: the toolbar's icon button at md, a chevron or a Send
@@ -477,7 +509,7 @@
   background: color-mix(in srgb, var(--glyph-accent) 8%, var(--glyph-selection));
   color: var(--glyph-accent);
 }
-/* Send · N .send: accent fill, ink text, 580. Stop stays neutral: stopping is
+/* Send · N .send: accent fill, ink text, the button weight. Stop stays neutral: stopping is
    ordinary, not destructive. Only colours change between the two. */
 :root[data-glyph] .composer-send-btn {
   gap: 5px;
@@ -487,7 +519,7 @@
   border-radius: var(--glyph-radius-md) !important;
   background: var(--glyph-accent);
   color: var(--glyph-ink);
-  font: 580 13px var(--glyph-ui);
+  font: var(--glyph-weight-medium) var(--glyph-type-row) var(--glyph-ui);
   transition: background var(--glyph-change) var(--glyph-ease), color var(--glyph-change) var(--glyph-ease);
 }
 :root[data-glyph] .composer-send-btn:hover:not(:disabled) { background: var(--glyph-accent-hover); }
@@ -508,7 +540,7 @@
 /* Reading indicator inside a pending reply. */
 :root[data-glyph] .composer-loading {
   gap: 8px;
-  font: 13px var(--glyph-ui);
+  font: var(--glyph-type-small) var(--glyph-ui);
   color: var(--glyph-secondary);
 }
 

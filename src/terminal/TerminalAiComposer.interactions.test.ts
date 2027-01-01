@@ -231,3 +231,11 @@ it("keeps Maximize and Restore in the persistent full-chat header, and guards Es
     expect(escape, guard).toContain(guard);
   }
 });
+
+it("offers only Ask again on a reply that failed before any words, and states its notice beside a mark", () => {
+  const foot = source.slice(source.indexOf('{!msg.streaming && <div className="msg-block-foot">'), source.indexOf("</div>}", source.indexOf('{!msg.streaming && <div className="msg-block-foot">')));
+  expect(foot).toContain("{(isUser || msg.content.trim()) && <button");
+  expect(foot).toContain("{!msg.streaming && msg.content.trim() && (");
+  expect(foot).toContain('aria-label="Ask again"');
+  expect(source).toContain('<p className="composer-workflow-status msg-notice" role="status">');
+});

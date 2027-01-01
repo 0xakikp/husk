@@ -62,3 +62,27 @@ describe("Ask Glyph Carbon treatment", () => {
     expect(css).not.toMatch(/blur\(|backdrop-filter|glow/);
   });
 });
+
+describe("Ask Glyph identity, states and type", () => {
+  const block = (selector: string) => rules.find((rule) => rule.selector === selector)?.block ?? "";
+  it("marks Ask's identity in the signature mint while reply authors keep the accent", () => {
+    expect(block(':root[data-glyph] .composer-title .glyph-activity:not([data-state="review"])')).toContain("color: var(--glyph-hue-glyph)");
+    expect(block(":root[data-glyph] .wb-empty-glyph")).toContain("color: var(--glyph-hue-glyph)");
+    expect(block(":root[data-glyph] .msg-role-ai")).toContain("color: var(--glyph-accent)");
+  });
+
+  it("shows a stopped or failed reply's notice in words beside the warning mark, not as a coloured card", () => {
+    const notice = block(":root[data-glyph] .msg-block .msg-notice");
+    expect(notice).toContain("color: var(--glyph-text)");
+    expect(notice).not.toMatch(/background|border/);
+    expect(block(":root[data-glyph] .msg-block .msg-notice svg")).toContain("color: var(--glyph-status-warning)");
+  });
+
+  it("sets transcript chrome on the shared type scale, with the off-scale sizes retired", () => {
+    expect(block(":root[data-glyph] .composer-title")).toContain("var(--glyph-type-title)");
+    expect(block(":root[data-glyph] .wb-empty-title")).toContain("var(--glyph-type-title)");
+    expect(block(":root[data-glyph] .msg-time")).toContain("var(--glyph-type-meta)");
+    expect(block(":root[data-glyph] .composer-code-header .lang")).toContain("text-transform: none");
+    expect(body).not.toMatch(/\b(?:11\.5|17)px|\b(?:560|580|620)\b/);
+  });
+});

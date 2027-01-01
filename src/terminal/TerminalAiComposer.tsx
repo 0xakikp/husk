@@ -303,7 +303,7 @@ function CollapsibleMarkdownText({ text, workspaceRoot, full = false, streaming 
         className="msg-details-toggle"
         onClick={() => setExpanded((value) => !value)}
       >
-        {expanded ? "collapse answer" : "show full answer"}
+        {expanded ? "Collapse answer" : "Show full answer"}
       </button>
     </div>
   );
@@ -3859,7 +3859,7 @@ export function TerminalAiComposer({
                             aria-label="Save response to Vault"
                             title="Save or append to a Vault note"
                           >
-                            <HugeiconsIcon icon={NotebookIcon} size={10} strokeWidth={1.7} />
+                            <HugeiconsIcon icon={NotebookIcon} size={12} strokeWidth={1.7} aria-hidden="true" />
                           </button>
                         )}
                         <button
@@ -3910,12 +3910,18 @@ export function TerminalAiComposer({
                     </>
                   )}
                 </div>
-                {msg.notice && <p className="composer-workflow-status" role="status">{msg.notice}</p>}
+                {/* A stopped or failed reply says so beside its mark, in words. */}
+                {msg.notice && <p className="composer-workflow-status msg-notice" role="status">
+                  <HugeiconsIcon icon={Alert02Icon} size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{msg.notice}</span>
+                </p>}
                 <div className={cn("msg-block-after", !isUser && msg.trace && "has-trace")}>
                   {!isUser && msg.trace && <AiReplyTraceRow trace={msg.trace} />}
                   {!msg.streaming && <div className="msg-block-foot">
                     {isUser && timeLabel && <span className="msg-time">{timeLabel}</span>}
-                    <button
+                    {/* A reply that failed before any words has nothing to copy
+                        or save; Ask again stays. */}
+                    {(isUser || msg.content.trim()) && <button
                       type="button"
                       onClick={() => copyMessage(msg.content, i)}
                       className="msg-act"
@@ -3924,7 +3930,7 @@ export function TerminalAiComposer({
                     >
                       <HugeiconsIcon icon={messageCopied ? Tick02Icon : Copy01Icon} size={12} strokeWidth={1.7} className="msg-act-icon" aria-hidden="true" />
                       <span className="msg-act-label">{messageCopied ? "Copied" : "Copy"}</span>
-                    </button>
+                    </button>}
                     {isUser ? (
                       <button
                         type="button"
@@ -3938,7 +3944,7 @@ export function TerminalAiComposer({
                       </button>
                     ) : (
                       <>
-                        {!msg.streaming && (
+                        {!msg.streaming && msg.content.trim() && (
                           <button
                             type="button"
                             onClick={(event) => openResponseActionsFromButton(event, msg.content, i)}

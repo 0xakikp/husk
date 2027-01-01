@@ -64,3 +64,14 @@ it("sends reviews to the main window instead of approving here", async () => {
   await act(async () => button("Review in Glyph").click());
   expect(win.emitted[win.emitted.length - 1]).toEqual({ type: "review" });
 });
+
+it("greets an empty conversation with the docked chat's question, and shows the wait while connecting", async () => {
+  await act(async () => win.push({ ...base, revision: 2, messages: [] }));
+  const empty = host.querySelector(".popout-empty")!;
+  expect(empty.querySelector(".popout-empty-title")?.textContent).toBe("What are you working on?");
+  expect(empty.getAttribute("role")).toBeNull();
+  await act(async () => root.render(null));
+  const { ChatWindow } = await import("./ChatWindow");
+  await act(async () => root.render(<ChatWindow />));
+  expect(host.querySelector('.popout-empty[role="status"]')?.textContent).toContain("Connecting to Glyph…");
+});

@@ -7,6 +7,7 @@ import { applyWindowChrome } from "../settings/windowChrome";
 import { getPrefs } from "../settings/preferences";
 import { CHAT_VIEW, CHAT_INPUT, type ChatInput, type ChatView } from "./popout";
 import { ComposerTip } from "../terminal/composerTip";
+import { GlyphActivity } from "../brand/GlyphActivity";
 import "./ChatWindow.css";
 
 export function ChatWindow() {
@@ -95,7 +96,13 @@ export function ChatWindow() {
       const el = e.currentTarget;
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     }}>
-      {!view ? "Connecting to Glyph…" : !view.messages.length ? "What can I help you with?" : null}
+      {/* The docked chat's empty state: the mark, one question and a hint.
+          While it connects, the mark shows the wait (static without motion). */}
+      {!view || !view.messages.length ? <div className="popout-empty" role={view ? undefined : "status"}>
+        <GlyphActivity state={view ? "idle" : "reading"} size={22} />
+        <p className="popout-empty-title">{view ? "What are you working on?" : "Connecting to Glyph…"}</p>
+        {view && <p className="popout-empty-sub">Ask about a command, its output or your project. Dock to attach files or change the workspace.</p>}
+      </div> : null}
       {view?.messages.map((m, i) => {
         if (m.role !== "assistant") return <ChatMessage key={i} {...m} />;
         // Ask again resends the question this reply answered, through the

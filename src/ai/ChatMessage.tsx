@@ -1,8 +1,8 @@
 import { BRAND } from "../brand/brand";
-import { GlyphMark } from "../brand/GlyphLogo";
+import { GlyphActivity } from "../brand/GlyphActivity";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, Copy01Icon, NotebookIcon, RepeatIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, ArrowDown01Icon, Copy01Icon, NotebookIcon, RepeatIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { parseComposerResponseParts } from "../terminal/composerResponseParts";
 import { MarkdownText } from "./MarkdownText";
@@ -25,7 +25,7 @@ function Snippet({ lang, code }: { lang: string; code: string }) {
   }
   return <div className="popout-snippet">
     <div className="popout-snippet-bar">
-      <span>{lang || "Code"}</span>
+      <span>{lang || "code"}</span>
       <button type="button" onClick={copy} title="Copy code" aria-live="polite">
         <HugeiconsIcon icon={feedback === "Copied" ? Tick02Icon : Copy01Icon} size={13} />
         {feedback || "Copy"}
@@ -87,10 +87,11 @@ export const ChatMessage = memo(function ChatMessage({
 }: ChatView["messages"][number] & ReplyActions) {
   const user = role === "user";
   /* As docked: the question's own surface, at the column's end, says whose it
-     is (the name stays for screen readers); replies carry Glyph's author line. */
+     is (the name stays for screen readers); replies carry Glyph's author line,
+     whose mark shows the reply's activity (static when motion is off). */
   return <article data-user={user}>
     {user ? <span className="sr-only">You</span> : <div className="popout-author">
-      <GlyphMark size={15} />
+      <GlyphActivity state={streaming ? (content.trim() ? "streaming" : "reading") : "idle"} size={14} />
       {BRAND.name}
     </div>}
     {user ? <div className="popout-question">{content}</div> :
@@ -100,8 +101,13 @@ export const ChatMessage = memo(function ChatMessage({
         const text = part.text.trim();
         return text && <MarkdownText key={index} text={text} />;
       })}
-    {streaming && !content && <span role="status">Thinking…</span>}
-    {notice && <aside>{notice}</aside>}
+    {/* The docked chat's words for the same states: Reading until the first
+        words arrive, and a stopped or failed reply's notice with its mark. */}
+    {streaming && !content && <p className="popout-status" role="status">Reading</p>}
+    {notice && <p className="popout-notice" role="status">
+      <HugeiconsIcon icon={Alert02Icon} size={14} strokeWidth={1.8} aria-hidden="true" />
+      <span>{notice}</span>
+    </p>}
     {!user && !streaming && content.trim() && <ReplyFooter content={content} provenance={provenance} onAskAgain={onAskAgain} onSaveNote={onSaveNote} />}
   </article>;
 });

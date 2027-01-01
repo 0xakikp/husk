@@ -71,3 +71,16 @@ it("sets the question on its own surface, named for screen readers only, and rep
   await act(async () => root.render(<ChatMessage role="assistant" content="Answer" />));
   expect(host.querySelector(".popout-author")?.textContent).toBe("Glyph");
 });
+
+it("says Reading until a reply's first words, and shows a stopped or failed reply's notice with its mark", async () => {
+  await act(async () => root.render(<ChatMessage role="assistant" content="" streaming />));
+  expect(host.querySelector('.popout-status[role="status"]')?.textContent).toBe("Reading");
+  expect(host.querySelector(".popout-author .glyph-activity")?.getAttribute("data-state")).toBe("reading");
+  await act(async () => root.render(<ChatMessage role="assistant" content="" notice="Synthetic provider error" />));
+  const notice = host.querySelector('.popout-notice[role="status"]')!;
+  expect(notice.textContent).toBe("Synthetic provider error");
+  expect(notice.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  // Nothing to copy or save in a reply that failed before any words.
+  expect(host.querySelector('[aria-label="Copy message"]')).toBeNull();
+  expect(host.querySelector(".popout-author .glyph-activity")?.getAttribute("data-state")).toBe("idle");
+});

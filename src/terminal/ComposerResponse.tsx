@@ -88,7 +88,8 @@ export function ComposerResponse({ text, messageKey, streaming = false, incomple
         </div>
           : enabled && shell && <span className="composer-code-manual" title={run.runnable ? undefined : run.reason}>review before running</span>}
       </div>
-      <pre className="composer-code-pre"><code>{part.lang === "diff" ? part.code.split("\n").map((line, lineIndex, lines) => <span key={lineIndex} className={line.startsWith("+") ? "composer-diff-line-add" : line.startsWith("-") ? "composer-diff-line-del" : undefined}>{line}{lineIndex < lines.length - 1 ? "\n" : ""}</span>) : part.code}</code></pre>
+      {/* Wide code scrolls inside its block; focusable, so the keyboard can too. */}
+      <pre className="composer-code-pre" tabIndex={0}><code>{part.lang === "diff" ? part.code.split("\n").map((line, lineIndex, lines) => <span key={lineIndex} className={line.startsWith("+") ? "composer-diff-line-add" : line.startsWith("-") ? "composer-diff-line-del" : undefined}>{line}{lineIndex < lines.length - 1 ? "\n" : ""}</span>) : part.code}</code></pre>
     </div>;
   })}</>;
 }

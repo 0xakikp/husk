@@ -19,6 +19,13 @@
    the text's baseline in a column of their own, quotes keep one quiet rule,
    and inline code and file references are chips on the field material,
    without an outline, that wrap with the sentence. */
+/* Structure, here rather than in the docked composer's sheet, so the
+   detached window (which loads only this one) lays replies out the same. */
+:root[data-glyph] .wb-md { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+:root[data-glyph] :is(.wb-md-p, .wb-md-li-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-glyph] .wb-md-li { display: flex; }
+:root[data-glyph] .wb-md-marker { flex: none; user-select: none; }
+:root[data-glyph] .wb-md-li-text { flex: 1 1 auto; min-width: 0; }
 :root[data-glyph] .wb-md-gap { height: 0.65em; }
 :root[data-glyph] .wb-md-heading {
   color: var(--glyph-text);
@@ -26,7 +33,7 @@
   line-height: 1.4;
   letter-spacing: -0.005em;
 }
-:root[data-glyph] .wb-md-heading strong { font-weight: 620; }
+:root[data-glyph] .wb-md-heading strong { font-weight: var(--glyph-weight-strong); }
 :root[data-glyph] .wb-md-heading:not(:first-child) { margin-top: 0.5em; }
 :root[data-glyph] .wb-md-li { align-items: baseline; gap: 0.5em; padding-left: 0.15em; }
 :root[data-glyph] .wb-md-li + .wb-md-li { margin-top: 0.15em; }
@@ -46,6 +53,7 @@
 }
 :root[data-glyph] .wb-inline-code {
   padding: 0.1em 0.38em;
+  font-family: var(--font-mono, var(--glyph-literal));
   border: 0;
   border-radius: var(--glyph-radius-xs);
   background: var(--glyph-chip);
