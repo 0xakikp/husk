@@ -239,3 +239,17 @@ it("offers only Ask again on a reply that failed before any words, and states it
   expect(foot).toContain('aria-label="Ask again"');
   expect(source).toContain('<p className="composer-workflow-status msg-notice" role="status">');
 });
+
+it("names every header control in the shared tooltip, labels Restore in words and keeps Taller apart from the AI tab", () => {
+  const actions = source.slice(source.indexOf('<div className="composer-header-actions">'), source.indexOf("{terminalWorkspaceMoved &&"));
+  expect(actions).not.toMatch(/\btitle=/);
+  expect(actions.match(/<ComposerTip side="bottom"/g)?.length).toBeGreaterThanOrEqual(8);
+  // Maximized, Restore is a word beside its glyph, with Escape and the Focus Mode chord.
+  expect(actions).toContain('{maximized && <span aria-hidden="true">Restore</span>}');
+  expect(actions).toContain("aria-keyshortcuts={maximized ? `Escape ${focusShortcutAria()}` : focusShortcutAria()}");
+  // The bottom dock's height toggle is a chevron and a pressed state, never
+  // a second full-screen glyph or a second "Expand chat".
+  expect(actions).toContain("icon={expanded ? ArrowDown01Icon : ArrowUp01Icon}");
+  expect(actions).toContain("aria-pressed={expanded}");
+  expect(actions).not.toContain('aria-label="Expand chat"');
+});

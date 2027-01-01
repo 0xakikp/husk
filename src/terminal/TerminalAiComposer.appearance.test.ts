@@ -152,3 +152,21 @@ it("gives conversation history the chat list's rows, heading voice and mint", ()
   expect(menu).not.toMatch(/size=\{10\}/);
   expect(menu).toContain('className="composer-session-menu-chats"');
 });
+
+it("draws the composer's menus as one floating menu with the shared rows, one focus ring and identity only on glyphs", () => {
+  for (const selector of [".composer-slash-palette", ".composer-agent-menu"]) {
+    expect(rule(selector)).toContain("border-radius: var(--glyph-radius-lg);");
+    expect(rule(selector)).toContain("padding: var(--glyph-float-inset);");
+  }
+  expect(rule(".model-switcher-option")).toContain("border-radius: var(--glyph-radius-sm);");
+  expect(rule(".model-switcher-option")).toContain("font-size: var(--glyph-type-row, 13px);");
+  expect(css).not.toMatch(/\.model-switcher-option[^{]*\{[^}]*translateX/);
+  // The shared ring (glyph.css) is the only one: no thinner composer ring.
+  expect(css).not.toContain(".composer-panel button:focus-visible");
+  expect(css).not.toMatch(/\.model-switcher-plan-info:focus-visible/);
+  expect(rule(".composer-icon-btn")).toContain("color: var(--glyph-icon-neutral");
+  expect(rule(".composer-maximize-btn.is-restore")).toContain("width: auto;");
+  expect(css).toContain(".composer-workspace-scope.is-remote .composer-workspace-scope-mark { color: var(--glyph-hue-connect");
+  expect(rule(".composer-scope-chip.is-elsewhere")).toContain("var(--glyph-status-warning");
+  expect(css).not.toMatch(/\.composer-scope-chip[^{]*\{[^}]*#[0-9a-f]{3,6}/i);
+});

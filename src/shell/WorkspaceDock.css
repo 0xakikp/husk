@@ -42,28 +42,31 @@
   overflow: hidden;
 }
 
+/* The dock's one control: a slate chevron on the control scale, brightening
+   on the pointer's action tone; focus is the shared ring (glyph.css). */
 .workspace-dock__toggle {
   display: inline-flex;
-  flex: 0 0 22px;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--glyph-control-sm, 24px);
+  height: var(--glyph-control-sm, 24px);
   padding: 0;
   border: 0;
-  border-radius: var(--glyph-radius-xs);
+  border-radius: var(--glyph-radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--glyph-icon-neutral, var(--text-muted));
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
+.workspace-dock__toggle svg { width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); }
 
 .workspace-dock__toggle:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--action-hover-fill, var(--hover));
+  color: var(--glyph-icon-strong, var(--text));
 }
 
-.workspace-dock__toggle:disabled { opacity: 0.45; cursor: default; }
-.workspace-dock__toggle:focus-visible { outline: var(--glyph-focus-width) solid var(--glyph-focus-color); outline-offset: calc(-1 * var(--glyph-focus-width)); }
+.workspace-dock__toggle:disabled { color: var(--glyph-icon-faint, var(--text-muted)); cursor: default; }
 
 .workspace-dock__resize {
   position: absolute;
@@ -83,10 +86,11 @@
   outline: none;
 }
 
+/* The focus ring's colour on the grip, without a glow. */
 .workspace-dock__resize:focus-visible::after {
   width: 72px;
-  background: color-mix(in srgb, var(--primary) 78%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 40%, transparent);
+  background: var(--glyph-focus-color, color-mix(in srgb, var(--primary) 78%, transparent));
+  box-shadow: none;
 }
 
 .workspace-dock__content {

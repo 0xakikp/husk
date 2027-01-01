@@ -220,7 +220,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
            would open off-screen. */
         <div
           ref={menuRef}
-          className="model-switcher-menu absolute bottom-full left-0 z-50 mb-1.5 min-w-[240px] overflow-y-auto rounded-lg border border-border/60 bg-background/95 py-1 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="model-switcher-menu absolute bottom-full left-0 z-50 mb-1.5 min-w-[240px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ maxHeight, ...(placement ? { left: placement.left, maxWidth: placement.maxWidth } : null) }}
         >
           <p className="model-switcher-scope">
@@ -241,19 +241,19 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
             </div>
           ) : null}
           {pendingSwitch ? null : usable.length === 0 ? (
-            <p className="px-2.5 py-2 text-[11.5px] text-muted-foreground">
+            <p className="model-switcher-empty">
               No provider configured — add a key in Settings → Models.
             </p>
           ) : (
             usable.map((p) => {
               const models = modelsFor(p, codexModels, provider.id === p.id ? currentModel : undefined);
               return (
-                <div key={p.id} className="py-0.5">
-                  <div className="px-2.5 py-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground/50 uppercase">
+                <div key={p.id} className="model-switcher-group" role="group" aria-label={p.kind === "cli" ? `${cliLabel(p)} · your subscription` : p.label}>
+                  <div className="model-switcher-group-label" aria-hidden="true">
                     {p.kind === "cli" ? `${cliLabel(p)} · your subscription` : p.label}
                   </div>
                   {p.kind === "cli" && (
-                    <p className="px-2.5 pb-1 text-[11.5px] leading-snug text-amber-500/80">
+                    <p className="model-switcher-note">
                       Same Glyph action policy — the signed-in CLI proposes,
                       then Glyph validates and runs enabled actions.
                     </p>
@@ -274,7 +274,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
                         aria-current={active ? "true" : undefined}
                       >
                         <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                        {active ? <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={1.9} className="shrink-0" aria-hidden="true" /> : null}
+                        {active ? <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={1.9} className="shrink-0" aria-hidden="true" /> : null}
                       </button>
                     );
                   })}
@@ -296,7 +296,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
           {!pendingSwitch && PROVIDERS.filter((p) => p.kind === "cli" && connectionEnabled(p.id) && !cliReady(p, cliAvailability)).map((p) => (
             /* Said plainly rather than showing a disabled row: the reason it is
                missing is actionable, and a greyed entry does not explain itself. */
-            <p key={p.id} className="border-t border-border/40 px-2.5 py-1.5 text-[11.5px] leading-snug text-muted-foreground/70">
+            <p key={p.id} className="model-switcher-help">
               {cliLoginHelp(p)}
             </p>
           ))}
@@ -307,14 +307,14 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
         <div
           ref={menuRef}
           role="status"
-          className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto rounded-lg border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ maxHeight, ...(placement ? { left: placement.left, maxWidth: placement.maxWidth } : null) }}
         >
-          <p className="m-0 text-[11px] font-semibold text-foreground">{CLI_SUBSCRIPTION_MODE.title}</p>
-          <p className="mt-1 text-[11.5px] leading-snug text-muted-foreground">{CLI_SUBSCRIPTION_MODE.summary}</p>
-          <p className="mt-2 text-[11.5px] leading-snug text-muted-foreground"><span className="text-foreground">You can: </span>{CLI_SUBSCRIPTION_MODE.works}</p>
-          <p className="mt-1 text-[11.5px] leading-snug text-muted-foreground"><span className="text-foreground">Kept safe: </span>{CLI_SUBSCRIPTION_MODE.safety}</p>
-          <p className="mt-2 text-[11.5px] leading-snug text-amber-500/90">{CLI_SUBSCRIPTION_MODE.apiNote}</p>
+          <p className="model-switcher-limits-title">{CLI_SUBSCRIPTION_MODE.title}</p>
+          <p>{CLI_SUBSCRIPTION_MODE.summary}</p>
+          <p><strong>You can: </strong>{CLI_SUBSCRIPTION_MODE.works}</p>
+          <p><strong>Kept safe: </strong>{CLI_SUBSCRIPTION_MODE.safety}</p>
+          <p>{CLI_SUBSCRIPTION_MODE.apiNote}</p>
         </div>
       )}
     </div>

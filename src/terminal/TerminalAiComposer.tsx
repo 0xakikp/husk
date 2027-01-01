@@ -9,7 +9,7 @@ import {
   PlusSignIcon,
   FullScreenIcon,
   MinimizeScreenIcon,
-  ArrowDownIcon,
+  ArrowUp01Icon,
   MessageMultiple02Icon,
   AttachmentSquareIcon,
   StopIcon,
@@ -136,6 +136,7 @@ import { heldOutputReason, mayAnalyzeAutomatically, nextComposerRunStep, notifyN
 import { CommandResultShare } from "./CommandResultShare";
 import { ComposerResponse } from "./ComposerResponse";
 import { ComposerTip } from "./composerTip";
+import { focusShortcutAria, focusShortcutLabel } from "../shell/focusMode";
 import { parseComposerResponseParts } from "./composerResponseParts";
 import { shq } from "../lib/shellQuote";
 import { useWorkspaceRoot } from "../workspace/store";
@@ -3391,19 +3392,20 @@ export function TerminalAiComposer({
               aria-expanded={workspaceScopeOpen}
               aria-label={`Chat workspace: ${remoteWorkspace ? remoteWorkspaceLabel(remoteWorkspace) : workspaceDisplayName(workspacePath)}`}
             >
-              <HugeiconsIcon icon={Folder01Icon} size={10} strokeWidth={1.75} className="shrink-0" />
+              <HugeiconsIcon icon={Folder01Icon} size={14} strokeWidth={1.75} className="composer-workspace-scope-mark shrink-0" aria-hidden="true" />
               <span className="composer-workspace-scope-full truncate">{remoteWorkspace ? remoteWorkspaceLabel(remoteWorkspace) : workspaceDisplayName(workspacePath)}</span>
               <span className="composer-workspace-scope-compact" aria-hidden="true">Workspace</span>
               <HugeiconsIcon
                 icon={ArrowDown01Icon}
-                size={10}
+                size={12}
                 strokeWidth={1.75}
-                className={cn("shrink-0 transition-transform", workspaceScopeOpen && "rotate-180")}
+                aria-hidden="true"
+                className={cn("composer-crumb-chevron shrink-0", workspaceScopeOpen && "rotate-180")}
               />
             </button>
             {workspaceScopeOpen && (
               <div className="composer-workspace-menu">
-                <p className="composer-workspace-menu-label">WORKSPACE SCOPE</p>
+                <p className="composer-workspace-menu-label">Workspace scope</p>
                 {remoteWorkspace ? (
                   <div className="composer-workspace-current is-remote" title={`${remoteWorkspace.host}:${remoteWorkspace.path}`}>
                     <span>SSH · {remoteWorkspace.host}</span>
@@ -3475,15 +3477,15 @@ export function TerminalAiComposer({
                 )}
                 {variant === "docked" && isTabSessionId(sessionId) && currentWorkspacePath && currentWorkspacePath !== workspacePath && (
                   <button type="button" className="composer-workspace-menu-item" onClick={() => setChatWorkspace(currentWorkspacePath)}>
-                    <HugeiconsIcon icon={Folder01Icon} size={11} strokeWidth={1.75} aria-hidden="true" /> Use current terminal workspace
+                    <HugeiconsIcon icon={Folder01Icon} size={14} strokeWidth={1.75} aria-hidden="true" /> Use current terminal workspace
                   </button>
                 )}
                 <button type="button" className="composer-workspace-menu-item" onClick={() => void chooseChatWorkspace()}>
-                  <HugeiconsIcon icon={Folder01Icon} size={11} strokeWidth={1.75} aria-hidden="true" /> Choose local folder…
+                  <HugeiconsIcon icon={Folder01Icon} size={14} strokeWidth={1.75} aria-hidden="true" /> Choose local folder…
                 </button>
                 {activeRemoteTerminal.isRemote && activeRemoteTerminal.host && !remoteWorkspace && remotePathDraft === null && (
                   <button type="button" className="composer-workspace-menu-item is-remote" onClick={beginRemoteWorkspaceSelection}>
-                    <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={11} strokeWidth={1.75} aria-hidden="true" /> Enable a remote folder…
+                    <HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={14} strokeWidth={1.75} aria-hidden="true" /> Enable a remote folder…
                   </button>
                 )}
                 {activeRemoteTerminal.isRemote && activeRemoteTerminal.host && remotePathDraft !== null && (
@@ -3540,7 +3542,7 @@ export function TerminalAiComposer({
               }}
             >
               <span className="composer-crumb-route">
-                <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} aria-hidden="true" />
+                <HugeiconsIcon icon={MessageMultiple02Icon} size={14} strokeWidth={1.75} aria-hidden="true" className="composer-crumb-mark" />
                 <span className="composer-crumb-session">{session.name}</span>
               </span>
               <span className={cn("composer-scope-chip", paneScopeMismatch && "is-elsewhere")} title={paneScopeMismatch ? `${sessionScopeLabel.kind} · ${sessionScopeLabel.name} — not the focused pane. Its output is not attached; focus that pane to include it.` : `Belongs to: ${sessionScopeLabel.kind} · ${sessionScopeLabel.name}`}>
@@ -3550,8 +3552,9 @@ export function TerminalAiComposer({
               {variant === "docked" && (
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
-                  size={9}
+                  size={12}
                   strokeWidth={1.75}
+                  aria-hidden="true"
                   className={cn("composer-session-picker-chevron", sessionPickerOpen && "rotate-180")}
                 />
               )}
@@ -3620,95 +3623,115 @@ export function TerminalAiComposer({
         <div className="composer-header-actions">
           <NeedsReviewIndicator sessionId={sessionId} composerRef={panelRef} terminalItems={terminalReviewItems}
             onOpenSession={(id) => variant === "docked" ? activateDockedSession(id, false) : setActiveSessionId(id)} />
+          {/* Every header control names itself in the shared tooltip, below
+              it, on hover or keyboard focus; the buttons keep their names. */}
           {variant === "full" && onShowSessionList && (
-            <button
-              type="button"
-              onClick={onShowSessionList}
-              className="composer-session-list-btn"
-              title="Show chat list"
-              aria-label="Show chat list"
-            >
-              <HugeiconsIcon icon={MessageMultiple02Icon} size={12} strokeWidth={1.75} />
-              <span>Chats</span>
-            </button>
+            <ComposerTip side="bottom" label="Show the chat list">
+              <button
+                type="button"
+                onClick={onShowSessionList}
+                className="composer-session-list-btn"
+                aria-label="Show chat list"
+              >
+                <HugeiconsIcon icon={MessageMultiple02Icon} size={14} strokeWidth={1.75} aria-hidden="true" className="composer-chats-mark" />
+                <span>Chats</span>
+              </button>
+            </ComposerTip>
           )}
           {variant === "full" && onReturnToTerminal && (
-            <button
-              type="button"
-              onClick={onReturnToTerminal}
-              className="composer-session-list-btn composer-return-terminal-btn"
-              title="Return to this chat's terminal or workspace"
-              aria-label="Return to terminal"
-            >
-              <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={1.75} />
-              <span className="composer-return-terminal-label">Terminal</span>
-            </button>
+            <ComposerTip side="bottom" label="Return to this chat's terminal or workspace">
+              <button
+                type="button"
+                onClick={onReturnToTerminal}
+                className="composer-session-list-btn composer-return-terminal-btn"
+                aria-label="Return to terminal"
+              >
+                <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span className="composer-return-terminal-label">Terminal</span>
+              </button>
+            </ComposerTip>
           )}
           {variant === "docked" && "__TAURI_INTERNALS__" in window && (
-            <button type="button" className="composer-icon-btn" title="Detach Ask Glyph" aria-label="Detach Ask Glyph" onClick={detach}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M7 3H3v10h10V9M7 9l6-6M9 3h4v4" />
-              </svg>
-            </button>
+            <ComposerTip side="bottom" label={`Detach ${BRAND.ask} into its own window`}>
+              <button type="button" className="composer-icon-btn" aria-label="Detach Ask Glyph" onClick={detach}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 3H3v10h10V9M7 9l6-6M9 3h4v4" />
+                </svg>
+              </button>
+            </ComposerTip>
           )}
           {variant === "docked" && onOpenInAiTab && (
-            <button
-              type="button"
-              onClick={handleOpenInAiTab}
-              className="composer-icon-btn"
-              title="Expand into AI tab"
-              aria-label="Expand chat"
-            >
-              <HugeiconsIcon icon={FullScreenIcon} size={12} strokeWidth={1.75} />
-            </button>
+            <ComposerTip side="bottom" label={`Open in the ${BRAND.ask} tab`}>
+              <button
+                type="button"
+                onClick={handleOpenInAiTab}
+                className="composer-icon-btn"
+                aria-label={`Open in the ${BRAND.ask} tab`}
+              >
+                <HugeiconsIcon icon={FullScreenIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </ComposerTip>
           )}
+          {/* Taller or back: a chevron, so it never reads as the AI tab's
+              full-screen control beside it. */}
           {variant === "docked" && !dockSide && (
+            <ComposerTip side="bottom" label={expanded ? "Return the chat to its height" : "Make the chat taller"}>
+              <button
+                type="button"
+                onClick={toggleExpand}
+                className="composer-icon-btn"
+                aria-label="Taller chat"
+                aria-pressed={expanded}
+              >
+                <HugeiconsIcon icon={expanded ? ArrowDown01Icon : ArrowUp01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </ComposerTip>
+          )}
+          <ComposerTip side="bottom" label="New conversation · keeps this chat saved">
             <button
               type="button"
-              onClick={toggleExpand}
+              onClick={createConversation}
+              disabled={busy || automaticBusy}
               className="composer-icon-btn"
-              title={expanded ? "Collapse" : "Expand"}
-              aria-label={expanded ? "Collapse chat" : "Expand chat"}
+              aria-label="New conversation"
             >
-              <HugeiconsIcon icon={expanded ? ArrowDownIcon : FullScreenIcon} size={12} strokeWidth={1.75} />
+              <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={createConversation}
-            disabled={busy || automaticBusy}
-            className="composer-icon-btn"
-            title="New conversation — keeps this chat saved"
-            aria-label="New conversation"
-          >
-            <HugeiconsIcon icon={PlusSignIcon} size={12} strokeWidth={1.75} />
-          </button>
+          </ComposerTip>
           {variant === "docked" && (
-            <button type="button" onClick={handleClose} className="composer-icon-btn" title="Close" aria-label="Close chat">
-              <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
-            </button>
+            <ComposerTip side="bottom" label="Close">
+              <button type="button" onClick={handleClose} className="composer-icon-btn" aria-label="Close chat">
+                <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </ComposerTip>
           )}
+          {/* Maximized, the way back is a labelled Restore; Escape and the
+              Focus Mode chord do the same from the keyboard. */}
           {variant === "full" && onToggleMaximize && (
-            <button
-              type="button"
-              onClick={onToggleMaximize}
-              className="composer-icon-btn"
-              title={maximized ? "Restore the workspace around Ask Glyph (Esc)" : "Maximize Ask Glyph: hide the workspace around it"}
-              aria-label={maximized ? "Restore workspace layout" : "Maximize Ask Glyph"}
-            >
-              <HugeiconsIcon icon={maximized ? MinimizeScreenIcon : FullScreenIcon} size={12} strokeWidth={1.75} />
-            </button>
+            <ComposerTip side="bottom" label={maximized ? `Restore the workspace · Esc or ${focusShortcutLabel()}` : `Maximize ${BRAND.ask} · ${focusShortcutLabel()}`}>
+              <button
+                type="button"
+                onClick={onToggleMaximize}
+                className={cn("composer-icon-btn composer-maximize-btn", maximized && "is-restore")}
+                aria-label={maximized ? "Restore workspace layout" : "Maximize Ask Glyph"}
+                aria-keyshortcuts={maximized ? `Escape ${focusShortcutAria()}` : focusShortcutAria()}
+              >
+                <HugeiconsIcon icon={maximized ? MinimizeScreenIcon : FullScreenIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
+                {maximized && <span aria-hidden="true">Restore</span>}
+              </button>
+            </ComposerTip>
           )}
           {variant === "full" && onCloseFull && (
-            <button
-              type="button"
-              onClick={onCloseFull}
-              className="composer-icon-btn"
-              title="Close Glyph view"
-              aria-label="Close Glyph view"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={1.75} />
-            </button>
+            <ComposerTip side="bottom" label={`Close the ${BRAND.ask} view`}>
+              <button
+                type="button"
+                onClick={onCloseFull}
+                className="composer-icon-btn"
+                aria-label="Close Glyph view"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </ComposerTip>
           )}
         </div>
       </div>
@@ -4427,9 +4450,9 @@ export function TerminalAiComposer({
                       className={cn("composer-agent-option", activeAgent?.id === agent.id && "is-active")}
                       aria-pressed={activeAgent?.id === agent.id}
                     >
-                      <AskIcon data={agentIconData(agent.id, agent.icon)} fallback={agent.icon} size={13} />
+                      <span className="composer-agent-option-mark" aria-hidden="true"><AskIcon data={agentIconData(agent.id, agent.icon)} fallback={agent.icon} size={14} /></span>
                       <span>{agent.name}</span>
-                      {activeAgent?.id === agent.id && <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={1.8} aria-hidden="true" />}
+                      {activeAgent?.id === agent.id && <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={1.8} aria-hidden="true" className="composer-agent-option-check" />}
                     </button>
                   ))}
                 </div>
