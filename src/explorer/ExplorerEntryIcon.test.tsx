@@ -91,3 +91,14 @@ it("draws Pitch Black's folders as outlines in the Files hue, and every icon as 
   const host = readFileSync(new URL("../shell/SidebarHost.css", import.meta.url), "utf8");
   expect(host).toContain('.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {\n  color: var(--glyph-hue-files');
 });
+
+it("draws a 14px icon beside tab labels from the same box, artwork included", () => {
+  const small = renderToStaticMarkup(<ExplorerEntryIcon name="index.ts" size={14} />);
+  expect(small).toContain("--explorer-entry-size:14px");
+  expect(small).toContain('width="14"');
+  const row = renderToStaticMarkup(<ExplorerEntryIcon name="index.ts" />);
+  expect(row).not.toContain("--explorer-entry-size");
+  expect(row).toContain('width="16"');
+  const css = readFileSync(new URL("./ExplorerEntryIcon.css", import.meta.url), "utf8");
+  expect(css.match(/var\(--explorer-entry-size, 16px\)/g)).toHaveLength(5);
+});

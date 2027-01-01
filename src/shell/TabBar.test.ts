@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TabBar } from "./TabBar";
 import { visualTabOrder } from "./tabOrder";
-import { completeTerminalStatusCommand, disposeTerminalStatus, initializeTerminalStatus, startTerminalStatusCommand } from "../terminal/statusBarState";
+import { completeTerminalStatusCommand, disposeTerminalStatus, initializeTerminalStatus, observeTerminalStatusScope, startTerminalStatusCommand } from "../terminal/statusBarState";
 import { clearState, markDeleted, markModified, markNew, markSaved } from "../editor/dirtyStore";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { keepPreview, setPresentation, type Preview } from "../browser/previewStore";
@@ -463,8 +463,9 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   for (const declaration of ["content: attr(data-label)", "height: 0", "visibility: hidden"]) expect(copy).toContain(declaration);
   expect(css).not.toMatch(/(^|\n)\.husk-tab-label::after/);
   const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
-  expect(shell).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: 530; }");
-  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: 530;/);
+  // The copy and the active tab share the medium weight (geometry.css type).
+  expect(shell).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }");
+  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: var\(--glyph-weight-medium\);/);
   // Chips fill the bar less its top padding in either density, never more.
   expect(shell.match(/height: calc\(var\(--glyph-tab\) - 5px\);/g)).toHaveLength(2);
   expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
@@ -843,4 +844,76 @@ it("shows each preview as a tab after the files, never with its credentials, wit
   await act(async () => named(items, "Close preview")!.click());
   expect(onClosePreview).toHaveBeenCalledExactlyOnceWith("p2");
   expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
+it("leads each tab with its kind's icon in its feature's hue, and names a remote shell in words", async () => {
+  const props = tabBarProps({
+    termTabs: [
+      { id: 1, title: "Terminal 1", root: { kind: "leaf", id: 41 }, focused: 41 },
+      { id: 2, title: "deploy", root: { kind: "leaf", id: 42 }, focused: 42 },
+      { id: 3, title: "Production", color: "border-l-amber-500", root: { kind: "leaf", id: 43 }, focused: 43 },
+    ],
+    openFiles: [{ path: "/workspace/src/index.ts", name: "index.ts" }],
+    settingsOpen: true,
+    aiOpen: true,
+  });
+  for (const leaf of [41, 42, 43]) initializeTerminalStatus(leaf, `tab-identity-${leaf}`);
+  try {
+    await act(async () => root.render(createElement(TabBar, props)));
+    const chip = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')]
+      .find((tab) => tab.getAttribute("aria-label")!.startsWith(name))!.closest<HTMLElement>(".husk-tab-chip")!;
+    expect(chip("Ask Glyph").dataset.tabHue).toBe("glyph");
+    // A file tab shows the Explorer's icon for its type, not the artwork image.
+    expect(chip("index.ts").dataset.tabHue).toBe("files");
+    expect(chip("index.ts").querySelector(".tab-identity-icon.explorer-entry-icon")?.getAttribute("data-entry-icon")).toBe("code");
+    expect(container.querySelector(".husk-tab-chip img")).toBeNull();
+    for (const name of ["Terminal 1", "deploy", "Settings"]) {
+      expect(chip(name).dataset.tabHue, name).toBeUndefined();
+      expect(chip(name).querySelector(".tab-identity-icon"), name).not.toBeNull();
+    }
+
+    // An observed remote shell turns the icon cyan and says where it runs.
+    await act(async () => observeTerminalStatusScope(42, { observedHost: "prod-1", isRemote: true, remoteTarget: null }));
+    expect(chip("deploy").dataset.tabHue).toBe("connect");
+    expect(chip("deploy").querySelector('[role="tab"]')!.getAttribute("aria-label")).toBe("deploy, remote: prod-1");
+    // A user's tab colour stays the tab's identity; the words still say remote.
+    await act(async () => observeTerminalStatusScope(43, { observedHost: undefined, isRemote: true, remoteTarget: null }));
+    expect(chip("Production").dataset.tabColor).toBe("true");
+    expect(chip("Production").querySelector('[role="tab"]')!.getAttribute("aria-label")).toBe("Production, remote");
+    await act(async () => observeTerminalStatusScope(42, { observedHost: null, isRemote: false, remoteTarget: null, boundary: true }));
+    expect(chip("deploy").dataset.tabHue).toBeUndefined();
+    expect(chip("deploy").querySelector('[role="tab"]')!.getAttribute("aria-label")).toBe("deploy");
+
+    // The strip's menu lists every tab behind the same icon and hue.
+    await act(async () => container.querySelector(".husk-tab-new")!.dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, clientX: 20, clientY: 20,
+    })));
+    const entries = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].slice(1);
+    expect(entries.map((entry) => entry.textContent)).toEqual(["Terminal 1", "deploy", "Production", "index.ts", "Settings", "Ask Glyph"]);
+    for (const entry of entries) expect(entry.querySelector("svg"), entry.textContent!).not.toBeNull();
+    expect(entries.map((entry) => entry.dataset.tabHue ?? null)).toEqual([null, null, "connect", "files", null, "glyph"]);
+    expect(entries[2].getAttribute("aria-label")).toBe("Production, remote");
+  } finally {
+    for (const leaf of [41, 42, 43]) disposeTerminalStatus(leaf);
+  }
+});
+
+it("draws identity hues on icon colour only, keeps generic controls slate and centres the row's controls", () => {
+  const css = readFileSync(resolve("src/shell/TabBar.css"), "utf8").replace(/\r\n/g, "\n");
+  // Hues reach the icons only through custom properties and `color`.
+  for (const match of css.matchAll(/([a-z-]+)\s*:[^;{}]*var\(--(?:glyph-hue-(?:glyph|files|connect)|tab-hue|tab-rest)\b/g)) {
+    expect(["color"].includes(match[1]) || match[1].startsWith("--"), match[0]).toBe(true);
+  }
+  expect(css).toContain(".husk-tab-chip:is(:hover, [data-active-tab=\"true\"]) .tab-identity-icon { color: var(--tab-hue); }");
+  // A colour the user gave a tab is declared after the hues, so it wins.
+  expect(css.indexOf('.husk-tab-chip[data-tab-color="true"] {')).toBeGreaterThan(css.indexOf('[data-tab-hue="connect"]'));
+  expect(css).not.toMatch(/tab-identity-icon[^{]*\{[^}]*--chrome-accent/);
+  for (const control of [".husk-tab-chip .husk-tab-close {", ".husk-tab-bar .husk-tab-new {"]) {
+    expect(css.slice(css.indexOf(control)).split("}")[0]).toContain("color: var(--glyph-icon-neutral, var(--text-muted));");
+  }
+  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
+  const controls = shell.slice(shell.indexOf(":root[data-glyph] .husk-tab-bar .husk-tab-new,"), shell.indexOf(":root[data-glyph] .husk-tab-actions,"));
+  expect(controls.match(/height: var\(--glyph-control-md\);/g)).toHaveLength(2);
+  expect(controls).not.toMatch(/margin-bottom|29px/);
+  expect(shell).not.toMatch(/\.husk-tab-trailing \{/);
 });

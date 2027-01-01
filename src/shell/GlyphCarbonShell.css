@@ -111,7 +111,7 @@
   gap: 4px;
   border-bottom: 0;
   background: color-mix(in srgb, var(--bg-elev) 45%, var(--chrome-surface));
-  font-size: 13px;
+  font-size: var(--glyph-type-row);
 }
 /* Focus Mode (FOCUS_MODE.md): the tab bar is the only chrome, so on macOS it
    gives the traffic lights the title bar's inset. */
@@ -123,7 +123,7 @@
   /* The bar less its top padding, in either density. */
   height: calc(var(--glyph-tab) - 5px);
   border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
-  font-size: 13px;
+  font-size: var(--glyph-type-row);
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
@@ -131,9 +131,9 @@
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"] {
   background: var(--bg);
   color: var(--text-strong);
-  font-weight: 530;
+  font-weight: var(--glyph-weight-medium);
 }
-:root[data-glyph] .husk-tab-label::after { font-weight: 530; }
+:root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }
 /* CORE active tab: an underline into the well plus a short cap at the top. */
 :root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) {
   box-shadow: inset 0 -2px 0 var(--chrome-accent);
@@ -155,24 +155,26 @@
   height: calc(var(--glyph-tab) - 5px);
   border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
 }
+/* The row's controls ("+", the overflow count, the layout actions) take the
+   control height and centre on the tabs' labels, in either density. */
 :root[data-glyph] .husk-tab-bar .husk-tab-new,
 :root[data-glyph] .husk-tab-action {
-  height: 29px;
+  height: var(--glyph-control-md);
   border-radius: var(--glyph-radius-sm);
-  font-size: 13px;
+  font-size: var(--glyph-type-row);
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
 }
 :root[data-glyph] .husk-tab-bar .husk-tab-new {
-  margin-bottom: 5px;
+  flex-basis: var(--glyph-control-md);
+  width: var(--glyph-control-md);
 }
 /* The overflow control sits beside "+" and matches it. */
 :root[data-glyph] .husk-tab-bar .husk-tab-overflow {
-  height: 29px;
-  margin-bottom: 5px;
+  height: var(--glyph-control-md);
   border-radius: var(--glyph-radius-sm);
-  font-size: 12px;
+  font-size: var(--glyph-type-small);
   transition:
     background-color var(--glyph-change) var(--glyph-ease),
     color var(--glyph-change) var(--glyph-ease);
@@ -180,9 +182,6 @@
 :root[data-glyph] .husk-tab-actions,
 :root[data-glyph] .husk-tab-actions-reserve {
   gap: 4px;
-}
-:root[data-glyph] .husk-tab-trailing {
-  margin-bottom: 5px;
 }
 :root[data-glyph] .husk-tab-action[aria-pressed="true"] {
   background: var(--glyph-selection);

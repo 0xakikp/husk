@@ -1,10 +1,10 @@
 .explorer-entry-icon {
   display: inline-flex;
-  flex: 0 0 16px;
+  flex: 0 0 var(--explorer-entry-size, 16px);
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: var(--explorer-entry-size, 16px);
+  height: var(--explorer-entry-size, 16px);
   line-height: 1;
 }
 
@@ -18,8 +18,8 @@
 }
 :root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: var(--explorer-entry-size, 16px);
+  height: var(--explorer-entry-size, 16px);
   background: var(--explorer-colored-icon) center / contain no-repeat;
   filter: saturate(.8) brightness(1.12);
 }

@@ -32,10 +32,12 @@ const fileIcons = {
   file: FileEmpty01Icon,
 } as const;
 
-export function ExplorerEntryIcon({ name, directory = false, expanded = false, className = "" }: {
+export function ExplorerEntryIcon({ name, directory = false, expanded = false, size = 16, className = "" }: {
   name: string;
   directory?: boolean;
   expanded?: boolean;
+  /** The icon box: 16 in rows, 14 beside tab labels (--glyph-icon-sm). */
+  size?: 14 | 16;
   className?: string;
 }) {
   const kind = directory ? (expanded ? "folder-open" : "folder") : explorerEntryKind(name);
@@ -49,11 +51,14 @@ export function ExplorerEntryIcon({ name, directory = false, expanded = false, c
     aria-hidden="true"
     data-entry-icon={kind}
     className={`explorer-entry-icon shrink-0 ${className}`}
-    style={{ "--explorer-colored-icon": `url("${coloredIcon}")` } as CSSProperties}
+    style={{
+      "--explorer-colored-icon": `url("${coloredIcon}")`,
+      ...(size === 16 ? null : { "--explorer-entry-size": `${size}px` }),
+    } as CSSProperties}
   >
     <HugeiconsIcon
       icon={directory ? (expanded ? FolderOpenIcon : Folder01Icon) : fileIcons[explorerEntryKind(name)]}
-      size={16}
+      size={size}
       strokeWidth={1.5}
       aria-hidden="true"
       focusable="false"

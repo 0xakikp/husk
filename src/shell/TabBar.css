@@ -111,11 +111,35 @@
 }
 .husk-tab-main:focus-visible { outline: none; }
 .husk-tab-color-spine { right: 12px; left: 12px; }
-.husk-tab-chip[data-tab-color="true"] .tab-identity-icon { color: color-mix(in srgb, var(--tab-color) 70%, var(--text-muted)); }
 .husk-tab-chip[data-tab-color="true"][data-active-tab="true"] .husk-tab-color-spine { box-shadow: none; }
-.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .tab-identity-icon {
-  color: var(--chrome-accent, var(--accent));
+/* Leading icons name the tab's kind in its feature's hue (glyph.css, semantic
+   colour): Ask Glyph mint, files blue, a remote shell cyan; terminals,
+   previews and Settings slate. Quiet at rest and full on hover or when
+   active, as on the rail; the accent stays on the active tab's cap and
+   underline. A colour the user gave a tab wins. The strip's menu lists each
+   tab with the same icon at its full hue. */
+.husk-tab-chip,
+.husk-tab-menu-item {
+  --tab-hue: var(--glyph-icon-strong, var(--text-strong));
+  --tab-rest: var(--glyph-icon-neutral, var(--text-muted));
 }
+:is(.husk-tab-chip, .husk-tab-menu-item)[data-tab-hue="glyph"] { --tab-hue: var(--glyph-hue-glyph); }
+:is(.husk-tab-chip, .husk-tab-menu-item)[data-tab-hue="files"] { --tab-hue: var(--glyph-hue-files); }
+:is(.husk-tab-chip, .husk-tab-menu-item)[data-tab-hue="connect"] { --tab-hue: var(--glyph-hue-connect); }
+.husk-tab-chip[data-tab-hue] {
+  --tab-rest: color-mix(in srgb, var(--tab-hue) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--text-muted)));
+}
+.husk-tab-chip[data-tab-color="true"] {
+  --tab-hue: color-mix(in srgb, var(--tab-color) 70%, var(--text-muted));
+  --tab-rest: var(--tab-hue);
+}
+:is(.husk-tab-chip, .husk-tab-rename) .tab-identity-icon {
+  color: var(--tab-rest, currentColor);
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+.husk-tab-chip:is(:hover, [data-active-tab="true"]) .tab-identity-icon { color: var(--tab-hue); }
+.husk-tab-rename .tab-identity-icon { color: var(--glyph-icon-strong, currentColor); }
+.husk-tab-menu-item[data-tab-hue] svg { color: var(--tab-hue); }
 .husk-tab-chip .husk-tab-close {
   box-sizing: border-box;
   display: flex;
@@ -128,14 +152,14 @@
   border: 0;
   border-radius: var(--glyph-radius-xs);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--glyph-icon-neutral, var(--text-muted));
   opacity: 0;
   cursor: pointer;
 }
 .husk-tab-chip:hover .husk-tab-close,
 .husk-tab-chip:focus-within .husk-tab-close,
 .husk-tab-chip[data-active-tab="true"] .husk-tab-close { opacity: 1; }
-.husk-tab-chip .husk-tab-close:hover { background: var(--hover); color: var(--text-strong); }
+.husk-tab-chip .husk-tab-close:hover { background: var(--hover); color: var(--glyph-icon-strong, var(--text-strong)); }
 .husk-tab-chip .husk-tab-close:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -2px; }
 .husk-tab-rename { box-sizing: border-box; height: 29px; border-radius: var(--glyph-radius-xs) var(--glyph-radius-xs) 0 0; background: var(--hover); color: var(--text-strong); }
 .husk-tab-bar .husk-tab-new {
@@ -146,7 +170,7 @@
   padding: 0;
   border-radius: var(--glyph-radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--glyph-icon-neutral, var(--text-muted));
   margin-bottom: 0;
 }
 .husk-tab-chip .husk-tab-close > svg,
@@ -173,8 +197,9 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.husk-tab-bar .husk-tab-overflow > svg { flex: 0 0 14px; }
+.husk-tab-bar .husk-tab-overflow > svg { flex: 0 0 14px; color: var(--glyph-icon-neutral, currentColor); }
 .husk-tab-bar .husk-tab-overflow:hover { background: var(--hover); color: var(--text-strong); }
+.husk-tab-bar .husk-tab-overflow:hover > svg { color: var(--glyph-icon-strong, currentColor); }
 .husk-tab-bar .husk-tab-overflow:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -2px; }
 /* A tab out of view is running, or has unsaved text. */
 .husk-tab-bar .husk-tab-overflow[data-indicator]::after {
@@ -188,7 +213,7 @@
   background: currentColor;
 }
 .husk-tab-bar .husk-tab-overflow[data-indicator="running"]::after { background: var(--chrome-accent, var(--accent)); }
-.husk-tab-bar .husk-tab-new:hover { background: var(--hover); color: var(--text-strong); }
+.husk-tab-bar .husk-tab-new:hover { background: var(--hover); color: var(--glyph-icon-strong, var(--text-strong)); }
 .husk-tab-bar .husk-tab-new:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -2px; }
 @media (pointer: coarse) {
   .husk-tab-chip .husk-tab-close { opacity: 1; }

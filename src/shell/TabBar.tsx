@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type * as React from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   ArrowDown01Icon,
   Cancel01Icon,
   ComputerTerminal02Icon,
+  DatabaseIcon,
   Globe02Icon,
   LayoutTwoColumnIcon,
   PencilEdit02Icon,
@@ -19,7 +20,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { leafIds } from "../terminal/paneUtils";
-import { fileIconUrl } from "../explorer/iconResolver";
+import { getTerminalStatus, subscribeTerminalStatus } from "../terminal/statusBarState";
+import { ExplorerEntryIcon } from "../explorer/ExplorerEntryIcon";
 import { FileMenuInfo } from "../explorer/FileMenuInfo";
 import type { OpenFile } from "../editor/EditorArea";
 import type { TermTab } from "../useTerminalTabs";
@@ -101,6 +103,39 @@ function TabLabel({ text }: { text: string }) {
    and the bar reserves room for the wider one (see TrailingActions). */
 const PANE_ACTION_LABELS = { split: "Split", switchPane: "Switch pane", focus: "Focus" } as const;
 
+type TabHue = "glyph" | "files" | "connect";
+
+/** Terminal tabs with a pane in an observed remote shell (SSH or Mosh), with
+ *  the hosts those panes reported, read as the status bar reads them. Keyed
+ *  by content, like the tab indicators, so a re-render keeps one subscription. */
+function useRemoteTabs(termTabs: readonly TermTab[]): ReadonlyMap<number, readonly string[]> {
+  const leafKey = termTabs.map((tab) => `${tab.id}:${leafIds(tab.root).join(",")}`).join(";");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tabs = useMemo(() => termTabs.map((tab) => ({ id: tab.id, leaves: leafIds(tab.root) })), [leafKey]);
+  const subscribe = useCallback((listener: () => void) => {
+    const stops = tabs.flatMap((tab) => tab.leaves.map((leaf) => subscribeTerminalStatus(leaf, listener)));
+    return () => { for (const stop of stops) stop(); };
+  }, [tabs]);
+  // A string, so an unchanged state is the same snapshot.
+  const read = useCallback(() => JSON.stringify(tabs.flatMap((tab) => {
+    const remote = tab.leaves.map((leaf) => getTerminalStatus(leaf)).filter((status) => status?.scope === "remote");
+    return remote.length ? [[tab.id, [...new Set(remote.flatMap((status) => status?.host ? [status.host] : []))]] as const] : [];
+  })), [tabs]);
+  const snapshot = useSyncExternalStore(subscribe, read, read);
+  return useMemo(() => new Map(JSON.parse(snapshot) as [number, string[]][]), [snapshot]);
+}
+
+/** A terminal tab's accessible name: its title, its panes, and where a remote
+ *  shell runs, since the strip shows that only as the icon's shape and hue. */
+function terminalTabLabel(tab: TermTab, remoteHosts?: readonly string[]): string {
+  const panes = leafIds(tab.root).length;
+  return [
+    tab.title,
+    panes > 1 && `${panes} panes`,
+    remoteHosts && (remoteHosts.length ? `remote: ${remoteHosts.join(", ")}` : "remote"),
+  ].filter(Boolean).join(", ");
+}
+
 type TabChipProps = {
   label: string;
   /** Hover text that adds something the tab never shows, such as a file's
@@ -132,10 +167,13 @@ type TabChipProps = {
   reserveIndicator?: boolean;
   /** A quick preview, replaced by the next one until it is kept (italic). */
   quick?: boolean;
+  /** The feature hue of the tab's leading icon (glyph.css, semantic colour);
+   *  without one the icon is slate. */
+  hue?: TabHue;
   children: React.ReactNode;
 };
 
-function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, indicator, reserveIndicator, quick, children }: TabChipProps) {
+function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoubleClick, animate, color, pinned, draggable, onDragStart, onDragOver, onDrop, onDragEnd, dragOver, onMouseDragStart, onMouseDragEnter, onMouseDragEnd, isMouseDragging, indicator, reserveIndicator, quick, hue, children }: TabChipProps) {
   const chipRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const mouseDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -203,6 +241,7 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
       data-indicator={indicator}
       data-reserve-indicator={reserveIndicator ? "true" : undefined}
       data-quick={quick ? "true" : undefined}
+      data-tab-hue={hue}
       style={tabColor ? ({ "--tab-color": tabColor } as React.CSSProperties) : undefined}
       // The chip's padding still selects, as before; only the tab is focusable.
       onClick={(e) => { if (e.target === e.currentTarget) onClick(); }}
@@ -516,6 +555,7 @@ export function TabBar({
   };
 
   const indicators = useTabIndicators(termTabs, openFiles.map((file) => file.path));
+  const remoteTabs = useRemoteTabs(termTabs);
 
   /* Overflow signposting: the strip fades out on each side that has tabs out
      of view, and a control after it says how many there are and opens the
@@ -691,12 +731,13 @@ export function TabBar({
             animate={animationsEnabled}
             pinned={true}
             color={aiColor}
+            hue="glyph"
             onContextMenu={(e) => {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY, kind: "ai", id: -1 });
             }}
           >
-            <GlyphMark size={13} className="tab-identity-icon shrink-0" />
+            <GlyphMark size={14} className="tab-identity-icon shrink-0" />
             <TabLabel text={BRAND.ask} />
           </TabChip>
         )}
@@ -718,6 +759,7 @@ export function TabBar({
               }}
               animate={animationsEnabled}
               pinned={true}
+              hue="files"
               indicator={indicators.unsaved.get(f.path)}
               reserveIndicator
               draggable
@@ -760,7 +802,7 @@ export function TabBar({
               }}
               isMouseDragging={mouseDrag?.kind === "file" && mouseDrag.fromIndex === originalIndex}
             >
-              <img src={fileIconUrl(f.name)} className="size-3.5 shrink-0" alt="" />
+              <ExplorerEntryIcon name={f.name} size={14} className="tab-identity-icon" />
               <TabLabel text={f.name} />
             </TabChip>
           );
@@ -774,7 +816,7 @@ export function TabBar({
               className="husk-tab-rename flex items-center gap-1.5"
               data-pinned={t.pinned ? "true" : undefined}
             >
-              <HugeiconsIcon icon={ComputerTerminal02Icon} size={12} strokeWidth={2} className="shrink-0" />
+              <HugeiconsIcon icon={remoteTabs.has(t.id) ? DatabaseIcon : ComputerTerminal02Icon} size={14} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
               <input
                 autoFocus
                 aria-label="Rename terminal tab"
@@ -797,7 +839,7 @@ export function TabBar({
           ) : (
             <TabChip
               key={`t${t.id}`}
-              label={leafIds(t.root).length > 1 ? `${t.title}, ${leafIds(t.root).length} panes` : t.title}
+              label={terminalTabLabel(t, remoteTabs.get(t.id))}
               active={active.kind === "term" && active.id === t.id}
               onClick={() => onSelectTerm(t.id)}
               onClose={t.pinned ? undefined : canClose ? () => onCloseTerm(t.id) : undefined}
@@ -809,6 +851,7 @@ export function TabBar({
               animate={animationsEnabled}
               color={t.color}
               pinned={t.pinned}
+              hue={remoteTabs.has(t.id) ? "connect" : undefined}
               indicator={indicators.running.has(t.id) ? "running" : undefined}
               reserveIndicator={t.pinned}
               draggable
@@ -850,7 +893,7 @@ export function TabBar({
               }}
               isMouseDragging={mouseDrag?.kind === "term" && mouseDrag.fromIndex === index}
             >
-              <HugeiconsIcon icon={ComputerTerminal02Icon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
+              <HugeiconsIcon icon={remoteTabs.has(t.id) ? DatabaseIcon : ComputerTerminal02Icon} size={14} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
               <TabLabel text={t.title} />
               {leafIds(t.root).length > 1 && (
                 <span className="husk-tab-panes" aria-hidden="true">
@@ -877,6 +920,7 @@ export function TabBar({
               }}
               animate={animationsEnabled}
               pinned={false}
+              hue="files"
               indicator={indicators.unsaved.get(f.path)}
               draggable
               onDragStart={(e) => {
@@ -918,7 +962,7 @@ export function TabBar({
               }}
               isMouseDragging={mouseDrag?.kind === "file" && mouseDrag.fromIndex === originalIndex}
             >
-              <img src={fileIconUrl(f.name)} className="size-3.5 shrink-0" alt="" />
+              <ExplorerEntryIcon name={f.name} size={14} className="tab-identity-icon" />
               <TabLabel text={f.name} />
             </TabChip>
           );
@@ -942,7 +986,7 @@ export function TabBar({
               animate={animationsEnabled}
               quick={preview.quick}
             >
-              <HugeiconsIcon icon={Globe02Icon} size={13} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
+              <HugeiconsIcon icon={Globe02Icon} size={14} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
               <TabLabel text={preview.title} />
               {place ? <HugeiconsIcon icon={preview.presentation === "side" ? LayoutTwoColumnIcon : PictureInPictureOnIcon} size={11} strokeWidth={1.75} className="preview-tab-place" aria-hidden="true" /> : null}
             </TabChip>
@@ -960,7 +1004,7 @@ export function TabBar({
             }}
             animate={animationsEnabled}
           >
-            <HugeiconsIcon icon={Settings01Icon} size={13} strokeWidth={1.75} className="shrink-0" />
+            <HugeiconsIcon icon={Settings01Icon} size={14} strokeWidth={1.75} className="tab-identity-icon shrink-0" />
             <TabLabel text="Settings" />
           </TabChip>
         ) : null}
@@ -973,12 +1017,13 @@ export function TabBar({
             animate={animationsEnabled}
             pinned={false}
             color={aiColor}
+            hue="glyph"
             onContextMenu={(e) => {
               e.preventDefault();
               setMenu({ x: e.clientX, y: e.clientY, kind: "ai", id: -1 });
             }}
           >
-            <GlyphMark size={13} className="tab-identity-icon shrink-0" />
+            <GlyphMark size={14} className="tab-identity-icon shrink-0" />
             <TabLabel text={BRAND.ask} />
           </TabChip>
         )}
@@ -1062,20 +1107,28 @@ export function TabBar({
                   <div className="husk-context-menu-separator" />
                   {menu.kind === "strip" ? (
                     <>
-                      {termTabs.map(tab => <button key={tab.id} type="button" role="menuitem" className={huskContextMenuItemClass}
+                      {/* Each tab leads with its strip icon and hue, so the
+                          names line up and read as they do in the strip. */}
+                      {termTabs.map(tab => <button key={tab.id} type="button" role="menuitem" className={cn(huskContextMenuItemClass, "husk-tab-menu-item")}
+                        data-tab-hue={remoteTabs.has(tab.id) ? "connect" : undefined}
+                        aria-label={terminalTabLabel(tab, remoteTabs.get(tab.id))}
                         onClick={() => { setMenu(null); onSelectTerm(tab.id); }}>
-                        <HugeiconsIcon icon={ComputerTerminal02Icon} size={14} /><span className="max-w-56 truncate">{tab.title}</span>
+                        <HugeiconsIcon icon={remoteTabs.has(tab.id) ? DatabaseIcon : ComputerTerminal02Icon} size={14} /><span className="max-w-56 truncate">{tab.title}</span>
                       </button>)}
-                      {openFiles.map(file => <button key={file.path} type="button" role="menuitem" title={file.path} className={huskContextMenuItemClass}
-                        onClick={() => { setMenu(null); onSelectFile(file.path); }}><span className="max-w-56 truncate">{file.name}</span></button>)}
+                      {openFiles.map(file => <button key={file.path} type="button" role="menuitem" title={file.path} className={cn(huskContextMenuItemClass, "husk-tab-menu-item")}
+                        data-tab-hue="files"
+                        onClick={() => { setMenu(null); onSelectFile(file.path); }}>
+                        <ExplorerEntryIcon name={file.name} size={14} /><span className="max-w-56 truncate">{file.name}</span>
+                      </button>)}
                       {previews.map((preview) => <button key={preview.id} type="button" role="menuitem" title={previewAddress(preview) ?? undefined} className={huskContextMenuItemClass}
                         onClick={() => { setMenu(null); onSelectPreview?.(preview.id); }}>
                         <HugeiconsIcon icon={Globe02Icon} size={14} /><span className="max-w-56 truncate">{preview.title}</span>
                       </button>)}
                       {settingsOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
-                        onClick={() => { setMenu(null); onSelectSettings(); }}>Settings</button>}
-                      {aiOpen && <button type="button" role="menuitem" className={huskContextMenuItemClass}
-                        onClick={() => { setMenu(null); onSelectAi(); }}>Ask Glyph</button>}
+                        onClick={() => { setMenu(null); onSelectSettings(); }}><HugeiconsIcon icon={Settings01Icon} size={14} />Settings</button>}
+                      {aiOpen && <button type="button" role="menuitem" className={cn(huskContextMenuItemClass, "husk-tab-menu-item")}
+                        data-tab-hue="glyph"
+                        onClick={() => { setMenu(null); onSelectAi(); }}><GlyphMark size={14} className="shrink-0" />{BRAND.ask}</button>}
                     </>
                   ) : menu.kind === "preview" && menuPreview ? (
                     <PreviewMenuItems preview={menuPreview} close={() => setMenu(null)} onClosePreview={onClosePreview} />
@@ -1316,7 +1369,7 @@ function PaneActions({ controls }: { controls: PaneControls }) {
         onClick={controls.onToggleOutline}
         title="Session outline"
       >
-        <HugeiconsIcon icon={TimelineListIcon} size={17} strokeWidth={1.65} />
+        <HugeiconsIcon icon={TimelineListIcon} size={16} strokeWidth={1.75} />
       </button>
     </div>
   );
