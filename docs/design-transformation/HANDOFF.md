@@ -1,4 +1,22 @@
-# Live handoff · 2026-12-31 · Phase 12 audit and corrections done; waiting for the operator's release decision
+# Live handoff · 2027-01-01 · Glyph 1.0.0 prepared; waiting for the operator's consolidated release approval
+
+**Final release (operator brief, 2027-01-01).** The operator accepted the Phase 12 checkpoint (`60c9c30`) and made the separate Astra audit optional: a focused release-readiness check replaces it. Release preparation is authorized. Merging into main, renaming the repository, tagging and publishing wait for one consolidated approval. No further mandatory audit phase.
+- **Done:**
+  - `8c14d1a`: new installations open in Carbon; a profile saved without a valid dark surface keeps Graphite, and explicit choices stay.
+  - `ccb8e7f`: Glyph's name, icons (design/glyph Direction F Obsidian) and visible text. HUSK's identities stay, pinned by `src/releaseIdentity.test.ts`: identifier `com.akikp.husk`, the `husk` executable, keychain services, `~/.husk`, the MSI upgrade code derived from "husk", `Conflicts`/`Replaces`/`Obsoletes: husk` for the Linux packages, the updater key, and the endpoints (glyph first, husk kept).
+  - `9ba864f`: version 1.0.0 in all four files.
+  - `922ec6f`: the README, `docs/release-notes/1.0.0.md`, the user guides, [UPDATER.md](../UPDATER.md), and [the migration preflight and order](GLYPH_REPOSITORY_MIGRATION.md).
+- **Verified:** full regression at `922ec6f`: tsc clean; Vitest 464 files, 7,466 passed, 10 skipped; Rust 362 passed; the coverage, version, updater and updates checks and the diff check pass. Mutation checks: four on the Carbon rule and two on the identity test, all caught. CI validation on macOS, Linux and Windows: dispatched after this push, result pending. Native checks of the release build: pending.
+- **Not verified:**
+  - the Windows and Linux installers by hand;
+  - a live in-app update from an installed HUSK 0.8;
+  - that the signing secret matches the shipped public key (only the draft's signature check proves this);
+  - Gemini CLI, Kimi Code, live API providers, LM Studio and Ollama;
+  - real GitHub pull request operations.
+- **Known and documented:** the NSIS setup.exe installs Glyph beside an existing HUSK; `.deb` and `.rpm` installs don't update in the app; the installers aren't code-signed or notarized; the naming conflicts in the migration record have no legal clearance.
+- **Next action:** the operator's consolidated approval, then the order in GLYPH_REPOSITORY_MIGRATION.md: rename, fast-forward main, tag `v1.0.0`, verify the draft, set the notes, publish, then check both manifest addresses. The parent checkout's local `main` and its uncommitted Home work are untouched. Pulling main there later collides with its untracked `src/home/`, so set that work aside first.
+- **Processes:** none left running.
+
 
 **Authorization (operator, 2026-12-23):** continuous autonomous development through Phases 08B → 08C → 09 → 10A → 10B → 10C → 10D → 11 without routine review stops. Stop at the Phase 12 independent Astra audit gate (prepare evidence only; never mark it complete). Phase 13 (repository migration, public release) stays unauthorized. Security boundaries are unchanged: no push, release, repo or parent-checkout rename, version change, installed-app change, real clipboard history, real dotfiles, real Git/SSH config, production infrastructure, credential exposure, automatic external sign-in, unauthorized billable AI requests, remote install scripts or destructive migrations. Blocked items are documented and skipped, never faked. Decisions needing the operator go in **Pending decisions** below.
 

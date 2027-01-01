@@ -60,7 +60,7 @@ The lead found these while checking the integrated build in the sandbox (§5, §
 ### Low
 
 - **Latent, unchanged:** the first-run decision is worked out again whenever the native settings file is read. A file whose preferences lack `onboardingCompleted` makes a walkthrough in progress count as finished after its first saved step. No build writes such a file: a first launch writes every preference, `onboardingCompleted = false` included. It was reproduced only with a hand-made file.
-- **Product choice, unchanged:** new profiles open in Graphite, as before this phase. Making Carbon the default would also move upgrading users who never saved a theme.
+- **Product choice, decided (operator, 2027-01-01):** new installations open in Carbon. A profile saved without a valid dark surface keeps Graphite, so upgrading users who never saved a theme don't move (`8c14d1a`).
 - **Fixed:** r1-7 (`go run module@version` runs downloaded code: it asks, `5f31ba5`); r3-3 (an uncertain network failure was reported as "nothing was published", `307b2a4`); `gh config set editor|pager|browser` and `gh alias set` (ask, `307b2a4`); r3-4 (the note after a pull request checkout now says later Git commands there run hooks, `413fdc9`); r3-7 (a 257th repository account assignment is refused instead of dropping the oldest, `413fdc9`).
 - **Later refinement:**
   - r3-5: Git LFS and other filter drivers still run in the isolated pull request checkout;
@@ -72,7 +72,7 @@ The lead found these while checking the integrated build in the sandbox (§5, §
   - classifier limits: a copy or extraction into the home folder by a relative path is not seen; `pip config --user list` and similar reads ask;
   - L1 limits: Codex still sends the user's own `~/.codex/AGENTS.md`, which only a separate Codex home, without its sign-in, would avoid. In a home folder that is itself a Git repository, Claude Code reports that repository from Glyph's folder.
 - **Intended:** r4-7: old conversations keep the provider they were held with.
-- **For the release notes:** r4-5: 0.8.17's `relaunch()` throws after an update installs, so that release needs a manual restart; r4-8: the content security policy blocks a remote `@import` in custom CSS. The version is still 0.8.17 and must be bumped before tagging.
+- **For the release notes:** r4-5: 0.8.17's `relaunch()` throws after an update installs, so that release needs a manual restart; r4-8: the content security policy blocks a remote `@import` in custom CSS. Both are in `docs/release-notes/1.0.0.md` (`922ec6f`), and the version is 1.0.0 (`9ba864f`).
 
 ### The lead's own slips
 
@@ -165,5 +165,6 @@ Five briefs arrived during the audit. Each was built on the existing code, with 
   - real-remote GitHub operations;
   - Ollama and LM Studio;
   - Kimi and Gemini, which session rules keep from being run.
-- **Before tagging:** bump the version (still 0.8.17), and put r4-5 and r4-8 in the release notes.
+- **Before tagging:** done on 2027-01-01: version 1.0.0 (`9ba864f`), with r4-5 and r4-8 in the release notes (`922ec6f`).
+- **Operator (2027-01-01):** accepted this checkpoint, made the separate Astra audit optional and asked for release preparation; see HANDOFF.md.
 - **Verdict:** ready for the operator's release decision. Nothing has been merged into main, tagged, renamed, migrated or published.
