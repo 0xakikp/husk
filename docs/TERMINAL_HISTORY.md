@@ -1,13 +1,13 @@
 # Terminal history and clearing
 
-Husk distinguishes a live shell, its visible output, and a restored layout. Waking a sleeping Mac normally keeps the same shell and in-memory scrollback. Quitting or restarting creates a fresh shell; commands and processes are never replayed.
+Glyph distinguishes a live shell, its visible output, and a restored layout. Waking a sleeping Mac normally keeps the same shell and in-memory scrollback. Quitting or restarting creates a fresh shell; commands and processes are never replayed.
 
 ## Clear without losing your work
 
 - A normal shell's full-screen clear preserves the previous page and scrollback. Scroll up to see earlier work, within the configured line limit.
-- Right-click **Clear screen** asks a verified interactive shell to redraw using Ctrl+L. It does not submit or replace your draft. This action is unavailable during running commands, full-screen apps, or when Husk cannot verify a shell prompt.
+- Right-click **Clear screen** asks a verified interactive shell to redraw using Ctrl+L. It does not submit or replace your draft. This action is unavailable during running commands, full-screen apps, or when Glyph cannot verify a shell prompt.
 - Right-click **Erase scrollback…** and confirm to delete that pane's saved snapshot and in-memory scrollback. The current cursor line and the shell's own command history remain. This cannot be undone.
-- Full-screen applications retain their alternate-screen semantics. Explicit terminal resets still reset the live buffer. Husk does not override shell aliases or install a replacement `clear` command.
+- Full-screen applications retain their alternate-screen semantics. Explicit terminal resets still reset the live buffer. Glyph does not override shell aliases or install a replacement `clear` command.
 
 The default live scrollback is 10,000 lines for new/default configurations. Existing explicit settings are preserved. This is a bounded history, not an unlimited log.
 
@@ -22,7 +22,7 @@ The scrollbar and optional scroll lens browse retained output from any normal te
 - Press **F6**, or right-click **Navigate output…**, to focus the scrollbar. Arrow keys scroll a row immediately, **Page Up / Page Down** a screen, and **Home / End** reach the retained limits. In **Preview** mode (or with **Alt/Option** held for the first navigation key), these keys preview instead; **Enter** jumps and **Esc** cancels. **Esc** returns focus to the terminal when no preview is open. **Tab** cancels a preview and moves between controls. If text is selected, F6 keeps its existing selection-actions behavior.
 - A dismissible first-use tip introduces the lens. The **?** button reopens the instructions at any time. Only the tip's dismissed flag is saved; navigation does not add a transcript archive.
 
-An optional preview's destination mapping stays fixed while live output arrives. If that output is evicted by the scrollback limit, Husk reports that the location expired instead of jumping somewhere unrelated. Ordinary scrollbar movement uses the current retained range. Resizing ends a drag and cancels a preview because wrapped rows may change. Full-screen alternate-buffer applications such as Vim keep their own navigation; these controls hide there.
+An optional preview's destination mapping stays fixed while live output arrives. If that output is evicted by the scrollback limit, Glyph reports that the location expired instead of jumping somewhere unrelated. Ordinary scrollbar movement uses the current retained range. Resizing ends a drag and cancels a preview because wrapped rows may change. Full-screen alternate-buffer applications such as Vim keep their own navigation; these controls hide there.
 
 The lens cannot recover discarded output or read an entire file behind `cat`. Increasing scrollback in Settings changes future in-memory retention, not the separately bounded saved-history archive. A file-backed viewer for arbitrarily large logs is not part of this feature.
 
@@ -30,16 +30,16 @@ The lens cannot recover discarded output or read an entire file behind `cat`. In
 
 Search Settings for **Restore terminal history**. It is off by default and separate from **Restore session**, which restores the pane layout. Both are needed to see saved output in its original panes after launch.
 
-Enabling recording allows current and future normal-buffer output to be saved locally in the application's IndexedDB storage. It is plain text, **not encrypted by Husk**, and may contain credentials or confidential information you printed. It is not included in settings backups, uploaded, or sent to AI by this recording feature. The recording-consent toggle is excluded from settings import/export; enable it on each device deliberately.
+Enabling recording allows current and future normal-buffer output to be saved locally in the application's IndexedDB storage. It is plain text, **not encrypted by Glyph**, and may contain credentials or confidential information you printed. It is not included in settings backups, uploaded, or sent to AI by this recording feature. The recording-consent toggle is excluded from settings import/export; enable it on each device deliberately.
 
 Limits:
 
 - Up to 10,000 visual rows or 1 MiB per pane, and 20 MiB total (at most 256 snapshots). The oldest snapshots are removed to stay within the total limit.
 - Inactive snapshots expire seven days after their last save by default, configurable from 1–30 days. Expiration is checked on archive access and hourly while recording is enabled in an open app. Closed apps cannot run background cleanup.
-- Output is periodically checkpointed, approximately every five seconds while it changes. Husk also attempts a save when hidden and awaits terminal-history saves during normal window close. A crash, forced quit, or power loss can lose the latest uncommitted output.
+- Output is periodically checkpointed, approximately every five seconds while it changes. Glyph also attempts a save when hidden and awaits terminal-history saves during normal window close. A crash, forced quit, or power loss can lose the latest uncommitted output.
 - Restored output is historical plain text; original visual rows remain separate. Colors, interactive links, full-screen application frames, shell variables, remote connections, prompt metadata, and running jobs are not restored.
 
-Restored text appears above a **New shell · commands are not replayed** boundary. It is sanitized and loaded before live terminal action handlers are installed. It cannot execute saved commands, trigger Husk bridge actions, or restore a stale SSH identity. A failed restore does not overwrite the saved snapshot; the fresh shell can still start and a warning is shown.
+Restored text appears above a **New shell · commands are not replayed** boundary. It is sanitized and loaded before live terminal action handlers are installed. It cannot execute saved commands, trigger Glyph bridge actions, or restore a stale SSH identity. A failed restore does not overwrite the saved snapshot; the fresh shell can still start and a warning is shown.
 
 Turning recording off deletes saved snapshots. **Delete saved terminal history** in Settings deletes all snapshots without clearing the live terminals or shell command histories. Existing visible rows are excluded from subsequent recording after deletion; new output can still be saved when recording remains enabled. Closing a pane removes its snapshot. Deletions invalidate queued snapshots, including writes from other windows.
 

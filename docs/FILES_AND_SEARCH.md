@@ -21,13 +21,13 @@ The global launcher (`⌘/Ctrl K`) uses the same native search engine for `files
 
 ## Browse without losing your place
 
-Refresh keeps expanded folders. Files reloads relevant entries after Husk file/repository changes and when the app regains focus. External changes made while Husk remains focused may need **Refresh**; this is not a continuously running disk watcher.
+Refresh keeps expanded folders. Files reloads relevant entries after Glyph file/repository changes and when the app regains focus. External changes made while Glyph remains focused may need **Refresh**; this is not a continuously running disk watcher.
 
 **Reveal active file** opens its parent folders, and **Collapse all** closes expanded folders. The tree supports arrow keys, Home/End, F2 to rename, and Shift+F10 for the context menu. Search and navigation controls remain above independently scrolling results/tree content.
 
 ## File-operation safety
 
-Local **Move to Trash** is recoverable through the system Trash. Husk never silently falls back to permanent removal. macOS uses the system Foundation operation; Linux requires `gio trash`. If Trash is unavailable, use the system file manager. Windows Trash is not implemented in this version.
+Local **Move to Trash** is recoverable through the system Trash. Glyph never silently falls back to permanent removal. macOS uses the system Foundation operation; Linux requires `gio trash`. If Trash is unavailable, use the system file manager. Windows Trash is not implemented in this version.
 
 Remote deletion is explicitly labelled **permanent** and requires confirmation. Unsaved editor contents block destructive operations. Remote directory names use a structured NUL-framed format rather than parsing `ls`, preserving spaces, newlines, and symlink names.
 

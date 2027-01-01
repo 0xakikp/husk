@@ -3,17 +3,17 @@
 **Auto follow-up** is on by default and can be switched off per conversation above the input. It applies only to commands explicitly launched with **Run command** from that chat. It does not watch commands manually typed in a terminal. Chat offers one-command analysis; Task additionally tracks the objective, reviewed changes and verification evidence.
 
 1. Review the suggested command and its terminal/workspace. Existing execution approvals still apply.
-2. Click **Run command**. Husk waits for the matching shell-integration completion event, output and exit status.
+2. Click **Run command**. Glyph waits for the matching shell-integration completion event, output and exit status.
 3. A collapsible **Terminal result** appears in the originating conversation. AI explains the result and suggests the next step. This observer request has no tools or edit permissions; its proposals are not executed.
 4. Review any next command and click Run yourself, or type a correction in the same chat. Sending feedback cancels automatic analysis in progress, preserves the command evidence, and starts the normal chat reply. Unsent drafts and attachments are not consumed by automatic analysis.
 
 ## Stop and interrupt
 
 - **Stop follow-up** cancels the observer request. **Stop Task** also stops Task work and clears outstanding terminal approvals. The Task Stop button remains available with the Task card collapsed.
-- Neither button silently terminates a shell command. **Interrupt command… → Send Ctrl+C** is a separate, explicit action bound to that command's original terminal and connection. Husk refuses stale interrupts. Ctrl+C is not rollback; a program can ignore it or leave work already performed intact.
+- Neither button silently terminates a shell command. **Interrupt command… → Send Ctrl+C** is a separate, explicit action bound to that command's original terminal and connection. Glyph refuses stale interrupts. Ctrl+C is not rollback; a program can ignore it or leave work already performed intact.
 - Terminal/chat/workspace/host changes, paused Tasks, lost provenance, or unconfirmed completion stop automatic continuation. After 90 seconds without confirmed completion, the observer pauses; it does not kill the command. A later confirmed result may still be recorded, but is not automatically analyzed.
 - **Analyze result** explicitly requests a one-time explanation of a retained result, once the original scope is available and the chat has no unsent draft. It works while the same Task is **paused**, and with **Auto follow-up off**. It does not resume Task, enable automatic follow-ups or rerun the command. Stop still cancels the explanation. Stopped/completed/replaced Tasks and changed targets remain blocked with a specific reason.
-- Restarting Husk never restores a live observer or replays commands. The older, explicitly started **Terminal steps** diagnostic loop is separate; normal Run follow-ups do not start it.
+- Restarting Glyph never restores a live observer or replays commands. The older, explicitly started **Terminal steps** diagnostic loop is separate; normal Run follow-ups do not start it.
 
 ## Data and limitations
 
@@ -23,7 +23,7 @@ Secret-pattern matches pause sharing and prevent the result from being automatic
 
 ## Packaged-app smoke checks
 
-Use a disposable local folder, a fresh shell with Husk integration and an API or signed-in provider. Do not use production credentials or hosts.
+Use a disposable local folder, a fresh shell with Glyph integration and an API or signed-in provider. Do not use production credentials or hosts.
 
 1. Ask for `printf 'follow-up test\n'` in a shell code block. Click Run in ordinary Chat, then repeat inside Task. Expect one saved result and one automatic analysis, with no next command executed.
 2. Turn Auto follow-up off and run it again: save the result locally, but make no model request. Analyze result should work explicitly. Repeat with Task paused: clicking Analyze must produce one explanation while the Task badge stays paused. Turning Auto follow-up off during that explicit explanation must not cancel it; Stop must still cancel it. Turning the toggle back on must not replay a previous result.

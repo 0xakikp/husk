@@ -8,7 +8,7 @@ theme, font, accent, and live preferences.
   needed, and focuses/highlights the control.
 - Ordinary preferences save automatically. The header distinguishes pending,
   saving, saved, and failed changes. On failure, keep Settings open and use
-  **Retry**; Husk does not replace a malformed configuration file.
+  **Retry**; Glyph does not replace a malformed configuration file.
 - Agent and prompt editors use explicit Save. Changed drafts require discard
   confirmation before leaving; failed saves keep the draft available. Closing
   Settings waits for pending preference writes.
@@ -20,7 +20,7 @@ theme, font, accent, and live preferences.
 
 Generate an encrypted backup locally using a passphrase of at least eight
 characters, then copy the encrypted text yourself. There is no automatic cloud
-upload, and Husk cannot recover a forgotten passphrase.
+upload, and Glyph cannot recover a forgotten passphrase.
 
 Backups include preferences, provider/model selection, agent and prompt
 definitions, appearance presets, and file/folder bookmarks. They exclude API

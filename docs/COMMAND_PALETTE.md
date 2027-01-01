@@ -1,6 +1,6 @@
 # Cmd+K launcher
 
-The launcher uses Husk's colourful source badges, rounded search capsule, accent focus glow, and spring entrance, scoped to `CommandPalette.css`; other dialogs keep their existing styles. Reduced-motion preferences disable animation. Source filters are tucked behind Sources to keep the default header uncluttered, and preserve the typed query. Chats, Wallpaper, 2FA, and previously unknown source groups remain reachable. Recent results show newest-first, without duplicating rows elsewhere.
+The launcher uses Glyph's colourful source badges, rounded search capsule, accent focus glow, and spring entrance, scoped to `CommandPalette.css`; other dialogs keep their existing styles. Reduced-motion preferences disable animation. Source filters are tucked behind Sources to keep the default header uncluttered, and preserve the typed query. Chats, Wallpaper, 2FA, and previously unknown source groups remain reachable. Recent results show newest-first, without duplicating rows elsewhere.
 
 ## Navigation
 

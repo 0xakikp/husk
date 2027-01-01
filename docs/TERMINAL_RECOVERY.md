@@ -1,7 +1,7 @@
 # Terminal connection and recovery
 
 Terminal failures can occur without laptop sleep. New shells now buffer their
-initial output until Husk subscribes and acknowledges attachment, avoiding lost
+initial output until Glyph subscribes and acknowledges attachment, avoiding lost
 first prompts and startup exits. The terminal surface mounts immediately; slow
 startup (10 seconds without output), launch errors, disconnected output and shell
 exit have visible states instead of an unexplained blank pane.
@@ -34,18 +34,18 @@ It has a 4 MiB output cap and a maximum 30-second deadline, and incomplete captu
 is an error. Its internal completion markers and kubeconfig metadata are excluded
 from public output subscribers.
 
-## Returning to Husk
+## Returning to Glyph
 
 Window focus, restored visibility and a long timer gap trigger a read-only check
 of the visible terminal's native session state and a renderer refresh. This does
 not prove that the foreground program is responsive, that shell startup finished,
-or that a remote connection is healthy. Husk does not send Enter, Ctrl+C or a
+or that a remote connection is healthy. Glyph does not send Enter, Ctrl+C or a
 shell command as a wake probe. It does not restart processes or reconnect SSH.
 Focus is restored only when another input/menu/dialog does not own it.
 
 **Check again** rechecks the same session. **Restart shell…** requires explicit
 confirmation that the old shell and its jobs may be terminated. Only after the old
-shell closes does Husk start a replacement, retaining xterm scrollback and resetting
+shell closes does Glyph start a replacement, retaining xterm scrollback and resetting
 terminal display modes. Commands and input are not replayed. If closing fails, no
 replacement is started. Closing a tab during startup also closes a late-returning
 PTY instead of leaking an orphan shell.
@@ -86,7 +86,7 @@ writes are locked against duplicate clicks and Enter presses.
 
 Some shell themes emit OSC 133 `P;k=r` and a second `B` around the right prompt.
 For example, Powerlevel10k does this when it inherits `TERM_PROGRAM=WarpTerminal`.
-Husk previously mistook that second `B` for the editable input position, producing
+Glyph previously mistook that second `B` for the editable input position, producing
 “cannot verify an empty shell prompt” after the cursor returned to the left.
 The tracker now preserves the left boundary and recognizes only the exact,
 unchanged cells within explicitly marked right-prompt text. Unmarked text,
@@ -105,13 +105,13 @@ prompt or rejected input queue is reported separately from a missing terminal.
 Task events and the sent-command notice are created only after input is accepted
 for delivery; this is not a claim that the command completed successfully.
 
-Powerlevel10k can rebuild `PS1` after Husk's prompt hook and remove its ready
-marker. Husk enables the theme's supported terminal-shell integration in the
+Powerlevel10k can rebuild `PS1` after Glyph's prompt hook and remove its ready
+marker. Glyph enables the theme's supported terminal-shell integration in the
 current shell, without editing `.zshrc` or `.p10k.zsh`. Its prompt appearance is
-unchanged. Duplicate Husk/theme command marks are processed once, including the
+unchanged. Duplicate Glyph/theme command marks are processed once, including the
 empty-command marks a theme may emit on Enter; private kubeconfig metadata is
-not discarded by duplicate completion marks. Plain zsh retains Husk's appended
-prompt marker. This bundled-script fix requires rebuilding/restarting Husk and
+not discarded by duplicate completion marks. Plain zsh retains Glyph's appended
+prompt marker. This bundled-script fix requires rebuilding/restarting Glyph and
 opening a new terminal tab; frontend hot reload alone does not update shells
 already running.
 
@@ -128,7 +128,7 @@ Before release, run these in a disposable desktop session:
 1. Open several tabs rapidly; each should display a prompt and accept typing.
 2. Keep a local job running, switch applications, then return. Check that it remains
    the same job and that an AI/search input keeps focus when appropriate.
-3. Sleep/wake and minimize/restore Husk with both idle and busy tabs. Verify existing
+3. Sleep/wake and minimize/restore Glyph with both idle and busy tabs. Verify existing
    tabs and newly opened tabs. Do not use production jobs for this test.
 4. End a disposable shell normally. Check the exited notice and explicit restart,
    retained scrollback, and absence of replayed commands.
@@ -145,6 +145,6 @@ Before release, run these in a disposable desktop session:
    Verify one submission and one Task event. With a real draft or a busy shell,
    verify the specific refusal and that neither the draft nor the Task is changed.
 
-Native changes require rebuilding/restarting Husk; frontend hot reload alone is
+Native changes require rebuilding/restarting Glyph; frontend hot reload alone is
 insufficient. The user's intermittent overnight symptom still needs a real desktop
 confirmation after installing the updated native build.

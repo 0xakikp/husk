@@ -2,7 +2,7 @@
 
 The sidebar **Tools** destination is a compact launcher grouped into Utilities (2FA Codes, Ports, Dev Tools) and Infrastructure (Kubernetes, Docker, Tailscale). Each row shows an icon and name; hover or keyboard-focus a row for its description. Custom plugin rows appear only after a folder is configured and contains definitions. Folder/setup information lives in **Tools options → Manage custom plugins…**, not in the launcher. Narrow sidebars keep 32px rail buttons and put excess destinations in **More**. Docker, Kubernetes, and Tailscale keep their parent Tools destination selected. Left/Right and Home/End navigate the rail; Enter/Space activate controls.
 
-**Tools options → Check CLIs** checks local `kubectl` and `docker` executable presence only. The launcher shows **Unavailable** only for a missing CLI after a successful check; unchecked/present CLIs have no badge. A tooltip gives details, and failed checks show an error instead of marking every CLI missing. This does not establish cluster or Docker daemon connectivity. Those panels use Husk's local CLI configuration, not the active SSH terminal. Docker CLI configuration may itself point to a remote daemon. Tailscale is an API integration configured inside its panel, not a CLI installation check.
+**Tools options → Check CLIs** checks local `kubectl` and `docker` executable presence only. The launcher shows **Unavailable** only for a missing CLI after a successful check; unchecked/present CLIs have no badge. A tooltip gives details, and failed checks show an error instead of marking every CLI missing. This does not establish cluster or Docker daemon connectivity. Those panels use Glyph's local CLI configuration, not the active SSH terminal. Docker CLI configuration may itself point to a remote daemon. Tailscale is an API integration configured inside its panel, not a CLI installation check.
 
 ## Kubernetes: inspect, troubleshoot and learn
 
@@ -11,7 +11,7 @@ The Kubernetes browser runs local `kubectl`. **Config source** offers **App defa
 **Use active terminal config**. Explicit choices show the resolved paths and require
 **Use config** confirmation before discovery. Only trust kubeconfigs you recognise:
 their authentication plugins can execute local programs. Files are used in place;
-Husk does not copy their contents, persist this source selection, or send it to AI.
+Glyph does not copy their contents, persist this source selection, or send it to AI.
 Editing a selected file can change its cluster/authentication definitions; this is a
 pinned path selection, not a frozen copy of file contents.
 
@@ -27,15 +27,15 @@ choose **Capture again** and confirm to update it.
 
 **Authentication helpers:** on Unix, Kubernetes commands keep the app's executable
 search path first and extend it with directories from a bounded login-shell PATH
-probe. This lets GUI-launched Husk find helpers such as `aws`, `kubelogin` and
+probe. This lets GUI-launched Glyph find helpers such as `aws`, `kubelogin` and
 `gke-gcloud-auth-plugin`. Only the Kubernetes child process receives that PATH;
-Husk does not import shell credentials, AWS profiles or kubeconfig variables.
+Glyph does not import shell credentials, AWS profiles or kubeconfig variables.
 Discovery loads user shell startup scripts once per app session for the app's shell
 and discovery directory; both success and failure are cached to avoid repeated
-startup side effects during polling. Restart Husk after changing shell PATH setup.
+startup side effects during polling. Restart Glyph after changing shell PATH setup.
 Missing helpers produce an actionable message; access checks remain **Unavailable**
 with permissions explicitly not checked, and raw diagnostics stay under
-**Technical details**. Husk does not install helpers or initiate a login flow.
+**Technical details**. Glyph does not install helpers or initiate a login flow.
 An AWS profile exported only inside a terminal is still separate from the app's
 authentication environment and any profile explicitly configured in the kubeconfig.
 
@@ -94,7 +94,7 @@ in window memory—not resource contents, revealed Secrets or credentials. Resta
 the app clears this return history; a deleted or inaccessible resource reports a
 fresh read error instead of displaying its old contents.
 
-Kubernetes views use Husk's font family with a shared 13px body, 12px supporting
+Kubernetes views use Glyph's font family with a shared 13px body, 12px supporting
 labels and 14px titles. Category navigation uses plain labels and a neutral
 underline, without filled selection tiles. The Pod overview starts with reported
 readiness, then independent columns for facts and related resources; narrow
@@ -198,7 +198,7 @@ service does not make its files browsable.
 
 For an unverified server, authentication stops until the user independently checks
 and confirms its fingerprint. A changed saved fingerprint is refused. Verified
-fingerprints are stored in `sftp_verified_hosts.json` in Husk's app-data directory;
+fingerprints are stored in `sftp_verified_hosts.json` in Glyph's app-data directory;
 legacy automatically trusted records are not treated as human verification.
 New SFTP password/passphrase inputs are transient and are not stored in tabs,
 transfer records or saved profiles by this flow. This does not migrate existing
@@ -278,17 +278,17 @@ Views support `lines`, whitespace-aligned `table` (header and cells separated by
 
 ## Execution and trust
 
-Custom plugins are **not sandboxed extensions**. A view is an arbitrary local executable and can modify files, contact networks, launch processes, or affect services. Only run definitions from authors you trust. Husk does not send custom-tool data to AI automatically.
+Custom plugins are **not sandboxed extensions**. A view is an arbitrary local executable and can modify files, contact networks, launch processes, or affect services. Only run definitions from authors you trust. Glyph does not send custom-tool data to AI automatically.
 
 Commands use simple literal program-and-argument syntax, with single/double quotes for grouping. Pipes, redirects, shell expansions, globs, empty quoted arguments, and control characters are rejected rather than silently reinterpreted. Executables must be literal names/paths. Row actions insert `{Column}` values as shell-quoted literal arguments; missing fields are errors. Interpreter/dispatcher templates with row placeholders are rejected. Quoting is not a guarantee that a command is harmless: the selected program can interpret arguments as options or code. Always review the final command.
 
 Row actions first open a frozen preview with **Copy command**, **Stage only**, and **Close preview**. The legacy `run: true` field is accepted for compatibility but never executes the action. Staging requires a verified local terminal in the same directory, an empty idle prompt, and the same terminal/connection identity at write time. SSH, changed targets, busy/unknown prompts, partial output, and stale data are rejected. Staging never presses Enter. Shell integration is needed to verify prompt state; when unavailable, copy and manually review instead.
 
-Docker terminal actions and Ports' curl action also stage into verified local prompts instead of running immediately. Tailscale's **Stage SSH command** prepares a connection command in a local prompt. Check the terminal's CLI context/environment before executing: Husk's subprocess environment and your interactive shell environment may differ.
+Docker terminal actions and Ports' curl action also stage into verified local prompts instead of running immediately. Tailscale's **Stage SSH command** prepares a connection command in a local prompt. Check the terminal's CLI context/environment before executing: Glyph's subprocess environment and your interactive shell environment may differ.
 
 **Stop waiting** discards results and disables that view's auto-refresh; it is not immediate process cancellation. A command already started may keep running until its 20-second execution deadline (binary resolution can add up to 3 seconds). The native runner terminates/reaps the direct process at timeout and kills its isolated process group on Unix. Programs that deliberately detach/escape the process group are not contained; Windows cleanup covers the direct child. Timed-out or truncated native output is never used for row actions.
 
-Limits: 100 JSON files per folder, 128 KiB per definition, 20 views, 20 actions per view, 64 columns, 8,000 UTF-8 bytes per authored command and cell, and 200 displayed rows. Native stdout and stderr are each capped at 256 KiB. Additional rows are clearly marked partial with actions disabled. Commands are never silently shortened. The shared terminal staging path has a stricter 2,000-character command limit. Plugin definitions remain on disk; the folder preference is saved in Husk settings, while execution consent and displayed rows are not persisted.
+Limits: 100 JSON files per folder, 128 KiB per definition, 20 views, 20 actions per view, 64 columns, 8,000 UTF-8 bytes per authored command and cell, and 200 displayed rows. Native stdout and stderr are each capped at 256 KiB. Additional rows are clearly marked partial with actions disabled. Commands are never silently shortened. The shared terminal staging path has a stricter 2,000-character command limit. Plugin definitions remain on disk; the folder preference is saved in Glyph settings, while execution consent and displayed rows are not persisted.
 
 ## Desktop release checks
 

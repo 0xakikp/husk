@@ -1,6 +1,6 @@
 # Terminal scrollback regression checks
 
-Husk keeps the xterm buffer across tab switches, React remounts, and ordinary wake/health checks. It must not resize hidden, detached or transiently collapsed hosts. A tiny resize is not harmless: xterm can reflow hundreds of wide lines into thousands of narrow lines, exceed the configured history limit, and permanently trim the old output. Expanding again cannot recover it.
+Glyph keeps the xterm buffer across tab switches, React remounts, and ordinary wake/health checks. It must not resize hidden, detached or transiently collapsed hosts. A tiny resize is not harmless: xterm can reflow hundreds of wide lines into thousands of narrow lines, exceed the configured history limit, and permanently trim the old output. Expanding again cannot recover it.
 
 All automatic fits now require a visible, connected container and a valid grid of at least 20 columns by 3 rows. Smaller panes retain the previous grid until there is usable space again. Rejected dimensions are not cached or sent to the PTY; accepted dimensions are measured once, then applied through the prompt tracker. This does not clear, restart, or send keystrokes to the shell. Normal resizing still respects the user's configured history limit.
 

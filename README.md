@@ -1,198 +1,188 @@
-# Husk
-
 <p align="center">
-  <img src="public/logo.png" alt="Husk logo" width="88" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/glyph-readme-paper.png" />
+    <img src="docs/assets/glyph-readme-ink.png" alt="Glyph" width="260" />
+  </picture>
 </p>
 
 <p align="center">
-  <strong>A terminal-native workspace for code, context, and calm focus.</strong><br />
-  Keep your shell, editor, AI, notes, and operational tools in one place.
+  <strong>The terminal-first workspace for developers and infrastructure.</strong><br />
+  Real shells at the centre, with Git, SSH, AI and operational tools beside them, and clear boundaries around everything that acts.
 </p>
 
 ---
 
-Husk is a desktop workspace built for people who spend their day close to a terminal. It does not treat the shell as an afterthought beneath an editor: the terminal is the centre of the application, with the surrounding tools there when they help and out of the way when they do not.
+Glyph is a desktop application for people who spend their day in a terminal. The terminal is the centre of the window, not a panel under an editor. Git, SSH, logs, workflows and an AI assistant sit around it when they help and stay out of the way when they don't.
 
-Open a folder, run a command, inspect its output, edit a file, ask a focused question, save a note, or check an integration—without turning your work into a trail of browser tabs and disconnected windows.
+Glyph was called **HUSK** until version 1.0. Existing installations update to Glyph and keep their settings, history, conversations and saved keys (see [Updating from HUSK](#updating-from-husk)).
 
-## Why Husk
+Glyph is free and open source under the MIT license. There is no account, sign-up or cloud service behind it.
 
-Most developer tools make you choose a primary surface: an editor with a hidden terminal, a terminal with a few panes, or an AI chat that has no real awareness of your working environment. Husk is designed as one workspace instead.
+## Download
 
-- **The terminal stays first-class.** Tabs, pane splits, searchable history, command context, and live output are part of the main flow.
-- **AI belongs beside the work.** It can use the context you deliberately attach, explain terminal output, work with workspace files when permitted, and guide people through Husk itself.
-- **The workspace remains yours.** Preferences, project memory, notes, and connection setup are local by default; every powerful integration is visible and configurable.
-- **The interface stays quiet.** Husk favours a compact, keyboard-first, terminal-native visual language over a dashboard full of decorative cards.
+Get the latest version from [Releases](https://github.com/0xakikp/glyph/releases/latest).
 
-## What you can do
-
-### Work from the terminal without losing context
-
-- Run multiple terminal tabs, split a tab into panes, and restore sessions and working directories between launches.
-- Ordinary shell clears keep previous output in scrollback. **Clear screen** redraws a verified shell prompt without submitting its draft; **Erase scrollback…** is a separate confirmed action. Optional **Restore terminal history** saves bounded, local plain-text output between launches—not running processes or commands. Search for it in Settings to opt in, set retention, or delete saved output. See [terminal history](docs/TERMINAL_HISTORY.md) for privacy and recovery limits.
-- Use shell integration to understand command boundaries, current working directory, exit status, and recent command output.
-- Search terminal history and terminal output, get command suggestions, and ask AI to explain a failure or propose a command.
-- Browse long output with the right-edge **scrollbar**: dragging scrolls immediately. For optional look-before-jumping navigation, enable **Preview** or **Alt/Option-drag**, pull left for finer movement, and release to jump. **Latest** follows incoming output; **Reading place** returns after a jump. Press **F6** for keyboard navigation and **?** for help. Command jumps use observed, retained shell boundaries; nothing executes. See [terminal history](docs/TERMINAL_HISTORY.md#navigate-long-output).
-- Start a **Task**, then choose **Terminal steps** when the objective needs investigation in the shell. On an SSH terminal, where a local workspace Task is intentionally unavailable, use **Diagnose** for the same supervised command loop. With an API-backed model or signed-in CLI subscription, Husk runs one narrow, observable command at a time in the terminal you selected, waits for the real result, and adapts the next step. Every command and output remain visible; anything outside the diagnostic allowlist, any protected environment, and any state-changing action stops for explicit approval. The model only plans—Husk owns and validates terminal execution.
-- Open **Beautiful Logs** from `⌘/Ctrl K`: formatted live terminal output appears in a lower inspector split, with filters for all, info, warnings, and errors. It is a focused view of the active terminal—not an endless, separate log archive.
-- Read the bottom bar at a glance: current command state, workspace folder, Git branch and status, CPU, memory, system load, battery, and clock.
-
-### Keep code and workspace tools close
-
-- Browse files, open and pin editor tabs, and work in a Monaco-based code editor with find/replace, syntax support, Vim mode, minimap, sticky scroll, line controls, and configurable typography.
-- Search recursively with **Files / Contents**, show hidden files, reveal the active file, and refresh without collapsing folders. Workspace search works without external search CLIs; limits and errors stay visible. See [Files and search](docs/FILES_AND_SEARCH.md) for scope, keyboard controls, Trash support, and remote-operation requirements.
-- Review diffs and proposed changes without leaving the workspace.
-- Use Source Control, workspace bookmarks, clipboard history, quick switching, and the `⌘/Ctrl K` command palette to move through work quickly.
-- Store Markdown notes in the **Vault**. Recently opened notes and folders are easy to scan, while the rail stays compact enough to leave open.
-- Connect saved SSH hosts, browse with SFTP, and configure port forwarding from the same workspace.
-- Open **Tools** in the sidebar for utilities, infrastructure integrations, and local JSON plugins. Custom views require explicit command review, refresh only with opt-in, and offer reviewed, local-only staging for row actions. See [Tools and custom plugins](docs/TOOLS.md) for the format, limits, and safety boundaries.
-
-### Use AI with clear boundaries
-
-Husk AI is available as a docked terminal composer and as a dedicated full-screen AI workspace with named sessions. It can include the active terminal, the current file, a selection, attachments, or a particular command result—only when those context chips are enabled.
-
-Conversations and drafts are saved locally in a transactional archive, with token updates batched per chat. Existing history migrates automatically; failed saves remain queued with a visible retry action, and normal window closure waits for pending saves. Chat attachments and action reviews remain associated with the conversation that requested them. Long requests reserve space for the model's response and show when older messages are left out of the context.
-
-Image attachments are sent as image inputs to API models that support vision. Signed-in CLI chat does not currently forward images; use a vision-capable API model for screenshot questions.
-
-**Project Lens** gives a selected workspace a reliable first introduction. Husk prepares a bounded local snapshot from the root structure, known manifests, package commands, a short README excerpt, and Git state; it never crawls the repository or opens credential files. The snapshot is visible as removable context before it reaches a model. Use **Understand project** in an empty workspace chat or `/project` in an existing conversation to ask either an API-backed or signed-in subscription model for a grounded orientation.
-
-**Task Mode** turns a clear request into a persistent, supervised piece of work. Enter an objective in a workspace-scoped composer and choose **Task**. Husk pins the task to that folder, keeps a compact progress card above the conversation, and advances its Context, Work, Changes, and Checks stages only from evidence it actually observed. When shell investigation is useful, **Terminal steps** uses Husk's supervised terminal engine inside the Task rather than presenting a competing mode. Tool calls, proposed and applied edits, terminal commands, and real exit codes are recorded; Husk does not invent completion percentages or claim that an unseen check passed. Tasks can be paused, resumed, finished, or stopped, and unfinished work returns paused after an app restart. Terminal steps follow the same pause boundary, while file changes and risky commands retain their existing review gates.
-
-Every normal Husk AI conversation receives the same product-aware context. This means the selected agent can explain Husk features, point to the right settings area, describe the current model mode accurately, and answer “who are you?” as a Husk AI persona rather than as an anonymous generic chatbot.
-
-Choose the access mode that fits your workflow:
-
-| Mode | Best for | What it can do in Husk |
+| Platform | Installers | Updates in the app |
 | --- | --- | --- |
-| **API-backed model** | Native tool-call loops | Chat, scoped workspace actions, configured MCP integrations, and supervised terminal steps inside a Task. API tool calls enter the Husk Action Broker. |
-| **Signed-in CLI subscription** | Using an existing CLI plan | Chat, code questions, terminal help, supervised terminal-step planning, and the same scoped workspace and integration actions without an API key. The CLI returns a validated action proposal; Husk runs it through the same broker. |
+| macOS 10.15 or later, Apple Silicon or Intel | `.dmg` | Yes |
+| Windows 10 or 11, x64 | `-setup.exe` or `.msi` | Yes |
+| Linux, x86_64 | `.AppImage`, `.deb` or `.rpm` | AppImage only; `.deb` and `.rpm` update through your package manager |
 
-Signed-in CLI modes are available for Claude Code, Codex, Gemini CLI, and Kimi Code. API-backed providers include OpenAI, Anthropic, Google, Groq, DeepSeek, OpenRouter, xAI, Mistral, Moonshot, and compatible local endpoints such as LM Studio or Ollama. The configured provider, model, and access mode are always visible in the AI interface.
+Updates are signed, and Glyph checks each download's signature before installing it. The installers themselves are not code-signed or notarized yet:
 
-#### Small AI tools, beside the work
+- **macOS:** if macOS says it can't verify Glyph, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Windows:** if SmartScreen appears, choose **More info → Run anyway**.
 
-- **AI Peek:** select terminal or editor text and right-click **Explain here** for a compact explanation with links to the selected source lines. **Ask more** prepares a chat draft; **Save to Vault** keeps the explanation and excerpt as a note.
-- **Tweak command:** right-click a selected command or an existing prompt draft and choose **Modify command with AI…**. Describe a change, inspect the original and proposal, then explicitly **Stage in terminal**. Staging requires a verified empty, idle prompt in the same terminal/directory/host and never presses Enter; it will not overwrite existing input. If shell metadata or prompt decoration makes that uncertain, use **Copy** and paste manually after reviewing the destination.
-- **Log Highlights:** in **Beautiful Logs**, select lines or filter the output, then choose **Highlights**. Review the frozen sample before **Analyze**. Each finding links to its captured lines, even while live output continues.
-- **Find that command:** press **Ctrl+R** in a local shell (or right-click **History…**), switch from the default local search to **Ask AI**, and describe a remembered command. Review the bounded history sample, uncheck anything you do not want sent, then choose **Find matches**. Results are actual saved commands, not generated suggestions, and are staged without execution. Local shell history is not remote-host history; unavailable dates or hosts are labelled as unrecorded. SSH's native Ctrl+R remains available to the remote shell.
-- **Selection actions:** selecting terminal text reveals a small **Explain / Review command / Save to Vault** bar. It leaves shell input and copy/paste alone; press **F6** while it is visible to focus its buttons. Review is available for one plain command; larger selections can still be saved locally.
-- **Review before running:** right-click a selected command or prompt draft to see local text hints and the captured shell scope. **Explain effects with AI** is a separate explicit request. No command runs, no server inspection is performed, and neither the local hints nor the AI interpretation certify safety or know which resources would be affected.
-- **Saved fixes (legacy):** the Remember this fix feature was removed. Fixes saved by earlier versions stay on this device, unchanged, and appear in the Command Center under **Saved fixes (legacy)**, where each can be reviewed and saved as a workflow. Nothing is moved, run or deleted automatically.
-- **Needs you:** a compact **Review · N** pill in the AI composer counts this chat's pending file edits, integration actions and composer terminal approvals. Choose an item to reveal its existing approval card, not approve it. Ordinary suggestions and Task's internal supervised-step proposals are not counted.
-- **Explore output:** in **Beautiful Logs**, choose **Explore** for a frozen, local-only inspector. CSV/TSV and flat JSON arrays can become sortable/filterable tables; compatible numeric columns can become source-linked bar charts. A clickable outline uses actual captured headings. Unsupported, ambiguous or clipped data stays text-only. This does not generate diagrams or send output to a model.
+## What Glyph does
 
-Actions that request AI use the configured provider without attaching a workspace, project memory or unrelated terminal output. Logs and history show the sample before sending; Peek sends the selected excerpt when you choose **Explain here** or **Explain**. Likely credentials block a request (sensitive history entries are excluded), but detection is not exhaustive: review text before sending or saving. No SSH/SFTP workspace is required. Stopping, closing or changing the relevant terminal cancels pending analysis where applicable, and late answers are ignored.
+### Terminal and sessions
 
-#### Workspace scope and reviewed actions
+- Tabs, split panes and a Focus Mode that leaves only the terminal.
+- Sessions come back after a restart with their layout and working folders. Glyph never replays a command to get there.
+- Shell integration marks where each command starts and ends, with its exit status, so you can move between command blocks and act on one.
+- Optional saved terminal history keeps bounded, local plain-text output between launches. It is off until you turn it on.
+- Reopen a closed terminal, and get a warning before quitting with commands still running.
 
-Each AI chat can be given its own workspace folder from the composer header. This is a deliberate per-chat boundary: terminal-originated chats begin with that terminal’s current workspace, while a general chat stays unscoped until you choose a folder. Workspace actions and selected context stay inside that folder.
+### Autosuggestions and Glyph Recall
 
-The **Husk Action Broker** is the local permission boundary for every model. API models use native tool calls; signed-in CLIs return small action proposals. Both go through the same workspace validation, including the native symlink boundary for searches. Reads, listings, searches, and bounded Project Lens inspections can complete in place. The workspace's edit switch applies to every provider: turning it off makes workspace actions read-only. With edits enabled, new files and existing-file edits enter review; only eligible changes can bypass review when the user explicitly enables auto-apply. Complete proposed diffs can be expanded before approval, and every applied change is recorded with Undo while the file remains unchanged. Generic MCP tools are treated as potentially mutating unless the integration is explicitly read-only, so non-read-only calls appear in the requesting chat's approval queue before Husk contacts the remote service.
+- Inline suggestions come from your saved commands, the current session and shell history, plus offline subcommand and flag completion for `git`, `docker`, `kubectl`, `ssh`, `npm`, `pnpm` and `cargo`. Tab inserts a suggestion; Enter still runs exactly what you typed.
+- **Glyph Recall** (Ctrl+R) searches your history with how often each command ran in this workspace and whether its last run succeeded. Choosing one only places it at the prompt.
 
-#### AI that adapts to the person and project
+### Command Center
 
-- Select a built-in persona—such as Code, Debug, Architect, or Ask—or create a custom agent with its own instructions.
-- Set global instructions, response style, personal memory, default context attachments, and file/MCP tool access in **Settings → Agents**.
-- Give an agent an optional model override while retaining a global model default.
-- Add workspace-specific project memory for a stack, conventions, or constraints that should follow that project.
-- Set an optional display name during first-run setup or later in Settings. It is stored locally and only included with normal AI conversations when set, so replies can be personal without becoming repetitive.
+Press ⌘K (Ctrl+K on Windows and Linux) for every action in one place: app commands, files, settings, Git, AI actions, remote connections, workflows and tools. Each command shows its shortcut.
 
-### Connect the tools around your work
+### Ask Glyph
 
-- Add custom MCP servers in **Settings → Integrations** without leaving the settings workspace.
-- Connect GitHub MCP with a personal access token stored in the OS keychain; start read-only and enable broader access only when you intend to.
-- Use Docker, Kubernetes, Tailscale, workflows, jobs, bookmarks, and an authenticator from dedicated workspace views where those tools are configured. Workflows can begin as reviewable suggestions when Husk notices the same safe command routine repeatedly, then evolve through reviewed updates when that routine consistently gains steps. Detection stays in the local workspace Timeline: terminal output, file contents, and separate environment state are not analysed, and credential-bearing commands are redacted.
-- Timeline entries expand into local details: copy a recorded command or file path, inspect exit code/duration when available, and search loaded events. Nothing executes when opening or copying an entry. New bounded single-line commands preserve exact spacing; older normalized records are labeled, and summary-only, sensitive, truncated, or multiline commands are not offered for reuse. The view covers the last 90 days, loads 200 entries at a time (up to the latest 1,000 per filter), and confirms workspace-specific deletion. Safe command selections become a reviewable workflow draft in chronological order, up to 100 steps.
-- Git source control follows the local workspace and shows the real branch/upstream, staged and working-tree changes separately (including partially staged files), conflicts, filtered file lists, and bounded read-only diff previews. Actions are scoped to the displayed repository and rechecked before mutation; commit shortcuts respect busy/staging guards. Pull is fast-forward only, with no automatic rebase or stash; Push explicitly targets the tracked branch, without force, matching-branch pushes, or automatic tags. Remote operations require a click—status refreshes are local and stop while the sidebar is hidden. Commit history supports search/load-more and copying hashes; GitHub issues open their actual repository links, including enterprise HTTPS links, through the browser. No reset/discard/force-push actions are added.
-- Create/switch branches, review publish/upstream destinations, inspect incoming/outgoing commits, save/apply-kept stashes, expand colored diffs, stage individual supported text hunks, and review conflict versions. GitHub.com PR/check reads are explicitly requested through `gh`; GitLab.com supports browser review handoff. See [Git workflows and safety limits](docs/GIT_WORKFLOWS.md).
-- Install and manage command-line helpers through the setup assistant instead of hunting for install commands yourself.
-- Collect commands using **Add to workflow…** on terminal selections or through **Save…** on completed AI shell-code blocks. **Choose commands…** offers individual commands from simple AI examples without preselecting alternatives; complex shell blocks stay intact. Highlighting text inside the active code block captures just that text. Husk AI can also suggest a named, multi-step workflow with **Review workflow…**. Create a new draft or append to a current/saved workflow—nothing saves or runs automatically. Edit in the Workflows sidebar, collapse without losing the window-local draft, and expand optional inputs when needed. Import/export versioned JSON from the Workflows menu, preview conflicts, and review the exact terminal, directory, and expanded commands before every run. See the [workflow guide](docs/WORKFLOWS.md) for the JSON format and execution boundaries.
+An assistant docked beside the terminal (⌘⇧L), in a full window or in a window of its own. Each conversation can be given one workspace folder, and everything it does stays inside that folder.
 
-### Make the workspace feel like yours
+- **You choose the context.** Terminal output, files, selections and attachments go to the model only when you include them. Likely secrets are blocked before sending; review sensitive text yourself as well.
+- **Changes wait for review.** Proposed file edits show the full diff and can be undone. A command runs only in a terminal you can see, after you approve it.
+- **Task Mode** tracks longer work through context, changes and checks, using only evidence it observed.
+- **MCP** integrations are added in Settings. Calls that could change something need your approval.
 
-Husk’s first-run defaults are deliberately opinionated: Iosevka typography, the Husk terminal palette, a frosted workspace, 11px panel gaps, subtle shadows, active-panel glow, neon borders, and a softened AI composer. Every part is adjustable later.
+Supported engines:
 
-- Switch terminal theme, font, cursor behaviour, scrollback, editor preferences, and Vim controls.
-- Choose wallpapers, folder-based wallpaper cycling, opacity, blur, and background fit.
-- Tune panel gaps, animations, frosted glass, shadows, active glow, neon borders, and AI composer appearance independently.
-- Search individual controls in Settings, check live save status, and review encrypted backups before importing. See the [Settings guide](docs/SETTINGS.md) for draft protection, backup exclusions, and privacy behavior.
-- Start from the **HUSK / READY** boot screen on a clean install, then revisit it any time through `⌘/Ctrl K` → **Welcome to Husk**.
+| Engine | What you need | Notes |
+| --- | --- | --- |
+| Claude Code, Codex, Gemini CLI, Kimi Code | The vendor's CLI, installed and signed in to your plan | Glyph never reads the CLI's credentials and gives it no tools of its own; Glyph checks and runs what it proposes. |
+| Anthropic, OpenAI, Google, Groq, DeepSeek, OpenRouter, xAI, Mistral, Moonshot | An API key, stored in the system keychain | Native tool calls go through the same review. |
+| Local models | LM Studio, Ollama or another OpenAI-compatible server | Glyph lists the server's models and can test one. It never downloads models itself. |
 
-## First five minutes
+### Git and pull requests
 
-1. Launch Husk and choose **Open folder** from the boot screen.
-2. Open `⌘/Ctrl K` and try **Open beautiful logs**, **Open settings**, or a workspace search.
-3. In **Settings → AI & Models**, select an API-backed provider or a signed-in CLI subscription mode.
-4. In **Settings → Agents**, choose an agent, set a response style, and decide what context a new AI chat should attach.
-5. In a Husk AI chat, choose a workspace folder from the header, then use **Understand project** or `/project` for a grounded Project Lens overview before asking it to inspect or change files.
-6. For longer work, describe the outcome and select **Task**. The task stays pinned to that workspace and shows evidence-backed progress until you finish or stop it.
-7. For a multi-step diagnosis, choose **Terminal steps** inside the Task, or **Diagnose** in a docked SSH composer. Commands outside the diagnostic allowlist require approval before execution.
-8. If you use integrations, add them in **Settings → Integrations**. Read-only calls can run in place; other calls are shown for approval before they reach the service.
+- Source Control with staged and unstaged changes, hunks, branches, stashes, worktrees and conflict resolution. Checkpoints let you restore or undo a change.
+- Source Control shows the commit author Git will record, where it comes from and whether the commit will be signed.
+- Several GitHub accounts, assigned per repository, with the account named before every push and request.
+- AI review of staged, uncommitted or outgoing changes and of single commits. Findings quote the change they refer to.
+- Pull requests through the GitHub CLI: browse, read checks and diffs, comment, review, merge and create. Every action that changes GitHub names the account, repository and commit first. A pull request can be checked out in its own worktree with its hooks disabled.
+
+### SSH and infrastructure
+
+- Saved SSH connections and your `~/.ssh/config`, SFTP and port forwarding.
+- The Context Bar shows the Kubernetes context, AWS, Google Cloud, Azure and Oracle Cloud profiles, the Terraform workspace and the Python environment, each with where it came from. Nothing is presented as signed in.
+- Views for Docker, Kubernetes and Tailscale where those tools are installed.
+
+### Production Guard
+
+Assign a protection level to a folder, an SSH host, a Kubernetes context, a cloud profile or a Terraform workspace.
+
+- **Production protected:** the assistant can analyze and suggest, but never runs anything.
+- **Reviewed execution:** each command needs your approval.
+- **Trusted development:** narrowly scoped automation.
+
+Environments you haven't classified are treated cautiously. An approval covers one exact command and target and lapses when either changes. Signed-in CLI engines don't start where a Production protected target applies, because Glyph can't keep their own tools switched off there; API and local models still work. Commands you type yourself are never blocked.
+
+### Beautiful Logs
+
+A formatted, filterable view of a terminal's live output. **Highlights** asks the assistant about a frozen sample you review first. **Explore** turns CSV and JSON output into sortable tables and charts, locally.
+
+### Workflows
+
+Save single commands and multi-step workflows with inputs. Before each run you see the exact commands, folder and terminal. Glyph can suggest a workflow when you repeat the same routine. Workflows import and export as JSON, and local scripts can be linked.
+
+### Appearance Studio
+
+Carbon, Graphite, Pitch Black (AMOLED) and Light, with fonts, terminal palettes, cursor and spacing, wallpapers and custom CSS. Every change previews live and is saved only when you apply it. New installations start in Carbon.
+
+### Home and first run
+
+Home lists live sessions apart from saved layouts, with your recent workspaces and conversations. It never previews terminal output. On first launch a short, skippable walkthrough sets your name, appearance, terminal and AI preferences. It runs no commands. People updating from HUSK skip it.
+
+### Also included
+
+A code editor with language servers that you install and trust per folder, Markdown notes in the Vault, clipboard history (⌘⇧V, encrypted on disk), and a preview pane for local pages that is isolated from Glyph and your credentials.
+
+## Optional tools
+
+Glyph works on its own. These tools unlock the features that use them:
+
+| Feature | Needs |
+| --- | --- |
+| Signed-in AI engines | Claude Code, Codex, Gemini CLI or Kimi Code |
+| API models | An API key for the provider |
+| Local models | LM Studio, Ollama or another OpenAI-compatible server |
+| Source Control | Git |
+| Pull requests and GitHub accounts | GitHub CLI (`gh`), signed in |
+| Infrastructure views and context | `kubectl`, `docker`, `tailscale`, `aws`, `gcloud`, `az`, `oci`, `terraform`, as you use them |
+| Editor language features | A language server per language. Glyph never installs one on its own. |
+
+## Privacy and your data
+
+- Settings live in `~/.husk/config.toml`, custom agents in `~/.husk/agents/` and notes in `~/.husk/notes/`. The `husk` folder name is kept so HUSK installations carry over.
+- API keys and integration secrets are stored in the system keychain.
+- Conversations, history and sessions stay on this device.
+- Crash reports are on by default. They send error messages, stack traces and app and version details, and the error text can include diagnostic information. Turn them off in **Settings → Privacy**.
+
+## Updating from HUSK
+
+Glyph keeps HUSK's application identifier, data folders and keychain entries, so nothing needs to be moved.
+
+- **In the app:** HUSK 0.8 finds the update on its own. After it installs, HUSK may report an error when it tries to restart. The update is installed: quit and open the app again.
+- **macOS:** an updated copy keeps the file name `husk.app`; you can rename it to `Glyph.app` while it is closed. If you install from the `.dmg` instead, quit HUSK and move `husk.app` to the Trash first.
+- **Windows:** the `.msi` replaces HUSK. The `-setup.exe` installs Glyph beside HUSK. Remove HUSK afterwards in **Settings → Apps**, and leave **Delete the application data** unticked, because Glyph uses the same data.
+- **Linux:** the `.deb` and `.rpm` packages are now called `glyph` and replace the `husk` package. Install them with your package manager.
+
+Once you have opened Glyph, don't go back to an older HUSK build: it can overwrite newer settings.
+
+## Known limitations
+
+- Installers are not code-signed or notarized (see [Download](#download)).
+- `.deb` and `.rpm` installations don't update in the app.
+- Internal names stay `husk`: the shell helper command, `~/.husk` and the application identifier. Renaming them would break existing installations.
+- Each release's notes say what was and wasn't tested for it.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `⌘/Ctrl K` | Open the command palette |
-| `⌘/Ctrl B` | Toggle the sidebar |
-| `⌘/Ctrl F` | Find in terminal output |
-| `F6` | Focus output navigation; selected text keeps its selection actions |
-| `⌘/Ctrl T` | Create a terminal tab |
-| `⌘/Ctrl Shift W` | Close a terminal tab |
-| `⌘/Ctrl Tab` / `⌘/Ctrl Shift Tab` | Move to the next / previous tab |
-| `⌘/Ctrl 1–9` | Switch to a tab by position |
-| `⌘/Ctrl S` | Save the active editor file |
-| `⌘/Ctrl Shift B` | Move to the next wallpaper in the chosen folder |
-| `Esc` | Close the active dialog or search surface |
+| ⌘K / Ctrl+K | Command Center |
+| ⌘⇧L / Ctrl+Shift+L | Open or hide Ask Glyph |
+| ⌘⇧V / Ctrl+Shift+V | Clipboard history |
+| ⌘T / Ctrl+T | New terminal tab |
+| Ctrl+R | Glyph Recall, in a local shell |
+| F6 | Move focus to output navigation |
 
-The in-app keyboard-shortcuts panel remains the source of truth as shortcuts evolve.
+The Command Center shows the shortcut for every command.
 
-## Privacy and permissions
+## Build from source
 
-Husk makes the important boundaries explicit.
-
-- API keys and integration secrets are stored in the operating system keychain rather than in project files.
-- Your durable non-secret settings are written atomically to `~/.husk/config.toml`; the previous valid version is retained as `~/.husk/config.toml.bak` during an update.
-- Custom agents and edits to built-in agents are readable Markdown files in `~/.husk/agents/`. The default Vault lives in `~/.husk/notes/` unless you choose another notes directory.
-- These user-home files are kept when Husk is normally removed and reinstalled. Deleting `~/.husk/` deliberately removes them.
-- Chat history and drafts use a local transactional IndexedDB archive, separate from the readable config and agent files. Terminal session restoration, project memory, recents, and other workspace state also remain local application data.
-- Terminal output, file contents, attachments, project memory, personal memory, and display name can be sent to the selected AI provider when included in an AI request. Review context chips before sending sensitive output.
-- File and MCP action access can be disabled in **Settings → Agents**. Every provider sends Husk action requests through the same broker: APIs use native tool calls, while signed-in CLIs return validated proposals. Husk never forwards its filesystem-write, terminal-execution, keychain, or MCP credentials to a provider.
-- Workspace actions are restricted to the folder selected by the current chat; the native layer checks the boundary again, including symlink escapes. New files and existing-file changes require edit access and review unless explicitly eligible for auto-apply. Non-read-only MCP calls require approval, and Undo refuses to overwrite a file that changed after Husk’s edit.
-
-## Run from source
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) 20 or later
-- [pnpm](https://pnpm.io/) 9 or later
-- [Rust](https://www.rust-lang.org/tools/install) stable, plus the platform dependencies required by Tauri
-
-### Development
+You need [Node.js](https://nodejs.org/) 22, [pnpm](https://pnpm.io/) 9, [Rust](https://www.rust-lang.org/tools/install) stable and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
 
 ```bash
-git clone https://github.com/0xakikp/husk.git
-cd husk
+git clone https://github.com/0xakikp/glyph.git
+cd glyph
 pnpm install
 pnpm tauri dev
 ```
 
-### Production build
+Tests: `pnpm test` and `cargo test --manifest-path src-tauri/Cargo.toml`. A production build (`pnpm tauri build`) writes to `src-tauri/target/release/bundle/`.
 
-```bash
-pnpm tauri build
-```
-
-The platform bundle is written beneath `src-tauri/target/release/bundle/`.
-
-## Technical overview
-
-Husk is a desktop application built with React, TypeScript, Vite, Tauri, Monaco Editor, xterm.js, and the AI SDK. The technical stack supports the product; the intended experience is a fast, local workspace that keeps terminals, files, AI, and operational tooling in one coherent place.
+Glyph is built with Tauri, Rust, React, TypeScript, xterm.js and Monaco.
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), create a focused branch from `main`, test with `pnpm tauri dev`, and use Conventional Commit messages where practical.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), branch from `main` and use Conventional Commits.
 
 ## License
 

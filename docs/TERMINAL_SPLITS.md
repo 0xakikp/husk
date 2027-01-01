@@ -16,7 +16,7 @@ Pane chrome is outside xterm. It does not send commands, probe remote hosts,
 or enter shell history. Resizing and focus changes reuse existing terminal
 components and sessions. Only the close action closes a terminal.
 
-## Manual checks in Husk
+## Manual checks in Glyph
 
 1. Create a side-by-side split and stack another terminal inside one half.
 2. Click labels and type into each pane; check the active frame follows focus.

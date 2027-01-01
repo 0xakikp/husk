@@ -1,4 +1,4 @@
-# Contributing to Husk
+# Contributing to Glyph
 
 Thank you for your interest in contributing! This document outlines the steps to get started.
 
@@ -7,8 +7,8 @@ Thank you for your interest in contributing! This document outlines the steps to
 1. **Fork** the repository on GitHub.
 2. **Clone** your fork locally:
    ```bash
-   git clone https://github.com/<your-username>/husk.git
-   cd husk
+   git clone https://github.com/<your-username>/glyph.git
+   cd glyph
    ```
 3. **Create a branch** from `main` for your changes:
    ```bash

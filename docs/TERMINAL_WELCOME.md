@@ -2,7 +2,7 @@
 
 Fresh local terminals show a compact app-rendered welcome above the shell. It
 greets you with **Hi, name**, using Settings → Workspace → profile (not the OS
-login name). Blank names fall back to Welcome to HUSK. Short Latin names and digits use colorful block
+login name). Blank names fall back to Welcome to GLYPH. Short Latin names and digits use colorful block
 lettering; long or non-Latin names retain their original text. Colors follow the
 terminal theme, with darker tones for light mode.
 The compact status group includes platform-appropriate Search and New tab

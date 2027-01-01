@@ -60,7 +60,7 @@ only expose the outer SSH command's lifetime, not commands typed inside it.
   shell expressions are not expanded or executed.
 - Pin choices (including selected executable basenames) persist, but the tool
   display does not persist full commands, arguments, paths, hosts or target
-  names. After reopening Husk, a pin remains in the menu; the bar waits for
+  names. After reopening Glyph, a pin remains in the menu; the bar waits for
   fresh command evidence or a newly resolved configuration in that terminal.
 - CPU/memory and the clock live under `…`. Optional pinned metrics explicitly
   say `This computer`, including during remote sessions. Local metrics are
@@ -111,7 +111,7 @@ leave room for scrolling tools and their actions. The path is available from
 | Conda | `conda run --name` / `-n` or `--prefix` / `-p` before the nested command |
 | SSH | Supplied destination and explicit `-p` port; never a resolved or authenticated endpoint |
 
-These are requested values, not active-account or runtime discovery. Husk does
+These are requested values, not active-account or runtime discovery. Glyph does
 not inspect virtualenvs, resolve SSH configuration or assume Docker is using
 OrbStack just because OrbStack was used earlier. Unsupported/ambiguous options produce activity-only details. Selector
 flags in a nested program or remote payload are not interpreted as outer targets.
@@ -120,7 +120,7 @@ duplicating menu rows.
 
 ### Per-terminal configuration
 
-Husk shell integration emits private OSC 781 metadata before the completed
+Glyph shell integration emits private OSC 781 metadata before the completed
 prompt: exported `KUBECONFIG`, a default kubeconfig path derived from that
 shell's exported `HOME`, `DOCKER_CONFIG`, `DOCKER_CONTEXT`, and only the presence
 of `DOCKER_HOST`. It never emits the Docker endpoint URL or a general environment
@@ -134,7 +134,7 @@ metadata before publishing. Typing a draft retains the context; Enter, command
 execution, disconnection, scope changes or a new PTY invalidate it. New prompts
 refresh even after an empty Enter. Focus/wake invalidates pending results.
 An existing terminal must be reopened to load updated shell hooks. Prompt hooks
-registered dynamically after Husk's Zsh hook can run after the capture; their
+registered dynamically after Glyph's Zsh hook can run after the capture; their
 later environment changes are not guaranteed to be captured in that cycle.
 
 - Kubernetes reads `current-context` and its namespace from the reported
@@ -150,7 +150,7 @@ later environment changes are not guaranteed to be captured in that cycle.
   actually selected as a Docker context, not merely because the OrbStack CLI
   was used or pinned.
 - Configuration means **configured, not connected**. No cluster, daemon or
-  account is queried. The bar never borrows Husk's process environment or its
+  account is queried. The bar never borrows Glyph's process environment or its
   sidebar Kubernetes/Docker defaults. Remote and unverified shells are not
   inspected; explicit command selectors can still appear during remote runs.
   Other cloud adapters currently use command evidence, not automatic account
@@ -179,7 +179,7 @@ a general shell parser or a security boundary for arbitrary scripts/aliases.
 1. Switch between two local panes with different directories and last results.
 2. Enter SSH and return: local folder/Git must disappear immediately and must
    not return until fresh local metadata arrives. Check an integrated remote
-   prompt and a remote shell without Husk integration.
+   prompt and a remote shell without Glyph integration.
 3. Run an unpinned tool with an explicit context/profile: its value appears
    during the run, then disappears from the bar. The menu keeps `Last` details.
    Bare tool commands and conflicting compound overrides must not add automatic
@@ -191,7 +191,7 @@ a general shell parser or a security boundary for arbitrary scripts/aliases.
    override, never a stale `Last` value. Change config externally and wait for
    refresh. Switch panes, enter SSH, disconnect and restart while reads are
    pending: old results must not reappear in another scope.
-5. Reopen Husk with pins saved. Pins remain in **Pinned**, but old targets are
+5. Reopen Glyph with pins saved. Pins remain in **Pinned**, but old targets are
    not restored by this display. Unknown pins stay menu-only without a dash or
    overflow count. Unpin an observed tool: it moves to **Observed here**;
    relevant configured contexts can still appear automatically.

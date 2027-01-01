@@ -1,5 +1,21 @@
 # Glyph · repository and local checkout migration
 
+## Release preflight · 2027-01-01 (read-only; nothing renamed)
+
+The operator's final release brief (2027-01-01) asks to prepare renaming `0xakikp/husk` to `0xakikp/glyph` in place, keeping history, releases, issues and stars, with no replacement repository. Checked this morning:
+
+- **Name:** `0xakikp/glyph` and `0xakikp/Glyph` return 404, so the name is free but not reserved. Check again immediately before renaming.
+- **Naming conflicts:** unresolved and not re-researched. The [preliminary screen](../../design/review/branding/review.md) still stands: an adjacent Glyph CLI, an occupied `@glyph` handle, registered `glyph.com`, `.dev` and `.app` domains, and a games publisher asserting Glyph trademark rights. No legal clearance was done; that decision is the operator's. Glyph never claims a bare `glyph` command.
+- **Repository:** the same ID 1248037750; public, MIT, default branch `main`; 0 stars, 0 forks, 0 open issues; 16 published releases (0.8.0–0.8.16) with 9 to 25 downloads each. The active gh account has admin rights.
+- **Workflows:** Checks (`ci.yml`) and Release (`release.yml`) are active. Both use relative references and `github.repository`, and neither names the repository, so a rename needs no workflow change.
+- **Signing secrets:** `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` exist (set 2026-06-09) and stay with the repository through a rename. Only the draft's signature check can prove that the key matches the shipped public key; the assembly step stops if it doesn't.
+- **Release and download URLs:** `releases/latest/download/latest.json` redirects to v0.8.16, which has no manifest (404). Every HUSK 0.8 build reads that husk address with the same key ([UPDATER.md](../UPDATER.md)). Glyph 1.0 asks the glyph address first, then the husk one.
+- **Remotes:** both checkouts use `https://github.com/0xakikp/husk.git`. GitHub redirects it after the rename; update it with `git remote set-url origin https://github.com/0xakikp/glyph.git`. Moving the local folders (below) is separate and has not been requested.
+- **Links:** the README, CONTRIBUTING and the About page now name `0xakikp/glyph`. Historical records keep their links, which GitHub redirects.
+- **Backward compatibility:** older clients depend on GitHub redirecting the husk address, so **never create a new repository named `husk`** under this account.
+
+**Order after approval:** (1) recheck the name, then rename the repository in Settings → General and confirm the same repository ID; set the description; (2) fast-forward `main` to the verified `design/transformation` head (main has no commits of its own); (3) tag `v1.0.0` on that commit, which builds the signed draft; (4) verify the draft: every asset, the signatures, `latest.json` and its URLs, and the Linux package metadata; set the notes from `docs/release-notes/1.0.0.md`; (5) publish, then check that the glyph and husk manifest addresses both resolve to 1.0.0. Each step needs the operator's approval; none has been run.
+
 Phase 05 note: Direction F is approved locally. The earlier automation findings below describe the released baseline. [Local repair](../UPDATER.md) is not deployed. The signed bridge, legacy URL and redirect checks, external dependency review, public naming clearance and explicit migration authorization are still open. The parent checkout has live development work and a nested worktree. Do not move either.
 
 **Plan only · 2026-12-22. Execution on hold until final branding approval, updater continuity, a verified backup and a quiet maintenance window.** Preserve the same GitHub repository and its license. No new repository, transfer, history rewrite, force push, release, tag change or version bump. No public changes during design.

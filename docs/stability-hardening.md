@@ -34,7 +34,7 @@ diagnosis of the reported macOS termination.
   `0.3.0`, starts disabled until the saved privacy preference is synchronized,
   and honors live opt-out. Native events contain only fixed panic metadata,
   not panic payloads, commands, terminal output, credentials or full paths.
-  A single latest-panic record is stored locally. Settings → About Husk →
+  A single latest-panic record is stored locally. Settings → About Glyph →
   Troubleshooting → Copy diagnostics exports build information and that record
   only on request. Reporting already handed to the network before opt-out
   cannot be recalled.
