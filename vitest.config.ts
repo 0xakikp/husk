@@ -15,5 +15,8 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     clearMocks: true,
     restoreMocks: true,
+    // Windows starts processes slowly, and a Git integration test starts
+    // dozens of them. Other platforms keep Vitest's defaults.
+    ...(process.platform === "win32" ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}),
   },
 });
