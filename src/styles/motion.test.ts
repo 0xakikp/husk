@@ -66,7 +66,8 @@ describe("shared motion stylesheet", () => {
   const css = readFileSync("src/styles/motion.css", "utf8");
 
   it("defines consistent surface timing without scaling or animating layout", () => {
-    expect(css).toContain("--motion-fast: 100ms");
+    // Interaction timings sit in the 120–220ms band (glyph.css --glyph-press/change/panel).
+    expect(css).toContain("--motion-fast: 120ms");
     expect(css).toContain("--motion-normal: 160ms");
     expect(css).toContain("--motion-exit: 120ms");
     expect(css).toContain("--motion-distance: 4px");

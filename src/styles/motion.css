@@ -1,7 +1,7 @@
 /* Shared motion vocabulary. Only opacity and a small offset animate surfaces;
    terminal/editor dimensions are never animated by these primitives. */
 :root {
-  --motion-fast: 100ms;
+  --motion-fast: 120ms;
   --motion-normal: 160ms;
   --motion-exit: 120ms;
   --motion-ease: cubic-bezier(.2, .8, .2, 1);

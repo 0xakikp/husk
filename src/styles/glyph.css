@@ -49,7 +49,7 @@
      sits on the header's centre line, where Jump to… sat. */
   --glyph-capsule-size: 37px;
   --glyph-capsule-inset: 6px;
-  --glyph-press: 90ms;
+  --glyph-press: 120ms;  /* every interaction timing sits in 120–220ms: press, change, panel */
   --glyph-change: 160ms;
   --glyph-panel: 220ms;
   --glyph-arrival: 420ms;
