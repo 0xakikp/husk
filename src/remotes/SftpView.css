@@ -11,7 +11,9 @@
 .sftp-toolbar > div:last-child { flex-wrap: wrap; margin-left: auto; }
 .sftp-connection-name { font-size: var(--glyph-type-small, 12px); font-weight: var(--glyph-weight-strong, 600); }
 .sftp-connection-state.is-connected { background: var(--status-success); }
-.sftp-connection-state.is-disconnected { background: var(--status-error); }
+/* Disconnected is a hollow ring, so the state is a shape as well as a colour;
+   the label names it for assistive technology and on hover. */
+.sftp-connection-state.is-disconnected { background: transparent; border: 1.5px solid var(--status-error); }
 .sftp-panel :is(nav, main) { scrollbar-width: thin; overscroll-behavior: contain; }
 .sftp-panel nav { font-family: var(--font-mono); }
 .sftp-panel th { font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1.5 var(--font-sans); letter-spacing: 0; text-transform: none; }

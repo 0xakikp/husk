@@ -6,7 +6,7 @@ const view = readFileSync(new URL("./SftpView.tsx", import.meta.url), "utf8");
 it("uses sans chrome and theme-aware statuses while preserving monospaced paths and output", () => {
   expect(css).toContain("font: var(--glyph-type-small, 12px)/1.5 var(--font-sans)");
   expect(css).toContain(".sftp-connection-state.is-connected { background: var(--status-success)");
-  expect(css).toContain(".sftp-connection-state.is-disconnected { background: var(--status-error)");
+  expect(css).toContain(".sftp-connection-state.is-disconnected { background: transparent; border: 1.5px solid var(--status-error)");
   expect(css).toMatch(/\.sftp-panel nav\s*\{[^}]*font-family: var\(--font-mono\)/);
   expect(css).toMatch(/\.sftp-panel :is\(code, pre\)\s*\{[^}]*var\(--font-mono\)/);
   expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba\(|box-shadow:|text-shadow:/i);
