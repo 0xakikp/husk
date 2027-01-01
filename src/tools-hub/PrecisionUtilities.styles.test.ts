@@ -15,8 +15,16 @@ describe("Precision utility surfaces", () => {
   it("keeps utilities scrollable and readable without card glows", () => {
     const css = readFileSync("src/tools-hub/UtilityPanel.css", "utf8");
     expect(css).toContain("scrollbar-width: thin"); expect(css).toContain("overscroll-behavior: contain");
-    expect(css).toContain("font: 12px/1.6 var(--font-mono)"); expect(css).toContain("var(--status-success)");
+    expect(css).toContain("font: var(--glyph-type-small, 12px)/1.6 var(--font-mono)"); expect(css).toContain("var(--glyph-status-success, var(--status-success))");
     expect(css).not.toContain("text-shadow"); expect(css).not.toMatch(/box-shadow:\s*0\s+0/);
+  });
+  it.each(["src/tools-hub/UtilityPanel.css", "src/tools-hub/ToolsHubDialog.css"])("sets %s on the shared type scale and status tokens", (path) => {
+    const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Sizes come from the scale (meta 11, small 12), never literal or off-scale.
+    expect(css).not.toMatch(/font(?:-size)?:\s*(?:\d+(?:\.\d+)?px)/);
+    expect(css).not.toMatch(/\b1[01]\.5px\b/);
+    // Danger and success speak the shared status colours, with --destructive only as a fallback.
+    expect(css.replace(/var\(--glyph-status-danger, var\(--destructive\)\)/g, "")).not.toContain("--destructive");
   });
   it("bounds authenticator dialogs in narrow and short viewports", () => {
     const css = readFileSync("src/totp/TotpDialog.css", "utf8");
