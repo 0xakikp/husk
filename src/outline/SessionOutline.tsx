@@ -304,11 +304,11 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
         {aiEnabled && <button type="button" className="session-outline-icon" aria-label={`Ask Glyph about ${tabTitle}`}
           title="Ask Glyph about this pane: opens a draft with its output attached for review. Nothing is sent until you do."
           onClick={() => { focusTerminal(); askAboutFocusedTerminal(); }}>
-          <GlyphMark size={14} />
+          <GlyphMark size={16} className="session-outline-glyph" />
         </button>}
         <button type="button" className="session-outline-icon" aria-label="Hide session outline" title="Hide session outline"
           onClick={() => { closeSessionOutline(); focusTerminal(); }}>
-          <HugeiconsIcon icon={Cancel01Icon} size={15} strokeWidth={1.75} />
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </header>
 
@@ -382,7 +382,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
                           {aiEnabled && command.endLine !== null && <button type="button" className="session-outline-ask"
                             title="Open Ask Glyph with this command and its retained output attached. Nothing is sent until you review it."
                             onClick={() => ask(command, state === "failed")}>
-                            <GlyphMark size={12} />{state === "failed" ? "Investigate" : "Ask Glyph"}
+                            <GlyphMark size={12} className="session-outline-glyph" />{state === "failed" ? "Investigate" : "Ask Glyph"}
                           </button>}
                         </div>
                       </div>}
@@ -401,7 +401,7 @@ export function SessionOutline({ leafId, tabTitle, paneIndex, paneCount, focusMo
         <button type="button" className="session-outline-workflow"
           title="Review these successful commands as a workflow draft. Nothing runs or saves until you choose."
           onClick={() => requestWorkflowStepsCapture(workflowSteps, "terminal-history")}>
-          <HugeiconsIcon icon={WorkflowSquare01Icon} size={15} strokeWidth={1.7} aria-hidden />
+          <HugeiconsIcon icon={WorkflowSquare01Icon} size={16} strokeWidth={1.7} aria-hidden />
           <span>Save as workflow…</span>
           <small>{workflowSteps.length} {workflowSteps.length === 1 ? "command" : "commands"}</small>
         </button>
@@ -426,7 +426,7 @@ function Insight({ summary, ask }: { summary: OutputSummary; ask: { label: strin
       {summary.detail && <span>{summary.detail}</span>}
       {ask && <button type="button" className="session-outline-ask"
         title="Open Ask Glyph with this command and its retained output attached. Nothing is sent until you review it."
-        onClick={ask.onClick}><GlyphMark size={12} />{ask.label}</button>}
+        onClick={ask.onClick}><GlyphMark size={12} className="session-outline-glyph" />{ask.label}</button>}
     </div>
   );
 }
@@ -438,7 +438,7 @@ function ChangedFiles({ state, onOpenSourceControl }: { state: ReturnType<typeof
       <div className="session-outline-section-head">
         <h3>Changed files</h3>
         {state.state === "ready" && <span title={state.changes.repoRoot}>
-          <HugeiconsIcon icon={GitBranchIcon} size={12} strokeWidth={1.75} aria-hidden />{state.changes.head} · {changesLabel(files.length)}
+          <HugeiconsIcon icon={GitBranchIcon} size={12} strokeWidth={1.75} className="session-outline-branch" aria-hidden />{state.changes.head} · {changesLabel(files.length)}
         </span>}
       </div>
       {state.state === "ready" ? (

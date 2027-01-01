@@ -14,7 +14,7 @@
   border-left: var(--glyph-border-width) solid var(--chrome-border, var(--border));
   background: var(--chrome-surface, var(--bg-2));
   color: var(--text);
-  font: 13px/1.45 var(--font-sans);
+  font: var(--glyph-type-row, 13px)/1.45 var(--font-sans);
   animation: session-outline-enter var(--glyph-panel, 220ms) var(--glyph-ease, ease-out) both;
 }
 /* Kept mounted while it yields, so its filter and selection survive. */
@@ -23,10 +23,8 @@
   from { opacity: 0; transform: translateX(var(--glyph-space-2)); }
 }
 
-.session-outline :is(button, input):focus-visible {
-  outline: var(--glyph-focus-width) solid var(--glyph-focus-color);
-  outline-offset: calc(-1 * var(--glyph-focus-width));
-}
+/* Focus is the shared ring (glyph.css), drawn inside each control; the
+   search field draws it once on its own edge. */
 
 /* The inner edge resizes it, as the sidebar's seam does: one pixel at rest
    with a wider invisible target, the accent while held or focused. */
@@ -75,9 +73,9 @@
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 14px;
-  font-weight: 590;
-  letter-spacing: -0.012em;
+  font-size: var(--glyph-type-title, 15px);
+  font-weight: var(--glyph-weight-strong, 600);
+  letter-spacing: -0.01em;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -92,10 +90,14 @@
   border: 0;
   border-radius: var(--glyph-radius-sm);
   background: transparent;
-  color: var(--glyph-secondary, var(--text-muted));
+  color: var(--glyph-icon-neutral, var(--glyph-secondary, var(--text-muted)));
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-.session-outline-icon:hover { background: var(--hover); color: var(--text); }
+.session-outline-icon:hover { background: var(--action-hover-fill, var(--hover)); color: var(--glyph-icon-strong, var(--text)); }
+.session-outline-icon svg { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
+/* Ask Glyph is the outline's one AI entry: the Glyph mark in its mint. */
+.session-outline-glyph { flex: none; color: var(--glyph-hue-glyph, currentColor); }
 
 .session-outline-body {
   flex: 1 1 auto;
@@ -113,10 +115,11 @@
   gap: var(--glyph-space-2);
   padding: var(--glyph-space-1) var(--glyph-space-2) var(--glyph-space-2);
 }
+/* A terminal is a utility: slate, like every terminal tab. */
 .session-outline-pane-icon {
   flex: none;
   margin-top: 2px;
-  color: var(--glyph-accent, var(--accent));
+  color: var(--glyph-icon-neutral, var(--text-muted));
 }
 .session-outline-pane-text {
   display: flex;
@@ -129,9 +132,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.session-outline-pane-text strong { font-size: 13px; font-weight: 560; }
-.session-outline-pane-text > span { color: var(--text-muted); font-size: 12px; }
-.session-outline-lifecycle { color: var(--glyph-warn, var(--text-muted)); }
+.session-outline-pane-text strong { font-size: var(--glyph-type-row, 13px); font-weight: var(--glyph-weight-medium, 500); }
+.session-outline-pane-text > span { color: var(--text-muted); font-size: var(--glyph-type-small, 12px); }
+.session-outline-lifecycle { color: var(--glyph-status-warning, var(--glyph-warn, var(--text-muted))); }
 
 /* Sentence-case section labels, as every sidebar section. */
 .session-outline-section { padding-top: var(--glyph-space-3); }
@@ -150,8 +153,8 @@
   flex: 1 0 auto;
   margin: 0;
   color: var(--glyph-secondary, var(--text-muted));
-  font-size: 12px;
-  font-weight: 560;
+  font-size: var(--glyph-type-meta, 11px);
+  font-weight: var(--glyph-weight-strong, 600);
   letter-spacing: 0;
 }
 .session-outline-section-head > span {
@@ -161,12 +164,14 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: var(--glyph-type-meta, 11px);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .session-outline-section-head > span svg { flex: none; }
+/* The branch is Source Control's: its lavender. */
+.session-outline-branch { color: var(--glyph-hue-scm, currentColor); }
 
 .session-outline-search {
   display: flex;
@@ -193,7 +198,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--glyph-type-small, 12px);
 }
 .session-outline-search input::placeholder { color: var(--glyph-placeholder, var(--text-muted)); }
 
@@ -207,7 +212,9 @@
   list-style: none;
 }
 
-/* Rows: the compact-control corner, the sidebar's row height. */
+/* Rows: the shared sidebar row's corner, hover and selection, at the
+   sidebar's row height. Entries are slate; state speaks through its shape
+   and words, with the status inks only reinforcing them. */
 .session-outline-command,
 .session-outline-file,
 .session-outline-more,
@@ -221,17 +228,18 @@
   min-height: var(--glyph-control-md);
   padding: 0 var(--glyph-space-2);
   border: 0;
-  border-radius: var(--glyph-radius-sm);
+  border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm));
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--glyph-type-row, 13px);
   text-align: left;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
 .session-outline-command { min-height: var(--glyph-row, 32px); }
 :is(button.session-outline-command, button.session-outline-file, .session-outline-more, .session-outline-workflow) { cursor: pointer; }
-:is(button.session-outline-command, button.session-outline-file, .session-outline-more, .session-outline-workflow):hover { background: var(--hover); }
-.session-outline-command-item[data-selected] > .session-outline-command { background: var(--glyph-selection, var(--hover)); }
+:is(button.session-outline-command, button.session-outline-file, .session-outline-more, .session-outline-workflow):hover { background: var(--glyph-side-row-hover, var(--hover)); }
+.session-outline-command-item[data-selected] > .session-outline-command { background: var(--glyph-side-row-selected, var(--glyph-selection, var(--hover))); }
 
 .session-outline-command-label {
   flex: 1;
@@ -245,20 +253,22 @@
 .session-outline-running {
   flex: none;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--glyph-type-small, 12px);
   font-variant-numeric: tabular-nums;
 }
-.session-outline-exit { color: var(--destructive, #f87171); }
+.session-outline-exit { color: var(--glyph-status-danger, var(--destructive)); }
 .session-outline-running { color: var(--glyph-accent, var(--accent)); }
 
+/* A tick, a cross or a dash: success, failure or a finish the shell did not
+   report, each also named in the row's description. */
 .session-outline-status {
   flex: none;
   width: var(--glyph-icon-sm);
   height: var(--glyph-icon-sm);
-  color: var(--glyph-accent, var(--accent));
+  color: var(--glyph-status-success, var(--glyph-accent, var(--accent)));
 }
-.session-outline-command[data-status="failed"] .session-outline-status { color: var(--destructive, #f87171); }
-.session-outline-command[data-status="unknown"] .session-outline-status { color: var(--text-muted); }
+.session-outline-command[data-status="failed"] .session-outline-status { color: var(--glyph-status-danger, var(--destructive)); }
+.session-outline-command[data-status="unknown"] .session-outline-status { color: var(--glyph-icon-neutral, var(--text-muted)); }
 .session-outline-dot {
   box-sizing: border-box;
   border: 4px solid transparent;
@@ -280,9 +290,9 @@
   padding: var(--glyph-space-1) var(--glyph-space-3);
   border-left: var(--glyph-border-width) solid var(--glyph-line, var(--chrome-border));
 }
-.session-outline-insight strong { color: var(--text); font-size: 13px; font-weight: 600; }
-.session-outline-insight[data-outcome="failed"] strong { color: var(--destructive, #f87171); }
-.session-outline-insight > span { color: var(--text-muted); font-size: 12px; }
+.session-outline-insight strong { color: var(--text); font-size: var(--glyph-type-row, 13px); font-weight: var(--glyph-weight-strong, 600); }
+.session-outline-insight[data-outcome="failed"] strong { color: var(--glyph-status-danger, var(--destructive)); }
+.session-outline-insight > span { color: var(--text-muted); font-size: var(--glyph-type-small, 12px); }
 .session-outline-insight .session-outline-ask { margin-top: 2px; }
 
 .session-outline-detail {
@@ -291,7 +301,7 @@
   gap: var(--glyph-space-1);
   margin: 2px 0 var(--glyph-space-2) calc(var(--glyph-space-2) + var(--glyph-icon-sm) + var(--glyph-icon-gap));
 }
-.session-outline-detail p { margin: 0; color: var(--text-muted); font-size: 12px; }
+.session-outline-detail p { margin: 0; color: var(--text-muted); font-size: var(--glyph-type-small, 12px); }
 .session-outline-actions { display: flex; flex-wrap: wrap; gap: var(--glyph-space-1); }
 .session-outline-actions button,
 .session-outline-insight .session-outline-ask {
@@ -305,19 +315,15 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--glyph-type-small, 12px);
   cursor: pointer;
 }
 .session-outline-insight .session-outline-ask { align-self: flex-start; }
 .session-outline-actions button:hover:not(:disabled),
-.session-outline-insight .session-outline-ask:hover { background: var(--hover); }
+.session-outline-insight .session-outline-ask:hover { background: var(--action-hover-fill, var(--hover)); }
 .session-outline-actions button:disabled { opacity: 0.45; cursor: default; }
-:is(.session-outline-actions, .session-outline-insight) .session-outline-ask {
-  border-color: color-mix(in srgb, var(--glyph-accent, var(--accent)) 38%, transparent);
-  color: var(--glyph-accent, var(--accent));
-}
 
-.session-outline-more { color: var(--text-muted); font-size: 12.5px; }
+.session-outline-more { color: var(--text-muted); font-size: var(--glyph-type-small, 12px); }
 .session-outline-more:hover { color: var(--text); }
 
 .session-outline-file-name {
@@ -332,7 +338,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: var(--glyph-type-meta, 11px);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -341,22 +347,20 @@
   min-width: 12px;
   margin-left: auto;
   color: var(--glyph-secondary, var(--text-muted));
-  font: 600 11px/1 var(--font-sans);
+  font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/1 var(--font-sans);
   text-align: right;
 }
-/* The Working set's colours for the same codes (FileExplorer.css). */
-.session-outline-file-code[data-code="M"] { color: color-mix(in srgb, #d7a24a 80%, var(--glyph-text, var(--text))); }
-.session-outline-file-code:is([data-code="A"], [data-code="U"]) { color: color-mix(in srgb, #5fb37a 80%, var(--glyph-text, var(--text))); }
-.session-outline-file-code[data-code="!"] { color: color-mix(in srgb, #e0675b 85%, var(--glyph-text, var(--text))); }
-[data-glyph="light"] .session-outline-file-code[data-code="M"] { color: #8a5a00; }
-[data-glyph="light"] .session-outline-file-code:is([data-code="A"], [data-code="U"]) { color: #2f6b3f; }
-[data-glyph="light"] .session-outline-file-code[data-code="!"] { color: #a3332a; }
+/* The sidebars' Git letters (glyph.css), in every appearance; each row also
+   names its change in words. */
+.session-outline-file-code[data-code="M"] { color: var(--glyph-git-modified); }
+.session-outline-file-code:is([data-code="A"], [data-code="U"]) { color: var(--glyph-git-added); }
+.session-outline-file-code[data-code="!"] { color: var(--glyph-git-conflict); }
 
 .session-outline-empty {
   margin: 0;
   padding: var(--glyph-space-1) var(--glyph-space-2);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--glyph-type-small, 12px);
   line-height: 1.5;
 }
 
@@ -365,11 +369,12 @@
   padding: var(--glyph-space-2);
   border-top: var(--glyph-border-width) solid var(--glyph-edge-faint);
 }
-.session-outline-workflow svg { flex: none; color: var(--glyph-secondary, var(--text-muted)); }
+/* Saving as a workflow leads with the workflows' sage. */
+.session-outline-workflow svg { flex: none; color: var(--glyph-hue-flow, var(--glyph-secondary, var(--text-muted))); }
 .session-outline-workflow small {
   margin-left: auto;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--glyph-type-meta, 11px);
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -403,4 +405,20 @@ describe("Session outline", () => {
     expect(getSessionOutline().open).toBe(false);
     expect(focusTerminal).toHaveBeenCalledOnce();
   });
+});
+
+it("keeps entries slate, the AI entry mint, and outcomes in the status inks beside their shapes and words", () => {
+  const css = readFileSync(resolve("src/outline/SessionOutline.css"), "utf8");
+  expect(css).toMatch(/\.session-outline-pane-icon \{[^}]*color: var\(--glyph-icon-neutral/);
+  expect(css).toContain(".session-outline-glyph { flex: none; color: var(--glyph-hue-glyph");
+  expect(css).toContain(".session-outline-branch { color: var(--glyph-hue-scm");
+  expect(css).toMatch(/\.session-outline-status \{[^}]*color: var\(--glyph-status-success/);
+  expect(css).toContain('.session-outline-command[data-status="failed"] .session-outline-status { color: var(--glyph-status-danger');
+  expect(css).toContain(".session-outline-exit { color: var(--glyph-status-danger");
+  // Git letters from the sidebars' tokens, so every appearance agrees.
+  expect(css).toContain('.session-outline-file-code[data-code="M"] { color: var(--glyph-git-modified); }');
+  expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  // The Ask actions are quiet buttons with the mint mark, not accent-tinted ones.
+  expect(css).not.toMatch(/\.session-outline-ask \{[^}]*--glyph-accent/);
+  expect(css).not.toMatch(/font-size: (?:11\.5|12\.5|14)px|font-weight: 5[69]0/);
 });
