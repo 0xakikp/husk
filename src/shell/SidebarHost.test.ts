@@ -112,13 +112,25 @@ it("uses flush opaque surfaces regardless of legacy gaps, glass, glow or shadow 
   expect(host.querySelector('[aria-label="Resize sidebar"]')?.className).toContain("precision-sidebar-resize");
 });
 
+it("docks the open panel against the rail card, and leaves the card its gap while hidden or overlaid", async () => {
+  await render({});
+  const region = () => host.querySelector(".precision-sidebar-region")!;
+  expect(region().classList.contains("is-docked")).toBe(true);
+  await render({ explorerOpen: false });
+  expect(region().classList.contains("is-docked")).toBe(false);
+  await render({ explorerOpen: true, compact: true });
+  expect(region().classList.contains("is-docked")).toBe(false);
+  expect(region().classList.contains("is-compact")).toBe(true);
+});
+
 it("overlays compact panels within workspace width without mounting hidden destinations", async () => {
   Object.defineProperty(host, "clientWidth", { configurable: true, value: 280 });
   await render({ compact: true, explorerWidth: 600 });
-  expect(panel().style.maxWidth).toBe("236px");
+  // The workspace less the rail card and the gap before it.
+  expect(panel().style.maxWidth).toBe("224px");
   expect(panel().style.minWidth).toBe("0");
   expect(host.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
-  expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("236px");
+  expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("224px");
   expect(host.querySelector(".precision-sidebar-region")?.classList.contains("is-overlay-open")).toBe(true);
   expect(lifecycle.mounted).toHaveBeenCalledExactlyOnceWith("kubernetes");
   await render({ explorerOpen: false });

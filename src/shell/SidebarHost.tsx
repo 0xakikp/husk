@@ -2,6 +2,7 @@ import { WorkspaceIdentity } from "./WorkspaceIdentity";
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
+import { RAIL_EDGE } from "../sidebar/railGeometry";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
 import { shq } from "../lib/shellQuote";
 import { lazyPanel } from "./lazy";
@@ -150,7 +151,7 @@ export function SidebarHost({
     if (!workspace) return;
     const measure = () => {
       const width = workspace.clientWidth;
-      if (width > 0) setAvailableWidth(Math.max(0, width - 44));
+      if (width > 0) setAvailableWidth(Math.max(0, width - RAIL_EDGE));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -185,7 +186,7 @@ export function SidebarHost({
   const shown = explorerOpen && !homeLayer;
 
   return (
-    <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : ""}${compact && explorerOpen ? " is-overlay-open" : ""}`}
+    <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : explorerOpen ? " is-docked" : ""}${compact && explorerOpen ? " is-overlay-open" : ""}`}
       onKeyDown={(event) => {
         if (!compact || !explorerOpen || event.key !== "Escape" || event.defaultPrevented) return;
         // A portalled sheet/menu owns its Escape before the containing panel.
@@ -220,7 +221,7 @@ export function SidebarHost({
           display: explorerOpen ? undefined : "none",
           width: explorerWidth,
           minWidth: compact ? 0 : sidebarMinWidth,
-          maxWidth: compact ? (availableWidth ?? "calc(100vw - 44px)") : sidebarMaxWidth,
+          maxWidth: compact ? (availableWidth ?? `calc(100vw - ${RAIL_EDGE}px)`) : sidebarMaxWidth,
         }}
       >
         {compact && <div className="precision-sidebar-compact-toolbar">

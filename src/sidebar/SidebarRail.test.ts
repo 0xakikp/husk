@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SidebarRail, sidebarRailParent, visibleRailSlots, type SidebarViewId } from "./SidebarRail";
+import { RAIL_EDGE, RAIL_GAP, RAIL_WIDTH } from "./railGeometry";
 let root: Root; let container: HTMLDivElement;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -41,10 +44,11 @@ it("provides keyboard navigation without changing the selected view until activa
   expect(select).toHaveBeenCalledWith("timeline");
 });
 it("reserves a full-size More button instead of squeezing the rail", () => {
-  // 8px padding, seven 40px targets 4px apart and two 9px group rules.
-  expect(visibleRailSlots(338)).toBe(7);
+  // The card's 8px of hairline and padding, seven 40px targets 4px apart
+  // and two 9px group rules.
+  expect(visibleRailSlots(330)).toBe(7);
   // One pixel short, the sixth destination gives its slot to More.
-  expect(visibleRailSlots(337)).toBe(5);
+  expect(visibleRailSlots(329)).toBe(5);
   expect(visibleRailSlots(52)).toBe(0);
   expect(sidebarRailParent("sftp")).toBe("remotes");
   expect(sidebarRailParent("workflows" as SidebarViewId)).toBe("workflows");
@@ -121,8 +125,8 @@ it("preserves keyboard focus when a resize moves the focused destination into or
 });
 
 it("keeps Settings at the foot of the rail and out of More", async () => {
-  expect(visibleRailSlots(292, 1)).toBe(4);
-  expect(visibleRailSlots(382, 1)).toBe(7);
+  expect(visibleRailSlots(373, 1)).toBe(5);
+  expect(visibleRailSlots(374, 1)).toBe(7);
   const settings = vi.fn();
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenSettings: settings, settingsActive: true })));
   const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
@@ -180,4 +184,35 @@ it("names the sidebar shortcut on the current destination only, in its tooltip a
   const tip = document.body.querySelector(".sidebar-rail-tip")!;
   expect(tip.querySelector(".sidebar-rail-tip-label")?.textContent).toBe("Notes");
   expect(tip.querySelector("kbd")?.textContent).toBe(IS_MAC ? "⌘B" : "Ctrl+B");
+});
+
+it("gives each destination its identity hue and leaves the utilities slate", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 48, height: 252 } as DOMRect);
+  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenHome: vi.fn(), onOpenSettings: vi.fn() })));
+  const hues = [...container.querySelectorAll<HTMLElement>("[data-rail-button]")].map((button) => [button.getAttribute("aria-label"), button.dataset.hue ?? null]);
+  // 252px holds Home, the code group, More and Settings.
+  expect(hues).toEqual([["Home", "glyph"], ["Files", "files"], ["Source control", "scm"], ["More sections", null], ["Settings", null]]);
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="More sections"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const menu = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map((item) => [item.textContent, item.querySelector<SVGElement>(".sidebar-rail-menu-icon")?.dataset.hue ?? null]);
+  expect(menu).toEqual([["Remotes", "connect"], ["Tools", null], ["Workflows", "flow"], ["Notes", "notes"], ["Timeline", null]]);
+});
+
+it("draws the rail as one floating card whose footprint the fold and the sidebar share", () => {
+  const rail = readFileSync(resolve("src/sidebar/SidebarRail.css"), "utf8");
+  const host = readFileSync(resolve("src/shell/SidebarHost.css"), "utf8");
+  const geometry = readFileSync(resolve("src/styles/geometry.css"), "utf8");
+  const card = rail.match(/\n\.sidebar-rail \{([^}]*)\}/)![1];
+  expect(card).toContain(`flex: 0 0 ${RAIL_WIDTH}px;`);
+  expect(card).toContain(`width: ${RAIL_WIDTH}px;`);
+  // A hairline and 3px of padding: 40px targets, and 12 − 4 = 8px corners.
+  expect(card).toMatch(/padding: 3px;[\s\S]*border: var\(--glyph-border-width, 1px\) solid var\(--rail-edge\);[\s\S]*border-radius: var\(--glyph-radius-lg\);/);
+  expect(RAIL_WIDTH - 2 * 4).toBe(40);
+  expect(card).toContain("margin: 0 var(--glyph-surface-gap);");
+  expect(geometry).toContain(`--glyph-surface-gap: ${RAIL_GAP}px;`);
+  expect(host).toContain(`--sidebar-rail-edge: calc(var(--glyph-surface-gap) + ${RAIL_WIDTH}px);`);
+  expect(RAIL_EDGE).toBe(RAIL_GAP + RAIL_WIDTH);
+  // A material step and a hairline carry the card; it casts no shadow.
+  expect(rail).not.toMatch(/box-shadow|drop-shadow|backdrop-filter/);
+  // One ring: focus comes from glyph.css, never restated here.
+  expect(rail).not.toMatch(/outline/);
 });

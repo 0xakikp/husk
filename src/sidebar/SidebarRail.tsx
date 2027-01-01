@@ -26,24 +26,30 @@ export function sidebarRailParent(view: SidebarViewId): SidebarViewId {
   return view;
 }
 
+/** A destination's identity hue (glyph.css, semantic colour): its icon takes
+ *  it, quietly at rest and in full on hover or while open. Tools, Timeline,
+ *  Settings and More are utilities and stay slate. */
+type RailHue = "glyph" | "files" | "scm" | "connect" | "flow" | "notes";
+
 /** Three groups, each set off by a quiet rule: the code in this workspace,
  *  the machines and tools it reaches, and the work around it. */
-const SLOTS = [
-  { id: "explorer", label: "Files", icon: FolderTreeIcon, group: "code" },
-  { id: "source-control", label: "Source control", icon: FolderGitTwoIcon, group: "code" },
-  { id: "remotes", label: "Remotes", icon: DatabaseIcon, group: "infrastructure" },
+const SLOTS: readonly { id: SidebarViewId; label: string; icon: typeof FolderTreeIcon; group: string; hue?: RailHue }[] = [
+  { id: "explorer", label: "Files", icon: FolderTreeIcon, group: "code", hue: "files" },
+  { id: "source-control", label: "Source control", icon: FolderGitTwoIcon, group: "code", hue: "scm" },
+  { id: "remotes", label: "Remotes", icon: DatabaseIcon, group: "infrastructure", hue: "connect" },
   { id: "tools-hub", label: "Tools", icon: PuzzleIcon, group: "infrastructure" },
-  { id: "workflows", label: "Workflows", icon: WorkflowCircle01Icon, group: "work" },
-  { id: "vault", label: "Notes", icon: NotebookIcon, group: "work" },
+  { id: "workflows", label: "Workflows", icon: WorkflowCircle01Icon, group: "work", hue: "flow" },
+  { id: "vault", label: "Notes", icon: NotebookIcon, group: "work", hue: "notes" },
   { id: "timeline", label: "Timeline", icon: TimelineListIcon, group: "work" },
-] as const;
+];
 
-/* Geometry, shared with SidebarRail.css and the Glyph rail rules: 40px
-   targets 4px apart inside 8px of padding; a group rule adds 9px (1px line,
-   2px margins and one more gap). */
+/* Geometry, shared with SidebarRail.css (railGeometry.ts has the card's
+   footprint): 40px targets 4px apart inside the card's hairline and 3px of
+   padding, 8px in all; a group rule adds 9px (1px line, 2px margins and one
+   more gap). */
 const TARGET = 40;
 const GAP = 4;
-const PADDING = 16;
+const PADDING = 8;
 const RULE = 9;
 const ICON = 20;
 const STROKE = 1.6;
@@ -161,6 +167,7 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
             <RailTip label="Home">
               <button type="button" data-rail-button aria-label="Home" aria-pressed={homeActive}
                 onClick={onOpenHome}
+                data-hue="glyph"
                 className={cn(buttonClass(homeActive), "sidebar-rail-home")}>
                 <HugeiconsIcon icon={Home01Icon} size={ICON} strokeWidth={STROKE} />
               </button>
@@ -180,6 +187,7 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
                   aria-expanded={selected}
                   aria-keyshortcuts={remembered ? SIDEBAR_KEYS : undefined}
                   onClick={() => onSelectView(slot.id)}
+                  data-hue={slot.hue}
                   className={buttonClass(selected)}>
                   <HugeiconsIcon icon={slot.icon} size={ICON} strokeWidth={STROKE} />
                 </button>
@@ -202,7 +210,7 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
               <DropdownMenuRadioGroup value={parent} onValueChange={(id) => onSelectView(id as SidebarViewId)}>
                 {hidden.map((slot) => (
                   <DropdownMenuRadioItem key={slot.id} value={slot.id}>
-                    <HugeiconsIcon icon={slot.icon} size={16} strokeWidth={STROKE} />{slot.label}
+                    <HugeiconsIcon icon={slot.icon} size={16} strokeWidth={STROKE} className="sidebar-rail-menu-icon" data-hue={slot.hue} />{slot.label}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

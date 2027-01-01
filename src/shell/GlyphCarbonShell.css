@@ -80,37 +80,6 @@
   color: var(--chrome-accent);
 }
 
-/* Activity rail · borderless, raised selection rather than a tint: the
-   active destination floats on the raised surface inside a hairline, with
-   no shadow (the shell draws accent lines only). Same 50px rail; 40px
-   targets on SidebarRail.tsx's geometry. */
-:root[data-glyph] .sidebar-rail {
-  flex-basis: 50px;
-  width: 50px;
-  gap: 4px;
-  padding: 8px 5px;
-  border-right: 0;
-}
-:root[data-glyph] .sidebar-rail-button {
-  border: var(--glyph-border-width) solid transparent;
-  border-radius: var(--glyph-radius-md);
-  color: var(--glyph-secondary);
-  transition:
-    color var(--glyph-change) var(--glyph-ease),
-    background-color var(--glyph-change) var(--glyph-ease),
-    border-color var(--glyph-change) var(--glyph-ease);
-}
-/* The hover fill is the shared row tone (interaction.css). */
-:root[data-glyph] .sidebar-rail-button:hover {
-  color: var(--glyph-text);
-}
-:root[data-glyph] .sidebar-rail-button.is-active,
-:root[data-glyph] .sidebar-rail-button.is-active:hover {
-  border-color: var(--glyph-edge);
-  background: var(--bg-elev);
-  color: var(--text-strong);
-}
-
 /* Workspace well · the terminal/editor column sits on canvas with a soft
    edge, separated from the chrome by space instead of rules. */
 :root[data-glyph] .precision-workspace {

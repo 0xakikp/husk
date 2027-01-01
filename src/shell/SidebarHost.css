@@ -1,4 +1,7 @@
 .precision-sidebar-region {
+  /* Where the panel starts: the rail card and the gap before it
+     (railGeometry.ts, SidebarRail.css). */
+  --sidebar-rail-edge: calc(var(--glyph-surface-gap) + 48px);
   position: relative;
   display: flex;
   flex: 0 0 auto;
@@ -6,6 +9,10 @@
   min-height: 0;
   font-family: var(--font-sans);
 }
+/* The docked panel meets the rail card directly; its own rows keep their
+   inset from the card. A hidden or overlaid panel leaves the card the gap
+   on both sides. */
+.precision-sidebar-region.is-docked > .sidebar-rail { margin-inline-end: 0; }
 
 .precision-sidebar-panel {
   position: relative;
@@ -179,14 +186,14 @@
   box-shadow: none;
 }
 
-.precision-sidebar-region.is-compact { width: 44px; }
+.precision-sidebar-region.is-compact { width: calc(var(--sidebar-rail-edge) + var(--glyph-surface-gap)); }
 .precision-sidebar-region.is-overlay-open { z-index: 40; }
 
 .precision-sidebar-region.is-compact .precision-sidebar-panel {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 44px;
+  left: var(--sidebar-rail-edge);
   z-index: 2;
   border-right: 1px solid var(--chrome-border, var(--border));
 }
@@ -196,8 +203,8 @@
   z-index: 1;
   top: 0;
   bottom: 0;
-  left: 44px;
-  width: calc(100vw - 44px);
+  left: var(--sidebar-rail-edge);
+  width: calc(100vw - var(--sidebar-rail-edge));
   padding: 0;
   border: 0;
   border-radius: 0;

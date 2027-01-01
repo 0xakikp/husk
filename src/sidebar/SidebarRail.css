@@ -1,57 +1,107 @@
-/* Permanent, height-aware activity rail. Unlayered colors also survive the
-   legacy app button reset; these rules only affect sidebar navigation.
-   Geometry is SidebarRail.tsx's (it folds destinations into More by it):
-   40px targets 4px apart inside 8px of padding, and a 9px group rule. */
+/* The navigation rail: one floating card on the chrome, never a flat strip of
+   rounded buttons. It stands the surface gap from the window edge with its
+   top and bottom on the workspace well's, a material step above the sidebar
+   inside a faint hairline, and no shadow. While the sidebar is hidden the
+   same gap separates it from the well (SidebarHost.css).
+   Geometry is railGeometry.ts's and SidebarRail.tsx's, which fold destinations
+   into More by it: a 48px card, 40px targets 4px apart inside its hairline and
+   3px of padding, so the card's 12px corner stays concentric with the
+   targets' 8px, and a 9px group rule. */
 .sidebar-rail {
+  /* The card's material: Carbon and Graphite step up from their chrome,
+     Pitch Black stays genuinely black inside a hairline, and Light floats
+     white paper on its paper chrome. */
+  --rail-card: color-mix(in srgb, var(--glyph-text, var(--foreground)) 3%, var(--chrome-surface, var(--bg-2)));
+  --rail-edge: var(--glyph-edge-faint);
+  /* The pointer's row tone (interaction.css), translucent so it reads on the card. */
+  --row-hover-fill: color-mix(in srgb, var(--glyph-text, var(--foreground)) 6%, transparent);
   position: relative;
   z-index: 2;
   display: flex;
-  flex: 0 0 44px;
+  flex: 0 0 48px;
   flex-direction: column;
   align-items: center;
   align-self: stretch;
   gap: 4px;
-  width: 44px;
+  width: 48px;
   box-sizing: border-box;
   min-height: 0;
-  padding: 8px 2px;
-  border-right: 1px solid var(--chrome-border, var(--border));
-  background: var(--chrome-surface, var(--bg-2, var(--background)));
+  margin: 0 var(--glyph-surface-gap);
+  padding: 3px;
+  border: var(--glyph-border-width, 1px) solid var(--rail-edge);
+  border-radius: var(--glyph-radius-lg);
+  background: var(--rail-card);
+}
+:root[data-glyph="pitch-black"] .sidebar-rail {
+  --rail-card: var(--chrome-surface);
+  --rail-edge: var(--glyph-edge);
+}
+:root[data-glyph="light"] .sidebar-rail {
+  --rail-card: var(--bg-elev);
+  --rail-edge: var(--glyph-edge);
 }
 
+/* A destination: quiet at rest, the pointer's translucent tone on hover, a
+   deeper one while pressed, and the sidebar rows' selection while its panel
+   is open, keyed by a short accent line. Focus is the shared ring. */
 .sidebar-rail-button {
+  /* Slate by default; a destination with an identity hue (data-hue) shows it
+     in the quiet mix at rest and in full on hover, focus or while open. */
+  --rail-hue: var(--glyph-icon-strong, var(--foreground));
+  --rail-rest: var(--glyph-icon-neutral, var(--muted-foreground));
   box-sizing: border-box;
   flex: 0 0 40px;
   width: 40px;
   height: 40px;
+  padding: 0;
   border-radius: var(--glyph-radius-md);
   background: transparent;
-  color: var(--muted-foreground);
-  transition: color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  color: var(--glyph-secondary, var(--muted-foreground));
 }
-
-.sidebar-rail-button:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--foreground);
+.sidebar-rail-button:active:not(.is-active) {
+  background-color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent);
 }
-
 .sidebar-rail-button.is-active,
 .sidebar-rail-button.is-active:hover {
-  background: color-mix(in srgb, var(--chrome-accent, var(--primary)) 10%, transparent);
-  color: var(--chrome-accent, var(--primary));
+  background: var(--glyph-side-row-selected, color-mix(in srgb, var(--chrome-accent, var(--primary)) 12%, transparent));
+  color: var(--text-strong, var(--foreground));
 }
-
 .sidebar-rail-button.is-active::before {
-  content: none;
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 2px;
+  height: 16px;
+  border-radius: 0 2px 2px 0;
+  background: var(--glyph-accent, var(--chrome-accent, var(--primary)));
+  transform: translateY(-50%);
+}
+.sidebar-rail-button > svg {
+  color: var(--rail-rest);
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+.sidebar-rail-button:is(:hover, :focus-visible, .is-active, [data-state="open"]) > svg {
+  color: var(--rail-hue);
 }
 
-.sidebar-rail-button:focus-visible {
-  outline: 2px solid var(--chrome-accent, var(--primary));
-  outline-offset: -2px;
+/* Identity hues, shared with the overflow menu's icons. */
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="glyph"] { --rail-hue: var(--glyph-hue-glyph); }
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="files"] { --rail-hue: var(--glyph-hue-files); }
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="scm"] { --rail-hue: var(--glyph-hue-scm); }
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="connect"] { --rail-hue: var(--glyph-hue-connect); }
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="flow"] { --rail-hue: var(--glyph-hue-flow); }
+:is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="notes"] { --rail-hue: var(--glyph-hue-notes); }
+.sidebar-rail-button[data-hue] {
+  --rail-rest: color-mix(in srgb, var(--rail-hue) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--muted-foreground)));
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-rail-button { transition: none; }
+/* Monochrome icons: every destination is slate, brightening as the utilities do. */
+:root[data-icons="mono"] .sidebar-rail-button[data-hue] {
+  --rail-hue: var(--glyph-icon-strong, var(--foreground));
+  --rail-rest: var(--glyph-icon-neutral, var(--muted-foreground));
+}
+.sidebar-rail-menu-icon {
+  color: var(--rail-hue, var(--glyph-icon-neutral, currentColor));
 }
 
 /* Groups: code, infrastructure, and the work around them. */
@@ -61,9 +111,8 @@
   height: 1px;
   margin: 2px 0;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 11%, transparent);
+  background: var(--glyph-edge, color-mix(in srgb, var(--foreground) 11%, transparent));
 }
-
 
 /* Settings sits at the foot of the rail (CORE); it is never folded into More. */
 .sidebar-rail-settings {
