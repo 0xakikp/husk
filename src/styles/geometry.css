@@ -53,7 +53,21 @@
   --glyph-icon-sm: 14px;
   --glyph-icon-md: 16px;
   --glyph-icon-lg: 18px;
+  --glyph-icon-xl: 20px;    /* navigation rail */
   --glyph-icon-gap: 6px;
+
+  /* Type: one scale for chrome text (rail, sidebars, headers, panels, menus
+     and settings). Terminal, editor and conversation text keep the sizes the
+     user sets. Weight carries hierarchy before size does; density changes
+     heights, never type. Off-scale sizes (11.5px, 17px) are retired as their
+     surfaces are refined. */
+  --glyph-type-meta: 11px;  /* section headings, counts, paths, timestamps */
+  --glyph-type-small: 12px; /* secondary text, search fields, hints */
+  --glyph-type-row: 13px;   /* tree and list rows, menu items, controls */
+  --glyph-type-title: 15px; /* workspace and panel titles */
+  --glyph-weight-text: 400;
+  --glyph-weight-medium: 500; /* names, active rows, buttons */
+  --glyph-weight-strong: 600; /* section headings and titles */
 }
 /* Re-resolved where an appearance is named, so the edges follow its text. */
 [data-glyph] {
