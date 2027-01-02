@@ -13,7 +13,8 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock("../fs", () => ({ readDir: mock.read, homeDir: mock.home, createFile: mock.createFile, createDir: mock.createDir, copyPath: mock.copy, renamePath: mock.rename, trashPath: mock.trash }));
 vi.mock("../remote/remoteFs", () => ({
-  sshFileProperties: vi.fn(async () => ({})), sshReadDir: mock.sshRead, sshHomeDir: mock.sshHome, sshCreateFile: mock.sshCreate, sshCreateDir: mock.sshCreate, sshCopyPath: mock.copy, sshRenamePath: mock.sshRename, sshDeletePath: mock.sshDelete }));
+  sshReadDir: mock.sshRead, sshHomeDir: mock.sshHome, sshCreateFile: mock.sshCreate, sshCreateDir: mock.sshCreate, sshCopyPath: mock.copy, sshRenamePath: mock.sshRename, sshDeletePath: mock.sshDelete }));
+vi.mock("../remote/remoteFileProperties", () => ({ sshFileProperties: vi.fn(async () => ({})) }));
 vi.mock("../workspace/store", () => ({ useWorkspaceRoot: () => mock.workspace }));
 vi.mock("../ai/terminalContext", () => ({ useActiveTerminalCwd: () => mock.cwd, useActiveRemoteTerminal: () => mock.remote, getActiveRemoteTerminal: () => mock.remote, runInActiveTerminalResult: mock.run }));
 vi.mock("../settings/preferences", () => ({ usePrefs: () => mock.prefs, setPrefs: (patch: Partial<typeof mock.prefs>) => Object.assign(mock.prefs, patch) }));

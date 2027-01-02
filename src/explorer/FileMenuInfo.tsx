@@ -1,4 +1,4 @@
-import { sshFileProperties } from "../remote/remoteFs";
+import { sshFileProperties } from "../remote/remoteFileProperties";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExplorerEntryIcon } from "./ExplorerEntryIcon";

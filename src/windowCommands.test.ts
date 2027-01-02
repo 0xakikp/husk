@@ -59,6 +59,8 @@ function reachableCommands(entries: string[]): Map<string, Set<string>> {
     // fs.ts: mutate("command", ...); cliProcess.ts: `${command}_start` and `_stop` for command: "x_cli".
     for (const m of text.matchAll(/\bmutate\(\s*["']([a-z0-9_]+)["']/g)) add(m[1], file);
     for (const m of text.matchAll(/\bcommand:\s*["']([a-z]+_cli)["']/g)) { add(`${m[1]}_start`, file); add(`${m[1]}_stop`, file); }
+    // remoteFs.ts and remoteFileProperties.ts: remoteCall<T>("command", host, args) resolves the SSH target first.
+    for (const m of text.matchAll(/\bremoteCall\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*\(\s*["']([a-z0-9_]+)["']/g)) add(m[1], file);
     // sftpApi.ts: invoke(isDir ? "a" : "b", ...)
     for (const m of text.matchAll(/\binvoke\s*(?:<[^>]*>)?\s*\(\s*[\w.]+\s*\?\s*["']([a-z0-9_]+)["']\s*:\s*["']([a-z0-9_]+)["']/g)) { add(m[1], file); add(m[2], file); }
   }
