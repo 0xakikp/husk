@@ -44,7 +44,13 @@ fn resolve_histfile(
             Ok(meta) if meta.is_dir() => problem = Some("shell history is a folder".to_string()),
             // A link to /dev/null is how people turn saved history off.
             Ok(_) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            // A link whose target is gone, such as an unmounted volume, is not
+            // a history nobody has saved yet.
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                if std::fs::symlink_metadata(&path).is_ok() {
+                    problem = Some("shell history links to a missing file".to_string());
+                }
+            }
             Err(error) => problem = Some(error.to_string()),
         }
     }
@@ -66,8 +72,7 @@ fn read_saved_history(
     let format = match histfile.file_name().and_then(|name| name.to_str()) {
         Some(".zsh_history") => HistoryFormat::Zsh,
         Some(".bash_history") => HistoryFormat::Bash,
-        _ if data.lines().any(|line| parse_zsh_header(line).is_some()) => HistoryFormat::Zsh,
-        _ => HistoryFormat::Auto,
+        _ => detect_format(&data),
     };
     if format == HistoryFormat::Zsh {
         let bytes = unmetafy(&bytes);
@@ -77,17 +82,44 @@ fn read_saved_history(
     Ok(parse_history_format(&data, truncated, limit, format))
 }
 
-/// Zsh writes some bytes of non-ASCII text as 0x83 followed by the byte with
+/// The first line only one shell writes decides, as for any unnamed history.
+fn detect_format(data: &str) -> HistoryFormat {
+    data.lines()
+        .find_map(|line| {
+            if parse_zsh_header(line).is_some() {
+                Some(HistoryFormat::Zsh)
+            } else if parse_bash_timestamp(line).is_some() {
+                Some(HistoryFormat::Bash)
+            } else {
+                None
+            }
+        })
+        .unwrap_or(HistoryFormat::Auto)
+}
+
+/// Zsh writes NUL and the bytes 0x83 to 0xA2 as 0x83 followed by the byte with
 /// bit 5 flipped ("metafied"). Undone, so a recalled command is the one that
-/// was typed rather than a garbled copy of it.
+/// was typed rather than a garbled copy of it. Each escape adds a byte UTF-8
+/// does not allow there, so a line that is valid UTF-8 was not written by zsh
+/// this way (an editor or another tool did) and is kept as it is.
 fn unmetafy(bytes: &[u8]) -> Vec<u8> {
     const META: u8 = 0x83;
     let mut out = Vec::with_capacity(bytes.len());
-    let mut bytes = bytes.iter().copied();
-    while let Some(byte) = bytes.next() {
-        match byte {
-            META => out.extend(bytes.next().map(|next| next ^ 0x20)),
-            _ => out.push(byte),
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+        if std::str::from_utf8(line).is_ok() {
+            out.extend_from_slice(line);
+            continue;
+        }
+        let mut rest = line.iter().copied().peekable();
+        while let Some(byte) = rest.next() {
+            let escaped = rest.peek().map(|next| next ^ 0x20);
+            match escaped {
+                Some(original @ (0 | 0x83..=0xA2)) if byte == META => {
+                    rest.next();
+                    out.push(original);
+                }
+                _ => out.push(byte),
+            }
         }
     }
     out
@@ -148,17 +180,7 @@ fn parse_history_format(
     // Bash timestamp lines delimit complete records, including literal multiline
     // commands written with `lithist`. Zsh timestamps live on the command line.
     let format = if format == HistoryFormat::Auto {
-        data.lines()
-            .find_map(|line| {
-                if parse_zsh_header(line).is_some() {
-                    Some(HistoryFormat::Zsh)
-                } else if parse_bash_timestamp(line).is_some() {
-                    Some(HistoryFormat::Bash)
-                } else {
-                    None
-                }
-            })
-            .unwrap_or(HistoryFormat::Auto)
+        detect_format(data)
     } else {
         format
     };
@@ -397,6 +419,25 @@ mod tests {
         assert_eq!(home.read(None), Ok(Vec::new()));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_missing_history_is_an_error_unless_another_file_is_found() {
+        let home = Home::new("dangling");
+        std::os::unix::fs::symlink(home.0.join("gone/history"), home.0.join(".zsh_history"))
+            .unwrap();
+        assert!(home.read(None).is_err());
+        home.file(".bash_history", "pwd\n");
+        assert_eq!(commands(&home.read(None).unwrap()), ["pwd"]);
+    }
+
+    #[test]
+    fn an_unnamed_history_takes_its_format_from_the_first_line_only_one_shell_writes() {
+        let home = Home::new("mixed-format");
+        let bash = home.file("history", "#1700000000\npwd\n: 100:0;ls\n#1700000100\ndate\n");
+        let read = home.read(Some(bash)).unwrap();
+        assert!(commands(&read).iter().all(|command| !command.starts_with('#')));
+    }
+
     #[test]
     fn the_configured_file_comes_first_and_undecodable_bytes_are_not_an_error() {
         let home = Home::new("configured");
@@ -420,6 +461,13 @@ mod tests {
         assert_eq!(
             commands(&home.read(Some(configured)).unwrap()),
             ["echo à la carte"]
+        );
+        // Lines another tool wrote as plain UTF-8 stay as they are, and apart.
+        let plain = Home::new("plain-utf8");
+        plain.file(".zsh_history", ": 100:0;echo Ã\n: 200:0;echo ム\n: 300:0;echo ダ\n");
+        assert_eq!(
+            commands(&plain.read(None).unwrap()),
+            ["echo ダ", "echo ム", "echo Ã"]
         );
         // Bash does not escape: "Ã" really is C3 83.
         let bash = Home::new("not-metafied");
