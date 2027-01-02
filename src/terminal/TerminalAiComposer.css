@@ -166,30 +166,40 @@
   z-index: 10;
 }
 
+/* The shared seam grip (App.css .husk-resize-seam): a 2px × 24px rounded
+   mark in the edge tone at rest, on every input, drawn out to 72px in the
+   accent by transform, in the press timing (--motion-fast is Glyph's press),
+   under the pointer, the keyboard or a drag. The handle itself stays clear:
+   no tint across its target. */
 .composer-resize-handle-side::after {
   content: "";
   position: absolute;
   top: 50%;
   left: 3px;
   width: 2px;
-  height: 42px;
+  height: 24px;
   transform: translateY(-50%);
-  border-radius: var(--glyph-radius-sm);
-  background: color-mix(in srgb, var(--border) 90%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 45%, transparent);
-  transition: height var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
-}
-
-.composer-resize-handle-side:hover,
-.composer-resize-handle-side:active {
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-}
-
-.composer-resize-handle-side:hover::after,
-.composer-resize-handle-side:active::after {
-  height: 72px;
-  background: color-mix(in srgb, var(--primary) 78%, transparent);
+  border-radius: var(--glyph-radius-round, 999px);
+  background-color: var(--glyph-edge, color-mix(in srgb, var(--border) 90%, transparent));
   box-shadow: none;
+  transition: background-color var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
+}
+
+.composer-resize-handle-side:focus-visible::after,
+.composer-resize-handle-side:active::after {
+  transform: translateY(-50%) scaleY(3);
+  background-color: var(--chrome-accent, var(--primary));
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .composer-resize-handle-side:hover::after {
+    transform: translateY(-50%) scaleY(3);
+    background-color: var(--chrome-accent, var(--primary));
+  }
+}
+@media (forced-colors: active) {
+  .composer-resize-handle-side::after { forced-color-adjust: none; background-color: CanvasText; }
+  .composer-resize-handle-side:is(:hover, :active, :focus-visible)::after { background-color: Highlight; }
 }
 
 /* ── Header: agent chip + breadcrumb ────────────────────────────────────── */
@@ -4262,10 +4272,9 @@ html[data-motion="off"] :is(.composer-loading-dots span, .composer-pulse-dot, .c
   color: var(--primary);
 }
 
-/* Keyboard resizing (role="separator"): show where focus is. */
+/* Keyboard resizing (role="separator"): the grip shows where focus is, as
+   every seam's does, not a ring around the invisible target. */
 .composer-resize-handle-side:focus { outline: none; }
-.composer-resize-handle-side:focus-visible { background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.composer-resize-handle-side:focus-visible::after { height: 64px; background: var(--primary); }
 
 /* Per-conversation model picker (Phase 08B). */
 .model-switcher-scope {

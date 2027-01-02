@@ -306,7 +306,7 @@ export function SessionOutline({
         onLostPointerCapture={(event) => { if (drag.current?.pointerId === event.pointerId) endResize(event); }}
         onDoubleClick={() => setSessionOutlineWidth(OUTLINE_DEFAULT_WIDTH)}
         onKeyDown={resizeKey}
-      />
+      ><span className="husk-resize-grip" aria-hidden="true" /></div>
 
       {/* The shell's docked header (PanelHeader): the panel's capsule names
           the open view; the views' switch, still a tablist, leads the

@@ -71,8 +71,10 @@
   position: absolute;
   z-index: 2;
   inset: 0 0 auto;
-  /* A forgiving invisible hit area; the shared sidebar seam paints only a
-     short, centered 2px grip instead of highlighting the entire panel edge. */
+  /* A forgiving invisible hit area; the shared seam paints only a short,
+     centred 2px grip (App.css) instead of highlighting the entire panel
+     edge, and draws it out in the accent under the pointer, the keyboard
+     or a drag. */
   height: 6px;
   cursor: ns-resize;
   touch-action: none;
@@ -80,16 +82,9 @@
 }
 
 .workspace-dock__resize:focus-visible {
-  /* The centered grip provides the focus cue, not a ring around the
+  /* The centred grip provides the focus cue, not a ring around the
      otherwise invisible full-width pointer target. */
   outline: none;
-}
-
-/* The focus ring's colour on the grip, without a glow. */
-.workspace-dock__resize:focus-visible::after {
-  width: 72px;
-  background: var(--glyph-focus-color, color-mix(in srgb, var(--primary) 78%, transparent));
-  box-shadow: none;
 }
 
 .workspace-dock__content {

@@ -380,6 +380,8 @@ describe("Session outline", () => {
     await render();
     const seam = host.querySelector<HTMLElement>('[role="separator"]')!;
     expect(seam.getAttribute("aria-valuenow")).toBe("288");
+    // The shared grip marks the seam at rest, out of the accessibility tree.
+    expect([...seam.children].map((child) => [child.className, child.getAttribute("aria-hidden")])).toEqual([["husk-resize-grip", "true"]]);
     await key(seam, { key: "ArrowLeft" });
     expect(getSessionOutline().width).toBe(304);
     await key(seam, { key: "ArrowRight", shiftKey: true });

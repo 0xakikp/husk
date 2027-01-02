@@ -2640,7 +2640,7 @@ button {
 
 /* ── Resizable pane affordances ────────────────────────────────────────── */
 /* A seam should be discoverable without becoming another visible divider.
-   The broad pointer target makes dragging comfortable; the short centre grip
+   The broad pointer target makes dragging comfortable; a short centred grip
    is the shared visual cue used by the main sidebar, AI session list, and
    lower inspector. */
 .husk-resize-seam {
@@ -2663,55 +2663,108 @@ button {
   pointer-events: none;
 }
 
-.husk-resize-seam::after {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 90%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 45%, transparent);
-  pointer-events: none;
-  transition: width 0.15s ease, height 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-}
-
 .husk-resize-seam-vertical::before {
   inset: 0 -5px;
-}
-
-.husk-resize-seam-vertical::after {
-  top: 50%;
-  left: 50%;
-  width: 2px;
-  height: 42px;
-  transform: translate(-50%, -50%);
 }
 
 .husk-resize-seam-horizontal::before {
   inset: -5px 0;
 }
 
-.husk-resize-seam-horizontal::after {
+/* The grip (operator brief, 2027-01-02): a 2px × 24px rounded mark at the
+   seam's centre in the edge tone, so a panel edge says it resizes before it
+   is pointed at, and in the accent, drawn out to the 72px line by transform
+   in the press timing, under the pointer, the keyboard or a drag. It shows
+   at rest on every input, a touch screen's too. Each rule is a :where(), so a
+   seam's own geometry always outranks it: the pane dividers' inset lines
+   between split terminals, the seams that draw a full line instead (their
+   grip is a child, below). */
+:where(.husk-resize-seam)::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  border-radius: var(--glyph-radius-round, 999px);
+  background-color: var(--glyph-edge, color-mix(in srgb, var(--border) 90%, transparent));
+  pointer-events: none;
+  transition: background-color var(--glyph-press, 120ms) var(--glyph-ease, ease), transform var(--glyph-press, 120ms) var(--glyph-ease, ease);
+}
+
+:where(.husk-resize-seam-vertical)::after {
   top: 50%;
   left: 50%;
-  width: 42px;
+  width: 2px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+
+:where(.husk-resize-seam-horizontal)::after {
+  top: 50%;
+  left: 50%;
+  width: 24px;
   height: 2px;
   transform: translate(-50%, -50%);
 }
 
-.husk-resize-seam:hover::after,
-.husk-resize-seam:active::after {
-  background: color-mix(in srgb, var(--primary) 78%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 40%, transparent);
+:where(.husk-resize-seam:is(:active, :focus-visible, [data-dragging="true"]))::after {
+  background-color: var(--chrome-accent, var(--primary));
+}
+:where(.husk-resize-seam-vertical:is(:active, :focus-visible, [data-dragging="true"]))::after {
+  transform: translate(-50%, -50%) scaleY(3);
+}
+:where(.husk-resize-seam-horizontal:is(:active, :focus-visible, [data-dragging="true"]))::after {
+  transform: translate(-50%, -50%) scaleX(3);
+}
+@media (hover: hover) {
+  :where(.husk-resize-seam:hover)::after {
+    background-color: var(--chrome-accent, var(--primary));
+  }
+  :where(.husk-resize-seam-vertical:hover)::after {
+    transform: translate(-50%, -50%) scaleY(3);
+  }
+  :where(.husk-resize-seam-horizontal:hover)::after {
+    transform: translate(-50%, -50%) scaleX(3);
+  }
 }
 
-.husk-resize-seam-vertical:hover::after,
-.husk-resize-seam-vertical:active::after {
-  height: 72px;
+/* A seam that lights a full line down a gap (the sidebar's, the contextual
+   panel's, the preview's) carries the same grip as a child: it stands at the
+   gap's centre in the edge tone and takes the accent with the line, which it
+   then sits within. */
+.husk-resize-grip {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 24px;
+  border-radius: var(--glyph-radius-round, 999px);
+  background-color: var(--glyph-edge, color-mix(in srgb, var(--border) 90%, transparent));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: background-color var(--glyph-press, 120ms) var(--glyph-ease, ease);
+}
+:is(:active, :focus-visible, [data-dragging]) > .husk-resize-grip {
+  background-color: var(--chrome-accent, var(--primary));
+}
+@media (hover: hover) {
+  :hover > .husk-resize-grip {
+    background-color: var(--chrome-accent, var(--primary));
+  }
 }
 
-.husk-resize-seam-horizontal:hover::after,
-.husk-resize-seam-horizontal:active::after {
-  width: 72px;
+/* Forced colours would paint the grip in the canvas colour, out of sight:
+   it takes the text colour, and the highlight while engaged. Pane dividers
+   keep their own line. */
+@media (forced-colors: active) {
+  .husk-resize-seam:not(.pane-divider):not(:has(> .husk-resize-grip))::after,
+  .husk-resize-grip {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  .husk-resize-seam:not(.pane-divider):not(:has(> .husk-resize-grip)):is(:hover, :active, :focus-visible, [data-dragging="true"])::after,
+  :is(:hover, :active, :focus-visible, [data-dragging]) > .husk-resize-grip {
+    background-color: Highlight;
+  }
 }
 
 .workspace-ai {

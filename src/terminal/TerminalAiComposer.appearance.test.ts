@@ -24,6 +24,12 @@ it("retains the resize and scroll boundaries while using system typography for c
   expect(rule(".composer-messages")).toContain("overflow-y: auto;");
   expect(rule(".composer-messages")).toContain("min-height: 0;");
   expect(rule(".composer-resize-handle-side")).toContain("width: 9px;");
+  // Its grip is the shared seam's: 2px × 24px in the edge tone at rest, drawn
+  // out in the accent by transform, with no tint across the target.
+  expect(rule(".composer-resize-handle-side::after")).toMatch(/width: 2px;\s*height: 24px;/);
+  expect(rule(".composer-resize-handle-side::after")).toContain("background-color: var(--glyph-edge, ");
+  expect(rule(".composer-resize-handle-side:active::after")).toContain("transform: translateY(-50%) scaleY(3);");
+  expect(css).not.toMatch(/\n\.composer-resize-handle-side:(?:hover|active|focus-visible) \{[^}]*background/);
   expect(rule(".composer-textarea")).toContain("font-family: var(--font-sans);");
   expect(rule(".composer-code-pre")).toContain("font-family: var(--wb-mono);");
   expect(rule(".composer-textarea")).toContain("var(--composer-font-size");

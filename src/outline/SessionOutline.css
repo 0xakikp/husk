@@ -28,9 +28,11 @@
 /* Focus is the shared ring (glyph.css), drawn inside each control; the
    search field draws it once on its own edge. */
 
-/* The gap before it resizes it, as the sidebar's seam does: nothing drawn
-   at rest, an accent line down the gap's middle (clear of the corners) while
-   pointed at, held or focused, with a target 2px into each edge. */
+/* The gap before it resizes it, as the sidebar's seam does: at rest only
+   the shared grip at its centre (App.css .husk-resize-grip), an accent line
+   down the gap's middle (clear of the corners) while pointed at, held or
+   focused, the grip taking the accent within it, with a target 2px into
+   each edge. */
 .session-outline-resize {
   position: absolute;
   top: 0;

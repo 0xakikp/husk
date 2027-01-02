@@ -219,7 +219,7 @@ export function PreviewWorkspace({
               seam.addEventListener("pointerup", up);
               seam.addEventListener("pointercancel", up);
             }}
-          />
+          ><span className="husk-resize-grip" aria-hidden="true" /></div>
           <div ref={sideHostRef} className="preview-side-host" />
         </div>,
         sideSlot,

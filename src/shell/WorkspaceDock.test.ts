@@ -395,16 +395,21 @@ it("also measures on window resize when the containing layout changes", async ()
   expect(dock().style.height).toBe("204px");
 });
 
-it("keeps the broad resize target transparent and draws keyboard focus on the grip only", () => {
+it("keeps the broad resize target transparent and draws keyboard focus on the shared grip only", () => {
   const css = readFileSync(resolve("src/shell/WorkspaceDock.css"), "utf8");
   const hitArea = css.match(/\.workspace-dock__resize\s*\{([^}]+)\}/)![1];
   const focus = css.match(/\.workspace-dock__resize:focus-visible\s*\{([^}]+)\}/)![1];
-  const grip = css.match(/\.workspace-dock__resize:focus-visible::after\s*\{([^}]+)\}/)![1];
   expect(hitArea).toContain("height: 6px");
   expect(hitArea).toContain("background: transparent");
   expect(focus).toContain("outline: none");
-  expect(grip).toContain("width: 72px");
   expect(css).not.toMatch(/\.workspace-dock__resize:hover\s*[,\{]/);
+  // The grip is the shared seam's (App.css): 24px at rest, drawn out in the
+  // accent by transform under the pointer, the keyboard or a drag, never
+  // resized here.
+  expect(css).not.toMatch(/\.workspace-dock__resize[^{]*::after\s*\{[^}]*(?:width|height|background)/);
+  const app = readFileSync(resolve("src/App.css"), "utf8");
+  expect(app).toMatch(/:where\(\.husk-resize-seam-horizontal\)::after \{[^}]*width: 24px;\s*height: 2px;/);
+  expect(app).toMatch(/:where\(\.husk-resize-seam-horizontal:is\(:active, :focus-visible, \[data-dragging="true"\]\)\)::after \{\s*transform: translate\(-50%, -50%\) scaleX\(3\);/);
 });
 
 it("draws its header with no band and no rule: the tool tabs and the toggle on the dock's own surface", () => {

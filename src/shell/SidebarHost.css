@@ -172,11 +172,12 @@
   font-family: var(--font-mono);
 }
 
-/* The seam is the gap between the sidebar and the well: nothing drawn at
-   rest, the chrome between the two surfaces says where they part. Under the
-   pointer, the keyboard or a drag an accent line fades in down its middle,
-   in the press timing, clear of the surfaces' corners. Its target reaches 2px
-   into each edge. */
+/* The seam is the gap between the sidebar and the well: at rest only the
+   shared grip at its centre (App.css .husk-resize-grip), the chrome between
+   the two surfaces saying where they part. Under the pointer, the keyboard or
+   a drag an accent line fades in down its middle, in the press timing, clear
+   of the surfaces' corners, the grip taking the accent within it. Its target
+   reaches 2px into each edge. */
 .precision-sidebar-resize {
   flex: 0 0 var(--shell-gap, var(--glyph-surface-gap));
   width: var(--shell-gap, var(--glyph-surface-gap));
@@ -192,9 +193,9 @@
   pointer-events: auto;
 }
 
-/* The line's geometry outranks the shared seam's grip in every state
-   (App.css grows it and adds a glow under the pointer), so only its colour
-   changes. */
+/* The line's geometry outranks the shared seam's ::after grip in every
+   state (App.css draws it out to 72px while engaged), so only its colour
+   changes; the seam's grip is its child instead. */
 .precision-sidebar-resize.husk-resize-seam.husk-resize-seam-vertical::after {
   top: var(--glyph-radius-lg, 12px);
   bottom: var(--glyph-radius-lg, 12px);

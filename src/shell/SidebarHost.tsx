@@ -451,7 +451,7 @@ export function SidebarHost({
           window.addEventListener("mouseup", onUp);
           window.addEventListener("blur", onUp);
         }}
-      />}
+      ><span className="husk-resize-grip" aria-hidden="true" /></div>}
     </div>
   );
 }

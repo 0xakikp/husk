@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const css = read("./SidebarHost.css");
@@ -109,10 +109,68 @@ it("makes every effect instant under reduced motion and motion off, still ending
 it("fades the seam's accent line in the press timing, its geometry the same in every state", () => {
   const line = css.match(/\.precision-sidebar-resize\.husk-resize-seam\.husk-resize-seam-vertical::after \{([^}]*)\}/)![1];
   expect(line).toContain("transition: background-color var(--glyph-press) var(--glyph-ease);");
-  expect(line).toMatch(/width: 2px;[\s\S]*height: auto;[\s\S]*box-shadow: none;/);
+  expect(line).toMatch(/width: 2px;[\s\S]*height: auto;[\s\S]*transform: translateX\(-50%\);[\s\S]*box-shadow: none;/);
   expect(css).toMatch(/\.husk-resize-seam-vertical:is\(:active, :focus-visible\)::after \{\s*background-color: var\(--chrome-accent, var\(--primary\)\);\s*\}/);
-  // App.css's grip grows and glows under the pointer (0,2,1); the line outranks it.
-  expect(read("../App.css")).toMatch(/\.husk-resize-seam-vertical:hover::after,\s*\.husk-resize-seam-vertical:active::after \{\s*height: 72px;/);
+  // App.css's grip rules are :where()s, draw out by transform, and never
+  // resize: the line's own geometry always outranks them.
+  const app = read("../App.css");
+  expect(app).toMatch(/:where\(\.husk-resize-seam-vertical:is\(:active, :focus-visible, \[data-dragging="true"\]\)\)::after \{\s*transform: translate\(-50%, -50%\) scaleY\(3\);\s*\}/);
+  expect(app).not.toMatch(/\.husk-resize-seam[\w-]*:(?:hover|active)::after[^{]*\{[^}]*(?:height|width):/);
+});
+
+describe("the seams' grip", () => {
+  const app = read("../App.css");
+  const rule = (selector: string) => {
+    const at = app.indexOf(`${selector} {`);
+    expect(at, selector).toBeGreaterThanOrEqual(0);
+    return app.slice(at, app.indexOf("}", at));
+  };
+
+  it("marks every seam at rest with a 2px × 24px rounded mark at its centre in the edge tone, on every input", () => {
+    const grip = rule(":where(.husk-resize-seam)::after");
+    expect(grip).toContain("border-radius: var(--glyph-radius-round, 999px);");
+    expect(grip).toContain("background-color: var(--glyph-edge, ");
+    expect(grip).toContain("pointer-events: none;");
+    expect(grip).toContain("transition: background-color var(--glyph-press, 120ms) var(--glyph-ease, ease), transform var(--glyph-press, 120ms) var(--glyph-ease, ease);");
+    expect(rule(":where(.husk-resize-seam-vertical)::after")).toMatch(/top: 50%;\s*left: 50%;\s*width: 2px;\s*height: 24px;\s*transform: translate\(-50%, -50%\);/);
+    expect(rule(":where(.husk-resize-seam-horizontal)::after")).toMatch(/top: 50%;\s*left: 50%;\s*width: 24px;\s*height: 2px;\s*transform: translate\(-50%, -50%\);/);
+    // A seam that lights a full line carries the same mark as a child.
+    const child = rule(".husk-resize-grip");
+    expect(child).toMatch(/top: 50%;\s*left: 50%;\s*width: 2px;\s*height: 24px;/);
+    expect(child).toContain("background-color: var(--glyph-edge, ");
+    expect(child).toContain("pointer-events: none;");
+    for (const path of ["./SidebarHost.tsx", "../outline/SessionOutline.tsx", "../browser/PreviewWorkspace.tsx"]) {
+      expect(readFileSync(new URL(path, import.meta.url), "utf8"), path).toContain('<span className="husk-resize-grip" aria-hidden="true" />');
+    }
+    // A touch screen shows it too: nothing hides a grip where hover is absent.
+    for (const text of [app, css, read("../outline/SessionOutline.css"), read("../terminal/TerminalAiComposer.css")]) {
+      expect(text).not.toMatch(/@media \(hover: none\)[^{]*\{[^@]*(?:husk-resize|resize-handle|session-outline-resize)/);
+    }
+  });
+
+  it("takes the accent with the line under the pointer, the keyboard or a drag, hover only where a pointer hovers", () => {
+    expect(rule(':where(.husk-resize-seam:is(:active, :focus-visible, [data-dragging="true"]))::after')).toContain("background-color: var(--chrome-accent, var(--primary));");
+    expect(rule(":is(:active, :focus-visible, [data-dragging]) > .husk-resize-grip")).toContain("background-color: var(--chrome-accent, var(--primary));");
+    expect(app).toMatch(/@media \(hover: hover\) \{\s*:where\(\.husk-resize-seam:hover\)::after \{\s*background-color: var\(--chrome-accent, var\(--primary\)\);/);
+    expect(app).toMatch(/@media \(hover: hover\) \{\s*:hover > \.husk-resize-grip \{\s*background-color: var\(--chrome-accent, var\(--primary\)\);/);
+    // No glow: the earlier grip's halo and primary tint are gone.
+    expect(app).not.toMatch(/\.husk-resize-seam[^{]*\{[^}]*box-shadow: 0 0 10px/);
+    // The Ask dock's handle is the same grip, with no tint across its target.
+    const ask = read("../terminal/TerminalAiComposer.css");
+    expect(ask).toMatch(/\.composer-resize-handle-side::after \{[^}]*width: 2px;\s*height: 24px;[^}]*background-color: var\(--glyph-edge, /);
+    expect(ask).toMatch(/\.composer-resize-handle-side:focus-visible::after,\s*\.composer-resize-handle-side:active::after \{\s*transform: translateY\(-50%\) scaleY\(3\);\s*background-color: var\(--chrome-accent, var\(--primary\)\);/);
+    expect(ask).toMatch(/@media \(hover: hover\) \{\s*\.composer-resize-handle-side:hover::after \{/);
+    expect(ask).not.toMatch(/\.composer-resize-handle-side(?::hover|:active|:focus-visible)\s*[,{][^}]*background:/);
+  });
+
+  it("keeps the grips visible in forced colours, and the pane dividers between split terminals their own line", () => {
+    expect(app).toMatch(/@media \(forced-colors: active\) \{\s*\.husk-resize-seam:not\(\.pane-divider\):not\(:has\(> \.husk-resize-grip\)\)::after,\s*\.husk-resize-grip \{\s*forced-color-adjust: none;\s*background-color: CanvasText;/);
+    expect(app).toMatch(/> \.husk-resize-grip \{\s*background-color: Highlight;/);
+    expect(read("../terminal/TerminalAiComposer.css")).toContain(".composer-resize-handle-side::after { forced-color-adjust: none; background-color: CanvasText; }");
+    // The dividers' inset lines outrank every :where() grip rule, as before.
+    expect(rule(".pane-divider.husk-resize-seam::after")).toMatch(/transform: none;[\s\S]*background: transparent;[\s\S]*border-radius: 0;[\s\S]*box-shadow: none;/);
+    expect(rule(".pane-divider.row.husk-resize-seam::after")).toContain("border-left: 1px solid;");
+  });
 });
 
 it("lets the compact sheet and its backdrop leave the way they came, in the panel timing", () => {
