@@ -1,0 +1,37 @@
+#!/bin/sh
+# Fixed Relay review data. This script never calls kubectl.
+[ "${GLYPH_DEV_SANDBOX:-0}" = 1 ] || exit 2
+
+case "$1 $2" in
+    'version --client=true') echo 'Client Version: v1.31.0 (fixture)' ;;
+    'config current-context'|'config get-contexts') echo 'relay-fixture' ;;
+    'config view')
+        case "$*" in
+            *jsonpath*) echo relay ;;
+            *) echo '{"current-context":"relay-fixture","contexts":[{"name":"relay-fixture","context":{"cluster":"relay-fixture","namespace":"relay","user":"relay"}}]}' ;;
+        esac
+        ;;
+    'get namespaces') printf 'default\nrelay\n' ;;
+    'get pods')
+        namespace=default
+        prefix=''
+        for argument in "$@"; do
+            case "$argument" in
+                relay) namespace=relay ;;
+                -A|--all-namespaces) prefix='relay '; namespace=relay ;;
+            esac
+        done
+        case "$*" in
+            *custom-columns=*)
+                printf '%s relay-api fixture-api <none> <none> <none>\n' "$namespace"
+                printf '%s relay-worker fixture-worker <none> <none> <none>\n' "$namespace"
+                ;;
+            *)
+                printf '%srelay-api 1/1 Running 0 12m\n' "$prefix"
+                printf '%srelay-worker 1/1 Running 0 9m\n' "$prefix"
+                ;;
+        esac
+        ;;
+    'auth can-i') echo yes ;;
+    *) echo 'Unsupported fixture operation.' >&2; exit 2 ;;
+esac

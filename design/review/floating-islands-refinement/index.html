@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Glyph · Floating Islands native review</title>
+  <style>
+    :root { font: 15px/1.5 system-ui, sans-serif; color-scheme: dark; background: #101213; color: #e6e8e6; }
+    body { max-width: 1440px; margin: auto; padding: clamp(16px, 3vw, 42px); }
+    header, .controls, figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+    header { justify-content: space-between; margin-bottom: 26px; }
+    h1 { margin: 0; font-size: clamp(20px, 3vw, 30px); font-weight: 580; }
+    a { color: #badac3; text-underline-offset: .22em; }
+    select { font: inherit; color: inherit; background: #232729; border: 1px solid #687473; border-radius: 6px; padding: 5px 9px; }
+    label { display: inline-flex; align-items: center; gap: 8px; }
+    .controls { margin-bottom: 15px; }
+    input { width: clamp(90px, 15vw, 220px); accent-color: #b4dbbe; }
+    :focus-visible { outline: 2px solid #c8e8d1; outline-offset: 4px; }
+    figure { margin: 0; width: fit-content; max-width: 100%; }
+    .frame { --before: 50%; position: relative; width: fit-content; max-width: 100%; overflow: hidden; background: #242728; }
+    img { display: block; height: auto; max-width: 100%; }
+    #before { position: absolute; inset: 0; width: 100%; clip-path: inset(0 calc(100% - var(--before)) 0 0); }
+    .frame::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--before); width: 1px; background: #e6e8e6; box-shadow: 0 0 2px #101213; pointer-events: none; }
+    figcaption { margin-top: 10px; color: #b4bebb; }
+    figcaption span { margin-left: auto; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header><h1>Floating Islands native review</h1><a href="README.md">Measurements and QA notes</a></header>
+  <main>
+    <div class="controls">
+      <label>View
+        <select id="view">
+          <option value="carbon">Carbon · Context and Files</option>
+          <option value="pitch-black">Pitch Black · Context and Files</option>
+          <option value="light">Light · Context and Files</option>
+          <option value="wide">Wide workspace · default Context</option>
+          <option value="remembered-height">Saved 267px Context height</option>
+          <option value="workspace">Terminal and floating tabs</option>
+          <option value="ruler">Scrollback and command landmarks</option>
+          <option value="many-tabs">Ten open tabs</option>
+          <option value="tabs">Tab navigator</option>
+          <option value="ask">Ask Glyph</option>
+          <option value="settings">Settings</option>
+          <option value="studio">Appearance Studio</option>
+          <option value="docker">Docker</option>
+          <option value="kubernetes">Kubernetes</option>
+          <option value="command-center">Command Center</option>
+          <option value="recall">Ctrl+R Recall</option>
+          <option value="working-set">Working Set</option>
+          <option value="outline">Session Outline</option>
+          <option value="short">Reduced height</option>
+          <option value="narrow">Minimum window</option>
+          <option value="retina">High-DPI workspace</option>
+        </select>
+      </label>
+      <label>Before image width <input id="reveal" type="range" min="0" max="100" value="50"></label>
+    </div>
+    <figure>
+      <div class="frame" id="frame">
+        <img id="after" src="after/carbon.png" alt="Refined Carbon workspace with Context and Files">
+        <img id="before" src="before/carbon.png" alt="Previous Carbon workspace with Context and Files">
+      </div>
+      <figcaption>
+        <a id="original" href="before/carbon.png">Open before image</a>
+        <a id="refined" href="after/carbon.png">Open after image</a>
+        <span id="size"></span>
+      </figcaption>
+    </figure>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const view = byId('view');
+    const reveal = byId('reveal');
+    function setSplit() {
+      byId('frame').style.setProperty('--before', reveal.value + '%');
+      reveal.setAttribute('aria-valuetext', reveal.value + ' percent before');
+    }
+    function showSize() {
+      const image = byId('after');
+      if (image.naturalWidth) byId('size').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' pixels';
+    }
+    function showView() {
+      const title = view.selectedOptions[0].textContent;
+      for (const phase of ['before', 'after']) {
+        const path = phase + '/' + view.value + '.png';
+        byId(phase).alt = title + ', ' + phase + ' refinement';
+        byId(phase).src = path;
+        byId(phase === 'before' ? 'original' : 'refined').href = path;
+      }
+      byId('size').textContent = '';
+    }
+    view.addEventListener('change', showView);
+    reveal.addEventListener('input', setSplit);
+    byId('after').addEventListener('load', showSize);
+    setSplit();
+    showSize();
+  </script>
+</body>
+</html>

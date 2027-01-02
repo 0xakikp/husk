@@ -1,6 +1,22 @@
 # Glyph · Floating Islands · development handoff
 
-## Floating Islands visual checkpoint · awaiting owner approval
+## Phase C implementation and Phase D native review
+
+The owner approved Phase B at `407e8bb`. The visual implementation is `4ab56c8` and the cold-start font correction is `153aad9` on `origin/design/transformation`. Release operations remain suspended. The parent checkout retains the owner's separate work.
+
+[Open the native comparison gallery](../../design/review/floating-islands-refinement/index.html) or [read the measurements, fixture instructions and accessibility checklist](../../design/review/floating-islands-refinement/README.md). The Phase B baseline and Phase C builds used the same synthetic Relay workspace in the isolated Glyph Dev app. Both the normal 1× and physical 2× screens were checked. Docker and Kubernetes used offline CLI stand-ins. The text brief arrived without the three referenced screenshot files.
+
+- Carbon, Pitch Black and Light are the three selectable appearances. A saved Graphite preference opened in Carbon on native startup. Tests cover native configuration, detached chrome, partial appearance presets and versioned backup import, including preservation of unrelated preferences. The Light terminal and editor use white backgrounds.
+- Context defaults to 184px and retains manually saved dock heights. The reviewer verified a saved 267px dock and then measured both default layouts after clearing only the sandbox fixture preference. Complete task text, provider and model information, local inspection status and both actions are visible at 1280 × 800. Other docks retain their separate sizing.
+- The terminal rail keeps scrollback browsing, retained command positions, failures and return-to-origin. Native capture confirms the idle track blends into the terminal and the thumb paints at 4px. Named scroll regions share a fixed interactive gutter. Tab layout, selected-tab keyboard entry, Files, Settings, Ask, menus and status controls received focused changes.
+- At 1280 × 800, Files open and Context closed stayed at 130 columns × 23 rows. Hiding Files changed from 162 × 23 to 163 × 23. Opening default Context changed from 130 × 15 to 130 × 16. At 1440 × 900 the corresponding default Context grid changed from 153 × 17 to 153 × 20, with 153 × 27 closed. Native QA also found a restored terminal that opened at 108 columns while the selected font was loading. The fix waits for WebKit to return the selected bundled font face and refits retained panes when a slow load completes. Three independent cold launches subsequently reported 130 × 23 with 7 × 27 pixel cells before any input or window resize. One used the custom wallpaper and two used the restored Carbon profile.
+- TypeScript passed. The final full Vitest run passed 7,867 tests across 484 files. Ten conditional cases skipped, including eight real-language-server cases and two shell-specific prompt-hook cases. The Rust library passed all 367 tests offline. No dependency, icon, version or release configuration changed.
+
+The 21 matched pairs cover all requested surfaces, ten open tabs, compact layouts, a physical 2× screen and the separately verified 267px saved height. On a 12,600-line synthetic output run the rail supported keyboard browsing and focus return. The 500-file fixture exposed every row. After the large-output workload, a six-second sample of the main process showed about 152 MiB RSS versus 124 MiB before, and 1.0% versus 5.5% of one CPU core. These samples exclude WebKit and GPU processes. Longer-term memory, pointer dragging and VoiceOver remain open checks. Native keyboard input resized Context from 184 to 204 points and back. The report lists the focused-window, trackpad and OS accessibility checks still needing hands-on verification. The separate 500-message React check measured 515ms median mount and 5.4ms to append message 501. It excludes native layout and paint.
+
+The operator's next step is visual review of the integrated native app. The Phase B handoff below is historical.
+
+## Approved Phase B visual checkpoint
 
 The owner authorized the Floating Islands preview on `design/transformation` at `e9d3e66`. Release operations remain suspended. The historical handoff below describes the incoming state. The parent main checkout retains the owner's uncommitted Home work.
 

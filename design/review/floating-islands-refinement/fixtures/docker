@@ -1,0 +1,34 @@
+#!/bin/sh
+# Fixed Relay review data. This script never calls Docker.
+[ "${GLYPH_DEV_SANDBOX:-0}" = 1 ] || exit 2
+
+case "$1" in
+    --context)
+        [ "$2" = relay-fixture ] || exit 2
+        shift 2
+        ;;
+    --context=relay-fixture) shift ;;
+esac
+
+api=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+worker=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+case "$1" in
+    --version)
+        echo 'Docker version 27.4.1, build fixture'
+        ;;
+    context)
+        [ "$2" = inspect ] || exit 2
+        echo '{"Name":"relay-fixture","Endpoints":{"docker":{"Host":"unix:///tmp/relay-fixture.sock"}}}'
+        ;;
+    ps)
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$api" relay-api 'relay/api:dev' 'Up 8 minutes' running '3000/tcp' \
+            "$worker" relay-worker 'relay/worker:dev' 'Exited (0) 3 minutes ago' exited '—'
+        ;;
+    images)
+        printf '%s\t%s\t%s\t%s\t%s\n' \
+            "sha256:$api" relay/api dev '142MB' '2 hours ago' \
+            "sha256:$worker" relay/worker dev '81MB' '2 hours ago'
+        ;;
+    *) echo 'Unsupported fixture operation.' >&2; exit 2 ;;
+esac
