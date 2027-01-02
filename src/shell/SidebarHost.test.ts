@@ -25,8 +25,10 @@ vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFile
   // A header collapse action would duplicate the title bar toggle, ⌘B and the rail.
   "onCollapse" in rest ? createElement("button", { "aria-label": "Collapse Files sidebar" }, "Collapse") : null,
   createElement("button", { "aria-label": "Open Files search result", onClick: () => onOpenFileAtLine?.("/project/nested/check.ts", "check.ts", 23) }, "Open result")) }));
-vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void }) => createElement("nav", { "aria-label": "Sidebar sections" },
-  createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files")) }));
+vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView, labels, onToggleLabels, onOpenCommandCenter }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void; labels?: boolean; onToggleLabels?: () => void; onOpenCommandCenter?: () => void }) => createElement("nav", { "aria-label": "Sidebar sections", "data-labels": labels ? "" : undefined },
+  createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files"),
+  onToggleLabels ? createElement("button", { "aria-label": labels ? "Hide navigation labels" : "Show navigation labels", onClick: onToggleLabels }) : null,
+  onOpenCommandCenter ? createElement("button", { "aria-label": "Command Center…", onClick: onOpenCommandCenter }) : null) }));
 vi.mock("../tools-hub/stageLocalToolCommand", () => ({ stageLocalToolCommandWithNotice: vi.fn() }));
 const sourceControl = vi.hoisted(() => ({ props: null as null | { onOpenPullRequests?: (request?: { number?: number; root?: string | null }) => void } }));
 vi.mock("../git/SourceControlPanel", () => ({ SourceControlPanel: (props: typeof sourceControl.props) => { sourceControl.props = props; return createElement(Probe, { name: "source-control" }); } }));
@@ -43,6 +45,7 @@ vi.mock("../notes/NotesView", () => ({ NotesView: ({ onOpenNote, onOpenFile }: {
 vi.mock("../timeline/TimelineView", () => ({ TimelineView: () => createElement(Probe, { name: "timeline" }) }));
 
 import { SidebarHost } from "./SidebarHost";
+import { getRailLabels } from "../sidebar/railLabels";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -364,4 +367,96 @@ it("starts no remembered view underneath Home and pauses a tool's own work while
   await render({ homeActive: false, homeContext: null });
   expect(view("docker")?.dataset.active).toBe("true");
   expect(lifecycle.unmounted).not.toHaveBeenCalled();
+});
+
+it("offers the navigation labels docked, where the terminal keeps its minimum, and never in the compact overlay", async () => {
+  await render({});
+  const nav = () => host.querySelector<HTMLElement>('[aria-label="Sidebar sections"]')!;
+  expect(nav().hasAttribute("data-labels")).toBe(false);
+  // No well measured yet: no claim of room.
+  expect(getRailLabels().room).toBe("narrow");
+  const well = document.createElement("div");
+  well.className = "precision-content";
+  Object.defineProperty(well, "clientWidth", { configurable: true, value: 1200 });
+  host.append(well);
+  try {
+    await render({ compact: true });
+    expect(getRailLabels().room).toBe("compact");
+    expect(host.querySelector('[aria-label="Show navigation labels"]')).toBeNull();
+    await render({ compact: false });
+    expect(getRailLabels().room).toBe("fits");
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Show navigation labels"]')!.click());
+    expect(nav().hasAttribute("data-labels")).toBe(true);
+    expect(localStorage.getItem("husk.sidebar.labels")).toBe("1");
+    // The overlay never expands; the choice waits for a wider window.
+    await render({ compact: true });
+    expect(nav().hasAttribute("data-labels")).toBe(false);
+    await render({ compact: false });
+    expect(nav().hasAttribute("data-labels")).toBe(true);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Hide navigation labels"]')!.click());
+    expect(nav().hasAttribute("data-labels")).toBe(false);
+    expect(localStorage.getItem("husk.sidebar.labels")).toBe("0");
+  } finally {
+    well.remove();
+    localStorage.removeItem("husk.sidebar.labels");
+  }
+});
+
+it("hands the rail's More menu the Command Center", async () => {
+  const onOpenCommandCenter = vi.fn();
+  await render({ onOpenCommandCenter });
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Command Center…"]')!.click());
+  expect(onOpenCommandCenter).toHaveBeenCalledOnce();
+});
+
+it("lets the compact sheet leave the way it came, inert over the well, and hides it when its exit ends", async () => {
+  // happy-dom applies no stylesheet: report the sheet's arrival animation as the app's CSS would.
+  const computed = window.getComputedStyle.bind(window);
+  const style = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const real = computed(element, pseudo);
+    if ((element as Element).id !== "husk-sidebar-panel") return real;
+    return new Proxy(real, { get: (target, key) => {
+      if (key === "animationName") return "glyph-sidebar-sheet-in";
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+  });
+  const backdrop = () => host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]');
+  const region = () => host.querySelector(".precision-sidebar-region")!;
+  const end = (target: Element, animationName: string) => act(async () => { target.dispatchEvent(new AnimationEvent("animationend", { animationName, bubbles: true })); });
+  try {
+    await render({ compact: true });
+    expect(panel().hasAttribute("data-leaving")).toBe(false);
+    await render({ explorerOpen: false });
+    // Still drawn while it leaves, out of reach, with its backdrop letting clicks through.
+    expect(panel().style.display).toBe("");
+    expect(panel().hasAttribute("data-leaving")).toBe(true);
+    expect(panel().hasAttribute("inert")).toBe(true);
+    expect(backdrop()?.hasAttribute("data-leaving")).toBe(true);
+    expect(region().classList.contains("is-overlay-open")).toBe(true);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Files");
+    // Only its own exit ends it: not a view's animation, nor the arrival it replaced.
+    await end(view("kubernetes")!, "glyph-sidebar-sheet-out");
+    await end(panel(), "glyph-sidebar-sheet-in");
+    expect(panel().hasAttribute("data-leaving")).toBe(true);
+    await end(panel(), "glyph-sidebar-sheet-out");
+    expect(panel().style.display).toBe("none");
+    expect(panel().hasAttribute("data-leaving")).toBe(false);
+    expect(panel().hasAttribute("inert")).toBe(false);
+    expect(backdrop()).toBeNull();
+    expect(region().classList.contains("is-overlay-open")).toBe(false);
+    // Reopened while leaving, it is simply open again.
+    await render({ explorerOpen: true });
+    await render({ explorerOpen: false });
+    expect(panel().hasAttribute("data-leaving")).toBe(true);
+    await render({ explorerOpen: true });
+    expect(panel().hasAttribute("data-leaving")).toBe(false);
+    expect(panel().style.display).toBe("");
+    // The docked panel hides at once: the terminal takes the space back in one refit.
+    await render({ compact: false });
+    await render({ explorerOpen: false });
+    expect(panel().style.display).toBe("none");
+    expect(panel().hasAttribute("data-leaving")).toBe(false);
+    expect(lifecycle.unmounted).not.toHaveBeenCalled();
+  } finally { style.mockRestore(); }
 });

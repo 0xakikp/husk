@@ -3,6 +3,7 @@ import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type R
 import { FileExplorer } from "../explorer/FileExplorer";
 import { SidebarRail, type SidebarViewId } from "../sidebar/SidebarRail";
 import { RAIL_EDGE, RAIL_GAP } from "../sidebar/railGeometry";
+import { railLabelsRoom, reportRailLabelsRoom, toggleRailLabels, useRailLabels, type RailLabelsRoom } from "../sidebar/railLabels";
 import { stageLocalToolCommandWithNotice } from "../tools-hub/stageLocalToolCommand";
 import { shq } from "../lib/shellQuote";
 import { lazyPanel } from "./lazy";
@@ -45,6 +46,7 @@ export function SidebarHost({
   homeActive = false,
   homeContext = null,
   onSelectViewFromHome,
+  onOpenCommandCenter,
   explorerOpen,
   explorerWidth,
   sidebarView,
@@ -115,10 +117,23 @@ export function SidebarHost({
   homeContext?: ReactNode;
   /** A rail view chosen on Home: back to the workspace with that view. */
   onSelectViewFromHome?: (view: SidebarViewId) => void;
+  /** The rail's More menu offers the Command Center. */
+  onOpenCommandCenter?: () => void;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const compactWasOpen = useRef(false);
+  const overlayWasOpen = useRef(compact && explorerOpen);
+  const [leaving, setLeaving] = useState(false);
+  /* The labels' room is held here too, so the first measurement draws them
+     before the first paint; the store (railLabels.ts) gets the same answer
+     for the toggle and the Command Center. */
+  const labelsWanted = useRailLabels().wanted;
+  const [labelsRoom, setLabelsRoom] = useState<RailLabelsRoom>("narrow");
+  const labelsShown = labelsWanted && labelsRoom === "fits";
+  const labelsShownRef = useRef(labelsShown);
+  labelsShownRef.current = labelsShown;
   const dragCleanup = useRef<(() => void) | null>(null);
   const [compactRoom, setCompactRoom] = useState<{ width: number; gap: number } | null>(null);
   const focusRail = useCallback(() => {
@@ -160,6 +175,56 @@ export function SidebarHost({
     return () => observer.disconnect();
   }, [compact]);
 
+  /* Navigation labels widen the rail card only while the terminal keeps its
+     minimum beside it (railLabels.ts), measured on the well as it resizes;
+     the compact overlay never expands. A resize is answered in the next
+     frame: the answer resizes the well it observes. */
+  useLayoutEffect(() => {
+    const report = (room: RailLabelsRoom) => { setLabelsRoom(room); reportRailLabelsRoom(room); };
+    if (compact) { report("compact"); return; }
+    const well = regionRef.current?.parentElement?.querySelector<HTMLElement>(".precision-content") ?? null;
+    const measure = () => report(railLabelsRoom(well, labelsShownRef.current));
+    measure();
+    if (!well || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(well);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, [compact]);
+
+  /* The compact sheet lies over the well, so it leaves the way it came:
+     shown but inert, with its backdrop, until its exit animation ends
+     (SidebarHost.css). Nothing in the layout moves. The docked panel hides at
+     once: the terminal takes the space back in one refit. Without an
+     animation to wait for, the sheet hides at once too; reduced motion and
+     motion off collapse the timing, so the end still comes. */
+  useLayoutEffect(() => {
+    const open = compact && explorerOpen;
+    const wasOpen = overlayWasOpen.current;
+    overlayWasOpen.current = open;
+    if (open || !compact) { setLeaving(false); return; }
+    const panel = panelRef.current;
+    if (!wasOpen || !panel) return;
+    const name = getComputedStyle(panel).animationName;
+    if (name && name !== "none") setLeaving(true);
+  }, [compact, explorerOpen]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!leaving || !panel) return;
+    const done = (event: AnimationEvent) => {
+      if (event.target === panel && event.animationName === "glyph-sidebar-sheet-out") setLeaving(false);
+    };
+    panel.addEventListener("animationend", done);
+    panel.addEventListener("animationcancel", done);
+    return () => {
+      panel.removeEventListener("animationend", done);
+      panel.removeEventListener("animationcancel", done);
+    };
+  }, [leaving]);
+
   useEffect(() => () => {
     dragCleanup.current?.();
     dragCleanup.current = null;
@@ -185,9 +250,10 @@ export function SidebarHost({
   /* Tools pause their own work while Home covers them. Files stays live, so
      its Git badges are current, not reloading, on the way back. */
   const shown = explorerOpen && !homeLayer;
+  const overlay = compact && (explorerOpen || leaving);
 
   return (
-    <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : explorerOpen ? " is-docked" : ""}${compact && explorerOpen ? " is-overlay-open" : ""}`}
+    <div ref={regionRef} className={`precision-sidebar-region${compact ? " is-compact" : explorerOpen ? " is-docked" : ""}${overlay ? " is-overlay-open" : ""}`}
       onKeyDown={(event) => {
         if (!compact || !explorerOpen || event.key !== "Escape" || event.defaultPrevented) return;
         // A portalled sheet/menu owns its Escape before the containing panel.
@@ -199,27 +265,34 @@ export function SidebarHost({
       <SidebarRail view={sidebarView} panelOpen={explorerOpen && !homeLayer}
         onSelectView={homeLayer && onSelectViewFromHome ? onSelectViewFromHome : cycleSidebarView}
         onOpenSettings={onOpenSettings} settingsActive={settingsActive}
-        onOpenHome={onOpenHome} homeActive={homeActive} />
-      {compact && explorerOpen && <button
+        onOpenHome={onOpenHome} homeActive={homeActive}
+        labels={labelsShown}
+        onToggleLabels={compact ? undefined : toggleRailLabels}
+        onOpenCommandCenter={onOpenCommandCenter} />
+      {overlay && <button
         type="button"
         className="precision-sidebar-backdrop"
         aria-label="Dismiss sidebar"
         tabIndex={-1}
+        data-leaving={leaving || undefined}
         style={compactRoom === null ? undefined : { width: Math.max(0, compactRoom.width - RAIL_EDGE) }}
         onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
-        onClick={(event) => { event.preventDefault(); event.stopPropagation(); closeSidebar(); }}
+        onClick={(event) => { event.preventDefault(); event.stopPropagation(); if (!leaving) closeSidebar(); }}
       />}
       <div
+        ref={panelRef}
         /* Positioned + identified so sidebar-launched forms can portal in here
            and fill the panel instead of floating over the app — see
            components/sheetHost. */
         id={SHEET_HOST_ID}
         className="precision-sidebar-panel"
         data-home-context={homeLayer || undefined}
+        data-leaving={leaving || undefined}
+        inert={leaving || undefined}
         role="complementary"
         aria-label="Workspace sidebar"
         style={{
-          display: explorerOpen ? undefined : "none",
+          display: explorerOpen || leaving ? undefined : "none",
           width: explorerWidth,
           minWidth: compact ? 0 : sidebarMinWidth,
           maxWidth: compact

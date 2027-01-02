@@ -75,7 +75,9 @@
   transition: background-color var(--motion-fast, 90ms) var(--motion-ease, ease);
 }
 .working-set-row:hover { background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent)); }
-.working-set-row.active { background: var(--glyph-side-row-selected, var(--glyph-selection)); }
+/* The current file's selection fades in over the change timing, as the
+   sidebar rows' does (SidebarHost.css). */
+.working-set-row.active { background: var(--glyph-side-row-selected, var(--glyph-selection)); transition: background-color var(--glyph-change) var(--glyph-ease); }
 .working-set-row.active .working-set-name { color: var(--glyph-side-row-selected-ink, var(--foreground)); }
 .working-set-open {
   flex: 1 1 auto;

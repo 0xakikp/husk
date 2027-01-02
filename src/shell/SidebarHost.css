@@ -75,9 +75,11 @@
   font-weight: 400;
   line-height: 20px;
 }
-.precision-sidebar-panel .enode:hover {
-  background: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent));
-  color: var(--foreground);
+@media (hover: hover) {
+  .precision-sidebar-panel .enode:hover {
+    background-color: var(--glyph-side-row-hover, color-mix(in srgb, var(--foreground) 4%, transparent));
+    color: var(--foreground);
+  }
 }
 /* The selected file wears the sidebar-row selection (glyph.css), as the
    Working Set's current file and Source Control's selected change do; the
@@ -85,6 +87,12 @@
 .precision-sidebar-panel .enode.active {
   background: var(--glyph-side-row-selected, var(--bg-elev));
   color: var(--foreground);
+}
+/* A row taking the sidebar selection, in any view the panel holds, fades it
+   in over the change timing; the pointer's tone keeps the press timing
+   (interaction.css). Only colours move. */
+:root .precision-sidebar-panel :is(.enode.active, .git-file-row[data-selected], .remote-connection-row[data-current], [data-vault-item][aria-current="true"], .timeline-event[data-selected], .dev-tools-modes button[aria-pressed="true"]) {
+  transition: background-color var(--glyph-change) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease), border-color var(--glyph-press) var(--glyph-ease);
 }
 .precision-sidebar-panel .explorer-entry-icon { color: var(--glyph-icon-neutral, var(--text-muted)); }
 .precision-sidebar-panel .enode.active .explorer-entry-icon { color: var(--glyph-icon-strong, var(--foreground)); }
@@ -163,8 +171,9 @@
 
 /* The seam is the gap between the sidebar and the well: nothing drawn at
    rest, the chrome between the two surfaces says where they part. Under the
-   pointer, the keyboard or a drag an accent line runs down its middle, clear
-   of the surfaces' corners. Its target reaches 2px into each edge. */
+   pointer, the keyboard or a drag an accent line fades in down its middle,
+   in the press timing, clear of the surfaces' corners. Its target reaches 2px
+   into each edge. */
 .precision-sidebar-resize {
   flex: 0 0 var(--shell-gap, var(--glyph-surface-gap));
   width: var(--shell-gap, var(--glyph-surface-gap));
@@ -180,7 +189,10 @@
   pointer-events: auto;
 }
 
-.precision-sidebar-resize.husk-resize-seam::after {
+/* The line's geometry outranks the shared seam's grip in every state
+   (App.css grows it and adds a glow under the pointer), so only its colour
+   changes. */
+.precision-sidebar-resize.husk-resize-seam.husk-resize-seam-vertical::after {
   top: var(--glyph-radius-lg, 12px);
   bottom: var(--glyph-radius-lg, 12px);
   left: 50%;
@@ -190,19 +202,16 @@
   transform: translateX(-50%);
   background: transparent;
   box-shadow: none;
-  transition: background-color var(--motion-fast) var(--motion-ease);
+  transition: background-color var(--glyph-press) var(--glyph-ease);
 }
 
-.precision-sidebar-resize.husk-resize-seam:hover::after,
-.precision-sidebar-resize.husk-resize-seam:active::after,
-.precision-sidebar-resize.husk-resize-seam:focus-visible::after {
-  width: 2px;
-  height: auto;
-  background: var(--chrome-accent, var(--primary));
-  box-shadow: none;
+.precision-sidebar-resize.husk-resize-seam.husk-resize-seam-vertical:is(:active, :focus-visible)::after {
+  background-color: var(--chrome-accent, var(--primary));
 }
-@media (prefers-reduced-motion: reduce) {
-  .precision-sidebar-resize.husk-resize-seam::after { transition: none; }
+@media (hover: hover) {
+  .precision-sidebar-resize.husk-resize-seam.husk-resize-seam-vertical:hover::after {
+    background-color: var(--chrome-accent, var(--primary));
+  }
 }
 
 .precision-sidebar-region.is-compact { width: calc(var(--sidebar-rail-edge) + var(--shell-gap, var(--glyph-surface-gap))); }
@@ -254,9 +263,11 @@
   cursor: pointer;
 }
 
-.precision-sidebar-close:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--foreground);
+@media (hover: hover) {
+  .precision-sidebar-close:hover {
+    background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
 }
 
 /* Workspace identity above every sidebar view (CORE aside): the workspace's
@@ -310,18 +321,32 @@
 
 /* Glyph · sidebar arrival (matrix M6). The workspace takes its new width in
    one step, so terminals refit once and never per frame; only the panel's
-   own paint moves, with compositor properties. Showing the panel restarts
-   the animation because it leaves display: none. Hiding is immediate: the
-   terminal has already reclaimed the space, so a lingering exit would only
-   cover it. Reduced motion and motion off zero the Glyph timings. */
+   own paint moves, with compositor properties, in the panel timing. Showing
+   the panel restarts the animation because it leaves display: none. Hiding
+   the docked panel is immediate: the terminal has already reclaimed the
+   space, so a lingering exit would only cover it. The compact sheet lies
+   over the well instead, so it and its backdrop leave the way they came
+   while SidebarHost holds the sheet, inert, until the exit ends. Reduced
+   motion and motion off zero the Glyph timings, and animationend still
+   comes. */
 :root[data-glyph] .precision-sidebar-panel {
   animation: glyph-sidebar-in var(--glyph-panel) var(--glyph-ease);
 }
 :root[data-glyph] .precision-sidebar-region.is-compact .precision-sidebar-panel {
   animation-name: glyph-sidebar-sheet-in;
 }
-:root[data-glyph] .precision-sidebar-backdrop {
-  animation: husk-fade-in var(--glyph-change) var(--glyph-ease);
+:root[data-glyph] .precision-sidebar-region.is-compact .precision-sidebar-panel[data-leaving] {
+  animation-name: glyph-sidebar-sheet-out;
+  animation-fill-mode: forwards;
 }
+:root[data-glyph] .precision-sidebar-backdrop {
+  animation: husk-fade-in var(--glyph-panel) var(--glyph-ease);
+}
+:root[data-glyph] .precision-sidebar-backdrop[data-leaving] {
+  animation-name: husk-fade-out;
+  animation-fill-mode: forwards;
+}
+.precision-sidebar-backdrop[data-leaving] { pointer-events: none; }
 @keyframes glyph-sidebar-in { from { opacity: 0.35; } }
 @keyframes glyph-sidebar-sheet-in { from { opacity: 0; transform: translateX(-12px); } }
+@keyframes glyph-sidebar-sheet-out { to { opacity: 0; transform: translateX(-12px); } }
