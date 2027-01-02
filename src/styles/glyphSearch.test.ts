@@ -24,6 +24,20 @@ it("draws the search row, results and footer on one anchored floating surface", 
   expect(css).not.toContain("backdrop-filter");
 });
 
+it("ends result rows in the same place whether or not the list scrolls", () => {
+  const css = read("../components/SearchDialog.css");
+  // The list's own scrollbar lane is always there and is the end padding. WebKit
+  // sizes an idle stable gutter for the platform's wider scrollbar instead.
+  expect(css).toMatch(/\.term-hist-list\) \{\s*--glyph-scroll-gutter: 8px;\s*padding-inline: calc\([^;]+\) var\(--search-list-end, 0px\);/);
+  expect(css).not.toMatch(/^\s*scrollbar-gutter:/m);
+  const palette = read("../command-palette/CommandPalette.css"), recall = read("../TerminalHistory.css");
+  expect(palette).toMatch(/\.launcher-palette \[data-slot="command-list"\] \{[^}]*overflow-y: scroll;/);
+  expect(recall).toMatch(/\n\.term-hist-list \{[^}]*overflow: hidden scroll;/);
+  // A list whose parent scrolls has no lane, so it pads its own end.
+  expect(palette).toMatch(/overflow: visible;\s*--search-list-end: calc\(/);
+  expect(recall).toMatch(/\.term-hist-recall ~ \.term-hist-list \{ --search-list-end: calc\([^}]*overflow: visible; \}/);
+});
+
 it("shows focus once inside the search row and marks a selected row with its surface alone", () => {
   const css = read("../components/SearchDialog.css");
   expect(css).toMatch(/\.search-dialog-header:has\(\.search-dialog-input:focus\) \{\s*border-bottom-color:/);

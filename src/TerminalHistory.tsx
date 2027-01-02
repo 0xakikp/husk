@@ -689,7 +689,7 @@ export function TerminalHistoryPanel({
                 if (!openRef.current || stagingRef.current) return;
                 if (activeCommand && captureSavedCommand(activeCommand, "terminal-history")) close();
               }}>Save command…</button>
-            <span className="search-dialog-key"><kbd>↵</kbd> {staging ? "Staging…" : "Stage"}</span>
+            <span className={activeCommand || staging ? "search-dialog-key" : "search-dialog-key is-idle"}><kbd>↵</kbd> {staging ? "Staging…" : "Stage"}</span>
           </span>
         </SearchDialogFooter>
       </div>

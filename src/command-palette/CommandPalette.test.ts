@@ -658,12 +658,15 @@ it("reveals a programmatic selection in the result list and leaves manual scroll
   const bounds = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 400, width: 400, x: 0, y: top, toJSON: () => ({}) } as DOMRect);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this === list) return bounds(160, 200);
-    if (this.matches("[cmdk-group-heading]")) return bounds(160 - list.scrollTop, 20);
-    if (this.matches("[cmdk-item]")) return bounds(180 + 40 * items().indexOf(this as HTMLElement) - list.scrollTop, 40);
+    if (this.matches("[cmdk-group-heading]")) return bounds(168 - list.scrollTop, 20);
+    if (this.matches("[cmdk-item]")) return bounds(188 + 40 * items().indexOf(this as HTMLElement) - list.scrollTop, 40);
     return bounds(0, 0);
   });
+  // The list's own 8px padding counts, so the first result brings back the very top.
+  list.style.scrollPaddingTop = "8px";
   list.scrollTop = 480;
   await type("terminal");
+  expect(list.scrollTop).toBe(0);
   const selected = list.querySelector<HTMLElement>('[aria-selected="true"]')!;
   expect(selected.getBoundingClientRect().top).toBeGreaterThanOrEqual(160);
   expect(selected.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);

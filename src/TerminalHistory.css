@@ -129,7 +129,7 @@
   min-height: calc(var(--hist-row) + 12px);
   padding-block: 4px var(--glyph-search-inset, 8px);
   scroll-padding-block: var(--glyph-search-inset, 8px);
-  overflow: hidden auto;
+  overflow: hidden scroll;
 }
 .term-hist-list:empty { min-height: 0; padding-block: 0; }
 
@@ -183,7 +183,7 @@
 
 /* Ask AI: the consent text, the review list and the one button that sends. */
 .term-hist-recall { flex: none; padding: 4px var(--glyph-search-pad, 16px) 10px; color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
-.term-hist-recall ~ .term-hist-list { flex: none; overflow: visible; }
+.term-hist-recall ~ .term-hist-list { --search-list-end: calc(var(--glyph-search-pad, 16px) - 10px); flex: none; overflow: visible; }
 .term-hist-recall p { margin: 0 0 6px; }
 .term-hist-recall summary { width: fit-content; padding: 4px 0; border-radius: var(--glyph-radius-xs); color: var(--glyph-text, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
 .term-hist-recall-candidates { max-height: min(190px, 24vh); overflow-y: auto; border-block: 1px solid var(--glyph-edge-faint, var(--border)); }

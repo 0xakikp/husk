@@ -437,9 +437,13 @@ it("says when nothing matches, with a next step, and keeps a long command whole 
   expect(empty.getAttribute("role")).toBe("status");
   expect(empty.querySelector("strong")?.textContent).toBe("No matching history");
   expect(empty.querySelector("small")?.textContent).toContain("Ask AI");
+  // Nothing to stage: the key dims with Copy and Save beside it.
+  const stage = () => [...container.querySelectorAll(".search-dialog-key")].find((key) => key.textContent?.includes("Stage"));
+  expect(stage()?.classList.contains("is-idle")).toBe(true);
   fixtures.enabled = false; await render(1, [long, "git status"], []);
   expect(container.querySelector(".term-hist-empty")?.textContent).not.toContain("Ask AI");
   await query("kubectl");
+  expect(stage()?.classList.contains("is-idle")).toBe(false);
   const row = container.querySelector<HTMLButtonElement>(".term-hist-item")!;
   // Highlighted rows expand the command; its accessible text and tooltip remain complete.
   expect(row.querySelector(".term-hist-command")?.textContent).toBe(long);

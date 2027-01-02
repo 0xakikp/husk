@@ -5,6 +5,7 @@
   min-height: 0;
   padding-block: var(--glyph-search-inset, 8px);
   scroll-padding-block: var(--glyph-search-inset, 8px);
+  overflow-y: scroll;
 }
 .launcher-palette [data-slot="command-group"] + [data-slot="command-group"] { margin-top: 6px; }
 
@@ -201,6 +202,8 @@
 
 @media (max-width: 480px) {
   .launcher-palette .launcher-scope-pill { max-width: 96px; }
+  /* A place is cut at its end, where same-named files differ. */
+  .launcher-palette .launcher-file-place { max-width: 60%; }
   /* The words and the selected result's context need the room more than the
      keys do; each button's tooltip still names its own. */
   .launcher-palette .launcher-footer-context.search-dialog-key,
@@ -217,6 +220,7 @@
   .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-target, .launcher-error) [data-slot="command-list"] {
     flex: none;
     overflow: visible;
+    --search-list-end: calc(var(--glyph-search-pad, 16px) - 10px);
   }
 }
 

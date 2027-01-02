@@ -545,11 +545,17 @@ function returnKeyboard(opener: HTMLElement): number {
 function revealPaletteSelection(list: HTMLElement) {
   const row = list.querySelector<HTMLElement>('[cmdk-item][aria-selected="true"]');
   if (!row) return;
-  const port = getComputedStyle(list).overflowY === "visible" ? list.parentElement : list;
+  const style = getComputedStyle(list);
+  const port = style.overflowY === "visible" ? list.parentElement : list;
   if (!port) return;
-  const viewport = port.getBoundingClientRect();
+  /* Inset by the list's own padding, so revealing the first result returns
+     the list to its very top instead of leaving its group name against the edge. */
+  const box = port.getBoundingClientRect();
+  const above = Number.parseFloat(style.scrollPaddingTop) || 0;
+  const below = Number.parseFloat(style.scrollPaddingBottom) || 0;
+  const viewport = { top: box.top + above, bottom: box.bottom - below, height: box.height - above - below };
   const bounds = row.getBoundingClientRect();
-  if (!viewport.height || !bounds.height) return;
+  if (viewport.height <= 0 || !bounds.height) return;
   if (bounds.top < viewport.top) {
     const heading = row === row.parentElement?.firstElementChild
       ? row.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]") : null;

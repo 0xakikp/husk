@@ -103,17 +103,15 @@
   overflow: hidden;
 }
 
-/* Row icons line up under the search icon. The scrollbar's lane stands in for
-   the end padding, so rows sit evenly whether or not the list scrolls. */
+/* Row icons line up under the search icon. Each list keeps its scrollbar's
+   lane at all times (overflow-y: scroll; the thumb paints only when there is
+   more to see), and the lane stands in for the end padding, so rows end in
+   the same place whether or not the list scrolls. A stable gutter does not:
+   WebKit sizes an idle one for the platform's wider scrollbar. A list whose
+   parent scrolls instead has no lane and sets --search-list-end. */
 .search-dialog .search-dialog-body :is([data-slot="command-list"], .term-hist-list) {
   --glyph-scroll-gutter: 8px;
-  padding-inline: calc(var(--glyph-search-pad, 16px) - 10px);
-}
-@supports (scrollbar-gutter: stable) {
-  .search-dialog .search-dialog-body :is([data-slot="command-list"], .term-hist-list) {
-    padding-inline-end: 0;
-    scrollbar-gutter: stable;
-  }
+  padding-inline: calc(var(--glyph-search-pad, 16px) - 10px) var(--search-list-end, 0px);
 }
 
 /* A result. The row is the whole selection: one rounded surface, no stripe. */
@@ -157,6 +155,8 @@
 }
 .search-dialog-key { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .search-dialog-key kbd { flex: none; }
+/* A key with nothing to act on, dimmed like the disabled actions beside it. */
+.search-dialog-key.is-idle { opacity: 0.45; }
 .search-dialog .search-dialog-action {
   display: inline-flex;
   align-items: center;
