@@ -99,10 +99,34 @@ it("keeps a focused earlier action usable when another member arrives, then retu
     expect(view.querySelector(".toast-count")?.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(action);
     await act(async () => dismissToast(first));
-    expect(document.activeElement).toBe(view.querySelector(".toast-action"));
+    // Focus stays in the region, but never on the other notification's Undo.
+    expect(document.activeElement).toBe(view.querySelector(".toast-close"));
+    expect(related.action.onClick).not.toHaveBeenCalled();
     await act(async () => dismissToast(second));
     expect(document.activeElement).toBe(outside);
   } finally { outside.remove(); }
+});
+
+it("gives warnings and errors time to be read, and keeps explicit durations", async () => {
+  vi.useFakeTimers();
+  try {
+    const view = await mount();
+    const add = (options: Omit<Toast, "id" | "createdAt">) => { ids.push(toast(options)); };
+    await act(async () => {
+      add({ title: "Copied", variant: "success" });
+      add({ title: "Check the host", variant: "warning" });
+      add({ title: "Could not save", variant: "error" });
+      add({ title: "Stays", variant: "error", duration: 0 });
+      add({ title: "Brief", variant: "error", duration: 3000 });
+    });
+    const shown = () => [...view.querySelectorAll(".toast")].map((card) => card.getAttribute("aria-label")).reverse();
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(shown()).toEqual(["Check the host", "Could not save", "Stays"]);
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(shown()).toEqual(["Could not save", "Stays"]);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(shown()).toEqual(["Stays"]);
+  } finally { vi.useRealTimers(); }
 });
 
 it("lifts the stack above a composer in its column, and only then", () => {

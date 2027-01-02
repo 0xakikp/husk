@@ -66,6 +66,10 @@
   }
 }
 
+/* Strips that scroll without a bar. WebKit before Safari 18.2 ignores
+   scrollbar-width, so each needs the pseudo-element as well. */
+:root[data-glyph] :is(.sidebar-rail, .workspace-tool-tabs, .settings-subnavigation, .pr-tabs)::-webkit-scrollbar { display: none; }
+
 /* Monaco positions its six-pixel slider itself. Keep its target and
    overview/search decorations intact and inset only the idle paint. */
 .monaco-editor .monaco-scrollable-element > .scrollbar { background: transparent !important; }

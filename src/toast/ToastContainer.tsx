@@ -174,7 +174,9 @@ export function ToastContainer() {
     if (!focused.current || focused.current.isConnected) return;
     focused.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
-    const next = regionRef.current?.querySelector<HTMLElement>(".toast-action, .toast-count, .toast-close");
+    // Never onto another notification's action: an Undo that expires under the
+    // finger must not turn the same key press into a different operation.
+    const next = regionRef.current?.querySelector<HTMLElement>(".toast-count, .toast-close");
     (next || (returnTo.current?.isConnected ? returnTo.current : null))?.focus();
   }, [toasts]);
 

@@ -68,12 +68,22 @@ const TAB_COLORS = [
    tabs (TabBar.css --husk-tab-fade). A revealed tab stops just clear of it. */
 const TAB_FADE = 20;
 
+/* A new tab is measured while it slides in. Where it will settle is what
+   counts, or it stops inside the fade. */
+function slideOffset(tab: HTMLElement): number {
+  if (!tab.getAnimations?.().length) return 0;
+  return new DOMMatrixReadOnly(getComputedStyle(tab).transform).m41;
+}
+
 function revealTabInStrip(tab: HTMLElement, strip: HTMLElement): void {
   const tabRect = tab.getBoundingClientRect();
   const stripRect = strip.getBoundingClientRect();
+  const offset = slideOffset(tab);
+  const left = tabRect.left - offset;
+  const right = tabRect.right - offset;
   // Scroll this viewport only, never the window or workspace.
-  if (tabRect.left < stripRect.left) strip.scrollLeft -= stripRect.left - tabRect.left + TAB_FADE;
-  else if (tabRect.right > stripRect.right) strip.scrollLeft += tabRect.right - stripRect.right + TAB_FADE;
+  if (left < stripRect.left) strip.scrollLeft -= stripRect.left - left + TAB_FADE;
+  else if (right > stripRect.right) strip.scrollLeft += right - stripRect.right + TAB_FADE;
 }
 
 type Overflow = { left: boolean; right: boolean; hidden: number; running: number; unsaved: number };

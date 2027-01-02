@@ -25,7 +25,7 @@ vi.mock("../remote/store", () => ({ setActiveSshHost: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: mock.ask }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./FilesSearch", () => ({ FilesSearch: ({ root, active }: { root: string; active: boolean }) => <div>Recursive search: {root} · {String(active)}<input autoFocus aria-label="Find files by name or path" /></div> }));
-import { FileExplorer } from "./FileExplorer";
+import { FileExplorer, treeIndentPx } from "./FileExplorer";
 import { CommandCenterContext, commandCenterShortcut } from "../shell/menuShortcuts";
 import { onFileChanged, onRepositoryFilesChanged } from "../editor/fileChanges";
 const entry = (path: string, is_dir = false) => ({ path, name: path.split("/").pop()!, is_dir });
@@ -57,6 +57,14 @@ const options = async () => {
   await key(button("Files options"), "ArrowDown"); await settleMenuFocus();
 };
 const option = async (label: string) => { await options(); await click(label); await settleMenuFocus(); };
+
+it("keeps every folder level indented past its parent", () => {
+  const levels = Array.from({ length: 11 }, (_, depth) => treeIndentPx(depth));
+  expect(levels.slice(0, 6)).toEqual([0, 12, 24, 36, 48, 60]);
+  for (let depth = 1; depth < levels.length; depth++) expect(levels[depth]).toBeGreaterThan(levels[depth - 1]);
+  // The default 220px sidebar caps the indent at 60% of the row.
+  expect(levels[10]).toBeLessThan(0.6 * 200);
+});
 
 it("defaults to the workspace, exposes hidden files and can follow a local terminal", async () => {
   await render(); expect(mock.read).toHaveBeenCalledWith("/repo"); expect(row("/repo/.env")).toBeUndefined();

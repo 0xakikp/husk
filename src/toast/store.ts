@@ -18,6 +18,9 @@ export type Toast = {
   createdAt: number;
 };
 
+/* A problem takes longer to read than a confirmation, and often to act on. */
+const DEFAULT_DURATION: Record<ToastVariant, number> = { info: 4000, success: 4000, warning: 8000, error: 10_000 };
+
 let toasts: Toast[] = [];
 const subscribers = new Set<() => void>();
 let idCounter = 0;
@@ -30,7 +33,7 @@ export function toast(opts: Omit<Toast, "id" | "createdAt">): string {
   const id = `toast-${++idCounter}`;
   toasts = [...toasts, { ...opts, id, createdAt: Date.now() }];
   emit();
-  const duration = opts.duration ?? 4000;
+  const duration = opts.duration ?? DEFAULT_DURATION[opts.variant];
   if (duration > 0) window.setTimeout(() => dismissToast(id), duration);
   return id;
 }

@@ -62,7 +62,10 @@ import { IS_MAC, IS_WINDOWS } from "../lib/platform";
 const REVEAL_LABEL = IS_MAC ? "Reveal in Finder" : IS_WINDOWS ? "Show in Explorer" : "Show in File Manager";
 
 const joinPath = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`;
-const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${depth * 12}px, 30%))` });
+/* Full steps for the first levels, half steps below them, so a deep folder's
+   children still sit inside it at the default sidebar width. */
+export const treeIndentPx = (depth: number) => Math.min(depth, 5) * 12 + Math.max(0, depth - 5) * 6;
+const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${treeIndentPx(depth)}px, 60%))` });
 const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
