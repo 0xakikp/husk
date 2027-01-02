@@ -180,3 +180,18 @@
   .notes-item-actions { opacity: 1; }
   .notes-tree-row { padding-right: calc(2 * var(--glyph-control-sm, 24px) + 10px); }
 }
+
+/* With a note open the header has five controls. In a narrow sidebar its
+   capsule keeps the icon rather than half a letter; the tooltip and screen
+   readers still have the name. */
+@container (max-width: 252px) {
+  .notes-view .panel-header:has(.notes-ai-action) .panel-header-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  :root[data-glyph] .precision-sidebar-body .notes-view .panel-header:has(.notes-ai-action) .panel-header-identity { padding-inline: 8px; }
+}

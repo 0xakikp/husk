@@ -50,7 +50,7 @@ it("marks the current note without an edge stripe and draws Notes folders with t
 
 it("lines the Files tree's columns up with the Working Set's and every sidebar's row inset", () => {
   const explorer = read("../explorer/FileExplorer.tsx");
-  expect(explorer).toContain("const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${depth * 12}px, 30%))` });");
+  expect(explorer).toContain("const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${treeIndentPx(depth)}px, 60%))` });");
   expect(explorer.match(/treeIndent\(depth\)/g)).toHaveLength(2);
   const set = read("../explorer/WorkingSet.css");
   // The inset + a 12px caret + 6px gap - 2px: a root file's icon 16px past the inset.
