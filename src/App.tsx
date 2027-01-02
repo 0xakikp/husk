@@ -1,4 +1,3 @@
-import { toggleContextInspector } from "./workspace/contextInspector";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -858,8 +857,7 @@ function App() {
       { id: "cli-tools", label: "Install CLI tools", run: () => setToolsOpen(true) },
       { id: "jobs", label: "Open background jobs", run: () => setJobsOpen(true) },
       { id: "open-clipboard", label: "Open clipboard history", hint: "Ctrl/Cmd+Shift+V", run: () => setClipboardOpen(true) },
-      { id: "context-inspector", label: "Show context", keywords: "inspector details pane project conversation focus", run: () => toggleContextInspector() },
-      { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session", run: () => { if (toggleSessionOutline() && getSessionOutline().view === "outline") setActiveKind("term"); } },
+      { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session context", run: () => { if (toggleSessionOutline() && getSessionOutline().view === "outline") setActiveKind("term"); } },
       { id: "working-set", label: "Show Working Set", keywords: "working set pinned open changed recent files notes conversations", run: () => showSessionOutlineView("working-set") },
       { id: "navigation-labels", label: railLabelsShown ? "Hide navigation labels" : "Show navigation labels", keywords: "rail sidebar navigation labels names destinations expand collapse icons", run: () => { toggleRailLabels(); } },
       ...(prefs.aiEnabled
@@ -867,7 +865,7 @@ function App() {
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
             { id: "explain", label: "Explain last error (AI)", run: explainLastError },
             { id: "ai-bubble", label: "Toggle AI composer", hint: "Ctrl/Cmd+Shift+L", run: () => toggleOrRevealComposer() },
-            { id: "ai-ask-pane", label: "Ask about this pane", run: () => askAboutFocusedTerminal() },
+            { id: "ai-ask-pane", label: "Ask about this pane", keywords: "context", run: () => askAboutFocusedTerminal() },
             { id: "ai-rebuild-index", label: "AI: Rebuild codebase index", run: async () => {
               const root = getWorkspaceRoot();
               if (!root) throw new Error("Open a workspace folder before rebuilding its index.");

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ComputerTerminal02Icon, ContainerIcon, Database01Icon, InformationCircleIcon, NotebookIcon } from "@hugeicons/core-free-icons";
+import { ComputerTerminal02Icon, ContainerIcon, Database01Icon, NotebookIcon } from "@hugeicons/core-free-icons";
 import type { Pane } from "../terminalPanes";
 import { clampWorkspaceDockHeight, parseWorkspaceDockHeight, WORKSPACE_DOCK_HEADER_HEIGHT, WORKSPACE_DOCK_HEIGHT_KEY, workspaceDockGeometry } from "./workspaceDockLayout";
 import "./WorkspaceDock.css";
@@ -8,7 +8,6 @@ import "./WorkspaceDock.css";
 export type WorkspaceDockProps = {
   containerRef: RefObject<HTMLDivElement | null>;
   terminalRoot: Pane;
-  contextSummary?: boolean;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   /** Effective body visibility, including temporary geometry constraints. */
@@ -23,7 +22,6 @@ const tools = {
   Logs: { icon: ComputerTerminal02Icon, hue: "neutral" },
   Docker: { icon: ContainerIcon, hue: "connect" },
   Kubernetes: { icon: Database01Icon, hue: "connect" },
-  Context: { icon: InformationCircleIcon, hue: "neutral" },
 } as const;
 
 export function WorkspaceToolTab({ label, selected, onClick }: {
@@ -61,7 +59,7 @@ function persistHeight(height: number) {
   catch { /* A storage restriction must not make the resize unusable. */ }
 }
 
-export function WorkspaceDock({ containerRef, terminalRoot, contextSummary = false, collapsed, onCollapsedChange, onExpandedChange, onUserCollapse, header, children }: WorkspaceDockProps) {
+export function WorkspaceDock({ containerRef, terminalRoot, collapsed, onCollapsedChange, onExpandedChange, onUserCollapse, header, children }: WorkspaceDockProps) {
   const paneRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const contentId = useId();
@@ -69,7 +67,7 @@ export function WorkspaceDock({ containerRef, terminalRoot, contextSummary = fal
   const [preferredHeight, setPreferredHeight] = useState(readHeight);
   const dragRef = useRef<Drag | null>(null);
   const collapseRequested = useRef(false);
-  const geometry = workspaceDockGeometry(availableHeight ?? 0, terminalRoot, preferredHeight, contextSummary);
+  const geometry = workspaceDockGeometry(availableHeight ?? 0, terminalRoot, preferredHeight);
   const expanded = !collapsed && !geometry.cramped;
   const renderedHeight = expanded ? geometry.height : WORKSPACE_DOCK_HEADER_HEIGHT;
   const layoutRef = useRef({ geometry, expanded });

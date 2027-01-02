@@ -90,7 +90,7 @@ describe("Docked panel headers · the Floating Capsule", () => {
   it("never lifts a docked capsule: the lift belongs to the floating Focus Capsule and the rail card", () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const path of [
-      "./GlyphCarbonShell.css", "./SidebarHost.css", "./PanelHeader.css", "./Precision.css", "./WorkspaceDock.css", "./ContextPanel.css",
+      "./GlyphCarbonShell.css", "./SidebarHost.css", "./PanelHeader.css", "./Precision.css", "./WorkspaceDock.css",
       "../outline/SessionOutline.css", "../terminal/TerminalAiComposer.css", "../terminal/GlyphAskCarbon.css",
     ]) expect(read(path), path).not.toContain("--glyph-capsule-lift");
     expect(read("./FocusBar.css")).toContain("box-shadow: var(--glyph-capsule-edge), var(--glyph-capsule-lift);");

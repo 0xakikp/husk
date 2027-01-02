@@ -101,31 +101,12 @@ export function subscribeComposerOpen(fn: () => void): () => void {
   return () => { composerOpenListeners.delete(fn); };
 }
 
-/* ── The conversation the docked composer shows (Phase 08B) ──
+/* ── Opening a conversation (Phase 08B) ──
    The docked Ask Glyph keeps its own routed conversation, which can differ
-   from the global active one. Surfaces that describe or open "the current
-   conversation" (the Context inspector, the Working set) go through here,
-   so they name the conversation actually on screen and switch it the way
-   the composer itself does. */
+   from the global active one, so the Working Set switches it the way the
+   composer itself does. */
 
-let shownConversation: string | null = null;
-const shownConversationListeners = new Set<() => void>();
 let conversationOpener: ((id: string) => void) | null = null;
-
-export function reportShownConversation(id: string | null): void {
-  if (shownConversation === id) return;
-  shownConversation = id;
-  shownConversationListeners.forEach((fn) => fn());
-}
-
-export function getShownConversation(): string | null {
-  return shownConversation;
-}
-
-export function subscribeShownConversation(fn: () => void): () => void {
-  shownConversationListeners.add(fn);
-  return () => { shownConversationListeners.delete(fn); };
-}
 
 export function registerConversationOpener(fn: (id: string) => void): () => void {
   conversationOpener = fn;

@@ -76,23 +76,6 @@
 @media (forced-colors: active) {
   .workspace-tool-tab[aria-pressed="true"] { border: 1px solid Highlight; }
 }
-.workspace-dock__context {
-  flex: 1;
-  min-width: 0;
-  margin-inline-start: var(--glyph-space-2);
-  overflow: hidden;
-  color: var(--glyph-secondary);
-  font-size: var(--glyph-type-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.workspace-dock__close {
-  margin-inline-start: auto;
-  color: var(--glyph-icon-neutral);
-}
-@container (max-width: 340px) {
-  .workspace-dock__context { display: none; }
-}
 
 .workspace-dock__toggle {
   display: inline-flex;

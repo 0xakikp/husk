@@ -120,7 +120,7 @@ import {
   totalBytes,
   type AiContextItem,
 } from "../ai/contextItems";
-import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen, reportShownConversation, registerConversationOpener, registerComposerFocus } from "../ai/bubbleStore";
+import { registerComposerToggle, registerComposerOpen, registerComposerSend, reportComposerOpen, registerConversationOpener, registerComposerFocus } from "../ai/bubbleStore";
 import { getEditorFile, getEditorSelection } from "../ai/editorStore";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readFile, readFileBase64, readFileScoped } from "../fs";
@@ -1240,6 +1240,11 @@ export function TerminalAiComposer({
     return () => { cancelled = true; };
   }, [activeRemoteTerminal, prefs.aiFileToolsEnabled, remoteWorkspace, workspacePath, workspaceScopePath]);
 
+  /* The folder on screen now. A reading that finishes after the conversation
+     moved to another folder must not report its failure there. */
+  const projectLensScope = `${remoteWorkspace?.host ?? ""}\n${workspaceScopePath}`;
+  const projectLensScopeRef = useRef(projectLensScope);
+  projectLensScopeRef.current = projectLensScope;
   const refreshProjectLens = useCallback(async (): Promise<ProjectLensSnapshot | null> => {
     if (!workspaceScopePath) return null;
     if (!prefs.aiFileToolsEnabled) {
@@ -1248,8 +1253,10 @@ export function TerminalAiComposer({
       toast({ title: "Project Lens is turned off", message, variant: "info" });
       return null;
     }
+    const stillHere = () => projectLensScopeRef.current === projectLensScope;
+    /* A previous failure is replaced when this reading ends, not now: both
+       surfaces hide it while loading, and the strip stays for its button. */
     setProjectLensLoading(true);
-    setProjectLensError(null);
     try {
       if (remoteWorkspace && (!activeRemoteTerminal.isRemote || activeRemoteTerminal.host !== remoteWorkspace.host)) {
         throw new Error(`Focus the SSH terminal for ${remoteWorkspace.host} before refreshing this remote workspace.`);
@@ -1264,14 +1271,15 @@ export function TerminalAiComposer({
       ) {
         setProjectLens(snapshot);
       }
+      if (stillHere()) setProjectLensError(null);
       return snapshot;
     } catch (error) {
-      setProjectLensError(error instanceof Error ? error.message : String(error));
+      if (stillHere()) setProjectLensError(error instanceof Error ? error.message : String(error));
       return null;
     } finally {
-      setProjectLensLoading(false);
+      if (stillHere()) setProjectLensLoading(false);
     }
-  }, [activeRemoteTerminal, prefs.aiFileToolsEnabled, remoteWorkspace, sessionId, workspacePath, workspaceScopePath]);
+  }, [activeRemoteTerminal, prefs.aiFileToolsEnabled, projectLensScope, remoteWorkspace, sessionId, workspacePath, workspaceScopePath]);
 
   const prepareProjectLens = useCallback(async (prompt: string, send: boolean) => {
     if (!workspaceScopePath) {
@@ -1603,13 +1611,8 @@ export function TerminalAiComposer({
     }
   }, [busy, routedSessionId, sessionId, variant]);
 
-  /* The terminal's docked composer is the one on screen: it reports its
-     conversation and opens others the way its own picker does. */
-  useEffect(() => {
-    if (!reportsOpen) return;
-    reportShownConversation(open ? sessionId : null);
-  }, [reportsOpen, open, sessionId]);
-  useEffect(() => () => { if (reportsOpen) reportShownConversation(null); }, [reportsOpen]);
+  /* The terminal's docked composer is the one on screen: it opens other
+     conversations the way its own picker does. */
   useEffect(() => {
     if (!reportsOpen) return;
     return registerConversationOpener((id) => activateDockedSession(id, false));
@@ -3249,6 +3252,12 @@ export function TerminalAiComposer({
   });
   if (!open || !prefs.aiEnabled || detached) return null;
 
+  const lensHere = projectLens && projectLens.root === workspaceScopePath ? projectLens : null;
+  /* A first reading that failed keeps the strip, for a local folder only: an
+     SSH folder fails whenever its terminal is not focused, and with workspace
+     file tools off there is nothing to retry. */
+  const localLensFailed = !lensHere && !remoteWorkspace && prefs.aiFileToolsEnabled && projectLensError !== null;
+
   const gap = prefs.panelGaps > 0 ? `var(--panel-gaps)` : undefined;
   const sideLayout: ChatLayout = draggingSide || !rowFit
     ? { layout: "side", width: sideWidth, max: CHAT_MAX_WIDTH }
@@ -3781,8 +3790,15 @@ export function TerminalAiComposer({
         />
       )}
 
-      {messages.length > 0 && workspaceScopePath && projectLens && projectLens.root === workspaceScopePath ? (
-        <ProjectLensStrip snapshot={projectLens} loading={projectLensLoading} onRefresh={() => void refreshProjectLens()} />
+      {messages.length > 0 && workspaceScopePath && (lensHere || localLensFailed) ? (
+        <ProjectLensStrip
+          snapshot={lensHere}
+          name={workspaceDisplayName(workspaceScopePath)}
+          loading={projectLensLoading}
+          error={projectLensError}
+          remoteHost={remoteWorkspace?.host}
+          onRefresh={() => void refreshProjectLens()}
+        />
       ) : null}
 
       <div
@@ -3796,6 +3812,7 @@ export function TerminalAiComposer({
               snapshot={projectLens}
               loading={projectLensLoading}
               error={projectLensError}
+              remoteHost={remoteWorkspace?.host}
               providerLabel={provider.label}
               onUnderstand={() => void prepareProjectLens(PROJECT_LENS_ORIENTATION_PROMPT, true)}
               onAsk={() => void prepareProjectLens("Using the attached Project Lens snapshot, ", false)}

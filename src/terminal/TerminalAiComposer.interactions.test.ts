@@ -265,3 +265,15 @@ it("names every header control in the shared tooltip, labels Restore in words an
   expect(actions).toContain("aria-pressed={expanded}");
   expect(actions).not.toContain('aria-label="Expand chat"');
 });
+
+it("shows a failed project reading over a conversation, and never under another folder", () => {
+  const refresh = source.slice(source.indexOf("const refreshProjectLens ="), source.indexOf("const prepareProjectLens ="));
+  for (const settled of ["setProjectLensError(null)", "setProjectLensError(error instanceof Error", "setProjectLensLoading(false)"]) {
+    expect(refresh).toContain(`if (stillHere()) ${settled}`);
+  }
+  // A first reading that failed keeps the strip for local folders with workspace file tools on.
+  expect(source).toContain("const localLensFailed = !lensHere && !remoteWorkspace && prefs.aiFileToolsEnabled && projectLensError !== null;");
+  const strip = source.slice(source.indexOf("(lensHere || localLensFailed) ? ("), source.indexOf('className="composer-messages"'));
+  expect(strip).toContain("error={projectLensError}");
+  expect(strip).toContain("remoteHost={remoteWorkspace?.host}");
+});

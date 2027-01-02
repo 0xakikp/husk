@@ -1,9 +1,7 @@
-import { ContextPanel } from "./ContextPanel";
-import { closeContextInspector, useContextInspectorOpen } from "../workspace/contextInspector";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { TerminalStack } from "../TerminalStack";
 import { FailureStrip } from "../terminal/FailureStrip";
@@ -200,18 +198,13 @@ export function WorkspacePanels({
   // Let empty-files cleanup run on last close so no global Monaco model is orphaned.
   const editorStarted = useRef(false);
   if (editorFiles.length > 0) editorStarted.current = true;
-  const contextOpen = useContextInspectorOpen();
-  const hasResource = !!(selectedK8sResource || selectedDockerResource);
-  /* The details slot adapts: a selected resource first, otherwise the
-     Context page for the focused pane, conversation and project. */
-  const hasDetails = hasResource || contextOpen;
+  const hasDetails = !!(selectedK8sResource || selectedDockerResource);
   const hasDock = (!!notesDock.activePath && notesDock.panelRequestId > 0) || logsLeafId !== null || hasDetails;
   // A closed tool falls back to another retained tool without clearing notes.
   const activeDockTab = dockTab === "notes" && notesDock.activePath ? "notes"
     : dockTab === "logs" && logsLeafId !== null ? "logs"
       : dockTab === "details" && hasDetails ? "details"
         : notesDock.activePath ? "notes" : logsLeafId !== null ? "logs" : "details";
-  const showingContext = activeDockTab === "details" && !hasResource && contextOpen;
   const showDock = hasDock && !focusMode && (activeKind === "term" || activeDockTab !== "notes");
   const dockContainerRef = activeKind === "term" ? terminalColumnRef : activeKind === "file" && openFiles.length ? fileColumnRef : workspaceRef;
   const dockTargetRef = !showDock ? parkingRef : activeKind === "term" ? terminalDockRef : activeKind === "file" && openFiles.length ? fileDockRef : otherDockRef;
@@ -221,12 +214,12 @@ export function WorkspacePanels({
 
   /* One shared dock: switching tools never stacks panels or discards drafts. */
   useEffect(() => {
-    if (selectedK8sResource || selectedDockerResource || contextOpen) {
+    if (selectedK8sResource || selectedDockerResource) {
       setDockTab("details");
       setDockCollapsed(false);
       endFocus();
     }
-  }, [selectedK8sResource, selectedDockerResource, contextOpen]);
+  }, [selectedK8sResource, selectedDockerResource]);
 
   const openLogs = useCallback((leafId: number) => {
     setLogsLeafId(leafId);
@@ -320,9 +313,7 @@ export function WorkspacePanels({
           />,
           "Docker",
         )
-      : contextOpen
-        ? <ContextPanel />
-        : null;
+      : null;
 
   return (
     <div
@@ -558,25 +549,16 @@ export function WorkspacePanels({
         />
       </Suspense>}
       {hasDock && <PersistentEditor targetRef={dockTargetRef} layout="contents">
-        <WorkspaceDock contextSummary={showingContext} containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped, expanded }) => <>
+        <WorkspaceDock containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped }) => <>
           <div className="workspace-tool-tabs" data-with-note={activeDockTab === "notes"} role="group" aria-label="Workspace tools">
             {notesDock.activePath && <WorkspaceToolTab label="Notes" selected={activeDockTab === "notes"} onClick={() => selectDockTab("notes")} />}
             {logsLeafId !== null && <WorkspaceToolTab label="Logs" selected={activeDockTab === "logs"} onClick={() => selectDockTab("logs")} />}
             {hasDetails && <WorkspaceToolTab
-              label={selectedK8sResource ? "Kubernetes" : selectedDockerResource ? "Docker" : "Context"}
+              label={selectedK8sResource ? "Kubernetes" : "Docker"}
               selected={activeDockTab === "details"}
               onClick={() => selectDockTab("details")}
             />}
           </div>
-          {expanded && showingContext && <>
-            <span className="workspace-dock__context">Inspection stays on this device</span>
-            <button
-              type="button" className="workspace-dock__close panel-header-action" aria-label="Close context" title="Close context"
-              onClick={() => { closeContextInspector(); if (activeKind === "term") focusActiveTerminal(); }}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </>}
           {activeDockTab === "notes" && notesDock.activePath && <NotesEditorControls notes={notesDock} path={notesDock.activePath} cramped={cramped} onClose={() => closeDockNote(notesDock.activePath!)} onMove={() => {
             const file = notesDock.files.find((item) => item.path === notesDock.activePath)!;
             onOpenNote(file.path, file.name, undefined, "tab");

@@ -27,9 +27,8 @@ vi.mock("../browser/BrowserPanel", () => ({ BrowserPanel: ({ preview, placement 
   return <div data-preview={preview.id} data-placement={placement} />;
 } }));
 vi.mock("../terminal/TerminalAiComposer", () => ({ TerminalAiComposer: () => <aside data-ai>AI composer</aside> }));
-vi.mock("./ContextPanel", () => ({ ContextPanel: () => <section aria-label="Context" /> }));
 vi.mock("../terminal/TerminalLogs", () => ({ TerminalLogs: ({ onClose }: { onClose: () => void }) => <section data-logs><button onClick={onClose}>Close logs</button></section> }));
-vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: () => <section data-kubernetes>Pod details</section> }));
+vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: ({ onClose }: { onClose: () => void }) => <section data-kubernetes>Pod details<button onClick={onClose}>Close details</button></section> }));
 vi.mock("../docker/DockerDetailPanel", () => ({ DockerDetailPanel: () => <section data-docker>Container details</section> }));
 vi.mock("../terminal/TerminalBottomBar", () => ({ TerminalBottomBar: () => <div data-inline-terminal-footer /> }));
 vi.mock("../terminal/FailureStrip", () => ({ FailureStrip: () => <div data-strip="failure" /> }));
@@ -44,6 +43,7 @@ vi.mock("../terminal/registry", () => ({ getSessionHandle: vi.fn() }));
 vi.mock("../toast", () => ({ toast: life.toast }));
 
 import { WorkspacePanels } from "./WorkspacePanels";
+import { WORKSPACE_DOCK_HEIGHT_KEY } from "./workspaceDockLayout";
 type Props = ComponentProps<typeof WorkspacePanels>;
 let root: Root;
 let host: HTMLDivElement;
@@ -197,23 +197,41 @@ it("shares one dock for Notes, Logs and details outside the AI column", async ()
   expect(host.querySelectorAll("[data-editor]")).toHaveLength(1);
 });
 
-it("keeps the Context identity, its scope and its close control together in the dock header", async () => {
-  const { openContextInspector, isContextInspectorOpen } = await import("../workspace/contextInspector");
-  const { focusActiveTerminal } = await import("../ai/terminalContext");
+it("sizes each tool from the dock height already stored, and leaves that value alone", async () => {
+  localStorage.setItem(WORKSPACE_DOCK_HEIGHT_KEY, "267");
+  const written = vi.spyOn(Storage.prototype, "setItem");
+  const removed = vi.spyOn(Storage.prototype, "removeItem");
   await start();
-  await act(async () => openContextInspector());
-  const header = dock().querySelector<HTMLElement>(".workspace-dock__header")!;
-  const selected = header.querySelector('button[aria-pressed="true"]')!;
-  expect(selected.textContent).toBe("Context");
-  expect(selected.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  expect(header.textContent).toContain("Inspection stays on this device");
-  expect(dock().style.height).toBe("184px");
-  const close = button("Close context");
-  expect(header.contains(close)).toBe(true);
-  expect(close.title).toBe("Close context");
-  await act(async () => close.click());
-  expect(isContextInspectorOpen()).toBe(false);
-  expect(focusActiveTerminal).toHaveBeenCalled();
+  expect(dock()).toBeNull(); // a stored height never opens the dock by itself
+  await act(async () => api.selectDetails());
+  const tools = [...dock().querySelectorAll(".workspace-tool-tab")].map((tab) => tab.textContent);
+  expect(tools).toEqual(["Kubernetes"]);
+  expect(dock().style.height).toBe("267px");
+  await open();
+  expect(dock().style.height).toBe("267px");
+  await clickText("Open logs");
+  expect(dock().style.height).toBe("267px");
+  expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBe("267");
+  for (const spy of [written, removed]) expect(spy.mock.calls.filter(([key]) => key === WORKSPACE_DOCK_HEIGHT_KEY)).toEqual([]);
+});
+
+it("opens at a third of the column when no height is stored, and stores none", async () => {
+  await start();
+  await act(async () => api.selectDetails());
+  expect(dock().style.height).toBe("272px");
+  expect(localStorage.getItem(WORKSPACE_DOCK_HEIGHT_KEY)).toBeNull();
+});
+
+it("leaves nothing behind when the last tool closes, so the terminal has the whole column", async () => {
+  await start();
+  const terminal = host.querySelector("[data-terminal]")!;
+  await act(async () => api.selectDetails());
+  expect(host.querySelectorAll("[data-dock-visible], [data-dock-column]")).toHaveLength(2);
+  await clickText("Close details");
+  expect(dock()).toBeNull();
+  expect(host.querySelectorAll("[data-dock-visible], [data-dock-column]")).toHaveLength(0);
+  expect(host.querySelector("[data-terminal]")).toBe(terminal);
+  expect(life.terminalUnmount).not.toHaveBeenCalled();
 });
 
 it("offers a full tab in cramped space without replacing or remounting the terminal", async () => {

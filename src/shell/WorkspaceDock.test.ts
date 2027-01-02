@@ -433,7 +433,6 @@ it("aligns the tool glyphs with the page content and keeps all tool names reacha
   expect(dock).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0 var\(--glyph-space-1\)/);
   expect(dock).toMatch(/\.workspace-tool-tab\s*\{[^}]*padding: 0 var\(--glyph-space-2\)/);
   expect(dock).toMatch(/\.workspace-tool-tabs\s*\{[^}]*overflow-x: auto/);
-  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-body\s*\{[^}]*padding: 10px var\(--glyph-space-3\)/);
   expect(read("src/terminal/TerminalLogs.css")).toMatch(/\.terminal-logs \.terminal-logs-header[^{]*\{\s*padding-inline: var\(--glyph-space-3\)/);
   expect(read("src/kubernetes/kubernetes.css")).toMatch(/\.k8s-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
   expect(read("src/docker/docker.css")).toMatch(/\.docker-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);

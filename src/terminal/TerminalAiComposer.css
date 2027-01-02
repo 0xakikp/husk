@@ -1689,6 +1689,7 @@
 .project-lens-strip-line:hover,
 .project-lens-strip.is-open .project-lens-strip-line { color: var(--foreground); }
 
+.project-lens-strip > .project-lens-error { margin: 0; padding: 0 0 4px 18px; font-size: 12px; overflow-wrap: anywhere; }
 .project-lens-strip-body { padding: 2px 0 6px 18px; }
 .project-lens-strip-body > p { margin: 4px 0 0; color: color-mix(in srgb, var(--foreground) 78%, transparent); line-height: 1.5; }
 .project-lens-strip-body .project-lens-privacy { font-size: 11.5px; color: color-mix(in srgb, var(--muted-foreground) 82%, transparent); }

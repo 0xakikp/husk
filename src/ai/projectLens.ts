@@ -216,14 +216,6 @@ async function readProjectFiles(root: string, entries: DirEntry[]): Promise<Reco
 
 const cache = new Map<string, { at: number; snapshot: ProjectLensSnapshot }>();
 const inflight = new Map<string, Promise<ProjectLensSnapshot>>();
-const listeners = new Set<() => void>();
-
-/** Notified when any snapshot is stored or cleared, so cache-only views
-    (the Context inspector) show the latest local reading without asking. */
-export function subscribeProjectLens(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
 
 /** Read only root metadata, known manifests, a bounded README excerpt, and Git
  * status. It never crawls the workspace and never opens credential files. */
@@ -254,24 +246,8 @@ export async function loadProjectLensSnapshot(rootValue: string, refresh = false
       declarations: existingDeclarations(root),
     });
     cache.set(root, { at: Date.now(), snapshot });
-    listeners.forEach((listener) => listener());
     return snapshot;
   })().finally(() => inflight.delete(root));
   inflight.set(root, request);
   return request;
-}
-
-/** The last snapshot taken this session, whatever its age; it carries its
-    own `generatedAt` for display. Never inspects anything itself. The TTL
-    only decides when a load reads the folder again. */
-export function peekProjectLensSnapshot(rootValue: string): ProjectLensSnapshot | null {
-  const root = normalizeWorkspacePath(rootValue);
-  return (root ? cache.get(root)?.snapshot : undefined) ?? null;
-}
-
-export function clearProjectLensCache(rootValue?: string): void {
-  const root = normalizeWorkspacePath(rootValue);
-  if (root) cache.delete(root);
-  else cache.clear();
-  listeners.forEach((listener) => listener());
 }
