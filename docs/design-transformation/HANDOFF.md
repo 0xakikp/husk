@@ -1,5 +1,32 @@
 # Glyph · Floating Islands · development handoff
 
+## Claude takeover · 2027-01-02
+
+Claude owns the next implementation phase. Codex and its specialists have finished. The development worktree was clean at `ca92beb`, the published native-review checkpoint. The last application change is `3466a41`. This handoff is the documentation-only commit immediately after `ca92beb`. The next search redesign and Context panel removal are deferred. Release operations remain suspended.
+
+| Resume point | State |
+| --- | --- |
+| Development checkout | `$HOME/husk/design-lab.local` on `design/transformation`, tracking `origin/design/transformation`. Run `git status --short --branch` and `git log -1 --oneline` here for the handoff revision. |
+| Owner’s checkout | `$HOME/husk` on `main` at `821c07c` contains separate uncommitted Home work, including untracked files. That checkout belongs to the owner. |
+| Specialist work | All current changes and evidence are integrated. The historical `ws/context` tip `8be17a0` is patch-equivalent to the integrated `b915b08`. It has no pending patch. |
+| Preview | The isolated Glyph Dev sandbox is running. Its last verified state was Carbon, Ready, 1280 × 800, the original six tabs, Files and default Context, with a 130 × 16 terminal. The original accent, comfortable density and animations are restored. |
+
+### Integrated work
+
+- `b4c2869`, `4ab56c8` and `153aad9` cover the left floating navigation dock, workspace tabs, status bar layout, 184px default Context panel and the cold-start terminal font fix. The terminal ruler retains command and failure markers. Shared scrollbars paint a 4px idle thumb in a fixed hit area. Carbon, Pitch Black and Light are selectable. Saved Graphite preferences migrate to Carbon. [Shell, scrollbar and theme evidence](../../design/review/floating-islands-refinement/README.md)
+- `7143304` adds shared notification capsules, related-message stacks with individual Undo and dismiss actions, independently visible warnings and errors, and the sliding Outline / Working Set selector. Terminal retention and expiry still follow the underlying operation. [Notification and selector evidence](../../design/review/floating-islands-refinement/signature/README.md)
+- `3466a41` implements the previously approved Direction A search islands. Command Center keeps its highlighted row visible after reranking. Recall stages the exact selection in the editable terminal line. Native QA checked the line before and after staging, confirmed both execution markers stayed absent, and opened the AI review without submitting any history. [Search evidence](../../design/review/floating-islands-refinement/search/README.md)
+
+### Verification and open issues
+
+The last integrated run passed TypeScript, 7,873 frontend tests and all 367 tests in the existing Rust library test binary. Eight opt-in real-language-server cases and two shell-specific cases were skipped. The final debug sandbox passed its startup budget at 275.7 KB for the entry and 945.7 KB for the application chunk. The gallery contains 53 matched pairs. This transfer changes only the handoff and reuses those results. [Native comparison gallery](../../design/review/floating-islands-refinement/index.html)
+
+- **Hands-on interaction.** Still open are spoken VoiceOver announcements, visible foreground focus rings, pointer clicks in the search gap and outside the dialogs, dragging the terminal thumb and Context divider, tab reordering, and touch input. Automated keyboard and accessibility checks passed. The background macOS window could not establish physical pointer delivery.
+- **Platform and performance.** Windows and Linux rendering, OS-level reduced motion, increased contrast, forced colors and scrollbar visibility still need native review. After the long-output workload, main-process memory sampled about 152 MiB versus 124 MiB at baseline. A fresh restored preview sampled about 128 MiB. Sustained growth, renderer/GPU memory and frame pacing under streaming output remain unmeasured.
+- **Earlier product defects.** The standing list includes the Windows path-separator issue in the unsaved-file check before Git worktree removal and quit-protection gaps on Windows and Linux. Those items were outside the visual pass. [Earlier defects and limitations](#10-known-defects-limitations-technical-debt-and-outstanding-work)
+
+The sections below record earlier milestones in reverse order. Their branch heads, preview states and next actions describe the dates of those reviews.
+
 ## Floating search islands
 
 Direction A is implemented in `3466a41` on `design/transformation`. The baseline is `605fba3`, which includes the Signature Notifications and Outline / Working Set refinements. The release hold continues. [Compare Command Center and Recall](../../design/review/floating-islands-refinement/index.html#command-results-Carbon) or [read the native verification](../../design/review/floating-islands-refinement/search/README.md).
@@ -90,7 +117,7 @@ Identifiers stay HUSK's for compatibility: bundle identifier `com.akikp.husk`, t
 - **Parent checkout:** `$HOME/husk` on `main` at `821c07c` (HUSK 0.8.17). It holds the operator's **uncommitted Home work** (`src/home/`, `work/`, changes to `App.tsx`, `JobsDialog.tsx`, `GeneralFile.tsx`, `AppHeader`, `DialogHost.tsx`, `lib.rs`, `vitals.rs`, a new `storage.rs`). **Never** pull, reset, clean, stash, build or edit there. Pulling `main` there later collides with its untracked `src/home/`; that work must be set aside first, by the operator.
 - **Working worktree:** `$HOME/husk/design-lab.local`, branch `design/transformation`, 422 commits ahead of `main`, linear history, every workstream joined by fast-forward. The parent's `*.local` ignore rule hides it. Open this folder directly; do not `cd` to the parent.
 - **Final commits:** `787fac0` fix(remote): the last implementation commit. Before it, `04dcbe5` (seam grips) was the head the consolidated build and native review ran on; the Vitest re-run and the Rust suite ran at `787fac0` (§9).
-- **Branches:** local, merged, kept for history: `ws/home`, `ws/ask`, `ws/outline`, `ws/guard`, `ws/browser`, `ws/identity`, `ws/context`, `ws/harden`, `feat/context-inspector`, `feat/precision-ui`, `backup/pre-push-2026-12-23`, and the three specialist branches of the visual refinement, `agent/workspace`, `agent/intelligence` and `agent/settings`, all fully merged into `design/transformation` (`git merge-base --is-ancestor` confirms each). Their worktrees, which lived in a session scratchpad, are removed; `git worktree list` shows only the parent and `design-lab.local`. The branches are safe to delete; nothing depends on them.
+- **Historical specialist branches.** Their changes are integrated. Most tips are ancestors of `design/transformation`. The local `ws/context` patch was cherry-picked as `b915b08`. Only the parent and development worktrees are registered at takeover.
 - **Commit identity:** the branch's commits are authored as the operator's GitHub no-reply identity with no agent trailers. Follow the operator's instruction on attribution; do not add trailers on your own.
 
 ## 3. Completed phases and recent changes
