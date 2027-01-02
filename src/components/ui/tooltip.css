@@ -1,0 +1,27 @@
+/* The shared tooltip's motion (tooltip.tsx). After the provider's delay it
+   comes in with a short fade and a 2px offset out from its trigger, and it
+   leaves the same way, both in the press timing (glyph.css); no zoom. One
+   shown at once because another has just closed (Radix's instant-open)
+   appears in place. Reduced motion and motion off collapse the timing, so the
+   final state comes at once and Radix's presence still receives animationend
+   before it unmounts a closing tooltip. */
+:root[data-glyph] [data-slot="tooltip-content"] {
+  --tooltip-from-x: 0px;
+  --tooltip-from-y: 0px;
+}
+:root[data-glyph] [data-slot="tooltip-content"][data-side="top"] { --tooltip-from-y: 2px; }
+:root[data-glyph] [data-slot="tooltip-content"][data-side="bottom"] { --tooltip-from-y: -2px; }
+:root[data-glyph] [data-slot="tooltip-content"][data-side="left"] { --tooltip-from-x: 2px; }
+:root[data-glyph] [data-slot="tooltip-content"][data-side="right"] { --tooltip-from-x: -2px; }
+:root[data-glyph] [data-slot="tooltip-content"][data-state="delayed-open"] {
+  animation: glyph-tooltip-in var(--glyph-press) var(--glyph-ease);
+}
+:root[data-glyph] [data-slot="tooltip-content"][data-state="closed"] {
+  animation: glyph-tooltip-out var(--glyph-press) var(--glyph-ease) forwards;
+}
+@keyframes glyph-tooltip-in {
+  from { opacity: 0; transform: translate(var(--tooltip-from-x), var(--tooltip-from-y)); }
+}
+@keyframes glyph-tooltip-out {
+  to { opacity: 0; transform: translate(var(--tooltip-from-x), var(--tooltip-from-y)); }
+}
