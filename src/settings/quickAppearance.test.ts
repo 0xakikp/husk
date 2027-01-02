@@ -68,11 +68,11 @@ describe("quick icon changes", () => {
 });
 
 describe("quick theme changes", () => {
-  it("offers the four appearances and writes the same preferences as the Studio's cards", () => {
-    expect(THEME_CHOICES.map((choice) => choice.label)).toEqual(["Carbon", "Graphite", "Pitch Black", "Light"]);
+  it("offers the three appearances and writes the same preferences as the Studio's cards", () => {
+    expect(THEME_CHOICES.map((choice) => choice.label)).toEqual(["Carbon", "Pitch Black", "Light"]);
     expect(THEME_CHOICES.find((choice) => choice.value === "pitch-black")?.keywords).toContain("amoled");
     expect(themePatch("light")).toEqual({ theme: "light" });
-    expect(themePatch("graphite")).toEqual({ theme: "dark", darkTheme: "graphite" });
+    expect(themePatch("carbon")).toEqual({ theme: "dark", darkTheme: "carbon" });
 
     setThemeChoice("pitch-black");
     expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
@@ -85,7 +85,7 @@ describe("quick theme changes", () => {
 
   it("waits for the Appearance Studio while it previews unapplied changes", () => {
     setWindowPreview({ theme: "light" });
-    setThemeChoice("graphite");
+    setThemeChoice("pitch-black");
     expect(getPrefs().darkTheme).toBe("carbon");
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ message: "Apply or cancel your Appearance Studio changes first." }));
   });

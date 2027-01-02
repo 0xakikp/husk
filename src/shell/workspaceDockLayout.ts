@@ -37,16 +37,19 @@ export function workspaceDockGeometry(
   availableHeight: number,
   terminalRoot: Pane,
   preferredHeight: number | null = null,
+  contextSummary = false,
 ): WorkspaceDockGeometry {
   const available = Number.isFinite(availableHeight) ? Math.max(0, availableHeight) : 0;
   const terminalMinHeight = terminalMinimumHeight(terminalRoot) + 2;
   const maxHeight = Math.max(0, Math.floor(available - terminalMinHeight));
   const cramped = maxHeight < WORKSPACE_DOCK_MIN_HEIGHT;
+  // Context is a three-column summary. Give it a stable reading height
+  // regardless of asynchronous project information or a long task. Resource
+  // details, notes and logs keep a proportion of the workspace instead.
+  const defaultHeight = contextSummary ? 184 : Math.min(300, available * 0.34);
   const requested = preferredHeight !== null && Number.isFinite(preferredHeight) && preferredHeight > 0
     ? preferredHeight
-    // 34% / 300px: at 28% / 260px a 790px window gave ~185px, which cut the
-    // Context inspector's three columns off at their first action.
-    : Math.min(300, available * 0.34);
+    : defaultHeight;
   return {
     cramped,
     minHeight: WORKSPACE_DOCK_MIN_HEIGHT,

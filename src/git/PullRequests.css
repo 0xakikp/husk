@@ -1,6 +1,6 @@
 /* The pull request workspace (PHASE10B §13), in the CORE materials: the
    appearance supplies every colour through the --glyph-* tokens, so Carbon,
-   Graphite, AMOLED Black and Light each keep their own surfaces. Hierarchy
+   Carbon, AMOLED Black and Light each keep their own surfaces. Hierarchy
    comes from type, spacing and hairlines, not from boxes. Type and controls
    come from the shared scale (geometry.css); a state (open, closed, a check
    passing or failing) is a status colour beside its word, never the accent;

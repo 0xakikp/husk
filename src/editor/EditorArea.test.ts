@@ -87,12 +87,12 @@ const fixture = vi.hoisted(() => {
     sshRead: vi.fn<(host: string, path: string) => Promise<string>>(),
     sshWrite: vi.fn<(host: string, path: string, text: string) => Promise<void>>(),
     toast: vi.fn(),
-    prefs: { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true },
+    prefs: { theme: "dark", darkTheme: "carbon", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true },
   };
 });
 
 vi.mock("./monacoEnv", () => ({
-  huskEditorTheme: vi.fn((prefs) => prefs.theme === "light" ? "husk-light" : prefs.darkTheme === "pitch-black" ? "husk-black" : "husk-graphite"),
+  huskEditorTheme: vi.fn((prefs) => prefs.theme === "light" ? "husk-light" : prefs.darkTheme === "pitch-black" ? "husk-black" : "glyph-carbon"),
   monaco: {
     editor: {
       create: fixture.create, createModel: fixture.createModel,
@@ -148,7 +148,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   fixture.models.clear(); fixture.editors.length = 0;
-  fixture.prefs = { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true };
+  fixture.prefs = { theme: "dark", darkTheme: "carbon", editorWallpaperOpacity: 0, vimMode: false, editorTabSize: 2, aiEnabled: true };
   fixture.read.mockReset().mockImplementation(async (path) => `original ${path}\nsecond\nthird`);
   fixture.write.mockReset().mockResolvedValue(undefined);
   fixture.sshRead.mockReset().mockResolvedValue("remote text");
@@ -177,7 +177,7 @@ it("updates appearance without recreating the note editor or losing draft, curso
   for (const [theme, darkTheme, expected] of [
     ["dark", "pitch-black", "husk-black"],
     ["light", "pitch-black", "husk-light"],
-    ["dark", "graphite", "husk-graphite"],
+    ["dark", "carbon", "glyph-carbon"],
   ]) {
     fixture.prefs = { ...fixture.prefs, theme, darkTheme };
     await render();

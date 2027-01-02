@@ -122,7 +122,7 @@ export function AppearanceFile() {
             <div>
               <small>{studioDirty
                 ? "Apply or cancel your Studio changes before switching presets."
-                : "Precision restores the original graphite design, sage accent and system monospace. Pitch Black keeps your accent and fonts, with opaque black surfaces and wallpaper off. Kath adds atmosphere. Your wallpaper files and shell configuration are always kept."}</small>
+                : "Precision uses Carbon surfaces, sage accent and system monospace. Pitch Black keeps your accent and fonts, with opaque black surfaces and wallpaper off. Kath adds atmosphere. Your wallpaper files and shell configuration are always kept."}</small>
             </div>
           </header>
           <div className="appearance-preset-list">

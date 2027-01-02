@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildTerminalTheme, readableCursor } from "./terminalTheme";
 
 describe("Precision terminal surface", () => {
-  it("uses the same even graphite surface as the workspace", () => {
-    expect(buildTerminalTheme("husk", true).background).toBe("#101317");
-    expect(buildTerminalTheme("husk", false).background).toBe("#fafbfc");
+  it("uses the same even carbon surface as the workspace", () => {
+    expect(buildTerminalTheme("husk", true).background).toBe("#101213");
+    expect(buildTerminalTheme("husk", false).background).toBe("#ffffff");
   });
 
   it.each(["husk", "hacker", "ocean", "rose"] as const)("keeps %s transparent when wallpaper is enabled", preset => {
@@ -12,8 +12,8 @@ describe("Precision terminal surface", () => {
     expect(buildTerminalTheme(preset, false, true).background).toBe("rgba(0,0,0,0)");
   });
 
-  it("uses the chosen cursor accent with the Graphite palette", () => {
-    expect(buildTerminalTheme("husk", true, false, "#87b7dd")).toMatchObject({ cursor: "#87b7dd", green: "#95c4a5", red: "#e38d8f" });
+  it("uses the chosen cursor accent with the Carbon palette", () => {
+    expect(buildTerminalTheme("husk", true, false, "#87b7dd")).toMatchObject({ cursor: "#87b7dd", green: "#a8d4b0", red: "#e0908a" });
   });
 
   it.each([
@@ -35,7 +35,7 @@ describe("Precision terminal surface", () => {
   it("gives Carbon its own ANSI family and selection while keeping the personal cursor", () => {
     const carbon = buildTerminalTheme("husk", true, false, "#87b7dd", "carbon");
     expect(carbon).toMatchObject({ background: "#101213", foreground: "#e6e8e6", cursor: "#87b7dd", green: "#a8d4b0" });
-    expect(carbon.green).not.toBe(buildTerminalTheme("husk", true).green);
+    expect(carbon.green).not.toBe(buildTerminalTheme("husk", true, false, undefined, "pitch-black").green);
     expect(carbon.selectionBackground).toContain("180, 219, 190");
   });
 
@@ -44,7 +44,7 @@ describe("Precision terminal surface", () => {
     const light = buildTerminalTheme("husk", false, false, "#f4f6f8");
     const amoled = buildTerminalTheme("husk", true, false, "#050505", "pitch-black");
     expect(light.cursor).not.toBe("#f4f6f8");
-    expect(contrast(light.cursor!, "#fafbfc")).toBeGreaterThanOrEqual(3);
+    expect(contrast(light.cursor!, "#ffffff")).toBeGreaterThanOrEqual(3);
     expect(amoled.cursor).not.toBe("#050505");
     expect(contrast(amoled.cursor!, "#000000")).toBeGreaterThanOrEqual(3);
     // A readable accent is used exactly as chosen.

@@ -26,7 +26,7 @@ describe("settings search", () => {
     ["monochrome icons", "appearance", "appearance.Icons"],
     ["icon colour", "appearance", "appearance.Icons"],
     ["Pitch Black", "appearance", "appearance.Theme"],
-    ["graphite", "appearance", "appearance.Theme"],
+    ["carbon", "appearance", "appearance.Theme"],
     ["terminal theme", "appearance", "appearance.Terminal palette"],
     ["ocean", "appearance", "appearance.Terminal palette"],
     ["dark theme", "appearance", "appearance.Theme"],

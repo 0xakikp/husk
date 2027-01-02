@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // slate, and the rule that colour marks identity or state, never decoration.
 const css = readFileSync(new URL("./glyph.css", import.meta.url), "utf8");
 const HUES = ["glyph", "files", "scm", "connect", "flow", "notes"] as const;
-const THEMES = ["carbon", "graphite", "pitch-black", "light"] as const;
+const THEMES = ["carbon", "pitch-black", "light"] as const;
 
 function block(selector: string, containing?: string): string {
   const escaped = selector.replace(/[[\]()."=]/g, "\\$&");

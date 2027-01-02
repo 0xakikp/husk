@@ -157,7 +157,7 @@ it("parts the rail, the sidebar, the well and the contextual panel by one shell 
     expect(panel).toContain("box-shadow: var(--glyph-island-lift);");
   }
   // The hairlines: faint where a panel meets the chrome, none on Carbon's and
-  // Graphite's well (its canvas differs), firmer where the tones are one.
+  // Carbon's well (its canvas differs), firmer where the tones are one.
   expect(precision).toMatch(/--shell-edge: var\(--glyph-edge-faint\);\s*--shell-well-edge: transparent;/);
   expect(precision).toMatch(/:root\[data-glyph="pitch-black"\] \.precision-workspace \{\s*--shell-edge: var\(--glyph-edge\);\s*--shell-well-edge: var\(--glyph-edge\);/);
   expect(precision).toMatch(/:root\[data-glyph="light"\] \.precision-workspace \{\s*--shell-edge: var\(--glyph-edge\);\s*--shell-well-edge: var\(--glyph-edge-faint\);/);

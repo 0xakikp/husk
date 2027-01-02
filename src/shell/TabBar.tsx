@@ -6,10 +6,12 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
+  ArrowDataTransferHorizontalIcon,
   Cancel01Icon,
   ComputerTerminal02Icon,
   DatabaseIcon,
   Globe02Icon,
+  FullScreenIcon,
   LayoutTwoColumnIcon,
   PencilEdit02Icon,
   PictureInPictureOnIcon,
@@ -565,11 +567,14 @@ export function TabBar({
     const strip = scrollRef.current;
     const list = tabBarRef.current;
     if (!strip || !list) return;
-    /* Shown while the strip overflows, and gone once the tabs fit beside it.
-       Showing it can only add overflow and hiding it can only remove some, so
-       this never flips back and forth. Tabs that would fit only without it
-       keep it, with what it hides still counted. */
-    if (strip.scrollWidth <= strip.clientWidth + 1) {
+    /* When the window grows, include the space returned by removing the
+       navigator. Otherwise the control can keep the last tab clipped by the
+       very width it occupies. A one-pixel tolerance covers rounding. */
+    const control = overflowRef.current;
+    const reclaimed = control
+      ? control.getBoundingClientRect().width + (parseFloat(getComputedStyle(strip.parentElement!).columnGap) || 0)
+      : 0;
+    if (strip.scrollWidth <= strip.clientWidth + reclaimed + 1) {
       setOverflow((previous) => (previous === null ? previous : null));
       return;
     }
@@ -627,7 +632,7 @@ export function TabBar({
   // then, without changing the selected workspace or mounting any sessions.
   useEffect(() => {
     const tabs = Array.from(tabBarRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
-    const focusedTab = tabs.find((tab) => tab.dataset.activeTab === "true") ?? tabs[0];
+    const focusedTab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ?? tabs[0];
     for (const tab of tabs) tab.tabIndex = tab === focusedTab ? 0 : -1;
   }, [active, termTabs, openFiles, previews, settingsOpen, aiOpen, aiPinned]);
 
@@ -1360,19 +1365,23 @@ function PaneActions({ controls }: { controls: PaneControls }) {
       <button
         type="button"
         className="husk-tab-action"
+        aria-label={split ? PANE_ACTION_LABELS.switchPane : PANE_ACTION_LABELS.split}
         onClick={split ? controls.onSwitchPane : controls.onSplit}
         title={split ? "Move focus to the next pane" : "Split terminal (⌘D)"}
       >
-        {split ? PANE_ACTION_LABELS.switchPane : PANE_ACTION_LABELS.split}
+        <HugeiconsIcon className="husk-tab-compact-icon" icon={split ? ArrowDataTransferHorizontalIcon : LayoutTwoColumnIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
+        <span className="husk-tab-action-label">{split ? PANE_ACTION_LABELS.switchPane : PANE_ACTION_LABELS.split}</span>
       </button>
       <button
         type="button"
         className="husk-tab-action"
+        aria-label={PANE_ACTION_LABELS.focus}
         onClick={controls.onToggleFocus}
         title={`Focus Mode: hide everything but the terminals (${focusShortcutLabel()})`}
         aria-keyshortcuts={focusShortcutAria()}
       >
-        {PANE_ACTION_LABELS.focus}
+        <HugeiconsIcon className="husk-tab-compact-icon" icon={FullScreenIcon} size={16} strokeWidth={1.75} aria-hidden="true" />
+        <span className="husk-tab-action-label">{PANE_ACTION_LABELS.focus}</span>
       </button>
       <button
         type="button"

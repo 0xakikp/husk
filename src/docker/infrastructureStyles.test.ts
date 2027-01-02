@@ -7,7 +7,7 @@ const css = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8
 // section headings, chip action buttons at control-md, one empty-state plate,
 // banners with a status-coloured rule beside their words, and the Connections
 // hue on identity glyphs only.
-const HEADING_VOICE = "font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0;";
+const HEADING_VOICE = "font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans); letter-spacing: 0;";
 const EMPTY_PLATE = "width: 40px; height: 40px; margin-bottom: 4px; border-radius: var(--glyph-radius-lg); background: var(--glyph-side-row-hover, var(--muted)); color: var(--glyph-hue-connect, var(--glyph-secondary, var(--muted-foreground)));";
 const CHIP_BUTTON = "min-height: var(--glyph-control-md, 28px); padding: 0 10px; border: 0; border-radius: var(--glyph-radius-sm); background: var(--glyph-chip, color-mix(in srgb, var(--primary) 8%, transparent)); color: var(--glyph-chip-text, var(--foreground));";
 const PANELS = {
@@ -65,9 +65,9 @@ it("sets every operational panel on the shared scale with one heading voice, one
   // Tabs share the accent indicator; section headings share the voice.
   expect(PANELS.docker).toMatch(/\.docker-tabs > button\[aria-pressed="true"\] \{[^}]*box-shadow: inset 0 -2px var\(--glyph-accent, var\(--primary\)\)/);
   expect(PANELS.kubernetes).toMatch(/\.k8s-tabs > button\[aria-pressed="true"\] \{[^}]*box-shadow: inset 0 -2px var\(--glyph-accent, var\(--primary\)\)/);
-  expect(PANELS.docker).toMatch(/\.docker-section > h3 \{[^}]*var\(--glyph-type-meta, 11px\)/);
-  expect(PANELS.kubernetes).toMatch(/\.k8s-section > h3, \.k8s-conditions > summary \{[^}]*var\(--glyph-type-meta, 11px\)/);
-  expect(PANELS.kubernetes).toMatch(/\.k8s-browse-heading \{[^}]*var\(--glyph-type-meta, 11px\)/);
+  expect(PANELS.docker).toMatch(/\.docker-section > h3 \{[^}]*var\(--glyph-type-small, 12px\)/);
+  expect(PANELS.kubernetes).toMatch(/\.k8s-section > h3, \.k8s-conditions > summary \{[^}]*var\(--glyph-type-small, 12px\)/);
+  expect(PANELS.kubernetes).toMatch(/\.k8s-browse-heading \{[^}]*var\(--glyph-type-small, 12px\)/);
 });
 
 it("hues identity glyphs cyan and names state in words beside a status colour, never by colour alone", () => {

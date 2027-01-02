@@ -4,7 +4,7 @@
    never replacement components. Phase 06B: geometry measured against the native
    CORE study (design/native/style.css; design/review/phase06b/core/*.png) for
    the structure added in AppHeader, SidebarRail, WorkspaceIdentity and TabBar. Every rule requires data-glyph, which every appearance
-   sets, so Carbon, Graphite, Pitch Black and Light share one CORE structure;
+   sets, so Carbon, Pitch Black and Light share one CORE structure;
    colours come from each appearance's tokens (GlyphCarbonShell.test.ts).
 
    Layout contract: chrome on the appearance's chrome surface; the terminal and editors in
@@ -64,7 +64,7 @@
   width: clamp(150px, 22vw, 320px);
   gap: 8px;
   background: var(--bg-input);
-  /* The fill alone matches Graphite's header, so a hairline keeps the
+  /* The fill alone matches the header in some appearances, so a hairline keeps the
      field visible in every appearance, as the address field's does. */
   border: var(--glyph-border-width) solid var(--glyph-edge-faint);
   color: var(--text-muted);

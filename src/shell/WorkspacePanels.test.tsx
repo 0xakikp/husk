@@ -206,7 +206,8 @@ it("keeps the Context identity, its scope and its close control together in the 
   const selected = header.querySelector('button[aria-pressed="true"]')!;
   expect(selected.textContent).toBe("Context");
   expect(selected.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  expect(header.textContent).toContain("Focused pane, conversation and project · from this device only");
+  expect(header.textContent).toContain("Inspection stays on this device");
+  expect(dock().style.height).toBe("184px");
   const close = button("Close context");
   expect(header.contains(close)).toBe(true);
   expect(close.title).toBe("Close context");

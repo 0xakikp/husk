@@ -118,7 +118,7 @@ function FolderSwitch({
           <span className="font-medium text-muted-foreground">Timeline folders</span>
           <span className="tabular-nums text-[11px] text-muted-foreground">{buckets.length}</span>
         </div>
-        <div className="max-h-60 overflow-y-auto p-1 [scrollbar-width:thin]">
+        <div className="max-h-60 overflow-y-auto p-1 glyph-scroll-region">
           {viewRoot ? (
             <button
               type="button"
@@ -430,7 +430,7 @@ export function TimelineView({ inline }: { inline?: boolean }) {
         ) : null}
       </div>
 
-      <div aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 [scrollbar-width:thin]">
+      <div aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 glyph-scroll-region">
         {!effectiveRoot ? (
           <EmptyState text="Open a folder to see its timeline." />
         ) : loading ? (

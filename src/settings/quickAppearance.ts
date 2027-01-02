@@ -17,7 +17,6 @@ export type ThemeChoice = DarkTheme | "light";
 
 export const THEME_CHOICES: readonly { value: ThemeChoice; label: string; keywords: string }[] = [
   { value: "carbon", label: "Carbon", keywords: "dark default" },
-  { value: "graphite", label: "Graphite", keywords: "dark grey gray" },
   { value: "pitch-black", label: "Pitch Black", keywords: "dark black amoled oled" },
   { value: "light", label: "Light", keywords: "bright day" },
 ];

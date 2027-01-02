@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./nativeConfig", () => ({ persistNativeConfigSection: vi.fn(), subscribeNativeConfigDocument: () => () => {} }));
 import { getPrefs, hydratePrefsFromNative, setPrefs } from "./preferences";
-import { allPresets, applyAppearancePreset, APPEARANCE_PRESETS_STORAGE_KEY, getCustomPresets, saveCurrentAsPreset, type AppearancePreset } from "./appearancePresets";
+import { allPresets, applyAppearancePreset, hydrateAppearancePresetsFromNative, APPEARANCE_PRESETS_STORAGE_KEY, getCustomPresets, saveCurrentAsPreset, type AppearancePreset } from "./appearancePresets";
 
 const original = getPrefs();
 const legacyPanel = {
@@ -40,7 +40,7 @@ it("makes Precision a complete opt-in look while retaining personal wallpaper pa
   setPrefs({ darkTheme: "pitch-black", terminalTheme: "ocean" });
   applyAppearancePreset(allPresets().find(item => item.id === "husk")!);
   expect(getPrefs()).toMatchObject({
-    ...legacyPanel, theme: "dark", darkTheme: "graphite", accentColor: "#95c4a5", fontFamily: "system",
+    ...legacyPanel, theme: "dark", darkTheme: "carbon", accentColor: "#95c4a5", fontFamily: "system",
     terminalFontSize: 13, terminalLineHeight: 1.6, terminalTheme: "ocean", terminalCursorStyle: "block", terminalBoldFont: false,
     aiMiniOpacity: 100, aiMiniBgDim: 0, aiMiniBgBlur: 0, aiComposerBgStyle: "default",
     background: { enabled: false, path: "/fixture/personal.png", dir: "/fixture/wallpapers", fit: "contain" },
@@ -64,7 +64,7 @@ it("round-trips the remembered Pitch Black surface in custom presets, including 
   setPrefs({ darkTheme: "pitch-black" });
   const saved = saveCurrentAsPreset("Night setup")!;
   expect(saved.prefs).toMatchObject({ theme: "light", darkTheme: "pitch-black" });
-  setPrefs({ theme: "dark", darkTheme: "graphite" });
+  setPrefs({ theme: "dark", darkTheme: "carbon" });
   applyAppearancePreset(getCustomPresets().find(item => item.id === saved.id)!);
   expect(getPrefs()).toMatchObject({ theme: "light", darkTheme: "pitch-black" });
   setPrefs({ theme: "dark" });
@@ -99,4 +99,14 @@ it("captures current supported settings but not legacy panel effects or local im
   expect(preset?.background).not.toHaveProperty("path");
   expect(preset?.background).not.toHaveProperty("dir");
   expect(getCustomPresets()).toEqual([preset]);
+});
+
+it("reads legacy local and native presets without filling omitted appearance keys", () => {
+  const old = { id: "custom:legacy", name: "Legacy", prefs: { darkTheme: "graphite", aiMiniOpacity: 61 } };
+  const sparse = { id: "custom:sparse", name: "Font only", prefs: { terminalFontSize: 17 } };
+  const expected = [{ ...old, prefs: { ...old.prefs, darkTheme: "carbon" } }, sparse];
+  localStorage.setItem(APPEARANCE_PRESETS_STORAGE_KEY, JSON.stringify([old, sparse]));
+  expect(getCustomPresets()).toEqual(expected);
+  hydrateAppearancePresetsFromNative({ items: [old, sparse] });
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_PRESETS_STORAGE_KEY)!)).toEqual(expected);
 });

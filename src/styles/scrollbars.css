@@ -1,0 +1,100 @@
+/* Native scroll regions and the two integrations share paint. Each integration
+   keeps its own scroll, drag, keyboard and accessibility implementation. */
+:root {
+  --glyph-scroll-thumb: color-mix(in srgb, var(--glyph-secondary, var(--text-muted)) 52%, transparent);
+  --glyph-scroll-hover: color-mix(in srgb, var(--glyph-secondary, var(--text-muted)) 82%, transparent);
+  --glyph-scroll-active: color-mix(in srgb, var(--glyph-text, var(--text)) 74%, transparent);
+  --glyph-scroll-mark: color-mix(in srgb, var(--glyph-secondary, var(--text-muted)) 42%, transparent);
+  --glyph-scroll-track: transparent;
+  --glyph-scroll-radius: 99px;
+  --glyph-scroll-width: 4px;
+  --glyph-scroll-width-hover: 8px;
+  --glyph-scroll-gutter: 12px;
+  --glyph-scroll-duration: var(--glyph-press, 100ms);
+}
+
+/* Named, app-owned scroll ports opt in. Use glyph-scroll-region for ports
+   without their own component class. Native controls and virtual renderers
+   continue to use their platform/integration defaults. */
+:root[data-glyph] :is(
+  .glyph-scroll-region, .glyph-home, .workspace-explorer, .precision-sidebar-home, .files-tree,
+  .files-search, .files-search-results, .working-set-groups, .session-outline-body,
+  .git-files, .git-view, .git-diff-code, .git-diff > pre, .git-review-content,
+  .git-review-patch > pre, .git-repository-action-body, .pr-list-pane, .pr-panel,
+  .settings-main, .settings-native-content, .settings-area-navigation,
+  .composer-messages, .ai-messages, .ai-session-list, .popout-thread, .popout-work,
+  [data-slot="command-list"], .launcher-filters, .term-hist-list, .term-hist-recall,
+  .term-hist-recall-candidates, .palette-list, .terminal-logs-list, .terminal-log-evidence,
+  .terminal-log-highlights, .jobs-log, .terminal-navigation-card, .terminal-navigation-command-list,
+  .docker-body, .docker-code, .k8s-body, .k8s-code, .tailscale-body, .sftp-panel :is(nav,main),
+  .workflow-dialog-body, .wf-capture-steps, .wf-capture-single, .ai-workflow-proposal-steps, .rb-list,
+  .utility-body, .tools-hub-content, .ports-confirm, .plugin-panel__content,
+  .husk-context-menu, .files-context-menu, .git-more-items, .husk-popover-list,
+  .terminal-status-menu__catalog, .terminal-status-menu__tool-list, .husk-modal-body, .modal-body, .compact-body
+) {
+  scrollbar-color: var(--glyph-scroll-thumb) var(--glyph-scroll-track);
+  scrollbar-width: thin;
+
+  @supports selector(::-webkit-scrollbar) {
+    /* The gutter is constant. Transparent borders change the painted thumb
+       width inside it, so a hover never changes the available content width. */
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+    &::-webkit-scrollbar {
+      display: block;
+      width: var(--glyph-scroll-gutter);
+      height: var(--glyph-scroll-gutter);
+    }
+    &::-webkit-scrollbar-track, &::-webkit-scrollbar-corner { background: var(--glyph-scroll-track); }
+    &::-webkit-scrollbar-thumb {
+      background: var(--glyph-scroll-thumb) padding-box;
+      border: calc((var(--glyph-scroll-gutter) - var(--glyph-scroll-width)) / 2) solid transparent;
+      border-radius: var(--glyph-scroll-radius);
+      transition: background-color var(--glyph-scroll-duration), border-width var(--glyph-scroll-duration);
+    }
+    &::-webkit-scrollbar-thumb:hover, &::-webkit-scrollbar-thumb:active {
+      background-color: var(--glyph-scroll-hover);
+      border-width: calc((var(--glyph-scroll-gutter) - var(--glyph-scroll-width-hover)) / 2);
+    }
+    &::-webkit-scrollbar-thumb:active { background-color: var(--glyph-scroll-active); }
+  }
+
+  @media (forced-colors: active) {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+    &::-webkit-scrollbar-thumb { background-color: ButtonText; }
+  }
+}
+
+/* Monaco positions its six-pixel slider itself. Keep its target and
+   overview/search decorations intact and inset only the idle paint. */
+.monaco-editor .monaco-scrollable-element > .scrollbar { background: transparent !important; }
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  background: var(--glyph-scroll-thumb) !important;
+  border-radius: var(--glyph-scroll-radius);
+  background-clip: padding-box !important;
+  box-sizing: border-box;
+  border: 0 solid transparent;
+  transition: background-color var(--glyph-scroll-duration), border-width var(--glyph-scroll-duration);
+}
+.monaco-editor .monaco-scrollable-element > .vertical > .slider { border-inline-width: 1px; }
+.monaco-editor .monaco-scrollable-element > .horizontal > .slider { border-block-width: 1px; }
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover {
+  background-color: var(--glyph-scroll-hover) !important;
+  border-width: 0;
+}
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider.active {
+  background-color: var(--glyph-scroll-active) !important;
+  border-width: 0;
+}
+@media (prefers-contrast: more) {
+  :root {
+    --glyph-scroll-width: 8px;
+    --glyph-scroll-thumb: var(--text-muted);
+    --glyph-scroll-mark: var(--text-muted);
+    --glyph-scroll-hover: var(--text-strong);
+  }
+}
+@media (forced-colors: active) {
+  :root { --glyph-scroll-thumb: ButtonText; --glyph-scroll-hover: Highlight; --glyph-scroll-active: Highlight; }
+}

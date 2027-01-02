@@ -226,14 +226,15 @@
   font-size: var(--glyph-type-meta, 11px);
   font-weight: 400;
 }
+.popout-work { max-height: min(36dvh, 22rem); overflow: auto; overscroll-behavior: contain; }
 .chat-popout .popout-task {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 10px;
   margin: 0 0 8px;
   font-size: 12px;
 }
-.chat-popout .popout-task-objective { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-popout .popout-task-objective { color: var(--glyph-text); font-weight: var(--glyph-weight-medium); overflow-wrap: anywhere; }
 .chat-popout .popout-task-bar {
   grid-column: 1 / -1;
   height: 2px;
@@ -258,9 +259,9 @@
   line-height: 1.45;
 }
 .chat-popout .popout-review ul { margin: 4px 0 8px; padding-left: 16px; }
-.chat-popout .popout-review li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-popout .popout-review li { overflow-wrap: anywhere; }
 .chat-popout .popout-model { position: relative; margin: 0 0 6px; }
-.chat-popout .popout-model > button { font-size: 12px; }
+.chat-popout .popout-model > button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-size: var(--glyph-type-small); }
 .chat-popout .popout-model-menu {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -294,7 +295,7 @@
 .chat-popout .popout-model-menu > button.is-active:hover:not(:disabled) { background: var(--glyph-selection, color-mix(in srgb, currentColor 8%, transparent)); color: var(--glyph-side-row-selected-ink, var(--glyph-accent, var(--text))); }
 .chat-popout .popout-model-menu small { color: var(--glyph-secondary, var(--text-muted)); font-size: var(--glyph-type-meta, 11px); }
 .chat-popout .popout-model-menu p { margin: 4px 6px; line-height: 1.45; }
-.chat-popout .popout-model-actions { display: flex; justify-content: flex-end; gap: 6px; margin: 8px 4px 2px; }
+.chat-popout .popout-model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 8px 4px 2px; }
 .chat-popout .popout-model-actions .is-primary { background: var(--glyph-accent, var(--accent)); color: var(--glyph-ink, var(--primary-foreground)); border-radius: var(--glyph-radius-sm); padding: 0 10px; }
 .chat-popout .popout-model-actions .is-primary:hover:not(:disabled) { background: var(--glyph-accent-hover, var(--accent)); color: var(--glyph-ink, var(--primary-foreground)); }
 @media (prefers-reduced-motion: reduce) {

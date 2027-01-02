@@ -17,7 +17,7 @@
 }
 /* The field's inset hairline takes the field ring while it has focus. */
 .term-hist .term-hist-input-wrap::after { position: absolute; inset: auto var(--glyph-search-pad, 16px) 0; height: 1px; background: var(--glyph-edge-faint, var(--chrome-border)); content: ""; transition: background-color var(--motion-fast) var(--motion-ease); }
-.term-hist .term-hist-input-wrap:focus-within::after { background: var(--glyph-field-ring, var(--chrome-accent)); }
+.term-hist .term-hist-input-wrap:focus-within::after { height: var(--glyph-focus-width); background: var(--glyph-field-ring, var(--chrome-accent)); }
 .term-hist .term-hist-input-chip { width: var(--glyph-search-icon, 20px); height: var(--glyph-search-icon, 20px); transition: color var(--motion-fast) var(--motion-ease); }
 .term-hist .term-hist-input { font: 450 var(--glyph-search-text, 16px)/1.4 var(--font-sans); letter-spacing: -0.005em; }
 .term-hist .term-hist-list { padding: 2px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px); scroll-padding-block: var(--glyph-search-inset, 8px); }

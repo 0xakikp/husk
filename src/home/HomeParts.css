@@ -3,11 +3,9 @@
 .glyph-home__label {
   margin: 0;
   color: var(--glyph-secondary);
-  font-size: var(--glyph-type-meta, 11px);
+  font-size: var(--glyph-type-small, 12px);
   font-weight: var(--glyph-weight-strong, 600);
-  letter-spacing: 0.08em;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 .glyph-home__section { min-width: 0; }
 .glyph-home__section-head {
@@ -44,7 +42,7 @@
   cursor: pointer;
   transition: background var(--glyph-change) var(--glyph-ease);
 }
-.glyph-home__row:hover { background: color-mix(in srgb, var(--glyph-text) 5%, transparent); }
+.glyph-home__row:hover { background: var(--glyph-side-row-hover); }
 .glyph-home__row-icon { display: inline-flex; flex: none; color: var(--glyph-secondary); }
 /* An icon names what its row or action is, in that feature's hue (glyph.css,
    semantic colour): Ask Glyph mint, files and workspaces blue, Source Control
@@ -68,7 +66,7 @@
   margin-left: auto;
   overflow: hidden;
   color: var(--glyph-secondary);
-  font-size: 12.5px;
+  font-size: var(--glyph-type-small, 12px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

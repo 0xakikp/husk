@@ -220,7 +220,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
            would open off-screen. */
         <div
           ref={menuRef}
-          className="model-switcher-menu absolute bottom-full left-0 z-50 mb-1.5 min-w-[240px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="model-switcher-menu absolute bottom-full left-0 z-50 mb-1.5 min-w-[240px] overflow-y-auto glyph-scroll-region"
           style={{ maxHeight, ...(placement ? { left: placement.left, maxWidth: placement.maxWidth } : null) }}
         >
           <p className="model-switcher-scope">
@@ -307,7 +307,7 @@ export function ModelSwitcher({ busy, sessionId }: { busy?: boolean; sessionId: 
         <div
           ref={menuRef}
           role="status"
-          className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="model-switcher-limits absolute bottom-full left-0 z-50 mb-1.5 w-72 overflow-y-auto glyph-scroll-region"
           style={{ maxHeight, ...(placement ? { left: placement.left, maxWidth: placement.maxWidth } : null) }}
         >
           <p className="model-switcher-limits-title">{CLI_SUBSCRIPTION_MODE.title}</p>

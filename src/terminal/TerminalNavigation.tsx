@@ -378,7 +378,7 @@ export function TerminalNavigation({ navigation, active, onFocus, onBusyChange, 
         onClick={() => togglePanel("help")}>?</button>
     </div>
 
-    {state.baseRow > 0 && <div className="terminal-navigation-rail">
+    {state.baseRow > 0 && <div className="terminal-navigation-rail" data-scrollback={!state.atBottom || undefined}>
       <div ref={track} data-terminal-navigation-track="true" className="terminal-navigation-track" aria-hidden="true">
         {commands.slice(-60).map((command) => <span key={command.id} className={`terminal-navigation-mark${command.exitCode !== null && command.exitCode !== 0 ? " is-failed" : ""}`}
           style={{ top: `${clampRatio(command.line / Math.max(1, state.baseRow)) * 100}%` }} />)}

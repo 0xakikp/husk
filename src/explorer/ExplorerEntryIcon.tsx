@@ -7,7 +7,7 @@ import {
 import { fileIconUrl, folderIconUrl } from "./iconResolver";
 import "./ExplorerEntryIcon.css";
 
-/** Quiet, shape-based file recognition for Graphite and light appearances. */
+/** Quiet, shape-based file recognition for Carbon and Light appearances. */
 export function explorerEntryKind(name: string): "code" | "data" | "config" | "document" | "image" | "file" {
   const base = name.split(/[\\/]/).pop()!.toLowerCase();
   const extension = base.split(".").pop()!;

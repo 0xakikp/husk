@@ -91,6 +91,7 @@
 }
 
 .launcher-palette .command-capsule:focus-within::after {
+  height: var(--glyph-focus-width);
   background: var(--glyph-field-ring, var(--chrome-accent));
 }
 

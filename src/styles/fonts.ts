@@ -17,6 +17,8 @@ type FontFamily = {
    *  works if the user installed it themselves. The picker says so rather than
    *  letting the choice silently fall through to the next font in the stack. */
   bundled: boolean;
+  /** The local @font-face name, when it differs from the picker label. */
+  webFace?: string;
 };
 
 /**
@@ -42,6 +44,7 @@ export const FONT_FAMILIES: Record<FontFamilyId, FontFamily> = {
   },
   meslo: {
     name: "MesloLGL Nerd Font",
+    webFace: "MesloLGL Nerd Font Mono",
     stack:
       '"MesloLGL Nerd Font Mono", "MesloLGL Nerd Font", "MesloLGM Nerd Font", "MesloLGS Nerd Font", "MesloLGS NF", "MesloLGLDZ Nerd Font", "JetBrains Mono", monospace',
     // MesloLGL Nerd Font Mono ships in public/fonts as TTFs — see fonts.css.
@@ -51,11 +54,13 @@ export const FONT_FAMILIES: Record<FontFamilyId, FontFamily> = {
   },
   fira: {
     name: "Fira Code",
+    webFace: "Fira Code Variable",
     stack: '"FiraCode Nerd Font Mono", "FiraCode Nerd Font", "Fira Code Variable", "Fira Code", monospace',
     bundled: true,
   },
   source: {
     name: "Source Code Pro",
+    webFace: "Source Code Pro Variable",
     stack: '"SauceCodePro Nerd Font Mono", "SauceCodePro Nerd Font", "Source Code Pro Variable", "Source Code Pro", monospace',
     bundled: true,
   },
@@ -176,4 +181,24 @@ export function fontStack(id: FontFamilyId): string {
      did nothing: choosing Fira Code rendered Meslo. */
   const base = chosen.stack.replace(/,\s*monospace\s*$/, "");
   return `${base}, ${detectMonoFontFamily()}`;
+}
+
+/** xterm measures an ordinary W once when it opens or changes font. Request
+ * only the selected bundled face and its Latin subset, leaving installed faces
+ * and the Nerd Font icon fallbacks in their existing order. */
+export function prepareTerminalFont(id: FontFamilyId, size: number, stack: string) {
+  const family = FONT_FAMILIES[id];
+  if (!family?.bundled || id === "system" || typeof document === "undefined" || !document.fonts?.load) return null;
+  const face = '"' + (family.webFace ?? family.name) + '"';
+  const spec = `${size}px ${face}`;
+  try {
+    if (document.fonts.check(spec, "W")) return null;
+    const ready = document.fonts.load(spec, "W").then(() => {}, () => {});
+    // Exclude the pending face temporarily. Assigning the complete stack
+    // after it settles makes xterm remeasure through its public options API.
+    const fallback = stack.split(",").map((name) => name.trim()).filter((name) => name !== face).join(", ");
+    return { ready, fallback };
+  } catch {
+    return null;
+  }
 }

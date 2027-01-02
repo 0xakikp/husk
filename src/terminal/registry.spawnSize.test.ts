@@ -18,6 +18,7 @@ vi.mock("../timeline/store", () => ({ recordTimelineEvent: vi.fn(async () => und
 vi.mock("./sessionWake", () => ({ installTerminalWakeChecks: () => () => {}, mayRestoreTerminalFocus: () => false }));
 
 import { invoke } from "@tauri-apps/api/core";
+import { getPrefs, setPrefs } from "../settings/preferences";
 import { attachSession, createSession, disposeSession, restartSession, setSessionVisible } from "./registry";
 
 const leaves: number[] = [];
@@ -113,5 +114,96 @@ describe("a new shell starts at its pane's measured size", () => {
     void restartSession(leaf);
     await settle();
     expect(spawns().slice(-1)).toEqual([["pty_spawn", { cols: 90, rows: 30, cwd: "/project", shellKey: KEY }]]);
+  });
+});
+
+describe("local font readiness and retained terminal grids", () => {
+  const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+  const originalFamily = getPrefs().fontFamily;
+  afterEach(() => {
+    if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+    else Reflect.deleteProperty(document, "fonts");
+    setPrefs({ fontFamily: originalFamily });
+  });
+
+  function coldFont() {
+    let finish!: () => void;
+    let fail!: () => void;
+    const pending = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    const load = vi.fn(() => pending);
+    Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => false, load } });
+    setPrefs({ fontFamily: "iosevka" });
+    return { finish, fail, load };
+  }
+
+  it("fits and spawns once using the selected cell width on cold restore", async () => {
+    const { finish, load } = coldFont();
+    const { leaf, session } = await newSession();
+    const measure = vi.spyOn(session.fitAddon, "proposeDimensions").mockImplementation(() => ({
+      cols: session.term.options.fontFamily?.includes('"Iosevka"') ? 130 : 101, rows: 23,
+    }));
+    setSessionVisible(leaf, true);
+    expect(measure).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledWith('14px "Iosevka"', "W");
+    finish();
+    await settle();
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(spawns()).toEqual([["pty_spawn", { cols: 130, rows: 23, cwd: "/project", shellKey: KEY }]]);
+  });
+
+  it("starts with fallback if loading stalls and adopts a late face when the pane is shown again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { finish } = coldFont();
+    const { leaf, session } = await newSession();
+    const measure = vi.spyOn(session.fitAddon, "proposeDimensions").mockImplementation(() => ({
+      cols: session.term.options.fontFamily?.includes('"Iosevka"') ? 130 : 101, rows: 23,
+    }));
+    setSessionVisible(leaf, true);
+    await vi.advanceTimersByTimeAsync(310);
+    expect(spawns()[0][1]).toMatchObject({ cols: 101 });
+    setSessionVisible(leaf, false);
+    finish();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(measure).toHaveBeenCalledTimes(1);
+    setSessionVisible(leaf, true);
+    expect(session.term.cols).toBe(130);
+    expect(measure).toHaveBeenCalledTimes(2);
+    expect(spawns()).toHaveLength(1);
+  });
+
+  it("keeps the newer font when an earlier request finishes and ignores disposal", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { finish } = coldFont();
+    const { leaf, session } = await newSession();
+    const measure = vi.spyOn(session.fitAddon, "proposeDimensions").mockReturnValue({ cols: 100, rows: 23 });
+    setSessionVisible(leaf, true);
+    setPrefs({ fontFamily: "system" });
+    await vi.advanceTimersByTimeAsync(100);
+    const selected = session.term.options.fontFamily;
+    const fitsBeforeStaleLoad = measure.mock.calls.length;
+    expect(selected).toContain("Menlo");
+    finish();
+    await vi.advanceTimersByTimeAsync(350);
+    expect(session.term.options.fontFamily).toBe(selected);
+    expect(measure).toHaveBeenCalledTimes(fitsBeforeStaleLoad);
+
+    const second = coldFont();
+    const another = await newSession();
+    const closedFit = vi.spyOn(another.session.fitAddon, "proposeDimensions");
+    disposeSession(another.leaf);
+    second.finish();
+    await vi.advanceTimersByTimeAsync(350);
+    expect(closedFit).not.toHaveBeenCalled();
+  });
+
+  it("continues to the normal fallback stack if the local asset fails", async () => {
+    const { fail } = coldFont();
+    const { leaf, session } = await newSession();
+    const measure = vi.spyOn(session.fitAddon, "proposeDimensions").mockReturnValue({ cols: 101, rows: 23 });
+    setSessionVisible(leaf, true);
+    fail();
+    await settle();
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(spawns()).toHaveLength(1);
   });
 });

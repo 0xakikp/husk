@@ -93,8 +93,8 @@ it("labels multiline editors and preserves their native read-only behavior", asy
 
 it("renders short choices as a labelled segmented radio group with arrow-key selection", async () => {
   const change = vi.fn();
-  const options = [{ value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" }, { value: "light", label: "Light" }];
-  await render(<CfgRow name="theme"><CfgEnum value="graphite" options={options} onChange={change} /></CfgRow>);
+  const options = [{ value: "carbon", label: "Carbon" }, { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" }];
+  await render(<CfgRow name="theme"><CfgEnum value="pitch-black" options={options} onChange={change} /></CfgRow>);
   const group = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
   expect(label(group)).toBe("Theme"); expect(host.querySelector("select")).toBeNull();
   const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
@@ -107,7 +107,7 @@ it("renders short choices as a labelled segmented radio group with arrow-key sel
   await act(async () => radios[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));
   expect(change).toHaveBeenLastCalledWith("light");
   await act(async () => radios[1].click()); expect(change).toHaveBeenCalledTimes(3);
-  await render(<CfgRow name="theme"><CfgEnum variant="select" value="graphite" options={options} onChange={change} /></CfgRow>);
+  await render(<CfgRow name="theme"><CfgEnum variant="select" value="pitch-black" options={options} onChange={change} /></CfgRow>);
   expect(host.querySelector("select")).not.toBeNull();
 });
 

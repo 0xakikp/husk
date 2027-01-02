@@ -1724,6 +1724,7 @@
   align-items: center;
 }
 .task-mode-head { gap: 8px; min-height: 22px; }
+.task-mode-head:has([aria-expanded="true"]) .task-mode-objective { white-space: normal; overflow-wrap: anywhere; }
 .task-mode-marker { flex-shrink: 0; color: var(--primary); }
 .task-mode-objective {
   flex: 1;
@@ -2251,16 +2252,20 @@
   font-family: var(--wb-mono);
 }
 
+.composer-review-heading { color: var(--glyph-status-warning, var(--warning)); font-weight: var(--glyph-weight-strong, 600); }
 .composer-pending-run-copy {
+  font-size: var(--glyph-type-small, 12px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
   flex: 1 1 160px;
   min-width: 0;
 }
 
 .composer-pending-run-copy code {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-height: 6lh;
+  overflow: auto;
+  white-space: pre-wrap;
 }
 
 .composer-pending-run-actions {
@@ -2288,20 +2293,15 @@
 }
 
 .composer-workspace-run-paths strong {
-  color: color-mix(in srgb, var(--foreground) 62%, transparent);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--glyph-secondary, var(--text-muted));
+  font-size: var(--glyph-type-small, 12px);
+  font-weight: var(--glyph-weight-medium, 500);
 }
 
 .composer-workspace-run-paths code {
   min-width: 0;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--foreground) 78%, transparent);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--glyph-text, var(--foreground));
+  font-size: var(--glyph-type-small, 12px);
 }
 
 .composer-approve-btn {

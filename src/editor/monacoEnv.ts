@@ -32,10 +32,9 @@ self.MonacoEnvironment = {
 // Monaco requires literal colours rather than CSS variables. Keep these small
 // surface palettes aligned with App.css and appearanceThemes.css (tested).
 const surfaces = {
-  graphite: { name: "husk-graphite", background: "#101317", elevated: "#202730", foreground: "#e6eaf0", faint: "#7f8b99", border: "#262e37", scrollbar: "#343e49", selection: "#2a4560", cursor: "#a6cdeb" },
   carbon: { name: "glyph-carbon", background: "#101213", elevated: "#282c2d", foreground: "#e6e8e6", faint: "#8f9997", border: "#2a2e2f", scrollbar: "#393e3e", selection: "#304038", cursor: "#b4dbbe" },
   "pitch-black": { name: "husk-black", background: "#000000", elevated: "#0e1013", foreground: "#cdd2d8", faint: "#858d98", border: "#20242a", scrollbar: "#343b43", selection: "#1f2d3a", cursor: "#dfe3e8" },
-  light: { name: "husk-light", background: "#fafbfc", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5", selection: "#cfe0d5", cursor: "#26523c" },
+  light: { name: "husk-light", background: "#ffffff", elevated: "#ffffff", foreground: "#1b2530", faint: "#737f8c", border: "#dce2e8", scrollbar: "#c3ccd5", selection: "#cfe0d5", cursor: "#26523c" },
 } as const;
 
 function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity = 0): string {
@@ -52,7 +51,7 @@ function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity =
       "editor.background": bg,
       "editor.foreground": palette.foreground,
       // Each appearance selects and draws its cursor in its own family:
-      // Carbon green-grey, Graphite steel blue, AMOLED cool ink on black,
+      // Carbon green-grey, AMOLED cool ink on black,
       // Light a green-tinted paper (matching the terminal selection).
       "editor.selectionBackground": palette.selection,
       "editor.inactiveSelectionBackground": `${palette.selection}99`,
@@ -89,8 +88,8 @@ function defineEditorTheme(appearance: keyof typeof surfaces, wallpaperOpacity =
 }
 
 /** Wallpaper visibility affects only the dark canvas, never editor widgets. */
-export function defineHuskTheme(wallpaperOpacity = 0, darkTheme: Prefs["darkTheme"] = "graphite"): string {
-  const surface = darkTheme === "pitch-black" || darkTheme === "carbon" ? darkTheme : "graphite";
+export function defineHuskTheme(wallpaperOpacity = 0, darkTheme: Prefs["darkTheme"] = "carbon"): string {
+  const surface = darkTheme === "pitch-black" ? "pitch-black" : "carbon";
   return defineEditorTheme(surface, wallpaperOpacity);
 }
 
@@ -99,7 +98,6 @@ export function huskEditorTheme(prefs: Pick<Prefs, "theme" | "darkTheme" | "edit
   return prefs.theme === "light" ? "husk-light" : defineHuskTheme(prefs.editorWallpaperOpacity, prefs.darkTheme);
 }
 
-defineHuskTheme(0, "graphite");
 defineHuskTheme(0, "pitch-black");
 defineHuskTheme(0, "carbon");
 defineEditorTheme("light");

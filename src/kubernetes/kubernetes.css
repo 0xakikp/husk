@@ -1,6 +1,6 @@
 /* Kubernetes, on the shared scale (geometry.css) and the operational-panel
    treatment every infrastructure panel shares (see docker.css): a 44px header
-   whose title is row type at the strong weight, section headings in meta type
+   whose title is row type at the strong weight, section headings in small type
    at the strong weight, facts as a small secondary term over a row-type value,
    monospace values at small type, chip action buttons at control-md, fields on
    the field material, and banners that state their case in words beside a
@@ -104,8 +104,8 @@
 .k8s-overview > *, .k8s-stack > * { min-width: 0; }
 .k8s-overview > .k8s-wide, .k8s-overview > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .k8s-section { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
-/* Section headings: the sidebar heading voice, meta type at the strong weight. */
-.k8s-section > h3, .k8s-conditions > summary { color: var(--k8s-muted); font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0; }
+/* Section headings use the small reading size at strong weight. */
+.k8s-section > h3, .k8s-conditions > summary { color: var(--k8s-muted); font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans); letter-spacing: 0; }
 .k8s-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--k8s-edge); border-radius: var(--glyph-radius-sm); background: var(--k8s-panel); }
 .k8s-card.k8s-section { gap: 10px; }
 .k8s-pod-overview, .k8s-pod-column { display: grid; align-content: start; gap: 12px; min-width: 0; }
@@ -221,7 +221,7 @@
 .k8s-timeline li > div:first-child { font-size: var(--k8s-body-size); }
 .k8s-log-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .k8s-log-stack { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: stretch; }
-.k8s-log-view { display: flex; flex: 1; flex-direction: column; min-height: 320px; gap: 8px; }
+.k8s-log-view { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
 .k8s-log-view > :not(.k8s-code) { flex-shrink: 0; }
 .k8s-log-view > .k8s-code { flex: 1; min-height: 96px; max-height: none; }
 .k8s-log-tools { display: grid; align-items: start; gap: 8px; min-width: 0; }
@@ -245,7 +245,7 @@
 .k8s-browser .k8s-browse-tabs > button:hover { color: var(--foreground); }
 .k8s-browser .k8s-browse-tabs > button[aria-pressed="true"] { color: var(--foreground); font-weight: var(--glyph-weight-medium, 500); box-shadow: inset 0 -2px var(--glyph-accent, var(--primary)); }
 /* The sidebar heading voice (sentence case, no tracking), as in Remotes. */
-.k8s-browse-heading { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; padding-inline: var(--glyph-side-row-pad-inline, 8px); color: var(--glyph-secondary, var(--k8s-muted)); font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans); letter-spacing: 0; }
+.k8s-browse-heading { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; padding-inline: var(--glyph-side-row-pad-inline, 8px); color: var(--glyph-secondary, var(--k8s-muted)); font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans); letter-spacing: 0; }
 .k8s-count { color: var(--k8s-muted); font-size: inherit; font-weight: var(--glyph-weight-text, 400); }
 /* Browse rows are the shared sidebar rows (glyph.css "Sidebar rows"). */
 .k8s-browse-row { padding: var(--glyph-side-row-pad-block, 6px) var(--glyph-side-row-pad-inline, 8px); border-radius: var(--glyph-side-row-radius, var(--glyph-radius-sm)); transition: background-color var(--motion-fast) var(--motion-ease); }
@@ -261,7 +261,6 @@
 }
 @container k8s-content (min-width: 760px) {
   .k8s-check-content { grid-template-columns: minmax(0, .85fr) minmax(0, 1.35fr); gap: 20px; }
-  .k8s-log-view { min-height: 200px; }
   .k8s-log-tools { grid-template-columns: minmax(140px, 1fr) minmax(0, 1fr); }
   .k8s-pod-overview { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .k8s-pod-column .k8s-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -1108,7 +1108,7 @@ export function NotesView({
       {/* Pinned notes and recent activity stay separate from the folder tree:
           recents answer “what was I working on?”, browse answers “where is it?”. */}
       {!searchIsActive && !loading && (pinnedInfo.length > 0 || recentsInfo.length > 0) && (
-        <div className="mb-[14px] min-h-0 max-h-[45%] space-y-[14px] overflow-y-auto [scrollbar-width:thin]">
+        <div className="mb-[14px] min-h-0 max-h-[45%] space-y-[14px] overflow-y-auto glyph-scroll-region">
           {pinnedInfo.length > 0 && (
             <div className="flex flex-col gap-1">
               <div className="notes-section-heading flex items-center">
@@ -1133,7 +1133,7 @@ export function NotesView({
 
       {/* Tree / Search results */}
       <div
-        className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
+        className="min-h-0 flex-1 overflow-y-auto glyph-scroll-region"
         onContextMenu={(event) => {
           if ((event.target as HTMLElement).closest("[data-vault-item]")) return;
           const target = rootContextTarget();
@@ -1478,7 +1478,7 @@ export function NotesView({
                   </button>
                 </div>
               </div>
-              <div className="p-2 flex flex-col gap-1 overflow-y-auto [scrollbar-width:thin]">
+              <div className="p-2 flex flex-col gap-1 overflow-y-auto glyph-scroll-region">
                 {templates.map((t) => {
                   const isBuiltin = builtinTemplateIds.has(t.id);
                   return (
@@ -1565,7 +1565,7 @@ export function NotesView({
                   <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
                 </button>
               </div>
-              <div className="p-4 flex flex-col gap-3 overflow-y-auto [scrollbar-width:thin]">
+              <div className="p-4 flex flex-col gap-3 overflow-y-auto glyph-scroll-region">
                 <div className="flex flex-col gap-1">
                   <Label className="text-[11px] text-foreground font-medium">Label</Label>
                   <Input

@@ -1,5 +1,5 @@
 /* Glyph geometry: one scale for corners, edges, spacing, lift, focus, control
-   sizes and icons, shared by every appearance (Carbon, Graphite, AMOLED and
+   sizes and icons, shared by every appearance (Carbon, AMOLED and
    Light). Appearances supply materials in glyph.css; they never change shape.
 
    Corners follow the operator's guidance (2026-12-31): compact controls 4–6px,

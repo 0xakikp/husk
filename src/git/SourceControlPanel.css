@@ -2,7 +2,7 @@
 /* Source Control in Glyph: one column in three parts, the repository and
    its branch, the commit composer, and the staged and unstaged changes.
    Corners, edges, spacing and motion come from geometry.css and glyph.css,
-   so the four appearances and both densities follow, and every control
+   so the three appearances and both densities follow, and every control
    shows the shared focus ring (none is restated here). */
 .git-panel {
   --git-pad: var(--glyph-space-3, 12px);

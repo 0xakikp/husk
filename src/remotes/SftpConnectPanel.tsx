@@ -59,7 +59,7 @@ export function SftpConnectPanel({ reference, sessionKey, active, onConnected, o
       }
     } finally { if (current === request.current) setBusy(false); }
   };
-  return <div className="h-full overflow-auto bg-background p-4">
+  return <div className="glyph-scroll-region h-full overflow-auto bg-background p-4">
     <div className="mx-auto max-w-lg">
       <h2 className="mb-4 text-sm font-semibold">Browse remote files</h2>
       <CompactForm>

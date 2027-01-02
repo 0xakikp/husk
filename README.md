@@ -103,7 +103,7 @@ Save single commands and multi-step workflows with inputs. Before each run you s
 
 ### Appearance Studio
 
-Carbon, Graphite, Pitch Black (AMOLED) and Light, with fonts, terminal palettes, cursor and spacing, wallpapers and custom CSS. Every change previews live and is saved only when you apply it. New installations start in Carbon.
+Carbon, Pitch Black (AMOLED) and Light, with fonts, terminal palettes, cursor and spacing, wallpapers and custom CSS. Every change previews live and is saved only when you apply it. Carbon is the default. Saved Graphite selections open in Carbon with your accent, fonts and wallpaper preferences preserved.
 
 ### Home and first run
 

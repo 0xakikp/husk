@@ -5,7 +5,7 @@ import type { ITheme } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  prefs: { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "graphite" as "graphite" | "pitch-black" | "carbon", accentColor: "#11c700", background: { enabled: false } },
+  prefs: { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "carbon" as "pitch-black" | "carbon", accentColor: "#11c700", background: { enabled: false } },
   term: null as unknown,
   status: { state: "ready" },
 }));
@@ -49,7 +49,7 @@ async function render() { await act(async () => root.render(createElement(Termin
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  state.prefs = { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "graphite", accentColor: "#11c700", background: { enabled: false } };
+  state.prefs = { aiEnabled: false, terminalTheme: "husk", theme: "dark", darkTheme: "carbon", accentColor: "#11c700", background: { enabled: false } };
   rendererTheme = { background: "#0c0c0c", foreground: "#d4d4d4" };
   updateTheme = vi.fn((value: ITheme) => { rendererTheme = value; });
   clear = vi.fn(); write = vi.fn(); resize = vi.fn();
@@ -68,11 +68,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it("brings a retained xterm renderer into sync with its graphite wrapper without restarting or clearing it", async () => {
+it("brings a retained xterm renderer into sync with its carbon wrapper without restarting or clearing it", async () => {
   await render();
   expect(rendererTheme).toEqual(expectedTheme());
-  expect(rendererTheme.background).toBe("#101317");
-  expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#101317");
+  expect(rendererTheme.background).toBe("#101213");
+  expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#101213");
   expect(updateTheme).toHaveBeenCalledOnce();
   expect(createSession).toHaveBeenCalledOnce();
 });
@@ -106,9 +106,9 @@ it.each(["hacker", "ocean", "rose"])("preserves the selected %s palette and cust
   expect(rendererTheme.cursor).toBe("#a78bfa");
   expect(rendererTheme.background).toBe("#000000");
   const selected = rendererTheme.foreground;
-  state.prefs = { ...state.prefs, darkTheme: "graphite" };
+  state.prefs = { ...state.prefs, darkTheme: "carbon" };
   await render();
-  expect(rendererTheme.foreground).toBe("#e6eaf0");
+  expect(rendererTheme.foreground).toBe("#e6e8e6");
   state.prefs = { ...state.prefs, darkTheme: "pitch-black" };
   await render();
   expect(rendererTheme.foreground).toBe(selected);
@@ -120,7 +120,7 @@ it("updates light mode and wallpaper transparency together with the wrapper", as
   state.prefs = { ...state.prefs, theme: "light" };
   await render();
   expect(rendererTheme).toEqual(expectedTheme());
-  expect(rendererTheme.background).toBe("#fafbfc");
+  expect(rendererTheme.background).toBe("#ffffff");
   state.prefs = { ...state.prefs, background: { enabled: true } };
   await render();
   expect(rendererTheme).toEqual(expectedTheme());
@@ -128,7 +128,7 @@ it("updates light mode and wallpaper transparency together with the wrapper", as
   expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
   state.prefs = { ...state.prefs, background: { enabled: false } };
   await render();
-  expect(rendererTheme.background).toBe("#fafbfc");
+  expect(rendererTheme.background).toBe("#ffffff");
   expect(createSession).toHaveBeenCalledOnce();
 });
 
@@ -141,21 +141,22 @@ it("changes an existing terminal and its wrapper to Pitch Black, light and back 
   expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#000000");
   state.prefs = { ...state.prefs, theme: "light" };
   await render();
-  expect(rendererTheme.background).toBe("#fafbfc");
+  expect(rendererTheme.background).toBe("#ffffff");
   state.prefs = { ...state.prefs, theme: "dark" };
   await render();
   expect(rendererTheme.background).toBe("#000000");
-  state.prefs = { ...state.prefs, darkTheme: "graphite" };
+  state.prefs = { ...state.prefs, darkTheme: "carbon" };
   await render();
-  expect(rendererTheme.background).toBe("#101317");
+  expect(rendererTheme.background).toBe("#101213");
   expect(createSession).toHaveBeenCalledOnce();
 });
 
 it("switches a live terminal to Carbon's own palette without touching the personal cursor or the session", async () => {
   state.prefs.accentColor = "#a78bfa";
   state.prefs.terminalTheme = "rose";
+  state.prefs.darkTheme = "pitch-black";
   await render();
-  const graphite = { ...rendererTheme };
+  const pitchBlack = { ...rendererTheme };
   state.prefs = { ...state.prefs, darkTheme: "carbon" };
   await render();
   expect(rendererTheme).toEqual(expectedTheme());
@@ -163,11 +164,11 @@ it("switches a live terminal to Carbon's own palette without touching the person
   expect(container.querySelector<HTMLElement>(".terminal-host-wrap")!.style.backgroundColor).toBe("#101213");
   // Carbon's own ANSI family and foreground (theme identity), personal cursor kept.
   expect(rendererTheme.foreground).toBe("#e6e8e6");
-  expect(rendererTheme.green).not.toBe(graphite.green);
+  expect(rendererTheme.green).not.toBe(pitchBlack.green);
   expect(rendererTheme.cursor).toBe("#a78bfa");
-  state.prefs = { ...state.prefs, darkTheme: "graphite" };
+  state.prefs = { ...state.prefs, darkTheme: "pitch-black" };
   await render();
-  expect(rendererTheme).toEqual(graphite);
+  expect(rendererTheme).toEqual(pitchBlack);
   expect(createSession).toHaveBeenCalledOnce();
 });
 

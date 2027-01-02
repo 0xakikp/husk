@@ -3,7 +3,7 @@ import { BRAND } from "../brand/brand";
 // of turning each feature into another top-level category.
 export const SETTINGS_AREAS = [
   { id: "config", label: "General", description: "Startup, profile, and everyday behavior", section: "general", keywords: "workspace profile name workflow routine suggestions automation session" },
-  { id: "appearance", label: "Appearance", description: "Color, motion, and optional backgrounds", section: "appearance", keywords: "color opacity blur font custom css presets precision layout animations theme graphite pitch black" },
+  { id: "appearance", label: "Appearance", description: "Color, motion, and optional backgrounds", section: "appearance", keywords: "color opacity blur font custom css presets precision layout animations theme carbon pitch black" },
   { id: "terminal", label: "Terminal", description: "Text, cursor, and live scrollback", section: "terminal", keywords: "font shell output line height size welcome banner" },
   { id: "editor", label: "Editor & Files", description: "Code editing, browsing, and notes", section: "editor", keywords: "vim hidden minimap tab whitespace explorer notes" },
   { id: "languageServers", label: "Language servers", description: "Code intelligence, trusted folders, and running servers", section: "editor", keywords: "lsp language server rust-analyzer gopls pyright typescript kotlin clangd completion diagnostics definition references rename format trust folder" },
@@ -95,7 +95,7 @@ export function resolveSettingsArea(area: SettingsAreaId, target?: string): Sett
 // font, size, line height, weight and cursor also appear in the Studio, but
 // search sends them to their Terminal page rows so each has one result.
 const appearanceFields: [target: string, label: string, keywords: string][] = [
-  ["Theme", "Theme", "carbon graphite pitch black dark light surfaces material studio"],
+  ["Theme", "Theme", "carbon pitch black dark light surfaces material studio"],
   ["Accent", "Accent colour", "color highlight selection focus"],
   ["Terminal palette", "ANSI palette · Pitch Black", "terminal theme color colour glyph husk hacker ocean rose"],
   ["Interface font", "Interface font", "typeface typography geist inter system ui"],

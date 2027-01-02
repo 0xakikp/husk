@@ -158,7 +158,12 @@
   animation: husk-fade-in var(--glyph-change) var(--glyph-ease);
 }
 
-.sidebar-rail-tip { gap: 8px; }
+.sidebar-rail-tip { gap: 8px; overflow-wrap: anywhere; }
+/* Keep the dock glyphs at rest when motion is disabled. */
+:root[data-motion="off"] .sidebar-rail-button > svg { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root .sidebar-rail-button > svg { transform: none; }
+}
 
 /* Forced colours drop fills and hues: a system-colour edge marks the open
    destination instead. */

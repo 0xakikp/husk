@@ -8,6 +8,7 @@ import "./WorkspaceDock.css";
 export type WorkspaceDockProps = {
   containerRef: RefObject<HTMLDivElement | null>;
   terminalRoot: Pane;
+  contextSummary?: boolean;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   /** Effective body visibility, including temporary geometry constraints. */
@@ -60,7 +61,7 @@ function persistHeight(height: number) {
   catch { /* A storage restriction must not make the resize unusable. */ }
 }
 
-export function WorkspaceDock({ containerRef, terminalRoot, collapsed, onCollapsedChange, onExpandedChange, onUserCollapse, header, children }: WorkspaceDockProps) {
+export function WorkspaceDock({ containerRef, terminalRoot, contextSummary = false, collapsed, onCollapsedChange, onExpandedChange, onUserCollapse, header, children }: WorkspaceDockProps) {
   const paneRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const contentId = useId();
@@ -68,7 +69,7 @@ export function WorkspaceDock({ containerRef, terminalRoot, collapsed, onCollaps
   const [preferredHeight, setPreferredHeight] = useState(readHeight);
   const dragRef = useRef<Drag | null>(null);
   const collapseRequested = useRef(false);
-  const geometry = workspaceDockGeometry(availableHeight ?? 0, terminalRoot, preferredHeight);
+  const geometry = workspaceDockGeometry(availableHeight ?? 0, terminalRoot, preferredHeight, contextSummary);
   const expanded = !collapsed && !geometry.cramped;
   const renderedHeight = expanded ? geometry.height : WORKSPACE_DOCK_HEADER_HEIGHT;
   const layoutRef = useRef({ geometry, expanded });

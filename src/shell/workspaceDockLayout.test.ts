@@ -12,6 +12,13 @@ describe("workspace dock geometry", () => {
     expect(workspaceDockGeometry(400, leaf(1)).height).toBe(160);
   });
 
+  it("gives Context a compact default while respecting manual height and terminal space", () => {
+    expect(workspaceDockGeometry(800, leaf(1), null, true).height).toBe(184);
+    expect(workspaceDockGeometry(800, leaf(1), 247, true).height).toBe(247);
+    expect(workspaceDockGeometry(310, leaf(1), null, true).height).toBe(168);
+    expect(workspaceDockGeometry(300, leaf(1), null, true)).toMatchObject({ cramped: true, height: 32 });
+  });
+
   it("protects the terminal when persisted or dragged heights are too large", () => {
     const geometry = workspaceDockGeometry(600, leaf(1), 10000);
     expect(geometry.height).toBe(458);

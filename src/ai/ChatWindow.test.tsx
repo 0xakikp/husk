@@ -21,7 +21,7 @@ vi.mock("../settings/windowChrome", () => ({ applyWindowChrome: vi.fn() }));
 const base: ChatView = {
   name: "Synthetic chat", workspace: "/w/relay", input: "", busy: false, blocked: "", context: [], privacy: false, revision: 1,
   messages: [{ role: "user", content: "synthetic question" }, { role: "assistant", content: "synthetic answer" }],
-  chrome: { theme: "dark", darkTheme: "graphite", accentColor: "#9fd6a8", fontFamily: "iosevka", animationsEnabled: true },
+  chrome: { theme: "dark", darkTheme: "carbon", accentColor: "#9fd6a8", fontFamily: "iosevka", animationsEnabled: true },
   scope: "Pane · relay",
   model: { providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", source: "inherited", messages: 2 },
   models: [

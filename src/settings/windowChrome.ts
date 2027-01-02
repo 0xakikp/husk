@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { fontStack } from "../styles/fonts";
 import { applyMotionPreference, REDUCED_MOTION_QUERY } from "../styles/motion";
-import { type DarkTheme, type InterfaceFont, type Prefs } from "./preferences";
+import { type InterfaceFont, type Prefs } from "./preferences";
 import { useEffectivePrefs } from "./appearancePreview";
 
 /* Interface typefaces. "theme" removes the override so each theme keeps its
@@ -13,14 +13,12 @@ const INTERFACE_FONTS: Record<Exclude<InterfaceFont, "theme">, string> = {
   system: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
 };
 
-const DARK_THEMES: readonly DarkTheme[] = ["graphite", "pitch-black", "carbon"];
-
 /** Both the workspace and standalone Settings use the same live chrome. */
 export function applyWindowChrome(prefs: Prefs, target = document): void {
   const root = target.documentElement;
   applyMotionPreference(prefs.animationsEnabled, target);
   root.dataset.theme = prefs.theme;
-  root.dataset.darkTheme = DARK_THEMES.includes(prefs.darkTheme) ? prefs.darkTheme : "graphite";
+  root.dataset.darkTheme = prefs.darkTheme === "pitch-black" ? "pitch-black" : "carbon";
   // Every appearance gets the Glyph CORE treatment (glyph.css geometry, motion
   // and typography); data-glyph names the appearance so each one supplies its
   // own material tokens. Light is its own appearance, never an inverted dark.

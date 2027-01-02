@@ -126,7 +126,7 @@
 .precision-sidebar-panel .enode-git[data-git="!"] { color: var(--glyph-git-conflict, var(--destructive, currentColor)); }
 /* Folders take the neutral folder silver in every appearance (glyph.css,
    semantic colour): structure reads by shape and weight, and colour stays
-   for selection, Graphite's per-type file palette below and Git status.
+   for selection, file types and Git status.
    Pitch Black draws its folders the same way and keeps its file artwork
    (ExplorerEntryIcon.css). */
 .precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) {
@@ -153,20 +153,7 @@
 .precision-sidebar-panel :is(.edir, .enode.active) > .files-entry-name {
   font-weight: var(--glyph-weight-medium);
 }
-/* Keep the theme guard low-specificity so hover, Git and drop states win. */
-:where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel {
-  & .enode { color: color-mix(in srgb, var(--text) 65%, var(--text-muted)); }
-  & .enode:where(.edir) { color: var(--text); }
-  & .enode-caret { color: var(--text-muted); }
-  & .explorer-entry-icon {
-    color: #b5c2d0;
-    &:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-icon-folder, #b5c2d0); }
-    &:where([data-entry-icon="code"]) { color: #92cfc4; }
-    &:where([data-entry-icon="data"], [data-entry-icon="config"]) { color: #d6b780; }
-    &:where([data-entry-icon="image"]) { color: #c5afe2; }
-  }
-}
-/* Monochrome icons: Graphite's file palette gives way to the slate too. */
+/* Use the neutral file ink for monochrome icons. */
 :where(:root[data-icons="mono"]) .precision-sidebar-panel .explorer-entry-icon:where(:not([data-entry-icon="folder"], [data-entry-icon="folder-open"])) {
   color: var(--glyph-icon-neutral, var(--text-muted));
 }

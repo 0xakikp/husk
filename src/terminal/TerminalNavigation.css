@@ -27,10 +27,10 @@
 }
 .terminal-navigation button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .terminal-navigation button:focus-visible,
-.terminal-navigation input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.terminal-navigation input:focus-visible { outline: 2px solid var(--chrome-accent); outline-offset: 2px; }
 .terminal-navigation button:disabled { opacity: .4; cursor: default; }
 .terminal-navigation button[aria-expanded="true"],
-.terminal-navigation button[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.terminal-navigation button[aria-pressed="true"] { color: var(--chrome-accent); border-color: color-mix(in srgb, var(--chrome-accent) 45%, var(--border)); }
 .terminal-navigation button.terminal-navigation-icon { flex: 0 0 auto; width: 28px; height: 28px; min-height: 28px; padding: 0; font: 16px/1 var(--font-sans); }
 
 .terminal-navigation-tools {
@@ -56,26 +56,41 @@
 .terminal-host-wrap:hover .terminal-navigation-tools,
 .terminal-navigation.is-revealed .terminal-navigation-tools,
 .terminal-navigation:focus-within .terminal-navigation-tools { opacity: 1; }
-.terminal-navigation-track { position: absolute; inset: 6px 10px; border-radius: var(--glyph-radius-sm); background: var(--border-2); pointer-events: none; }
-/* Keep the grab area generous, but the resting thumb neutral and slim. Only
-   interacting with the rail changes its emphasis, never hovering the terminal. */
+.terminal-navigation-track {
+  position: absolute;
+  inset: 6px 10px;
+  background: var(--glyph-scroll-track);
+  pointer-events: none;
+}
 .terminal-navigation-thumb {
   position: absolute;
   left: 50%;
-  width: 4px;
+  width: var(--glyph-scroll-width);
   transform: translateX(-50%);
-  border-radius: var(--glyph-radius-sm);
-  background: color-mix(in srgb, var(--text-muted) 80%, var(--bg-elev));
-  transition: background-color 120ms;
+  border-radius: var(--glyph-scroll-radius);
+  background: var(--glyph-scroll-thumb);
+  transition: width var(--glyph-scroll-duration), background-color var(--glyph-scroll-duration);
 }
-.terminal-navigation-rail:hover .terminal-navigation-thumb { background: var(--text-muted); }
+.terminal-navigation-rail[data-scrollback] .terminal-navigation-thumb { background: var(--glyph-scroll-hover); }
+.terminal-navigation-rail:hover .terminal-navigation-thumb {
+  width: var(--glyph-scroll-width-hover);
+  background: var(--glyph-scroll-hover);
+}
 .terminal-navigation-rail:has(.terminal-navigation-range[data-dragging="true"]) .terminal-navigation-thumb,
 .terminal-navigation-rail:has(.terminal-navigation-range:focus-visible) .terminal-navigation-thumb {
-  background: color-mix(in srgb, var(--accent) 35%, var(--text-muted));
+  width: var(--glyph-scroll-width-hover);
+  background: var(--glyph-scroll-active);
 }
-.terminal-navigation-origin { position: absolute; left: -3px; width: 9px; height: 2px; background: var(--text); }
-.terminal-navigation-mark { position: absolute; left: -2px; width: 7px; height: 1px; background: var(--text-faint); }
-.terminal-navigation-mark.is-failed { background: var(--danger, #f87171); }
+/* A separate lane inside the grab target keeps the thumb clear of retained
+   command starts, failures and the original viewport in preview mode. */
+.terminal-navigation-mark, .terminal-navigation-origin {
+  position: absolute;
+  right: calc(50% + 5px);
+  border-radius: var(--glyph-scroll-radius);
+}
+.terminal-navigation-mark { width: 2px; height: 2px; background: var(--glyph-scroll-mark); }
+.terminal-navigation-mark.is-failed { width: 3px; height: 4px; background: var(--glyph-status-danger, var(--danger)); }
+.terminal-navigation-origin { width: 3px; height: 6px; background: var(--text-strong); }
 .terminal-navigation-range {
   position: absolute;
   inset: 0;
@@ -88,7 +103,7 @@
   cursor: default;
   touch-action: none;
 }
-.terminal-navigation-rail:has(.terminal-navigation-range:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--glyph-radius-sm); }
+.terminal-navigation-rail:has(.terminal-navigation-range:focus-visible) { outline: 2px solid var(--chrome-accent); outline-offset: -2px; border-radius: var(--glyph-radius-sm); }
 .terminal-navigation.is-peeking .terminal-navigation-range { cursor: ns-resize; }
 
 .terminal-navigation-card {
@@ -111,14 +126,7 @@
 .terminal-navigation-card,
 .terminal-navigation-command-list {
   overscroll-behavior: contain;
-  /* Help and command lists must remain visibly scrollable in small splits. */
-  scrollbar-width: thin !important;
-  scrollbar-color: var(--border-2) transparent;
 }
-.terminal-navigation-card::-webkit-scrollbar,
-.terminal-navigation-command-list::-webkit-scrollbar { display: block !important; width: 5px !important; }
-.terminal-navigation-card::-webkit-scrollbar-thumb,
-.terminal-navigation-command-list::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: var(--glyph-radius-md); }
 .terminal-navigation-card-heading strong { min-width: 0; color: var(--text-strong); font-size: 12px; font-weight: 600; }
 .terminal-navigation-card-heading > span { flex-shrink: 0; color: var(--text-muted); font-size: 11.5px; }
 .terminal-navigation-card p { margin: 6px 0; }
@@ -126,7 +134,7 @@
 .terminal-navigation-muted { color: var(--text-muted); font-size: 11.5px; }
 .terminal-navigation-warning { color: var(--warning, #eab308); }
 .terminal-navigation-preview { pointer-events: none; }
-.terminal-navigation-preview .terminal-navigation-card-heading strong { color: var(--accent); }
+.terminal-navigation-preview .terminal-navigation-card-heading strong { color: var(--chrome-accent); }
 .terminal-navigation-preview pre { max-height: 13em; margin: 7px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--font-mono); color: var(--text); }
 .terminal-navigation-preview-tip { padding-top: 7px; border-top: 1px solid var(--border); color: var(--text); }
 .terminal-navigation-hint { width: min(295px, calc(100% - 39px)); }
@@ -149,12 +157,12 @@
 }
 .terminal-navigation-command-list { min-height: 0; overflow: auto; }
 .terminal-navigation button.terminal-navigation-command { display: flex; justify-content: space-between; width: 100%; min-height: 29px; border-color: transparent; text-align: left; color: var(--text); }
-.terminal-navigation button.terminal-navigation-command[aria-current="location"] { background: color-mix(in srgb, var(--accent) 8%, var(--bg-elev)); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+.terminal-navigation button.terminal-navigation-command[aria-current="location"] { background: color-mix(in srgb, var(--chrome-accent) 8%, var(--bg-elev)); border-color: color-mix(in srgb, var(--chrome-accent) 25%, var(--border)); }
 .terminal-navigation-command-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-navigation-failure { flex-shrink: 0; color: var(--danger, #f87171); font-size: 11.5px; }
 .terminal-navigation-bottom { position: absolute; bottom: 7px; right: 27px; max-width: calc(100% - 37px); display: grid; justify-items: end; gap: 5px; }
 .terminal-navigation-return { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
-.terminal-navigation button.terminal-navigation-latest { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
+.terminal-navigation button.terminal-navigation-latest { border-color: color-mix(in srgb, var(--chrome-accent) 40%, var(--border)); color: var(--chrome-accent); }
 .terminal-navigation-new { font-size: 11.5px; }
 .terminal-navigation-notice { display: flex; align-items: center; gap: 5px; max-width: 340px; padding: 4px 5px 4px 8px; border: 1px solid var(--border-2); border-radius: var(--glyph-radius-sm); background: var(--bg-elev); color: var(--text-muted); font-size: 11.5px; pointer-events: auto; overflow-wrap: anywhere; }
 .terminal-navigation-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -205,3 +213,14 @@
 }
 .xterm .terminal-command-block.is-failed { background: color-mix(in oklab, var(--destructive) 70%, transparent) !important; }
 @media (forced-colors: active) { .xterm .terminal-command-block.is-failed { background: CanvasText !important; } }
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .terminal-navigation-thumb { width: var(--glyph-scroll-width-hover); }
+}
+@media (forced-colors: active) {
+  .terminal-navigation-thumb, .terminal-navigation-mark, .terminal-navigation-origin {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .terminal-navigation-mark.is-failed, .terminal-navigation-origin { background: Highlight; }
+}

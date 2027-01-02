@@ -14,11 +14,17 @@ function luminance(hex: string): number {
 }
 
 describe("Pitch Black surface tokens", () => {
-  it("is opt-in and requires dark mode, without selector overrides that leak into light or graphite", () => {
-    const selectors = Array.from(css.matchAll(/([^{}]+)\{[^{}]*\}/g), match => match[1].trim());
-    expect(selectors.length).toBeGreaterThan(1);
-    for (const selector of selectors) expect(selector.startsWith(':root[data-theme="dark"][data-dark-theme="pitch-black"]')).toBe(true);
-    expect(css.trim().startsWith(':root[data-theme="dark"][data-dark-theme="pitch-black"] {')).toBe(true);
+  it("is opt-in and requires dark mode, without selector overrides that leak into light or carbon", () => {
+    const paletteScope = ':root[data-theme="dark"][data-dark-theme="pitch-black"]';
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    expect(blocks[0][1].trim()).toBe(paletteScope);
+    // The tab material is shared with nested Studio previews. All other
+    // palette declarations belong exclusively to the opted-in black theme.
+    for (const [, selector, body] of blocks) {
+      if (selector.trim() === paletteScope) continue;
+      expect(selector.trim()).toMatch(/^\[data-glyph(?:="(?:pitch-black|light)")?\]$/);
+      expect(body.trim()).toMatch(/^--tab-selected-surface:[^;]+;$/);
+    }
     expect(tokens).not.toHaveProperty("--accent");
     expect(tokens).not.toHaveProperty("--font-mono");
     expect(tokens).not.toHaveProperty("--chrome-accent");
@@ -29,7 +35,7 @@ describe("Pitch Black surface tokens", () => {
     expect(luminance(resolve("--text-strong"))).toBeLessThan(luminance("#f2f5f8"));
     expect(luminance(resolve("--border"))).toBeLessThan(luminance("#262b31"));
     expect(tokens["--pitch-selection"]).toBe("color-mix(in srgb, var(--chrome-accent) 8%, var(--bg))");
-    expect(css).toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{\s*--tab-selected-surface: color-mix\(in srgb, var\(--text\) 13%, var\(--bg\)\);/);
+    expect(css).toMatch(/\[data-glyph="pitch-black"\] \{\s*--tab-selected-surface: color-mix\(in srgb, var\(--text\) 13%, var\(--bg\)\);/);
     expect(css).not.toMatch(/box-shadow|text-shadow|filter|animation|--accent\s*:/);
     expect(css).not.toContain(".files-entry-name");
   });

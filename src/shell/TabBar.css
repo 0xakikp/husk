@@ -4,7 +4,7 @@
      shared width, rather than one per title, keeps every tab in place when a
      terminal retitles itself or a tab becomes active. */
   --husk-tab-width: 184px;
-  --husk-tab-min-width: 128px;
+  --husk-tab-min-width: 116px;
   box-sizing: border-box;
   flex: 0 0 32px;
   width: 100%;
@@ -49,15 +49,15 @@
   min-width: 0;
   max-width: 152px;
 }
-.husk-tab-main { padding-left: 14px; }
-.husk-tab-chip { padding-right: 14px; }
+.husk-tab-main { padding-left: 10px; column-gap: 4px; }
+.husk-tab-chip { padding-right: 12px; }
 /* The close button keeps the same place at the end of every tab, shown or not. */
-.husk-tab-chip[data-closable="true"] { padding-right: 5px; }
+.husk-tab-chip[data-closable="true"] { padding-right: 2px; }
 .husk-tab-rename { padding: 0 14px; }
 /* Observed state after the title, as in CORE: a running command in the
    accent, unsaved text in the tab's own colour, a ring for a file deleted on
    disk. A pinned tab keeps the dot's room inside its end padding, so its
-   width is the same with or without one (main's 6px gap + 8px = 14px). */
+   width is the same with or without one (main's 4px gap + 8px). */
 .husk-tab-state {
   display: flex;
   flex: 0 0 8px;
@@ -267,8 +267,14 @@
 .husk-tab-action-pair { display: inline-grid; justify-items: center; }
 .husk-tab-action-pair > * { grid-area: 1 / 1; }
 .husk-tab-action:focus-visible { outline: 2px solid var(--chrome-accent, var(--accent)); outline-offset: -2px; }
-@media (max-width: 760px) {
-  .husk-tab-action:not(.husk-tab-action-icon) { padding: 0 5px; }
+/* The available well width also changes with a docked sidebar. In a tight
+   well keep every action and its accessible name in a stable square slot. */
+.husk-tab-compact-icon { display: none; }
+@container precision-workspace (max-width: 1060px) {
+  .husk-tab-action { width: 28px; padding: 0; }
+  .husk-tab-actions-reserve .husk-tab-action { overflow: hidden; }
+  .husk-tab-action-label { display: none; }
+  .husk-tab-compact-icon { display: block; }
 }
 /* Focus Mode (FOCUS_MODE.md): the bar is the window's only chrome, so it
    carries the drag region and, on macOS, leaves the traffic lights the title
@@ -284,7 +290,6 @@
    ends. Focus Mode replaces this row with the native drag region. */
 :root[data-glyph] .husk-tab-bar:not([data-focus-mode]) {
   --tab-strip-height: calc(var(--glyph-control-md) + var(--glyph-space-2));
-  --tab-selected-surface: color-mix(in srgb, var(--glyph-text) 16%, var(--glyph-raised));
   align-self: stretch;
   flex-basis: var(--tab-strip-height);
   width: auto;
@@ -300,9 +305,6 @@
 }
 :root[data-glyph][data-density="compact"] .husk-tab-bar:not([data-focus-mode]) {
   margin-top: 6px;
-}
-:root[data-glyph="light"] .husk-tab-bar:not([data-focus-mode]) {
-  --tab-selected-surface: var(--glyph-raised);
 }
 :root[data-glyph] :is(.husk-tab-chip, .husk-tab-rename) {
   /* Leave the same inset on all four sides of the selected surface. */
@@ -324,7 +326,7 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--tab-selected-surface);
-  box-shadow: inset 0 0 0 1px var(--glyph-edge), inset 0 1px 0 var(--glyph-edge);
+  box-shadow: inset 0 1px 0 var(--glyph-edge);
   opacity: 0;
   transform: scale(.98);
   transition: opacity var(--glyph-change) var(--glyph-ease),
@@ -355,7 +357,9 @@
   width: var(--glyph-control-md);
 }
 :root[data-glyph] .husk-tab-bar .husk-tab-overflow { font-size: var(--glyph-type-small); }
-:root[data-glyph] :is(.husk-tab-actions, .husk-tab-actions-reserve) { gap: var(--glyph-space-1); }
+:root[data-glyph] :is(.husk-tab-actions, .husk-tab-actions-reserve) { gap: 2px; }
+:root[data-glyph] .husk-tab-action:active,
+:root[data-glyph] .husk-tab-bar :is(.husk-tab-new, .husk-tab-overflow):active { background: var(--glyph-selection); }
 :root[data-glyph] .husk-tab-action[aria-pressed="true"] {
   background: var(--glyph-selection);
   color: var(--chrome-accent);

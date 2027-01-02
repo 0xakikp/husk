@@ -25,7 +25,15 @@ beforeEach(() => {
 });
 
 describe("versioned settings backup", () => {
-  it.each(["graphite", "pitch-black"] as const)("round-trips the %s dark theme in preferences and custom appearance presets", (darkTheme) => {
+  it("reads Graphite preferences and sparse custom presets from an existing backup", () => {
+    const prefs = { darkTheme: "graphite", theme: "light", accentColor: "#4567ab", terminalFontSize: 17 };
+    const preset = { id: "custom:old", name: "Saved", prefs: { darkTheme: "graphite", aiMiniOpacity: 65 } };
+    const restored = parseSettingsBackup({ ...backup(), preferences: prefs, appearancePresets: [preset] });
+    expect(restored.preferences).toEqual({ ...prefs, darkTheme: "carbon" });
+    expect(restored.appearancePresets[0].prefs).toEqual({ ...preset.prefs, darkTheme: "carbon" });
+  });
+
+  it.each(["carbon", "pitch-black"] as const)("round-trips the %s dark theme in preferences and custom appearance presets", (darkTheme) => {
     const doc = document();
     doc.preferences.theme = "light";
     doc.preferences.darkTheme = darkTheme;

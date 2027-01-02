@@ -35,13 +35,13 @@ it("uses neutral theme surfaces for Git menus and expanded diffs", () => {
   expect(expanded).toContain("box-shadow: var(--elev-3)");
 });
 
-it("gives additions and deletions readable ink on graphite, black and light surfaces", () => {
+it("gives additions and deletions readable ink on carbon, black and light surfaces", () => {
   const source = css("GitDiffView");
   const light = source.match(/\[data-theme="light"\] \.git-diff-view\s*\{([^}]+)\}/)![1];
   const dark = source.match(/\.git-diff-view\s*\{([^}]+)\}/)![1];
   const rgb = (hex: string) => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
   const luminance = (values: number[]) => values.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-  for (const [block, surface] of [[dark, "#101317"], [dark, "#000000"], [light, "#fafbfc"]]) {
+  for (const [block, surface] of [[dark, "#101213"], [dark, "#000000"], [light, "#ffffff"]]) {
     for (const token of ["addition", "deletion"]) {
       const ink = rgb(block.match(new RegExp(`--git-${token}: (#[0-9a-f]{6})`))![1]);
       const background = rgb(surface).map((value, index) => value * .92 + ink[index] * .08);

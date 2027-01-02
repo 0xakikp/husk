@@ -50,7 +50,7 @@ it("marks the current note without an edge stripe and draws Notes folders with t
 
 it("lines the Files tree's columns up with the Working Set's and every sidebar's row inset", () => {
   const explorer = read("../explorer/FileExplorer.tsx");
-  expect(explorer).toContain("const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + ${depth * 12}px)` });");
+  expect(explorer).toContain("const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${depth * 12}px, 30%))` });");
   expect(explorer.match(/treeIndent\(depth\)/g)).toHaveLength(2);
   const set = read("../explorer/WorkingSet.css");
   // The inset + a 12px caret + 6px gap - 2px: a root file's icon 16px past the inset.
@@ -78,17 +78,15 @@ it("ends tree rows with the Working Set's status column and shares its git colou
   expect(read("../explorer/FileExplorer.tsx")).toContain('const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };');
 });
 
-it("draws folders in the neutral folder silver in every appearance, leaving Graphite's file palette and Pitch Black's file artwork", () => {
+it("draws folders in the neutral folder silver in every appearance, with coloured file artwork in Pitch Black", () => {
   expect(rule(host, '.precision-sidebar-panel .explorer-entry-icon:where([data-entry-icon="folder"], [data-entry-icon="folder-open"])'))
     .toContain("color: var(--glyph-icon-folder, var(--text-muted));");
   // Files are slate, brightening on the selected row; no accent tint on icons.
   expect(rule(host, ".precision-sidebar-panel .explorer-entry-icon")).toContain("color: var(--glyph-icon-neutral, var(--text-muted));");
   expect(host).not.toMatch(/explorer-entry-icon[^{]*\{[^}]*--glyph-accent/);
-  expect(host).toContain(':where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel');
-  expect(host).toContain('&:where([data-entry-icon="folder"], [data-entry-icon="folder-open"]) { color: var(--glyph-icon-folder');
   // No folder rule anywhere in the sidebar takes the Files hue: that hue names the destination, not folders.
   expect(host).not.toMatch(/folder[^{}]*\{[^{}]*--glyph-hue-files/);
-  // Monochrome turns Graphite's per-type palette slate as well.
+  // Monochrome uses slate file icons.
   expect(host).toContain(':where(:root[data-icons="mono"]) .precision-sidebar-panel .explorer-entry-icon');
   expect(read("../explorer/ExplorerEntryIcon.css")).toContain(':root[data-theme="dark"][data-dark-theme="pitch-black"] .explorer-entry-color');
 });

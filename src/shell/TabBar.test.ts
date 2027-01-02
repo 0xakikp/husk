@@ -253,6 +253,27 @@ it("navigates labeled tabs without activating terminals until Enter or Space is 
   expect(props.onSelectTerm).not.toHaveBeenCalled();
 });
 
+it.each([1, 3, 6, 10])("keeps the selected tab keyboard-reachable among %i mixed tabs", async (count) => {
+  const hasFileAndAsk = count >= 3;
+  const settingsOpen = count >= 6;
+  const terminals = count - (hasFileAndAsk ? 2 : 0) - Number(settingsOpen);
+  const longTitle = "Development shell for the local integration workspace";
+  const fileName = "WorkspaceIntegrationConfiguration.tsx";
+  const props = tabBarProps({
+    termTabs: crowdedTabBarProps().termTabs.slice(0, terminals).map((tab) => ({ ...tab, title: longTitle })),
+    openFiles: hasFileAndAsk ? [{ path: "/fixture/" + fileName, name: fileName }] : [],
+    settingsOpen,
+    aiOpen: hasFileAndAsk,
+    active: hasFileAndAsk ? { kind: "ai" } : { kind: "term", id: 1 },
+  });
+  await act(async () => root.render(createElement(TabBar, props)));
+  const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+  expect(tabs).toHaveLength(count);
+  expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual(tabs.filter((tab) => tab.getAttribute("aria-selected") === "true"));
+  expect(tabs.find((tab) => tab.tabIndex === 0)?.getAttribute("aria-label")).toBe(hasFileAndAsk ? BRAND.ask : longTitle);
+  if (hasFileAndAsk) expect(tabs.some((tab) => tab.getAttribute("aria-label") === fileName)).toBe(true);
+});
+
 it("keeps a tab stop when the active auxiliary view does not own a workspace tab", async () => {
   await act(async () => root.render(createElement(TabBar, tabBarProps({ active: { kind: "git-graph" } }))));
   const tab = container.querySelector<HTMLElement>('[role="tab"]')!;
@@ -479,8 +500,9 @@ it("insets the strip inside the well and fades the selected surface without movi
     "padding: 2px", "border-radius: var(--glyph-radius-lg)", "background: var(--glyph-island-nav",
   ]) expect(bar).toContain(declaration);
   expect(rule(':root[data-glyph][data-density="compact"] .husk-tab-bar:not([data-focus-mode])')).toContain("margin-top: 6px");
-  const paper = rule(':root[data-glyph="light"] .husk-tab-bar:not([data-focus-mode])');
-  expect(paper).toContain("--tab-selected-surface: var(--glyph-raised)");
+  const materials = readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8");
+  expect(materials).toContain('[data-glyph="light"] { --tab-selected-surface: var(--glyph-raised); }');
+  expect(materials).toContain("--tab-selected-surface: color-mix(in srgb, var(--chrome-accent) 11%, var(--glyph-raised))");
   expect(bar).not.toContain("var(--tab-color)");
   const material = rule(":root[data-glyph] .husk-tab-chip::before");
   for (const declaration of [
@@ -620,7 +642,8 @@ function mockStripLayout(layout: { clientWidth: number; scrollWidth: number }) {
     return box(0, 0);
   });
   return (strip: HTMLElement) => Object.defineProperties(strip, {
-    clientWidth: { get: () => layout.clientWidth, configurable: true },
+    // The navigator consumes a fixed slot in the flex row only while mounted.
+    clientWidth: { get: () => layout.clientWidth + (strip.parentElement?.querySelector(".husk-tab-overflow") ? 0 : 46), configurable: true },
     scrollWidth: { get: () => layout.scrollWidth, configurable: true },
   });
 }
@@ -659,18 +682,21 @@ it("signposts tabs out of view: fades on the hidden sides, and a count that open
     await act(async () => control()!.click());
     expect(onShowAllTabs).toHaveBeenCalledOnce();
 
-    // Tabs that would fit only without the control keep it: it never flips.
+    // Removing the control gives the last tab enough room; the navigator
+    // releases its slot even if the tabs cannot fit beside it.
     layout.scrollWidth = layout.clientWidth + 30;
     strip.scrollLeft = 0;
     await act(async () => root.render(createElement(TabBar, { ...props })));
-    expect(control()).not.toBeNull();
-    // Once they fit beside it, it goes, and so do the fades.
+    expect(control()).toBeNull();
+    expect(strip.dataset.overflowRight).toBeUndefined();
+    // Further growth leaves both the control and the fades off.
     layout.scrollWidth = layout.clientWidth;
     await act(async () => root.render(createElement(TabBar, { ...props })));
     expect(control()).toBeNull();
     expect(strip.dataset.overflowRight).toBeUndefined();
     // Overflow by less than half a tab: the control returns without a count.
-    layout.scrollWidth = layout.clientWidth + 2;
+    layout.clientWidth = 2800;
+    layout.scrollWidth = layout.clientWidth + 48;
     await act(async () => root.render(createElement(TabBar, { ...props })));
     expect(control()!.textContent).toBe("");
     // The running tab is in view now, so the control no longer flags it.

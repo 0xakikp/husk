@@ -102,22 +102,38 @@ describe("default appearance for new and existing profiles", () => {
     expect(preferencesForNativeConfig(validatePreferences({})).darkTheme).toBe("carbon");
   });
 
-  it("keeps Graphite for a profile saved without a dark surface", () => {
-    expect(validatePreferences({ userName: "Alex" }).darkTheme).toBe("graphite");
-    expect(validatePreferences({ hasSeenWelcome: true }).darkTheme).toBe("graphite");
-    expect(validatePreferences({ theme: "light" })).toMatchObject({ theme: "light", darkTheme: "graphite" });
+  it("keeps Carbon for a profile saved without a dark surface", () => {
+    expect(validatePreferences({ userName: "Alex" }).darkTheme).toBe("carbon");
+    expect(validatePreferences({ hasSeenWelcome: true }).darkTheme).toBe("carbon");
+    expect(validatePreferences({ theme: "light" })).toMatchObject({ theme: "light", darkTheme: "carbon" });
   });
 
-  it.each(["graphite", "pitch-black", "carbon"] as const)("keeps an explicit %s on new and existing profiles", (darkTheme) => {
+  it.each(["pitch-black", "carbon"] as const)("keeps an explicit %s on new and existing profiles", (darkTheme) => {
     expect(validatePreferences({ darkTheme }).darkTheme).toBe(darkTheme);
     expect(validatePreferences({ darkTheme, userName: "Alex", theme: "light" }).darkTheme).toBe(darkTheme);
   });
 });
 
 describe("Precision appearance compatibility", () => {
-  it.each([undefined, null, "dark", "oled", 1, false, {}])("defaults missing or invalid dark surface %j to graphite", (darkTheme) => {
+  it.each([undefined, null, "dark", "oled", 1, false, {}])("defaults missing or invalid dark surface %j to carbon", (darkTheme) => {
     expect(validatePreferences({ darkTheme, theme: "light", accentColor: "#445566", fontFamily: "fira" }))
-      .toMatchObject({ darkTheme: "graphite", theme: "light", accentColor: "#445566", fontFamily: "fira" });
+      .toMatchObject({ darkTheme: "carbon", theme: "light", accentColor: "#445566", fontFamily: "fira" });
+  });
+
+  it("migrates only the retired dark surface when hydrating a native profile", () => {
+    const original = getPrefs();
+    const saved = validatePreferences({
+      ...original, theme: "light", darkTheme: "carbon", accentColor: "#4567ab", fontFamily: "fira",
+      terminalFontSize: 17, terminalCursorStyle: "bar", interfaceDensity: "compact", aiMiniOpacity: 63,
+      background: { ...original.background, enabled: true, opacity: 61, path: "/fixture/wall.png" },
+    });
+    try {
+      hydratePrefsFromNative({ ...saved, darkTheme: "graphite" }, saved.aiAgents);
+      expect(getPrefs()).toEqual(saved);
+      expect(preferencesForNativeConfig().darkTheme).toBe("carbon");
+    } finally {
+      hydratePrefsFromNative(original, original.aiAgents);
+    }
   });
 
   it("retains the dark variant through light mode and native configuration hydration", () => {
@@ -131,8 +147,8 @@ describe("Precision appearance compatibility", () => {
       expect(getPrefs()).toMatchObject({ theme: "light", darkTheme: "pitch-black" });
       setPrefs({ theme: "dark" });
       expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
-      setPrefs({ darkTheme: "graphite" });
-      expect(preferencesForNativeConfig().darkTheme).toBe("graphite");
+      setPrefs({ darkTheme: "carbon" });
+      expect(preferencesForNativeConfig().darkTheme).toBe("carbon");
     } finally {
       hydratePrefsFromNative(original, original.aiAgents);
     }

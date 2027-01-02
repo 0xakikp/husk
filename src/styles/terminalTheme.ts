@@ -171,16 +171,16 @@ export function buildTerminalTheme(
   dark: boolean,
   transparentBg?: boolean,
   accentColor?: string,
-  darkTheme: DarkTheme = "graphite",
+  darkTheme: DarkTheme = "carbon",
 ): ITheme {
   const accent = accentColor || "#11c700";
 
   if (!dark) {
     // Light: ink on paper, a green-tinted paper selection, white cursor ink.
     return {
-      background: transparentBg ? "rgba(0,0,0,0)" : "#fafbfc",
+      background: transparentBg ? "rgba(0,0,0,0)" : "#ffffff",
       foreground: "#1b2530",
-      cursor: readableCursor(accent, "#fafbfc", "#1b2530"),
+      cursor: readableCursor(accent, "#ffffff", "#1b2530"),
       cursorAccent: "#ffffff",
       selectionBackground: "#cfe0d5",
       selectionForeground: "#101a25",
@@ -188,9 +188,7 @@ export function buildTerminalTheme(
     };
   }
 
-  const pitchBlack = darkTheme === "pitch-black";
-  const palette = pitchBlack && Object.prototype.hasOwnProperty.call(ANSI_PALETTES, preset) ? preset : "husk";
-  if (darkTheme === "carbon") {
+  if (darkTheme !== "pitch-black") {
     return {
       background: transparentBg ? "rgba(0,0,0,0)" : "#101213",
       foreground: "#e6e8e6",
@@ -201,15 +199,16 @@ export function buildTerminalTheme(
       ...CARBON_ANSI,
     };
   }
-  const background = pitchBlack ? "#000000" : "#101317";
-  const amoledDefault = pitchBlack && palette === "husk";
+  const background = "#000000";
+  const palette = Object.prototype.hasOwnProperty.call(ANSI_PALETTES, preset) ? preset : "husk";
+  const amoledDefault = palette === "husk";
   const foreground = amoledDefault ? AMOLED_HUSK.foreground : TERMINAL_THEME_PRESETS[palette].fg;
   return {
     background: transparentBg ? "rgba(0,0,0,0)" : background,
     foreground,
     cursor: readableCursor(accent, background, foreground),
-    cursorAccent: pitchBlack ? "#000000" : "#0a0a0a",
-    selectionBackground: pitchBlack ? "rgba(205, 210, 216, 0.18)" : "rgba(200, 205, 220, 0.15)",
+    cursorAccent: background,
+    selectionBackground: "rgba(205, 210, 216, 0.18)",
     selectionForeground: "#ffffff",
     ...ANSI_PALETTES[palette],
     ...(amoledDefault ? { black: AMOLED_HUSK.black, brightBlack: AMOLED_HUSK.brightBlack } : {}),

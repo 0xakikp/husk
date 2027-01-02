@@ -1,4 +1,4 @@
-// Theme identity parity: Carbon, Graphite, AMOLED (Pitch Black) and Light each
+// Theme identity parity: Carbon, AMOLED (Pitch Black) and Light each
 // resolve the full Glyph material set used by the CORE shell and Ask Glyph,
 // with readable text for every pairing those surfaces actually render.
 import { readFileSync } from "node:fs";
@@ -16,7 +16,7 @@ function block(css: string, selector: string): Record<string, string> {
   return read(css.slice(start, css.indexOf("}", start)));
 }
 
-const APPEARANCES = ["carbon", "graphite", "pitch-black", "light"] as const;
+const APPEARANCES = ["carbon", "pitch-black", "light"] as const;
 type Appearance = (typeof APPEARANCES)[number];
 const base = block(glyph, "[data-glyph]");
 const chromeAccent = (appearance: Appearance) =>
@@ -145,7 +145,6 @@ describe("Glyph appearance identity", () => {
     const precision = strip(readFileSync(new URL("../shell/Precision.css", import.meta.url), "utf8"));
     const legacy: Record<Appearance, Record<string, string>> = {
       carbon: { ...block(app, ":root"), ...block(carbon, ':root[data-theme="dark"][data-dark-theme="carbon"]') },
-      graphite: block(app, ":root"),
       "pitch-black": { ...block(app, ":root"), ...block(themes, ':root[data-theme="dark"][data-dark-theme="pitch-black"]') },
       light: { ...block(app, ":root"), ...block(app, ':root[data-theme="light"]') },
     };
@@ -182,7 +181,7 @@ describe("Glyph appearance identity", () => {
   });
 
   it("lets the personal accent reach accent-derived tokens outside Carbon", () => {
-    for (const appearance of ["graphite", "pitch-black", "light"] as const) {
+    for (const appearance of ["pitch-black", "light"] as const) {
       const green = tokens(appearance, "#11c700");
       const blue = tokens(appearance, "#3b82f6");
       expect(resolve(green["--glyph-accent"], green)).not.toBe(resolve(blue["--glyph-accent"], blue));

@@ -45,10 +45,10 @@ const BUILTIN: AppearancePreset[] = [
   {
     id: "husk",
     name: "Precision",
-    description: "the original design — graphite, sage accents, system mono, spacious terminal rows",
+    description: "Carbon surfaces, sage accents, system mono, spacious terminal rows",
     prefs: {
       theme: "dark",
-      darkTheme: "graphite",
+      darkTheme: "carbon",
       accentColor: "#95c4a5",
       fontFamily: "system",
       terminalFontSize: 13,
@@ -163,12 +163,21 @@ const APPEARANCE_KEYS: (keyof AppearancePrefs)[] = [
   "aiComposerBgColor",
 ];
 
+function migratePreset(preset: AppearancePreset): AppearancePreset {
+  // Presets are partial. Preserve every other saved key, including omitted ones.
+  const savedTheme: unknown = preset?.prefs?.darkTheme;
+  if (savedTheme === "graphite") {
+    return { ...preset, prefs: { ...preset.prefs, darkTheme: "carbon" } };
+  }
+  return preset;
+}
+
 export function getCustomPresets(): AppearancePreset[] {
   try {
     const raw = localStorage.getItem(APPEARANCE_PRESETS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AppearancePreset[]) : [];
+    return Array.isArray(parsed) ? (parsed as AppearancePreset[]).map(migratePreset) : [];
   } catch {
     return [];
   }
@@ -188,7 +197,7 @@ export function hydrateAppearancePresetsFromNative(value: unknown): void {
     ? (value as { items: AppearancePreset[] }).items
     : [];
   try {
-    localStorage.setItem(APPEARANCE_PRESETS_STORAGE_KEY, JSON.stringify(items));
+    localStorage.setItem(APPEARANCE_PRESETS_STORAGE_KEY, JSON.stringify(items.map(migratePreset)));
   } catch {
     // The native config remains the durable source.
   }

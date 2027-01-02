@@ -62,7 +62,7 @@ function portablePreferences(value: unknown): Partial<Prefs> {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(input)) {
     if (EXCLUDED_PREFS.has(key) || !hasOwn(validated, key)) continue;
-    const candidate = input[key];
+    const candidate = key === "darkTheme" && input[key] === "graphite" ? "carbon" : input[key];
     let normal = (validated as unknown as Record<string, unknown>)[key];
     if (typeof candidate !== typeof normal || candidate === null || (Array.isArray(normal) !== Array.isArray(candidate))) throw new Error(`Invalid ${key} in backup.`);
     if (key === "activeAgentId") {

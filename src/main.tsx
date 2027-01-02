@@ -26,6 +26,7 @@ import "./styles/appearanceThemes.css";
 import "./styles/glyph.css";
 import "./styles/carbonTheme.css";
 import "./shell/GlyphCarbonShell.css";
+import "./styles/scrollbars.css";
 
 // Opted-out launches never load the SDK. The live controller also handles
 // consent changes made in this or another window, including startup races.

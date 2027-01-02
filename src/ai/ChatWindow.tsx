@@ -116,20 +116,22 @@ export function ChatWindow() {
       })}
     </div>
     <footer>
-      {view?.task ? (
-        <div className="popout-task" role="status">
-          <span className="popout-task-objective" title={view.task.objective}>{view.task.objective}</span>
-          <span>{view.task.status === "running" ? (view.task.stage || "Working") : view.task.status.charAt(0).toUpperCase() + view.task.status.slice(1)}</span>
-          <span className="popout-task-bar" aria-hidden="true"><span style={{ width: `${view.task.progress}%` }} /></span>
-        </div>
-      ) : null}
-      {view?.review.length ? (
-        <div className="popout-review" role="alert">
-          <strong>{view.review.length} waiting for your review</strong>
-          <ul>{view.review.slice(0, 4).map((item, i) => <li key={i}>{item}</li>)}</ul>
-          <button type="button" onClick={() => void send({ type: "review" })}>Review in Glyph</button>
-        </div>
-      ) : null}
+      {view && (view.task || view.review.length > 0) && <div className="popout-work" role="region" aria-label="Task and review" tabIndex={0}>
+        {view.task ? (
+          <div className="popout-task" role="status">
+            <span className="popout-task-objective" title={view.task.objective}>{view.task.objective}</span>
+            <span>{view.task.status === "running" ? (view.task.stage || "Working") : view.task.status.charAt(0).toUpperCase() + view.task.status.slice(1)}</span>
+            <span className="popout-task-bar" aria-hidden="true"><span style={{ width: `${view.task.progress}%` }} /></span>
+          </div>
+        ) : null}
+        {view.review.length ? (
+          <div className="popout-review" role="alert">
+            <strong>{view.review.length} waiting for your review</strong>
+            <ul>{view.review.slice(0, 4).map((item, i) => <li key={i}>{item}</li>)}</ul>
+            <button type="button" onClick={() => void send({ type: "review" })}>Review in Glyph</button>
+          </div>
+        ) : null}
+      </div>}
       {(error || (view?.blocked && !view.review.length)) && <aside role="status">{error || view?.blocked}</aside>}
       <details>
         <summary>

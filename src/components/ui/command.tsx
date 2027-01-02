@@ -125,7 +125,7 @@ function CommandList({
       data-slot="command-list"
       className={cn(
         /* Fallback for other command lists. The launcher caps its own list. */
-        "no-scrollbar max-h-[60vh] scroll-py-1 overflow-x-hidden overflow-y-auto p-1.5 outline-none",
+        "max-h-[60vh] scroll-py-1 overflow-x-hidden overflow-y-auto p-1.5 outline-none",
         className
       )}
       {...props}

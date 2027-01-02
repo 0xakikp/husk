@@ -200,8 +200,8 @@ it("applies personal choices through the ordinary preferences, with a live previ
   await click(radio("Light"));
   expect(getPrefs().theme).toBe("light");
   // Carbon is a new profile's default, so pick another surface first.
-  await click(radio("Graphite"));
-  expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "graphite" });
+  await click(radio("Pitch Black"));
+  expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
   await click(radio("Carbon"));
   expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "carbon" });
   await click(dialog().querySelector<HTMLInputElement>('input[aria-label="Accent 2 of 2"]')!);

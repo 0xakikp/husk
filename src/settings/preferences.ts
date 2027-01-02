@@ -29,7 +29,7 @@ export type TerminalSuggestions = "glyph" | "off";
 /** Clipboard history: kept across launches, this launch only, or not at all. */
 export type ClipboardHistoryMode = "saved" | "session" | "off";
 /** The dark surface is remembered independently of light/dark switching. */
-export type DarkTheme = "graphite" | "pitch-black" | "carbon";
+export type DarkTheme = "pitch-black" | "carbon";
 /** What is in front when the main app starts: Home, the previous workspace
  *  (as session restore leaves it), or one fresh terminal. */
 export type StartupView = "home" | "workspace" | "terminal";
@@ -257,7 +257,6 @@ export type Prefs = {
 
 const DEFAULT: Prefs = {
   theme: "dark",
-  // New profiles only; see validatePreferences for profiles saved earlier.
   darkTheme: "carbon",
   zoomLevel: 1,
   hasSeenWelcome: false,
@@ -430,7 +429,7 @@ const DEFAULT: Prefs = {
 export const PREFS_STORAGE_KEY = "huskv2.prefs.v2";
 
 const PREF_ENUMS: Partial<Record<keyof Prefs, readonly unknown[]>> = {
-  darkTheme: ["graphite", "pitch-black", "carbon"],
+  darkTheme: ["carbon", "pitch-black"],
   theme: ["dark", "light"], fontFamily: ["jetbrains", "meslo", "fira", "source", "cascadia", "plex", "iosevka", "hack", "glasstty", "system"],
   terminalCursorStyle: ["block", "bar", "underline"], terminalTheme: ["husk", "hacker", "ocean", "rose"],
   editorWordWrap: ["off", "on", "bounded"], editorCursorStyle: ["line", "block", "underline"],
@@ -585,9 +584,6 @@ export function validatePreferences(value: unknown): Prefs {
   if (typeof current.onboardingCompleted !== "boolean") {
     merged.onboardingCompleted = isExistingProfile(current) || current.hasSeenWelcome === true;
   }
-  // Dark surface (1.0): new profiles start in Carbon. A profile saved without
-  // a valid one has been showing Graphite, the earlier default, so it keeps it.
-  if (!PREF_ENUMS.darkTheme!.includes(current.darkTheme) && isExistingProfile(current)) merged.darkTheme = "graphite";
   if (current.aiFontSizeMode !== "terminal" && current.aiFontSizeMode !== "custom") {
     merged.aiFontSizeMode = finiteRange(current.aiMiniFontSize, 9, 18, true) && current.aiMiniFontSize !== 11 ? "custom" : "terminal";
   }
@@ -664,7 +660,7 @@ export function setPrefs(patch: Partial<Prefs>): void {
 /** Apply the native TOML snapshot at startup without treating it as a new user
  * edit. Agent definitions are loaded separately from ~/.husk/agents/*.md. */
 export function hydratePrefsFromNative(
-  preferences: Partial<Omit<Prefs, "aiAgents">>,
+  preferences: Partial<Omit<Prefs, "aiAgents" | "darkTheme">> & { darkTheme?: DarkTheme | "graphite" },
   aiAgents: AiAgent[],
 ): void {
   state = mergePrefs({ ...preferences, aiAgents });

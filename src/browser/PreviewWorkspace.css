@@ -1,5 +1,5 @@
 /* Previews in the workspace: beside the terminal or editor, the start page,
-   and preview tabs in the strip. Theme tokens only, so all four appearances
+   and preview tabs in the strip. Theme tokens only, so all three appearances
    follow; the page itself keeps its own colours. */
 
 .preview-side { position: relative; display: flex; min-width: 0; min-height: 0; flex: 0 0 auto; border-left: 1px solid var(--chrome-border, var(--border)); background: var(--background); }

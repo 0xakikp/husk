@@ -14,7 +14,7 @@ let media: MediaQueryList;
 function Chrome() { useWindowChrome(); return null; }
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  fixture.prefs = { theme: "dark", darkTheme: "graphite", fontFamily: "jetbrains", accentColor: "#11c700", panelGaps: 8, activePanelGlow: true, customCSS: ".fixture { color: red; }", animationsEnabled: true } as Prefs;
+  fixture.prefs = { theme: "dark", darkTheme: "carbon", fontFamily: "jetbrains", accentColor: "#11c700", panelGaps: 8, activePanelGlow: true, customCSS: ".fixture { color: red; }", animationsEnabled: true } as Prefs;
   reduced = false;
   listeners = new Set();
   media = {
@@ -56,13 +56,14 @@ it("names Monochrome icons in data-icons on <html>, the way density is named, an
   await act(async () => root.render(<Chrome />));
   expect(document.documentElement.dataset.icons).toBe("mono");
   // Theme and density are untouched by the icon choice.
-  expect(document.documentElement.dataset.glyph).toBe("graphite");
+  expect(document.documentElement.dataset.glyph).toBe("carbon");
   expect(document.documentElement.dataset.density).toBe("compact");
 });
 
 it("names the appearance in data-glyph so every theme gets the CORE treatment, keeping personal accent and terminal font", async () => {
+  fixture.prefs = { ...fixture.prefs, darkTheme: "pitch-black" };
   applyWindowChrome(fixture.prefs);
-  expect(document.documentElement.dataset.glyph).toBe("graphite");
+  expect(document.documentElement.dataset.glyph).toBe("pitch-black");
   await act(async () => root.render(<Chrome />));
   fixture.prefs = { ...fixture.prefs, darkTheme: "carbon" };
   await act(async () => root.render(<Chrome />));
@@ -80,14 +81,14 @@ it("names the appearance in data-glyph so every theme gets the CORE treatment, k
   expect(document.documentElement.dataset.glyph).toBe("pitch-black");
   fixture.prefs = { ...fixture.prefs, darkTheme: "unknown" as Prefs["darkTheme"] };
   applyWindowChrome(fixture.prefs);
-  expect(document.documentElement.dataset.darkTheme).toBe("graphite");
-  expect(document.documentElement.dataset.glyph).toBe("graphite");
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
+  expect(document.documentElement.dataset.glyph).toBe("carbon");
 });
 
 it("applies the same theme, font, accent, panel effects, and custom CSS before mounting", () => {
   applyWindowChrome(fixture.prefs);
   expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(document.documentElement.dataset.darkTheme).toBe("graphite");
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
   expect(document.documentElement.dataset.motion).toBe("on");
   expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(fontStack(fixture.prefs.fontFamily));
   expect(document.documentElement.style.getPropertyValue("--accent")).toBe("#11c700");
@@ -98,7 +99,7 @@ it("applies the same theme, font, accent, panel effects, and custom CSS before m
   expect(document.getElementById("husk-custom-css")?.textContent).toBe(fixture.prefs.customCSS);
 });
 
-it("updates the dark surface live, remembers it in light mode and cleanly returns to graphite", async () => {
+it("updates the dark surface live, remembers it in light mode and cleanly returns to carbon", async () => {
   await act(async () => root.render(<Chrome />));
   fixture.prefs = { ...fixture.prefs, darkTheme: "pitch-black" };
   await act(async () => root.render(<Chrome />));
@@ -110,9 +111,9 @@ it("updates the dark surface live, remembers it in light mode and cleanly return
   await act(async () => root.render(<Chrome />));
   expect(document.documentElement.dataset.theme).toBe("light");
   expect(document.documentElement.dataset.darkTheme).toBe("pitch-black");
-  fixture.prefs = { ...fixture.prefs, theme: "dark", darkTheme: "graphite" };
+  fixture.prefs = { ...fixture.prefs, theme: "dark", darkTheme: "carbon" };
   await act(async () => root.render(<Chrome />));
-  expect(document.documentElement.dataset.darkTheme).toBe("graphite");
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
   expect(document.documentElement.style.getPropertyValue("--accent")).toBe(accent);
   expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(mono);
   // Surface tokens belong to CSS, so removing the selector leaves no stale
@@ -120,9 +121,9 @@ it("updates the dark surface live, remembers it in light mode and cleanly return
   expect(document.documentElement.style.getPropertyValue("--bg")).toBe("");
 });
 
-it("uses graphite if older callers do not yet provide a dark variant", () => {
-  applyWindowChrome({ ...fixture.prefs, darkTheme: undefined } as unknown as Prefs);
-  expect(document.documentElement.dataset.darkTheme).toBe("graphite");
+it.each([undefined, "graphite"])("uses Carbon for older windows with dark variant %j", darkTheme => {
+  applyWindowChrome({ ...fixture.prefs, darkTheme } as unknown as Prefs);
+  expect(document.documentElement.dataset.darkTheme).toBe("carbon");
 });
 
 it("applies user and OS motion policy before either window mounts", () => {

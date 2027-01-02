@@ -50,7 +50,7 @@ export function ClipboardDropdown() {
             </div>
           </div>
         )}
-        <div className="max-h-72 overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="max-h-72 overflow-y-auto p-1 glyph-scroll-region">
           {history.length === 0 ? (
             <p className="px-2 py-6 text-center text-[11.5px] text-muted-foreground">
               Nothing captured yet. Copy something and it'll show up here.

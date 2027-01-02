@@ -45,8 +45,7 @@
   --sidebar-ring: var(--chrome-accent);
 }
 
-/* A selected control sits just above the black canvas. The strip carries
-   the same rounded selection and keyboard focus treatment in every theme. */
-:root[data-theme="dark"][data-dark-theme="pitch-black"] .husk-tab-chip[data-active-tab="true"] {
-  --tab-selected-surface: color-mix(in srgb, var(--text) 13%, var(--bg));
-}
+/* Shared by live workspace tabs and the Appearance Studio preview. */
+[data-glyph] { --tab-selected-surface: color-mix(in srgb, var(--chrome-accent) 11%, var(--glyph-raised)); }
+[data-glyph="pitch-black"] { --tab-selected-surface: color-mix(in srgb, var(--text) 13%, var(--bg)); }
+[data-glyph="light"] { --tab-selected-surface: var(--glyph-raised); }

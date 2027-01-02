@@ -8,7 +8,7 @@ import { NoteOrganizeReview } from "../notes/NoteOrganizeReview";
 const state = vi.hoisted(() => ({
   prefs: {
     theme: "dark" as "dark" | "light",
-    darkTheme: "graphite" as "graphite" | "pitch-black",
+    darkTheme: "carbon" as "carbon" | "pitch-black",
     editorWallpaperOpacity: 0,
     fontFamily: "jetbrains",
   },
@@ -53,7 +53,7 @@ const onApply = vi.fn();
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  state.prefs = { theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0, fontFamily: "jetbrains" };
+  state.prefs = { theme: "dark", darkTheme: "carbon", editorWallpaperOpacity: 0, fontFamily: "jetbrains" };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -85,7 +85,7 @@ describe.each([
     await render(component());
     const editor = state.createDiffEditor.mock.results[0].value;
     const models = state.createModel.mock.results.map((result) => result.value);
-    expect(state.createDiffEditor.mock.calls[0][1].theme).toBe("dark:graphite:0");
+    expect(state.createDiffEditor.mock.calls[0][1].theme).toBe("dark:carbon:0");
     expect(state.resolveTheme).toHaveBeenCalledWith(state.prefs);
     expect(state.createDiffEditor.mock.calls[0][1].originalEditable).toBe(!readOnly);
     if (readOnly) expect(state.createDiffEditor.mock.calls[0][1].readOnly).toBe(true);
@@ -98,7 +98,7 @@ describe.each([
       { darkTheme: "pitch-black" as const },
       { editorWallpaperOpacity: 20 },
       { theme: "light" as const },
-      { theme: "dark" as const, darkTheme: "graphite" as const, editorWallpaperOpacity: 0 },
+      { theme: "dark" as const, darkTheme: "carbon" as const, editorWallpaperOpacity: 0 },
     ]) {
       await setPrefs(patch);
       expect(state.setTheme).toHaveBeenLastCalledWith(state.resolveTheme(state.prefs));

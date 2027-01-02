@@ -211,6 +211,7 @@ export function WorkspacePanels({
     : dockTab === "logs" && logsLeafId !== null ? "logs"
       : dockTab === "details" && hasDetails ? "details"
         : notesDock.activePath ? "notes" : logsLeafId !== null ? "logs" : "details";
+  const showingContext = activeDockTab === "details" && !hasResource && contextOpen;
   const showDock = hasDock && !focusMode && (activeKind === "term" || activeDockTab !== "notes");
   const dockContainerRef = activeKind === "term" ? terminalColumnRef : activeKind === "file" && openFiles.length ? fileColumnRef : workspaceRef;
   const dockTargetRef = !showDock ? parkingRef : activeKind === "term" ? terminalDockRef : activeKind === "file" && openFiles.length ? fileDockRef : otherDockRef;
@@ -557,7 +558,7 @@ export function WorkspacePanels({
         />
       </Suspense>}
       {hasDock && <PersistentEditor targetRef={dockTargetRef} layout="contents">
-        <WorkspaceDock containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped, expanded }) => <>
+        <WorkspaceDock contextSummary={showingContext} containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped, expanded }) => <>
           <div className="workspace-tool-tabs" data-with-note={activeDockTab === "notes"} role="group" aria-label="Workspace tools">
             {notesDock.activePath && <WorkspaceToolTab label="Notes" selected={activeDockTab === "notes"} onClick={() => selectDockTab("notes")} />}
             {logsLeafId !== null && <WorkspaceToolTab label="Logs" selected={activeDockTab === "logs"} onClick={() => selectDockTab("logs")} />}
@@ -567,8 +568,8 @@ export function WorkspacePanels({
               onClick={() => selectDockTab("details")}
             />}
           </div>
-          {expanded && activeDockTab === "details" && !hasResource && contextOpen && <>
-            <span className="workspace-dock__context">Focused pane, conversation and project · from this device only</span>
+          {expanded && showingContext && <>
+            <span className="workspace-dock__context">Inspection stays on this device</span>
             <button
               type="button" className="workspace-dock__close panel-header-action" aria-label="Close context" title="Close context"
               onClick={() => { closeContextInspector(); if (activeKind === "term") focusActiveTerminal(); }}

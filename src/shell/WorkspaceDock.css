@@ -82,7 +82,7 @@
   margin-inline-start: var(--glyph-space-2);
   overflow: hidden;
   color: var(--glyph-secondary);
-  font-size: var(--glyph-type-meta);
+  font-size: var(--glyph-type-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -99,8 +99,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: var(--glyph-control-sm, 24px);
-  height: var(--glyph-control-sm, 24px);
+  width: var(--glyph-control-md, 28px);
+  height: var(--glyph-control-md, 28px);
   padding: 0;
   border: 0;
   border-radius: var(--glyph-radius-sm);

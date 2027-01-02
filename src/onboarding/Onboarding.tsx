@@ -87,7 +87,7 @@ function Feature({ title, text, tag }: { title: string; text: string; tag?: stri
 }
 
 const THEMES: Option<DarkTheme | "light">[] = [
-  { value: "carbon", label: "Carbon" }, { value: "graphite", label: "Graphite" },
+  { value: "carbon", label: "Carbon" },
   { value: "pitch-black", label: "Pitch Black" }, { value: "light", label: "Light" },
 ];
 const INTERFACE_FONTS: Option<InterfaceFont>[] = [

@@ -145,9 +145,8 @@ it("places a preview or summary beside the controls only when the settings pane 
   // Where the heading scrolls away, nothing sticks under where it was.
   const narrow = stylesheet.slice(stylesheet.indexOf("@container settings-shell (max-width: 720px)"));
   expect(narrow).toContain(".settings-native-content { --settings-sticky-top: 0px; }");
-  expect(rule(".cfg-cards")).toContain("grid-template-columns: repeat(4, minmax(0, 1fr))");
-  const compact = stylesheet.slice(stylesheet.indexOf("@container settings-content (max-width: 600px)"));
-  expect(compact).toContain(".cfg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }");
+  // The theme row responds to its own available width, including beside the Studio preview.
+  expect(rule(".cfg-cards")).toContain("repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))");
 });
 
 it("keeps disclosure help aligned below its label in narrow panes", () => {

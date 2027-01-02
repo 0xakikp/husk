@@ -165,7 +165,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
 
         <div className="studio-controls">
           <Group title="Theme & colour">
-            <CfgRow name="theme" searchId="appearance.Theme" comment="Carbon is Glyph's material. Graphite and Pitch Black are the earlier dark themes; Light suits bright rooms.">
+            <CfgRow name="theme" searchId="appearance.Theme" comment="Choose Carbon, true black, or a neutral white workspace.">
               <CfgEnum<ThemeChoice>
                 value={themeValue}
                 variant="cards"
@@ -179,7 +179,7 @@ export function AppearanceStudio({ saved, draft, onDraft }: { saved: Prefs; draf
             <div className="studio-palette" data-setting-key="appearance.Terminal palette" tabIndex={-1}>
               <div className="studio-palette-copy">
                 <span className="cfg-key">ANSI palette</span>
-                <p className="cfg-comment">{pitchBlack ? "The 16 colours programs use for output." : "Available with Pitch Black. Carbon, Graphite and Light use their own tuned palette, shown in the preview."}</p>
+                <p className="cfg-comment">{pitchBlack ? "The 16 colours programs use for output." : "Available with Pitch Black. Carbon and Light use their own tuned palette, shown in the preview."}</p>
               </div>
               <div className="terminal-palette-options" role="radiogroup" aria-label="ANSI palette">
                 {(Object.keys(TERMINAL_THEME_PRESETS) as TerminalThemePreset[]).map((key) => {

@@ -52,7 +52,7 @@ it("refines the base into the Command Center's search card without changing its 
   expect(historyCss).toContain("border-radius: var(--glyph-search-radius, 16px);");
   expect(historyCss).toContain("background: var(--glyph-search-surface, var(--bg));");
   expect(historyCss).toContain(".term-hist .term-hist-input-wrap {\n  height: var(--glyph-search-field, 56px);");
-  expect(historyCss).toContain(".term-hist .term-hist-input-wrap:focus-within::after { background: var(--glyph-field-ring, var(--chrome-accent)); }");
+  expect(historyCss).toContain(".term-hist .term-hist-input-wrap:focus-within::after { height: var(--glyph-focus-width); background: var(--glyph-field-ring, var(--chrome-accent)); }");
   expect(historyCss).toContain(".term-hist .term-hist-input { font: 450 var(--glyph-search-text, 16px)/1.4 var(--font-sans);");
   expect(historyCss).toContain("min-height: var(--glyph-search-row, 40px)");
   // The active row is the selection material with the accent marker; the base's edge stays hidden.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -14,6 +14,8 @@ import { exportSettings, importSettings, encryptData, decryptData } from "./sync
 import { toast } from "../toast";
 
 export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const passphraseId = useId();
+  const dataId = useId();
   const [passphrase, setPassphrase] = useState("");
   const [encryptedBlob, setEncryptedBlob] = useState("");
   const [mode, setMode] = useState<"export" | "import">("export");
@@ -109,11 +111,12 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
 
           {/* Passphrase */}
           <div>
-            <Label className="text-[11px] flex items-center gap-1">
+            <Label htmlFor={passphraseId} className="text-[12px] flex items-center gap-1">
               <HugeiconsIcon icon={LockPasswordIcon} size={10} />
               Passphrase
             </Label>
             <Input
+              id={passphraseId}
               type="password"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
@@ -133,11 +136,12 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
               </Button>
               {encryptedBlob && (
                 <div className="flex flex-col gap-1">
-                  <Label className="text-[11.5px]">Encrypted blob (save this):</Label>
+                  <Label htmlFor={dataId} className="text-[12px]">Encrypted backup</Label>
                   <textarea
+                    id={dataId}
                     readOnly
                     value={encryptedBlob}
-                    className="h-20 rounded-md border border-border/40 bg-muted/20 p-2 text-[11px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="h-20 rounded-md border border-border/40 bg-muted/20 p-2 text-[12px] font-mono break-all glyph-scroll-region"
                   />
                 </div>
               )}
@@ -145,12 +149,13 @@ export function CloudSyncDialog({ open, onClose }: { open: boolean; onClose: () 
           ) : (
             <div className="flex flex-col gap-2">
               <div>
-                <Label className="text-[11.5px]">Paste encrypted blob:</Label>
+                <Label htmlFor={dataId} className="text-[12px]">Paste encrypted backup</Label>
                 <textarea
+                  id={dataId}
                   value={encryptedBlob}
                   onChange={(e) => setEncryptedBlob(e.target.value)}
                   placeholder="Paste the encrypted data here..."
-                  className="h-20 w-full rounded-md border border-border/40 bg-muted/20 p-2 text-[11px] font-mono break-all [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className="h-20 w-full rounded-md border border-border/40 bg-muted/20 p-2 text-[12px] font-mono break-all glyph-scroll-region"
                 />
               </div>
               <Button size="sm" className="text-[11px] h-8" onClick={handleImport}>

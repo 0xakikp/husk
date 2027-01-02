@@ -1,6 +1,6 @@
 /* Glyph CORE primitives for every appearance. Deliberately independent of xterm
    options. Geometry, typography and motion are shared; each appearance supplies
-   its own materials below (data-glyph names it: carbon, graphite, pitch-black or
+   its own materials below (data-glyph names it: carbon, pitch-black or
    light). Carbon's Phase 05 values are the default block. Accent-derived tokens
    follow the personal accent through --chrome-accent outside Carbon. */
 [data-glyph] {
@@ -63,30 +63,6 @@
   --glyph-arrival: 420ms;
   --glyph-ease: cubic-bezier(0.18, 0.84, 0.2, 1);
 }
-/* Graphite · the cool slate appearance, on its own existing surfaces. */
-[data-glyph="graphite"] {
-  --glyph-canvas: #101317;
-  --glyph-surface: #171c22;
-  --glyph-raised: #202730;
-  --glyph-text: #e6eaf0;
-  --glyph-secondary: #9ca8b6;
-  --glyph-accent: var(--chrome-accent);
-  --glyph-ink: #15201b;
-  --glyph-line: #343e49;
-  --glyph-selection: color-mix(in srgb, var(--glyph-accent) 14%, #1a2028);
-  --glyph-ask-panel: #13171c;
-  --glyph-ask-code: #181e25;
-  --glyph-ask-rule: #4a5a66;
-  --glyph-field: #1c2229;
-  --glyph-field-ring: color-mix(in srgb, var(--glyph-accent) 62%, #202730);
-  --glyph-chip: #262e38;
-  --glyph-chip-text: #d3dae3;
-  --glyph-placeholder: #8a96a4;
-  --glyph-accent-hover: color-mix(in srgb, var(--glyph-accent) 78%, #ffffff);
-  --glyph-stop-hover: #2a323d;
-  --glyph-warn-surface: #1b2026;
-  --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%239ca8b6' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
 /* AMOLED (Pitch Black) · true black canvas and chrome; hierarchy comes from
    hairlines and lifted controls, never from grey panels. */
 [data-glyph="pitch-black"] {
@@ -127,7 +103,7 @@
   --glyph-island-panel: var(--glyph-ask-panel);
   --glyph-island-nav: var(--glyph-ask-panel);
   --glyph-island-lift: 0 2px 5px -3px rgb(27 37 48 / 0.18);
-  --glyph-canvas: #fafbfc;
+  --glyph-canvas: #ffffff;
   --glyph-surface: #f1f3f6;
   --glyph-raised: #e8edf2;
   --glyph-text: #1b2530;

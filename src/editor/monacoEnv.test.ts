@@ -19,7 +19,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 it("removes the current-line rectangle and gives every appearance its own readable cursor and selection", async () => {
   await import("./monacoEnv");
   const selections = new Set<string>();
-  for (const [name, base] of [["husk-graphite", "vs-dark"], ["glyph-carbon", "vs-dark"], ["husk-black", "vs-dark"], ["husk-light", "vs"]]) {
+  for (const [name, base] of [["glyph-carbon", "vs-dark"], ["husk-black", "vs-dark"], ["husk-light", "vs"]]) {
     const entry = theme.define.mock.calls.find(([key]) => key === name)?.[1];
     expect(entry).toMatchObject({ base, inherit: true, colors: { "editor.lineHighlightBorder": "#00000000" } });
     const background = entry.colors["editor.background"].slice(0, 7);
@@ -27,8 +27,7 @@ it("removes the current-line rectangle and gives every appearance its own readab
     expect(entry.colors["editorLineNumber.activeForeground"]).toBe(entry.colors["editor.foreground"]);
     selections.add(entry.colors["editor.selectionBackground"]);
   }
-  // Four appearances, four selection colours (theme identity, 2026-12-23).
-  expect(selections.size).toBe(4);
+  expect(selections.size).toBe(3);
 });
 
 function contrast(a: string, b: string): number {
@@ -43,8 +42,8 @@ function contrast(a: string, b: string): number {
 it("uses the selected dark canvas for wallpaper opacity without tinting floating widgets", async () => {
   const { defineHuskTheme } = await import("./monacoEnv");
   defineHuskTheme(50);
-  expect(theme.define).toHaveBeenLastCalledWith("husk-graphite", expect.objectContaining({
-    colors: expect.objectContaining({ "editor.background": "#10131780", "editor.lineHighlightBorder": "#00000000", "editorWidget.background": "#202730" }),
+  expect(theme.define).toHaveBeenLastCalledWith("glyph-carbon", expect.objectContaining({
+    colors: expect.objectContaining({ "editor.background": "#10121380", "editor.lineHighlightBorder": "#00000000", "editorWidget.background": "#282c2d" }),
   }));
   defineHuskTheme(50, "pitch-black");
   expect(theme.define).toHaveBeenLastCalledWith("husk-black", expect.objectContaining({
@@ -52,12 +51,11 @@ it("uses the selected dark canvas for wallpaper opacity without tinting floating
   }));
 });
 
-it("matches the app surfaces in Graphite, Pitch Black, and Light instead of forcing every dark editor black", async () => {
+it("matches the app surfaces in Pitch Black and Light instead of forcing every dark editor black", async () => {
   await import("./monacoEnv");
   const appCss = readFileSync(new URL("../App.css", import.meta.url), "utf8");
   const pitchCss = readFileSync(new URL("../styles/appearanceThemes.css", import.meta.url), "utf8");
   const sources = {
-    "husk-graphite": appCss.split(':root[data-theme="light"]')[0],
     "husk-light": appCss.split(':root[data-theme="light"]')[1].split("}")[0],
     "husk-black": pitchCss.split("}")[0],
   };
@@ -90,18 +88,17 @@ it("matches the Carbon surfaces resolved from the Glyph primitives", async () =>
 
 it("selects the appearance from preferences, including theme changes and older missing dark-theme settings", async () => {
   const { huskEditorTheme } = await import("./monacoEnv");
-  expect(huskEditorTheme({ theme: "dark", darkTheme: "graphite", editorWallpaperOpacity: 0 })).toBe("husk-graphite");
   expect(huskEditorTheme({ theme: "dark", darkTheme: "pitch-black", editorWallpaperOpacity: 0 })).toBe("husk-black");
   expect(huskEditorTheme({ theme: "dark", darkTheme: "carbon", editorWallpaperOpacity: 0 })).toBe("glyph-carbon");
   expect(huskEditorTheme({ theme: "light", darkTheme: "carbon", editorWallpaperOpacity: 0 })).toBe("husk-light");
   expect(huskEditorTheme({ theme: "light", darkTheme: "pitch-black", editorWallpaperOpacity: 50 })).toBe("husk-light");
-  expect(huskEditorTheme({ theme: "dark", darkTheme: undefined, editorWallpaperOpacity: 0 } as unknown as Parameters<typeof huskEditorTheme>[0])).toBe("husk-graphite");
+  expect(huskEditorTheme({ theme: "dark", darkTheme: undefined, editorWallpaperOpacity: 0 } as unknown as Parameters<typeof huskEditorTheme>[0])).toBe("glyph-carbon");
 });
 
 it("keeps opacity inputs finite and bounded", async () => {
   const { defineHuskTheme } = await import("./monacoEnv");
   for (const [value, expected] of [[-20, "ff"], [120, "00"], [NaN, "ff"], [Infinity, "ff"]] as const) {
     defineHuskTheme(value);
-    expect(theme.define.mock.lastCall?.[1].colors["editor.background"]).toBe(`#101317${expected}`);
+    expect(theme.define.mock.lastCall?.[1].colors["editor.background"]).toBe(`#101213${expected}`);
   }
 });

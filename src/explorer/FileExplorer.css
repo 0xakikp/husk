@@ -12,10 +12,10 @@
 .files-options-menu .husk-context-menu-item { min-height:26px; padding:3px 8px; font-size:12px; }
 .files-options-menu [role="menuitemcheckbox"] { padding-right:28px; }
 .files-options-menu .husk-context-menu-separator { margin:2px 5px; }
-.files-options-note { margin:4px 10px; color:var(--muted-foreground); font:9px/1.5 var(--font-mono); }
+.files-options-note { margin:4px 10px; color:var(--muted-foreground); font:var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
 .files-search-options label { display:inline-flex; align-items:center; gap:4px; }
 .files-search-options input { margin:0; accent-color:var(--primary); }
-.files-tree-message { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:0; padding:9px; color:var(--muted-foreground); font:10px/1.5 var(--font-mono); overflow-wrap:anywhere; }
+.files-tree-message { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:0; padding:9px; color:var(--muted-foreground); font:var(--glyph-type-small, 12px)/1.45 var(--font-sans); overflow-wrap:anywhere; }
 .files-tree-message[role="alert"], .files-search-warning { color:var(--destructive, #f87171); }
 .files-tree-message button { border:1px solid var(--border); border-radius:var(--glyph-radius-xs); padding:4px 7px; }
 .files-tree .enode { box-sizing:border-box; min-width:0; }
@@ -27,8 +27,8 @@
 .files-context-menu .ectx-item { display:flex; align-items:center; gap:9px; }
 .files-context-menu .ectx-item svg { flex-shrink:0; opacity:.8; }
 .enode-edit { flex-wrap:wrap; }
-.files-name-error { width:100%; padding:2px 5px; white-space:normal; color:var(--destructive, #f87171); font:9px/1.4 var(--font-mono); }
-.files-search { display:flex; flex:1; flex-direction:column; min-height:0; overflow:auto; padding:8px; font:10px/1.5 var(--font-mono); }
+.files-name-error { width:100%; padding:2px 5px; white-space:normal; color:var(--destructive, #f87171); font:var(--glyph-type-small, 12px)/1.4 var(--font-sans); }
+.files-search { display:flex; flex:1; flex-direction:column; min-height:0; overflow:auto; padding:8px; font:var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
 .files-search > * { flex-shrink:0; }
 .files-search-results { flex:1; min-height:64px; overflow:auto; scrollbar-width:thin; }
 /* Files and Contents are the Command Center's filter chips; the field below

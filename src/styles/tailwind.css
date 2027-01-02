@@ -263,33 +263,6 @@ html[data-chrome="borderless"] #settings-root {
   display: none !important;
 }
 
-/* ── Monaco Editor scrollbar (thin, rounded, themed) ── */
-.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
-  background: color-mix(in srgb, var(--muted-foreground) 35%, transparent) !important;
-  border-radius: var(--glyph-radius-xs) !important;
-}
-.monaco-editor .monaco-scrollable-element > .scrollbar > .slider:hover {
-  background: color-mix(in srgb, var(--muted-foreground) 55%, transparent) !important;
-}
-.monaco-editor .monaco-scrollable-element > .scrollbar.vertical,
-.monaco-editor .monaco-scrollable-element > .scrollbar.horizontal {
-  background: transparent !important;
-}
-
-/* Kill native scrollbars everywhere by default */
-html,
-html *,
-html *::before,
-html *::after {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-html *::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  display: none;
-}
-
 /* Focus is drawn once, by glyph.css: one ring on the control's own corners,
    and a field surface (data-field) drawing the focus of the text inside it. */
 

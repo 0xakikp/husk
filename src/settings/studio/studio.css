@@ -15,7 +15,7 @@
 .studio-head h2 { margin: 0; color: var(--foreground); font-size: var(--glyph-type-title); font-weight: var(--glyph-weight-strong); line-height: 1.35; }
 .studio-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: var(--glyph-type-row); line-height: 1.45; }
 .appearance-studio[data-dirty] .studio-head p { color: var(--foreground); }
-.studio-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.studio-actions { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 6px; }
 .studio-button { box-sizing: border-box; min-height: var(--glyph-control-md); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-sm); padding: 0 13px; color: var(--foreground); background: color-mix(in srgb, var(--muted) 40%, transparent); font: inherit; font-size: var(--glyph-type-row); font-weight: var(--glyph-weight-medium); cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease); }
 .studio-button:hover:not(:disabled) { background: var(--muted); }
 .studio-button.is-quiet { border-color: transparent; color: var(--muted-foreground); background: transparent; }
@@ -35,13 +35,13 @@
 /* Stage: a miniature of the real workspace drawn with workspace tokens. */
 .studio-stage { margin: 0; min-width: 0; }
 .studio-window { overflow: hidden; border: 1px solid var(--settings-surface-edge, var(--settings-hairline)); border-radius: var(--settings-radius, var(--glyph-radius-md)); background: var(--bg-2, var(--background)); box-shadow: var(--glyph-shadow-sm, 0 18px 40px -24px rgb(0 0 0 / .55)); font-family: var(--glyph-ui, var(--font-sans)); }
-.studio-tabs { display: flex; align-items: flex-end; gap: 2px; height: var(--glyph-tab, 34px); padding: 0 10px; border-bottom: 1px solid var(--settings-hairline); background: var(--background); }
-.studio-tab { display: inline-flex; align-items: center; gap: 6px; height: calc(100% - 6px); padding: 0 12px; border-radius: var(--glyph-radius-sm) var(--glyph-radius-sm) 0 0; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
-.studio-tab small { color: var(--muted-foreground); font-size: 11px; opacity: .8; }
-.studio-tab.is-active { color: var(--foreground); background: var(--bg-2, var(--muted)); box-shadow: inset 0 2px 0 var(--accent, var(--primary)); }
+.studio-tabs { display: flex; align-items: center; gap: 3px; margin: 5px; padding: 3px; min-height: var(--glyph-control-md); border-radius: var(--glyph-radius-md); background: var(--glyph-island-nav); box-shadow: inset 0 0 0 1px var(--glyph-edge-faint); }
+.studio-tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--glyph-control-sm); min-width: 0; overflow: hidden; padding: 0 9px; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.studio-tab small { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; font-size: var(--glyph-type-meta); }
+.studio-tab.is-active { color: var(--foreground); background: var(--tab-selected-surface, var(--glyph-field)); }
 /* A fixed stage height: the sample is ten lines, and xterm must not grow
    to its default 24 rows and push the controls out of view. */
-.studio-main { display: grid; grid-template-columns: 112px minmax(0, 1fr); height: 248px; }
+.studio-main { display: grid; grid-template-columns: minmax(0, min(30%, 112px)) minmax(0, 1fr); height: 248px; }
 .studio-explorer { display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid var(--settings-hairline); background: var(--bg-2, var(--background)); }
 .studio-node { display: flex; align-items: center; min-height: var(--glyph-node, 26px); padding: 0 8px; border-radius: var(--glyph-radius-sm); color: var(--muted-foreground); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-node.is-folder { color: var(--foreground); }
@@ -84,6 +84,10 @@
 .studio-theme-canvas i:nth-child(2) { width: 84%; }
 .studio-theme-canvas i:nth-child(3) { width: 44%; opacity: .3; }
 .studio-wallpaper-local { background: repeating-linear-gradient(135deg, var(--muted) 0 6px, transparent 6px 12px); outline-color: var(--settings-hairline); }
+
+@media (max-height: 560px) {
+  .studio-head, .studio-stage { position: static; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .studio-button { transition: none; }

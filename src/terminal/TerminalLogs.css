@@ -6,8 +6,8 @@
   border-bottom: 1px solid var(--border);
   padding: 7px 10px;
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: var(--glyph-type-small, 12px);
   line-height: 1.5;
   background: color-mix(in srgb, var(--text) 3%, var(--bg));
 }
@@ -16,10 +16,10 @@
   align-items: center;
   gap: 6px;
 }
-.terminal-log-highlights-heading strong { font-size: 11.5px; font-weight: 600; }
+.terminal-log-highlights-heading strong { font-size: var(--glyph-type-small, 12px); font-weight: 600; }
 .terminal-log-highlights-heading .terminal-logs-close { margin-left: auto; }
-.terminal-log-highlights p { margin: 4px 0; color: var(--text-muted); font-size: 11.5px; }
-.terminal-log-highlights [role="alert"] { color: var(--error, #fb7185); }
+.terminal-log-highlights p { margin: 4px 0; color: var(--text-muted); font-size: var(--glyph-type-small, 12px); }
+.terminal-log-highlights [role="alert"] { color: var(--glyph-status-danger); }
 .terminal-log-highlights ol { padding-left: 18px; margin: 6px 0; }
 .terminal-log-highlights li { padding-bottom: 5px; }
 .terminal-log-evidence-links { display: inline-flex; gap: 3px; flex-wrap: wrap; margin-left: 5px; }
@@ -31,7 +31,7 @@
   color: var(--text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--glyph-type-small, 12px);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -43,9 +43,9 @@
   border: 1px solid var(--border);
   border-radius: var(--glyph-radius-xs);
 }
-.terminal-log-evidence-row { display: flex; gap: 8px; padding: 2px 6px; font-size: 11.5px; }
+.terminal-log-evidence-row { display: flex; gap: 8px; padding: 2px 6px; font-size: var(--glyph-type-small, 12px); }
 .terminal-log-evidence-row > span { color: var(--text-muted); flex-shrink: 0; min-width: 28px; }
-.terminal-log-evidence-row code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font: inherit; }
+.terminal-log-evidence-row code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-family: var(--font-mono); }
 .terminal-log-evidence-row.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 2px 0 var(--accent); }
 .terminal-logs-action:disabled { opacity: 0.5; cursor: default; }
 .terminal-logs-header, .terminal-logs-filters { flex-shrink: 0; }

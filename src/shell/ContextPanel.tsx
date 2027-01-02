@@ -1,4 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ComputerTerminal02Icon, Folder01Icon, Message01Icon, Tick02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { getActiveSessionId, getAllSessions, getSession, subscribeActiveSession, subscribeSessions, setActiveSessionId } from "../ai/sessionStore";
 import { conversationScope, scopeLabel } from "../ai/conversationScope";
 import { resolveConversationModel } from "../ai/conversationModel";
@@ -11,7 +13,7 @@ import { collectReviewItems } from "../ai/reviewIndicatorItems";
 import { useSessionReviewQueue } from "../ai/reviewQueue";
 import { askAboutFocusedTerminal, getShownConversation, openConversation, subscribeShownConversation } from "../ai/bubbleStore";
 import { useActiveTerminalCwd, useActiveTerminalExit, useActiveTerminalPane, readActiveTerminalCommand, subscribeTerminalState } from "../ai/terminalContext";
-import { loadProjectLensSnapshot, peekProjectLensSnapshot, subscribeProjectLens, type ProjectLensSnapshot } from "../ai/projectLens";
+import { loadProjectLensSnapshot, peekProjectLensSnapshot, subscribeProjectLens } from "../ai/projectLens";
 import { workspaceDisplayName } from "../ai/workspaceScope";
 import { useWorkspaceRoot } from "../workspace/store";
 import { usePrefs } from "../settings/preferences";
@@ -54,16 +56,6 @@ export function ContextPanel() {
   const edits = useSessionReviewQueue(getPendingEdits, subscribePendingEdits);
   const actions = useSessionReviewQueue(getPendingMcpActions, subscribePendingMcpActions);
   const runs = useStore(subscribePendingTerminalRuns, getPendingTerminalRuns);
-  const [snapshot, setSnapshot] = useState<ProjectLensSnapshot | null>(() => (root ? peekProjectLensSnapshot(root) : null));
-  const [inspecting, setInspecting] = useState(false);
-  const [lensError, setLensError] = useState("");
-
-  useEffect(() => {
-    setSnapshot(root ? peekProjectLensSnapshot(root) : null);
-    setLensError("");
-    return root ? subscribeProjectLens(() => setSnapshot(peekProjectLensSnapshot(root))) : undefined;
-  }, [root]);
-
   const paneChats = pane ? getAllSessions().filter((session) => {
     const scope = conversationScope(session);
     return !session.archived && scope.kind === "pane" && scope.paneKey === pane.key;
@@ -73,23 +65,19 @@ export function ContextPanel() {
   const model = conversation ? resolveConversationModel(conversation, config) : null;
   const waiting = conversation ? collectReviewItems(conversation.id, edits, actions, runs).length : 0;
 
-  const inspect = async () => {
-    if (!root) return;
-    setInspecting(true);
-    setLensError("");
-    try { setSnapshot(await loadProjectLensSnapshot(root, true)); }
-    catch (error) { setLensError(String(error instanceof Error ? error.message : error)); }
-    finally { setInspecting(false); }
-  };
-
   return (
     <section className="context-panel" aria-label="Context">
-      <div className="context-panel-body">
+      <div className="context-panel-body glyph-scroll-region">
         <section aria-label="Focused pane">
-          <h3>Focused pane</h3>
+          <h3><HugeiconsIcon icon={ComputerTerminal02Icon} strokeWidth={1.75} aria-hidden="true" />Focused pane</h3>
           {cwd ? <p className="context-panel-lead" title={cwd}>{workspaceDisplayName(cwd)}</p> : <p className="context-panel-muted">No terminal is focused.</p>}
           {command ? <p><span className="context-panel-muted">Running</span> <code>{command}</code></p> : null}
-          {exit !== null ? <p><span className="context-panel-muted">Last command exited</span> {exit === 0 ? "successfully" : `with ${exit}`}</p> : null}
+          {exit !== null && (
+            <p className="context-panel-result" data-result={exit === 0 ? "success" : "error"}>
+              <HugeiconsIcon icon={exit === 0 ? Tick02Icon : Cancel01Icon} strokeWidth={1.75} aria-hidden="true" />
+              <span>Last command exited {exit === 0 ? "successfully" : `with ${exit}`}</span>
+            </p>
+          )}
           {paneChats.length ? (
             <ul className="context-panel-list" aria-label="Conversations for this pane">
               {paneChats.slice(0, 4).map((session) => (
@@ -108,41 +96,69 @@ export function ContextPanel() {
 
         {conversation && scope && model ? (
           <section aria-label="Conversation">
-            <h3>Conversation</h3>
+            <h3><HugeiconsIcon icon={Message01Icon} strokeWidth={1.75} aria-hidden="true" />Conversation</h3>
             <p className="context-panel-lead">{conversation.name}</p>
-            <p className="context-panel-muted">{scope.kind === "Standalone" ? "General" : `${scope.kind} · ${scope.name}`} · {model.provider.label} · {model.model}{model.source === "default" ? " (default)" : ""}</p>
+            <p className="context-panel-meta">
+              <span>{scope.kind === "Standalone" ? "General" : `${scope.kind} · ${scope.name}`}</span>
+              {" · "}<span>{model.provider.label}</span>
+              {" · "}<span>{model.model}{model.source === "default" ? " (default)" : ""}</span>
+            </p>
             {conversation.task ? (
-              <p>Task: {conversation.task.objective} <span className="context-panel-muted">· {taskLine(conversation.task)}</span></p>
+              <p className="context-panel-task">
+                <strong data-status={conversation.task.status}>{taskLine(conversation.task)}</strong>
+                {" · "}{conversation.task.objective}
+              </p>
             ) : null}
             {waiting ? <p className="context-panel-attention">{waiting} waiting for your review</p> : null}
           </section>
         ) : null}
 
-        <section aria-label="Project">
-          <h3>Project</h3>
-          {!root ? <p className="context-panel-muted">Open a folder to see its project context.</p> : snapshot ? (
-            <>
-              <p className="context-panel-lead">{snapshot.name}</p>
-              <p className="context-panel-muted">
-                {snapshot.git.isRepository ? `${lensHead(snapshot.git)} · ${changesLabel(snapshot.git.changedFiles)}` : "Not a Git repository"}
-                {snapshot.stack.length ? ` · ${snapshot.stack.slice(0, 4).join(", ")}` : ""}
-              </p>
-              {snapshot.scripts.length ? (
-                <p className="context-panel-scripts">{snapshot.scripts.slice(0, 6).map((script) => <code key={script.name}>{script.name}</code>)}</p>
-              ) : null}
-              <p className="context-panel-muted">Inspected locally at {new Date(snapshot.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Nothing was sent anywhere.</p>
-            </>
-          ) : <p className="context-panel-muted">{workspaceDisplayName(root)} has not been inspected in this session.</p>}
-          {root ? (
-            <div className="context-panel-actions">
-              <button type="button" disabled={inspecting} onClick={() => void inspect()} title="Reads the folder's manifests, README excerpt and Git status on this device. No AI is used.">
-                {inspecting ? "Inspecting…" : snapshot ? "Refresh" : "Inspect project"}
-              </button>
-            </div>
-          ) : null}
-          {lensError ? <p className="context-panel-muted" role="alert">{lensError}</p> : null}
-        </section>
+        <ProjectContext key={root} root={root} />
       </div>
+    </section>
+  );
+}
+
+function ProjectContext({ root }: { root: string }) {
+  const snapshot = useStore(subscribeProjectLens, () => root ? peekProjectLensSnapshot(root) : null);
+  const [inspecting, setInspecting] = useState(false);
+  const [lensError, setLensError] = useState("");
+
+  const inspect = async () => {
+    if (!root) return;
+    setInspecting(true);
+    setLensError("");
+    try { await loadProjectLensSnapshot(root, true); }
+    catch (error) { setLensError(String(error instanceof Error ? error.message : error)); }
+    finally { setInspecting(false); }
+  };
+
+  return (
+    <section aria-label="Project">
+      <h3><HugeiconsIcon icon={Folder01Icon} strokeWidth={1.75} aria-hidden="true" />Project</h3>
+      {!root ? <p className="context-panel-muted">Open a folder to see its project context.</p> : snapshot ? (
+        <>
+          <p className="context-panel-lead">{snapshot.name}</p>
+          <p className="context-panel-muted">
+            {snapshot.git.isRepository ? `${lensHead(snapshot.git)} · ${changesLabel(snapshot.git.changedFiles)}` : "Not a Git repository"}
+            {snapshot.stack.length ? ` · ${snapshot.stack.slice(0, 4).join(", ")}` : ""}
+          </p>
+          {snapshot.scripts.length ? (
+            <p className="context-panel-scripts">{snapshot.scripts.slice(0, 6).map((script) => <code key={script.name}>{script.name}</code>)}</p>
+          ) : null}
+          <p className="context-panel-muted" title="Inspecting this project reads local files and Git state without contacting an AI provider.">
+            Inspected locally at <time dateTime={new Date(snapshot.generatedAt).toJSON() ?? undefined}>{new Date(snapshot.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+          </p>
+        </>
+      ) : <p className="context-panel-muted">{workspaceDisplayName(root)} has not been inspected in this session.</p>}
+      {lensError ? <p className="context-panel-attention" role="alert">{lensError}</p> : null}
+      {root ? (
+        <div className="context-panel-actions">
+          <button type="button" disabled={inspecting} onClick={() => void inspect()} title="Reads the folder's manifests, README excerpt and Git status on this device. No AI is used.">
+            {inspecting ? "Inspecting…" : snapshot ? "Refresh" : "Inspect project"}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

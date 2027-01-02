@@ -124,7 +124,7 @@ export function TerminalLogs({
   }
 
   return (
-    <section className="terminal-logs" aria-label="Live terminal logs">
+    <section className="terminal-logs" data-paused={paused} aria-label="Live terminal logs">
       <header className="terminal-logs-header">
         <div className="terminal-logs-identity">
           <span className="terminal-logs-dot" aria-hidden="true" />
@@ -137,6 +137,7 @@ export function TerminalLogs({
           <button
             type="button"
             className={`terminal-logs-action${follow ? " active" : ""}`}
+            aria-pressed={follow}
             onClick={() => setFollow((current) => !current)}
             title={follow ? "Following new log output" : "Resume following new log output"}
           >
@@ -161,6 +162,7 @@ export function TerminalLogs({
             key={value}
             type="button"
             className={`terminal-logs-filter${filter === value ? " active" : ""}${value !== "all" ? ` ${value}` : ""}`}
+            aria-pressed={filter === value}
             onClick={() => selectFilter(value)}
           >
             {value === "all" ? "All" : LEVEL_LABEL[value].charAt(0) + LEVEL_LABEL[value].slice(1).toLowerCase()}

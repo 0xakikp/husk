@@ -66,9 +66,10 @@ it("opens from its parent item and marks the current theme", async () => {
   expect(trigger().getAttribute("aria-expanded")).toBe("false");
   await press(trigger());
   expect(trigger().getAttribute("aria-expanded")).toBe("true");
-  const themes = [...submenu()!.querySelectorAll('[role="menuitemradio"]')].slice(0, 4);
+  const themes = [...submenu()!.querySelectorAll('[role="group"][aria-labelledby$="-theme"] [role="menuitemradio"]')];
+  expect(submenu()!.textContent).not.toContain("Graphite");
   expect(themes.map((node) => [node.textContent, node.getAttribute("aria-checked")])).toEqual([
-    ["Carbon", "true"], ["Graphite", "false"], ["Pitch Black", "false"], ["Light", "false"],
+    ["Carbon", "true"], ["Pitch Black", "false"], ["Light", "false"],
   ]);
   expect(submenu()!.textContent).toContain("Open Appearance Studio…");
 });
@@ -76,8 +77,8 @@ it("opens from its parent item and marks the current theme", async () => {
 it("switches theme at once and closes the menu", async () => {
   await act(async () => root.render(<Harness />));
   await press(trigger());
-  await press(item("Graphite"));
-  expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "graphite" });
+  await press(item("Pitch Black"));
+  expect(getPrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
   expect(onDone).toHaveBeenCalledWith(false);
 });
 
@@ -128,7 +129,7 @@ it("moves into the submenu from the keyboard and back with ArrowLeft or Escape",
   await key(trigger(), "ArrowRight");
   expect(document.activeElement?.textContent).toBe("Carbon");
   await key(document.activeElement as HTMLElement, "ArrowDown");
-  expect(document.activeElement?.textContent).toBe("Graphite");
+  expect(document.activeElement?.textContent).toBe("Pitch Black");
   await key(document.activeElement as HTMLElement, "ArrowLeft");
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(submenu()).toBeNull();
@@ -150,7 +151,7 @@ it("holds appearance changes while the Appearance Studio previews a draft", asyn
   await act(async () => root.render(<Harness />));
   await press(trigger());
   expect(submenu()!.textContent).toContain("Apply or cancel your Appearance Studio changes first.");
-  for (const name of ["Graphite", "Monochrome", "Next wallpaper", "Choose image…"]) expect(item(name).disabled, name).toBe(true);
+  for (const name of ["Pitch Black", "Monochrome", "Next wallpaper", "Choose image…"]) expect(item(name).disabled, name).toBe(true);
   expect(item("Open Appearance Studio…").disabled).toBe(false);
   await press(item("Open Appearance Studio…"));
   expect(openSettingsTo).toHaveBeenCalledWith("appearance");

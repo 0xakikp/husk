@@ -1,5 +1,5 @@
 /* Glyph Carbon — the Phase 05 approved material (docs/design-transformation/
-   PHASE05.md), offered as an opt-in dark theme beside Graphite and Pitch Black.
+   PHASE05.md), the default dark appearance.
    Values come from the Glyph primitives in glyph.css, which apply only while
    the root carries data-glyph (set with Carbon by windowChrome.ts).
 

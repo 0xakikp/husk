@@ -31,7 +31,7 @@ vi.mock("./terminalTarget", () => ({
 const source: Parameters<typeof useChatWindow>[0] = {
   owner: "dock", route: "tab-1", conversation: "1", enabled: true, name: "Demo",
   workspace: "/app", messages: [], input: "draft", busy: false, context: [], blocked: "",
-  chrome: { theme: "dark", darkTheme: "graphite", accentColor: "#abcdef", fontFamily: "iosevka", animationsEnabled: true },
+  chrome: { theme: "dark", darkTheme: "carbon", accentColor: "#abcdef", fontFamily: "iosevka", animationsEnabled: true },
   edit: vi.fn(), send: vi.fn(async () => {}), stop: vi.fn(), close: vi.fn(), error: vi.fn(),
   scope: "Workspace · app",
   model: { providerId: "openai", providerLabel: "OpenAI (GPT)", model: "gpt-4.1", source: "inherited", messages: 2 },

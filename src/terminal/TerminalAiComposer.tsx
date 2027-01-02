@@ -4038,14 +4038,14 @@ export function TerminalAiComposer({
       {pendingWorkspaceRun?.sessionId === sessionId && (
         <div className="composer-pending-run is-workspace-mismatch" role="alert" tabIndex={-1} data-review-item="workspace-run" data-review-kind="terminal" data-review-session={sessionId}>
           <div className="composer-pending-run-copy flex flex-col gap-1">
-            <span className="text-[11.5px] font-medium text-amber-400">
+            <span className="composer-review-heading">
               This chat and terminal are in different folders
             </span>
             <div className="composer-workspace-run-paths">
-              <span><strong>Chat</strong><code title={pendingWorkspaceRun.workspacePath}>{pendingWorkspaceRun.workspacePath}</code></span>
-              <span><strong>Terminal</strong><code title={pendingWorkspaceRun.terminalCwd}>{pendingWorkspaceRun.terminalCwd}</code></span>
+              <span><strong>Chat</strong><code tabIndex={0} title={pendingWorkspaceRun.workspacePath}>{pendingWorkspaceRun.workspacePath}</code></span>
+              <span><strong>Terminal</strong><code tabIndex={0} title={pendingWorkspaceRun.terminalCwd}>{pendingWorkspaceRun.terminalCwd}</code></span>
             </div>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-muted-foreground">
               Glyph stopped before running anything. Global command? Run it here once without changing the chat workspace.
             </span>
           </div>
@@ -4079,10 +4079,10 @@ export function TerminalAiComposer({
       {budgetPrompt && (
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
-            <span className="text-[11.5px] font-medium text-amber-400">
+            <span className="composer-review-heading">
               <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> Context exceeds your {budgetKb} KB limit ({formatKb(budgetPrompt.total)} attached)
             </span>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-muted-foreground">
               Nothing is cut silently — choose how to proceed.
             </span>
           </div>
@@ -4131,11 +4131,11 @@ export function TerminalAiComposer({
       {sensitivePrompt && (
         <div className="composer-pending-run">
           <div className="composer-pending-run-copy flex flex-col gap-0.5">
-            <span className="text-[11.5px] font-medium text-amber-400">
+            <span className="composer-review-heading">
               <HugeiconsIcon icon={Alert02Icon} size={11} strokeWidth={1.9} aria-hidden="true" className="composer-warn-icon" /> {sensitivePrompt.length} item{sensitivePrompt.length === 1 ? "" : "s"} may contain secrets:{" "}
               {sensitivePrompt.map((i) => i.label).join(", ")}
             </span>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-muted-foreground">
               Possible {sensitivePrompt[0]?.sensitiveReasons.join(", ") ?? "secret"} — review before this leaves the machine.
             </span>
           </div>

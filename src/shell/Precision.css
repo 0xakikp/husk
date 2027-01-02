@@ -39,6 +39,11 @@
   column-gap: var(--shell-gap);
   padding-inline-end: var(--glyph-surface-gap, 8px);
 }
+/* The wider dock uses four of the old rail's pixels. Reclaim them at the
+   outer edge when the workspace spans the window. Compact sheets overlay it. */
+.precision-app:not([data-focus-mode]) .precision-workspace:has(> .precision-sidebar-region:not(.is-docked)) .workflow-workspace-content {
+  padding-inline-end: var(--glyph-space-1, 4px);
+}
 .precision-app[data-focus-mode] .precision-workspace .workflow-workspace-content { padding-inline-end: 0; }
 
 /* Switching tabs preserves mounted drafts and does not resize either surface. */

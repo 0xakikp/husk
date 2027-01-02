@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { prepareTerminalFont } from "../styles/fonts";
 import { getPrefs, subscribePrefs } from "../settings/preferences";
 import { SessionCommandHistory, type HistoryRow } from "../shellHistory";
 import { terminalOptionsFor } from "./terminalOptions";
@@ -180,6 +181,8 @@ type Session = {
   lastHeight: number;
   /** Set by the first fit that measured a usable grid. A new shell waits for it. */
   gridMeasured: boolean;
+  waitingForInitialFont: boolean;
+  pendingFont: { fontFamily: string; fontSize: number } | null;
   gridWaiters: Set<() => void>;
   pendingPtyCols: number;
   pendingPtyRows: number;
@@ -300,10 +303,16 @@ function waitForMeasuredGrid(session: Session): Promise<void> {
  * not spend hundreds of milliseconds at different sizes. */
 function fitAttachedSession(session: Session): void {
   const container = session.container;
-  if (session.disposed || !session.visible || document.visibilityState === "hidden"
+  if (session.disposed || session.waitingForInitialFont || !session.visible || document.visibilityState === "hidden"
     || !container?.isConnected || !container.clientWidth || !container.clientHeight) return;
 
   try {
+    // Parked sessions keep their old grid. Apply a ready font when this host
+    // can measure it, immediately before FitAddon reads xterm's cell cache.
+    if (session.pendingFont) {
+      session.term.options = session.pendingFont;
+      session.pendingFont = null;
+    }
     const dimensions = session.fitAddon.proposeDimensions();
     // During hide/wake and layout transitions FitAddon clamps even a 1px host
     // to a 2-column, 1-row grid. Reflowing history into that grid can overflow
@@ -693,7 +702,8 @@ export function createSession(
 
 async function initializeSession(leafId: number, initialCwd?: string, historyOptions?: { key?: string; restored?: boolean }): Promise<Session> {
   let applied = buildTermOptions();
-  const term = new Terminal(applied);
+  const initialFont = prepareTerminalFont(getPrefs().fontFamily, applied.fontSize, applied.fontFamily);
+  const term = new Terminal(initialFont ? { ...applied, fontFamily: initialFont.fallback } : applied);
   const fitAddon = new FitAddon();
   const searchAddon = new SearchAddon();
   term.loadAddon(fitAddon);
@@ -731,6 +741,8 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
     lastWidth: -1,
     lastHeight: -1,
     gridMeasured: false,
+    waitingForInitialFont: initialFont !== null,
+    pendingFont: null,
     gridWaiters: new Set(),
     pendingPtyCols: -1,
     pendingPtyRows: -1,
@@ -1252,23 +1264,49 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   // Settings notifications are global. Avoid repainting and resizing every
   // open PTY for unrelated changes, and coalesce rapid font adjustments.
   let fontFitTimer = 0;
+  let fontLoadTimer = 0;
+  let fontRequest = 0;
+  const stageFont = (next: typeof applied, font: ReturnType<typeof prepareTerminalFont>) => {
+    const request = ++fontRequest;
+    window.clearTimeout(fontLoadTimer);
+    window.clearTimeout(fontFitTimer);
+    session.pendingFont = null;
+
+    const useStack = (stack: string) => {
+      if (session.disposed || request !== fontRequest) return;
+      window.clearTimeout(fontLoadTimer);
+      window.clearTimeout(fontFitTimer);
+      const firstFit = session.waitingForInitialFont;
+      session.waitingForInitialFont = false;
+      session.pendingFont = { fontFamily: stack, fontSize: next.fontSize };
+      if (firstFit) fitAttachedSession(session);
+      else fontFitTimer = window.setTimeout(() => { if (session.pendingFont) fitAttachedSession(session); }, 90);
+    };
+    if (font) {
+      // A slow or broken local asset must not hold up the shell or its input.
+      // The same shell adopts the chosen face if it arrives after this grace.
+      fontLoadTimer = window.setTimeout(() => useStack(font.fallback), 300);
+      void font.ready.then(() => useStack(next.fontFamily));
+    } else useStack(next.fontFamily);
+  };
+  if (initialFont) stageFont(applied, initialFont);
   // Padding is CSS (window chrome), so it changes the fit like a font does.
   let appliedPadding = getPrefs().terminalPaddingMode === "custom" ? getPrefs().terminalPadding : -1;
   const applyPreferences = () => {
     const next = buildTermOptions();
     const padding = getPrefs().terminalPaddingMode === "custom" ? getPrefs().terminalPadding : -1;
-    if (next.fontSize !== applied.fontSize || next.lineHeight !== applied.lineHeight ||
-        next.fontFamily !== applied.fontFamily || next.fontWeight !== applied.fontWeight ||
+    if (next.lineHeight !== applied.lineHeight || next.fontWeight !== applied.fontWeight ||
         next.letterSpacing !== applied.letterSpacing || padding !== appliedPadding) {
       appliedPadding = padding;
-      term.options.fontSize = next.fontSize;
       term.options.lineHeight = next.lineHeight;
       term.options.letterSpacing = next.letterSpacing;
-      term.options.fontFamily = next.fontFamily;
       term.options.fontWeight = next.fontWeight;
       term.options.fontWeightBold = next.fontWeightBold;
       window.clearTimeout(fontFitTimer);
       fontFitTimer = window.setTimeout(() => fitAttachedSession(session), 90);
+    }
+    if (next.fontFamily !== applied.fontFamily || next.fontSize !== applied.fontSize) {
+      stageFont(next, prepareTerminalFont(getPrefs().fontFamily, next.fontSize, next.fontFamily));
     }
     if (next.cursorBlink !== applied.cursorBlink) term.options.cursorBlink = next.cursorBlink;
     if (next.cursorStyle !== applied.cursorStyle) term.options.cursorStyle = next.cursorStyle;
@@ -1284,6 +1322,7 @@ async function initializeSession(leafId: number, initialCwd?: string, historyOpt
   const unsubscribe = subscribePrefs(applyPreferences);
   session.prefsUnsub = () => {
     unsubscribe();
+    window.clearTimeout(fontLoadTimer);
     window.clearTimeout(fontFitTimer);
   };
   applyPreferences(); // Catch changes during async scrollback restoration.

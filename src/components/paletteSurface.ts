@@ -1,5 +1,5 @@
 /** Shared Precision surfaces for launcher-reachable utility panels.
- * Opaque token-based surfaces work in graphite, pitch-black, and light. */
+ * Opaque token-based surfaces work in Carbon, pitch-black, and light. */
 export const PALETTE_SURFACE =
   "w-full max-w-[520px] overflow-hidden rounded-[var(--glyph-search-radius,16px)] border border-border bg-background shadow-[var(--elev-2)]";
 

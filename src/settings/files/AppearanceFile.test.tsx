@@ -56,13 +56,13 @@ const selectWallpaper = async (path: string, enabled = true) => {
 };
 
 it("previews a theme on the window without saving, and Cancel restores the saved appearance", async () => {
-  await act(async () => setPrefs({ theme: "dark", darkTheme: "graphite" }));
+  await act(async () => setPrefs({ theme: "dark", darkTheme: "carbon" }));
   const saved = structuredClone(getPrefs());
   await render();
-  await press(radio("Theme", "Carbon"));
+  await press(radio("Theme", "Pitch Black"));
   expect(getPrefs()).toEqual(saved);
-  expect(getEffectivePrefs()).toMatchObject({ theme: "dark", darkTheme: "carbon" });
-  expect(radio("Theme", "Carbon").getAttribute("aria-checked")).toBe("true");
+  expect(getEffectivePrefs()).toMatchObject({ theme: "dark", darkTheme: "pitch-black" });
+  expect(radio("Theme", "Pitch Black").getAttribute("aria-checked")).toBe("true");
   expect(host.querySelector(".studio-head [role=status]")?.textContent).toContain("Previewing theme");
   expect(drafts.map(draft => draft.label)).toEqual(["Appearance Studio"]);
   await press(actionButton("Cancel"));
@@ -70,7 +70,7 @@ it("previews a theme on the window without saving, and Cancel restores the saved
   expect(hasWindowPreview()).toBe(false);
   expect(getEffectivePrefs()).toBe(getPrefs());
   expect(drafts).toEqual([]);
-  expect(radio("Theme", "Graphite").getAttribute("aria-checked")).toBe("true");
+  expect(radio("Theme", "Carbon").getAttribute("aria-checked")).toBe("true");
   // Cancel disables itself; focus moves to the Studio heading, not <body>.
   await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(null))); });
   expect(document.activeElement).toBe(host.querySelector(".studio-head h2"));
@@ -95,11 +95,11 @@ it("applies every Studio change in one preference write and keeps personal choic
   expect(actionButton("Apply").disabled).toBe(true);
 });
 
-it("switches all four themes from the keyboard without resetting accent, fonts or wallpaper", async () => {
+it("switches all three themes from the keyboard without resetting accent, fonts or wallpaper", async () => {
   await act(async () => setPrefs({ accentColor: "#7788aa", fontFamily: "fira", background: { ...getPrefs().background, path: builtInWallpaperPath(BUILT_IN_WALLPAPERS[0].id), enabled: true } }));
   const original = structuredClone(getPrefs());
   await render();
-  expect([...row("Theme").querySelectorAll('[role="radio"]')].map(node => node.textContent)).toEqual(["Carbon", "Graphite", "Pitch Black", "Light"]);
+  expect([...row("Theme").querySelectorAll('[role="radio"]')].map(node => node.textContent)).toEqual(["Carbon", "Pitch Black", "Light"]);
   const key = async (name: string) => {
     const checked = row("Theme").querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!;
     await act(async () => checked.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
@@ -108,8 +108,6 @@ it("switches all four themes from the keyboard without resetting accent, fonts o
     return focused;
   };
   await press(radio("Theme", "Carbon")); await press(actionButton("Apply"));
-  expect(await key("ArrowRight")).toBe("Graphite");
-  expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "graphite" });
   expect(await key("ArrowRight")).toBe("Pitch Black");
   expect(getPrefs()).toEqual({ ...original, theme: "dark", darkTheme: "pitch-black" });
   expect(await key("ArrowRight")).toBe("Light");

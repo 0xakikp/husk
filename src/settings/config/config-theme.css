@@ -1,6 +1,6 @@
 /* ── Settings · CORE language (Phase 08A), Settings Studio (1.0) ─────────────
    One stylesheet for every theme: colours come from theme tokens, so Carbon,
-   Graphite, Pitch Black and Light keep their own palettes. Rows are label on
+   Carbon, Pitch Black and Light keep their own palettes. Rows are label on
    the left, one control on the right. A run of related rows shares one quiet
    rounded surface; headings, notes and disclosures stay on the page between
    surfaces. Wide panes may place a preview or summary beside the controls.
@@ -195,17 +195,14 @@
 
 /* Controls: fields and segmented groups stand at --settings-control (lg);
    buttons at md; their text is row medium, as every control's. */
-.cfg-segmented { display: inline-flex; flex-wrap: nowrap; gap: 2px; box-sizing: border-box; min-height: var(--settings-control); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-md); padding: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
-.cfg-segment { min-height: calc(var(--settings-control) - 6px); border: 0; border-radius: var(--glyph-radius-sm); padding: 0 11px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: var(--glyph-type-row); font-weight: var(--glyph-weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
+.cfg-segmented { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; box-sizing: border-box; min-height: var(--settings-control); border: 1px solid var(--settings-hairline); border-radius: var(--glyph-radius-md); padding: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.cfg-segment { max-width: 100%; min-height: calc(var(--settings-control) - 6px); border: 0; border-radius: var(--glyph-radius-sm); padding: 0 11px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: var(--glyph-type-row); font-weight: var(--glyph-weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
 .cfg-segment:hover { color: var(--foreground); }
 .cfg-segment[aria-checked="true"] { color: var(--foreground); background: var(--background); box-shadow: 0 0 0 1px var(--settings-hairline), 0 1px 2px rgb(0 0 0 / .18); }
 .settings-shell .cfg-segment:focus-visible { outline-offset: 0; }
 
-/* Cards: the same radio group as a row of visual choices (Theme). */
-.cfg-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-/* Four cards need about 440px; below that the row, not the page, decides. */
-.settings-native-form .cfg-setting:has(.cfg-cards) .cfg-line.cfg-kv { container-type: inline-size; }
-@container (max-width: 440px) { .cfg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Fit every theme in one row when its own control column has room. */
+.cfg-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: 8px; }
 /* md card − 4px inset = xs preview corners. */
 .cfg-card { display: grid; gap: 8px; min-width: 0; border: 1px solid var(--settings-surface-edge); border-radius: var(--glyph-radius-md); padding: 4px 4px 8px; color: var(--muted-foreground); background: transparent; font: inherit; font-size: var(--glyph-type-row); font-weight: var(--glyph-weight-medium); text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease); }
 .cfg-card:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); color: var(--foreground); }
@@ -747,7 +744,6 @@
   .settings-page-head { padding-left: 18px; }
   .settings-page-icon { width: var(--glyph-control-lg); height: var(--glyph-control-lg); }
   .settings-native-heading h1 { font-size: 22px; }
-  .cfg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-native-frame { padding: 4px 18px 28px; }
   .settings-native-form .cfg-setting { gap: 8px; }
   .settings-native-form .cfg-setting:has(:is(.cfg-text, .cfg-enum, .cfg-range, .cfg-segmented, .cfg-color)) { align-items: stretch; flex-direction: column; }

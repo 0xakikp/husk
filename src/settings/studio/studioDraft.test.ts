@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { validatePreferences } from "../preferences";
 import { STUDIO_KEYS, studioChanges, studioDefaults, studioPreview } from "./studioDraft";
 
-const saved = validatePreferences({ theme: "dark", darkTheme: "graphite", accentColor: "#11c700", terminalFontSize: 14 });
+const saved = validatePreferences({ theme: "dark", darkTheme: "carbon", accentColor: "#11c700", terminalFontSize: 14 });
 
 it("returns saved preferences untouched for an empty draft", () => {
   expect(studioPreview(saved, {})).toBe(saved);
@@ -10,7 +10,7 @@ it("returns saved preferences untouched for an empty draft", () => {
 });
 
 it("validates the preview exactly like storage and reports only real changes", () => {
-  const draft = { terminalFontSize: 99, terminalLetterSpacing: 2, darkTheme: "graphite" as const, terminalCursorColor: "#abc" };
+  const draft = { terminalFontSize: 99, terminalLetterSpacing: 2, darkTheme: "carbon" as const, terminalCursorColor: "#abc" };
   const preview = studioPreview(saved, draft);
   expect(preview.terminalFontSize).toBe(validatePreferences({ ...saved, terminalFontSize: 99 }).terminalFontSize);
   expect(preview.terminalCursorColor).toBe("#aabbcc");

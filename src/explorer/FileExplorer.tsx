@@ -62,7 +62,7 @@ import { IS_MAC, IS_WINDOWS } from "../lib/platform";
 const REVEAL_LABEL = IS_MAC ? "Reveal in Finder" : IS_WINDOWS ? "Show in Explorer" : "Show in File Manager";
 
 const joinPath = (dir: string, name: string) => `${dir.replace(/\/+$/, "")}/${name}`;
-const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + ${depth * 12}px)` });
+const treeIndent = (depth: number) => ({ paddingLeft: `calc(var(--glyph-side-row-pad-inline, 6px) + min(${depth * 12}px, 30%))` });
 const GIT_DISPLAY: Readonly<Record<string, string>> = { "?": "U", U: "!" };
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
@@ -534,7 +534,7 @@ function TransferDestinationPicker({
             Folders
             <span className="ml-auto">{directories.length}</span>
           </div>
-          <div className="max-h-[320px] overflow-y-auto p-1 [scrollbar-width:thin]">
+          <div className="max-h-[320px] overflow-y-auto p-1 glyph-scroll-region">
             {loading ? (
               <div className="px-2 py-5 text-center text-[11.5px] text-muted-foreground">Loading folders…</div>
             ) : loadError ? (
