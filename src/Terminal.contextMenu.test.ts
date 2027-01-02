@@ -233,6 +233,16 @@ it("shows current-session history immediately and merges saved history without m
   expectNoShellMutation();
 });
 
+it("does not warn when a new shell has saved no history yet", async () => {
+  // The native reader answers a missing history file with an empty list.
+  vi.mocked(getShellHistory).mockResolvedValueOnce([]);
+  await render(); state.handles.get(73)!.getRecentHistory.mockReturnValue([{ command: "live command", timestamp: 200 }]);
+  await openHistory();
+  expect(historyCommands()).toEqual(["live command"]);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expectNoShellMutation();
+});
+
 it("retains live history on disk failure and retries visibly", async () => {
   vi.mocked(getShellHistory).mockRejectedValueOnce(new Error("permission denied")).mockResolvedValueOnce([{ command: "saved command", timestamp: 100 }]);
   await render(); state.handles.get(73)!.getRecentHistory.mockReturnValue([{ command: "live command", timestamp: 200 }]);

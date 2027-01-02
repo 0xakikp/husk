@@ -309,7 +309,7 @@ html[data-glyph][data-motion="off"] {
   /* The dialog's rows. Mostly neutral with a trace of the accent: the row is
      the only selection marker. */
   --glyph-search-row-hover: color-mix(in srgb, var(--glyph-text) 4%, transparent);
-  --glyph-search-row-selected: color-mix(in srgb, var(--chrome-accent) 5%, color-mix(in srgb, var(--glyph-text) 8%, var(--glyph-search-surface)));
+  --glyph-search-row-selected: color-mix(in srgb, var(--chrome-accent) 5%, color-mix(in srgb, var(--glyph-text) 6%, var(--glyph-search-surface)));
   --glyph-search-dim: rgb(0 0 0 / 0.36);
 }
 /* Pitch Black keeps its black canvas; the card is its raised black. Light

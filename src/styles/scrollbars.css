@@ -23,7 +23,7 @@
   .git-review-patch > pre, .git-repository-action-body, .pr-list-pane, .pr-panel,
   .settings-main, .settings-native-content, .settings-area-navigation,
   .composer-messages, .ai-messages, .ai-session-list, .popout-thread, .popout-work,
-  [data-slot="command-list"], .launcher-filters, .term-hist-list, .term-hist-recall,
+  [data-slot="command-list"], .launcher-filters, .term-hist-list,
   .term-hist-recall-candidates, .palette-list, .terminal-logs-list, .terminal-log-evidence,
   .terminal-log-highlights, .jobs-log, .terminal-navigation-card, .terminal-navigation-command-list,
   .docker-body, .docker-code, .k8s-body, .k8s-code, .tailscale-body, .sftp-panel :is(nav,main),

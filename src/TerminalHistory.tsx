@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Clock01Icon } from "@hugeicons/core-free-icons";
+import { Alert02Icon, ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { usePrefs } from "./settings/preferences";
 import { fontStack } from "./styles/fonts";
 import { requestScreenAssist } from "./ai/screenAssist";
+import { HISTORY_SEARCH_HINT, historyAge } from "./terminal/historyPresentation";
 import { searchHistory } from "./terminal/historySearch";
 import { applyRecall, buildRecallStats, recallLabel, type RecallFilter, type RecallSort, type RecallStat } from "./terminal/recall";
 import { queryTimeline } from "./timeline/store";
@@ -13,7 +14,7 @@ import {
   HISTORY_RECALL_SYSTEM, historyRecallMetadata, historyRecallPrompt, parseHistoryRecall, prepareHistoryRecall,
   type HistoryRecallCandidate, type HistoryRecallRow,
 } from "./ai/historyRecall";
-import { keepSearchFocus, SearchDialogHeader, SearchDialogBody } from "./components/SearchDialog";
+import { keepSearchFocus, SearchDialogBackdrop, SearchDialogBody, SearchDialogFooter, SearchDialogHeader } from "./components/SearchDialog";
 import "./TerminalHistory.css";
 
 const HISTORY_PAGE_SIZE = 50;
@@ -192,7 +193,10 @@ export function TerminalHistoryPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const stageErrorNodeRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  /* Every row's age counts from the moment the dialog opened. */
+  const now = useMemo(() => Date.now(), [open]);
 
   function highlightPointerRow(event: ReactMouseEvent, rowIndex: number): void {
     if (!openRef.current) return;
@@ -314,6 +318,9 @@ export function TerminalHistoryPanel({
     el?.scrollIntoView?.({ block: "nearest" });
   }, [index, query, sort, aiMode]);
 
+  // On a short window the refusal can start below the visible part of the body.
+  useEffect(() => { if (stageError) stageErrorNodeRef.current?.scrollIntoView?.({ block: "nearest" }); }, [stageError]);
+
   /* xterm can retain its hidden textarea as the event target for the first
      keystroke after Ctrl+R, even though this input has already requested focus.
      Capture that event at window level before xterm sees it, then apply the
@@ -425,11 +432,10 @@ export function TerminalHistoryPanel({
 
   return (
     <>
-      <div
+      <SearchDialogBackdrop
+        open={open}
         className="term-hist-backdrop"
-        data-state={open ? "open" : "closed"}
         inert={!open}
-        aria-hidden="true"
         onClick={close}
         onMouseDown={(e) => {
           if (!openRef.current) return;
@@ -463,10 +469,8 @@ export function TerminalHistoryPanel({
           }
         }}
       >
-        <SearchDialogHeader className="term-hist-input-wrap">
-          <span className="term-hist-input-chip search-dialog-icon" aria-hidden="true">
-            <HugeiconsIcon icon={Clock01Icon} strokeWidth={1.8} className="term-hist-input-icon" />
-          </span>
+        <SearchDialogHeader>
+          <HugeiconsIcon icon={Clock01Icon} strokeWidth={1.75} className="search-dialog-icon" aria-hidden="true" />
           <input
             ref={inputRef}
             autoFocus={open}
@@ -478,8 +482,9 @@ export function TerminalHistoryPanel({
             readOnly={staging}
             className="term-hist-input search-dialog-input"
             value={query}
-            placeholder={loading ? "Loading history…" : aiMode ? "e.g. The command I used to forward Postgres" : "Search history…"}
+            placeholder={loading ? "Loading history…" : aiMode ? "e.g. The command I used to forward Postgres" : "Search command history…"}
             aria-label={aiMode ? "Describe a saved command" : "Search history"}
+            title={aiMode ? undefined : HISTORY_SEARCH_HINT}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={open}
@@ -528,40 +533,37 @@ export function TerminalHistoryPanel({
         </SearchDialogHeader>
 
         <SearchDialogBody className="term-hist-results">
-          <div className="term-hist-modes" aria-label="History search mode">
+          <div className="term-hist-modes">
             {prefs.aiEnabled && <span className="term-hist-mode-switch" data-mode={aiMode ? "ai" : "local"} role="group" aria-label="Search with">
             <button type="button" disabled={staging} aria-pressed={!aiMode} onClick={() => { cancelRecall(); setAiMode(false); setIndex(0); setAiError(""); inputRef.current?.focus(); }}>Local search</button>
             <button type="button" disabled={staging} aria-pressed={aiMode} onClick={() => { setAiMode(true); setIndex(0); inputRef.current?.focus(); }}>Ask AI</button>
             </span>}
             {!aiMode ? <div className="term-hist-filters">
-              <label className="term-hist-sort">Order
-                <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
-                  <option value="newest">Newest first</option>
-                  <option value="relevance">Best match</option>
-                  <option value="frequent" disabled={recallStats.size === 0}>Most run here</option>
-                </select>
-              </label>
-              <label className="term-hist-sort">Show
-                <select aria-label="History filter" title="Outcomes come from this workspace's Timeline" value={filter} disabled={staging || recallStats.size === 0} onChange={(event) => { setFilter(event.target.value as RecallFilter); setIndex(0); }}>
-                  <option value="all">All commands</option>
-                  <option value="workspace">Run in this workspace</option>
-                  <option value="succeeded">Last run succeeded</option>
-                  <option value="failed">Last run failed</option>
-                </select>
-              </label>
+              <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
+                <option value="newest">Newest first</option>
+                <option value="relevance">Best match</option>
+                <option value="frequent" disabled={recallStats.size === 0}>Most run here</option>
+              </select>
+              <select aria-label="History filter" title="Outcomes come from this workspace's Timeline" value={filter} disabled={staging || recallStats.size === 0} onChange={(event) => { setFilter(event.target.value as RecallFilter); setIndex(0); }}>
+                <option value="all">All commands</option>
+                <option value="workspace">Run in this workspace</option>
+                <option value="succeeded">Last run succeeded</option>
+                <option value="failed">Last run failed</option>
+              </select>
             </div> : <span className="term-hist-review-label">Review before sending</span>}
           </div>
-          {!aiMode && <p className="term-hist-search-hint">{search.approximate ? "No literal matches. Showing approximate matches." : "Search words in any order · up to 10,000 recent local commands"}</p>}
-          {loadError && <div className="term-hist-load-error" role="alert">
+          {!aiMode && search.approximate && <p className="term-hist-notice is-quiet">No literal matches. Showing approximate matches.</p>}
+          {loadError && <div className="term-hist-notice" role="alert">
+            <HugeiconsIcon icon={Alert02Icon} strokeWidth={1.75} aria-hidden="true" />
             <span>{loadError}</span>
-            {onRetry && <button type="button" disabled={loading || staging} onClick={onRetry}>{loading ? "Loading…" : "Retry"}</button>}
+            {onRetry && <button type="button" className="search-dialog-action" disabled={loading || staging} onClick={onRetry}>{loading ? "Loading…" : "Retry"}</button>}
           </div>}
 
           {aiMode && <div className="term-hist-recall">
             <p>Review the commands below, then send your question and the checked entries to your selected AI provider. Local shell history is not your remote host’s history.</p>
-            <details open={aiMatches === null} className="term-hist-recall-review">
+            <details open={aiMatches === null}>
               <summary>Review {reviewedCandidates.length} of {snapshot.total} recorded commands</summary>
-              {(snapshot.sensitiveExcluded > 0 || snapshot.omitted > 0) && <p className="term-hist-recall-note">{snapshot.sensitiveExcluded} possible sensitive entries excluded · {snapshot.omitted} other entries outside this bounded sample</p>}
+              {(snapshot.sensitiveExcluded > 0 || snapshot.omitted > 0) && <p>{snapshot.sensitiveExcluded} possible sensitive entries excluded · {snapshot.omitted} other entries outside this bounded sample</p>}
               <div className="term-hist-recall-candidates">
                 {snapshot.candidates.map((candidate) => <label key={candidate.id}>
                   <input type="checkbox" checked={!excluded.has(candidate.id)} disabled={aiBusy} aria-label={`Include ${candidate.command}`} onChange={() => {
@@ -570,7 +572,7 @@ export function TerminalHistoryPanel({
                   }} />
                   <span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span>
                 </label>)}
-                {!snapshot.candidates.length && <p className="term-hist-recall-note">No eligible history entries in this sample.</p>}
+                {!snapshot.candidates.length && <p>No eligible history entries in this sample.</p>}
               </div>
             </details>
             <div className="term-hist-recall-actions">
@@ -578,33 +580,39 @@ export function TerminalHistoryPanel({
               {aiBusy && <button type="button" onClick={cancelRecall}>Stop</button>}
               <span>No commands are generated or executed.</span>
             </div>
-            {aiError && <p role="alert" className="term-hist-recall-note">{aiError}</p>}
+          </div>}
+          {aiMode && aiError && <div className="term-hist-notice is-danger" role="alert">
+            <HugeiconsIcon icon={Alert02Icon} strokeWidth={1.75} aria-hidden="true" />
+            <span>{aiError}</span>
           </div>}
 
           <div className="term-hist-list" id={listId} role="listbox" aria-label="History results" ref={listRef} aria-busy={staging || loading}>
             {aiMode ? aiMatches && (aiMatches.length ? aiMatches.map((candidate, resultIndex) => <button
-              type="button" key={candidate.id} className={`term-hist-item term-hist-recall-result ${resultIndex === index ? "active" : ""}`}
+              type="button" key={candidate.id} className="term-hist-item term-hist-recall-result search-dialog-row"
               id={`${listId}-${resultIndex}`} data-history-index={resultIndex} role="option" aria-selected={resultIndex === index} tabIndex={-1}
               disabled={staging} title={`Stage this history command: ${candidate.command}`} onMouseMove={(event) => highlightPointerRow(event, resultIndex)} onClick={() => { void choose(resultIndex); }}
-            ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span><span className="term-hist-recall-stage">stage</span></button>)
+            ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span></button>)
               : <div className="term-hist-empty">No strong match in this reviewed sample. Try another description or local search.</div>) : <>
             {scored.length === 0 ? (
               <div className="term-hist-empty" role="status">
-                {loading ? "Loading history…" : query.trim() ? <>
+                {loading ? "Loading history…" : query.trim() || filter !== "all" ? <>
                   <strong>No matching history</strong>
-                  <small>{prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
-                </> : "No history entries"}
+                  <small>{filter !== "all" ? "Show all commands, or try different words."
+                    : prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
+                  <small>{HISTORY_SEARCH_HINT}</small>
+                </> : <>
+                  <strong>No commands yet</strong>
+                  <small>Commands you run in this terminal appear here, with your saved zsh or bash history.</small>
+                </>}
               </div>
             ) : (
-              page.map(({ command, matchIndices, kind, recencyIndex }, pageIndex) => {
+              page.map(({ command, matchIndices, recencyIndex }, pageIndex) => {
                 const i = pageStart + pageIndex;
-                const matchType = kind === "terms" ? "word" : kind;
-                const hasQuery = query.trim().length > 0;
                 const type = getCommandType(command);
-                const isComment = type === "comment";
                 const row = rows?.[recencyIndex]?.command === command ? rows[recencyIndex] : undefined;
                 const stats = recallStats.get(command);
-                const outcome = recallLabel(stats);
+                // One successful run says nothing the command does not; its count stays in the title.
+                const runs = stats && stats.runs > 1 ? stats.runs : null;
                 const date = row?.timestamp != null && Number.isFinite(new Date(row.timestamp * 1000).getTime())
                   ? new Date(row.timestamp * 1000) : null;
                 return (
@@ -613,18 +621,11 @@ export function TerminalHistoryPanel({
                     type="button"
                     id={`${listId}-${i}`} data-history-index={i} role="option" aria-selected={i === index}
                     tabIndex={-1}
-                    className={[
-                      "term-hist-item",
-                      i === index ? "active" : "",
-                      !hasQuery && i % 2 === 1 ? "alt" : "",
-                      matchType === "prefix" ? "prefix-match" : matchType === "word" ? "word-match" : "",
-                      isComment ? "comment" : "",
-                      `type-${type}`,
-                    ].join(" ")}
+                    className={`term-hist-item search-dialog-row${type === "comment" ? " comment" : ""}`}
                     disabled={staging}
                     onMouseMove={(event) => highlightPointerRow(event, i)}
                     onClick={() => { void choose(i); }}
-                    title={[command, date?.toLocaleString(), row?.source].filter(Boolean).join("\n")}
+                    title={[command, recallLabel(stats), date?.toLocaleString(), row?.source].filter(Boolean).join("\n")}
                   >
                     <span className="term-hist-item-icon" aria-hidden="true">
                       {ICONS[type]}
@@ -633,9 +634,11 @@ export function TerminalHistoryPanel({
                       <span className="term-hist-command">
                         {matchIndices.length > 0 ? highlightText(command, matchIndices) : command}
                       </span>
-                      {(outcome || date) && <span className="term-hist-metadata">
-                        {outcome && <span className={`term-hist-recall-stat${stats?.lastFailed ? " is-failed" : ""}`}>{outcome}</span>}
-                        {date && <time className="term-hist-date" dateTime={date.toISOString()}>{date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>}
+                      {/* The spaces keep the parts apart in the row's accessible name. */}
+                      {(runs || stats?.lastFailed || date) && <span className="term-hist-metadata">
+                        {runs && <span> {runs} runs</span>}
+                        {stats?.lastFailed && <span className="is-failed"> Failed</span>}
+                        {date && <time dateTime={date.toISOString()}> {historyAge(date, now)}</time>}
                       </span>}
                     </span>
                   </button>
@@ -644,47 +647,51 @@ export function TerminalHistoryPanel({
             )}
             </>}
           </div>
-          {!aiMode && scored.length > HISTORY_PAGE_SIZE && <div className="term-hist-pagination" aria-label="History result pages">
-            <span>{pageStart + 1}–{Math.min(pageStart + HISTORY_PAGE_SIZE, scored.length)} of {scored.length}</span>
-            <button type="button" disabled={staging || pageStart === 0} onClick={() => { setIndex(Math.max(0, pageStart - HISTORY_PAGE_SIZE)); inputRef.current?.focus(); }}>Previous</button>
-            <button type="button" disabled={staging || pageStart + HISTORY_PAGE_SIZE >= scored.length} onClick={() => { setIndex(pageStart + HISTORY_PAGE_SIZE); inputRef.current?.focus(); }}>Next</button>
-          </div>}
-          {stageError && <div className="term-hist-stage-error" role="alert">
-            <strong>Could not stage history command</strong>
-            <p>{stageError.message}</p>
-            <code>{stageError.command}</code>
-            <div className="term-hist-stage-actions">
-              <button type="button" disabled={copyState === "copying"} onClick={() => { void copyCommand(stageError.command, true); }}>{copyState === "copying" ? "Copying…" : "Copy command"}</button>
-              {copyState === "copied" && <span role="status">Copied. Nothing was run.</span>}
+          {stageError && <div className="term-hist-notice term-hist-stage-error is-danger" role="alert" ref={stageErrorNodeRef}>
+            <HugeiconsIcon icon={Alert02Icon} strokeWidth={1.75} aria-hidden="true" />
+            <div>
+              <strong>Could not stage history command</strong>
+              <p>{stageError.message}</p>
+              <code>{stageError.command}</code>
+              {copyState === "copied" && <p role="status">Copied. Nothing was run.</p>}
+              {copyError && <p>{copyError}</p>}
             </div>
-            {copyError && <p>{copyError}</p>}
+            <button type="button" className="search-dialog-action" disabled={copyState === "copying"} onClick={() => { void copyCommand(stageError.command, true); }}>{copyState === "copying" ? "Copying…" : "Copy command"}</button>
           </div>}
-          {!stageError && copyState === "copied" && <p className="term-hist-search-hint" role="status">Copied. Nothing was run.</p>}
-          {!stageError && copyError && <p className="term-hist-load-error" role="alert">{copyError}</p>}
-          <div className="term-hist-footer">
-            <span className="term-hist-footer-count">
-              {aiMode ? aiMatches ? `${aiMatches.length} history match${aiMatches.length === 1 ? "" : "es"}` : "Review before sending" : scored.length > 0
-                ? `${scored.length} result${scored.length === 1 ? "" : "s"}`
-                : query.trim()
-                  ? "0 results"
-                  : ""}
-            </span>
-            <span className="term-hist-footer-hints">
-              <button type="button" className="term-hist-save-command" disabled={staging || copyState === "copying" || !activeCommand}
-                title="Copy the highlighted command without staging or running it" onClick={() => { void copyCommand(activeCommand); }}>Copy</button>
-              <button type="button" className="term-hist-save-command" disabled={staging || loading || !(aiMode ? aiMatches?.[index]?.command : scored[index]?.command)}
-                title="Save the highlighted command to Workflows; nothing is staged or run"
-                onClick={() => {
-                  if (!openRef.current || stagingRef.current) return;
-                  const command = aiMode ? aiMatches?.[index]?.command : scored[index]?.command;
-                  if (command && captureSavedCommand(command, "terminal-history")) close();
-                }}>Save command…</button>
-              <span className="term-hist-footer-key"><kbd>↑↓</kbd> navigate</span>
-              <span className="term-hist-footer-key"><kbd>↵</kbd> {staging ? "staging…" : "stage"}</span>
-              <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
-            </span>
-          </div>
+          {!stageError && copyError && <div className="term-hist-notice is-danger" role="alert">
+            <HugeiconsIcon icon={Alert02Icon} strokeWidth={1.75} aria-hidden="true" />
+            <span>{copyError}</span>
+          </div>}
         </SearchDialogBody>
+
+        <SearchDialogFooter className="term-hist-footer">
+          <span className="sr-only term-hist-footer-count">
+            {aiMode ? aiMatches ? `${aiMatches.length} history match${aiMatches.length === 1 ? "" : "es"}` : "" : scored.length > 0
+              ? `${scored.length} result${scored.length === 1 ? "" : "s"}`
+              : query.trim()
+                ? "0 results"
+                : ""}
+          </span>
+          {/* The confirmation takes the hint's place, so nothing moves. */}
+          {!stageError && copyState === "copied" ? <span role="status">Copied. Nothing was run.</span>
+            : <span className="search-dialog-key"><kbd>↑↓</kbd> Navigate</span>}
+          {!aiMode && scored.length > HISTORY_PAGE_SIZE && <span className="term-hist-pagination" role="group" aria-label="History result pages">
+            <span>{(pageStart + 1).toLocaleString()}–{Math.min(pageStart + HISTORY_PAGE_SIZE, scored.length).toLocaleString()} of {scored.length.toLocaleString()}</span>
+            <button type="button" aria-label="Previous" title="Previous page (Page Up)" disabled={staging || pageStart === 0} onClick={() => { setIndex(Math.max(0, pageStart - HISTORY_PAGE_SIZE)); inputRef.current?.focus(); }}><HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={1.75} aria-hidden="true" /></button>
+            <button type="button" aria-label="Next" title="Next page (Page Down)" disabled={staging || pageStart + HISTORY_PAGE_SIZE >= scored.length} onClick={() => { setIndex(pageStart + HISTORY_PAGE_SIZE); inputRef.current?.focus(); }}><HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={1.75} aria-hidden="true" /></button>
+          </span>}
+          <span className="search-dialog-footer-end">
+            <button type="button" className="search-dialog-action" disabled={staging || copyState === "copying" || !activeCommand}
+              title="Copy the highlighted command without staging or running it" onClick={() => { void copyCommand(activeCommand); }}>Copy</button>
+            <button type="button" className="search-dialog-action" disabled={staging || loading || !activeCommand}
+              title="Save the highlighted command to Workflows; nothing is staged or run"
+              onClick={() => {
+                if (!openRef.current || stagingRef.current) return;
+                if (activeCommand && captureSavedCommand(activeCommand, "terminal-history")) close();
+              }}>Save command…</button>
+            <span className="search-dialog-key"><kbd>↵</kbd> {staging ? "Staging…" : "Stage"}</span>
+          </span>
+        </SearchDialogFooter>
       </div>
     </>
   );

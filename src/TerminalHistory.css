@@ -1,81 +1,57 @@
-.term-hist, .term-hist * { box-sizing: border-box; }
-.term-hist-results { container: recall-results / inline-size; }
-.term-hist-input-clear { flex: none; }
-.term-hist .term-hist-list { padding: 2px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px); scroll-padding-block: var(--glyph-search-inset, 8px); }
-/* A result: the launcher's row, with the menus' marker on the active one. */
-.term-hist .term-hist-item { position: relative; min-height: var(--glyph-search-row, 40px); margin: 0; padding: 8px 12px; gap: 10px; align-items: center; border: 0; border-radius: var(--glyph-radius-md); font-size: var(--glyph-type-row, 13px); }
-.term-hist .term-hist-item::before { position: absolute; inset: 30% auto 30% 3px; width: 2px; border-radius: 2px; background: var(--chrome-accent); content: ""; opacity: 0; transform: scaleY(0.4); transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease); }
-.term-hist .term-hist-item:hover { background: var(--glyph-search-hover, var(--hist-fill-1)); }
-.term-hist .term-hist-item.active { background: var(--glyph-search-selected, var(--hist-fill-2)); }
-.term-hist .term-hist-item.active::before { opacity: 1; transform: none; }
-/* History entries are slate: the shape names the command family, and the
-   active row's glyph brightens while the accent marks the selection. */
-.term-hist .term-hist-item-icon { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); min-width: var(--glyph-icon-md, 16px); margin-top: 0; color: var(--glyph-icon-neutral, var(--text-muted)); }
-.term-hist .term-hist-item:is(:hover, .active) .term-hist-item-icon { color: var(--glyph-icon-strong, var(--text)); }
-.term-hist .term-hist-item.comment .term-hist-item-icon { color: var(--glyph-icon-faint, var(--text-faint)); }
-/* Inactive previews use three lines. The highlighted command wraps in full
-   for review before staging, and stays inside the existing scrollport. */
-.term-hist-row-body {
-  flex: 1 1 auto;
-  display: flex;
-  min-width: 0;
+/* Recall (Ctrl+R) on the shared search dialog (components/SearchDialog.css):
+   its controls, command rows, notices and the Ask AI review. It opens over
+   everything a terminal pane can show. */
+.search-dialog.term-hist { --hist-row: var(--glyph-search-row, 38px); --hist-line: 20px; z-index: 100; }
+.search-dialog-backdrop.term-hist-backdrop { z-index: 99; }
+
+/* The list scrolls. The body does too when a short window or the Ask AI
+   review leaves it no room, so nothing is ever cut off above the footer. */
+.search-dialog.term-hist .term-hist-results { overflow-y: auto; }
+
+.term-hist button, .term-hist select { transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
+
+/* The Command Center's keycap. The button adds only a hit area around it, so
+   the keycap sits in the same place. */
+.term-hist-esc {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  min-height: var(--glyph-control-sm, 24px);
+  margin-inline-end: -3px;
+  padding: 0 3px;
+  border-radius: var(--glyph-radius-sm);
 }
-.term-hist .term-hist-command {
-  display: -webkit-box;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  font-family: var(--history-command-font, var(--font-mono));
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-.term-hist .term-hist-item[aria-selected="true"] .term-hist-command {
-  display: block;
-  overflow: visible;
-  -webkit-line-clamp: unset;
-  line-clamp: unset;
-}
-.term-hist-metadata {
-  display: flex;
+.term-hist-esc:hover kbd { color: var(--text); }
+.term-hist-input-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  color: var(--muted-foreground);
-  font: var(--glyph-type-meta, 11px)/1.35 var(--font-sans);
+  width: var(--glyph-control-sm, 24px);
+  height: var(--glyph-control-sm, 24px);
+  padding: 0;
+  border-radius: var(--glyph-radius-sm);
+  color: var(--glyph-secondary, var(--text-muted));
 }
-.term-hist-date { font-variant-numeric: tabular-nums; }
-.term-hist .term-hist-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 16px; color: var(--text-muted); font: var(--glyph-type-row, 13px)/1.5 var(--font-sans); }
-.term-hist .term-hist-empty strong { color: var(--text-strong, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
-.term-hist .term-hist-empty small { font-size: var(--glyph-type-small, 12px); }
-.term-hist .term-hist-footer { padding: 9px var(--glyph-search-pad, 16px); border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border)); background: var(--glyph-search-band, transparent); font-size: var(--glyph-type-small, 12px); }
-.term-hist-backdrop[data-state="open"] { animation: husk-fade-in var(--motion-normal) var(--motion-ease) both; }
-.term-hist-backdrop[data-state="closed"] { animation: husk-fade-out var(--motion-exit) var(--motion-ease) both; pointer-events: none; }
-.term-hist :is(button, select, summary) { transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease); }
-/* Controls live at the top of the results island. Wrapping the two native
-   selectors as a group keeps their labels next to the corresponding values. */
+.term-hist-input-clear svg { width: 12px; height: 12px; }
+.term-hist-input-clear:hover:not(:disabled) { color: var(--text-strong, var(--text)); }
+
+/* Controls: how to search on the left, what to show on the right. */
 .term-hist-modes {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 12px var(--glyph-search-pad, 16px) 8px;
-  font-size: var(--glyph-type-small, 12px);
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px var(--glyph-search-pad, 16px) 6px;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: var(--glyph-type-small, 12px)/1.4 var(--font-sans);
 }
 .term-hist-mode-switch {
   display: inline-grid;
   flex: none;
   grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: 1fr;
-  min-height: var(--glyph-control-lg, 32px);
   padding: 2px;
-  border: 1px solid var(--glyph-edge, var(--border));
   border-radius: var(--glyph-radius-round, 999px);
   background: var(--glyph-chip-quiet, var(--hover));
 }
@@ -84,7 +60,7 @@
   grid-area: 1 / 1;
   border-radius: inherit;
   background: var(--tab-selected-surface, var(--glyph-raised, var(--bg-elev)));
-  box-shadow: inset 0 0 0 1px var(--glyph-edge), 0 1px 2px rgb(0 0 0 / 12%);
+  box-shadow: inset 0 0 0 1px var(--glyph-edge, var(--border));
   pointer-events: none;
   transition: transform var(--glyph-change, 160ms) var(--glyph-ease, ease);
 }
@@ -95,110 +71,153 @@
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 24px;
-  padding: 0 9px;
-  border: 0;
+  padding: 0 12px;
   border-radius: inherit;
-  background: transparent;
-  color: var(--text-muted);
   font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px)/18px var(--font-sans);
   white-space: nowrap;
-  cursor: pointer;
 }
 .term-hist-mode-switch > button + button { grid-column: 2; }
 .term-hist-mode-switch > button:hover:not(:disabled),
 .term-hist-mode-switch > button[aria-pressed="true"] { color: var(--text-strong, var(--text)); }
 .term-hist-mode-switch > button:disabled { cursor: default; opacity: .6; }
-.term-hist-review-label, .term-hist-filters { margin-inline-start: auto; }
-.term-hist-review-label { color: var(--text-muted); }
-.term-hist-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }
-.term-hist-recall-actions button { min-height: var(--glyph-control-md, 28px); border: 1px solid var(--glyph-edge-strong, var(--chrome-border)); border-radius: var(--glyph-radius-sm); padding: 0 11px; background: transparent; color: var(--text); font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans); cursor: pointer; }
-.term-hist-recall-actions button:hover:not(:disabled) { background: var(--action-hover-fill, var(--hover)); }
-.term-hist-sort { display: flex; min-width: 0; align-items: center; gap: 5px; color: var(--text-muted); }
-.term-hist-sort select {
+
+/* The selects read as text and take a surface under the pointer. The
+   negative margins put the text and the last chevron (glyph.css) on the
+   dialog's own edges, also when they wrap under the modes. */
+.term-hist-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-inline: -8px -9px; }
+.term-hist-filters:only-child { margin-inline-start: auto; }
+.term-hist-filters select {
   max-width: 100%;
   min-height: var(--glyph-control-md, 28px);
   padding: 0 8px;
   border: 0;
-  border-radius: var(--glyph-radius-round, 999px);
-  background-color: var(--glyph-chip-quiet, var(--bg));
-  box-shadow: inset 0 0 0 1px var(--glyph-edge, var(--chrome-border));
-  color: var(--text);
+  border-radius: var(--glyph-radius-sm);
+  background-color: transparent;
+  color: inherit;
   font: inherit;
+  field-sizing: content;
 }
-.term-hist-sort select:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--glyph-edge-strong, var(--border-2)); }
-.term-hist-sort select:disabled { opacity: .5; }
-.term-hist-search-hint { flex-shrink: 0; margin: 0 var(--glyph-search-pad, 16px) 8px; color: var(--muted-foreground); font-size: var(--glyph-type-small, 12px); line-height: 1.4; }
-.term-hist-load-error { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 0 var(--glyph-search-inset, 8px) 8px; padding: 6px 10px; border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-md); font-size: var(--glyph-type-small, 12px); line-height: 1.4; }
-.term-hist-load-error span { flex: 1; overflow-wrap: anywhere; }
-/* Pages: the count in the meta ink, two quiet buttons on the control scale. */
-.term-hist-pagination { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: 6px var(--glyph-search-pad, 16px); font-size: var(--glyph-type-meta, 11px); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.term-hist-pagination span { margin-right: auto; }
-.term-hist-pagination button, .term-hist-load-error button { min-height: var(--glyph-control-sm, 24px); padding: 0 9px; border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-sm); color: var(--foreground); font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans); }
-.term-hist-pagination button:hover:not(:disabled), .term-hist-load-error button:hover:not(:disabled) { background: var(--action-hover-fill, var(--muted)); }
-.term-hist-pagination button:disabled, .term-hist-load-error button:disabled { opacity: .4; cursor: default; }
-.term-hist .term-hist-footer { flex-wrap: wrap; gap: 5px 12px; }
-.term-hist .term-hist-footer-hints { flex-wrap: wrap; }
-/* The outcome is words ("3 runs here · last failed"); a failure also takes
-   the danger ink. */
-.term-hist-recall-stat.is-failed { color: var(--glyph-status-danger, var(--destructive)); }
-@container recall-results (max-width: 520px) {
-  .term-hist-filters { margin-inline-start: 0; }
-  .term-hist-row-body { flex-direction: column; align-items: stretch; gap: 3px; }
-  .term-hist-metadata { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.term-hist-filters select:hover:not(:disabled) { background-color: var(--glyph-search-row-hover, var(--hover)); color: var(--text-strong, var(--text)); }
+.term-hist-filters select:disabled { opacity: .5; }
+
+/* Notices are lines of the dialog, not boxes in it. */
+.term-hist-notice {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px var(--glyph-search-pad, 16px);
+  color: var(--glyph-text, var(--text));
+  font: var(--glyph-type-small, 12px)/18px var(--font-sans);
+  overflow-wrap: anywhere;
 }
-.term-hist-recall { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--glyph-search-pad, 16px) 10px; font-size: var(--glyph-type-small, 12px); }
-.term-hist-recall > p { margin: 0 0 7px; color: var(--muted-foreground); line-height: 1.45; }
-.term-hist-recall-review { border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-md); background: var(--glyph-search-band, transparent); }
-.term-hist-recall-review summary { cursor: pointer; padding: 5px 7px; color: var(--foreground); }
-.term-hist-recall-note { padding: 0 7px; margin: 5px 0; color: var(--muted-foreground); line-height: 1.4; }
-.term-hist-recall-candidates { max-height: min(190px, 24vh); overflow-y: auto; border-top: 1px solid var(--border); }
-.term-hist-recall-candidates label { display: flex; align-items: start; gap: 6px; padding: 5px 7px; cursor: pointer; }
-.term-hist-recall-candidates label + label { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.term-hist-recall-candidates input { margin-top: 3px; flex-shrink: 0; accent-color: var(--primary); }
-.term-hist-recall-candidates label > span, .term-hist-recall-result > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.term-hist-recall code, .term-hist-recall-result code { font-family: var(--history-command-font, var(--font-mono)); font-size: var(--glyph-type-small, 12px); white-space: pre-wrap; }
-.term-hist-recall small, .term-hist-recall-result small { display: block; color: var(--muted-foreground); font: var(--glyph-type-meta, 11px)/1.4 var(--font-sans); margin-top: 2px; }
-.term-hist-recall-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 7px; font-size: var(--glyph-type-small, 12px); }
-.term-hist-recall-actions > span { color: var(--muted-foreground); }
-.term-hist-recall-actions button:disabled { cursor: default; opacity: .45; }
-.term-hist-recall-result { display: flex; justify-content: space-between; align-items: center; }
-.term-hist-recall-stage { flex-shrink: 0; color: var(--muted-foreground); font-size: var(--glyph-type-small, 12px); }
-.term-hist-item:disabled, .term-hist-modes button:disabled { cursor: wait; opacity: .6; }
-.term-hist-stage-error { flex-shrink: 0; max-height: 30vh; overflow-y: auto; margin: 6px var(--glyph-search-inset, 8px); padding: 10px 12px; border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-md); background: var(--glyph-search-band, var(--muted)); color: var(--foreground); font-size: var(--glyph-type-small, 12px); line-height: 1.45; overflow-wrap: anywhere; }
+.term-hist-notice.is-quiet { color: var(--glyph-secondary, var(--text-muted)); }
+.term-hist-notice > svg { flex: none; width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); margin-top: 2px; color: var(--glyph-status-warning, var(--warning)); }
+.term-hist-notice.is-danger > svg { color: var(--glyph-status-danger, var(--destructive)); }
+.term-hist-notice > :is(span, div) { flex: 1 1 0; min-width: 0; }
+.term-hist .term-hist-notice > .search-dialog-action { flex: none; margin-block: -3px; color: var(--text-strong, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
+/* A refusal to stage: what was refused, above the footer's own hairline. */
+.term-hist-stage-error { max-height: 30vh; overflow-y: auto; padding-block: 8px; border-top: 1px solid var(--glyph-edge-faint, var(--border)); }
 .term-hist-stage-error strong { font-weight: var(--glyph-weight-strong, 600); }
-.term-hist-stage-error p { margin: 4px 0; color: var(--muted-foreground); }
-.term-hist-stage-error code { display: block; max-height: 3em; overflow: auto; margin: 6px 0; white-space: pre-wrap; font: inherit; }
-.term-hist-stage-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.term-hist-stage-actions button { min-height: var(--glyph-control-sm, 24px); padding: 0 9px; border: 1px solid var(--glyph-edge, var(--border)); border-radius: var(--glyph-radius-sm); cursor: pointer; font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans); color: var(--foreground); }
-.term-hist-stage-actions button:hover:not(:disabled) { background: var(--action-hover-fill, var(--background)); }
-.term-hist-stage-actions button:disabled { opacity: .6; cursor: wait; }
-.term-hist-stage-actions span { color: var(--muted-foreground); }
-/* Footer actions are quiet text, as in the Command Center's footer. */
-.term-hist-save-command { min-height: 20px; padding: 0 4px; border: 0; border-radius: var(--glyph-radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.term-hist-save-command:hover:not(:disabled) { color: var(--text); }
-.term-hist-save-command:disabled { opacity: .45; cursor: default; }
-.term-hist-footer-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-@media (max-width: 480px) {
-  .term-hist .term-hist-list { padding-inline: 6px; }
-  .term-hist .term-hist-footer { padding-inline: 12px; }
-  .term-hist-modes, .term-hist-search-hint { margin-inline: 12px; }
+.term-hist-stage-error p { margin: 0; color: var(--glyph-secondary, var(--text-muted)); }
+.term-hist-stage-error code { display: block; max-height: 54px; overflow-y: auto; font: inherit; font-family: var(--history-command-font, var(--font-mono)); white-space: pre-wrap; }
+
+.term-hist-list {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: calc(var(--hist-row) + 12px);
+  padding: 4px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px);
+  scroll-padding-block: var(--glyph-search-inset, 8px);
+  overflow: hidden auto;
 }
-@media (max-height: 520px) {
-  /* A single lower scrollport keeps results and actions reachable in short
-     windows while keyboard navigation leaves the search field in place. */
-  .term-hist .term-hist-results { display: block; overflow-y: auto; }
-  .term-hist .term-hist-list, .term-hist .term-hist-recall { max-height: none; overflow: visible; }
+.term-hist-list:empty { min-height: 0; padding: 0; }
+
+/* A command: its family, the command, and when it ran, all on the first
+   line. An inactive preview stops after two lines; the highlighted command
+   is shown in full for review before staging. */
+.search-dialog.term-hist .term-hist-item {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding-block: calc((var(--hist-row) - var(--hist-line)) / 2);
+  font: var(--glyph-type-row, 13px)/var(--hist-line) var(--history-command-font, var(--font-mono));
+  text-align: start;
 }
+.term-hist-item:disabled { cursor: progress; opacity: .6; }
+.term-hist-item-icon { display: inline-flex; align-items: center; flex: none; width: var(--glyph-icon-md, 16px); height: var(--hist-line); color: var(--glyph-icon-neutral, var(--text-muted)); }
+.term-hist-item-icon svg { width: 100%; height: var(--glyph-icon-md, 16px); }
+.term-hist-item:is(:hover, [aria-selected="true"]) .term-hist-item-icon { color: var(--glyph-icon-strong, var(--text)); }
+/* The details move under the command only when they would leave it too
+   little room on its own line. */
+.term-hist-row-body { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: flex-start; gap: 0 16px; min-width: 0; }
+.term-hist-command {
+  display: -webkit-box;
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.term-hist-item[aria-selected="true"] .term-hist-command { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+.term-hist-item.comment .term-hist-command { color: var(--glyph-secondary, var(--text-muted)); font-style: italic; }
+.term-hist-item mark { background: transparent; color: var(--text-strong, var(--text)); font-weight: var(--glyph-weight-strong, 600); }
+.term-hist-metadata {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  color: var(--glyph-secondary, var(--text-muted));
+  font: var(--glyph-type-meta, 11px)/var(--hist-line) var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A failure is a word first; the danger ink only reinforces it. */
+.term-hist-metadata .is-failed { color: var(--glyph-status-danger, var(--destructive)); }
+
+.term-hist-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 16px 24px; color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-row, 13px)/1.5 var(--font-sans); text-align: center; }
+.term-hist-empty strong { color: var(--text-strong, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
+.term-hist-empty small { font-size: var(--glyph-type-small, 12px); }
+
+/* Ask AI: the consent text, the review list and the one button that sends. */
+.term-hist-recall { flex: none; padding: 4px var(--glyph-search-pad, 16px) 10px; color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-small, 12px)/1.5 var(--font-sans); }
+.term-hist-recall ~ .term-hist-list { flex: none; overflow: visible; }
+.term-hist-recall p { margin: 0 0 6px; }
+.term-hist-recall summary { width: fit-content; padding: 4px 0; border-radius: var(--glyph-radius-xs); color: var(--glyph-text, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
+.term-hist-recall-candidates { max-height: min(190px, 24vh); overflow-y: auto; border-block: 1px solid var(--glyph-edge-faint, var(--border)); }
+.term-hist-recall-candidates > p { margin: 8px 0; }
+.term-hist-recall-candidates label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.term-hist-recall-candidates input { flex: none; margin: 3px 0 0 1px; accent-color: var(--primary); }
+.term-hist-recall-candidates label > span, .term-hist-recall-result > span { min-width: 0; overflow-wrap: anywhere; }
+.term-hist-recall code, .term-hist-recall-result code { color: var(--glyph-text, var(--text)); font: var(--glyph-type-small, 12px)/18px var(--history-command-font, var(--font-mono)); white-space: pre-wrap; }
+.term-hist-recall small, .term-hist-recall-result small { display: block; color: var(--glyph-secondary, var(--text-muted)); font: var(--glyph-type-meta, 11px)/1.4 var(--font-sans); }
+.term-hist-recall-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 10px; }
+.term-hist-recall-actions button { min-height: var(--glyph-control-md, 28px); padding: 0 11px; border: 1px solid var(--glyph-edge-strong, var(--border)); border-radius: var(--glyph-radius-sm); color: var(--glyph-text, var(--text)); font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans); }
+.term-hist-recall-actions button:hover:not(:disabled) { background: var(--action-hover-fill, var(--hover)); }
+.term-hist-recall-actions button:disabled { cursor: default; opacity: .45; }
+
+/* Pages sit beside the key that moves through them. */
+.term-hist-pagination { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.term-hist-pagination > span { margin-inline-end: 4px; }
+.term-hist-pagination button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: var(--glyph-radius-xs); }
+.term-hist-pagination button svg { width: var(--glyph-icon-sm, 14px); height: var(--glyph-icon-sm, 14px); }
+.term-hist-pagination button:hover:not(:disabled) { color: var(--text-strong, var(--text)); }
+.term-hist-pagination button:disabled { cursor: default; opacity: .4; }
+
 @media (pointer: coarse) {
-  .term-hist button, .term-hist select { min-height: 36px; }
-  .term-hist .term-hist-item { min-height: 44px; }
+  .search-dialog.term-hist { --hist-row: 44px; }
+  .term-hist-mode-switch > button, .term-hist-filters select, .term-hist-recall-actions button { min-height: 36px; }
+  .term-hist-esc { min-height: 36px; }
+  .term-hist-input-clear, .term-hist-pagination button { min-width: 36px; min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .term-hist *, .term-hist *::before, .term-hist *::after { transition: none !important; }
 }
 html[data-motion="off"] .term-hist-mode-switch::before { transition: none; }
 @media (forced-colors: active) {
-  .term-hist-mode-switch { border-color: ButtonText; }
+  .term-hist-mode-switch { outline: 1px solid ButtonText; }
   .term-hist-mode-switch::before { forced-color-adjust: none; background: Highlight; box-shadow: none; }
   .term-hist-mode-switch > button[aria-pressed="true"] { forced-color-adjust: none; color: HighlightText; }
 }

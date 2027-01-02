@@ -2,15 +2,18 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const fixtures = vi.hoisted(() => ({ enabled: true }));
+const fixtures = vi.hoisted(() => ({ enabled: true, events: [] as TimelineEvent[] }));
 vi.mock("./settings/preferences", () => ({ usePrefs: () => ({ aiEnabled: fixtures.enabled, fontFamily: "system" }) }));
 vi.mock("./ai/screenAssist", () => ({ requestScreenAssist: vi.fn(), parseScreenObject: (response: string) => JSON.parse(response) }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+vi.mock("./timeline/store", () => ({ queryTimeline: vi.fn(async () => fixtures.events) }));
 vi.mock("./workflows/savedCommandCapture", () => ({ captureSavedCommand: vi.fn() }));
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { requestScreenAssist } from "./ai/screenAssist";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { TerminalHistoryPanel } from "./TerminalHistory";
+import { EXACT_TIMELINE_COMMAND_FORMAT } from "./timeline/commandMetadata";
+import type { TimelineEvent } from "./timeline/store";
 import type { HistoryRecallRow } from "./ai/historyRecall";
 
 let root: Root;
@@ -27,7 +30,7 @@ async function render(terminalId = 1, nextEntries = entries, nextRows = rows): P
   await act(async () => root.render(createElement(TerminalHistoryPanel, { entries: nextEntries, rows: nextRows, terminalId, loading: false, onSelect: select, onClose: close })));
 }
 async function click(text: string): Promise<void> {
-  const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === text);
+  const button = [...container.querySelectorAll("button")].find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === text);
   expect(button).toBeDefined(); await act(async () => button!.click());
 }
 async function query(text: string): Promise<void> {
@@ -45,7 +48,7 @@ function deferred<T = string>() {
   return { promise, resolve, reject };
 }
 beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); fixtures.enabled = true;
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); fixtures.enabled = true; fixtures.events = [];
   select.mockReset(); close.mockReset(); vi.mocked(writeText).mockReset().mockResolvedValue();
   vi.mocked(captureSavedCommand).mockReset().mockReturnValue(true);
   entries = rows.map((row) => row.command);
@@ -59,7 +62,7 @@ it("preserves default local fuzzy search without contacting AI", async () => {
   expect(requestScreenAssist).not.toHaveBeenCalled();
   await act(async () => container.querySelector<HTMLButtonElement>(".term-hist-item")!.click());
   expect(select).toHaveBeenCalledWith("git status");
-  expect(container.textContent).toContain("stage");
+  expect(container.querySelector(".search-dialog-footer")?.textContent).toContain("Stage");
 });
 
 it("exposes a named dialog with a working close control", async () => {
@@ -74,15 +77,16 @@ it("exposes a named dialog with a working close control", async () => {
   expect(select).not.toHaveBeenCalled();
 });
 
-it("places Recall's input and results in one dialog and preserves typing when the gap is clicked", async () => {
+it("places Recall's input, results and footer in one dialog and preserves typing when its padding is clicked", async () => {
   await render();
   const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
   const field = dialog.querySelector<HTMLElement>(":scope > .search-dialog-header")!;
   const results = dialog.querySelector<HTMLElement>(":scope > .search-dialog-body")!;
-  expect([...dialog.children]).toEqual([field, results]);
+  const footer = dialog.querySelector<HTMLElement>(":scope > .search-dialog-footer")!;
+  expect([...dialog.children]).toEqual([field, results, footer]);
   expect(results.classList.contains("glyph-scroll-region")).toBe(true);
   expect(field.contains(historyInput())).toBe(true);
-  for (const selector of ['[aria-label="History order"]', '[role="listbox"]', '.term-hist-footer']) {
+  for (const selector of ['[aria-label="History order"]', '[role="listbox"]']) {
     expect(results.querySelector(selector)).not.toBeNull();
   }
   historyInput().focus();
@@ -98,7 +102,7 @@ it("places Recall's input and results in one dialog and preserves typing when th
 it("keeps tab focus inside history without tabbing through every result", async () => {
   await render();
   const field = historyInput();
-  const save = container.querySelectorAll<HTMLButtonElement>(".term-hist-save-command")[1];
+  const save = [...container.querySelectorAll("button")].find((button) => button.textContent === "Save command…")!;
   expect(historyItem().tabIndex).toBe(-1);
   await act(async () => {
     field.focus();
@@ -160,7 +164,7 @@ it("makes all matching history reachable with bounded pages and keyboard navigat
   await query("revision-1");
   expect(container.querySelector(".term-hist-footer-count")?.textContent).toBe("33 results");
   expect(container.querySelector(".term-hist-pagination")).toBeNull();
-  expect(container.querySelectorAll(".term-hist-item.active")).toHaveLength(1);
+  expect(container.querySelectorAll('.term-hist-item[aria-selected="true"]')).toHaveLength(1);
 });
 
 it("moves Ctrl+R past a page boundary without skipping or staging commands", async () => {
@@ -330,7 +334,7 @@ it("shows a staging refusal in the picker, preserves search and selection, and c
   expect(alert.textContent).toContain(promptError);
   expect(alert.textContent).toContain("git status");
   expect(historyInput().value).toBe("git");
-  expect(historyItem().classList.contains("active")).toBe(true);
+  expect(historyItem().getAttribute("aria-selected")).toBe("true");
   expect(close).not.toHaveBeenCalled();
   expect(writeText).not.toHaveBeenCalled();
   await click("Copy command");
@@ -434,11 +438,62 @@ it("says when nothing matches, with a next step, and keeps a long command whole 
   expect(empty.querySelector("strong")?.textContent).toBe("No matching history");
   expect(empty.querySelector("small")?.textContent).toContain("Ask AI");
   fixtures.enabled = false; await render(1, [long, "git status"], []);
-  expect(container.querySelector(".term-hist-empty small")?.textContent).not.toContain("Ask AI");
+  expect(container.querySelector(".term-hist-empty")?.textContent).not.toContain("Ask AI");
   await query("kubectl");
   const row = container.querySelector<HTMLButtonElement>(".term-hist-item")!;
   // Highlighted rows expand the command; its accessible text and tooltip remain complete.
   expect(row.querySelector(".term-hist-command")?.textContent).toBe(long);
   expect(row.title.split("\n")[0]).toBe(long);
   expect(select).not.toHaveBeenCalled();
+});
+
+it("names how the search works on the field and in the empty state, not as a line of its own", async () => {
+  await render();
+  expect(historyInput().title).toBe("Search words in any order · up to 10,000 recent local commands");
+  expect(container.textContent).not.toContain("Search words in any order");
+  await query("no-such-command-anywhere");
+  expect(container.querySelector(".term-hist-empty")?.textContent).toContain("up to 10,000 recent local commands");
+  await click("Ask AI");
+  expect(historyInput().title).toBe("");
+});
+
+it("tells an empty history apart from a search without matches", async () => {
+  await render(1, [], []);
+  const empty = container.querySelector(".term-hist-empty")!;
+  expect(empty.getAttribute("role")).toBe("status");
+  expect(empty.querySelector("strong")?.textContent).toBe("No commands yet");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("shows each row's age from the moment the dialog opened, with the exact date in its title", async () => {
+  const opened = new Date(2027, 0, 2, 13, 30).getTime();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(opened);
+  try {
+    const at = (offset: number) => Math.floor((opened - offset) / 1000);
+    const aged = [{ command: "git status", timestamp: at(120_000) }, { command: "npm test", timestamp: at(86_400_000) }];
+    await render(1, aged.map((row) => row.command), aged);
+    const ages = () => [...container.querySelectorAll("time")].map((node) => node.textContent?.trim());
+    expect(ages()).toEqual(["2 min ago", "yesterday"]);
+    expect(historyItem().title).toContain(new Date(aged[0].timestamp * 1000).toLocaleString());
+    // Nothing ticks while the dialog is open: a later render keeps its clock.
+    clock.mockReturnValue(opened + 600_000);
+    await query("git");
+    expect(ages()).toEqual(["2 min ago"]);
+  } finally { clock.mockRestore(); }
+});
+
+it("says in words that a command last failed, and keeps its full outcome in the title", async () => {
+  const run = (id: number, command: string, event_type: string): TimelineEvent => ({
+    id, ts: id * 1000, workspace_id: "/repo", event_type, summary: "", sensitivity: 0,
+    metadata_json: JSON.stringify({ command, commandFormat: EXACT_TIMELINE_COMMAND_FORMAT }),
+  });
+  fixtures.events = [run(1, "git status", "command"), run(2, "git status", "command_failed"), run(3, rows[1].command, "command")];
+  await render();
+  const failed = historyItem(0), once = historyItem(1);
+  expect(failed.querySelector(".is-failed")?.textContent?.trim()).toBe("Failed");
+  expect(failed.querySelector(".term-hist-metadata")?.textContent).toContain("2 runs");
+  expect(failed.title).toContain("2 runs here · last failed");
+  // One ordinary run without a recorded date adds nothing to the row.
+  expect(once.querySelector(".term-hist-metadata")).toBeNull();
+  expect(once.title).toContain("1 run here");
 });
