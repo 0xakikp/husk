@@ -11,6 +11,7 @@ function list(items: string[]): string {
 }
 
 export function projectLensGitLine(snapshot: ProjectLensSnapshot): string {
+  if (snapshot.git.inspected === false) return "Git not read over SSH";
   if (!snapshot.git.isRepository) return "Not a Git repository";
   return `${whereOnGit(snapshot.git)}, ${changesLabel(snapshot.git.changedFiles).toLowerCase()}`;
 }

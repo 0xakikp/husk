@@ -800,7 +800,14 @@ export function TerminalAiComposer({
      Task runs the existing supervised Task Mode (or the SSH diagnosis). */
   const [askMode, setAskMode] = useState<"ask" | "task">("ask");
   const workspacePath = normalizeWorkspacePath(session.workspacePath);
-  const remoteWorkspace = normalizeRemoteWorkspace(session.remoteWorkspace);
+  /* One object per SSH folder. Normalizing returns a new one on every render,
+     which made each effect keyed on it run again: an SSH Project Lens reading
+     cleared itself, and its error, and read the folder again without end. */
+  const { host: remoteFolderHost, path: remoteFolderPath } = normalizeRemoteWorkspace(session.remoteWorkspace) ?? {};
+  const remoteWorkspace = useMemo(
+    () => normalizeRemoteWorkspace({ kind: "ssh", host: remoteFolderHost, path: remoteFolderPath }),
+    [remoteFolderHost, remoteFolderPath],
+  );
   const workspaceScopePath = remoteWorkspace?.path || workspacePath;
   const activeTask = session.task;
   const autoFollowup = session.autoCommandFollowup !== false;

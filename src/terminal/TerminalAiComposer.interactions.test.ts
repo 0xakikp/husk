@@ -277,3 +277,10 @@ it("shows a failed project reading over a conversation, and never under another 
   expect(strip).toContain("error={projectLensError}");
   expect(strip).toContain("remoteHost={remoteWorkspace?.host}");
 });
+
+it("keeps one SSH folder object between renders, so its project is read once", () => {
+  // Normalizing builds a new object each time; keyed on that, the reading
+  // effect cleared its result and its error and started over on every render.
+  expect(source).toContain("[remoteFolderHost, remoteFolderPath],");
+  expect(source).not.toMatch(/const remoteWorkspace = normalizeRemoteWorkspace\(/);
+});

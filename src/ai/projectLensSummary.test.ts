@@ -26,3 +26,10 @@ it("keeps the compact line short", () => {
   expect(projectLensCompactLine(snap({ git: { isRepository: false, branch: "", changedFiles: 0 } }))).toBe("relay");
   expect(projectLensCompactLine(snap({ git: { isRepository: true, branch: "1a2b3c4d", detached: true, changedFiles: 1 } }))).toBe("relay · Detached at 1a2b3c4d · 1 change");
 });
+
+it("does not call a folder unversioned when Git was never read", () => {
+  const remote = snap({ stack: ["Go"], scripts: [], git: { isRepository: false, inspected: false, branch: "", changedFiles: 0 } });
+  expect(projectLensGitLine(remote)).toBe("Git not read over SSH");
+  expect(projectLensSummary(remote)).toBe("Go · Git not read over SSH");
+  expect(projectLensCompactLine(remote)).toBe("relay");
+});

@@ -40,8 +40,9 @@ export type ProjectLensSnapshot = {
   scripts: Array<{ name: string; command: string }>;
   packageManager?: "pnpm" | "yarn" | "bun" | "npm";
   topLevel: Array<{ name: string; isDirectory: boolean }>;
-  /** `branch` is the commit's 8-character hash when `detached`. */
-  git: { isRepository: boolean; branch: string; detached?: boolean; unborn?: boolean; changedFiles: number; changedPaths?: string[] };
+  /** `branch` is the commit's 8-character hash when `detached`. `inspected`
+   *  is false when Git was never read, as for a folder over SSH. */
+  git: { isRepository: boolean; inspected?: boolean; branch: string; detached?: boolean; unborn?: boolean; changedFiles: number; changedPaths?: string[] };
   sources: string[];
   /** Exported declarations, only when a code index for this root already exists. */
   declarations?: string;
