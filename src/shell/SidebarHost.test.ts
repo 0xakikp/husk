@@ -25,10 +25,9 @@ vi.mock("../explorer/FileExplorer", () => ({ FileExplorer: ({ active, onOpenFile
   // A header collapse action would duplicate the title bar toggle, ⌘B and the rail.
   "onCollapse" in rest ? createElement("button", { "aria-label": "Collapse Files sidebar" }, "Collapse") : null,
   createElement("button", { "aria-label": "Open Files search result", onClick: () => onOpenFileAtLine?.("/project/nested/check.ts", "check.ts", 23) }, "Open result")) }));
-vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView, labels, onToggleLabels, onOpenCommandCenter }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void; labels?: boolean; onToggleLabels?: () => void; onOpenCommandCenter?: () => void }) => createElement("nav", { "aria-label": "Sidebar sections", "data-labels": labels ? "" : undefined },
+vi.mock("../sidebar/SidebarRail", () => ({ SidebarRail: ({ panelOpen, onSelectView, labels, onToggleLabels }: { panelOpen: boolean; onSelectView: (view: SidebarViewId) => void; labels?: boolean; onToggleLabels?: () => void }) => createElement("nav", { "aria-label": "Sidebar sections", "data-labels": labels ? "" : undefined },
   createElement("button", { "aria-label": "Files", "aria-pressed": panelOpen, "data-rail-button": true, className: "sidebar-rail-button", onClick: () => onSelectView("explorer") }, "Files"),
-  onToggleLabels ? createElement("button", { "aria-label": labels ? "Hide navigation labels" : "Show navigation labels", onClick: onToggleLabels }) : null,
-  onOpenCommandCenter ? createElement("button", { "aria-label": "Command Center…", onClick: onOpenCommandCenter }) : null) }));
+  onToggleLabels ? createElement("button", { "aria-label": labels ? "Hide navigation labels" : "Show navigation labels", onClick: onToggleLabels }) : null) }));
 vi.mock("../tools-hub/stageLocalToolCommand", () => ({ stageLocalToolCommandWithNotice: vi.fn() }));
 const sourceControl = vi.hoisted(() => ({ props: null as null | { onOpenPullRequests?: (request?: { number?: number; root?: string | null }) => void } }));
 vi.mock("../git/SourceControlPanel", () => ({ SourceControlPanel: (props: typeof sourceControl.props) => { sourceControl.props = props; return createElement(Probe, { name: "source-control" }); } }));
@@ -400,13 +399,6 @@ it("offers the navigation labels docked, where the terminal keeps its minimum, a
     well.remove();
     localStorage.removeItem("husk.sidebar.labels");
   }
-});
-
-it("hands the rail's More menu the Command Center", async () => {
-  const onOpenCommandCenter = vi.fn();
-  await render({ onOpenCommandCenter });
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Command Center…"]')!.click());
-  expect(onOpenCommandCenter).toHaveBeenCalledOnce();
 });
 
 it("lets the compact sheet leave the way it came, inert over the well, and hides it when its exit ends", async () => {

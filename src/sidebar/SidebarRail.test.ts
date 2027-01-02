@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SidebarRail, sidebarRailParent, visibleRailSlots, type SidebarViewId } from "./SidebarRail";
 import { RAIL_EDGE, RAIL_GAP, RAIL_LABELS_WIDTH, RAIL_WIDTH } from "./railGeometry";
+import { CommandCenterContext } from "../shell/menuShortcuts";
 let root: Root; let container: HTMLDivElement;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -355,7 +356,9 @@ it("offers the Command Center at the foot of the More menu, with its shortcut", 
   const { IS_MAC } = await import("@/lib/platform");
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 48, height: 252 } as DOMRect);
   const open = vi.fn();
-  await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenCommandCenter: open })));
+  // App provides the opener around the workspace (menuShortcuts.ts), as for every menu.
+  await act(async () => root.render(createElement(CommandCenterContext.Provider, { value: open },
+    createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn() }))));
   await act(async () => container.querySelector<HTMLElement>('[aria-label="More sections"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
   const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"], [role="separator"]')];
@@ -371,7 +374,7 @@ it("offers the Command Center at the foot of the More menu, with its shortcut", 
   expect(open).toHaveBeenCalledOnce();
 });
 
-it("leaves the More menu to its destinations without a Command Center handler", async () => {
+it("leaves the More menu to its destinations outside the workspace's Command Center provider", async () => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 48, height: 252 } as DOMRect);
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn() })));
   await act(async () => container.querySelector<HTMLElement>('[aria-label="More sections"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));

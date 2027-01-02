@@ -46,7 +46,6 @@ export function SidebarHost({
   homeActive = false,
   homeContext = null,
   onSelectViewFromHome,
-  onOpenCommandCenter,
   explorerOpen,
   explorerWidth,
   sidebarView,
@@ -117,8 +116,6 @@ export function SidebarHost({
   homeContext?: ReactNode;
   /** A rail view chosen on Home: back to the workspace with that view. */
   onSelectViewFromHome?: (view: SidebarViewId) => void;
-  /** The rail's More menu offers the Command Center. */
-  onOpenCommandCenter?: () => void;
 }) {
   const regionRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -267,8 +264,7 @@ export function SidebarHost({
         onOpenSettings={onOpenSettings} settingsActive={settingsActive}
         onOpenHome={onOpenHome} homeActive={homeActive}
         labels={labelsShown}
-        onToggleLabels={compact ? undefined : toggleRailLabels}
-        onOpenCommandCenter={onOpenCommandCenter} />
+        onToggleLabels={compact ? undefined : toggleRailLabels} />
       {overlay && <button
         type="button"
         className="precision-sidebar-backdrop"

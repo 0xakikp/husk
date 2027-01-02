@@ -13,6 +13,7 @@ import {
   DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
 import { IS_MAC } from "@/lib/platform";
+import { commandCenterShortcut, useOpenCommandCenter } from "../shell/menuShortcuts";
 import "./SidebarRail.css";
 
 export type SidebarViewId =
@@ -60,9 +61,6 @@ const STROKE = 1.6;
 /** ⌘B / Ctrl+B shows or hides the sidebar on its current destination. */
 const SIDEBAR_SHORTCUT = IS_MAC ? "⌘B" : "Ctrl+B";
 const SIDEBAR_KEYS = IS_MAC ? "Meta+B" : "Control+B";
-/** ⌘K / Ctrl+K opens the Command Center (App.tsx). */
-const COMMAND_CENTER_SHORTCUT = IS_MAC ? "⌘K" : "Ctrl+K";
-const COMMAND_CENTER_KEYS = IS_MAC ? "Meta+K" : "Control+K";
 
 const startsGroup = (index: number) => index > 0 && SLOTS[index].group !== SLOTS[index - 1].group;
 function railHeight(count: number, more: boolean, reserved: number, homeRule: boolean, toggle: boolean): number {
@@ -108,7 +106,7 @@ function RailTip({ label, meta, shortcut, suppressed = false, children }: { labe
   );
 }
 
-export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false, labels = false, onToggleLabels, onOpenCommandCenter }: {
+export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettings, settingsActive = false, onOpenHome, homeActive = false, labels = false, onToggleLabels }: {
   view: SidebarViewId;
   onSelectView: (v: SidebarViewId) => void;
   panelOpen?: boolean;
@@ -123,12 +121,13 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
   /** The labels toggle above Settings; without it there is none, as in the
    *  compact overlay, which never expands. */
   onToggleLabels?: () => void;
-  /** The More menu's way to the Command Center. */
-  onOpenCommandCenter?: () => void;
 }) {
   const reserved = (onOpenSettings ? 1 : 0) + (onOpenHome ? 1 : 0);
   const homeRule = !!onOpenHome;
   const toggle = !!onToggleLabels;
+  /* The More menu ends with the Command Center, as every workspace menu does
+     (menuShortcuts.ts); without App's provider above it there is no entry. */
+  const openCommandCenter = useOpenCommandCenter();
   const railRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const indicatorShown = useRef(false);
@@ -267,15 +266,15 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
-              {onOpenCommandCenter ? (
+              {openCommandCenter ? (
                 <>
                   <DropdownMenuSeparator />
                   {/* As every menu ends (HuskContextMenu): the chord is drawn
                       but left out of the name; aria-keyshortcuts carries it. */}
-                  <DropdownMenuItem onSelect={onOpenCommandCenter} aria-keyshortcuts={COMMAND_CENTER_KEYS}>
+                  <DropdownMenuItem onSelect={() => openCommandCenter()} aria-keyshortcuts={commandCenterShortcut().aria}>
                     <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={STROKE} className="sidebar-rail-menu-icon" aria-hidden="true" />
                     Command Center…
-                    <DropdownMenuShortcut aria-hidden="true">{COMMAND_CENTER_SHORTCUT}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut aria-hidden="true">{commandCenterShortcut().label}</DropdownMenuShortcut>
                   </DropdownMenuItem>
                 </>
               ) : null}

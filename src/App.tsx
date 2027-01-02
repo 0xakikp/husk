@@ -1718,7 +1718,6 @@ function App() {
             homeActive={activeKind === "home"}
             homeContext={homeOpen ? <HomeSidebarContext {...homeActions} /> : null}
             onSelectViewFromHome={leaveHomeTo}
-            onOpenCommandCenter={homeActions.onOpenCommandCenter}
             compact={compactWorkspace}
             onCloseSidebar={() => setExplorerOpen(false)}
             explorerOpen={sidebarShown}
