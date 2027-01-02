@@ -1,6 +1,6 @@
 # Floating Islands refinement · Native comparison
 
-[Open the side-by-side native gallery](index.html).
+[Open the native comparison gallery](index.html). The [Signature Notifications and Outline / Working Set review](signature/README.md) compares the additional refinements against the integrated Phase C checkpoint.
 
 These macOS window captures preserve the original pixels and color profiles from the isolated Glyph Dev sandbox. Export strips embedded text, EXIF and timestamps. The before column runs the Phase B checkpoint `407e8bb`. The review uses the same Relay workspace, synthetic Git changes, local chat history and terminal settings for both runs. The Phase C attachment contained the written brief. The previous native workspace and current baseline provided the visual reference.
 

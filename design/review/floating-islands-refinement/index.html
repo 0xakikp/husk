@@ -27,32 +27,52 @@
   </style>
 </head>
 <body>
-  <header><h1>Floating Islands native review</h1><a href="README.md">Measurements and QA notes</a></header>
+  <header><h1>Floating Islands native review</h1><nav aria-label="Review notes"><a href="README.md">Phase C measurements</a> · <a href="signature/README.md">Notification and selector checks</a></nav></header>
   <main>
     <div class="controls">
       <label>View
         <select id="view">
-          <option value="carbon">Carbon · Context and Files</option>
-          <option value="pitch-black">Pitch Black · Context and Files</option>
-          <option value="light">Light · Context and Files</option>
-          <option value="wide">Wide workspace · default Context</option>
-          <option value="remembered-height">Saved 267px Context height</option>
-          <option value="workspace">Terminal and floating tabs</option>
-          <option value="ruler">Scrollback and command landmarks</option>
-          <option value="many-tabs">Ten open tabs</option>
-          <option value="tabs">Tab navigator</option>
-          <option value="ask">Ask Glyph</option>
-          <option value="settings">Settings</option>
-          <option value="studio">Appearance Studio</option>
-          <option value="docker">Docker</option>
-          <option value="kubernetes">Kubernetes</option>
-          <option value="command-center">Command Center</option>
-          <option value="recall">Ctrl+R Recall</option>
-          <option value="working-set">Working Set</option>
-          <option value="outline">Session Outline</option>
-          <option value="short">Reduced height</option>
-          <option value="narrow">Minimum window</option>
-          <option value="retina">High-DPI workspace</option>
+          <optgroup label="Floating Islands">
+            <option value="carbon">Carbon · Context and Files</option>
+            <option value="pitch-black">Pitch Black · Context and Files</option>
+            <option value="light">Light · Context and Files</option>
+            <option value="wide">Wide workspace · default Context</option>
+            <option value="remembered-height">Saved 267px Context height</option>
+            <option value="workspace">Terminal and floating tabs</option>
+            <option value="ruler">Scrollback and command landmarks</option>
+            <option value="many-tabs">Ten open tabs</option>
+            <option value="tabs">Tab navigator</option>
+            <option value="ask">Ask Glyph</option>
+            <option value="settings">Settings</option>
+            <option value="studio">Appearance Studio</option>
+            <option value="docker">Docker</option>
+            <option value="kubernetes">Kubernetes</option>
+            <option value="command-center">Command Center</option>
+            <option value="recall">Ctrl+R Recall</option>
+            <option value="working-set">Working Set</option>
+            <option value="outline">Session Outline</option>
+            <option value="short">Reduced height</option>
+            <option value="narrow">Minimum window</option>
+            <option value="retina">High-DPI workspace</option>
+          </optgroup>
+          <optgroup label="Signature Notifications and Outline" data-directory="signature/">
+            <option value="single-Carbon">Closed terminal · Carbon</option>
+            <option value="stack-Carbon">Related notifications · Carbon</option>
+            <option value="error-Carbon">Related notifications and a separate error</option>
+            <option value="stack-Light">Related notifications · Light</option>
+            <option value="stack-Pitch-Black">Related notifications · Pitch Black</option>
+            <option value="composer-Carbon">Notifications above Ask Glyph</option>
+            <option value="narrow-Carbon">Notifications in a narrow window</option>
+            <option value="selector-Carbon-Outline">Outline selector · Carbon</option>
+            <option value="selector-Carbon-Working-Set">Working Set selector · Carbon</option>
+            <option value="single-Pitch-Black">Closed terminal · Pitch Black</option>
+            <option value="selector-Pitch-Black-Outline">Outline selector · Pitch Black</option>
+            <option value="selector-Pitch-Black-Working-Set">Working Set selector · Pitch Black</option>
+            <option value="single-Light">Closed terminal · Light</option>
+            <option value="selector-Light-Outline">Outline selector · Light</option>
+            <option value="selector-Light-Working-Set">Working Set selector · Light</option>
+            <option value="narrow-selector">Selector in a narrow workspace</option>
+          </optgroup>
         </select>
       </label>
       <label>Before image width <input id="reveal" type="range" min="0" max="100" value="50"></label>
@@ -82,9 +102,11 @@
       if (image.naturalWidth) byId('size').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' pixels';
     }
     function showView() {
-      const title = view.selectedOptions[0].textContent;
+      const selected = view.options[view.selectedIndex];
+      const title = selected.textContent;
+      const directory = selected.parentElement.dataset.directory || '';
       for (const phase of ['before', 'after']) {
-        const path = phase + '/' + view.value + '.png';
+        const path = directory + phase + '/' + selected.value + '.png';
         byId(phase).alt = title + ', ' + phase + ' refinement';
         byId(phase).src = path;
         byId(phase === 'before' ? 'original' : 'refined').href = path;
@@ -94,6 +116,11 @@
     view.addEventListener('change', showView);
     reveal.addEventListener('input', setSplit);
     byId('after').addEventListener('load', showSize);
+    const requested = location.hash.slice(1);
+    if (Array.from(view.options).some(option => option.value === requested)) {
+      view.value = requested;
+      showView();
+    }
     setSplit();
     showSize();
   </script>

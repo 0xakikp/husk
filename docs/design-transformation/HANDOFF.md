@@ -1,5 +1,18 @@
 # Glyph · Floating Islands · development handoff
 
+## Signature Notifications and the Outline selector
+
+The owner approved this addendum at `20373b3`. The integrated implementation is `7143304` on `design/transformation`. The release hold continues. [Compare the notifications and selector in the native gallery](../../design/review/floating-islands-refinement/index.html#stack-Carbon) or [read the native interaction evidence](../../design/review/floating-islands-refinement/signature/README.md).
+
+- Notifications use the shared floating capsule in the main and Settings windows. Related terminal closes, clipboard copies and recoverable Vault captures display the latest item and a +N control for older items. Warnings and errors have independent cards. The duration button on a live terminal close reveals the full retention explanation and reopen shortcut. Expanding the stack reveals each original action and dismiss control.
+- In the native sandbox, three staggered closes collapsed behind +2. QA expanded them, used the middle Undo to reopen only that terminal, dismissed another without reopening it, and used the remaining Undo independently. The close notice still disappears after six seconds. A regression with two separately closed shells dismissed one notice, expired the other, reopened the second live shell and observed the first shell terminate at its original deadline. Announcements include each action label when the notice arrives. Expanding history adds no second announcement.
+- Outline / Working Set uses a two-segment pill and a sliding selection. Labels are 13px with 12px available in constrained docks. Native AX verified Right, Left, Home, End and wrapping. At the minimum 240px dock width, the selected tab carries the identity and leaves room for the two action targets. An offscreen WebKit sweep checked every dock width from 240 to 420px, with three UI fonts and both densities. The 288px default retains its full identity capsule. The left navigation and status bar keep their Phase C positions.
+- The native accessibility tree measured the single-line close notification at 258 × 46 points, with 26-point-tall Undo and dismiss controls. An independent 420px-wide WebKit fixture also measured the card at 46px tall. A warning with an unbroken 132-character string and two long actions wrapped inside the card. Motion-off and reduced-motion rules disable the notification and selector transitions. The native report includes recordings of the selector and notification disclosure. Native accessibility confirmed keyboard focus. VoiceOver speech and a separately visible focus ring in a foreground window remain hands-on checks.
+
+The addendum contributes 16 matched pairs to the gallery, for 37 overall. Its report contains 39 scrubbed screenshots and two native recordings. The final app was left Ready in Carbon with the original six tabs, Files and default Context at 1280 × 800 (130 columns × 16 rows).
+
+The full frontend regression passed 7,870 tests across 484 files, with the ten existing conditional cases skipped. TypeScript passed. The existing Rust library test binary passed all 367 tests. The final integrated sandbox passed the startup bundle budgets at 275.6 KB for the entry and 946.3 KB for the application chunk.
+
 ## Phase C implementation and Phase D native review
 
 The owner approved Phase B at `407e8bb`. The visual implementation is `4ab56c8` and the cold-start font correction is `153aad9` on `origin/design/transformation`. Release operations remain suspended. The parent checkout retains the owner's separate work.
