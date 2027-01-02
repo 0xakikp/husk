@@ -129,12 +129,15 @@ describe("tabNavigatorItems", () => {
     const local = byId(items, "tab:file:/Users/dev/code/relay/src/index.ts");
     expect(local).toMatchObject({ label: "index.ts", hint: "unsaved", file: { path: "/Users/dev/code/relay/src/index.ts" } });
     expect(local.detail).toBe("/Users/dev/code/relay/src/index.ts · main");
+    // The row shows the file's folder; the footer adds only its branch.
+    expect(local.context).toBe("main");
     for (const word of ["file", "local", "unsaved", "branch main", "repository relay", "workspace code", "~/code/relay/src/index.ts"]) {
       expect(local.keywords).toContain(word);
     }
     const remote = byId(items, "tab:file:/srv/app.conf");
     expect(remote).toMatchObject({ label: "app.conf", hint: "ssh deploy@prod", file: { path: "/srv/app.conf", host: "deploy@prod" } });
     expect(remote.detail).toBe("deploy@prod:/srv/app.conf");
+    expect(remote.context).toBeUndefined();
     expect(remote.keywords).not.toContain("prod-branch");
   });
 

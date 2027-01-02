@@ -167,6 +167,8 @@ it("shares one code scan across queries and resolves ranked results against its 
   expect(searchCodebase).toHaveBeenCalledWith("pod name parsing", 30, fixture.index);
   const result = item("code:/alpha/src/parser.ts");
   expect(result.alwaysShow).toBe(true); expect(result.detail).toContain("/alpha/src/parser.ts:12");
+  // The row names the file; the footer adds the matching line.
+  expect(result.context).toBe("parsePod(value)");
   expect(result.searchScore).toBe(9);
   await switchRoot("/beta");
   expect(signal.aborted).toBe(true); expect(items.some((entry) => entry.id === result.id)).toBe(false);

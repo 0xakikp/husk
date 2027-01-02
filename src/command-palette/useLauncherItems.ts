@@ -329,7 +329,7 @@ export function useLauncherItems(
         group: "Notes",
         run: () => ctx.openNote(n.path, n.name),
         secondary: {
-          label: n.pinned ? "unpin" : "pin",
+          label: n.pinned ? "Unpin" : "Pin",
           run: () => (n.pinned ? ctx.unpinNote(n.path) : ctx.pinNote(n.path)),
         },
         actions: [
@@ -456,7 +456,7 @@ export function useLauncherItems(
         group: "Files",
         run: () => ctx.openFile(f.path, f.name, f.remoteHost),
         secondary: {
-          label: "copy path",
+          label: "Copy path",
           run: () => copy(f.path),
         },
       });
@@ -475,7 +475,7 @@ export function useLauncherItems(
         group: "Clipboard",
         ...(copyOnly ? { primaryLabel: "Copy text", run: () => copy(c.text) } : stageCommand(c.text, ctx)),
         secondary: {
-          label: "copy",
+          label: "Copy",
           run: () => copy(c.text),
         },
         actions: [
@@ -505,7 +505,7 @@ export function useLauncherItems(
         keywords: wf.description ?? "",
         group: "Workflows",
         run: () => ctx.runWorkflow(wf),
-        secondary: { label: "edit", run: () => ctx.openWorkflows() },
+        secondary: { label: "Edit", run: () => ctx.openWorkflows() },
         actions: [
           {
             label: wf.kind === "command" ? "Copy command template" : "Copy step templates",
@@ -528,7 +528,7 @@ export function useLauncherItems(
         keywords: j.cwd ?? "",
         group: "Jobs",
         run: () => ctx.openJobs(),
-        secondary: { label: "copy cmd", run: () => copy(j.command) },
+        secondary: { label: "Copy command", run: () => copy(j.command) },
         actions: [
           {
             label: "Kill job",
@@ -552,7 +552,7 @@ export function useLauncherItems(
         group: "Docker",
         run: () => ctx.openDocker(),
         secondary: {
-          label: "copy name",
+          label: "Copy name",
           run: () => copy(c.name),
         },
         actions: [
@@ -573,7 +573,7 @@ export function useLauncherItems(
         hint: k.current ? "App default · current" : "App default",
         group: "Kubernetes",
         run: () => ctx.switchK8sContext(k.name),
-        secondary: { label: "open", run: () => ctx.openK8s() },
+        secondary: { label: "Open Kubernetes", run: () => ctx.openK8s() },
         actions: [
           stageAction(`kubectl config use-context ${shq(k.name)}`, ctx, "Switch context"),
           { label: "Copy context name", run: () => copy(k.name) },
@@ -613,7 +613,7 @@ export function useLauncherItems(
           id: `file:${file.path}`, kind: "file", label: file.rel, detail: file.path,
           file: { path: file.rel },
           keywords: file.name, group: "Files", run: () => ctx.openFile(file.path, file.name),
-          secondary: { label: "copy path", run: () => copy(file.path) },
+          secondary: { label: "Copy path", run: () => copy(file.path) },
           actions: [
             { label: "Copy filename", run: () => copy(file.name) },
             stageAction(shq(file.path), ctx, "Insert quoted path"),
@@ -642,7 +642,7 @@ export function useLauncherItems(
           hint: symbolKindLabel(symbol.kind),
           keywords: symbol.name, group: "Symbols", alwaysShow: true,
           run: () => ctx.openFileAtLine(path, name, symbol.line),
-          secondary: { label: "copy name", run: () => copy(symbol.name) },
+          secondary: { label: "Copy name", run: () => copy(symbol.name) },
         });
       }
       const results = current ? codeState.results : [];
@@ -656,10 +656,11 @@ export function useLauncherItems(
         extra.push({
           id: `code:${path}`, kind: "code", label: result.path,
           detail: `${path}${first ? `:${first.line} · ${first.text}` : ""}`,
+          context: first?.text.trim() ?? "",
           hint: first ? `line ${first.line}` : undefined,
           keywords: result.snippet, group: "Code", alwaysShow: true, searchScore: result.score,
           run: () => first ? ctx.openFileAtLine(path, name, first.line) : ctx.openFile(path, name),
-          secondary: { label: "copy path", run: () => copy(path) },
+          secondary: { label: "Copy path", run: () => copy(path) },
         });
       }
       const failure = codeError?.root === workspaceRoot ? codeError.message : null;
@@ -688,9 +689,10 @@ export function useLauncherItems(
         extra.push({
           id: `grep:${result.path}:${result.line}`, kind: "grep", label: `${result.rel}:${result.line}`,
           detail: `${result.path}:${result.line} · ${result.text}`,
+          context: result.text.trim(),
           hint: `line ${result.line}`, keywords: result.text, group: "Files", alwaysShow: true,
           run: () => ctx.openFileAtLine(result.path, name, result.line),
-          secondary: { label: "copy path", run: () => copy(result.path) },
+          secondary: { label: "Copy path", run: () => copy(result.path) },
           actions: [
             { label: "Open file (no jump)", run: () => ctx.openFile(result.path, name) },
             { label: "Copy file:line", run: () => copy(`${result.path}:${result.line}`) },
@@ -785,7 +787,7 @@ function bookmarkToCommand(b: Bookmark, ctx: LauncherCtx): Command {
       ...base,
       hint: "dir",
       ...stageCommand(`cd ${shq(b.path)}`, ctx),
-      secondary: { label: "copy path", run: () => copy(b.path!) },
+      secondary: { label: "Copy path", run: () => copy(b.path!) },
     };
   }
   if (b.type === "file" && b.path) {
@@ -793,13 +795,13 @@ function bookmarkToCommand(b: Bookmark, ctx: LauncherCtx): Command {
       ...base,
       hint: "file",
       run: () => ctx.openFile(b.path!, b.label),
-      secondary: { label: "copy path", run: () => copy(b.path!) },
+      secondary: { label: "Copy path", run: () => copy(b.path!) },
     };
   }
   return {
     ...base,
     hint: "cmd",
     ...stageCommand(b.command ?? "", ctx),
-    secondary: { label: "copy", run: () => copy(b.command ?? "") },
+    secondary: { label: "Copy", run: () => copy(b.command ?? "") },
   };
 }

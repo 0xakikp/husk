@@ -103,6 +103,19 @@
   overflow: hidden;
 }
 
+/* Row icons line up under the search icon. The scrollbar's lane stands in for
+   the end padding, so rows sit evenly whether or not the list scrolls. */
+.search-dialog .search-dialog-body :is([data-slot="command-list"], .term-hist-list) {
+  --glyph-scroll-gutter: 8px;
+  padding-inline: calc(var(--glyph-search-pad, 16px) - 10px);
+}
+@supports (scrollbar-gutter: stable) {
+  .search-dialog .search-dialog-body :is([data-slot="command-list"], .term-hist-list) {
+    padding-inline-end: 0;
+    scrollbar-gutter: stable;
+  }
+}
+
 /* A result. The row is the whole selection: one rounded surface, no stripe. */
 .search-dialog .search-dialog-row {
   position: relative;

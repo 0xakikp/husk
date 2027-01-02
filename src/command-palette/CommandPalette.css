@@ -1,65 +1,26 @@
-/* The shared search islands own the field, gap, position and surface motion.
-   Command Center lays out its filters, result rows and keyboard actions here. */
+/* The search dialog (SearchDialog.css) owns the surface, search row, result
+   row, selection and footer. This file lays out what is in them. */
 .launcher-palette [data-slot="command-list"] {
-  min-height: 0;
   flex: 1 1 auto;
-  max-height: none;
-  padding: var(--glyph-search-inset, 8px);
+  min-height: 0;
+  padding-block: var(--glyph-search-inset, 8px);
   scroll-padding-block: var(--glyph-search-inset, 8px);
 }
-
-.launcher-palette .launcher-filters,
-.launcher-palette .launcher-footer { flex-shrink: 0; }
-
-.launcher-palette [data-slot="command-group"] { padding: 0; }
 .launcher-palette [data-slot="command-group"] + [data-slot="command-group"] { margin-top: 6px; }
 
-/* Group names: sentence case in the secondary text on the section-heading
-   scale, a label rather than a banner, so results carry the weight. */
+/* Group names: a label in sentence case, in line with the rows' icons. */
 .launcher-palette [cmdk-group-heading] {
-  margin: 0;
-  padding: 8px 12px 4px;
-  font-size: var(--glyph-type-meta, 11px);
-  font-weight: var(--glyph-weight-strong, 600);
-  letter-spacing: 0;
-  text-transform: none;
+  padding: 6px 10px 4px;
   color: var(--text-muted);
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/1.4 var(--font-sans);
 }
 
-/* A result: 40px (34px compact), 12px from the card's inset, and the card's
-   concentric corner. New results fade in; nothing moves or resizes. */
+/* New results fade in; nothing moves or resizes. */
 .launcher-palette [cmdk-item] {
-  position: relative;
-  min-height: var(--glyph-search-row, 40px);
-  padding: 7px 12px;
-  gap: 12px;
-  border: 0;
-  /* Override the global cmdk square-row reset for this launcher only. */
-  border-radius: var(--glyph-radius-md) !important;
   font: var(--glyph-type-row, 13px)/1.4 var(--font-sans);
   animation: husk-fade-in var(--motion-fast) var(--motion-ease) both;
-  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
 }
-
-/* The menus' marker (App.css): a short accent rule on the selected row. */
-.launcher-palette [cmdk-item]::before {
-  position: absolute;
-  inset: 30% auto 30% 3px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--chrome-accent);
-  content: "";
-  opacity: 0;
-  transform: scaleY(0.4);
-  transition: opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
-}
-
-.launcher-palette [cmdk-item][data-selected="true"] {
-  background: var(--glyph-search-selected, var(--hover));
-  color: var(--text-strong, var(--text));
-}
-
-.launcher-palette [cmdk-item][data-selected="true"]::before { opacity: 1; transform: none; }
+.launcher-palette .launcher-label { flex: 1 1 auto; min-width: 0; }
 
 .launcher-palette .cmdk-match {
   color: var(--text-strong);
@@ -67,22 +28,10 @@
   text-decoration: none;
 }
 
-.launcher-palette .launcher-file-copy {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: baseline;
-  gap: 8px;
-}
-
-/* The name keeps its width; the folder takes what is left and truncates. */
-.launcher-palette .launcher-file-name { min-width: 0; max-width: 100%; flex: 0 0 auto; font-weight: 500; }
-.launcher-palette .launcher-file-directory { min-width: 0; flex: 1 1 0%; color: var(--text-muted); font-size: var(--glyph-type-meta, 11px); }
-
 /* A result's leading glyph wears its feature's identity (data-hue, set from
    the same table everywhere): quiet at rest, full on the selected row. The
    rest (commands, settings, terminals, statuses) is slate, brightening when
-   selected. The accent stays the selection's marker. */
+   selected. */
 .launcher-palette .launcher-kind-icon {
   --launcher-hue: var(--glyph-icon-strong, var(--text));
   display: inline-flex;
@@ -101,16 +50,36 @@
 .launcher-palette .launcher-kind-icon[data-hue="flow"] { --launcher-hue: var(--glyph-hue-flow); }
 .launcher-palette .launcher-kind-icon[data-hue="notes"] { --launcher-hue: var(--glyph-hue-notes); }
 .launcher-palette .launcher-kind-icon[data-hue] { color: color-mix(in srgb, var(--launcher-hue) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--text-muted))); }
-
 .launcher-palette .launcher-kind-icon svg { width: var(--glyph-icon-md, 16px); height: var(--glyph-icon-md, 16px); }
-
 .launcher-palette [cmdk-item][data-selected="true"] .launcher-kind-icon { color: var(--launcher-hue); }
+
+/* One quiet column on the right: a hint with any shortcut, or a file's
+   folder. It keeps its width and the name before it truncates. */
+.launcher-palette .launcher-item-hint,
+.launcher-palette .launcher-file-place {
+  flex: 0 0 auto;
+  max-width: 45%;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--glyph-type-small, 12px);
+}
+.launcher-palette .launcher-item-hint { display: inline-flex; align-items: center; gap: 8px; }
+.launcher-palette [cmdk-item] kbd { flex: none; border-color: var(--glyph-edge, var(--chrome-border)); }
+.launcher-palette .launcher-file-name { flex: 0 1 auto; min-width: 0; }
+.launcher-palette .launcher-file-state { flex: none; margin-inline-start: -4px; color: var(--text-muted); font-size: var(--glyph-type-meta, 11px); }
 
 /* A status line (searching, nothing found, a failed search) is read, not
    chosen: whole, wrapped and at full contrast in the secondary ink. */
 .launcher-palette [cmdk-item].launcher-status-row { opacity: 1; color: var(--text-muted); }
 .launcher-palette [cmdk-item].launcher-status-row .truncate { white-space: normal; overflow-wrap: anywhere; }
 .launcher-palette [cmdk-item].launcher-status-row .launcher-kind-icon { color: var(--glyph-icon-faint, var(--text-muted)); }
+
+/* In line with the names above it, past the icon column. */
+.launcher-palette [cmdk-item].launcher-show-more {
+  padding-inline-start: calc(22px + var(--glyph-icon-lg, 18px));
+  color: var(--text-muted);
+  font-size: var(--glyph-type-small, 12px);
+}
 
 .launcher-palette .launcher-scope-pill {
   max-width: 140px;
@@ -119,152 +88,68 @@
   padding: 0 8px;
   border: 0;
   border-radius: var(--glyph-radius-sm);
-  background: var(--glyph-search-selected, var(--chrome-surface));
+  background: var(--glyph-search-row-selected, var(--hover));
   color: var(--text);
   font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans);
 }
-
 .launcher-palette .launcher-scope-pill > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.launcher-palette [data-slot="command-shortcut"] {
-  font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px) var(--font-sans);
-  color: var(--text-muted);
-  border-color: var(--glyph-edge-strong, var(--chrome-border));
-  border-radius: var(--glyph-radius-xs);
-  background: transparent;
-  letter-spacing: 0;
-}
-
-.launcher-palette [data-slot="command-shortcut"] {
-  max-width: 34%;
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.launcher-palette [cmdk-item][data-selected="true"] [data-slot="command-shortcut"] {
-  color: var(--text);
-  background: transparent;
-}
-
-/* Reserve the hint's space so names do not jump when selection changes.
-   Context (open file, line number, etc.) remains visible on every result. */
-.launcher-palette .launcher-secondary-hint { visibility: hidden; }
-.launcher-palette [cmdk-item]:is([data-selected="true"], :hover, :focus-within) .launcher-secondary-hint { visibility: visible; }
-
-.launcher-palette .launcher-item-hint {
-  max-width: 34%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  font-size: var(--glyph-type-small, 12px);
-}
-
-/* Source filters: chips on the card, not a ruled strip. */
+/* Source filters: one row of words. It scrolls sideways (arrow keys, wheel or
+   trackpad) and fades where there is more. */
 .launcher-palette .launcher-filters {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-height: 112px;
-  overflow-y: auto;
-  padding: 10px var(--glyph-search-pad, 16px) 6px;
-  scrollbar-width: thin;
+  flex: none;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 8px 32px 2px calc(var(--glyph-search-pad, 16px) - 8px);
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
 }
-
+:root[data-glyph] .launcher-palette .launcher-filters { scrollbar-width: none; }
+:root[data-glyph] .launcher-palette .launcher-filters::-webkit-scrollbar { display: none; }
 .launcher-palette .launcher-filters[hidden] { display: none; }
-
 .launcher-palette .launcher-filters button {
-  flex-shrink: 0;
+  flex: none;
   min-height: var(--glyph-control-sm, 24px);
   border: 0;
   border-radius: var(--glyph-radius-sm);
-  padding: 0 9px;
-  background: var(--glyph-search-hover, transparent);
+  padding: 0 8px;
+  background: transparent;
   color: var(--text-muted);
-  font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans);
+  font: var(--glyph-type-small, 12px) var(--font-sans);
 }
-
 .launcher-palette .launcher-filters button:hover { color: var(--text); }
 .launcher-palette .launcher-filters button[aria-pressed="true"] {
-  background: var(--glyph-search-selected, var(--hover));
+  background: var(--glyph-search-row-selected, var(--hover));
   color: var(--text-strong, var(--text));
 }
 
-.launcher-palette .launcher-show-more {
-  min-height: 32px;
-  padding-left: 42px;
-  color: var(--text-muted);
-  font-size: var(--glyph-type-small, 12px);
+/* The actions view names its target, with the whole path or destination. */
+.launcher-palette .launcher-target {
+  flex: none;
+  padding: 12px var(--glyph-search-pad, 16px) 2px;
+  font: var(--glyph-type-small, 12px)/1.45 var(--font-sans);
 }
-
-/* Keys and the selected result's detail: a quiet band under the results. */
-.launcher-palette .launcher-footer {
-  border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border));
-  padding: 9px var(--glyph-search-pad, 16px);
-  background: var(--glyph-search-band, transparent);
-  color: var(--text-muted);
-  font: var(--glyph-type-small, 12px)/1.4 var(--font-sans);
-}
-
-.launcher-palette .launcher-footer-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px 12px;
-}
-
-.launcher-palette .launcher-footer-action { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
-.launcher-palette .launcher-footer-tools {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px 12px;
-  margin-left: auto;
-}
-
-.launcher-palette .launcher-footer-button,
-.launcher-palette .launcher-sources-toggle,
-.launcher-palette .launcher-footer-history {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.launcher-palette .launcher-footer-button,
-.launcher-palette .launcher-sources-toggle {
-  border: 0;
-  border-radius: var(--glyph-radius-xs);
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* Keys use the shared keycap (glyph.css) here, in the header and in Recall. */
-.launcher-palette .launcher-footer kbd { flex: 0 0 auto; }
-
-.launcher-palette .launcher-footer-button:hover,
-.launcher-palette .launcher-sources-toggle:hover,
-.launcher-palette .launcher-sources-toggle[aria-expanded="true"] { color: var(--text); }
-
-.launcher-palette .launcher-detail {
-  max-height: 48px;
+.launcher-palette .launcher-target-name { color: var(--text-strong, var(--text)); font-size: var(--glyph-type-row, 13px); font-weight: var(--glyph-weight-medium, 500); }
+.launcher-palette .launcher-target-detail {
+  max-height: 5.8em;
+  margin-top: 2px;
   overflow-y: auto;
   overflow-wrap: anywhere;
-  margin-bottom: 6px;
-  font-size: var(--glyph-type-meta, 11px);
+  color: var(--text-muted);
 }
 
-/* Nothing found: a quiet search mark, the result in words, a hint in the
-   secondary ink and, with a query, one way back. */
+/* One line whatever is selected: the context and the action's name truncate
+   before anything wraps, so the results above never shift. */
+.launcher-palette .launcher-footer,
+.launcher-palette .launcher-footer .search-dialog-footer-end { flex-wrap: nowrap; }
+.launcher-palette .launcher-footer .search-dialog-action { flex: none; }
+.launcher-palette .launcher-footer .search-dialog-footer-end { flex: 0 1 auto; min-width: 0; }
+.launcher-palette .launcher-footer-context { flex: 1 1 0%; min-width: 0; }
+
 .launcher-palette .launcher-empty {
   display: flex;
   flex-direction: column;
@@ -276,9 +161,9 @@
 .launcher-palette .launcher-empty-mark { width: var(--glyph-icon-xl, 20px); height: var(--glyph-icon-xl, 20px); margin-bottom: 8px; color: var(--glyph-icon-faint, var(--text-muted)); }
 .launcher-palette .launcher-empty p { margin: 0; color: var(--text-strong, var(--text)); font-weight: var(--glyph-weight-medium, 500); }
 .launcher-palette .launcher-empty p + p { margin-top: 4px; color: var(--text-muted); font-size: var(--glyph-type-small, 12px); font-weight: var(--glyph-weight-text, 400); }
+.launcher-palette .launcher-empty .launcher-button { margin-top: 12px; }
 
-.launcher-palette .launcher-empty-clear,
-.launcher-palette .launcher-confirm-button {
+.launcher-palette .launcher-button {
   min-height: var(--glyph-control-md, 28px);
   padding: 0 12px;
   border: 1px solid var(--glyph-edge-strong, var(--chrome-border));
@@ -286,53 +171,61 @@
   background: transparent;
   color: var(--text);
   font: var(--glyph-weight-medium, 500) var(--glyph-type-small, 12px) var(--font-sans);
+  transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
-
-.launcher-palette .launcher-empty-clear { margin-top: 12px; }
-.launcher-palette .launcher-confirmation { min-height: 0; overflow-y: auto; }
-.launcher-palette .launcher-confirm-description { max-height: min(52vh, 420px); overflow-y: auto; }
-/* An error is a line on the card, above the footer band: a hairline, not a rule. */
-.launcher-palette .launcher-error { max-height: 80px; overflow-y: auto; overflow-wrap: anywhere; flex-shrink: 0; margin: 0; padding: 8px var(--glyph-search-pad, 16px); border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border)); color: var(--glyph-status-danger, var(--destructive, var(--status-error))); font: var(--glyph-type-small, 12px)/1.45 var(--font-sans); }
-
-.launcher-palette .launcher-confirm-primary {
-  color: var(--text);
+.launcher-palette .launcher-button:hover:not(:disabled) { background: var(--glyph-search-row-hover, var(--hover)); }
+.launcher-palette .launcher-button-primary {
   border-color: var(--chrome-accent);
-  background: color-mix(in srgb, var(--chrome-accent) 10%, var(--bg));
+  background: color-mix(in srgb, var(--chrome-accent) 10%, var(--glyph-search-surface, var(--bg)));
 }
+.launcher-palette :is(.launcher-button, .launcher-scope-pill, .launcher-filters button):disabled { opacity: 0.5; }
 
-.launcher-palette button:disabled { opacity: 0.5; }
+/* A question takes the whole surface: what will happen, then the choice. */
+.launcher-palette .launcher-confirmation { overflow-y: auto; padding: var(--glyph-search-pad, 16px); }
+.launcher-palette .launcher-confirm-title { margin: 0; color: var(--text-strong, var(--text)); font: var(--glyph-weight-strong, 600) var(--glyph-type-title, 15px)/1.4 var(--font-sans); }
+.launcher-palette .launcher-confirm-description { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); font: var(--glyph-type-row, 13px)/1.55 var(--font-sans); }
+.launcher-palette .launcher-confirm-actions { padding-block: 10px; }
+.launcher-palette .launcher-confirm-actions .search-dialog-footer-end { gap: 8px; }
 
-.launcher-palette :is(button, .launcher-scope-pill) {
-  transition: background-color var(--motion-fast) var(--motion-ease),
-    color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
+.launcher-palette .launcher-error {
+  flex: none;
+  max-height: 80px;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 8px var(--glyph-search-pad, 16px);
+  border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border));
+  color: var(--glyph-status-danger, var(--destructive, var(--status-error)));
+  font: var(--glyph-type-small, 12px)/1.45 var(--font-sans);
 }
 
 @media (max-width: 480px) {
   .launcher-palette .launcher-scope-pill { max-width: 96px; }
-  .launcher-palette [data-slot="command-list"] { padding-inline: 6px; }
-  .launcher-palette [cmdk-item] { gap: 8px; padding-inline: 9px; }
-  .launcher-palette .launcher-filters,
-  .launcher-palette .launcher-footer { padding-inline: 12px; }
-  .launcher-palette .launcher-footer-tools { margin-left: 0; }
+  /* The words and the selected result's context need the room more than the
+     keys do; each button's tooltip still names its own. */
+  .launcher-palette .launcher-footer-context.search-dialog-key,
+  .launcher-palette .launcher-footer .search-dialog-action kbd { display: none; }
 }
 
-/* On a short window a wrapped footer, expanded filters and an error can
-   consume the list's entire height. Let these states share one scrollport. */
+/* On a short window the filters, the actions' target or an error can take
+   most of the list's height. Let them share one scrollport. */
 @media (max-height: 460px) {
-  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-error) {
+  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-target, .launcher-error) {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .launcher-palette .launcher-filters { max-height: none; overflow: visible; }
-  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-error) [data-slot="command-list"] {
+  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-target, .launcher-error) [data-slot="command-list"] {
     flex: none;
     overflow: visible;
   }
 }
 
 @media (pointer: coarse) {
-  .launcher-palette [cmdk-item],
-  .launcher-palette button { min-height: 44px; }
+  .launcher-palette :is(.launcher-button, .launcher-scope-pill, .launcher-filters button) { min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .launcher-palette .launcher-filters button[aria-pressed="true"] { color: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {

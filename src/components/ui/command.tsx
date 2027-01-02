@@ -109,11 +109,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       data-slot="command-list"
-      className={cn(
-        /* Fallback for other command lists. The launcher caps its own list. */
-        "max-h-[60vh] scroll-py-1 overflow-x-hidden overflow-y-auto p-1.5 outline-none",
-        className
-      )}
+      className={cn("overflow-x-hidden overflow-y-auto outline-none", className)}
       {...props}
     />
   )
@@ -126,7 +122,7 @@ function CommandEmpty({
   return (
     <CommandPrimitive.Empty
       data-slot="command-empty"
-      className={cn("py-6 text-center text-sm text-muted-foreground", className)}
+      className={className}
       {...props}
     />
   )
@@ -139,23 +135,7 @@ function CommandGroup({
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
-      className={cn(
-        "overflow-hidden px-1 py-1 text-foreground **:[[cmdk-group-heading]]:mb-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:text-[11.5px] **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:uppercase **:[[cmdk-group-heading]]:tracking-[0.12em] **:[[cmdk-group-heading]]:text-muted-foreground/50",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function CommandSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
-  return (
-    <CommandPrimitive.Separator
-      data-slot="command-separator"
-      className={cn("my-1 h-px bg-border/40", className)}
+      className={className}
       {...props}
     />
   )
@@ -169,33 +149,15 @@ function CommandItem({
   return (
     <CommandPrimitive.Item
       data-slot="command-item"
+      /* Row geometry, hover and selection are the search dialog's. */
       className={cn(
-        /* cmdk renders data-selected on every item as "true" OR "false", so the
-           bare `data-selected:` variant (an attribute-presence selector) would
-           match every row — match =true explicitly. */
-        "group/command-item relative flex cursor-default items-center gap-2 rounded-none px-2 py-1.5 text-[13px] text-foreground outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-white/[0.06] data-[selected=true]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "search-dialog-row flex cursor-default items-center outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
         className
       )}
       {...props}
     >
       {children}
     </CommandPrimitive.Item>
-  )
-}
-
-function CommandShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="command-shortcut"
-      className={cn(
-        "ml-auto inline-flex shrink-0 items-center rounded border border-white/[0.06] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11.5px] tracking-wider text-muted-foreground/70 group-data-[selected=true]/command-item:border-white/[0.08] group-data-[selected=true]/command-item:bg-white/[0.06] group-data-[selected=true]/command-item:text-foreground",
-        className
-      )}
-      {...props}
-    />
   )
 }
 
@@ -207,6 +169,4 @@ export {
   CommandEmpty,
   CommandGroup,
   CommandItem,
-  CommandShortcut,
-  CommandSeparator,
 }

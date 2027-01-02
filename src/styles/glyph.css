@@ -303,7 +303,6 @@ html[data-glyph][data-motion="off"] {
 }
 [data-glyph] {
   --glyph-search-surface: var(--glyph-surface);
-  --glyph-search-band: color-mix(in srgb, var(--glyph-text) 3%, var(--glyph-search-surface));
   --glyph-search-hover: color-mix(in srgb, var(--glyph-text) 6%, transparent);
   --glyph-search-selected: color-mix(in srgb, var(--chrome-accent) 11%, var(--glyph-search-surface));
   /* The dialog's rows. Mostly neutral with a trace of the accent: the row is

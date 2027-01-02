@@ -174,6 +174,7 @@ export function tabNavigatorItems(source: TabNavigatorSource): Command[] {
         file: { path: ref.path, host: host ?? undefined },
         hint: joined(unsaved && UNSAVED_HINT[unsaved], host && `ssh ${host}`, file.pinned && "pinned", current && "current") || undefined,
         detail: joined(host ? `${host}:${ref.path}` : ref.path, head?.label),
+        ...(host ? {} : { context: head?.label ?? "" }),
         keywords: words(
           "file editor", ref.path,
           host ? `remote ssh ${host}` : words("local", homeRelative(ref.path, source.home), workspaceWords(ref.path)),

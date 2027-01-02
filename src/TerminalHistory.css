@@ -127,11 +127,11 @@
   flex: 1 1 auto;
   width: 100%;
   min-height: calc(var(--hist-row) + 12px);
-  padding: 4px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px);
+  padding-block: 4px var(--glyph-search-inset, 8px);
   scroll-padding-block: var(--glyph-search-inset, 8px);
   overflow: hidden auto;
 }
-.term-hist-list:empty { min-height: 0; padding: 0; }
+.term-hist-list:empty { min-height: 0; padding-block: 0; }
 
 /* A command: its family, the command, and when it ran, all on the first
    line. An inactive preview stops after two lines; the highlighted command
