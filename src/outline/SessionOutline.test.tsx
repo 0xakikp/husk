@@ -449,6 +449,43 @@ describe("Outline and Working Set, one contextual panel", () => {
     expect(getSessionOutline().width).toBe(288);
   });
 
+  it("names the open view in its header's identity capsule, the views' switch leading the controls on the right", async () => {
+    await render();
+    const header = host.querySelector<HTMLElement>(".session-outline-head")!;
+    expect(header.classList.contains("panel-header")).toBe(true);
+    const identity = header.querySelector<HTMLElement>(".panel-header-identity")!;
+    expect(identity.querySelector(".panel-header-title")!.textContent).toBe("Outline");
+    // A label, not a control: it adds no tab stop and no role.
+    expect(identity.querySelector("button, [tabindex], [role]")).toBeNull();
+    expect(identity.hasAttribute("role") || identity.hasAttribute("tabindex")).toBe(false);
+    const actions = header.querySelector(".panel-header-actions")!;
+    expect(actions.firstElementChild!.getAttribute("role")).toBe("tablist");
+    // The tab order is the one it had: the open view's tab, the view's action, Hide.
+    const stops = () => [...header.querySelectorAll<HTMLElement>("button")].filter((item) => item.tabIndex >= 0).map((item) => item.getAttribute("aria-label") ?? item.textContent);
+    expect(stops()).toEqual(["Outline", "Ask Glyph about ledger", "Hide session outline"]);
+    await act(async () => tabs()[1]!.click());
+    expect(identity.querySelector(".panel-header-title")!.textContent).toBe("Working Set");
+    expect(stops()).toEqual(["Working Set", "Collapse all groups", "Hide session outline"]);
+    expect(localStorage.getItem("husk.sessionOutline.view")).toBe("working-set");
+  });
+
+  it("sets the views' switch as one segmented group, not pills, and keeps the capsule's icon alone where both names cannot fit", () => {
+    const css = readFileSync(resolve("src/outline/SessionOutline.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const group = css.match(/\n\.session-outline-tabs \{([^}]*)\}/)![1];
+    expect(group).toContain("height: var(--glyph-control-sm, 24px);");
+    expect(group).toContain("border: var(--glyph-border-width, 1px) solid var(--glyph-edge, var(--border));");
+    expect(group).toContain("border-radius: var(--glyph-radius-sm);");
+    expect(css).toMatch(/\.session-outline-tabs > \.session-outline-tab \{[^}]*border-radius: var\(--glyph-radius-xs\);/);
+    expect(css).not.toMatch(/\.session-outline-tabs?\b[^{]*\{[^}]*(?:radius-round|999px)/);
+    // The open view on the rows' selection, kept under the pointer's action tone.
+    expect(css).toMatch(/:root \.session-outline \.session-outline-tabs > \.session-outline-tab\[aria-selected="true"\] \{\s*background-color: var\(--glyph-side-row-selected/);
+    // Hover is colour only, where a pointer can hover.
+    expect(css).toMatch(/@media \(hover: hover\) \{\s*\.session-outline-tabs > \.session-outline-tab:hover \{ color: var\(--glyph-text/);
+    expect(css).toMatch(/@container \(max-width: 311px\) \{\s*\.session-outline-head \.panel-header-title \{ display: none; \}/);
+    // No band or rule under the header, in the well's tab bar height.
+    expect(css).toMatch(/\.session-outline-head \{[^}]*min-height: var\(--glyph-tab, 42px\);[^}]*border-bottom: 0;\s*background: transparent;/);
+  });
+
   it("shows the Working Set beside any tab, with Git's changes, and the Outline asks for a terminal", async () => {
     setSessionOutlineView("working-set");
     resetSessionOutlineForTests();

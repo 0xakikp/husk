@@ -137,6 +137,7 @@ import { CommandResultShare } from "./CommandResultShare";
 import { ComposerResponse } from "./ComposerResponse";
 import { ComposerTip } from "./composerTip";
 import { focusShortcutAria, focusShortcutLabel } from "../shell/focusMode";
+import { titleWhenTruncated } from "../shell/PanelHeader";
 import { parseComposerResponseParts } from "./composerResponseParts";
 import { shq } from "../lib/shellQuote";
 import { useWorkspaceRoot } from "../workspace/store";
@@ -3373,7 +3374,13 @@ export function TerminalAiComposer({
       {dragOver && <div className="composer-drag-hint" aria-hidden="true">drop files to attach</div>}
       <div className="composer-header">
         <div className="composer-header-main">
-          <h2 className="composer-title"><GlyphActivity state={activity.state} size={15} /> {BRAND.ask}</h2>
+          {/* The panel's identity capsule (GlyphCarbonShell.css, "Docked panel
+              headers"): the Ask mark and the title, still this panel's
+              heading, with the full title as its tooltip when cut short. */}
+          <h2 className="composer-title" onPointerEnter={titleWhenTruncated}>
+            <GlyphActivity state={activity.state} size={16} />
+            <span className="composer-title-text" data-identity-text="">{BRAND.ask}</span>
+          </h2>
           <div ref={workspaceScopeRef} className="composer-workspace-scope-wrap relative min-w-0 shrink">
             <button
               type="button"

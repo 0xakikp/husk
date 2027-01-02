@@ -1,5 +1,6 @@
 /* The title in the small type at the strong weight and its context in meta,
-   on the shared scale (geometry.css). */
+   on the shared scale (geometry.css). The context yields first: it gives up
+   its width before the identity's title starts to truncate. */
 .panel-header-title {
   font-size: var(--glyph-type-small, 12px);
   font-weight: var(--glyph-weight-strong, 600);
@@ -7,6 +8,7 @@
 .panel-header-context {
   color: var(--glyph-secondary, var(--muted-foreground));
   font-size: var(--glyph-type-meta, 11px);
+  flex-shrink: 100;
 }
 
 /* The icon plate is a quiet neutral surface; only its glyph takes the

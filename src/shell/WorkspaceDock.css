@@ -17,7 +17,10 @@
 
 /* One inset for the dock: its header's padding plus a tool tab's puts each
    tab label on the same edge as the first line of every page below it (the
-   Logs, Context, Kubernetes and Docker headers start at --glyph-space-3). */
+   Logs, Context, Kubernetes and Docker headers start at --glyph-space-3).
+   A docked panel's header has no band and no rule (GlyphCarbonShell.css,
+   "Docked panel headers"): the tool tabs and the toggle sit on the dock's own
+   surface, the active tab marked by its underline. */
 .workspace-dock__header {
   display: flex;
   flex: 0 0 30px;
@@ -26,11 +29,7 @@
   gap: var(--glyph-space-1);
   padding: 0 var(--glyph-space-1);
   box-sizing: border-box;
-  background: var(--bg-2);
-}
-
-.workspace-dock[data-expanded="true"] .workspace-dock__header {
-  border-bottom: 1px solid var(--border);
+  background: transparent;
 }
 
 .workspace-dock__tabs {

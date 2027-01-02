@@ -407,12 +407,25 @@ it("keeps the broad resize target transparent and draws keyboard focus on the gr
   expect(css).not.toMatch(/\.workspace-dock__resize:hover\s*[,\{]/);
 });
 
+it("draws its header with no band and no rule: the tool tabs and the toggle on the dock's own surface", () => {
+  const css = readFileSync(resolve("src/shell/WorkspaceDock.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const header = css.match(/\.workspace-dock__header\s*\{([^}]+)\}/)![1];
+  expect(header).toContain("flex: 0 0 30px;");
+  expect(header).toContain("background: transparent;");
+  expect(css).not.toMatch(/\.workspace-dock__header\s*\{[^}]*\bborder(?:-[a-z]+)*\s*:/);
+  expect(css).not.toMatch(/\.workspace-dock\[data-expanded="true"\] \.workspace-dock__header/);
+  // The active tool keeps its underline (NotesEditorChrome.css), so it is never marked by colour alone.
+  expect(readFileSync(resolve("src/notes/NotesEditorChrome.css"), "utf8")).toContain('.workspace-tool-tab[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }');
+});
+
 it("starts its tab labels on the inset every page's header starts on", () => {
   const read = (path: string) => readFileSync(resolve(path), "utf8");
   // The header's padding plus a tab's: --glyph-space-1 + --glyph-space-2 = --glyph-space-3.
   expect(read("src/shell/WorkspaceDock.css")).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0 var\(--glyph-space-1\)/);
   expect(read("src/notes/NotesEditorChrome.css")).toMatch(/\.workspace-tool-tab\s*\{[^}]*padding: 0 var\(--glyph-space-2\)/);
-  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-head\s*\{[^}]*padding: 10px var\(--glyph-space-3\) 8px/);
+  // The Context page's capsule stands its icon there: the head's 4px and the capsule's own 8px.
+  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-head\s*\{[^}]*min-height: 40px;[^}]*padding: 6px var\(--glyph-space-1\);/);
+  expect(read("src/shell/GlyphCarbonShell.css")).toMatch(/\.context-panel\) \.panel-header-identity \{[^}]*padding: 0 10px 0 8px;/);
   expect(read("src/terminal/TerminalLogs.css")).toMatch(/\.terminal-logs \.terminal-logs-header[^{]*\{\s*padding-inline: var\(--glyph-space-3\)/);
   expect(read("src/kubernetes/kubernetes.css")).toMatch(/\.k8s-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
   expect(read("src/docker/docker.css")).toMatch(/\.docker-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);

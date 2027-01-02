@@ -58,9 +58,12 @@ it("lines the Files tree's columns up with the Working Set's and every sidebar's
   expect(rule(host, ".precision-sidebar-panel .enode")).toContain("gap: 6px");
   expect(rule(host, ".precision-sidebar-panel .enode-caret")).toMatch(/flex: 0 0 12px;[^}]*margin-inline-end: -2px;/);
   // The Working Set's group carets start on the same inset, and every
-  // sidebar's header title on the content edge it makes (8px + inset).
+  // sidebar's header on the content edge it makes (8px + inset): a sheet's
+  // plain title, and a view's capsule icon, the capsule's own 8px inside it.
   expect(set).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 var\(--glyph-side-row-pad-inline, 6px\);/);
   expect(rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header")).toContain("padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));");
+  expect(rule(shell, ":root[data-glyph] .precision-sidebar-body .panel-header")).toContain("padding-left: var(--glyph-side-row-pad-inline);");
+  expect(rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity")).toContain("padding: 0 10px 0 8px;");
   expect(rule(host, ".workspace-identity")).toContain("padding: 12px 12px 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));");
 });
 
@@ -91,13 +94,18 @@ it("draws folders in the neutral folder silver in every appearance, leaving Grap
 });
 
 it("speaks in one sentence-case heading voice in every sidebar view", () => {
-  // Sidebar titles (every header, and the contextual panel's view tabs,
-  // Outline and Working Set) are small type at the strong weight; section
-  // headings inside a panel are meta type at strong.
+  // Sidebar titles (every header's, a sheet's and the capsule's in a view,
+  // the contextual panel's and the Context page's) are small type at the
+  // strong weight; section headings inside a panel are meta type at strong.
+  // The contextual panel's view switch is a control among its header's
+  // controls now, in the meta type at the medium weight.
   const title = rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header-title");
   expect(title).toContain("font-size: var(--glyph-type-small);");
   expect(title).toContain("font-weight: var(--glyph-weight-strong);");
-  expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tab")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);");
+  const capsule = rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-title");
+  expect(capsule).toContain("font-size: var(--glyph-type-small);");
+  expect(capsule).toContain("font-weight: var(--glyph-weight-strong);");
+  expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tabs > .session-outline-tab")).toContain("font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
   const set = strip(read("../explorer/WorkingSet.css"));
   expect(rule(set, ".working-set-group-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
   // The other sidebars' section headings keep one sentence-case voice with no

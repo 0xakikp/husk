@@ -63,47 +63,67 @@
   background: var(--chrome-accent, var(--glyph-accent));
 }
 
-/* The header is the well's tab bar height, so the two read as one line: the
-   views as tabs in the panels' title voice (small type at strong weight),
-   the open one marked as the workspace's open tab is, by its ink and an
-   accent underline; then the view's one action and Hide. */
+/* The header is the well's tab bar height, so the two read as one line, and
+   a docked panel's header (PanelHeader, GlyphCarbonShell.css): no band, the
+   panel's identity capsule naming the open view, its icon on the rows' first
+   column (the content edge, 8px and the rows' inset, less the capsule's own
+   8px). The controls follow on the right: the views' switch, the view's one
+   action and Hide. */
 .session-outline-head {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--glyph-space-1);
+  gap: var(--glyph-space-2);
   min-height: var(--glyph-tab, 42px);
-  padding: 0 var(--glyph-space-2);
+  padding: 0 var(--glyph-space-2) 0 var(--glyph-side-row-pad-inline, 8px);
+  border-bottom: 0;
+  background: transparent;
 }
+/* The switch names the open view beside the capsule, so where a narrow panel
+   has no room for both names the capsule keeps the panel's icon alone, not a
+   cut-short name; the view's name is its tooltip. */
+@container (max-width: 311px) {
+  .session-outline-head .panel-header-title { display: none; }
+  :root[data-glyph] .session-outline .session-outline-head .panel-header-identity { padding-inline-end: 8px; }
+}
+/* The views' switch: one segmented group on a hairline, not pills, the open
+   view on the rows' selection. It keeps its own size among the 28px actions. */
 .session-outline-tabs {
-  display: flex;
-  flex: 1 1 auto;
-  align-self: stretch;
-  gap: 2px;
-  min-width: 0;
-}
-.session-outline-tab {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--glyph-control-sm, 24px);
+  padding: 1px;
+  border: var(--glyph-border-width, 1px) solid var(--glyph-edge, var(--border));
+  border-radius: var(--glyph-radius-sm);
+}
+.session-outline-tabs > .session-outline-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 0;
-  padding: 0 var(--glyph-space-2);
-  overflow: hidden;
+  min-height: 0;
+  padding: 0 6px;
   border: 0;
-  border-radius: var(--glyph-radius-sm) var(--glyph-radius-sm) 0 0;
+  border-radius: var(--glyph-radius-xs);
   background: transparent;
   color: var(--glyph-secondary, var(--text-muted));
-  font: var(--glyph-weight-strong, 600) var(--glyph-type-small, 12px)/16px var(--font-sans);
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);
   letter-spacing: 0;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease), box-shadow var(--motion-fast) var(--motion-ease);
+  transition: color var(--glyph-press) var(--glyph-ease), background-color var(--glyph-change) var(--glyph-ease);
 }
-.session-outline-tab:hover { background: var(--glyph-side-row-hover, var(--hover)); color: var(--glyph-text, var(--text)); }
-.session-outline-tab[aria-selected="true"] {
-  color: var(--text-strong, var(--text));
-  box-shadow: inset 0 -2px 0 var(--chrome-accent, var(--glyph-accent));
+@media (hover: hover) {
+  .session-outline-tabs > .session-outline-tab:hover { color: var(--glyph-text, var(--text)); }
+}
+/* Outranks the pointer's action tone (interaction.css), so the open view
+   keeps its selection under the pointer. */
+:root .session-outline .session-outline-tabs > .session-outline-tab[aria-selected="true"] {
+  background-color: var(--glyph-side-row-selected, var(--bg-elev));
+  color: var(--glyph-side-row-selected-ink, var(--text-strong, var(--text)));
 }
 
 /* Each view fills the panel below the header and scrolls on its own. */

@@ -39,11 +39,27 @@
   border-bottom: 0;
   grid-template-rows: 35px auto;
 }
+/* The title is the panel's identity capsule (GlyphCarbonShell.css, "Docked
+   panel headers"): the mark and the name in the small type at the strong
+   weight, hugging them at the head's start. The capsule starts the workspace
+   line's 4px inset before the head's edge, so its mark stands over that
+   line's folder mark below it. */
 :root[data-glyph] .composer-title {
-  gap: 8px;
-  font: var(--glyph-weight-strong) var(--glyph-type-title)/1.3 var(--glyph-ui);
-  letter-spacing: -0.01em;
+  justify-self: start;
+  max-width: 100%;
+  margin-inline-start: calc(-1 * var(--glyph-space-1));
+  font: var(--glyph-weight-strong) var(--glyph-type-small)/1.3 var(--glyph-ui);
+  letter-spacing: 0;
   color: var(--glyph-text);
+}
+/* The name truncates inside the capsule (its tooltip then gives it whole). */
+:root[data-glyph] .composer-title > .composer-title-text {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The Ask identity mark takes the signature mint (semantic colour); while a
    request waits for review it keeps the review tone. Reply author lines

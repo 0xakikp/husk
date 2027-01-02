@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("./GlyphCarbonShell.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const keyframes = css.match(/@keyframes [\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g) ?? [];
 const plain = keyframes.reduce((text, block) => text.replace(block, ""), css);
-const rules = Array.from(plain.matchAll(/([^{}]+)\{([^{}]*)\}/g), m => ({ selectors: m[1].split(",").map(s => s.trim()), body: m[2] }));
+// Selector lists split on their own commas, not on those inside :is().
+const rules = Array.from(plain.matchAll(/([^{}]+)\{([^{}]*)\}/g), m => ({ selectors: m[1].split(/,(?![^(]*\))/).map(s => s.trim()), body: m[2] }));
 const SCOPE = ":root[data-glyph] ";
 
 it("applies the CORE shell under data-glyph, which every appearance sets", () => {
   expect(rules.length).toBeGreaterThan(10);
-  for (const rule of rules) for (const selector of rule.selectors) expect(selector.startsWith(SCOPE), selector).toBe(true);
+  // Compact density is an attribute on the same root, beside data-glyph.
+  for (const rule of rules) for (const selector of rule.selectors) expect(/^:root\[data-glyph\](?:\[data-density="compact"\])? /.test(selector), selector).toBe(true);
   // Colours come from the appearance tokens, never from Carbon literals.
   expect(plain).not.toMatch(/data-dark-theme|carbon-selection|#[0-9a-fA-F]{3,8}\b/);
 });
@@ -34,11 +36,63 @@ it("uses the Glyph motion and size tokens instead of new timings", () => {
   expect(animations.length).toBeGreaterThan(0);
   for (const value of animations) expect(value).toMatch(/^glyph-[\w-]+ var\(--glyph-(?:change|panel|arrival)\) var\(--glyph-ease\)$/);
   for (const value of animations) expect(keyframes.some(block => block.startsWith(`@keyframes ${value.split(" ")[0]} `))).toBe(true);
-  // Accent lines only (tab underline, focused pane key); no glows or glass.
+  // Accent lines only (tab underline, focused pane key), and a docked
+  // panel's identity capsule on the Focus Capsule's edge; no glows or glass.
   expect(css).not.toMatch(/backdrop-filter|filter:|text-shadow|blur\(/);
-  for (const match of css.matchAll(/box-shadow:\s*([^;]+);/g)) {
-    expect(match[1]).toMatch(/^inset (?:0 -2px 0|2px 0 0) var\(--chrome-accent\)$/);
+  for (const rule of rules) for (const match of rule.body.matchAll(/box-shadow:\s*([^;]+);/g)) {
+    if (match[1] === "var(--glyph-capsule-edge)") {
+      for (const selector of rule.selectors) expect(selector).toMatch(/ \.panel-header-identity$| \.composer-title$/);
+    } else expect(match[1]).toMatch(/^inset (?:0 -2px 0|2px 0 0) var\(--chrome-accent\)$/);
   }
+});
+
+describe("Docked panel headers · the Floating Capsule", () => {
+  const DOCKED = ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel)";
+  const body = (selector: string) => rules.filter(rule => rule.selectors.includes(selector)).map(rule => rule.body).join("\n");
+  const declarations = (text: string) => text.split(";").map(part => part.trim()).filter(Boolean);
+
+  it("sets one identity capsule at a docked header's start, on the Focus Capsule's material and edge, in the control height", () => {
+    const capsule = body(`${DOCKED} .panel-header-identity`);
+    expect(body(":root[data-glyph] .composer-header .composer-title")).toBe(capsule);
+    for (const declaration of [
+      "height: var(--glyph-control-md)", "padding: 0 10px 0 8px", "gap: var(--glyph-space-2)", "min-width: 0",
+      "border-radius: var(--glyph-radius-round)", "background: var(--shell-capsule, var(--glyph-capsule))",
+      "box-shadow: var(--glyph-capsule-edge)",
+    ]) expect(declarations(capsule)).toContain(declaration);
+    // Compact density takes the smaller control height, and nothing else.
+    const compact = body(`:root[data-glyph][data-density="compact"] ${DOCKED.slice(SCOPE.length)} .panel-header-identity`);
+    expect(declarations(compact)).toEqual(["height: var(--glyph-control-sm)"]);
+    expect(body(`:root[data-glyph][data-density="compact"] .composer-header .composer-title`)).toBe(compact);
+    // The glyph alone on the icon scale in the identity hue (PanelHeader.css), the title in full ink.
+    expect(declarations(body(`${DOCKED} .panel-header-icon`))).toEqual(["width: var(--glyph-icon-md)", "height: var(--glyph-icon-md)", "border-radius: 0", "background: none"]);
+    const title = declarations(body(`${DOCKED} .panel-header-title`));
+    for (const declaration of ["color: var(--glyph-text)", "font-size: var(--glyph-type-small)", "font-weight: var(--glyph-weight-strong)"]) expect(title).toContain(declaration);
+    // A view's header starts its capsule the capsule's own 8px before the rows' icon column (8px + inset).
+    expect(declarations(body(`${SCOPE}.precision-sidebar-body .panel-header`))).toEqual(["padding-left: var(--glyph-side-row-pad-inline)"]);
+    // Forced colours keep an outline where the fill and edge drop out.
+    expect(css).toMatch(/@media \(forced-colors: active\) \{[^}]*\.composer-title,[^}]*\.panel-header-identity \{\s*border: 1px solid CanvasText;/);
+  });
+
+  it("gives the capsule to docked panels only: the header row keeps no band, and no rule hides the icon the capsule now carries", () => {
+    const capsules = rules.filter(rule => /var\(--glyph-capsule-edge\)/.test(rule.body)).flatMap(rule => rule.selectors);
+    expect(capsules).toEqual([":root[data-glyph] .composer-header .composer-title", `${DOCKED} .panel-header-identity`]);
+    // Sheets (dialogs over a view) portal beside the views' body, so they keep their plain title.
+    expect(readFileSync(new URL("./SidebarHost.css", import.meta.url), "utf8")).toContain(".precision-sidebar-panel :is(.sidebar-sheet, .sidebar-sheet-panel) .panel-header-icon { display: none; }");
+    for (const rule of rules) if (rule.selectors.some(selector => selector.includes(".panel-header-icon"))) expect(rule.body).not.toMatch(/display:\s*none/);
+    const row = declarations(body(`${SCOPE}.precision-sidebar-panel .panel-header`));
+    expect(row).toContain("border-bottom: 0");
+    expect(row).toContain("background: transparent");
+    expect(row).toContain("min-height: calc(var(--glyph-control-md) + 6px)");
+  });
+
+  it("never lifts a docked capsule: the lift belongs to the floating Focus Capsule and the rail card", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const path of [
+      "./GlyphCarbonShell.css", "./SidebarHost.css", "./PanelHeader.css", "./Precision.css", "./WorkspaceDock.css", "./ContextPanel.css",
+      "../outline/SessionOutline.css", "../terminal/TerminalAiComposer.css", "../terminal/GlyphAskCarbon.css",
+    ]) expect(read(path), path).not.toContain("--glyph-capsule-lift");
+    expect(read("./FocusBar.css")).toContain("box-shadow: var(--glyph-capsule-edge), var(--glyph-capsule-lift);");
+  });
 });
 
 it("gives the Focus Mode tab bar on macOS the title bar's traffic-light inset", () => {

@@ -55,7 +55,10 @@
   border-bottom: 0;
   background: transparent;
 }
-.precision-sidebar-panel .panel-header-icon { display: none; }
+/* A view's header shows its icon in the identity capsule (GlyphCarbonShell.css,
+   "Docked panel headers"); a sheet is a dialog over the view and keeps its
+   plain title, without one. */
+.precision-sidebar-panel :is(.sidebar-sheet, .sidebar-sheet-panel) .panel-header-icon { display: none; }
 .precision-sidebar-panel .panel-header-title {
   font-family: var(--font-sans);
   font-size: var(--glyph-type-small, 12px);

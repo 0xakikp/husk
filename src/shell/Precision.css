@@ -17,6 +17,9 @@
   --shell-gap: var(--glyph-surface-gap, 8px);
   --shell-edge: var(--glyph-edge-faint);
   --shell-well-edge: transparent;
+  /* A docked panel's identity capsule (GlyphCarbonShell.css): the Focus
+     Capsule's material, which stands off every dark panel surface. */
+  --shell-capsule: var(--glyph-capsule);
 }
 :root[data-glyph="pitch-black"] .precision-workspace {
   --shell-edge: var(--glyph-edge);
@@ -25,6 +28,11 @@
 :root[data-glyph="light"] .precision-workspace {
   --shell-edge: var(--glyph-edge);
   --shell-well-edge: var(--glyph-edge-faint);
+  /* On paper the Focus Capsule's white floats on its lift; docked, without
+     one, it would all but vanish on the chrome (1.11:1), so the capsule takes
+     a paper tint a step below the chrome that stands off every panel surface
+     (glyphAppearances.test.ts). */
+  --shell-capsule: color-mix(in srgb, var(--glyph-text) 9%, var(--glyph-surface));
 }
 @media (max-width: 900px) {
   .precision-workspace { --shell-gap: var(--glyph-space-1, 4px); }

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { NotebookIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
-import { PanelHeader } from "./PanelHeader";
+import { PanelHeader, titleWhenTruncated } from "./PanelHeader";
 
 it("keeps native labeled header actions with readable glyphs", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -27,6 +27,71 @@ it("keeps native labeled header actions with readable glyphs", async () => {
     expect(clicked).toHaveBeenCalledOnce();
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+it("keeps the icon and title together as the panel's identity, its context after it and the controls last", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PanelHeader icon={NotebookIcon} title="Notes" hue="notes" context="3 saved"
+      status={<span className="test-status">Live</span>}
+      actions={<button type="button" className="panel-header-action" aria-label="New note"><HugeiconsIcon icon={PlusSignIcon} size={16} /></button>} />));
+    const header = host.querySelector<HTMLElement>(".panel-header")!;
+    const classes = (element: Element) => [...element.children].map((child) => child.classList[0]);
+    expect(classes(header)).toEqual(["panel-header-identity", "panel-header-context", "panel-header-actions"]);
+    const identity = header.querySelector<HTMLElement>(".panel-header-identity")!;
+    expect(classes(identity)).toEqual(["panel-header-icon", "panel-header-title"]);
+    // A label, not a control: no role, no tab stop, and the title's text unchanged.
+    expect(identity.tagName).toBe("SPAN");
+    expect(identity.hasAttribute("role") || identity.hasAttribute("tabindex")).toBe(false);
+    expect(identity.querySelector("[data-identity-text]")?.textContent).toBe("Notes");
+    // A status chip stays where it was, ahead of the controls.
+    expect(classes(header.querySelector(".panel-header-actions")!)).toEqual(["test-status", "panel-header-action"]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+  // The context yields its width first, before the title truncates.
+  expect(readFileSync(resolve("src/shell/PanelHeader.css"), "utf8")).toMatch(/\.panel-header-context \{[^}]*flex-shrink: 100;/);
+});
+
+it("gives the identity its full title as a tooltip only while the title is cut short or left out", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PanelHeader icon={NotebookIcon} title="Working Set" />));
+    const identity = host.querySelector<HTMLElement>(".panel-header-identity")!;
+    const text = identity.querySelector<HTMLElement>("[data-identity-text]")!;
+    const widths = (scroll: number, client: number) => {
+      Object.defineProperty(text, "scrollWidth", { configurable: true, value: scroll });
+      Object.defineProperty(text, "clientWidth", { configurable: true, value: client });
+    };
+    const arrive = () => titleWhenTruncated({ currentTarget: identity } as unknown as PointerEvent<HTMLElement>);
+    widths(80, 80);
+    arrive();
+    expect(identity.hasAttribute("title")).toBe(false);
+    widths(120, 64);
+    arrive();
+    expect(identity.getAttribute("title")).toBe("Working Set");
+    widths(80, 80);
+    arrive();
+    expect(identity.hasAttribute("title")).toBe(false);
+    // A panel too narrow for it leaves the title out (a container query).
+    text.style.display = "none";
+    arrive();
+    expect(identity.getAttribute("title")).toBe("Working Set");
+    // Set as the pointer arrives, through React's pointer enter.
+    text.style.display = "";
+    widths(120, 64);
+    identity.removeAttribute("title");
+    await act(async () => identity.dispatchEvent(new Event("pointerover", { bubbles: true })));
+    expect(identity.getAttribute("title")).toBe("Working Set");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
 

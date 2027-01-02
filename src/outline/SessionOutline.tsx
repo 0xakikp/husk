@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDownDoubleIcon, ArrowUpDoubleIcon, Cancel01Icon, ComputerTerminal02Icon, GitBranchIcon, MinusSignIcon, Search01Icon, Tick02Icon, WorkflowSquare01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDownDoubleIcon, ArrowUpDoubleIcon, Cancel01Icon, ComputerTerminal02Icon, GitBranchIcon, MinusSignIcon, Search01Icon, Tick02Icon, TimelineListIcon, WorkflowSquare01Icon } from "@hugeicons/core-free-icons";
 import { askAboutFocusedTerminal, isComposerOpen, subscribeComposerOpen, toggleComposer } from "../ai/bubbleStore";
 import { useActiveRemoteTerminal, useActiveTerminalCwd } from "../ai/terminalContext";
 import { GlyphMark } from "../brand/GlyphLogo";
@@ -15,6 +15,7 @@ import { getSessionHandle, getSessionStatus, subscribeSessionStatus } from "../t
 import type { ScrollNavigationCommand, ScrollNavigationSnapshot, TerminalScrollNavigation } from "../terminal/scrollNavigation";
 import { getTerminalStatus, subscribeTerminalStatus } from "../terminal/statusBarState";
 import { commandSummary, observedWorkflowSteps } from "../terminal/TerminalNavigation";
+import { PanelHeader } from "../shell/PanelHeader";
 import { toast } from "../toast";
 import { requestWorkflowStepsCapture } from "../workflows/captureRequest";
 import { getWorkspaceRoot, useWorkspaceRoot } from "../workspace/store";
@@ -307,7 +308,10 @@ export function SessionOutline({
         onKeyDown={resizeKey}
       />
 
-      <header className="session-outline-head">
+      {/* The shell's docked header (PanelHeader): the panel's capsule names
+          the open view; the views' switch, still a tablist, leads the
+          controls on the right, then the view's one action and Hide. */}
+      <PanelHeader className="session-outline-head" icon={TimelineListIcon} title={VIEWS.find((item) => item.id === view)!.label} actions={<>
         <div className="session-outline-tabs" role="tablist" aria-label="Session outline views" onKeyDown={tabKey}>
           {VIEWS.map((item) => (
             <button key={item.id} type="button" role="tab" id={tabId(item.id)} className="session-outline-tab"
@@ -329,7 +333,7 @@ export function SessionOutline({
           onClick={() => { closeSessionOutline(); if (terminal) focusTerminal(); else focusWell(); }}>
           <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden />
         </button>
-      </header>
+      </>} />
 
       <div role="tabpanel" id={panelId("outline")} aria-labelledby={tabId("outline")} className="session-outline-view" hidden={view !== "outline"}>
         {/* Kept mounted while another tab is in front, so the pane's filter

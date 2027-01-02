@@ -258,17 +258,17 @@
    (glyph.css) with every other sidebar list. The workspace identity and the
    panel's arrival (opacity only, so terminals never refit per frame) are
    SidebarHost.css's, one geometry in every appearance. */
-/* Every sidebar's header: the Working Set heading's height, the title on
-   the sidebars' content edge (the container's 8px and the rows' inset) and
-   its actions on the rows' trailing edge. */
+/* Every sidebar's header, a view's or that of a form a view opened over it
+   (a sheet, components/sheetHost): the Working Set heading's height, with no
+   band, rule or fill, and its actions on the rows' trailing edge. A sheet is
+   a dialog, so it keeps its plain title on the sidebars' content edge (the
+   container's 8px and the rows' inset); a view's header takes the identity
+   capsule below. */
 :root[data-glyph] .precision-sidebar-panel .panel-header {
   min-height: calc(var(--glyph-control-md) + 6px);
   padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));
   border-bottom: 0;
   background: transparent;
-}
-:root[data-glyph] .precision-sidebar-panel .panel-header-icon {
-  display: none;
 }
 /* Sentence case, no tracking: one title voice for every sidebar's header
    and the Working Set's (operator review, 2026-12-23), small type at the
@@ -279,6 +279,61 @@
   font-weight: var(--glyph-weight-strong);
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* Docked panel headers · the Floating Capsule (operator brief, 2027-01-02).
+   A docked panel's header row (a sidebar view's, the contextual panel's, the
+   dock's Context page) keeps its height and stays transparent. At its left,
+   one identity capsule: the panel's icon in its identity hue (slate for a
+   utility; Monochrome turns every hue slate) and its title in full ink. It
+   takes the Focus Capsule's material (on paper, a tint that holds without a
+   shadow: Precision.css --shell-capsule) and edge, but never its lift, which
+   belongs to what floats: the Focus Capsule and the rail card. Its icon
+   stands on the rows' first column, so its left edge is the content edge
+   less its own 8px. Context text follows outside it and yields first; the
+   controls keep their places on the right. The Ask panel's title
+   (TerminalAiComposer) is the same capsule. Capsules mark a docked panel's
+   identity only: section headings, rows, chips and buttons inside stay as
+   they are, and dialog headers, sheets among them, keep their band. */
+:root[data-glyph] .precision-sidebar-body .panel-header {
+  padding-left: var(--glyph-side-row-pad-inline);
+}
+:root[data-glyph] .composer-header .composer-title,
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+  flex: 0 1 auto;
+  gap: var(--glyph-space-2);
+  box-sizing: border-box;
+  height: var(--glyph-control-md);
+  min-width: 0;
+  padding: 0 10px 0 8px;
+  border-radius: var(--glyph-radius-round);
+  background: var(--shell-capsule, var(--glyph-capsule));
+  box-shadow: var(--glyph-capsule-edge);
+}
+/* Compact density takes the smaller control height, and nothing else. */
+:root[data-glyph][data-density="compact"] .composer-header .composer-title,
+:root[data-glyph][data-density="compact"] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+  height: var(--glyph-control-sm);
+}
+/* The capsule is the icon's plate now: the glyph alone, on the icon scale. */
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-icon {
+  width: var(--glyph-icon-md);
+  height: var(--glyph-icon-md);
+  border-radius: 0;
+  background: none;
+}
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-title {
+  color: var(--glyph-text);
+  font-size: var(--glyph-type-small);
+  font-weight: var(--glyph-weight-strong);
+  letter-spacing: 0;
+}
+/* Forced colours drop the capsule's fill and edge: an outline keeps it. */
+@media (forced-colors: active) {
+  :root[data-glyph] .composer-header .composer-title,
+  :root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+    border: 1px solid CanvasText;
+  }
 }
 :root[data-glyph] .precision-sidebar-panel .enode {
   min-height: var(--glyph-node);

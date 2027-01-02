@@ -240,6 +240,18 @@ it("offers only Ask again on a reply that failed before any words, and states it
   expect(source).toContain('<p className="composer-workflow-status msg-notice" role="status">');
 });
 
+it("titles the panel in its identity capsule: still its heading, the Ask mark beside the name, the controls after it", () => {
+  const header = source.slice(source.indexOf('<div className="composer-header">'), source.indexOf("{terminalWorkspaceMoved &&"));
+  const title = header.slice(header.indexOf('<h2 className="composer-title"'), header.indexOf("</h2>") + "</h2>".length);
+  expect(title).toContain('<h2 className="composer-title" onPointerEnter={titleWhenTruncated}>');
+  expect(title).toContain("<GlyphActivity state={activity.state} size={16} />");
+  expect(title).toContain('<span className="composer-title-text" data-identity-text="">{BRAND.ask}</span>');
+  // No control inside the heading, and the header's controls still follow it.
+  expect(title).not.toMatch(/<button|tabIndex|role=/);
+  expect(header.indexOf("<h2")).toBeLessThan(header.indexOf('<div className="composer-header-actions">'));
+  expect(source).toContain('import { titleWhenTruncated } from "../shell/PanelHeader";');
+});
+
 it("names every header control in the shared tooltip, labels Restore in words and keeps Taller apart from the AI tab", () => {
   const actions = source.slice(source.indexOf('<div className="composer-header-actions">'), source.indexOf("{terminalWorkspaceMoved &&"));
   expect(actions).not.toMatch(/\btitle=/);

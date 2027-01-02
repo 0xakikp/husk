@@ -136,6 +136,49 @@ describe("Glyph appearance identity", () => {
     }
   });
 
+  it("stands a docked panel's identity capsule off every panel surface it sits on, without the lift", () => {
+    // The legacy surface tokens each appearance sets (App.css :root and Light,
+    // Carbon's and Pitch Black's theme blocks), under the Glyph materials.
+    const themes = strip(readFileSync(new URL("./appearanceThemes.css", import.meta.url), "utf8"));
+    const precision = strip(readFileSync(new URL("../shell/Precision.css", import.meta.url), "utf8"));
+    const legacy: Record<Appearance, Record<string, string>> = {
+      carbon: { ...block(app, ":root"), ...block(carbon, ':root[data-theme="dark"][data-dark-theme="carbon"]') },
+      graphite: block(app, ":root"),
+      "pitch-black": { ...block(app, ":root"), ...block(themes, ':root[data-theme="dark"][data-dark-theme="pitch-black"]') },
+      light: { ...block(app, ":root"), ...block(app, ':root[data-theme="light"]') },
+    };
+    // The surface under each docked header, read from the panel's own rule.
+    const ground = (path: string, pattern: RegExp) => {
+      const text = strip(readFileSync(new URL(path, import.meta.url), "utf8"));
+      const token = pattern.exec(text)?.[1];
+      expect(token, `${path} ${pattern}`).toBeDefined();
+      return token!;
+    };
+    const surfaces = {
+      sidebar: ground("../shell/SidebarHost.css", /\n\.precision-sidebar-panel \{[^}]*background: var\((--chrome-surface)\b/),
+      "contextual panel": ground("../outline/SessionOutline.css", /\n\.session-outline \{[^}]*background: var\((--chrome-surface)\b/),
+      "bottom dock": ground("../shell/WorkspaceDock.css", /(?:^|\n)\.workspace-dock \{[^}]*background: var\((--bg)\)/),
+      "Ask dock": ground("../terminal/GlyphAskCarbon.css", /:root\[data-glyph\] \.composer-panel \{[^}]*background: var\((--glyph-ask-panel)\)/),
+      "Ask tab": ground("../terminal/GlyphAskCarbon.css", /:root\[data-glyph\] \.composer-full \{[^}]*background: var\((--glyph-canvas)\)/),
+    };
+    const shell = block(precision, ".precision-workspace");
+    expect(shell["--shell-capsule"]).toBe("var(--glyph-capsule)");
+    const paper = block(precision, ':root[data-glyph="light"] .precision-workspace');
+    for (const appearance of APPEARANCES) {
+      const set = { ...legacy[appearance], ...tokens(appearance, ACCENTS[0]), ...shell, ...(appearance === "light" ? paper : {}) };
+      const capsule = resolve(set["--shell-capsule"], set);
+      for (const [panel, token] of Object.entries(surfaces)) {
+        expect(contrast(capsule, resolve(set[token], set)), `${appearance}: the capsule on the ${panel} (${token})`).toBeGreaterThanOrEqual(1.15);
+      }
+      // Its title in full ink, as everywhere.
+      expect(contrast(resolve(set["--glyph-text"], set), capsule), appearance).toBeGreaterThanOrEqual(4.5);
+    }
+    // On paper the Focus Capsule's white would all but vanish on the chrome
+    // without its lift, so the docked capsule is a tint, never white.
+    const light = { ...legacy.light, ...tokens("light", ACCENTS[0]) };
+    expect(contrast(resolve(light["--glyph-capsule"], light), resolve(light["--chrome-surface"], light))).toBeLessThan(1.15);
+  });
+
   it("lets the personal accent reach accent-derived tokens outside Carbon", () => {
     for (const appearance of ["graphite", "pitch-black", "light"] as const) {
       const green = tokens(appearance, "#11c700");

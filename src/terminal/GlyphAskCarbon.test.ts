@@ -71,6 +71,20 @@ describe("Ask Glyph identity, states and type", () => {
     expect(block(":root[data-glyph] .msg-role-ai")).toContain("color: var(--glyph-accent)");
   });
 
+  it("titles the panel in the shared identity capsule: the mark over the workspace line's, the name cut short inside it", () => {
+    const title = block(":root[data-glyph] .composer-title");
+    expect(title).toContain("justify-self: start;");
+    expect(title).toContain("max-width: 100%;");
+    expect(title).toContain("margin-inline-start: calc(-1 * var(--glyph-space-1));");
+    expect(title).toContain("letter-spacing: 0;");
+    expect(title).toContain("color: var(--glyph-text);");
+    const name = block(":root[data-glyph] .composer-title > .composer-title-text");
+    for (const declaration of ["min-width: 0;", "overflow: hidden;", "color: inherit;", "font: inherit;", "text-overflow: ellipsis;", "white-space: nowrap;"]) expect(name).toContain(declaration);
+    // The capsule itself is the shell's, shared with every docked panel's header.
+    const shell = readFileSync(new URL("../shell/GlyphCarbonShell.css", import.meta.url), "utf8");
+    expect(shell).toMatch(/:root\[data-glyph\] \.composer-header \.composer-title,\s*:root\[data-glyph\] :is\(\.precision-sidebar-body, \.session-outline, \.context-panel\) \.panel-header-identity \{[^}]*box-shadow: var\(--glyph-capsule-edge\);/);
+  });
+
   it("shows a stopped or failed reply's notice in words beside the warning mark, not as a coloured card", () => {
     const notice = block(":root[data-glyph] .msg-block .msg-notice");
     expect(notice).toContain("color: var(--glyph-text)");
@@ -79,7 +93,8 @@ describe("Ask Glyph identity, states and type", () => {
   });
 
   it("sets transcript chrome on the shared type scale, with the off-scale sizes retired", () => {
-    expect(block(":root[data-glyph] .composer-title")).toContain("var(--glyph-type-title)");
+    // The Ask panel's title is a docked panel's identity capsule: the capsule's title type.
+    expect(block(":root[data-glyph] .composer-title")).toContain("var(--glyph-weight-strong) var(--glyph-type-small)");
     expect(block(":root[data-glyph] .wb-empty-title")).toContain("var(--glyph-type-title)");
     expect(block(":root[data-glyph] .msg-time")).toContain("var(--glyph-type-meta)");
     expect(block(":root[data-glyph] .composer-code-header .lang")).toContain("text-transform: none");
