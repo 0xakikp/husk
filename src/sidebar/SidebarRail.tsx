@@ -4,7 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   FolderTreeIcon, FolderGitTwoIcon, DatabaseIcon, WorkflowCircle01Icon,
   PuzzleIcon, NotebookIcon, TimelineListIcon, MoreHorizontalIcon, Settings01Icon, Home01Icon,
-  ArrowLeftDoubleIcon, ArrowRightDoubleIcon,
+  ArrowLeftDoubleIcon, ArrowRightDoubleIcon, Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -269,9 +269,12 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
               {onOpenCommandCenter ? (
                 <>
                   <DropdownMenuSeparator />
+                  {/* As every menu ends (HuskContextMenu): the chord is drawn
+                      but left out of the name; aria-keyshortcuts carries it. */}
                   <DropdownMenuItem onSelect={onOpenCommandCenter} aria-keyshortcuts={COMMAND_CENTER_KEYS}>
+                    <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={STROKE} className="sidebar-rail-menu-icon" aria-hidden="true" />
                     Command Center…
-                    <DropdownMenuShortcut>{COMMAND_CENTER_SHORTCUT}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut aria-hidden="true">{COMMAND_CENTER_SHORTCUT}</DropdownMenuShortcut>
                   </DropdownMenuItem>
                 </>
               ) : null}

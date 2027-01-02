@@ -364,6 +364,9 @@ it("offers the Command Center at the foot of the More menu, with its shortcut", 
   const command = items[items.length - 1];
   expect(command.textContent).toBe(`Command Center…${IS_MAC ? "⌘K" : "Ctrl+K"}`);
   expect(command.getAttribute("aria-keyshortcuts")).toBe(IS_MAC ? "Meta+K" : "Control+K");
+  // The chord is drawn but kept out of the entry's name, as in every other menu.
+  expect(command.querySelector('[data-slot="dropdown-menu-shortcut"]')?.getAttribute("aria-hidden")).toBe("true");
+  expect(command.querySelector("svg.sidebar-rail-menu-icon")?.hasAttribute("data-hue")).toBe(false);
   await act(async () => command.click());
   expect(open).toHaveBeenCalledOnce();
 });
