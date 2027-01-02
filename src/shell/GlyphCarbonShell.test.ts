@@ -103,16 +103,9 @@ it("gives the Focus Mode tab bar on macOS the title bar's traffic-light inset", 
   expect(inset(`${SCOPE}.husk-tab-bar.husk-tab-bar-focus-mac`)).toBe(inset(`${SCOPE}.husk-app-header-mac`));
 });
 
-it("drops the Tab Navigator from the Focus Capsule in Focus Mode, just under the pill, and holds it hidden once it has risen", () => {
-  const body = (selector: string) => rules.find(rule => rule.selectors.includes(`${SCOPE}${selector}`))?.body ?? "";
-  const anchored = body(".launcher-palette.launcher-palette-anchored");
-  expect(anchored).toMatch(/top:\s*calc\(2 \* var\(--glyph-capsule-inset\) \+ var\(--glyph-capsule-size\) \+ \d+px\);/);
-  expect(anchored).toMatch(/transform-origin:\s*50% 0;/);
-  expect(body('.launcher-palette.launcher-palette-anchored[data-state="open"]')).toMatch(/animation:\s*glyph-capsule-drop /);
-  const closed = body('.launcher-palette.launcher-palette-anchored[data-state="closed"]');
-  expect(closed).toMatch(/animation:\s*glyph-capsule-rise /);
-  // Without a fill mode, the end state must already be hidden, or it flashes back before unmounting.
-  expect(closed).toMatch(/opacity:\s*0;/);
+it("anchors the floating search frame just below the Focus Capsule", () => {
+  const anchored = rules.find(rule => rule.selectors.includes(`${SCOPE}.launcher-palette.launcher-palette-anchored`));
+  expect(anchored?.body).toContain("--search-top: calc(2 * var(--glyph-capsule-inset) + var(--glyph-capsule-size) + 2px)");
 });
 
 it("lets a shown wallpaper through the workspace fills, in the dark themes only", () => {

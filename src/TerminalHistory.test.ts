@@ -74,6 +74,27 @@ it("exposes a named dialog with a working close control", async () => {
   expect(select).not.toHaveBeenCalled();
 });
 
+it("places Recall's input and results in one dialog and preserves typing when the gap is clicked", async () => {
+  await render();
+  const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+  const field = dialog.querySelector<HTMLElement>(":scope > .search-islands-field")!;
+  const results = dialog.querySelector<HTMLElement>(":scope > .search-islands-results")!;
+  expect([...dialog.children]).toEqual([field, results]);
+  expect(results.classList.contains("glyph-scroll-region")).toBe(true);
+  expect(field.contains(historyInput())).toBe(true);
+  for (const selector of ['[aria-label="History order"]', '[role="listbox"]', '.term-hist-footer']) {
+    expect(results.querySelector(selector)).not.toBeNull();
+  }
+  historyInput().focus();
+  const down = new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true });
+  await act(async () => { dialog.dispatchEvent(down); dialog.click(); });
+  expect(down.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(historyInput());
+  expect(close).not.toHaveBeenCalled();
+  expect(select).not.toHaveBeenCalled();
+  expect(requestScreenAssist).not.toHaveBeenCalled();
+});
+
 it("keeps tab focus inside history without tabbing through every result", async () => {
   await render();
   const field = historyInput();
@@ -191,6 +212,24 @@ it("keeps local search ordering available with AI disabled and shows known dates
   expect(container.textContent).not.toContain("Ask AI");
   expect(container.querySelectorAll("time")).toHaveLength(1);
   expect(container.querySelector("time")?.getAttribute("datetime")).toBe(new Date(rows[0].timestamp! * 1000).toISOString());
+});
+
+it("announces loading and keeps the focused query when history arrives", async () => {
+  await act(async () => root.render(createElement(TerminalHistoryPanel, {
+    entries: [], rows: [], terminalId: 1, loading: true, onSelect: select, onClose: close,
+  })));
+  const input = historyInput();
+  expect(container.querySelector('[role="listbox"]')?.getAttribute("aria-busy")).toBe("true");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("Loading history");
+  await query("git");
+  await render();
+  expect(historyInput()).toBe(input);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe("git");
+  expect(container.querySelector('[role="listbox"]')?.getAttribute("aria-busy")).toBe("false");
+  expect(container.querySelector('[role="option"]')?.textContent).toContain("git status");
+  expect(select).not.toHaveBeenCalled();
+  expect(requestScreenAssist).not.toHaveBeenCalled();
 });
 
 it("shows load failure and retry without discarding available history", async () => {
@@ -398,7 +437,7 @@ it("says when nothing matches, with a next step, and keeps a long command whole 
   expect(container.querySelector(".term-hist-empty small")?.textContent).not.toContain("Ask AI");
   await query("kubectl");
   const row = container.querySelector<HTMLButtonElement>(".term-hist-item")!;
-  // Three lines on screen (TerminalHistory.css); the whole command for the pointer and assistive technology.
+  // Highlighted rows expand the command; its accessible text and tooltip remain complete.
   expect(row.querySelector(".term-hist-command")?.textContent).toBe(long);
   expect(row.title.split("\n")[0]).toBe(long);
   expect(select).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { SearchIcon } from "@hugeicons/core-free-icons";
+import { Clock01Icon } from "@hugeicons/core-free-icons";
 import { captureSavedCommand } from "./workflows/savedCommandCapture";
 import { usePrefs } from "./settings/preferences";
 import { fontStack } from "./styles/fonts";
@@ -13,6 +13,7 @@ import {
   HISTORY_RECALL_SYSTEM, historyRecallMetadata, historyRecallPrompt, parseHistoryRecall, prepareHistoryRecall,
   type HistoryRecallCandidate, type HistoryRecallRow,
 } from "./ai/historyRecall";
+import { keepSearchGapFocus, SearchIslandField, SearchIslandResults } from "./components/SearchIslands";
 import "./TerminalHistory.css";
 
 const HISTORY_PAGE_SIZE = 50;
@@ -437,7 +438,7 @@ export function TerminalHistoryPanel({
         }}
       />
       <div
-        className="term-hist"
+        className="term-hist search-islands search-islands-layout"
         data-state={open ? "open" : "closed"}
         inert={!open}
         aria-hidden={!open || undefined}
@@ -446,7 +447,7 @@ export function TerminalHistoryPanel({
         aria-modal={open || undefined}
         aria-label="Command history"
         style={{ "--history-command-font": fontFamily } as CSSProperties}
-        onMouseDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => { keepSearchGapFocus(event); event.stopPropagation(); }}
         onKeyDown={(event) => {
           if (!openRef.current) return;
           if (event.key !== "Tab") return;
@@ -462,9 +463,9 @@ export function TerminalHistoryPanel({
           }
         }}
       >
-        <div className="term-hist-input-wrap" data-field="">
-          <span className="term-hist-input-chip" aria-hidden="true">
-            <HugeiconsIcon icon={SearchIcon} strokeWidth={1.8} className="term-hist-input-icon" />
+        <SearchIslandField className="term-hist-input-wrap">
+          <span className="term-hist-input-chip search-islands-icon" aria-hidden="true">
+            <HugeiconsIcon icon={Clock01Icon} strokeWidth={1.8} className="term-hist-input-icon" />
           </span>
           <input
             ref={inputRef}
@@ -475,7 +476,7 @@ export function TerminalHistoryPanel({
             spellCheck={false}
             maxLength={2000}
             readOnly={staging}
-            className="term-hist-input"
+            className="term-hist-input search-islands-input"
             value={query}
             placeholder={loading ? "Loading history…" : aiMode ? "e.g. The command I used to forward Postgres" : "Search history…"}
             aria-label={aiMode ? "Describe a saved command" : "Search history"}
@@ -523,159 +524,167 @@ export function TerminalHistoryPanel({
               </svg>
             </button>
           )}
-          <button type="button" className="term-hist-esc" aria-label="Close command history" onClick={close}><kbd>Esc</kbd></button>
-        </div>
+          <button type="button" className="term-hist-esc search-islands-esc" aria-label="Close command history" onClick={close}><kbd>Esc</kbd></button>
+        </SearchIslandField>
 
-        <div className="term-hist-modes" aria-label="History search mode">
-          {prefs.aiEnabled && <span className="term-hist-mode-switch" role="group" aria-label="Search with">
-          <button type="button" disabled={staging} aria-pressed={!aiMode} onClick={() => { cancelRecall(); setAiMode(false); setIndex(0); setAiError(""); inputRef.current?.focus(); }}>Local search</button>
-          <button type="button" disabled={staging} aria-pressed={aiMode} onClick={() => { setAiMode(true); setIndex(0); inputRef.current?.focus(); }}>Ask AI</button>
-          </span>}
-          {!aiMode ? <label className="term-hist-sort">Order
-            <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
-              <option value="newest">Newest first</option>
-              <option value="relevance">Best match</option>
-              <option value="frequent" disabled={recallStats.size === 0}>Most run here</option>
-            </select>
-          </label> : <span>Review before sending</span>}
-          {!aiMode && <label className="term-hist-sort">Show
-            <select aria-label="History filter" title="Outcomes come from this workspace's Timeline" value={filter} disabled={staging || recallStats.size === 0} onChange={(event) => { setFilter(event.target.value as RecallFilter); setIndex(0); }}>
-              <option value="all">All commands</option>
-              <option value="workspace">Run in this workspace</option>
-              <option value="succeeded">Last run succeeded</option>
-              <option value="failed">Last run failed</option>
-            </select>
-          </label>}
-        </div>
-        {!aiMode && <p className="term-hist-search-hint">{search.approximate ? "No literal matches. Showing approximate matches." : "Search words in any order · up to 10,000 recent local commands"}</p>}
-        {loadError && <div className="term-hist-load-error" role="alert">
-          <span>{loadError}</span>
-          {onRetry && <button type="button" disabled={loading || staging} onClick={onRetry}>{loading ? "Loading…" : "Retry"}</button>}
-        </div>}
-
-        {aiMode && <div className="term-hist-recall">
-          <p>Review the commands below, then send your question and the checked entries to your selected AI provider. Local shell history is not your remote host’s history.</p>
-          <details open={aiMatches === null} className="term-hist-recall-review">
-            <summary>Review {reviewedCandidates.length} of {snapshot.total} recorded commands</summary>
-            {(snapshot.sensitiveExcluded > 0 || snapshot.omitted > 0) && <p className="term-hist-recall-note">{snapshot.sensitiveExcluded} possible sensitive entries excluded · {snapshot.omitted} other entries outside this bounded sample</p>}
-            <div className="term-hist-recall-candidates">
-              {snapshot.candidates.map((candidate) => <label key={candidate.id}>
-                <input type="checkbox" checked={!excluded.has(candidate.id)} disabled={aiBusy} aria-label={`Include ${candidate.command}`} onChange={() => {
-                  setExcluded((current) => { const next = new Set(current); if (next.has(candidate.id)) next.delete(candidate.id); else next.add(candidate.id); return next; });
-                  setAiMatches(null); setAiError("");
-                }} />
-                <span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span>
-              </label>)}
-              {!snapshot.candidates.length && <p className="term-hist-recall-note">No eligible history entries in this sample.</p>}
-            </div>
-          </details>
-          <div className="term-hist-recall-actions">
-            <button type="button" disabled={aiBusy || loading || !query.trim() || !reviewedCandidates.length} onClick={() => { void findHistoryMatches(); }}>{aiBusy ? "Finding matches…" : "Find matches"}</button>
-            {aiBusy && <button type="button" onClick={cancelRecall}>Stop</button>}
-            <span>No commands are generated or executed.</span>
+        <SearchIslandResults className="term-hist-results">
+          <div className="term-hist-modes" aria-label="History search mode">
+            {prefs.aiEnabled && <span className="term-hist-mode-switch" data-mode={aiMode ? "ai" : "local"} role="group" aria-label="Search with">
+            <button type="button" disabled={staging} aria-pressed={!aiMode} onClick={() => { cancelRecall(); setAiMode(false); setIndex(0); setAiError(""); inputRef.current?.focus(); }}>Local search</button>
+            <button type="button" disabled={staging} aria-pressed={aiMode} onClick={() => { setAiMode(true); setIndex(0); inputRef.current?.focus(); }}>Ask AI</button>
+            </span>}
+            {!aiMode ? <div className="term-hist-filters">
+              <label className="term-hist-sort">Order
+                <select aria-label="History order" title="Uses saved file order when timestamps were not recorded" value={sort} disabled={staging} onChange={(event) => { setSort(event.target.value as RecallSort); setIndex(0); }}>
+                  <option value="newest">Newest first</option>
+                  <option value="relevance">Best match</option>
+                  <option value="frequent" disabled={recallStats.size === 0}>Most run here</option>
+                </select>
+              </label>
+              <label className="term-hist-sort">Show
+                <select aria-label="History filter" title="Outcomes come from this workspace's Timeline" value={filter} disabled={staging || recallStats.size === 0} onChange={(event) => { setFilter(event.target.value as RecallFilter); setIndex(0); }}>
+                  <option value="all">All commands</option>
+                  <option value="workspace">Run in this workspace</option>
+                  <option value="succeeded">Last run succeeded</option>
+                  <option value="failed">Last run failed</option>
+                </select>
+              </label>
+            </div> : <span className="term-hist-review-label">Review before sending</span>}
           </div>
-          {aiError && <p role="alert" className="term-hist-recall-note">{aiError}</p>}
-        </div>}
+          {!aiMode && <p className="term-hist-search-hint">{search.approximate ? "No literal matches. Showing approximate matches." : "Search words in any order · up to 10,000 recent local commands"}</p>}
+          {loadError && <div className="term-hist-load-error" role="alert">
+            <span>{loadError}</span>
+            {onRetry && <button type="button" disabled={loading || staging} onClick={onRetry}>{loading ? "Loading…" : "Retry"}</button>}
+          </div>}
 
-        <div className="term-hist-list" id={listId} role="listbox" aria-label="History results" ref={listRef} aria-busy={staging || loading}>
-          {aiMode ? aiMatches && (aiMatches.length ? aiMatches.map((candidate, resultIndex) => <button
-            type="button" key={candidate.id} className={`term-hist-item term-hist-recall-result ${resultIndex === index ? "active" : ""}`}
-            id={`${listId}-${resultIndex}`} data-history-index={resultIndex} role="option" aria-selected={resultIndex === index} tabIndex={-1}
-            disabled={staging} title={`Stage this history command: ${candidate.command}`} onMouseMove={(event) => highlightPointerRow(event, resultIndex)} onClick={() => { void choose(resultIndex); }}
-          ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span><span className="term-hist-recall-stage">stage</span></button>)
-            : <div className="term-hist-empty">No strong match in this reviewed sample. Try another description or local search.</div>) : <>
-          {scored.length === 0 ? (
-            <div className="term-hist-empty" role="status">
-              {loading ? "Loading history…" : query.trim() ? <>
-                <strong>No matching history</strong>
-                <small>{prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
-              </> : "No history entries"}
+          {aiMode && <div className="term-hist-recall">
+            <p>Review the commands below, then send your question and the checked entries to your selected AI provider. Local shell history is not your remote host’s history.</p>
+            <details open={aiMatches === null} className="term-hist-recall-review">
+              <summary>Review {reviewedCandidates.length} of {snapshot.total} recorded commands</summary>
+              {(snapshot.sensitiveExcluded > 0 || snapshot.omitted > 0) && <p className="term-hist-recall-note">{snapshot.sensitiveExcluded} possible sensitive entries excluded · {snapshot.omitted} other entries outside this bounded sample</p>}
+              <div className="term-hist-recall-candidates">
+                {snapshot.candidates.map((candidate) => <label key={candidate.id}>
+                  <input type="checkbox" checked={!excluded.has(candidate.id)} disabled={aiBusy} aria-label={`Include ${candidate.command}`} onChange={() => {
+                    setExcluded((current) => { const next = new Set(current); if (next.has(candidate.id)) next.delete(candidate.id); else next.add(candidate.id); return next; });
+                    setAiMatches(null); setAiError("");
+                  }} />
+                  <span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span>
+                </label>)}
+                {!snapshot.candidates.length && <p className="term-hist-recall-note">No eligible history entries in this sample.</p>}
+              </div>
+            </details>
+            <div className="term-hist-recall-actions">
+              <button type="button" disabled={aiBusy || loading || !query.trim() || !reviewedCandidates.length} onClick={() => { void findHistoryMatches(); }}>{aiBusy ? "Finding matches…" : "Find matches"}</button>
+              {aiBusy && <button type="button" onClick={cancelRecall}>Stop</button>}
+              <span>No commands are generated or executed.</span>
             </div>
-          ) : (
-            page.map(({ command, matchIndices, kind, recencyIndex }, pageIndex) => {
-              const i = pageStart + pageIndex;
-              const matchType = kind === "terms" ? "word" : kind;
-              const hasQuery = query.trim().length > 0;
-              const type = getCommandType(command);
-              const isComment = type === "comment";
-              const row = rows?.[recencyIndex]?.command === command ? rows[recencyIndex] : undefined;
-              const date = row?.timestamp != null && Number.isFinite(new Date(row.timestamp * 1000).getTime())
-                ? new Date(row.timestamp * 1000) : null;
-              return (
-                <button
-                  key={`${i}-${command}`}
-                  type="button"
-                  id={`${listId}-${i}`} data-history-index={i} role="option" aria-selected={i === index}
-                  tabIndex={-1}
-                  className={[
-                    "term-hist-item",
-                    i === index ? "active" : "",
-                    !hasQuery && i % 2 === 1 ? "alt" : "",
-                    matchType === "prefix" ? "prefix-match" : matchType === "word" ? "word-match" : "",
-                    isComment ? "comment" : "",
-                    `type-${type}`,
-                  ].join(" ")}
-                  disabled={staging}
-                  onMouseMove={(event) => highlightPointerRow(event, i)}
-                  onClick={() => { void choose(i); }}
-                  title={[command, date?.toLocaleString(), row?.source].filter(Boolean).join("\n")}
-                >
-                  <span className="term-hist-item-icon" aria-hidden="true">
-                    {ICONS[type]}
-                  </span>
-                  <span className="term-hist-command">
-                    {matchIndices.length > 0
-                      ? highlightText(command, matchIndices)
-                      : command}
-                  </span>
-                  {recallLabel(recallStats.get(command)) && <span className={`term-hist-recall-stat${recallStats.get(command)?.lastFailed ? " is-failed" : ""}`}>{recallLabel(recallStats.get(command))}</span>}
-                  {date && <time className="term-hist-date" dateTime={date.toISOString()}>{date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>}
-                </button>
-              );
-            })
-          )}
-          </>}
-        </div>
-        {!aiMode && scored.length > HISTORY_PAGE_SIZE && <div className="term-hist-pagination" aria-label="History result pages">
-          <span>{pageStart + 1}–{Math.min(pageStart + HISTORY_PAGE_SIZE, scored.length)} of {scored.length}</span>
-          <button type="button" disabled={staging || pageStart === 0} onClick={() => { setIndex(Math.max(0, pageStart - HISTORY_PAGE_SIZE)); inputRef.current?.focus(); }}>Previous</button>
-          <button type="button" disabled={staging || pageStart + HISTORY_PAGE_SIZE >= scored.length} onClick={() => { setIndex(pageStart + HISTORY_PAGE_SIZE); inputRef.current?.focus(); }}>Next</button>
-        </div>}
-        {stageError && <div className="term-hist-stage-error" role="alert">
-          <strong>Could not stage history command</strong>
-          <p>{stageError.message}</p>
-          <code>{stageError.command}</code>
-          <div className="term-hist-stage-actions">
-            <button type="button" disabled={copyState === "copying"} onClick={() => { void copyCommand(stageError.command, true); }}>{copyState === "copying" ? "Copying…" : "Copy command"}</button>
-            {copyState === "copied" && <span role="status">Copied. Nothing was run.</span>}
+            {aiError && <p role="alert" className="term-hist-recall-note">{aiError}</p>}
+          </div>}
+
+          <div className="term-hist-list" id={listId} role="listbox" aria-label="History results" ref={listRef} aria-busy={staging || loading}>
+            {aiMode ? aiMatches && (aiMatches.length ? aiMatches.map((candidate, resultIndex) => <button
+              type="button" key={candidate.id} className={`term-hist-item term-hist-recall-result ${resultIndex === index ? "active" : ""}`}
+              id={`${listId}-${resultIndex}`} data-history-index={resultIndex} role="option" aria-selected={resultIndex === index} tabIndex={-1}
+              disabled={staging} title={`Stage this history command: ${candidate.command}`} onMouseMove={(event) => highlightPointerRow(event, resultIndex)} onClick={() => { void choose(resultIndex); }}
+            ><span><code>{candidate.command}</code><small>{historyRecallMetadata(candidate)}</small></span><span className="term-hist-recall-stage">stage</span></button>)
+              : <div className="term-hist-empty">No strong match in this reviewed sample. Try another description or local search.</div>) : <>
+            {scored.length === 0 ? (
+              <div className="term-hist-empty" role="status">
+                {loading ? "Loading history…" : query.trim() ? <>
+                  <strong>No matching history</strong>
+                  <small>{prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
+                </> : "No history entries"}
+              </div>
+            ) : (
+              page.map(({ command, matchIndices, kind, recencyIndex }, pageIndex) => {
+                const i = pageStart + pageIndex;
+                const matchType = kind === "terms" ? "word" : kind;
+                const hasQuery = query.trim().length > 0;
+                const type = getCommandType(command);
+                const isComment = type === "comment";
+                const row = rows?.[recencyIndex]?.command === command ? rows[recencyIndex] : undefined;
+                const stats = recallStats.get(command);
+                const outcome = recallLabel(stats);
+                const date = row?.timestamp != null && Number.isFinite(new Date(row.timestamp * 1000).getTime())
+                  ? new Date(row.timestamp * 1000) : null;
+                return (
+                  <button
+                    key={`${i}-${command}`}
+                    type="button"
+                    id={`${listId}-${i}`} data-history-index={i} role="option" aria-selected={i === index}
+                    tabIndex={-1}
+                    className={[
+                      "term-hist-item",
+                      i === index ? "active" : "",
+                      !hasQuery && i % 2 === 1 ? "alt" : "",
+                      matchType === "prefix" ? "prefix-match" : matchType === "word" ? "word-match" : "",
+                      isComment ? "comment" : "",
+                      `type-${type}`,
+                    ].join(" ")}
+                    disabled={staging}
+                    onMouseMove={(event) => highlightPointerRow(event, i)}
+                    onClick={() => { void choose(i); }}
+                    title={[command, date?.toLocaleString(), row?.source].filter(Boolean).join("\n")}
+                  >
+                    <span className="term-hist-item-icon" aria-hidden="true">
+                      {ICONS[type]}
+                    </span>
+                    <span className="term-hist-row-body">
+                      <span className="term-hist-command">
+                        {matchIndices.length > 0 ? highlightText(command, matchIndices) : command}
+                      </span>
+                      {(outcome || date) && <span className="term-hist-metadata">
+                        {outcome && <span className={`term-hist-recall-stat${stats?.lastFailed ? " is-failed" : ""}`}>{outcome}</span>}
+                        {date && <time className="term-hist-date" dateTime={date.toISOString()}>{date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time>}
+                      </span>}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+            </>}
           </div>
-          {copyError && <p>{copyError}</p>}
-        </div>}
-        {!stageError && copyState === "copied" && <p className="term-hist-search-hint" role="status">Copied. Nothing was run.</p>}
-        {!stageError && copyError && <p className="term-hist-load-error" role="alert">{copyError}</p>}
-        <div className="term-hist-footer">
-          <span className="term-hist-footer-count">
-            {aiMode ? aiMatches ? `${aiMatches.length} history match${aiMatches.length === 1 ? "" : "es"}` : "Review before sending" : scored.length > 0
-              ? `${scored.length} result${scored.length === 1 ? "" : "s"}`
-              : query.trim()
-                ? "0 results"
-                : ""}
-          </span>
-          <span className="term-hist-footer-hints">
-            <button type="button" className="term-hist-save-command" disabled={staging || copyState === "copying" || !activeCommand}
-              title="Copy the highlighted command without staging or running it" onClick={() => { void copyCommand(activeCommand); }}>Copy</button>
-            <button type="button" className="term-hist-save-command" disabled={staging || loading || !(aiMode ? aiMatches?.[index]?.command : scored[index]?.command)}
-              title="Save the highlighted command to Workflows; nothing is staged or run"
-              onClick={() => {
-                if (!openRef.current || stagingRef.current) return;
-                const command = aiMode ? aiMatches?.[index]?.command : scored[index]?.command;
-                if (command && captureSavedCommand(command, "terminal-history")) close();
-              }}>Save command…</button>
-            <span className="term-hist-footer-key"><kbd>↑↓</kbd> navigate</span>
-            <span className="term-hist-footer-key"><kbd>↵</kbd> {staging ? "staging…" : "stage"}</span>
-            <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
-          </span>
-        </div>
+          {!aiMode && scored.length > HISTORY_PAGE_SIZE && <div className="term-hist-pagination" aria-label="History result pages">
+            <span>{pageStart + 1}–{Math.min(pageStart + HISTORY_PAGE_SIZE, scored.length)} of {scored.length}</span>
+            <button type="button" disabled={staging || pageStart === 0} onClick={() => { setIndex(Math.max(0, pageStart - HISTORY_PAGE_SIZE)); inputRef.current?.focus(); }}>Previous</button>
+            <button type="button" disabled={staging || pageStart + HISTORY_PAGE_SIZE >= scored.length} onClick={() => { setIndex(pageStart + HISTORY_PAGE_SIZE); inputRef.current?.focus(); }}>Next</button>
+          </div>}
+          {stageError && <div className="term-hist-stage-error" role="alert">
+            <strong>Could not stage history command</strong>
+            <p>{stageError.message}</p>
+            <code>{stageError.command}</code>
+            <div className="term-hist-stage-actions">
+              <button type="button" disabled={copyState === "copying"} onClick={() => { void copyCommand(stageError.command, true); }}>{copyState === "copying" ? "Copying…" : "Copy command"}</button>
+              {copyState === "copied" && <span role="status">Copied. Nothing was run.</span>}
+            </div>
+            {copyError && <p>{copyError}</p>}
+          </div>}
+          {!stageError && copyState === "copied" && <p className="term-hist-search-hint" role="status">Copied. Nothing was run.</p>}
+          {!stageError && copyError && <p className="term-hist-load-error" role="alert">{copyError}</p>}
+          <div className="term-hist-footer">
+            <span className="term-hist-footer-count">
+              {aiMode ? aiMatches ? `${aiMatches.length} history match${aiMatches.length === 1 ? "" : "es"}` : "Review before sending" : scored.length > 0
+                ? `${scored.length} result${scored.length === 1 ? "" : "s"}`
+                : query.trim()
+                  ? "0 results"
+                  : ""}
+            </span>
+            <span className="term-hist-footer-hints">
+              <button type="button" className="term-hist-save-command" disabled={staging || copyState === "copying" || !activeCommand}
+                title="Copy the highlighted command without staging or running it" onClick={() => { void copyCommand(activeCommand); }}>Copy</button>
+              <button type="button" className="term-hist-save-command" disabled={staging || loading || !(aiMode ? aiMatches?.[index]?.command : scored[index]?.command)}
+                title="Save the highlighted command to Workflows; nothing is staged or run"
+                onClick={() => {
+                  if (!openRef.current || stagingRef.current) return;
+                  const command = aiMode ? aiMatches?.[index]?.command : scored[index]?.command;
+                  if (command && captureSavedCommand(command, "terminal-history")) close();
+                }}>Save command…</button>
+              <span className="term-hist-footer-key"><kbd>↑↓</kbd> navigate</span>
+              <span className="term-hist-footer-key"><kbd>↵</kbd> {staging ? "staging…" : "stage"}</span>
+              <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
+            </span>
+          </div>
+        </SearchIslandResults>
       </div>
     </>
   );

@@ -2,7 +2,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
 import { cn } from "@/lib/utils"
-import { PALETTE_SURFACE, PALETTE_CAPSULE, PALETTE_INPUT, PALETTE_ESC } from "@/components/paletteSurface"
+import { SearchIslandField } from "@/components/SearchIslands"
 import {
   Dialog,
   DialogContent,
@@ -21,7 +21,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-xl bg-background p-1 text-foreground",
+        "flex min-h-0 min-w-0 flex-col text-foreground",
         className
       )}
       {...props}
@@ -30,8 +30,9 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
+  title = "Command Center",
+  description = "Search commands, files, and more.",
+  role = "dialog",
   children,
   className,
   showCloseButton = false,
@@ -42,6 +43,7 @@ function CommandDialog({
 }: React.ComponentProps<typeof Dialog> & {
   title?: string
   description?: string
+  role?: "dialog" | "alertdialog"
   className?: string
   showCloseButton?: boolean
   inert?: React.ComponentProps<typeof DialogContent>["inert"]
@@ -55,25 +57,10 @@ function CommandDialog({
 }) {
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <DialogContent
-        className={cn(
-          /* Top-centred independently of the small entrance/exit offset.
-             CommandList is capped to keep the bottom edge on screen. */
-          /* w-auto is load-bearing: the base sets w-full, and left-0 + right-0 +
-             width:100% is over-constrained, so CSS drops `right` and resolves
-             mx-auto to 0 — pinning the panel to the left edge. */
-          /* The search card's corner (glyph.css --glyph-search-radius). The
-             important flag is needed over DialogContent's own rounding. */
-          "left-0 right-0 mx-auto translate-x-0 translate-y-0 rounded-[var(--glyph-search-radius,16px)]! p-0",
-          /* Shared with other ⌘K-reachable panels so they cannot drift apart. */
-          PALETTE_SURFACE,
-          "w-auto",
-          className
-        )}
+        role={role}
+        aria-modal="true"
+        className={className}
         /* Keep modal focus and outside dismissal without mounting the
            full-window overlay or changing body scroll styles. */
         showOverlay={false}
@@ -83,6 +70,10 @@ function CommandDialog({
         onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={onOpenAutoFocus}
       >
+        {role === "dialog" && <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>}
         {children}
       </DialogContent>
     </Dialog>
@@ -97,22 +88,16 @@ function CommandInput({
   leftSlot?: React.ReactNode;
 }) {
   return (
-    <div data-slot="command-input-wrapper" className="p-2.5">
-      <div className={PALETTE_CAPSULE} data-field="">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent transition-colors duration-200 group-focus-within:bg-accent/20">
-          <HugeiconsIcon icon={SearchIcon} strokeWidth={1.8} className="size-4" />
-        </span>
-        {leftSlot ? (
-          <div className="flex shrink-0 items-center">{leftSlot}</div>
-        ) : null}
-        <CommandPrimitive.Input
-          data-slot="command-input"
-          className={cn(PALETTE_INPUT, className)}
-          {...props}
-        />
-        <kbd className={PALETTE_ESC}>Esc</kbd>
-      </div>
-    </div>
+    <SearchIslandField data-slot="command-input-wrapper">
+      <HugeiconsIcon icon={SearchIcon} strokeWidth={1.75} className="search-islands-icon" aria-hidden="true" />
+      {leftSlot}
+      <CommandPrimitive.Input
+        data-slot="command-input"
+        className={cn("search-islands-input", className)}
+        {...props}
+      />
+      <kbd className="search-islands-esc" aria-hidden="true">Esc</kbd>
+    </SearchIslandField>
   )
 }
 

@@ -1,4 +1,4 @@
-// One search-input language: the floating search card (Command Center and
+// One search-input language: the floating search islands (Command Center and
 // Recall) and the inline field used by conversation, Settings, file and
 // Tailscale search, plus the sidebar-row material shared by the tool sidebars.
 import { readFileSync } from "node:fs";
@@ -6,6 +6,18 @@ import { expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const glyph = read("./glyph.css");
+
+it("keeps the search field anchored and gives both surfaces the full dialog width", () => {
+  const css = read("../components/SearchIslands.css");
+  const frame = css.match(/\.search-islands \{([^}]+)\}/)?.[1];
+  expect(frame).toContain("width: min(600px, calc(100vw - 24px))");
+  expect(frame).toContain("max-height: min(640px, calc(100dvh - var(--search-top) - 12px))");
+  expect(frame).toContain("background: transparent;");
+  expect(frame).toContain("box-shadow: none;");
+  expect(css).toMatch(/\.search-islands-layout \{[^}]*gap: 7px/);
+  expect(css).toMatch(/\.search-islands-field, \.search-islands-results \{[^}]*width: 100%/);
+  expect(css).toContain(".search-islands-field:has(.search-islands-input:focus)");
+});
 
 it("defines one inline search field that keeps the shared focus ring", () => {
   const field = glyph.slice(glyph.indexOf("[data-glyph] .glyph-search-input {"));

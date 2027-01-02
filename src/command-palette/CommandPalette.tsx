@@ -9,6 +9,8 @@ import {
   CommandItem,
   CommandShortcut,
 } from "@/components/ui/command";
+import { SearchIslandResults, keepSearchGapFocus } from "@/components/SearchIslands";
+import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Search01Icon,
@@ -494,6 +496,27 @@ function returnKeyboard(opener: HTMLElement): number {
   }, 0);
 }
 
+/** Controlled cmdk value changes update aria-selected without revealing the
+ *  row. Adjust only the result scrollport, including the short-window layout
+ *  where filters and results share the outer island. */
+function revealPaletteSelection(list: HTMLElement) {
+  const row = list.querySelector<HTMLElement>('[cmdk-item][aria-selected="true"]');
+  if (!row) return;
+  const port = getComputedStyle(list).overflowY === "visible" ? list.parentElement : list;
+  if (!port) return;
+  const viewport = port.getBoundingClientRect();
+  const bounds = row.getBoundingClientRect();
+  if (!viewport.height || !bounds.height) return;
+  if (bounds.top < viewport.top) {
+    const heading = row === row.parentElement?.firstElementChild
+      ? row.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]") : null;
+    const top = heading?.getBoundingClientRect().top ?? bounds.top;
+    port.scrollTop += (bounds.bottom - top <= viewport.height ? top : bounds.top) - viewport.top;
+  } else if (bounds.bottom > viewport.bottom) {
+    port.scrollTop += bounds.bottom - viewport.bottom;
+  }
+}
+
 export function CommandPalette({
   open,
   commands,
@@ -568,6 +591,7 @@ export function CommandPalette({
   const historyIndexRef = useRef(-1);
   const historyRef = useRef<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const modifier = isMac ? "⌘" : "Ctrl+";
   const historyShortcut = isMac ? "⌥↑" : "Alt+↑";
@@ -731,11 +755,24 @@ export function CommandPalette({
   // Async sources (files, notes) can land above the row cmdk auto-selected.
   // Until the person moves the highlight themselves, keep it on the top row.
   const navigatedRef = useRef(false);
+  const browsingRef = useRef(false);
   const firstResult = actionTarget ? "" : (sortedGroups.flatMap((group) => group.items).find((command) => !command.status)?.id ?? "");
-  useEffect(() => { navigatedRef.current = false; }, [rawInput, scopedKind, actionTarget]);
+  useLayoutEffect(() => {
+    navigatedRef.current = false;
+    browsingRef.current = false;
+  }, [open, rawInput, scopedKind, actionTarget]);
   useEffect(() => {
     if (firstResult && !navigatedRef.current) setSelectedValue(firstResult);
   }, [firstResult]);
+  useLayoutEffect(() => {
+    if (!open || confirmation || navigatedRef.current || browsingRef.current) return;
+    // Wait for cmdk to commit its option registry and controlled selection.
+    const frame = requestAnimationFrame(() => {
+      if (listRef.current && !navigatedRef.current && !browsingRef.current) revealPaletteSelection(listRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, confirmation, rawInput, sortedGroups, selectedValue, actionTarget]);
+
 
   const resolveSelected = (): Command | null => commands.find((command) => command.id === selectedValue) ?? null;
   const primaryAction = (command: Command): CommandAction => ({
@@ -914,7 +951,8 @@ export function CommandPalette({
     <CommandDialog
       open={open}
       inert={!open}
-      className={cn("launcher-palette", anchoredOpen && "launcher-palette-anchored")}
+      role={confirmation ? "alertdialog" : "dialog"}
+      className={cn("launcher-palette search-islands", anchoredOpen && "launcher-palette-anchored")}
       onOpenChange={(nextOpen) => { if (openRef.current && !nextOpen && !runningRef.current) onClose(); }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
@@ -933,9 +971,9 @@ export function CommandPalette({
       }}
     >
       {confirmation ? (
-        <section role="alertdialog" aria-modal="true" aria-labelledby="launcher-confirm-title" aria-describedby="launcher-confirm-description" className="launcher-confirmation p-4">
-          <h2 id="launcher-confirm-title" className="text-sm font-medium">{confirmation.action.confirmation!.title}</h2>
-          <p id="launcher-confirm-description" className="launcher-confirm-description mt-2 whitespace-pre-wrap break-all text-xs leading-relaxed text-muted-foreground">{confirmation.action.confirmation!.description}</p>
+        <SearchIslandResults className="launcher-confirmation p-4">
+          <DialogTitle className="text-sm font-medium">{confirmation.action.confirmation!.title}</DialogTitle>
+          <DialogDescription className="launcher-confirm-description mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{confirmation.action.confirmation!.description}</DialogDescription>
           {error && <p role="alert" className="launcher-error mt-3 text-xs text-destructive">{error}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <button ref={cancelRef} type="button" disabled={running} className="launcher-confirm-button" onClick={cancelConfirmation}>Cancel</button>
@@ -943,9 +981,10 @@ export function CommandPalette({
               {running ? "Working…" : confirmation.action.confirmation!.confirmLabel ?? confirmation.action.label}
             </button>
           </div>
-        </section>
+        </SearchIslandResults>
       ) : (
         <CommandRoot
+          className="search-islands-layout" label="Command Center" onMouseDown={keepSearchGapFocus}
           value={selectedValue} onValueChange={setSelectedValue} shouldFilter={false} loop aria-busy={running}
           onKeyDownCapture={(event) => {
             // Native buttons (source filters, scope clear, footer) must activate
@@ -977,108 +1016,113 @@ export function CommandPalette({
             onPointerDown={markUserSelection}
             onDoubleClick={markUserSelection}
           />
-          {!actionTarget && (
-            <div
-              ref={filtersRef}
-              id="launcher-source-filters"
-              className="launcher-filters"
-              hidden={!filtersVisible}
-              role="group"
-              aria-label="Filter results by source"
-              aria-keyshortcuts="Alt+S"
-              onKeyDown={(event) => {
-                const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
-                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-                if (index < 0) return;
-                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  buttons[(index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-                }
-              }}
-            >
-              <button type="button" aria-pressed={!scopedKind} disabled={running} onClick={() => applyScope(null)}>All</button>
-              {FILTER_KINDS.map((kind) => (
-                <button key={kind} type="button" aria-pressed={scopedKind === kind} disabled={running} onClick={() => applyScope(kind)}>
-                  {SCOPE_LABELS[kind].label}
-                </button>
+          <SearchIslandResults
+            onWheelCapture={() => { browsingRef.current = true; }}
+            onPointerDownCapture={() => { browsingRef.current = true; }}
+          >
+            {!actionTarget && (
+              <div
+                ref={filtersRef}
+                id="launcher-source-filters"
+                className="launcher-filters"
+                hidden={!filtersVisible}
+                role="group"
+                aria-label="Filter results by source"
+                aria-keyshortcuts="Alt+S"
+                onKeyDown={(event) => {
+                  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+                  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                  if (index < 0) return;
+                  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    buttons[(index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+                  }
+                }}
+              >
+                <button type="button" aria-pressed={!scopedKind} disabled={running} onClick={() => applyScope(null)}>All</button>
+                {FILTER_KINDS.map((kind) => (
+                  <button key={kind} type="button" aria-pressed={scopedKind === kind} disabled={running} onClick={() => applyScope(kind)}>
+                    {SCOPE_LABELS[kind].label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <CommandList ref={listRef} onPointerMove={() => { navigatedRef.current = true; }}>
+              <CommandEmpty className="launcher-empty">
+                <HugeiconsIcon icon={Search01Icon} size={20} strokeWidth={1.6} className="launcher-empty-mark" aria-hidden="true" />
+                <p>{actionTarget ? "No matching actions." : "No results found."}</p>
+                <p>{actionTarget ? "Try a different action name." : "Try a command, file name, or source such as files:."}</p>
+                {rawInput && <button type="button" className="launcher-empty-clear" disabled={running} onClick={() => {
+                  setRawInput("");
+                  historyIndexRef.current = -1;
+                  setError(null);
+                  restoreInputFocus();
+                }}>Clear search</button>}
+              </CommandEmpty>
+              {actionTarget ? (
+                <CommandGroup heading={"Actions — " + actionTarget.label}>
+                  {visibleActions.map((action) => (
+                    <CommandItem key={action.index} value={"action:" + action.index} disabled={running} onSelect={() => requestAction(actionTarget, action)}>
+                      <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className="launcher-kind-icon">
+                        <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={1.6} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                      {action.hint && <CommandShortcut>{action.hint}</CommandShortcut>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ) : sortedGroups.map((group) => (
+                <CommandGroup key={group.name} heading={group.name}>
+                  {group.items.map((command) => (
+                    <CommandItem
+                      key={command.id}
+                      value={command.id}
+                      // A file row is named by its full path; keep its visible hint (unsaved, current) in that name.
+                      aria-label={filePresentation(command) ? [filePresentation(command)!.path, command.hint].filter(Boolean).join(", ") : undefined}
+                      // A long name that the row truncates is whole in its tooltip.
+                      title={filePresentation(command)?.path ?? (command.label.length > 56 ? command.label : undefined)}
+                      className={command.status ? "launcher-status-row" : undefined}
+                      disabled={command.status || running || undefined}
+                      onSelect={() => requestAction(command, primaryAction(command))}
+                    >
+                      <span aria-hidden="true" data-kind={command.kind ?? "command"} data-hue={launcherHue(command.id, command.kind ?? "command", command.status)} className="launcher-kind-icon">
+                        <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={16} strokeWidth={1.6} aria-hidden="true" />
+                      </span>
+                      <ResultLabel command={command} query={query} />
+                      {command.hint && <span className="launcher-item-hint" title={command.hint}>{command.hint}</span>}
+                      {command.secondary && <CommandShortcut className="launcher-secondary-hint" title={`${command.secondary.label} (${modifierName}+Enter)`}>{modifier}↵ {command.secondary.label}</CommandShortcut>}
+                    </CommandItem>
+                  ))}
+                  {group.hidden > 0 && (
+                    <CommandItem
+                      value={"more:" + group.name}
+                      disabled={running}
+                      className="launcher-show-more"
+                      onSelect={() => showMore(group)}
+                    >
+                      Show {group.hidden} more results
+                      <span className="sr-only"> in {group.name}</span>
+                    </CommandItem>
+                  )}
+                </CommandGroup>
               ))}
+            </CommandList>
+            {error && <p role="alert" className="launcher-error">{error}</p>}
+            <div className="launcher-footer" aria-live="polite">
+              {selectedCommand?.detail && <div className="launcher-detail" title={selectedCommand.detail}>{selectedCommand.detail}</div>}
+              <div className="launcher-footer-actions">
+                <span className="launcher-footer-action">{running ? "Working…" : <><kbd>Enter</kbd>{" "}<span>{selectedAction?.label ?? (moreGroup ? "Show more results" : "Select a result")}</span></>}</span>
+                {actionTarget
+                  ? <button type="button" className="launcher-footer-button" disabled={running} onClick={closeActions}><span>Back</span> <kbd>Esc</kbd></button>
+                  : selectedCommand && !selectedCommand.status && <button type="button" className="launcher-footer-button" disabled={running} onClick={openActions} aria-keyshortcuts={isMac ? "Meta+." : "Control+."} title={`Actions (${modifierName}+.)`}><span>Actions</span> <kbd aria-hidden="true">{modifier}.</kbd></button>}
+                <span className="launcher-footer-tools">{actionTarget ? visibleActions.length + " actions" : <>
+                  <button type="button" className="launcher-sources-toggle" disabled={running} aria-keyshortcuts="Alt+S" aria-expanded={filtersVisible} aria-controls="launcher-source-filters" title={`Sources (${alternateName}+S)`} onClick={() => focusFilters(true)}><span>Sources</span> <kbd aria-hidden="true">{filterShortcut}</kbd></button>
+                  <span className="launcher-footer-history" title={`Recall recent commands (${alternateName}+Up / Down)`}><span>Recent</span> <kbd aria-label={`${alternateName}+Up`}>{historyShortcut}</kbd></span>
+                </>}</span>
+              </div>
             </div>
-          )}
-          <CommandList onPointerMove={() => { navigatedRef.current = true; }}>
-            <CommandEmpty className="launcher-empty">
-              <HugeiconsIcon icon={Search01Icon} size={20} strokeWidth={1.6} className="launcher-empty-mark" aria-hidden="true" />
-              <p>{actionTarget ? "No matching actions." : "No results found."}</p>
-              <p>{actionTarget ? "Try a different action name." : "Try a command, file name, or source such as files:."}</p>
-              {rawInput && <button type="button" className="launcher-empty-clear" disabled={running} onClick={() => {
-                setRawInput("");
-                historyIndexRef.current = -1;
-                setError(null);
-                restoreInputFocus();
-              }}>Clear search</button>}
-            </CommandEmpty>
-            {actionTarget ? (
-              <CommandGroup heading={"Actions — " + actionTarget.label}>
-                {visibleActions.map((action) => (
-                  <CommandItem key={action.index} value={"action:" + action.index} disabled={running} onSelect={() => requestAction(actionTarget, action)}>
-                    <span aria-hidden="true" data-kind={actionTarget.kind ?? "command"} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={1.6} aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                    {action.hint && <CommandShortcut>{action.hint}</CommandShortcut>}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ) : sortedGroups.map((group) => (
-              <CommandGroup key={group.name} heading={group.name}>
-                {group.items.map((command) => (
-                  <CommandItem
-                    key={command.id}
-                    value={command.id}
-                    // A file row is named by its full path; keep its visible hint (unsaved, current) in that name.
-                    aria-label={filePresentation(command) ? [filePresentation(command)!.path, command.hint].filter(Boolean).join(", ") : undefined}
-                    // A long name that the row truncates is whole in its tooltip.
-                    title={filePresentation(command)?.path ?? (command.label.length > 56 ? command.label : undefined)}
-                    className={command.status ? "launcher-status-row" : undefined}
-                    disabled={command.status || running || undefined}
-                    onSelect={() => requestAction(command, primaryAction(command))}
-                  >
-                    <span aria-hidden="true" data-kind={command.kind ?? "command"} data-hue={launcherHue(command.id, command.kind ?? "command", command.status)} className="launcher-kind-icon">
-                      <HugeiconsIcon icon={getIcon(command.id, command.kind ?? "command")} size={16} strokeWidth={1.6} aria-hidden="true" />
-                    </span>
-                    <ResultLabel command={command} query={query} />
-                    {command.hint && <span className="launcher-item-hint" title={command.hint}>{command.hint}</span>}
-                    {command.secondary && <CommandShortcut className="launcher-secondary-hint" title={`${command.secondary.label} (${modifierName}+Enter)`}>{modifier}↵ {command.secondary.label}</CommandShortcut>}
-                  </CommandItem>
-                ))}
-                {group.hidden > 0 && (
-                  <CommandItem
-                    value={"more:" + group.name}
-                    disabled={running}
-                    className="launcher-show-more"
-                    onSelect={() => showMore(group)}
-                  >
-                    Show {group.hidden} more results
-                    <span className="sr-only"> in {group.name}</span>
-                  </CommandItem>
-                )}
-              </CommandGroup>
-            ))}
-          </CommandList>
-          {error && <p role="alert" className="launcher-error">{error}</p>}
-          <div className="launcher-footer" aria-live="polite">
-            {selectedCommand?.detail && <div className="launcher-detail" title={selectedCommand.detail}>{selectedCommand.detail}</div>}
-            <div className="launcher-footer-actions">
-              <span className="launcher-footer-action">{running ? "Working…" : <><kbd>Enter</kbd>{" "}<span>{selectedAction?.label ?? (moreGroup ? "Show more results" : "Select a result")}</span></>}</span>
-              {actionTarget
-                ? <button type="button" className="launcher-footer-button" disabled={running} onClick={closeActions}><span>Back</span> <kbd>Esc</kbd></button>
-                : selectedCommand && !selectedCommand.status && <button type="button" className="launcher-footer-button" disabled={running} onClick={openActions} aria-keyshortcuts={isMac ? "Meta+." : "Control+."} title={`Actions (${modifierName}+.)`}><span>Actions</span> <kbd aria-hidden="true">{modifier}.</kbd></button>}
-              <span className="launcher-footer-tools">{actionTarget ? visibleActions.length + " actions" : <>
-                <button type="button" className="launcher-sources-toggle" disabled={running} aria-keyshortcuts="Alt+S" aria-expanded={filtersVisible} aria-controls="launcher-source-filters" title={`Sources (${alternateName}+S)`} onClick={() => focusFilters(true)}><span>Sources</span> <kbd aria-hidden="true">{filterShortcut}</kbd></button>
-                <span className="launcher-footer-history" title={`Recall recent commands (${alternateName}+Up / Down)`}><span>Recent</span> <kbd aria-label={`${alternateName}+Up`}>{historyShortcut}</kbd></span>
-              </>}</span>
-            </div>
-          </div>
+          </SearchIslandResults>
         </CommandRoot>
       )}
     </CommandDialog>

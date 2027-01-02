@@ -1,0 +1,122 @@
+/* One fixed hit area holds both surfaces, including the space between them.
+   Its top is independent of the results' intrinsic height. */
+.search-islands {
+  --search-top: 7dvh;
+  position: fixed;
+  inset: var(--search-top) 0 auto;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100vw - 24px));
+  max-width: none;
+  min-height: 0;
+  max-height: min(640px, calc(100dvh - var(--search-top) - 12px));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  translate: none;
+  color: var(--glyph-text, var(--text));
+  font-family: var(--font-sans);
+}
+.search-islands *, .search-islands *::before, .search-islands *::after { box-sizing: border-box; }
+.search-islands-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  min-height: 0;
+}
+.search-islands > .search-islands-layout {
+  width: 100%;
+  height: auto;
+  max-height: inherit;
+  overflow: visible;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.search-islands-field, .search-islands-results {
+  width: 100%;
+  min-width: 0;
+  border: var(--glyph-border-width, 1px) solid var(--glyph-edge);
+  background: var(--glyph-search-surface, var(--bg));
+}
+.search-islands-field {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  height: var(--glyph-search-field, 52px);
+  padding: 0 var(--glyph-search-pad, 16px);
+  border-radius: var(--glyph-radius-round, 999px);
+  box-shadow: var(--glyph-shadow-sm);
+}
+.search-islands-field:has(.search-islands-input:focus) {
+  outline: var(--glyph-focus-width, 2px) solid var(--glyph-field-ring, var(--glyph-focus-color));
+  outline-offset: calc(-1 * var(--glyph-focus-width, 2px));
+}
+.search-islands .search-islands-input {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--glyph-text, var(--text));
+  caret-color: var(--chrome-accent);
+  font: 450 var(--glyph-search-text, 16px)/1.4 var(--font-sans);
+}
+.search-islands-input::placeholder { color: var(--glyph-secondary); font-weight: 400; opacity: 1; }
+.search-islands-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--glyph-search-icon, 20px);
+  height: var(--glyph-search-icon, 20px);
+  color: var(--glyph-icon-neutral);
+}
+.search-islands-icon svg { width: 100%; height: 100%; }
+.search-islands-field:has(.search-islands-input:focus) .search-islands-icon {
+  color: color-mix(in srgb, var(--chrome-accent) 30%, var(--glyph-icon-strong));
+}
+.search-islands-esc { flex: none; }
+.search-islands-results {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--glyph-search-radius, 16px);
+  box-shadow: var(--glyph-shadow-float);
+}
+.search-islands[data-state="open"] { animation: none; }
+.search-islands[data-state="open"] :is(.search-islands-field, .search-islands-results) {
+  animation: husk-surface-in var(--motion-normal, 160ms) var(--glyph-ease) backwards;
+}
+/* Radix observes the dialog's own exit animation. The two visible surfaces
+   fade together and become inert at the start of exit. */
+.search-islands[data-state="closed"] {
+  pointer-events: none;
+  animation: husk-fade-out var(--motion-exit, 120ms) var(--glyph-ease) both;
+}
+@media (max-height: 520px) {
+  .search-islands { --search-top: 12px; }
+}
+@media (forced-colors: active) {
+  .search-islands-field, .search-islands-results { border-color: CanvasText; }
+  .search-islands-field:has(.search-islands-input:focus) { outline-color: Highlight; }
+}

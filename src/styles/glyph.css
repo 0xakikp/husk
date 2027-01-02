@@ -276,12 +276,8 @@ html[data-glyph][data-motion="off"] {
 }
 
 /* ── Search: one design language ──────────────────────────────────────────
-   Floating search (the Command Center and Recall) is a 16px card whose field
-   is part of the surface: no box around the input and no rule beneath it,
-   only an inset hairline that takes the field ring while the field has
-   focus. Results sit on an 8px inset, so a row's corner (16 − 8 = 8px) stays
-   concentric with the card. A selected row is the selection material with
-   the menus' accent marker; the footer is a quiet band, not a ruled box.
+   Command Center and Recall share the floating capsule, results surface and
+   density scale. The modal frame and hit area are in SearchIslands.css.
    Inline search fields (Settings, files, conversations, tools) are the same
    field at sidebar scale: the field material, a 16px search icon and the
    shared focus ring on their own corners. */
@@ -289,7 +285,7 @@ html[data-glyph][data-motion="off"] {
   --glyph-search-radius: var(--glyph-radius-xl);
   --glyph-search-inset: 8px;
   --glyph-search-pad: 16px;
-  --glyph-search-field: 56px;
+  --glyph-search-field: 52px;
   --glyph-search-text: 16px;
   --glyph-search-icon: 20px;
   --glyph-search-row: 40px;
@@ -297,7 +293,7 @@ html[data-glyph][data-motion="off"] {
 }
 :root[data-density="compact"] {
   --glyph-search-pad: 14px;
-  --glyph-search-field: 50px;
+  --glyph-search-field: 48px;
   --glyph-search-text: 15px;
   --glyph-search-icon: 18px;
   --glyph-search-row: 34px;
@@ -307,7 +303,7 @@ html[data-glyph][data-motion="off"] {
   --glyph-search-surface: var(--glyph-surface);
   --glyph-search-band: color-mix(in srgb, var(--glyph-text) 3%, var(--glyph-search-surface));
   --glyph-search-hover: color-mix(in srgb, var(--glyph-text) 6%, transparent);
-  --glyph-search-selected: var(--glyph-selection);
+  --glyph-search-selected: color-mix(in srgb, var(--chrome-accent) 11%, var(--glyph-search-surface));
 }
 /* Pitch Black keeps its black canvas; the card is its raised black. Light
    floats white paper above the canvas. */

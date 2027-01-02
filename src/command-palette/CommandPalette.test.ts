@@ -63,6 +63,33 @@ function command(id: string, overrides: Partial<Command> = {}): Command {
   return { id, label: id, group: "General", run: vi.fn(), ...overrides };
 }
 
+it("puts the field and results in one named dialog and treats the visual gap as inside it", async () => {
+  await render([command("one result")]);
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const layout = dialog.querySelector<HTMLElement>(".search-islands-layout")!;
+  const field = layout.querySelector<HTMLElement>(".search-islands-field")!;
+  const results = layout.querySelector<HTMLElement>(".search-islands-results")!;
+  expect(dialog.classList.contains("search-islands")).toBe(true);
+  expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Command Center");
+  expect(field.contains(input())).toBe(true);
+  expect(results.contains(item("one result"))).toBe(true);
+  expect(field.parentElement).toBe(layout);
+  expect(results.parentElement).toBe(layout);
+  expect(results.contains(dialog.querySelector(".launcher-footer"))).toBe(true);
+  expect(document.activeElement).toBe(input());
+  const down = new MouseEvent("mousedown", { bubbles: true, button: 0, cancelable: true });
+  await act(async () => {
+    layout.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+    layout.dispatchEvent(down);
+    layout.click();
+  });
+  expect(down.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(input());
+  expect(close).not.toHaveBeenCalled();
+  await act(async () => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })));
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it("focuses search without a window overlay or scroll lock and dismisses on Escape", async () => {
   await render([command("Test")]);
   expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
@@ -440,6 +467,10 @@ it("opening confirmation runs nothing and focuses Cancel, never the destructive 
   await key("Enter");
   expect(run).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Terminal A\nrestart exact-service");
+  const surface = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1);
+  expect(document.getElementById(surface.getAttribute("aria-labelledby")!)?.textContent).toBe("Review command");
+  expect(surface.querySelector(".search-islands-results")).not.toBeNull();
   expect(document.activeElement).toBe(button("Cancel"));
   await key("Enter", {}, document.activeElement!);
   expect(run).not.toHaveBeenCalled();
@@ -527,6 +558,33 @@ it("orders groups by their best match while typing and keeps scopes last", async
     .toEqual(["General", "Wallpaper", "Files", "Scopes", "Ask AI"]);
   expect(orderPaletteGroups(["Wallpaper", "Scopes", "Files", "General", "Mystery"], rank, false))
     .toEqual(["Files", "General", "Wallpaper", "Mystery", "Scopes"]);
+});
+
+it("reveals a programmatic selection in the result list and leaves manual scrolling alone", async () => {
+  const hits = Array.from({ length: 20 }, (_, i) => command("terminal-" + i, { label: "Terminal " + i, group: "Terminals" }));
+  await render(hits);
+  const list = document.querySelector<HTMLElement>("[cmdk-list]")!;
+  const layout = document.querySelector<HTMLElement>(".search-islands-layout")!;
+  const bounds = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 400, width: 400, x: 0, y: top, toJSON: () => ({}) } as DOMRect);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === list) return bounds(160, 200);
+    if (this.matches("[cmdk-group-heading]")) return bounds(160 - list.scrollTop, 20);
+    if (this.matches("[cmdk-item]")) return bounds(180 + 40 * items().indexOf(this as HTMLElement) - list.scrollTop, 40);
+    return bounds(0, 0);
+  });
+  list.scrollTop = 480;
+  await type("terminal");
+  const selected = list.querySelector<HTMLElement>('[aria-selected="true"]')!;
+  expect(selected.getBoundingClientRect().top).toBeGreaterThanOrEqual(160);
+  expect(selected.getBoundingClientRect().bottom).toBeLessThanOrEqual(360);
+  expect(layout.scrollTop).toBe(0);
+
+  // A file can arrive ahead of the selected result while the user browses later rows.
+  await act(async () => list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 90 })));
+  list.scrollTop = 240;
+  await render([command("file:first", { label: "terminal", group: "Files", kind: "file", searchScore: 1000 }), ...hits]);
+  expect(list.scrollTop).toBe(240);
+  expect(input()).toBe(document.activeElement);
 });
 
 it("moves the highlight to a better result that arrives later, until the person navigates", async () => {

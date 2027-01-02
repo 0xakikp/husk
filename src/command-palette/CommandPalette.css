@@ -1,129 +1,15 @@
-/* The Command Center: the floating search card (glyph.css "Search"). Its
-   field is part of the surface, results sit on the card's concentric inset,
-   and keys live in a quiet footer band. Command behavior is independent of
-   this skin; Recall (TerminalHistory.css) wears the same one. */
-.launcher-palette {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  top: 7vh;
-  top: 7dvh;
-  max-height: calc(93vh - 12px);
-  max-height: calc(93dvh - 12px);
-  min-height: 0;
-  width: calc(100vw - 24px);
-  max-width: 580px;
-  overflow: hidden;
-  border: 1px solid var(--glyph-edge, var(--chrome-border));
-  border-radius: var(--glyph-search-radius, 16px) !important;
-  background: var(--glyph-search-surface, var(--bg));
-  color: var(--text);
-  font-family: var(--font-sans);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: var(--glyph-shadow-dialog);
-}
-
-.launcher-palette,
-.launcher-palette * {
-  /* Husk omits Tailwind preflight. Include padding in control dimensions. */
-  box-sizing: border-box;
-}
-
-.launcher-palette[data-state="open"] {
-  animation: husk-surface-in var(--motion-normal) var(--motion-ease) both;
-}
-
-.launcher-palette[data-state="closed"] {
-  animation: husk-surface-out var(--motion-exit) var(--motion-ease) both;
-  pointer-events: none;
-}
-
-.launcher-palette [data-slot="command"] {
-  padding: 0;
-  min-height: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
+/* The shared search islands own the field, gap, position and surface motion.
+   Command Center lays out its filters, result rows and keyboard actions here. */
 .launcher-palette [data-slot="command-list"] {
   min-height: 0;
   flex: 1 1 auto;
-  max-height: min(74vh, 680px);
-  max-height: min(74dvh, 680px);
-  padding: 2px var(--glyph-search-inset, 8px) var(--glyph-search-inset, 8px);
+  max-height: none;
+  padding: var(--glyph-search-inset, 8px);
   scroll-padding-block: var(--glyph-search-inset, 8px);
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-2) transparent;
 }
 
-.launcher-palette [data-slot="command-input-wrapper"],
 .launcher-palette .launcher-filters,
 .launcher-palette .launcher-footer { flex-shrink: 0; }
-
-.launcher-palette [data-slot="command-input-wrapper"] { padding: 0; }
-
-/* The field is the card's own header: no box and no rule. An inset hairline
-   marks where results begin and takes the field ring while the field
-   (data-field) has focus, so focus is shown once, never as a box. */
-.launcher-palette .command-capsule {
-  height: var(--glyph-search-field, 56px);
-  padding: 0 var(--glyph-search-pad, 16px);
-  gap: 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.launcher-palette .command-capsule::after {
-  position: absolute;
-  inset: auto var(--glyph-search-pad, 16px) 0;
-  height: 1px;
-  background: var(--glyph-edge-faint, var(--chrome-border));
-  content: "";
-  transition: background-color var(--motion-fast) var(--motion-ease);
-}
-
-.launcher-palette .command-capsule:focus-within {
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.launcher-palette .command-capsule:focus-within::after {
-  height: var(--glyph-focus-width);
-  background: var(--glyph-field-ring, var(--chrome-accent));
-}
-
-.launcher-palette .command-capsule > span:first-child {
-  width: var(--glyph-search-icon, 20px);
-  height: var(--glyph-search-icon, 20px);
-  border-radius: 0;
-  color: var(--text-muted);
-  background: transparent;
-  transition: color var(--motion-fast) var(--motion-ease);
-}
-
-.launcher-palette .command-capsule > span:first-child svg { width: 100%; height: 100%; }
-
-.launcher-palette .command-capsule:focus-within > span:first-child {
-  color: var(--chrome-accent);
-  background: transparent;
-  transform: none;
-}
-
-.launcher-palette [data-slot="command-input"] {
-  padding: 0;
-  font: 450 var(--glyph-search-text, 16px)/1.4 var(--font-sans);
-  letter-spacing: -0.005em;
-  caret-color: var(--chrome-accent);
-}
-
-.launcher-palette [data-slot="command-input"]::placeholder {
-  color: var(--text-muted);
-  font-weight: 400;
-  opacity: 1;
-}
 
 .launcher-palette [data-slot="command-group"] { padding: 0; }
 .launcher-palette [data-slot="command-group"] + [data-slot="command-group"] { margin-top: 6px; }
@@ -422,9 +308,6 @@
 }
 
 @media (max-width: 480px) {
-  .launcher-palette .command-capsule { padding-inline: 12px; gap: 9px; }
-  .launcher-palette .command-capsule::after { inset-inline: 12px; }
-  .launcher-palette [data-slot="command-input"] { font-size: 15px; }
   .launcher-palette .launcher-scope-pill { max-width: 96px; }
   .launcher-palette [data-slot="command-list"] { padding-inline: 6px; }
   .launcher-palette [cmdk-item] { gap: 8px; padding-inline: 9px; }
@@ -433,15 +316,26 @@
   .launcher-palette .launcher-footer-tools { margin-left: 0; }
 }
 
+/* On a short window a wrapped footer, expanded filters and an error can
+   consume the list's entire height. Let these states share one scrollport. */
+@media (max-height: 460px) {
+  .launcher-palette .search-islands-results:has(.launcher-filters:not([hidden]), .launcher-error) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .launcher-palette .launcher-filters { max-height: none; overflow: visible; }
+  .launcher-palette .search-islands-results:has(.launcher-filters:not([hidden]), .launcher-error) [data-slot="command-list"] {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @media (pointer: coarse) {
   .launcher-palette [cmdk-item],
   .launcher-palette button { min-height: 44px; }
-  .launcher-palette [data-slot="command-input"] { font-size: 16px; }
-  .launcher-palette .command-capsule { height: 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .launcher-palette[data-state] { animation: none; }
   .launcher-palette *,
   .launcher-palette *::before,
   .launcher-palette *::after { transition: none !important; animation: none !important; }

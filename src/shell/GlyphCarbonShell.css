@@ -250,30 +250,10 @@
   color: var(--glyph-side-row-selected-ink);
 }
 
-/* Jump to · the Command Center's search card (CommandPalette.css, glyph.css
-   "Search") gives its geometry, surface, rows and selection, shared with
-   Recall. In Focus Mode it drops from the Focus Capsule (FOCUS_MODE.md §6): just
-   under the pill and unfolding from its centre, on Glyph motion, which
-   reduced motion and Animations off make an instant change. */
+/* A palette opened from the Focus Capsule keeps that anchor through exit.
+   The shared frame uses the same offset for its viewport height budget. */
 :root[data-glyph] .launcher-palette.launcher-palette-anchored {
-  top: calc(2 * var(--glyph-capsule-inset) + var(--glyph-capsule-size) + 2px);
-  transform-origin: 50% 0;
-}
-:root[data-glyph] .launcher-palette.launcher-palette-anchored[data-state="open"] {
-  animation: glyph-capsule-drop var(--glyph-panel) var(--glyph-ease);
-}
-:root[data-glyph] .launcher-palette.launcher-palette-anchored[data-state="closed"] {
-  opacity: 0;
-  transform: translateY(-6px) scale(0.96);
-  animation: glyph-capsule-rise var(--glyph-change) var(--glyph-ease);
-}
-@keyframes glyph-capsule-drop {
-  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes glyph-capsule-rise {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  --search-top: calc(2 * var(--glyph-capsule-inset) + var(--glyph-capsule-size) + 2px);
 }
 
 /* Motion · CORE panel arrival and pane reveal on Glyph tokens. The tokens are
