@@ -2,6 +2,12 @@
 
 For trying Glyph by hand after the autonomous run. Each item says what to do, what should happen, and where the evidence and tests are. Use the sandbox build unless an item says otherwise: launch it as [RETURN_REVIEW](RETURN_REVIEW.md) §2 describes, and start the AI fixture for anything marked *AI*. Evidence paths are relative to `design/review/`. Updated at each checkpoint; last updated 2027-01-02 (visual refinement).
 
+## Floating Islands · awaiting owner review
+
+- [ ] Compare the detached dock, floating tabs, Files sidebar and bottom tool header across the four native appearance pairs. [Open the preview](../../design/review/floating-islands-preview/README.md)
+- [ ] Check the selected navigation circle and keyboard focus with the sandbox window active. Try labels, tab switching, drag-to-reorder and the resize seams at your usual window size.
+- [ ] Approve the integrated composition or record the changes needed before the global refinement pass.
+
 ## Visual refinement (2027-01-01 and 2027-01-02)
 
 Evidence for every item: `visual-refinement-2027-01-02/` (its README lists each shot). Source: [HANDOFF](HANDOFF.md) §3 and §11.

@@ -1,5 +1,7 @@
 # Return review · Glyph design transformation
 
+**Floating Islands is ready for its first owner review.** The preview includes native before-and-after pairs, compact layouts and measured terminal dimensions. [Review the workspace](../../design/review/floating-islands-preview/README.md)
+
 Maintained during the autonomous run (extended authorization, 2026-12-24) and updated at each checkpoint. Last updated 2026-12-31, after agent orchestration's core. The [live handoff](HANDOFF.md) is the source of truth for state and next steps; the [acceptance checklist](ACCEPTANCE.md) is the hands-on companion to this page.
 
 Each status below comes from the phase document named in the row; nothing here is newer than those documents. Labels:

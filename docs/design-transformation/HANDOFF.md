@@ -1,4 +1,18 @@
-# Live handoff · 2027-01-02 · Glyph 1.0.0 on hold; Codex takes the next phase from `design/transformation`
+# Glyph · Floating Islands · development handoff
+
+## Floating Islands visual checkpoint · awaiting owner approval
+
+The owner authorized the Floating Islands preview on `design/transformation` at `e9d3e66`. Release operations remain suspended. The historical handoff below describes the incoming state. The parent main checkout retains the owner's uncommitted Home work.
+
+The lead verified local and remote HEAD, both worktrees, dependencies and resource availability. Baseline TypeScript passed, Vitest passed 7,851 tests across 483 files (10 tests skipped), and Rust passed all 367 library tests. The eight real LSP cases require an explicitly configured server harness. Of the two prompt-hook cases, the kubeconfig case exercises Bash and the context case exercises zsh. The opposing shell skips each case. The team reviewed all 32 earlier native captures and collected matching 1280 × 800 sandbox references before editing.
+
+The integrated implementation is `b4c2869`. Four specialists covered navigation and Files, tabs and workspace, operational surfaces, and independent quality review. They worked in batches with the lead coordinating the shared materials and shell geometry. The reviewer caught an indistinct focus ring on the selected destination. The final build places the ring in the dock gutter. TypeScript passed and the full frontend regression passed 7,853 tests across 483 files, with the same 10 skips. The final Rust regression passed all 367 library tests. The 16 reviewed PNGs carry the generic RGB profile with EXIF and text metadata removed. Two new interaction cases cover user-colored tabs and Context header ownership.
+
+Inspect the [native before-and-after pairs, responsive captures and terminal measurements](../../design/review/floating-islands-preview/README.md). At 1280 × 800 the standard Files layout retained 130 columns and 23 rows. The hidden sidebar costs one column relative to the baseline. An open Context dock costs one terminal row and recovers the 40px duplicate header in its own content area. Native checks covered four themes, split terminals, Files, a file tab, Settings, Working Set, Session Outline, docked and maximized Ask Glyph, labels, wallpaper and minimum-window folding. A visible keyboard focus ring, pointer interactions, VoiceOver, high-DPI displays, custom wallpaper and the full performance/appearance matrix still need hands-on review.
+
+The sandbox app is left running at 1280 × 800 in Graphite with Files and Context open. It uses the synthetic Relay profile, with the wallpaper hidden for comparison. No AI fixture server or infrastructure service was started. The next action is the owner's visual decision. Phase C and release operations remain on hold.
+
+## Incoming handoff at e9d3e66
 
 Written for the fresh Codex session that takes over development and visual refinement. It is self-contained: everything below can be checked against the repository without this session's transcript. The previous live record, with its history, decisions and pending items, is kept verbatim in [HANDOFF_ARCHIVE_2026-12.md](HANDOFF_ARCHIVE_2026-12.md). The shared rules every agent follows are in [AGENTS.md](../../AGENTS.md); read them first.
 
