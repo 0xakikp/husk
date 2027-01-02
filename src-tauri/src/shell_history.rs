@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 use std::env;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
 const MAX_HISTORY_ENTRIES: usize = 10_000;
@@ -23,28 +23,74 @@ pub struct HistoryEntry {
     timestamp: Option<u64>,
 }
 
-fn resolve_home() -> Option<PathBuf> {
-    dirs::home_dir()
+/// The saved history file to read. `None` means nothing has been saved yet, as
+/// in a new account, which is not a failure. Something in a history file's
+/// place that cannot be read as one is an error when no other file is found.
+fn resolve_histfile(
+    configured: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
+    let mut problem = home.is_none().then(|| "no home folder found".to_string());
+    let defaults = home
+        .iter()
+        .flat_map(|home| [".zsh_history", ".bash_history"].map(|name| home.join(name)));
+    for path in configured
+        .filter(|path| path.is_absolute())
+        .into_iter()
+        .chain(defaults)
+    {
+        match std::fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => return Ok(Some(path)),
+            Ok(meta) if meta.is_dir() => problem = Some("shell history is a folder".to_string()),
+            // A link to /dev/null is how people turn saved history off.
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => problem = Some(error.to_string()),
+        }
+    }
+    problem.map_or(Ok(None), Err)
 }
 
-fn resolve_histfile(home_dir: Option<&str>) -> Option<PathBuf> {
-    if let Ok(p) = env::var("HISTFILE") {
-        let pb = PathBuf::from(p);
-        if pb.is_absolute() && pb.is_file() {
-            return Some(pb);
+fn read_saved_history(
+    configured: Option<PathBuf>,
+    home: Option<PathBuf>,
+    limit: usize,
+) -> Result<Vec<HistoryEntry>, String> {
+    let Some(histfile) = resolve_histfile(configured, home)? else {
+        return Ok(Vec::new());
+    };
+    let mut file = std::fs::File::open(&histfile).map_err(|e| e.to_string())?;
+    let (bytes, truncated) =
+        read_history_tail(&mut file, MAX_HISTORY_BYTES).map_err(|e| e.to_string())?;
+    let data = String::from_utf8_lossy(&bytes);
+    let format = match histfile.file_name().and_then(|name| name.to_str()) {
+        Some(".zsh_history") => HistoryFormat::Zsh,
+        Some(".bash_history") => HistoryFormat::Bash,
+        _ if data.lines().any(|line| parse_zsh_header(line).is_some()) => HistoryFormat::Zsh,
+        _ => HistoryFormat::Auto,
+    };
+    if format == HistoryFormat::Zsh {
+        let bytes = unmetafy(&bytes);
+        let data = String::from_utf8_lossy(&bytes);
+        return Ok(parse_history_format(&data, truncated, limit, format));
+    }
+    Ok(parse_history_format(&data, truncated, limit, format))
+}
+
+/// Zsh writes some bytes of non-ASCII text as 0x83 followed by the byte with
+/// bit 5 flipped ("metafied"). Undone, so a recalled command is the one that
+/// was typed rather than a garbled copy of it.
+fn unmetafy(bytes: &[u8]) -> Vec<u8> {
+    const META: u8 = 0x83;
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut bytes = bytes.iter().copied();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            META => out.extend(bytes.next().map(|next| next ^ 0x20)),
+            _ => out.push(byte),
         }
     }
-    let home = home_dir
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .or_else(resolve_home)?;
-    for name in [".zsh_history", ".bash_history"] {
-        let p = home.join(name);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
+    out
 }
 
 #[tauri::command]
@@ -60,18 +106,11 @@ pub async fn pty_shell_history(
     }
     // Opening a large history file must not block Tauri's event-loop thread.
     tauri::async_runtime::spawn_blocking(move || {
-        let histfile =
-            resolve_histfile(home_dir.as_deref()).ok_or("no shell history file found")?;
-        let mut file = std::fs::File::open(&histfile).map_err(|e| e.to_string())?;
-        let (bytes, truncated) =
-            read_history_tail(&mut file, MAX_HISTORY_BYTES).map_err(|e| e.to_string())?;
-        let data = String::from_utf8_lossy(&bytes);
-        let format = match histfile.file_name().and_then(|name| name.to_str()) {
-            Some(".zsh_history") => HistoryFormat::Zsh,
-            Some(".bash_history") => HistoryFormat::Bash,
-            _ => HistoryFormat::Auto,
-        };
-        Ok(parse_history_format(&data, truncated, limit, format))
+        let home = home_dir
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir())
+            .or_else(dirs::home_dir);
+        read_saved_history(env::var("HISTFILE").ok().map(PathBuf::from), home, limit)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -275,6 +314,117 @@ mod tests {
 
     fn commands(entries: &[HistoryEntry]) -> Vec<&str> {
         entries.iter().map(|entry| entry.command.as_str()).collect()
+    }
+
+    /// A synthetic home folder, removed afterwards.
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new(name: &str) -> Self {
+            let path = env::temp_dir().join(format!(
+                "glyph-shell-history-test-{}-{name}",
+                std::process::id()
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn file(&self, name: &str, data: impl AsRef<[u8]>) -> PathBuf {
+            let path = self.0.join(name);
+            std::fs::write(&path, data).unwrap();
+            path
+        }
+
+        fn read(&self, configured: Option<PathBuf>) -> Result<Vec<HistoryEntry>, String> {
+            read_saved_history(configured, Some(self.0.clone()), 10)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_shell_that_has_not_saved_history_yet_is_empty_not_an_error() {
+        let home = Home::new("fresh");
+        assert_eq!(home.read(None), Ok(Vec::new()));
+        assert_eq!(
+            home.read(Some(home.0.join("not-written-yet"))),
+            Ok(Vec::new())
+        );
+        home.file(".zsh_history", "");
+        assert_eq!(home.read(None), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_folder_in_place_of_the_history_file_is_an_error_unless_another_file_is_found() {
+        let home = Home::new("folder");
+        std::fs::create_dir(home.0.join(".zsh_history")).unwrap();
+        assert!(home.read(None).is_err());
+        home.file(".bash_history", "pwd\n");
+        assert_eq!(commands(&home.read(None).unwrap()), ["pwd"]);
+    }
+
+    #[test]
+    fn an_unknown_home_is_an_error_unless_the_configured_file_is_found() {
+        let home = Home::new("unknown");
+        assert!(read_saved_history(None, None, 10).is_err());
+        let configured = home.file("history", "pwd\n");
+        let entries = read_saved_history(Some(configured), None, 10).unwrap();
+        assert_eq!(commands(&entries), ["pwd"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_file_that_cannot_be_opened_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = Home::new("denied");
+        let file = home.file(".zsh_history", "pwd\n");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads any file, so there is nothing to refuse.
+        if std::fs::File::open(&file).is_err() {
+            assert!(home.read(None).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn history_turned_off_through_dev_null_is_empty_not_an_error() {
+        let home = Home::new("off");
+        std::os::unix::fs::symlink("/dev/null", home.0.join(".zsh_history")).unwrap();
+        assert_eq!(home.read(None), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn the_configured_file_comes_first_and_undecodable_bytes_are_not_an_error() {
+        let home = Home::new("configured");
+        home.file(".zsh_history", "ls\n");
+        let configured = home.file("history", b": 100:0;echo \xff\n: 200:0;pwd\n");
+        assert_eq!(
+            commands(&home.read(Some(configured)).unwrap()),
+            ["pwd", "echo \u{fffd}"]
+        );
+        assert_eq!(commands(&home.read(None).unwrap()), ["ls"]);
+    }
+
+    #[test]
+    fn zsh_escaped_bytes_read_back_as_the_command_that_was_typed() {
+        let home = Home::new("metafied");
+        // "à" is C3 A0; zsh stores the A0 as 83 80.
+        let stored = b": 100:0;echo \xc3\x83\x80 la carte\n";
+        home.file(".zsh_history", stored);
+        assert_eq!(commands(&home.read(None).unwrap()), ["echo à la carte"]);
+        let configured = home.file("history", stored);
+        assert_eq!(
+            commands(&home.read(Some(configured)).unwrap()),
+            ["echo à la carte"]
+        );
+        // Bash does not escape: "Ã" really is C3 83.
+        let bash = Home::new("not-metafied");
+        bash.file(".bash_history", "echo Ã\n");
+        assert_eq!(commands(&bash.read(None).unwrap()), ["echo Ã"]);
     }
 
     #[test]
