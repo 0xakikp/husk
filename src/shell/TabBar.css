@@ -110,14 +110,20 @@
   outline-offset: -3px;
 }
 .husk-tab-main:focus-visible { outline: none; }
-.husk-tab-color-spine { right: 12px; left: 12px; }
-.husk-tab-chip[data-tab-color="true"][data-active-tab="true"] .husk-tab-color-spine { box-shadow: none; }
-/* Leading icons name the tab's kind in its feature's hue (glyph.css, semantic
-   colour): Ask Glyph mint, files blue, a remote shell cyan; terminals,
-   previews and Settings slate. Quiet at rest and full on hover or when
-   active, as on the rail; the accent stays on the active tab's short
-   indicator. A colour the user gave a tab wins. The strip's menu lists each
-   tab with the same icon at its full hue. */
+/* A saved colour identifies the tab whether selected or inactive. Keep the
+   pure colour beside the kind icon, apart from running/dirty dots and the
+   selection surface. It occupies no title or close-button space. */
+.husk-tab-color-mark {
+  position: absolute;
+  inset-inline-start: 5px;
+  top: calc(50% - 5px);
+  width: 2px;
+  height: 10px;
+  border-radius: var(--glyph-radius-round);
+  background: var(--tab-color);
+  pointer-events: none;
+}
+/* Kind icons follow the feature's hue; an explicit tab colour wins. */
 .husk-tab-chip,
 .husk-tab-menu-item {
   --tab-hue: var(--glyph-icon-strong, var(--text-strong));
@@ -130,7 +136,7 @@
   --tab-rest: color-mix(in srgb, var(--tab-hue) var(--glyph-hue-quiet, 62%), var(--glyph-icon-neutral, var(--text-muted)));
 }
 .husk-tab-chip[data-tab-color="true"] {
-  --tab-hue: color-mix(in srgb, var(--tab-color) 70%, var(--text-muted));
+  --tab-hue: color-mix(in srgb, var(--tab-color) 56%, var(--text-strong));
   --tab-rest: var(--tab-hue);
 }
 :is(.husk-tab-chip, .husk-tab-rename) .tab-identity-icon {
@@ -219,7 +225,7 @@
   .husk-tab-chip .husk-tab-close { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .husk-tab-chip, .husk-tab-color-spine { transition: none; animation: none; }
+  .husk-tab-chip { transition: none; animation: none; }
 }
 
 .husk-tab-panes { flex: 0 0 auto; color: var(--text-muted); }
@@ -272,4 +278,90 @@
 .husk-tab-bar.husk-tab-bar-focus-mac { padding-left: 88px; }
 @media (prefers-reduced-motion: reduce) {
   .husk-tab-action { transition: none; }
+}
+
+/* Inside the workspace well, the strip has its own material and rounded
+   ends. Focus Mode replaces this row with the native drag region. */
+:root[data-glyph] .husk-tab-bar:not([data-focus-mode]) {
+  --tab-strip-height: calc(var(--glyph-control-md) + var(--glyph-space-2));
+  --tab-selected-surface: color-mix(in srgb, var(--glyph-text) 16%, var(--glyph-raised));
+  align-self: stretch;
+  flex-basis: var(--tab-strip-height);
+  width: auto;
+  height: var(--tab-strip-height);
+  margin: var(--glyph-space-2) var(--glyph-space-2) 2px;
+  padding: 2px;
+  gap: var(--glyph-space-1);
+  border: var(--glyph-border-width) solid var(--glyph-edge);
+  border-radius: var(--glyph-radius-lg);
+  background: var(--glyph-island-nav, var(--glyph-surface));
+  box-shadow: var(--glyph-island-lift, none);
+  font-size: var(--glyph-type-row);
+}
+:root[data-glyph][data-density="compact"] .husk-tab-bar:not([data-focus-mode]) {
+  margin-top: 6px;
+}
+:root[data-glyph="light"] .husk-tab-bar:not([data-focus-mode]) {
+  --tab-selected-surface: var(--glyph-raised);
+}
+:root[data-glyph] :is(.husk-tab-chip, .husk-tab-rename) {
+  /* Leave the same inset on all four sides of the selected surface. */
+  height: calc(var(--tab-strip-height) - 6px);
+  border-radius: var(--glyph-radius-md);
+  font-size: var(--glyph-type-row);
+}
+:root[data-glyph] .husk-tab-chip {
+  isolation: isolate;
+  transition: color var(--glyph-change) var(--glyph-ease),
+    background-color var(--glyph-change) var(--glyph-ease);
+}
+/* Crossfade only the lifted material. Its siblings, the title and the
+   terminal keep their bounds while selection moves. */
+:root[data-glyph] .husk-tab-chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--tab-selected-surface);
+  box-shadow: inset 0 0 0 1px var(--glyph-edge), inset 0 1px 0 var(--glyph-edge);
+  opacity: 0;
+  transform: scale(.98);
+  transition: opacity var(--glyph-change) var(--glyph-ease),
+    transform var(--glyph-change) var(--glyph-ease);
+  pointer-events: none;
+}
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"] {
+  background: transparent;
+  color: var(--text-strong);
+  font-weight: var(--glyph-weight-medium);
+}
+:root[data-glyph] .husk-tab-chip[data-active-tab="true"]::before {
+  opacity: 1;
+  transform: none;
+}
+:root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }
+:root[data-glyph] .husk-tab-bar .husk-tab-new,
+:root[data-glyph] .husk-tab-bar .husk-tab-overflow,
+:root[data-glyph] .husk-tab-action {
+  height: var(--glyph-control-md);
+  border-radius: var(--glyph-radius-sm);
+  font-size: var(--glyph-type-row);
+  transition: background-color var(--glyph-change) var(--glyph-ease),
+    color var(--glyph-change) var(--glyph-ease);
+}
+:root[data-glyph] .husk-tab-bar .husk-tab-new {
+  flex-basis: var(--glyph-control-md);
+  width: var(--glyph-control-md);
+}
+:root[data-glyph] .husk-tab-bar .husk-tab-overflow { font-size: var(--glyph-type-small); }
+:root[data-glyph] :is(.husk-tab-actions, .husk-tab-actions-reserve) { gap: var(--glyph-space-1); }
+:root[data-glyph] .husk-tab-action[aria-pressed="true"] {
+  background: var(--glyph-selection);
+  color: var(--chrome-accent);
+}
+@media (forced-colors: active) {
+  :root[data-glyph] .husk-tab-chip[data-active-tab="true"]::before {
+    border: 1px solid Highlight;
+  }
 }

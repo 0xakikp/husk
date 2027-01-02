@@ -14,6 +14,7 @@
   --glyph-radius-sm: 6px;   /* compact controls: buttons, fields, rows, tabs */
   --glyph-radius-md: 8px;   /* secondary surfaces: code blocks, inner cards, tooltips */
   --glyph-radius-lg: 12px;  /* floating cards: menus, popovers, notifications, dialogs */
+  --glyph-island-radius: 14px; /* exterior workspace surfaces */
   --glyph-radius-xl: 16px;  /* prominent composers */
   --glyph-radius-round: 999px;
 

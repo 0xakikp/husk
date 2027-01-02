@@ -29,7 +29,7 @@ describe("Pitch Black surface tokens", () => {
     expect(luminance(resolve("--text-strong"))).toBeLessThan(luminance("#f2f5f8"));
     expect(luminance(resolve("--border"))).toBeLessThan(luminance("#262b31"));
     expect(tokens["--pitch-selection"]).toBe("color-mix(in srgb, var(--chrome-accent) 8%, var(--bg))");
-    expect(css).toContain('.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine');
+    expect(css).toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{\s*--tab-selected-surface: color-mix\(in srgb, var\(--text\) 13%, var\(--bg\)\);/);
     expect(css).not.toMatch(/box-shadow|text-shadow|filter|animation|--accent\s*:/);
     expect(css).not.toContain(".files-entry-name");
   });

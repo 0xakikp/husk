@@ -2,11 +2,9 @@
  *  into More by its geometry), SidebarHost (the compact overlay starts where
  *  the rail ends) and their CSS, which SidebarRail.test.ts keeps in step.
  *
- *  The rail is one floating card, 48px wide: 40px targets inside a hairline
- *  and 3px of padding, so the card's 12px corner stays concentric with the
- *  targets' 8px. It sits the surface gap (--glyph-surface-gap) from the window
- *  edge, and the same gap from the well while the sidebar is hidden. */
-export const RAIL_WIDTH = 48;
+ *  The dock is 52px wide: a 38px circle with 6px of padding and a
+ *  hairline on either side. */
+export const RAIL_WIDTH = 52;
 export const RAIL_GAP = 8;
 /** Where the sidebar panel starts: the gap before the rail, then the rail. */
 export const RAIL_EDGE = RAIL_GAP + RAIL_WIDTH;

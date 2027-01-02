@@ -63,7 +63,7 @@ it("lines the Files tree's columns up with the Working Set's and every sidebar's
   expect(set).toMatch(/\.working-set-group-head \{[^}]*padding: 0 29px 0 var\(--glyph-side-row-pad-inline, 6px\);/);
   expect(rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header")).toContain("padding: 3px var(--glyph-space-2) 3px calc(var(--glyph-space-2) + var(--glyph-side-row-pad-inline));");
   expect(rule(shell, ":root[data-glyph] .precision-sidebar-body .panel-header")).toContain("padding-left: var(--glyph-side-row-pad-inline);");
-  expect(rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity")).toContain("padding: 0 10px 0 8px;");
+  expect(rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-identity")).toContain("padding: 0 10px 0 8px;");
   expect(rule(host, ".workspace-identity")).toContain("padding: 12px 12px 8px calc(var(--glyph-space-2, 8px) + var(--glyph-side-row-pad-inline, 6px));");
 });
 
@@ -102,7 +102,7 @@ it("speaks in one sentence-case heading voice in every sidebar view", () => {
   const title = rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header-title");
   expect(title).toContain("font-size: var(--glyph-type-small);");
   expect(title).toContain("font-weight: var(--glyph-weight-strong);");
-  const capsule = rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-title");
+  const capsule = rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-title");
   expect(capsule).toContain("font-size: var(--glyph-type-small);");
   expect(capsule).toContain("font-weight: var(--glyph-weight-strong);");
   expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tabs > .session-outline-tab")).toContain("font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);");

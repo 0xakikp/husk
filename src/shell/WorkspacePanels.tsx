@@ -3,7 +3,7 @@ import { closeContextInspector, useContextInspectorOpen } from "../workspace/con
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { TerminalStack } from "../TerminalStack";
 import { FailureStrip } from "../terminal/FailureStrip";
@@ -23,7 +23,7 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { toast } from "../toast";
 import { lazyPanel } from "./lazy";
 import { BRAND } from "@/brand/brand";
-import { WorkspaceDock } from "./WorkspaceDock";
+import { WorkspaceDock, WorkspaceToolTab } from "./WorkspaceDock";
 import { PersistentEditor } from "./PersistentEditor";
 import { NotesEditorControls, NotesOpenTabs } from "../notes/NotesEditorChrome";
 import { getFileState } from "../editor/dirtyStore";
@@ -320,16 +320,18 @@ export function WorkspacePanels({
           "Docker",
         )
       : contextOpen
-        ? <ContextPanel onClose={() => { closeContextInspector(); if (activeKind === "term") focusActiveTerminal(); }} />
+        ? <ContextPanel />
         : null;
 
   return (
     <div
       ref={workspaceRef}
+      data-dock-visible={showDock || undefined}
+      data-dock-column={showDock && dockContainerRef === workspaceRef || undefined}
       className="precision-panels flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       {/* The layers, and a preview beside them (PreviewWorkspace). */}
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="workspace-primary-view flex min-h-0 min-w-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1">
         {/* Terminal layer */}
         <div
@@ -344,8 +346,8 @@ export function WorkspacePanels({
           data-workspace-layer aria-hidden={activeKind !== "term"}
         >
           <div className="precision-surface-row relative flex min-h-0 min-w-0 flex-1 flex-row">
-            <div ref={terminalColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <div ref={terminalColumnRef} data-dock-column={showDock && dockContainerRef === terminalColumnRef || undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="workspace-primary-view relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <ErrorBoundary
                 fallback={
                   <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
@@ -402,8 +404,8 @@ export function WorkspacePanels({
                the editor here while the terminal had it on the right — the same
                panel in two places depending on which tab you were on. */
             <div className="precision-surface-row relative flex h-full w-full flex-row">
-              <div ref={fileColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+              <div ref={fileColumnRef} data-dock-column={showDock && dockContainerRef === fileColumnRef || undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="workspace-primary-view flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
                   {fullTabNote && <div className="notes-full-tab-header"><NotesEditorControls notes={notesDock} path={fullTabNote.path} fullTab onMove={() => onOpenNote(fullTabNote.path, fullTabNote.name, undefined, "panel")} /></div>}
                   <div ref={fullEditorRef} className="min-h-0 flex-1 overflow-hidden" />
                 </div>
@@ -555,12 +557,25 @@ export function WorkspacePanels({
         />
       </Suspense>}
       {hasDock && <PersistentEditor targetRef={dockTargetRef} layout="contents">
-        <WorkspaceDock containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped }) => <>
+        <WorkspaceDock containerRef={dockContainerRef} terminalRoot={activeKind === "term" ? activeRoot ?? fileRoot : fileRoot} collapsed={dockCollapsed} onCollapsedChange={setDockCollapsed} onExpandedChange={setDockExpanded} onUserCollapse={() => { if (activeKind === "term") focusActiveTerminal(); }} header={({ cramped, expanded }) => <>
           <div className="workspace-tool-tabs" data-with-note={activeDockTab === "notes"} role="group" aria-label="Workspace tools">
-          {notesDock.activePath && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "notes"} onClick={() => selectDockTab("notes")}>Notes</button>}
-          {logsLeafId !== null && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "logs"} onClick={() => selectDockTab("logs")}>Logs</button>}
-          {hasDetails && <button type="button" className="workspace-tool-tab" aria-pressed={activeDockTab === "details"} onClick={() => selectDockTab("details")}>{selectedK8sResource ? "Kubernetes" : selectedDockerResource ? "Docker" : "Context"}</button>}
+            {notesDock.activePath && <WorkspaceToolTab label="Notes" selected={activeDockTab === "notes"} onClick={() => selectDockTab("notes")} />}
+            {logsLeafId !== null && <WorkspaceToolTab label="Logs" selected={activeDockTab === "logs"} onClick={() => selectDockTab("logs")} />}
+            {hasDetails && <WorkspaceToolTab
+              label={selectedK8sResource ? "Kubernetes" : selectedDockerResource ? "Docker" : "Context"}
+              selected={activeDockTab === "details"}
+              onClick={() => selectDockTab("details")}
+            />}
           </div>
+          {expanded && activeDockTab === "details" && !hasResource && contextOpen && <>
+            <span className="workspace-dock__context">Focused pane, conversation and project · from this device only</span>
+            <button
+              type="button" className="workspace-dock__close panel-header-action" aria-label="Close context" title="Close context"
+              onClick={() => { closeContextInspector(); if (activeKind === "term") focusActiveTerminal(); }}
+            >
+              <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </>}
           {activeDockTab === "notes" && notesDock.activePath && <NotesEditorControls notes={notesDock} path={notesDock.activePath} cramped={cramped} onClose={() => closeDockNote(notesDock.activePath!)} onMove={() => {
             const file = notesDock.files.find((item) => item.path === notesDock.activePath)!;
             onOpenNote(file.path, file.name, undefined, "tab");

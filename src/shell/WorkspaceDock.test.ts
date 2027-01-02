@@ -419,21 +419,22 @@ it("draws its header with no band and no rule: the tool tabs and the toggle on t
   expect(header).toContain("background: transparent;");
   expect(css).not.toMatch(/\.workspace-dock__header\s*\{[^}]*\bborder(?:-[a-z]+)*\s*:/);
   expect(css).not.toMatch(/\.workspace-dock\[data-expanded="true"\] \.workspace-dock__header/);
-  // The active tool keeps its underline (NotesEditorChrome.css), so it is never marked by colour alone.
-  expect(readFileSync(resolve("src/notes/NotesEditorChrome.css"), "utf8")).toContain('.workspace-tool-tab[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }');
+  const selected = css.match(/\.workspace-tool-tab\[aria-pressed="true"\]\s*\{([^}]+)\}/)![1];
+  expect(selected).toContain("background: var(--shell-capsule, var(--glyph-capsule));");
+  expect(selected).toContain("font-weight: var(--glyph-weight-strong);");
+  expect(selected).not.toContain("border-bottom");
+  expect(css).toMatch(/@media \(forced-colors: active\) \{\s*\.workspace-tool-tab\[aria-pressed="true"\] \{ border: 1px solid Highlight;/);
 });
 
-it("starts its tab labels on the inset every page's header starts on", () => {
+it("aligns the tool glyphs with the page content and keeps all tool names reachable", () => {
   const read = (path: string) => readFileSync(resolve(path), "utf8");
-  // The header's padding plus a tab's: --glyph-space-1 + --glyph-space-2 = --glyph-space-3.
-  expect(read("src/shell/WorkspaceDock.css")).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0 var\(--glyph-space-1\)/);
-  expect(read("src/notes/NotesEditorChrome.css")).toMatch(/\.workspace-tool-tab\s*\{[^}]*padding: 0 var\(--glyph-space-2\)/);
-  // The Context page's capsule stands its icon there: the head's 4px and the capsule's own 8px.
-  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-head\s*\{[^}]*min-height: 40px;[^}]*padding: 6px var\(--glyph-space-1\);/);
-  expect(read("src/shell/GlyphCarbonShell.css")).toMatch(/\.context-panel\) \.panel-header-identity \{[^}]*padding: 0 10px 0 8px;/);
+  const dock = read("src/shell/WorkspaceDock.css");
+  // Header padding plus capsule padding puts the first glyph on the page inset.
+  expect(dock).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0 var\(--glyph-space-1\)/);
+  expect(dock).toMatch(/\.workspace-tool-tab\s*\{[^}]*padding: 0 var\(--glyph-space-2\)/);
+  expect(dock).toMatch(/\.workspace-tool-tabs\s*\{[^}]*overflow-x: auto/);
+  expect(read("src/shell/ContextPanel.css")).toMatch(/\.context-panel-body\s*\{[^}]*padding: 10px var\(--glyph-space-3\)/);
   expect(read("src/terminal/TerminalLogs.css")).toMatch(/\.terminal-logs \.terminal-logs-header[^{]*\{\s*padding-inline: var\(--glyph-space-3\)/);
   expect(read("src/kubernetes/kubernetes.css")).toMatch(/\.k8s-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
   expect(read("src/docker/docker.css")).toMatch(/\.docker-header\s*\{[^}]*padding: 7px var\(--glyph-space-3\)/);
-  // The tabs fill the header, so the active tab's rule rests on its edge.
-  expect(read("src/notes/NotesEditorChrome.css")).toMatch(/\.workspace-tool-tabs\s*\{[^}]*align-self: stretch/);
 });

@@ -6,21 +6,16 @@
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--glyph-radius-sm);
-  background: var(--bg);
+  border: 1px solid var(--shell-edge, var(--border));
+  border-radius: var(--glyph-island-radius);
+  background: var(--glyph-island-panel);
+  box-shadow: var(--glyph-island-lift);
   color: var(--text);
   /* Height must never animate: every intermediate frame would refit xterm. */
   transition: none;
   container-type: inline-size;
 }
 
-/* One inset for the dock: its header's padding plus a tool tab's puts each
-   tab label on the same edge as the first line of every page below it (the
-   Logs, Context, Kubernetes and Docker headers start at --glyph-space-3).
-   A docked panel's header has no band and no rule (GlyphCarbonShell.css,
-   "Docked panel headers"): the tool tabs and the toggle sit on the dock's own
-   surface, the active tab marked by its underline. */
 .workspace-dock__header {
   display: flex;
   flex: 0 0 30px;
@@ -41,8 +36,64 @@
   overflow: hidden;
 }
 
-/* The dock's one control: a slate chevron on the control scale, brightening
-   on the pointer's action tone; focus is the shared ring (glyph.css). */
+/* Keep the complete control names in the scrollable group, including beside
+   Notes' editor actions in narrow docks. */
+.workspace-tool-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--glyph-space-1);
+  min-width: 46px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.workspace-tool-tabs[data-with-note="true"] { max-width: 40%; }
+.workspace-tool-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--glyph-icon-gap);
+  height: var(--glyph-control-sm);
+  padding: 0 var(--glyph-space-2);
+  border: 0;
+  border-radius: var(--glyph-radius-round);
+  background: transparent;
+  color: var(--glyph-secondary);
+  font: var(--glyph-weight-medium) var(--glyph-type-small)/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.workspace-tool-tab svg { flex: none; color: var(--glyph-icon-neutral); }
+.workspace-tool-tab [data-hue="notes"] { color: var(--glyph-hue-notes); }
+.workspace-tool-tab [data-hue="connect"] { color: var(--glyph-hue-connect); }
+.workspace-tool-tab[aria-pressed="true"] {
+  background: var(--shell-capsule, var(--glyph-capsule));
+  box-shadow: var(--glyph-capsule-edge);
+  color: var(--glyph-text);
+  font-weight: var(--glyph-weight-strong);
+}
+@media (forced-colors: active) {
+  .workspace-tool-tab[aria-pressed="true"] { border: 1px solid Highlight; }
+}
+.workspace-dock__context {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: var(--glyph-space-2);
+  overflow: hidden;
+  color: var(--glyph-secondary);
+  font-size: var(--glyph-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-dock__close {
+  margin-inline-start: auto;
+  color: var(--glyph-icon-neutral);
+}
+@container (max-width: 340px) {
+  .workspace-dock__context { display: none; }
+}
+
 .workspace-dock__toggle {
   display: inline-flex;
   flex: 0 0 auto;

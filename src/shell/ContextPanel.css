@@ -1,27 +1,8 @@
 /* Adaptive contextual inspector (Phase 08B). Calm sections, no cards. */
 .context-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-/* A docked panel's header (PanelHeader; GlyphCarbonShell.css "Docked panel
-   headers"): no band or rule, in the height it had (40px). The capsule's icon
-   stands on the dock's inset (--glyph-space-3) that every page below and the
-   dock's tab labels start on, its left edge the capsule's 8px before it; the
-   close control ends on the dock toggle's edge. */
-.context-panel-head {
-  display: flex;
-  align-items: center;
-  gap: var(--glyph-space-2);
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: 6px var(--glyph-space-1);
-  border-bottom: 0;
-  background: transparent;
-}
-.context-panel-close { color: var(--glyph-icon-neutral, var(--muted-foreground)); }
-@media (hover: hover) {
-  .context-panel-close:hover { color: var(--glyph-icon-strong, var(--foreground)); }
-}
 .context-panel-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 6px 28px;
   min-height: 0;
   overflow-y: auto;

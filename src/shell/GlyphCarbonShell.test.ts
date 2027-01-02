@@ -42,12 +42,14 @@ it("uses the Glyph motion and size tokens instead of new timings", () => {
   for (const rule of rules) for (const match of rule.body.matchAll(/box-shadow:\s*([^;]+);/g)) {
     if (match[1] === "var(--glyph-capsule-edge)") {
       for (const selector of rule.selectors) expect(selector).toMatch(/ \.panel-header-identity$| \.composer-title$/);
+    } else if (match[1] === "var(--glyph-island-lift)") {
+      expect(rule.selectors).toEqual([`${SCOPE}.precision-content`]);
     } else expect(match[1]).toMatch(/^inset (?:0 -2px 0|2px 0 0) var\(--chrome-accent\)$/);
   }
 });
 
 describe("Docked panel headers · the Floating Capsule", () => {
-  const DOCKED = ":root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel)";
+  const DOCKED = ":root[data-glyph] :is(.precision-sidebar-body, .session-outline)";
   const body = (selector: string) => rules.filter(rule => rule.selectors.includes(selector)).map(rule => rule.body).join("\n");
   const declarations = (text: string) => text.split(";").map(part => part.trim()).filter(Boolean);
 
@@ -147,12 +149,12 @@ it("parts the rail, the sidebar, the well and the contextual panel by one shell 
   expect(outline).toMatch(/\.session-outline-resize \{[^}]*left: calc\(-1 \* \(var\(--shell-gap, var\(--glyph-space-2\)\) \+ var\(--glyph-border-width\)\)\);[^}]*width: var\(--shell-gap/);
   // The well keeps no margin of its own, only its corner and (where needed) its edge.
   const well = rules.find((rule) => rule.selectors.includes(`${SCOPE}.precision-content`))!.body;
-  expect(well).toMatch(/margin: 0;[\s\S]*border: var\(--glyph-border-width\) solid var\(--shell-well-edge, transparent\);[\s\S]*border-radius: var\(--glyph-radius-lg\);/);
-  // One corner family: the sidebar and contextual panels take the well's, inside a hairline, with no shadow.
+  expect(well).toMatch(/margin: 0;[\s\S]*border: var\(--glyph-border-width\) solid var\(--shell-well-edge, transparent\);[\s\S]*border-radius: var\(--glyph-island-radius\);/);
+  // One corner family: the sidebar and contextual panels take the well's, with the same border and lift.
   for (const panel of [host.match(/\n\.precision-sidebar-panel \{([^}]*)\}/)![1], outline.match(/\n\.session-outline \{([^}]*)\}/)![1]]) {
-    expect(panel).toContain("border-radius: var(--glyph-radius-lg);");
+    expect(panel).toContain("border-radius: var(--glyph-island-radius);");
     expect(panel).toMatch(/border: var\(--glyph-border-width(?:, 1px)?\) solid var\(--shell-edge, var\(--glyph-edge-faint\)\);/);
-    expect(panel).not.toMatch(/box-shadow/);
+    expect(panel).toContain("box-shadow: var(--glyph-island-lift);");
   }
   // The hairlines: faint where a panel meets the chrome, none on Carbon's and
   // Graphite's well (its canvas differs), firmer where the tones are one.

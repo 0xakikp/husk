@@ -1,9 +1,4 @@
-/* Session outline (CORE `.outline`, design/core/core.css): the contextual
-   panel, a quiet column the shell gap right of the well (Precision.css), on
-   the chrome's own surface, so a hairline gives it its edge, with the well's
-   large corner. Shape, spacing, edges and focus come from geometry.css;
-   materials from glyph.css, so Carbon, Graphite, Pitch Black and Light each
-   supply their own. It is not a floating surface, so it casts no shadow. */
+/* The outline shares its frame and material with the workspace sidebar. */
 .session-outline {
   position: relative;
   display: flex;
@@ -13,8 +8,9 @@
   min-height: 0;
   box-sizing: border-box;
   border: var(--glyph-border-width) solid var(--shell-edge, var(--glyph-edge-faint));
-  border-radius: var(--glyph-radius-lg);
-  background: var(--chrome-surface, var(--bg-2));
+  border-radius: var(--glyph-island-radius);
+  background: var(--glyph-island-panel);
+  box-shadow: var(--glyph-island-lift);
   color: var(--text);
   font: var(--glyph-type-row, 13px)/1.45 var(--font-sans);
   animation: session-outline-enter var(--glyph-panel, 220ms) var(--glyph-ease, ease-out) both;

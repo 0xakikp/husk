@@ -464,38 +464,49 @@ it("sizes tabs to one shared width that compresses to a readable minimum, with c
   const copy = css.slice(css.lastIndexOf('.husk-tab-chip[data-pinned="true"] .husk-tab-label::after {')).split("}")[0];
   for (const declaration of ["content: attr(data-label)", "height: 0", "visibility: hidden"]) expect(copy).toContain(declaration);
   expect(css).not.toMatch(/(^|\n)\.husk-tab-label::after/);
-  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
-  // The copy and the active tab share the medium weight (geometry.css type).
-  expect(shell).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }");
-  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: var\(--glyph-weight-medium\);/);
-  // Chips fill the bar less its top padding in either density, never more.
-  expect(shell.match(/height: calc\(var\(--glyph-tab\) - 5px\);/g)).toHaveLength(2);
-  expect(shell).toMatch(/:root\[data-glyph\] \.husk-tab-bar \{[^}]*padding: 5px 9px 0;/);
+  expect(css).toContain(":root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }");
+  expect(css).toMatch(/:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\] \{[^}]*font-weight: var\(--glyph-weight-medium\);/);
+  // Both the rename field and the chip fit inside the border and padding in both densities.
+  expect(rule(":root[data-glyph] :is(.husk-tab-chip, .husk-tab-rename)")).toContain("height: calc(var(--tab-strip-height) - 6px)");
 });
 
-it("selects a tab with a surface that joins the well and a short accent indicator above the label, in every appearance", () => {
-  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
-  const active = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip[data-active-tab="true"] {')).split("}")[0];
-  // Halfway between the well (--bg) and the chrome surface: the tab runs into the content
-  // below without the bare canvas's near-black notch against the lifted bar, and without
-  // an accent block; the chosen accent shows only on the indicator.
-  expect(active).toContain("background: color-mix(in srgb, var(--bg) 50%, var(--chrome-surface));");
-  expect(active).not.toMatch(/background: var\(--bg\);|--chrome-accent/);
-  // No full-width underline. The indicator is a short accent cap every chip carries, shown on
-  // the selected one through one restrained transition on the shared timing.
-  expect(shell).not.toMatch(/data-active-tab="true"\][^{]*\{[^}]*box-shadow: inset 0 -2px 0/);
-  const cap = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip:not([data-tab-color="true"])::before {')).split("}")[0];
+it("insets the strip inside the well and fades the selected surface without moving labels or terminal geometry", () => {
+  const css = readFileSync(resolve("src/shell/TabBar.css"), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0];
+  const bar = rule(":root[data-glyph] .husk-tab-bar:not([data-focus-mode])");
   for (const declaration of [
-    "top: 1px", "left: 15px", "width: 17px", "height: 2px", "background: var(--chrome-accent)", "opacity: 0", "transform: scaleX(.6)",
+    "margin: var(--glyph-space-2) var(--glyph-space-2) 2px", "width: auto", "height: var(--tab-strip-height)",
+    "padding: 2px", "border-radius: var(--glyph-radius-lg)", "background: var(--glyph-island-nav",
+  ]) expect(bar).toContain(declaration);
+  expect(rule(':root[data-glyph][data-density="compact"] .husk-tab-bar:not([data-focus-mode])')).toContain("margin-top: 6px");
+  const paper = rule(':root[data-glyph="light"] .husk-tab-bar:not([data-focus-mode])');
+  expect(paper).toContain("--tab-selected-surface: var(--glyph-raised)");
+  expect(bar).not.toContain("var(--tab-color)");
+  const material = rule(":root[data-glyph] .husk-tab-chip::before");
+  for (const declaration of [
+    "inset: 0", "border-radius: inherit", "background: var(--tab-selected-surface)", "opacity: 0",
     "opacity var(--glyph-change) var(--glyph-ease)", "transform var(--glyph-change) var(--glyph-ease)", "pointer-events: none",
-  ]) expect(cap).toContain(declaration);
-  const shown = shell.slice(shell.indexOf(':root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {')).split("}")[0];
-  expect(shown).toContain("opacity: 1");
-  expect(shown).toContain("transform: none");
-  // Pitch Black keeps its faint accent selection: its well and bar are both black.
-  const pitch = readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8");
-  expect(pitch).toMatch(/\.husk-tab-chip\[data-active-tab="true"\] \{\n  background: var\(--pitch-selection\);\n  color: var\(--text-strong\);\n\}/);
-  expect(pitch).toContain('.husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine');
+  ]) expect(material).toContain(declaration);
+  const selected = rule(':root[data-glyph] .husk-tab-chip[data-active-tab="true"]::before');
+  expect(selected).toContain("opacity: 1");
+  expect(selected).toContain("transform: none");
+  expect(css).toMatch(/@media \(forced-colors: active\) \{\s*:root\[data-glyph\] \.husk-tab-chip\[data-active-tab="true"\]::before \{\s*border: 1px solid Highlight;/);
+});
+
+it("marks the saved Ask colour independently of selection in either pinned position", async () => {
+  for (const aiPinned of [true, false]) {
+    for (const active of [{ kind: "term" as const, id: 1 }, { kind: "ai" as const }]) {
+      const props = tabBarProps({ aiOpen: true, aiColor: "border-l-red-500", aiPinned, active });
+      await act(async () => root.render(createElement(TabBar, props)));
+      const tab = container.querySelector<HTMLElement>('[role="tab"][aria-label="Ask Glyph"]')!;
+      const chip = tab.closest<HTMLElement>(".husk-tab-chip")!;
+      expect(chip.style.getPropertyValue("--tab-color")).toBe("#ef4444");
+      expect(chip.querySelector(".husk-tab-color-mark")).not.toBeNull();
+      expect(tab.getAttribute("aria-selected")).toBe(String(active.kind === "ai"));
+      expect(chip.querySelector(".husk-tab-state[data-state]")).toBeNull();
+      expect(container.querySelectorAll(".husk-tab-color-mark")).toHaveLength(1);
+    }
+  }
 });
 
 it("shows tabs in the shared visual order that ⌘1–9, Ctrl+Tab and the navigator use", async () => {
@@ -938,11 +949,11 @@ it("draws identity hues on icon colour only, keeps generic controls slate and ce
   for (const control of [".husk-tab-chip .husk-tab-close {", ".husk-tab-bar .husk-tab-new {"]) {
     expect(css.slice(css.indexOf(control)).split("}")[0]).toContain("color: var(--glyph-icon-neutral, var(--text-muted));");
   }
-  const shell = readFileSync(resolve("src/shell/GlyphCarbonShell.css"), "utf8").replace(/\r\n/g, "\n");
-  const controls = shell.slice(shell.indexOf(":root[data-glyph] .husk-tab-bar .husk-tab-new,"), shell.indexOf(":root[data-glyph] .husk-tab-actions,"));
-  expect(controls.match(/height: var\(--glyph-control-md\);/g)).toHaveLength(2);
+  const controls = css.slice(css.indexOf(":root[data-glyph] .husk-tab-bar .husk-tab-new,")).split("}")[0];
+  expect(controls).toContain(".husk-tab-bar .husk-tab-overflow,");
+  expect(controls).toContain(".husk-tab-action {");
+  expect(controls).toContain("height: var(--glyph-control-md);");
   expect(controls).not.toMatch(/margin-bottom|29px/);
-  expect(shell).not.toMatch(/\.husk-tab-trailing \{/);
 });
 
 it("ends every tab menu with the Command Center when the workspace offers it, and Recall only on the active terminal tab", async () => {

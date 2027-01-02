@@ -27,6 +27,7 @@ vi.mock("../browser/BrowserPanel", () => ({ BrowserPanel: ({ preview, placement 
   return <div data-preview={preview.id} data-placement={placement} />;
 } }));
 vi.mock("../terminal/TerminalAiComposer", () => ({ TerminalAiComposer: () => <aside data-ai>AI composer</aside> }));
+vi.mock("./ContextPanel", () => ({ ContextPanel: () => <section aria-label="Context" /> }));
 vi.mock("../terminal/TerminalLogs", () => ({ TerminalLogs: ({ onClose }: { onClose: () => void }) => <section data-logs><button onClick={onClose}>Close logs</button></section> }));
 vi.mock("../kubernetes/K8sResourceDetailPanel", () => ({ default: () => <section data-kubernetes>Pod details</section> }));
 vi.mock("../docker/DockerDetailPanel", () => ({ DockerDetailPanel: () => <section data-docker>Container details</section> }));
@@ -194,6 +195,24 @@ it("shares one dock for Notes, Logs and details outside the AI column", async ()
   await act(async () => api.open("/notes/A.md", "A.md", undefined, "tab"));
   expect(dock()).toBe(originalDock); // Resource tools remain available beside a full file editor.
   expect(host.querySelectorAll("[data-editor]")).toHaveLength(1);
+});
+
+it("keeps the Context identity, its scope and its close control together in the dock header", async () => {
+  const { openContextInspector, isContextInspectorOpen } = await import("../workspace/contextInspector");
+  const { focusActiveTerminal } = await import("../ai/terminalContext");
+  await start();
+  await act(async () => openContextInspector());
+  const header = dock().querySelector<HTMLElement>(".workspace-dock__header")!;
+  const selected = header.querySelector('button[aria-pressed="true"]')!;
+  expect(selected.textContent).toBe("Context");
+  expect(selected.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(header.textContent).toContain("Focused pane, conversation and project · from this device only");
+  const close = button("Close context");
+  expect(header.contains(close)).toBe(true);
+  expect(close.title).toBe("Close context");
+  await act(async () => close.click());
+  expect(isContextInspectorOpen()).toBe(false);
+  expect(focusActiveTerminal).toHaveBeenCalled();
 });
 
 it("offers a full tab in cramped space without replacing or remounting the terminal", async () => {

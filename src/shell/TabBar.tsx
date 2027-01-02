@@ -313,16 +313,7 @@ function TabChip({ label, title, active, onClick, onClose, onContextMenu, onDoub
           <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
         </button>
       ) : null}
-      {(active || tabColor) && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "husk-tab-color-spine pointer-events-none absolute bottom-0 rounded-full transition-[height,opacity] duration-150",
-            active ? "h-[2px] opacity-100" : "h-px opacity-45",
-          )}
-          style={{ backgroundColor: tabColor ?? "var(--chrome-accent, var(--accent))" }}
-        />
-      )}
+      {tabColor && <span aria-hidden="true" className="husk-tab-color-mark" />}
     </div>
   );
 }

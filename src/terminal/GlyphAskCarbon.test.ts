@@ -82,7 +82,7 @@ describe("Ask Glyph identity, states and type", () => {
     for (const declaration of ["min-width: 0;", "overflow: hidden;", "color: inherit;", "font: inherit;", "text-overflow: ellipsis;", "white-space: nowrap;"]) expect(name).toContain(declaration);
     // The capsule itself is the shell's, shared with every docked panel's header.
     const shell = readFileSync(new URL("../shell/GlyphCarbonShell.css", import.meta.url), "utf8");
-    expect(shell).toMatch(/:root\[data-glyph\] \.composer-header \.composer-title,\s*:root\[data-glyph\] :is\(\.precision-sidebar-body, \.session-outline, \.context-panel\) \.panel-header-identity \{[^}]*box-shadow: var\(--glyph-capsule-edge\);/);
+    expect(shell).toMatch(/:root\[data-glyph\] \.composer-header \.composer-title,\s*:root\[data-glyph\] :is\(\.precision-sidebar-body, \.session-outline\) \.panel-header-identity \{[^}]*box-shadow: var\(--glyph-capsule-edge\);/);
   });
 
   it("shows a stopped or failed reply's notice in words beside the warning mark, not as a coloured card", () => {

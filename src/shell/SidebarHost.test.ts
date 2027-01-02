@@ -131,10 +131,10 @@ it("overlays compact panels within workspace width without mounting hidden desti
   await render({ compact: true, explorerWidth: 600 });
   // The workspace less the rail card and the gap before it, the shell gap
   // after the card and the window-edge gap.
-  expect(panel().style.maxWidth).toBe("212px");
+  expect(panel().style.maxWidth).toBe("208px");
   expect(panel().style.minWidth).toBe("0");
   expect(host.querySelector('[aria-label="Resize sidebar"]')).toBeNull();
-  expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("224px");
+  expect(host.querySelector<HTMLElement>('[aria-label="Dismiss sidebar"]')?.style.width).toBe("220px");
   expect(host.querySelector(".precision-sidebar-region")?.classList.contains("is-overlay-open")).toBe(true);
   expect(lifecycle.mounted).toHaveBeenCalledExactlyOnceWith("kubernetes");
   await render({ explorerOpen: false });

@@ -65,6 +65,8 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ["--glyph-text", "--glyph-ask-panel"], ["--glyph-text", "--glyph-field"], ["--glyph-text", "--glyph-ask-code"],
   ["--glyph-secondary", "--glyph-surface"], ["--glyph-secondary", "--glyph-raised"], ["--glyph-secondary", "--glyph-ask-panel"], ["--glyph-secondary", "--glyph-field"],
   ["--glyph-placeholder", "--glyph-field"], ["--glyph-placeholder", "--glyph-raised"],
+  ["--glyph-island-selected-ink", "--glyph-island-selected"],
+  ["--glyph-secondary", "--glyph-island-panel"], ["--glyph-secondary", "--glyph-island-nav"],
   ["--glyph-chip-text", "--glyph-chip"],
   ["--glyph-text", "--glyph-capsule"], ["--glyph-secondary", "--glyph-capsule"],
   ["--glyph-accent", "--glyph-ask-panel"], ["--glyph-accent", "--glyph-selection"],
@@ -155,9 +157,9 @@ describe("Glyph appearance identity", () => {
       return token!;
     };
     const surfaces = {
-      sidebar: ground("../shell/SidebarHost.css", /\n\.precision-sidebar-panel \{[^}]*background: var\((--chrome-surface)\b/),
-      "contextual panel": ground("../outline/SessionOutline.css", /\n\.session-outline \{[^}]*background: var\((--chrome-surface)\b/),
-      "bottom dock": ground("../shell/WorkspaceDock.css", /(?:^|\n)\.workspace-dock \{[^}]*background: var\((--bg)\)/),
+      sidebar: ground("../shell/SidebarHost.css", /\n\.precision-sidebar-panel \{[^}]*background: var\((--glyph-island-panel)\b/),
+      "contextual panel": ground("../outline/SessionOutline.css", /\n\.session-outline \{[^}]*background: var\((--glyph-island-panel)\b/),
+      "bottom dock": ground("../shell/WorkspaceDock.css", /(?:^|\n)\.workspace-dock \{[^}]*background: var\((--glyph-island-panel)\)/),
       "Ask dock": ground("../terminal/GlyphAskCarbon.css", /:root\[data-glyph\] \.composer-panel \{[^}]*background: var\((--glyph-ask-panel)\)/),
       "Ask tab": ground("../terminal/GlyphAskCarbon.css", /:root\[data-glyph\] \.composer-full \{[^}]*background: var\((--glyph-canvas)\)/),
     };

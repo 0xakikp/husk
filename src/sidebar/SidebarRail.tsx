@@ -46,13 +46,11 @@ const SLOTS: readonly { id: SidebarViewId; label: string; icon: typeof FolderTre
   { id: "timeline", label: "Timeline", icon: TimelineListIcon, group: "work" },
 ];
 
-/* Geometry, shared with SidebarRail.css (railGeometry.ts has the card's
-   footprint): 40px targets 4px apart inside the card's hairline and 3px of
-   padding, 8px in all; a group rule adds 9px (1px line, 2px margins and one
-   more gap), and the labels toggle 28px (a 24px control and its gap). */
-const TARGET = 40;
+/* With a 1px rim and 6px inset on either end, the content height is
+   14px plus the buttons, gaps and group rules in SidebarRail.css. */
+const TARGET = 38;
 const GAP = 4;
-const PADDING = 8;
+const PADDING = 14;
 const RULE = 9;
 const TOGGLE = 24;
 const ICON = 20;
@@ -141,7 +139,10 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
 
   useLayoutEffect(() => {
     const rail = railRef.current;
-    if (!rail) return;
+    // The dock is content-sized. Observe its available room so a taller
+    // window can restore destinations previously folded away.
+    const region = rail?.parentElement;
+    if (!rail || !region) return;
     const measure = (height: number) => {
       if (height <= 0) return;
       const count = visibleRailSlots(height, reserved, homeRule, toggle);
@@ -150,9 +151,9 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
       displacedFocus.current = rail.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
       setVisibleCount(count);
     };
-    measure(rail.getBoundingClientRect().height);
-    const observer = new ResizeObserver(() => measure(rail.getBoundingClientRect().height));
-    observer.observe(rail);
+    measure(region.getBoundingClientRect().height);
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.height));
+    observer.observe(region);
     return () => observer.disconnect();
   }, [reserved, homeRule, toggle]);
 

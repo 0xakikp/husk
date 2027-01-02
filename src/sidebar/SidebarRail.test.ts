@@ -45,11 +45,11 @@ it("provides keyboard navigation without changing the selected view until activa
   expect(select).toHaveBeenCalledWith("timeline");
 });
 it("reserves a full-size More button instead of squeezing the rail", () => {
-  // The card's 8px of hairline and padding, seven 40px targets 4px apart
+  // The dock's 14px of hairline and padding, seven 38px targets 4px apart
   // and two 9px group rules.
-  expect(visibleRailSlots(330)).toBe(7);
+  expect(visibleRailSlots(322)).toBe(7);
   // One pixel short, the sixth destination gives its slot to More.
-  expect(visibleRailSlots(329)).toBe(5);
+  expect(visibleRailSlots(321)).toBe(5);
   expect(visibleRailSlots(52)).toBe(0);
   expect(sidebarRailParent("sftp")).toBe("remotes");
   expect(sidebarRailParent("workflows" as SidebarViewId)).toBe("workflows");
@@ -107,11 +107,16 @@ it("wraps vertical focus from first to last without opening the overflow menu", 
 it("preserves keyboard focus when a resize moves the focused destination into or out of More", async () => {
   let height = 600;
   let resize: (() => void) | null = null;
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 44, height } as DOMRect));
-  // The rail's observer is the first; tooltips positioned later add their own.
+  container.getBoundingClientRect = () => ({ width: 52, height } as DOMRect);
+  // Only the host resizes. The dock stays folded until that room changes.
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: () => void) { resize ??= callback; }
-    observe() {}
+    callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+    observe(element: Element) {
+      if (element === container) resize = () => this.callback(
+        [{ contentRect: element.getBoundingClientRect() } as ResizeObserverEntry], this as unknown as ResizeObserver,
+      );
+    }
     unobserve() {}
     disconnect() {}
   });
@@ -126,8 +131,8 @@ it("preserves keyboard focus when a resize moves the focused destination into or
 });
 
 it("keeps Settings at the foot of the rail and out of More", async () => {
-  expect(visibleRailSlots(373, 1)).toBe(5);
-  expect(visibleRailSlots(374, 1)).toBe(7);
+  expect(visibleRailSlots(363, 1)).toBe(5);
+  expect(visibleRailSlots(364, 1)).toBe(7);
   const settings = vi.fn();
   await act(async () => root.render(createElement(SidebarRail, { view: "explorer", onSelectView: vi.fn(), onOpenSettings: settings, settingsActive: true })));
   const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-rail-button]")];
@@ -206,39 +211,37 @@ it("draws the rail as one floating card whose footprint the fold and the sidebar
   const card = rail.match(/\n\.sidebar-rail \{([^}]*)\}/)![1];
   expect(card).toContain(`flex: 0 0 ${RAIL_WIDTH}px;`);
   expect(card).toContain(`width: ${RAIL_WIDTH}px;`);
-  // A hairline and 3px of padding: 40px targets, and 12 − 4 = 8px corners.
-  expect(card).toMatch(/padding: 3px;[\s\S]*border: var\(--glyph-border-width, 1px\) solid var\(--rail-edge\);[\s\S]*border-radius: var\(--glyph-radius-lg\);/);
-  expect(RAIL_WIDTH - 2 * 4).toBe(40);
+  expect(card).toContain("align-self: center;");
+  expect(card).toContain("max-height: 100%;");
+  expect(card).toContain("overflow: hidden auto;");
+  expect(card).toContain("--rail-inset: 6px;");
+  expect(card).toContain("padding: var(--rail-inset);");
+  expect(card).toContain("border-radius: 24px;");
+  expect(card).toContain(`--rail-target: ${RAIL_WIDTH - 2 * 7}px;`);
   expect(card).toContain("margin: 0 var(--glyph-surface-gap);");
   expect(geometry).toContain(`--glyph-surface-gap: ${RAIL_GAP}px;`);
   expect(host).toContain(`--sidebar-rail-edge: calc(var(--glyph-surface-gap) + ${RAIL_WIDTH}px);`);
   expect(RAIL_EDGE).toBe(RAIL_GAP + RAIL_WIDTH);
-  // A material step and a hairline carry the card; it casts no shadow.
-  expect(rail).not.toMatch(/box-shadow|drop-shadow|backdrop-filter/);
-  // One ring: focus comes from glyph.css, never restated here.
-  expect(rail).not.toMatch(/outline/);
+  expect(card).toContain("background: var(--glyph-island-nav);");
+  expect(card).toContain("box-shadow: var(--glyph-island-lift);");
+  expect(rail).not.toMatch(/drop-shadow|backdrop-filter/);
+  // The shared ring stays outside the accent-filled circle.
+  expect(rail).not.toMatch(/outline(?:-width|-color|-style)?:/);
+  expect(rail).toMatch(/\.sidebar-rail-button:focus-visible \{\s*outline-offset: var\(--glyph-focus-offset\);\s*\}/);
 });
 
 it("marks the open destination by its fill and icon alone, with no accent key", () => {
   const rail = readFileSync(resolve("src/sidebar/SidebarRail.css"), "utf8");
-  // The strip beside the selected button is gone; the fill carries the state.
-  expect(rail).not.toMatch(/is-active::before/);
-  expect(rail).not.toMatch(/content: "";/);
-  // The selection a step deeper, from the shared selection token and accent.
-  expect(rail).toContain("--rail-selected: color-mix(in srgb, var(--glyph-accent, var(--chrome-accent, var(--primary))) 8%, var(--glyph-selection, var(--glyph-side-row-selected)));");
-  // A destination's fill is the one indicator's; Home and Settings keep their
-  // own, fading in over the change timing. Nothing else restates the rail's
-  // selection (Pitch Black's older rule is gone).
-  expect(rail.match(/\n\.sidebar-rail-indicator \{([^}]*)\}/)?.[1]).toContain("background: var(--rail-selected);");
-  const active = rail.match(/\n:root \.sidebar-rail \.sidebar-rail-button\.is-active \{([^}]*)\}/)?.[1];
-  expect(active).toContain("background-color: var(--rail-selected);");
-  expect(active).toContain("transition: background-color var(--glyph-change) var(--glyph-ease)");
-  expect(rail).toMatch(/\n:root \.sidebar-rail \.sidebar-rail-button:is\(\[data-rail-slot\], \[data-rail-more\]\)\.is-active \{\s*background-color: transparent;/);
+  // The side panel's moving circle and the two independent workspace
+  // destinations share the same silhouette, even when labels are exposed.
+  const circle = rail.match(/\n\.sidebar-rail-indicator,\s*\.sidebar-rail-button:is\(\.sidebar-rail-home, \.sidebar-rail-settings\)::before \{([^}]*)\}/)?.[1];
+  for (const declaration of ["width: var(--rail-target);", "height: var(--rail-target);", "border-radius: 50%;", "background: var(--glyph-island-selected);"]) {
+    expect(circle).toContain(declaration);
+  }
+  expect(rail).toContain(".sidebar-rail-button.is-active > svg { color: var(--glyph-island-selected-ink); }");
+  expect(rail).not.toMatch(/border-(?:left|inline-start):/);
   expect(readFileSync(resolve("src/styles/appearanceThemes.css"), "utf8")).not.toContain(".sidebar-rail-button.is-active");
-  // The open icon takes its full hue (rail-hue), so colour never stands alone:
-  // the button is pressed (aria-pressed) and forced colours draw an edge.
-  expect(rail).toMatch(/\.sidebar-rail-button:is\(:focus-visible, \.is-active, \[data-state="open"\]\) > svg \{\s*color: var\(--rail-hue\);\s*\}/);
-  expect(rail).toMatch(/@media \(forced-colors: active\) \{\s*\.sidebar-rail-button\.is-active \{ border: 1px solid Highlight; \}\s*\.sidebar-rail-indicator \{ display: none; \}/);
+  expect(rail).toMatch(/@media \(forced-colors: active\) \{\s*\.sidebar-rail-button\.is-active \{ border: 1px solid Highlight; \}/);
 });
 
 it("magnifies only the icon under the pointer and compresses it while pressed, never the target", () => {
@@ -333,9 +336,9 @@ it("keeps tooltips closed while the labels name every destination", async () => 
 });
 
 it("reserves the labels toggle's 28px when folding destinations into More", () => {
-  expect(visibleRailSlots(358, 0, false, true)).toBe(7);
-  expect(visibleRailSlots(357, 0, false, true)).toBe(5);
-  expect(visibleRailSlots(358)).toBe(7);
+  expect(visibleRailSlots(350, 0, false, true)).toBe(7);
+  expect(visibleRailSlots(349, 0, false, true)).toBe(5);
+  expect(visibleRailSlots(350)).toBe(7);
 });
 
 it("widens the card by a fixed amount for labels, in row type at medium weight with the hue on the icon only", () => {

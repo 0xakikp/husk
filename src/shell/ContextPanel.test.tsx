@@ -16,7 +16,7 @@ let root: Root; let host: HTMLDivElement;
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); lens.load.mockReset(); lens.peek.mockReset().mockReturnValue(null); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
-async function mount(onClose = vi.fn()) {
+async function mount() {
   const terminal = await import("../ai/terminalContext");
   terminal.setActiveTerminalCwd("/w/relay");
   terminal.setActiveTerminalExit(1);
@@ -27,26 +27,14 @@ async function mount(onClose = vi.fn()) {
   sessions.setActiveSessionId(other.id);
   const { ContextPanel } = await import("./ContextPanel");
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => root.render(<ContextPanel onClose={onClose} />));
+  await act(async () => root.render(<ContextPanel />));
 }
 
-it("heads the page with its identity capsule, what it covers as context and its close control on the right", async () => {
-  const onClose = vi.fn();
-  await mount(onClose);
-  const header = host.querySelector<HTMLElement>(".context-panel-head")!;
-  expect(header.classList.contains("panel-header")).toBe(true);
-  const identity = header.querySelector<HTMLElement>(".panel-header-identity")!;
-  expect(identity.querySelector(".panel-header-title")?.textContent).toBe("Context");
-  expect(identity.querySelector(".panel-header-icon svg")).not.toBeNull();
-  expect(header.querySelector(".panel-header-context")?.textContent).toBe("Focused pane, conversation and project · from this device only");
-  const close = header.querySelector<HTMLButtonElement>(".panel-header-actions > button")!;
-  expect([close.getAttribute("aria-label"), close.title]).toEqual(["Close context", "Close context"]);
-  expect(close.classList.contains("panel-header-action")).toBe(true);
-  await act(async () => close.click());
-  expect(onClose).toHaveBeenCalledOnce();
-  // The section keeps its name; the header adds no heading or tab stop of its own.
-  expect(host.querySelector("section.context-panel")?.getAttribute("aria-label")).toBe("Context");
-  expect(header.querySelectorAll("h1, h2, h3, [tabindex]")).toHaveLength(0);
+it("keeps a named region beneath the dock's single Context heading", async () => {
+  await mount();
+  const section = host.querySelector('section[aria-label="Context"]')!;
+  expect(section).not.toBeNull();
+  expect(section.querySelector(".panel-header")).toBeNull();
 });
 
 it("shows the focused pane, its own conversations and the active conversation from local state", async () => {

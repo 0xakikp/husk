@@ -16,9 +16,9 @@
   font-family: var(--glyph-ui);
 }
 :root[data-glyph] .composer-dock-side {
-  border: 0;
-  border-radius: var(--glyph-radius-lg);
-  box-shadow: var(--glyph-panel-edge);
+  border: var(--glyph-border-width) solid var(--shell-edge, var(--glyph-edge-faint));
+  border-radius: var(--glyph-island-radius);
+  box-shadow: var(--glyph-island-lift);
 }
 /* The reveal starts after the dock's first painted frame (data-reveal). */
 :root[data-glyph] .composer-dock-side[data-reveal="pending"] {

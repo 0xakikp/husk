@@ -1,6 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { getActiveSessionId, getAllSessions, getSession, subscribeActiveSession, subscribeSessions, setActiveSessionId } from "../ai/sessionStore";
 import { conversationScope, scopeLabel } from "../ai/conversationScope";
 import { resolveConversationModel } from "../ai/conversationModel";
@@ -17,7 +15,6 @@ import { loadProjectLensSnapshot, peekProjectLensSnapshot, subscribeProjectLens,
 import { workspaceDisplayName } from "../ai/workspaceScope";
 import { useWorkspaceRoot } from "../workspace/store";
 import { usePrefs } from "../settings/preferences";
-import { PanelHeader } from "./PanelHeader";
 import "./ContextPanel.css";
 import { changesLabel } from "../git/repositoryWording";
 import { lensHead } from "../ai/projectLensSummary";
@@ -41,7 +38,7 @@ function taskLine(task: AiTaskState): string {
   return current && task.status === "running" ? `${status} · ${current.label}` : status;
 }
 
-export function ContextPanel({ onClose }: { onClose: () => void }) {
+export function ContextPanel() {
   const prefs = usePrefs();
   const cwd = useActiveTerminalCwd();
   const exit = useActiveTerminalExit();
@@ -87,14 +84,6 @@ export function ContextPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <section className="context-panel" aria-label="Context">
-      {/* A docked panel's header (PanelHeader): its capsule, what it covers
-          as context, and its close control on the right. */}
-      <PanelHeader className="context-panel-head" icon={InformationCircleIcon} title="Context"
-        context="Focused pane, conversation and project · from this device only"
-        actions={<button type="button" className="context-panel-close panel-header-action" onClick={onClose} aria-label="Close context" title="Close context">
-          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.75} />
-        </button>} />
-
       <div className="context-panel-body">
         <section aria-label="Focused pane">
           <h3>Focused pane</h3>

@@ -1,7 +1,7 @@
 .precision-sidebar-region {
   /* Where the panel starts: the rail card and the gap before it
      (railGeometry.ts, SidebarRail.css). */
-  --sidebar-rail-edge: calc(var(--glyph-surface-gap) + 48px);
+  --sidebar-rail-edge: calc(var(--glyph-surface-gap) + 52px);
   position: relative;
   display: flex;
   flex: 0 0 auto;
@@ -25,8 +25,9 @@
   box-sizing: border-box;
   overflow: hidden;
   border: var(--glyph-border-width, 1px) solid var(--shell-edge, var(--glyph-edge-faint));
-  border-radius: var(--glyph-radius-lg);
-  background: var(--chrome-surface, var(--bg-2, var(--bg-elev, var(--background))));
+  border-radius: var(--glyph-island-radius);
+  background: var(--glyph-island-panel);
+  box-shadow: var(--glyph-island-lift);
 }
 
 /* The sidebar is a quiet navigation surface, not another framed toolbar.
@@ -148,12 +149,14 @@
   letter-spacing: 0;
   text-transform: none;
 }
-.precision-sidebar-panel .files-entry-name { font-weight: 400; }
+.precision-sidebar-panel .files-entry-name { font-weight: var(--glyph-weight-text); }
+.precision-sidebar-panel :is(.edir, .enode.active) > .files-entry-name {
+  font-weight: var(--glyph-weight-medium);
+}
 /* Keep the theme guard low-specificity so hover, Git and drop states win. */
 :where(:root[data-theme="dark"][data-dark-theme="graphite"]) .precision-sidebar-panel {
   & .enode { color: color-mix(in srgb, var(--text) 65%, var(--text-muted)); }
   & .enode:where(.edir) { color: var(--text); }
-  & .edir .files-entry-name { font-weight: 500; }
   & .enode-caret { color: var(--text-muted); }
   & .explorer-entry-icon {
     color: #b5c2d0;
@@ -297,17 +300,9 @@
   place-items: center;
   border: var(--glyph-border-width, 1px) solid var(--glyph-edge-faint, var(--border));
   border-radius: var(--glyph-radius-md) var(--glyph-radius-xs) var(--glyph-radius-md) var(--glyph-radius-xs);
-  background: color-mix(in srgb, var(--glyph-text, var(--foreground)) 5%, var(--chrome-surface, var(--bg-2)));
+  background: var(--glyph-island-nav);
   color: var(--glyph-hue-files, var(--primary));
   font: var(--glyph-weight-strong) var(--glyph-type-title)/1 var(--font-sans);
-}
-:root[data-glyph="pitch-black"] .workspace-identity-mark {
-  border-color: var(--glyph-edge);
-  background: var(--chrome-surface);
-}
-:root[data-glyph="light"] .workspace-identity-mark {
-  border-color: var(--glyph-edge);
-  background: var(--bg-elev);
 }
 .workspace-identity-text { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .workspace-identity-text strong,
@@ -319,7 +314,7 @@
 }
 .workspace-identity-text small {
   color: var(--glyph-secondary, var(--text-muted));
-  font: var(--glyph-weight-text) var(--glyph-type-meta)/14px var(--font-sans);
+  font: var(--glyph-weight-text) var(--glyph-type-meta)/14px var(--font-mono);
 }
 :root[data-density="compact"] .workspace-identity { padding-block: 8px 6px; }
 

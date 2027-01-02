@@ -18,7 +18,7 @@
   gap: 4px;
   padding-right: 14px;
   border-bottom: 0;
-  background: var(--chrome-surface);
+  background: var(--glyph-island-canvas);
   font-size: 13px;
 }
 :root[data-glyph] .husk-app-header-mac {
@@ -73,7 +73,7 @@
   margin-left: auto;
 }
 :root[data-glyph] .husk-header-ai > svg {
-  color: var(--chrome-accent);
+  color: var(--glyph-hue-glyph);
 }
 :root[data-glyph] .husk-header-actions button[aria-pressed="true"] {
   background: var(--glyph-selection);
@@ -84,14 +84,15 @@
    edge, separated from the chrome by the shell gap instead of rules; its
    hairline shows only where the canvas is the chrome's tone (Precision.css). */
 :root[data-glyph] .precision-workspace {
-  background: var(--chrome-surface);
+  background: var(--glyph-island-canvas);
 }
 :root[data-glyph] .precision-content {
   margin: 0;
   overflow: hidden;
   border: var(--glyph-border-width) solid var(--shell-well-edge, transparent);
-  border-radius: var(--glyph-radius-lg);
+  border-radius: var(--glyph-island-radius);
   background: var(--bg);
+  box-shadow: var(--glyph-island-lift);
 }
 /* A shown wallpaper sits behind everything (App.tsx, z-index -2), and over
    it the terminal is already transparent (terminalTheme.ts). App.tsx marks
@@ -104,108 +105,10 @@
   background: transparent;
 }
 
-/* Tabs · a quiet row above the well; the selected tab joins the well below it
-   under a short accent indicator. Explicit per-tab colours keep their spine. */
-:root[data-glyph] .husk-tab-bar {
-  flex-basis: var(--glyph-tab);
-  height: var(--glyph-tab);
-  padding: 5px 9px 0;
-  gap: 4px;
-  border-bottom: 0;
-  background: color-mix(in srgb, var(--bg-elev) 45%, var(--chrome-surface));
-  font-size: var(--glyph-type-row);
-}
-/* Focus Mode (FOCUS_MODE.md): the tab bar is the only chrome, so on macOS it
-   gives the traffic lights the title bar's inset. */
+/* Focus uses the full title-bar width for its macOS controls. The normal
+   inset strip and its selected surface are styled together in TabBar.css. */
 :root[data-glyph] .husk-tab-bar.husk-tab-bar-focus-mac {
   padding-left: 82px;
-}
-:root[data-glyph] .husk-tab-chip {
-  position: relative;
-  /* The bar less its top padding, in either density. */
-  height: calc(var(--glyph-tab) - 5px);
-  border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
-  font-size: var(--glyph-type-row);
-  transition:
-    background-color var(--glyph-change) var(--glyph-ease),
-    color var(--glyph-change) var(--glyph-ease);
-}
-/* The selected tab, whatever it holds (terminal, file, Settings, Ask Glyph):
-   a surface halfway between the well and the chrome, so it runs into the
-   content below without the near-black notch the bare canvas made against
-   the lifted bar once the well took its own surface (Precision.css, shell
-   gaps), and a short accent indicator above the label instead of an
-   underline. Pitch Black keeps its faint accent selection
-   (appearanceThemes.css): black on black would not read. Terminal
-   backgrounds and wallpapers are untouched. */
-:root[data-glyph] .husk-tab-chip[data-active-tab="true"] {
-  background: color-mix(in srgb, var(--bg) 50%, var(--chrome-surface));
-  color: var(--text-strong);
-  font-weight: var(--glyph-weight-medium);
-}
-:root[data-glyph] .husk-tab-label::after { font-weight: var(--glyph-weight-medium); }
-/* The indicator lives on every chip, so switching tabs is one restrained
-   transition on the shared timing (glyph.css; instant under reduced motion):
-   it fades and grows in on the selected tab and out on the one left. A
-   colour the user gave a tab keeps its spine instead. */
-:root[data-glyph] .husk-tab-chip:not([data-tab-color="true"])::before {
-  content: "";
-  position: absolute;
-  top: 1px;
-  left: 15px;
-  width: 17px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--chrome-accent);
-  opacity: 0;
-  transform: scaleX(.6);
-  transition:
-    opacity var(--glyph-change) var(--glyph-ease),
-    transform var(--glyph-change) var(--glyph-ease);
-  pointer-events: none;
-}
-:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"])::before {
-  opacity: 1;
-  transform: none;
-}
-:root[data-glyph] .husk-tab-chip[data-active-tab="true"]:not([data-tab-color="true"]) .husk-tab-color-spine {
-  opacity: 0;
-}
-:root[data-glyph] .husk-tab-rename {
-  height: calc(var(--glyph-tab) - 5px);
-  border-radius: var(--glyph-radius-md) var(--glyph-radius-md) 0 0;
-}
-/* The row's controls ("+", the overflow count, the layout actions) take the
-   control height and centre on the tabs' labels, in either density. */
-:root[data-glyph] .husk-tab-bar .husk-tab-new,
-:root[data-glyph] .husk-tab-action {
-  height: var(--glyph-control-md);
-  border-radius: var(--glyph-radius-sm);
-  font-size: var(--glyph-type-row);
-  transition:
-    background-color var(--glyph-change) var(--glyph-ease),
-    color var(--glyph-change) var(--glyph-ease);
-}
-:root[data-glyph] .husk-tab-bar .husk-tab-new {
-  flex-basis: var(--glyph-control-md);
-  width: var(--glyph-control-md);
-}
-/* The overflow control sits beside "+" and matches it. */
-:root[data-glyph] .husk-tab-bar .husk-tab-overflow {
-  height: var(--glyph-control-md);
-  border-radius: var(--glyph-radius-sm);
-  font-size: var(--glyph-type-small);
-  transition:
-    background-color var(--glyph-change) var(--glyph-ease),
-    color var(--glyph-change) var(--glyph-ease);
-}
-:root[data-glyph] .husk-tab-actions,
-:root[data-glyph] .husk-tab-actions-reserve {
-  gap: 4px;
-}
-:root[data-glyph] .husk-tab-action[aria-pressed="true"] {
-  background: var(--glyph-selection);
-  color: var(--chrome-accent);
 }
 
 /* Split panes · CORE pane strips; the focused pane is tinted and keyed. */
@@ -239,6 +142,7 @@
   min-height: var(--glyph-footer);
   padding: 0 18px;
   border-top: 0;
+  background: var(--glyph-island-canvas);
   font-size: 12px;
 }
 
@@ -249,7 +153,7 @@
   min-height: var(--glyph-footer);
   padding: 0 17px;
   border-top: 0;
-  background: var(--chrome-surface);
+  background: var(--glyph-island-canvas);
   font-size: 12px;
 }
 
@@ -282,8 +186,7 @@
 }
 
 /* Docked panel headers · the Floating Capsule (operator brief, 2027-01-02).
-   A docked panel's header row (a sidebar view's, the contextual panel's, the
-   dock's Context page) keeps its height and stays transparent. At its left,
+   A docked panel's header row (a sidebar view's or the contextual panel's) keeps its height and stays transparent. At its left,
    one identity capsule: the panel's icon in its identity hue (slate for a
    utility; Monochrome turns every hue slate) and its title in full ink. It
    takes the Focus Capsule's material (on paper, a tint that holds without a
@@ -299,7 +202,7 @@
   padding-left: var(--glyph-side-row-pad-inline);
 }
 :root[data-glyph] .composer-header .composer-title,
-:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-identity {
   flex: 0 1 auto;
   gap: var(--glyph-space-2);
   box-sizing: border-box;
@@ -312,17 +215,17 @@
 }
 /* Compact density takes the smaller control height, and nothing else. */
 :root[data-glyph][data-density="compact"] .composer-header .composer-title,
-:root[data-glyph][data-density="compact"] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+:root[data-glyph][data-density="compact"] :is(.precision-sidebar-body, .session-outline) .panel-header-identity {
   height: var(--glyph-control-sm);
 }
 /* The capsule is the icon's plate now: the glyph alone, on the icon scale. */
-:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-icon {
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-icon {
   width: var(--glyph-icon-md);
   height: var(--glyph-icon-md);
   border-radius: 0;
   background: none;
 }
-:root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-title {
+:root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-title {
   color: var(--glyph-text);
   font-size: var(--glyph-type-small);
   font-weight: var(--glyph-weight-strong);
@@ -331,7 +234,7 @@
 /* Forced colours drop the capsule's fill and edge: an outline keeps it. */
 @media (forced-colors: active) {
   :root[data-glyph] .composer-header .composer-title,
-  :root[data-glyph] :is(.precision-sidebar-body, .session-outline, .context-panel) .panel-header-identity {
+  :root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-identity {
     border: 1px solid CanvasText;
   }
 }

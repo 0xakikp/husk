@@ -1757,6 +1757,7 @@ function App() {
             {/* Home covers the tabs and panels without unmounting them: shells
                 keep running, unseen and out of the keyboard's reach. */}
             <div className="contents" style={homeOpen ? { visibility: "hidden" } : undefined} inert={homeOpen || undefined}>
+            <div className="workspace-tab-cap">
             <TabBar
               termTabs={term.tabs}
               openFiles={openFiles}
@@ -1800,6 +1801,7 @@ function App() {
               onSelectPreview={activatePreview}
               onClosePreview={closePreviewTab}
             />
+            </div>
             {activeKind === "file" && activeFile && (
               <div className="precision-file-path">
                 <PathBar activeFile={activeFile} />

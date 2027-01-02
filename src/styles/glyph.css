@@ -28,6 +28,14 @@
   --glyph-warn: #ffc485;
   --glyph-warn-surface: #1d2223;
   --glyph-panel-edge: none;
+  /* Workspace islands. Large surfaces stay opaque, with one quiet edge.
+     The terminal continues to paint its own palette and wallpaper. */
+  --glyph-island-canvas: color-mix(in srgb, var(--glyph-canvas) 70%, var(--glyph-surface));
+  --glyph-island-panel: color-mix(in srgb, var(--glyph-surface) 78%, var(--glyph-raised));
+  --glyph-island-nav: var(--glyph-raised);
+  --glyph-island-lift: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 2px 5px -3px rgb(0 0 0 / 0.4);
+  --glyph-island-selected: color-mix(in srgb, var(--chrome-accent) 76%, var(--glyph-text));
+  --glyph-island-selected-ink: var(--glyph-ink);
   /* A native select's chevron, in the appearance's secondary text. */
   --glyph-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 3.75 5 6.25 7.5 3.75' fill='none' stroke='%23a5aeae' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   /* The Focus Capsule (FOCUS_MODE.md §6): an opaque raised surface, a step
@@ -82,6 +90,9 @@
 /* AMOLED (Pitch Black) · true black canvas and chrome; hierarchy comes from
    hairlines and lifted controls, never from grey panels. */
 [data-glyph="pitch-black"] {
+  --glyph-island-panel: var(--glyph-canvas);
+  --glyph-island-nav: var(--glyph-canvas);
+  --glyph-island-lift: none;
   --glyph-canvas: #000000;
   --glyph-surface: #000000;
   --glyph-raised: #171a1e;
@@ -112,6 +123,10 @@
    surfaces on a cool paper chrome, a deep accent with white ink, and
    hairlines where dark appearances rely on tone. */
 [data-glyph="light"] {
+  --glyph-island-canvas: var(--glyph-surface);
+  --glyph-island-panel: var(--glyph-ask-panel);
+  --glyph-island-nav: var(--glyph-ask-panel);
+  --glyph-island-lift: 0 2px 5px -3px rgb(27 37 48 / 0.18);
   --glyph-canvas: #fafbfc;
   --glyph-surface: #f1f3f6;
   --glyph-raised: #e8edf2;

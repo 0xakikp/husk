@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ComputerTerminal02Icon, ContainerIcon, Database01Icon, InformationCircleIcon, NotebookIcon } from "@hugeicons/core-free-icons";
 import type { Pane } from "../terminalPanes";
 import { clampWorkspaceDockHeight, parseWorkspaceDockHeight, WORKSPACE_DOCK_HEADER_HEIGHT, WORKSPACE_DOCK_HEIGHT_KEY, workspaceDockGeometry } from "./workspaceDockLayout";
 import "./WorkspaceDock.css";
@@ -14,6 +16,28 @@ export type WorkspaceDockProps = {
   header: (state: { cramped: boolean; expanded: boolean }) => ReactNode;
   children: ReactNode;
 };
+
+const tools = {
+  Notes: { icon: NotebookIcon, hue: "notes" },
+  Logs: { icon: ComputerTerminal02Icon, hue: "neutral" },
+  Docker: { icon: ContainerIcon, hue: "connect" },
+  Kubernetes: { icon: Database01Icon, hue: "connect" },
+  Context: { icon: InformationCircleIcon, hue: "neutral" },
+} as const;
+
+export function WorkspaceToolTab({ label, selected, onClick }: {
+  label: keyof typeof tools;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const { icon, hue } = tools[label];
+  return (
+    <button className="workspace-tool-tab" type="button" aria-pressed={selected} onClick={onClick}>
+      <HugeiconsIcon icon={icon} data-hue={hue} size={14} strokeWidth={1.75} aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
 
 type Drag = {
   pointerId: number;
