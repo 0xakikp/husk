@@ -82,6 +82,7 @@ import { WorkflowWorkspace } from "./workflows/WorkflowWorkspace";
 import { useWorkflowCaptureRequest } from "./workflows/captureRequest";
 import type { Workflow } from "./workflows/store";
 import type { SidebarViewId } from "./sidebar/SidebarRail";
+import { toggleRailLabels, useRailLabels } from "./sidebar/railLabels";
 import { PathBar } from "./header/PathBar";
 import { useDialogDrag } from "./components/dialogDrag";
 import type { ActiveTab, ActiveKind } from "./shell/types";
@@ -732,6 +733,7 @@ function App() {
   useEffect(() => { if (!yieldingSidebar) setSidebarOverride(false); }, [yieldingSidebar]);
   const sidebarShown = sidebarVisible({ open: explorerOpen, override: sidebarOverride }, yieldingSidebar);
   const sessionOutlineShown = useSessionOutlineShown();
+  const railLabelsShown = useRailLabels().shown;
   const [contextSlot, setContextSlot] = useState<HTMLDivElement | null>(null);
   const paneControls: PaneControls | null = activeKind === "term" && activeTermTab ? {
     panes: leafIds(activeTermTab.root).length,
@@ -859,6 +861,7 @@ function App() {
       { id: "context-inspector", label: "Show context", keywords: "inspector details pane project conversation focus", run: () => toggleContextInspector() },
       { id: "session-outline", label: "Toggle session outline", keywords: "outline commands jump output failed changed files pane session", run: () => { if (toggleSessionOutline() && getSessionOutline().view === "outline") setActiveKind("term"); } },
       { id: "working-set", label: "Show Working Set", keywords: "working set pinned open changed recent files notes conversations", run: () => showSessionOutlineView("working-set") },
+      { id: "navigation-labels", label: railLabelsShown ? "Hide navigation labels" : "Show navigation labels", keywords: "rail sidebar navigation labels names destinations expand collapse icons", run: () => { toggleRailLabels(); } },
       ...(prefs.aiEnabled
         ? [
             { id: "suggest", label: "Suggest command (AI)", run: () => setSuggestOpen(true) },
@@ -937,7 +940,7 @@ function App() {
     ],
     // The tab API object changes on each render. Only actual tab state should
     // rebuild source items; handlers use its latest methods through the ref.
-    [prefs.aiEnabled, prefs.theme, prefs.darkTheme, prefs.background.enabled, prefs.interfaceIcons, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome],
+    [prefs.aiEnabled, prefs.theme, prefs.darkTheme, prefs.background.enabled, prefs.interfaceIcons, term.tabs, term.activeId, totpAccountCount, showSidebarView, showWelcome, closedTerminals, focusMode, toggleOrRevealComposer, openHome, railLabelsShown],
   );
 
   // ── Terminal tab universal shortcuts ──
@@ -1715,6 +1718,7 @@ function App() {
             homeActive={activeKind === "home"}
             homeContext={homeOpen ? <HomeSidebarContext {...homeActions} /> : null}
             onSelectViewFromHome={leaveHomeTo}
+            onOpenCommandCenter={homeActions.onOpenCommandCenter}
             compact={compactWorkspace}
             onCloseSidebar={() => setExplorerOpen(false)}
             explorerOpen={sidebarShown}
