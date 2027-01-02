@@ -9,7 +9,7 @@ export function ClipboardManager({ onClose }: { onClose: () => void }) {
 
   const copy = (t: string) => {
     void writeText(t);
-    toast({ title: "Copied to clipboard", variant: "info" });
+    toast({ title: "Copied to clipboard", variant: "info", group: "clipboard-copy" });
   };
 
   return (

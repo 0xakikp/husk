@@ -1,5 +1,6 @@
 /* The outline shares its frame and material with the workspace sidebar. */
 .session-outline {
+  container: outline-pane / inline-size;
   position: relative;
   display: flex;
   flex: 0 0 auto;
@@ -77,51 +78,79 @@
   border-bottom: 0;
   background: transparent;
 }
-/* The switch names the open view beside the capsule, so where a narrow panel
-   has no room for both names the capsule keeps the panel's icon alone, not a
-   cut-short name; the view's name is its tooltip. */
-@container (max-width: 311px) {
+/* The selected tab already names the view. Keep its identity icon beside
+   the switch when the panel is too narrow to repeat that name comfortably. */
+@container outline-pane (max-width: 350px) {
   .session-outline-head .panel-header-title { display: none; }
   :root[data-glyph] .session-outline .session-outline-head .panel-header-identity { padding-inline-end: 8px; }
 }
-/* The views' switch: one segmented group on a hairline, not pills, the open
-   view on the rows' selection. It keeps its own size among the 28px actions. */
+
 .session-outline-tabs {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: stretch;
-  gap: 2px;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: 1fr;
   box-sizing: border-box;
-  height: var(--glyph-control-sm, 24px);
-  padding: 1px;
-  border: var(--glyph-border-width, 1px) solid var(--glyph-edge, var(--border));
-  border-radius: var(--glyph-radius-sm);
+  min-height: var(--glyph-control-lg, 32px);
+  padding: 2px;
+  border: 1px solid var(--glyph-edge, var(--border));
+  border-radius: var(--glyph-radius-round, 999px);
+  background: var(--glyph-chip-quiet, var(--bg));
 }
+/* The indicator occupies exactly the same grid track as its button. Moving
+   it across the equal tracks doesn't measure the labels or resize the dock. */
+.session-outline-tabs::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: stretch;
+  border-radius: inherit;
+  background: var(--tab-selected-surface, var(--glyph-raised, var(--bg-elev)));
+  box-shadow: inset 0 0 0 1px var(--glyph-edge), 0 1px 2px rgb(0 0 0 / 12%);
+  pointer-events: none;
+  transition: transform var(--glyph-change, 160ms) var(--glyph-ease, ease);
+}
+.session-outline[data-view="working-set"] .session-outline-tabs::before { transform: translateX(100%); }
+.session-outline[data-view="working-set"] .session-outline-tabs:dir(rtl)::before { transform: translateX(-100%); }
 .session-outline-tabs > .session-outline-tab {
+  position: relative;
+  grid-area: 1 / 1;
   display: inline-flex;
-  flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   min-width: 0;
-  min-height: 0;
-  padding: 0 6px;
+  min-height: 24px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--glyph-radius-xs);
+  border-radius: inherit;
   background: transparent;
   color: var(--glyph-secondary, var(--text-muted));
-  font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/18px var(--font-sans);
   letter-spacing: 0;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--glyph-press) var(--glyph-ease), background-color var(--glyph-change) var(--glyph-ease);
 }
+.session-outline-tabs > .session-outline-tab + .session-outline-tab { grid-column: 2; }
 @media (hover: hover) {
   .session-outline-tabs > .session-outline-tab:hover { color: var(--glyph-text, var(--text)); }
 }
-/* Outranks the pointer's action tone (interaction.css), so the open view
-   keeps its selection under the pointer. */
 :root .session-outline .session-outline-tabs > .session-outline-tab[aria-selected="true"] {
-  background-color: var(--glyph-side-row-selected, var(--bg-elev));
-  color: var(--glyph-side-row-selected-ink, var(--text-strong, var(--text)));
+  background: transparent;
+  color: var(--text-strong, var(--text));
+}
+/* At the minimum dock width the selected tab supplies the panel identity.
+   Keep the full labels and both action hit areas inside the header. */
+@container outline-pane (max-width: 350px) {
+  .session-outline-tabs > .session-outline-tab { padding-inline: 5px; font-size: var(--glyph-type-small, 12px); }
+}
+@container outline-pane (max-width: 284px) {
+  .session-outline-head .panel-header-identity { display: none; }
+}
+@container outline-pane (max-width: 268px) {
+  .session-outline-head { gap: 2px; padding-inline: 4px; }
+  .session-outline-head .panel-header-actions { gap: 2px; }
+  .session-outline-tabs > .session-outline-tab { padding-inline: 3px; }
 }
 
 /* Each view fills the panel below the header and scrolls on its own. */
@@ -437,10 +466,17 @@
 @media (prefers-reduced-motion: reduce) {
   .session-outline,
   .session-outline-dot { animation: none; }
-  .session-outline-resize::after { transition: none; }
+  .session-outline-resize::after, .session-outline-tabs::before { transition: none; }
 }
+html[data-motion="off"] .session-outline-tabs::before { transition: none; }
 @media (forced-colors: active) {
   .session-outline-command-item[data-selected] > .session-outline-command { outline: 1px solid Highlight; }
-  .session-outline-tab[aria-selected="true"] { border-bottom: 2px solid Highlight; }
+  .session-outline-tabs { border-color: ButtonText; }
+  .session-outline-tabs::before { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+  :root .session-outline .session-outline-tabs > .session-outline-tab[aria-selected="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+  .session-outline-tabs > .session-outline-tab:focus-visible { outline: 2px solid ButtonText; outline-offset: 1px; }
   .session-outline-resize:is(:hover, :focus-visible, [data-dragging])::after { background: Highlight; }
 }

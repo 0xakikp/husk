@@ -39,7 +39,7 @@ function readSideWidth(): number {
 /** Glyph's own menus, popovers and dialogs: a native page never draws over them. */
 const OVERLAY = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-radix-popper-content-wrapper]';
 /** Notices: those that ask for a decision (an offer with a button, such as
- *  "Preview this?") or report an error are never hidden under a page. A plain
+ *  "Preview this?") or report a warning or error are never hidden under a page. A plain
  *  confirmation may be, rather than blank the page for its few seconds. */
 const NOTICE = ".toast-container .toast";
 
@@ -55,7 +55,7 @@ export function readOverlays(): OverlayRect[] {
   };
   document.querySelectorAll<HTMLElement>(OVERLAY).forEach(add);
   document.querySelectorAll<HTMLElement>(NOTICE).forEach((notice) => {
-    if (notice.querySelector(".toast-actions button") || notice.getAttribute("role") === "alert") add(notice);
+    if (notice.matches(".toast-error, .toast-warning, :focus-within") || notice.querySelector(".toast-actions button, .toast-count, button.toast-detail")) add(notice);
   });
   return rects;
 }

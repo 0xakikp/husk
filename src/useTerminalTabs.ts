@@ -21,7 +21,12 @@ import { toast } from "./toast/store";
 
 setClosedTerminalDisposer(disposeSession);
 
-const RETENTION_LABEL = { "30s": "30 seconds", "2m": "2 minutes", "10m": "10 minutes" } as const;
+const RETENTION_LABEL = {
+  off: undefined,
+  "30s": { short: "30 sec", long: "30 seconds" },
+  "2m": { short: "2 min", long: "2 minutes" },
+  "10m": { short: "10 min", long: "10 minutes" },
+} as const;
 
 /** Close no longer disposes directly: the closed-terminal store either defers
  *  the registry's disposeSession for the retention window or calls it now. */
@@ -29,10 +34,14 @@ function closeIntoRecents(closed: { title: string; color?: string; root: Pane; f
   const prefs = getPrefs();
   const entry = retainClosedTerminal(closed, prefs.closedTerminalRetention);
   if (announce && prefs.closedTerminalUndo) {
+    const retention = entry.live ? RETENTION_LABEL[prefs.closedTerminalRetention] : undefined;
     toast({
+      group: "closed-terminals",
+      icon: "terminal",
+      detail: retention?.short,
       title: entry.panes > 1 ? `Closed ${closed.title} (${entry.panes} panes)` : `Closed ${closed.title}`,
-      message: entry.live
-        ? `Its shell keeps running for ${RETENTION_LABEL[prefs.closedTerminalRetention as keyof typeof RETENTION_LABEL]}. Reopen with Cmd/Ctrl+Shift+T.`
+      message: retention
+        ? `Its shell keeps running for ${retention.long}. Reopen with Cmd/Ctrl+Shift+T.`
         : "The shell was ended. Reopen starts a new shell in the same folder.",
       variant: "info",
       duration: 6000,
@@ -318,11 +327,14 @@ export function useTerminalTabs() {
     const position = (tabId?: number) => currentTabs.findIndex((tab) => tab.id === tabId);
     const remembered = entries.filter((entry) => getClosedTerminals().some((closed) => closed.id === entry.id))
       .sort((a, b) => position(a.tabId) - position(b.tabId));
-    const window = RETENTION_LABEL[prefs.closedTerminalRetention as keyof typeof RETENTION_LABEL];
+    const retention = RETENTION_LABEL[prefs.closedTerminalRetention];
     toast({
+      group: "closed-terminals",
+      icon: "terminal",
+      detail: live === entries.length ? retention?.short : undefined,
       title: `Closed ${entries.length} terminals`,
-      message: live === entries.length ? `Their shells keep running for ${window}. Reopen with Cmd/Ctrl+Shift+T.`
-        : live ? `${live} of their shells keep running for ${window}; the rest were ended. Reopen starts new shells for those.`
+      message: retention && live === entries.length ? `Their shells keep running for ${retention.long}. Reopen with Cmd/Ctrl+Shift+T.`
+        : retention && live ? `${live} of their shells keep running for ${retention.long}; the rest were ended. Reopen starts new shells for those.`
           : "Their shells were ended. Reopen starts new shells in the same folders.",
       variant: "info",
       duration: 6000,

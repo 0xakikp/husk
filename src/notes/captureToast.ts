@@ -12,6 +12,7 @@ export function showVaultCaptureToast(result: VaultCaptureResult, verb: "Saved" 
   toast({
     title: `${verb} ${result.name.replace(/\.(md|mdx|txt)$/i, "")}`,
     message: result.path,
+    group: "vault-captures",
     variant: "success",
     duration: 9000,
     actions: [

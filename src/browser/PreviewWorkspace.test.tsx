@@ -145,10 +145,13 @@ it("treats Glyph's menus, dialogs and notices that ask for a decision as coverin
     <div class="toast-container">
       <div class="toast" role="status" data-at="5"><div class="toast-actions"><button>Preview</button></div></div>
       <div class="toast" role="status" data-at="6">Copied</div>
-      <div class="toast" role="alert" data-at="7">Upload failed</div>
+      <div class="toast toast-error" role="group" data-at="7">Upload failed</div>
+      <div class="toast toast-warning" data-at="8">Review the warning</div>
+      <div class="toast" data-at="9"><button class="toast-count">+2</button></div>
+      <div class="toast toast-error" inert aria-hidden="true" data-at="10">Leaving</div>
     </div>`);
   try {
-    expect(readOverlays().map((rect) => rect.left)).toEqual([1, 2, 5, 7]);
+    expect(readOverlays().map((rect) => rect.left)).toEqual([1, 2, 5, 7, 8, 9]);
   } finally {
     document.querySelectorAll("[data-at], .toast-container, [aria-hidden='true'], .browser-panel").forEach((element) => element.remove());
   }
@@ -162,11 +165,13 @@ it("finds a real offer notice, and not a plain confirmation, as covering the pag
       : { x: at, y: 500, left: at, top: 500, right: at + 300, bottom: 560, width: 300, height: 60, toJSON: () => ({}) };
   });
   await act(async () => root.render(<ToastContainer />));
-  const copied = toast({ variant: "success", title: "Address copied", duration: 0 });
-  await act(async () => {});
+  let copied = "";
+  await act(async () => { copied = toast({ variant: "success", title: "Address copied", duration: 0 }); });
   expect(readOverlays()).toEqual([]);
-  const offer = toast({ variant: "info", title: "Preview this?", duration: 0, actions: [{ label: "Preview", onClick: () => {} }] });
-  await act(async () => {});
+  let offer = "";
+  await act(async () => {
+    offer = toast({ variant: "info", title: "Preview this?", duration: 0, actions: [{ label: "Preview", onClick: () => {} }] });
+  });
   expect(readOverlays()).toEqual([{ left: 700, top: 500, right: 1000, bottom: 560 }]);
   await act(async () => { dismissToast(copied); dismissToast(offer); });
 });

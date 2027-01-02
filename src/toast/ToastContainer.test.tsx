@@ -1,28 +1,108 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { ToastContainer, keepClearBottom } from "./ToastContainer";
-import { dismissToast } from "./store";
+import { dismissToast, type Toast } from "./store";
 import { toast } from "./index";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement | null = null;
-afterEach(() => { host?.remove(); host = null; });
-
-it("keeps a polite live region mounted and announces errors as alerts", async () => {
+let mounted: Root | null = null;
+const ids: string[] = [];
+function post(options: Omit<Toast, "id" | "createdAt">) {
+  const id = toast({ duration: 0, ...options });
+  ids.push(id);
+  return id;
+}
+async function mount() {
   host = document.createElement("div");
   document.body.append(host);
-  const root = createRoot(host);
-  await act(async () => root.render(<ToastContainer />));
-  const region = host.querySelector(".toast-container");
-  expect(region?.getAttribute("aria-live")).toBe("polite");
-  expect(region?.getAttribute("aria-label")).toBe("Notifications");
-  await act(async () => { toast({ variant: "error", title: "Upload failed" }); toast({ variant: "success", title: "Saved" }); });
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Upload failed");
-  expect(host.querySelector('[role="status"]')?.textContent).toContain("Saved");
-  await act(async () => root.unmount());
+  mounted = createRoot(host);
+  await act(async () => mounted!.render(<ToastContainer />));
+  return host;
+}
+afterEach(async () => {
+  await act(async () => { for (const id of ids.splice(0)) dismissToast(id); mounted?.unmount(); });
+  mounted = null;
+  host?.remove();
+  host = null;
+});
+
+it("mounts announcement channels before arrival and leaves the interactive region out of live updates", async () => {
+  const view = await mount();
+  const polite = view.querySelector('[role="status"]')!;
+  const alert = view.querySelector('[role="alert"]')!;
+  expect(polite.getAttribute("aria-live")).toBe("polite");
+  const region = view.querySelector(".toast-container")!;
+  expect(region.getAttribute("aria-label")).toBe("Notifications");
+  expect(region.hasAttribute("aria-live")).toBe(false);
+  await act(async () => {
+    post({ variant: "error", title: "Upload failed" });
+    post({ variant: "success", title: "Saved" });
+  });
+  expect(alert.textContent).toContain("Upload failed");
+  expect(polite.textContent).toContain("Saved");
+});
+
+it("stacks only related routine items and keeps their live announcements and Undo targets independent", async () => {
+  const view = await mount();
+  const older = vi.fn(), latest = vi.fn();
+  const related = { variant: "info" as const, group: "term-close", detail: "2 min", icon: "terminal" as const, message: "Available for two minutes. Press the shortcut to restore." };
+  await act(async () => {
+    post({ ...related, title: "First closed", action: { label: "Undo", onClick: older } });
+    post({ ...related, title: "Second closed", action: { label: "Undo", onClick: latest } });
+    post({ ...related, title: "Warning remains visible", variant: "warning" });
+    post({ ...related, title: "Error remains visible", variant: "error" });
+    post({ title: "Independent success", variant: "success" });
+  });
+  const card = (title: string) => view.querySelector<HTMLElement>(`.toast[aria-label="${title}"]`);
+  const count = () => view.querySelector<HTMLButtonElement>(".toast-count")!;
+  expect(card("First closed")).toBeNull();
+  for (const name of ["Second closed", "Warning remains visible", "Error remains visible", "Independent success"]) expect(card(name)).not.toBeNull();
+  expect(count().textContent).toBe("+1");
+  const announced = view.querySelector('[role="status"]')!.firstElementChild;
+  expect(announced?.textContent).toContain("First closed. Available for two minutes. Press the shortcut to restore. Undo");
+  await act(async () => count().click());
+  expect(count().getAttribute("aria-expanded")).toBe("true");
+  expect(view.querySelector('[role="status"]')!.firstElementChild).toBe(announced);
+  const undo = card("First closed")!.querySelector<HTMLButtonElement>(".toast-action")!;
+  await act(async () => undo.focus());
+  await act(async () => undo.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(card("First closed")).toBeNull();
+  expect(document.activeElement).toBe(count());
+  await act(async () => count().click());
+  await act(async () => card("First closed")!.querySelector<HTMLButtonElement>(".toast-action")!.click());
+  expect(older).toHaveBeenCalledTimes(1);
+  expect(latest).not.toHaveBeenCalled();
+  expect(view.querySelector(".toast-count")).toBeNull();
+  const detail = card("Second closed")!.querySelector<HTMLButtonElement>(".toast-detail")!;
+  expect(card("Second closed")!.querySelector<HTMLElement>(".toast-msg")?.hidden).toBe(true);
+  await act(async () => detail.click());
+  expect(detail.getAttribute("aria-expanded")).toBe("true");
+  expect(card("Second closed")!.querySelector<HTMLElement>(".toast-msg")?.hidden).toBe(false);
+});
+
+it("keeps a focused earlier action usable when another member arrives, then returns focus after expiry", async () => {
+  const view = await mount();
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  try {
+    const related = { variant: "success" as const, group: "operation", action: { label: "Undo", onClick: vi.fn() } };
+    let first = "", second = "";
+    await act(async () => { first = post({ ...related, title: "Earlier" }); });
+    outside.focus();
+    const action = view.querySelector<HTMLButtonElement>(".toast-action")!;
+    await act(async () => action.focus());
+    await act(async () => { second = post({ ...related, title: "Latest" }); });
+    expect(view.querySelector(".toast-count")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(action);
+    await act(async () => dismissToast(first));
+    expect(document.activeElement).toBe(view.querySelector(".toast-action"));
+    await act(async () => dismissToast(second));
+    expect(document.activeElement).toBe(outside);
+  } finally { outside.remove(); }
 });
 
 it("lifts the stack above a composer in its column, and only then", () => {
@@ -60,11 +140,12 @@ it("measures the marked composers when a toast arrives", async () => {
   }
 });
 
-it("keeps clear of both composers and the outline's workflow button", () => {
+it("keeps clear of the composers, command follow-up controls and the outline's workflow button", () => {
   // These surfaces carry the marker the stack measures; without it a
   // notification would sit over a message being written or a primary action.
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   expect(source("../terminal/TerminalAiComposer.tsx")).toContain('<div className="wb-composer" data-keep-clear="" data-field="">');
+  expect(source("../terminal/CommandFollowupBar.tsx")).toContain('<div className="composer-followup" data-keep-clear="" aria-label="Command follow-up">');
   expect(source("../ai/ChatWindow.tsx")).toContain('<div className="popout-input" data-keep-clear="" data-field="">');
   expect(source("../outline/SessionOutline.tsx")).toContain('<footer className="session-outline-foot" data-keep-clear="">');
 });

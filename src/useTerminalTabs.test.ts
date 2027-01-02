@@ -247,7 +247,7 @@ it("closes several tabs in one update, remembers each under the retention policy
   expect(getClosedTerminals().map((entry) => [entry.tabId, entry.live])).toEqual([[2, true], [4, true], [5, true]]);
   expect(disposeSession).not.toHaveBeenCalled();
   expect(toast).toHaveBeenCalledOnce();
-  expect(lastToast()).toMatchObject({ title: "Closed 3 terminals", message: "Their shells keep running for 2 minutes. Reopen with Cmd/Ctrl+Shift+T.", action: { label: "Reopen" } });
+  expect(lastToast()).toMatchObject({ title: "Closed 3 terminals", icon: "terminal", group: "closed-terminals", detail: "2 min", message: "Their shells keep running for 2 minutes. Reopen with Cmd/Ctrl+Shift+T.", action: { label: "Reopen" } });
   // Reopen brings them back in strip order, and the current tab stays current.
   await act(async () => lastToast().action!.onClick());
   expect(tabs.tabs.map((tab) => tab.id)).toEqual([1, 3, 2, 4, 5]);
@@ -264,6 +264,7 @@ it("ends shells past the live limit or with retention off, and leaves a fresh ta
   // Glyph keeps three closed shells running: the first closed, the oldest, ends.
   expect(getClosedTerminals().map((entry) => [entry.tabId, entry.live])).toEqual([[4, true], [3, true], [2, true], [1, false]]);
   expect(vi.mocked(disposeSession).mock.calls.map(([leaf]) => leaf)).toEqual(first);
+  expect(lastToast().detail).toBeUndefined();
   expect(lastToast()).toMatchObject({ title: "Closed 4 terminals", message: "3 of their shells keep running for 30 seconds; the rest were ended. Reopen starts new shells for those." });
 
   state.prefs = { sessionRestoreEnabled: true, closedTerminalUndo: true, closedTerminalRetention: "off" };
@@ -277,7 +278,43 @@ it("ends shells past the live limit or with retention off, and leaves a fresh ta
   expect(tabs.activeId).toBe(tabs.tabs[0].id);
   // Retention off ends these shells now; the three still running stay so.
   expect(vi.mocked(disposeSession).mock.calls.map(([leaf]) => leaf)).toEqual(leaves);
+  expect(lastToast().detail).toBeUndefined();
   expect(lastToast()).toMatchObject({ title: "Closed 2 terminals", message: "Their shells were ended. Reopen starts new shells in the same folders." });
+});
+
+it("keeps each shell's deadline independent of dismissed and expired close notifications", async () => {
+  vi.useFakeTimers();
+  const store = await vi.importActual<typeof import("./toast/store")>("./toast/store");
+  vi.mocked(toast).mockImplementationOnce(store.toast).mockImplementationOnce(store.toast);
+  state.prefs = { closedTerminalUndo: true, closedTerminalRetention: "30s" };
+  function WithNotifications() {
+    const notices = store.useToasts();
+    return createElement("section", null, createElement(Harness), createElement("output", null, notices.length));
+  }
+  try {
+    await act(async () => root.render(createElement(WithNotifications)));
+    await act(async () => { tabs.addTab(); tabs.addTab(); });
+    const [first, second] = tabs.tabs.slice(1).map((tab) => tab.focused);
+    await act(async () => { tabs.closeTabs([2]); });
+    await act(async () => { vi.advanceTimersByTime(1000); tabs.closeTabs([3]); });
+    expect(container.querySelector("output")?.textContent).toBe("2");
+    expect(lastToast()).toMatchObject({ group: "closed-terminals", detail: "30 sec", action: { label: "Undo" } });
+    await act(async () => store.dismissToast(vi.mocked(toast).mock.results[0].value));
+    expect(container.querySelector("output")?.textContent).toBe("1");
+    await act(async () => vi.advanceTimersByTime(6000));
+    expect(container.querySelector("output")?.textContent).toBe("0");
+    expect(disposeSession).not.toHaveBeenCalled();
+    // The same operation used by the reopen shortcut reattaches the newest live shell.
+    await act(async () => { expect(tabs.reopenClosed()).toBe(true); });
+    expect(tabs.tabs[tabs.tabs.length - 1].focused).toBe(second);
+    await act(async () => vi.advanceTimersByTime(22999));
+    expect(disposeSession).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(vi.mocked(disposeSession).mock.calls).toEqual([[first]]);
+  } finally {
+    resetClosedTerminalsForTests();
+    vi.useRealTimers();
+  }
 });
 
 it("gives one closed tab the notice × gives, keeps calls in one tick consistent, and stays quiet when notices are off", async () => {

@@ -95,15 +95,14 @@ it("speaks in one sentence-case heading voice in every sidebar view", () => {
   // Sidebar titles (every header's, a sheet's and the capsule's in a view,
   // the contextual panel's and the Context page's) are small type at the
   // strong weight; section headings inside a panel are meta type at strong.
-  // The contextual panel's view switch is a control among its header's
-  // controls now, in the meta type at the medium weight.
+  // The contextual panel's segmented control uses the row type at medium weight.
   const title = rule(shell, ":root[data-glyph] .precision-sidebar-panel .panel-header-title");
   expect(title).toContain("font-size: var(--glyph-type-small);");
   expect(title).toContain("font-weight: var(--glyph-weight-strong);");
   const capsule = rule(shell, ":root[data-glyph] :is(.precision-sidebar-body, .session-outline) .panel-header-title");
   expect(capsule).toContain("font-size: var(--glyph-type-small);");
   expect(capsule).toContain("font-weight: var(--glyph-weight-strong);");
-  expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tabs > .session-outline-tab")).toContain("font: var(--glyph-weight-medium, 500) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
+  expect(rule(strip(read("../outline/SessionOutline.css")), ".session-outline-tabs > .session-outline-tab")).toContain("font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/18px var(--font-sans);");
   const set = strip(read("../explorer/WorkingSet.css"));
   expect(rule(set, ".working-set-group-head")).toContain("font: var(--glyph-weight-strong, 600) var(--glyph-type-meta, 11px)/16px var(--font-sans);");
   // The other sidebars' section headings keep one sentence-case voice with no

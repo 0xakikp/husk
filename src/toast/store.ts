@@ -8,6 +8,11 @@ export type Toast = {
   message?: string;
   variant: ToastVariant;
   duration?: number;
+  /** Related operation family. Warnings and errors always stay separate. */
+  group?: string;
+  icon?: "terminal";
+  /** Short inline label for a message that explains it in full. */
+  detail?: string;
   action?: ToastAction;
   actions?: ToastAction[];
   createdAt: number;

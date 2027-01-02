@@ -108,7 +108,7 @@ export function ClipboardPanel({ onClose, anchorRef }: { onClose: () => void; an
 
   const copy = (text: string) => {
     void writeText(text);
-    toast({ title: "Copied to clipboard", variant: "info" });
+    toast({ title: "Copied to clipboard", variant: "info", group: "clipboard-copy" });
     onClose();
   };
 

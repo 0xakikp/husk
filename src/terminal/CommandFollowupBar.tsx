@@ -13,7 +13,7 @@ export function CommandFollowupBar({ enabled, state, busy, onToggle, onStop, onA
 }) {
   const [confirmInterrupt, setConfirmInterrupt] = useState(false);
   useEffect(() => setConfirmInterrupt(false), [state?.id, state?.completed]);
-  return <div className="composer-followup" aria-label="Command follow-up">
+  return <div className="composer-followup" data-keep-clear="" aria-label="Command follow-up">
     <div className="composer-followup-row">
       <label title="After a command you run from this chat finishes, send its checked output to your selected AI model for analysis. This never runs the next command.">
         <input type="checkbox" checked={enabled} onChange={(event) => onToggle(event.target.checked)} />
