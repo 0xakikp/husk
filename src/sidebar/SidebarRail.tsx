@@ -192,7 +192,8 @@ export function SidebarRail({ view, onSelectView, panelOpen = true, onOpenSettin
     }
     indicator.toggleAttribute("data-shown", show);
     indicatorShown.current = show;
-  });
+    // Targets keep their offsets until the fold, Home or the destination changes.
+  }, [parent, panelOpen, hiddenActive, visibleCount, homeRule]);
 
   const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
