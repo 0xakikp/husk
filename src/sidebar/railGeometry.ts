@@ -10,3 +10,7 @@ export const RAIL_WIDTH = 48;
 export const RAIL_GAP = 8;
 /** Where the sidebar panel starts: the gap before the rail, then the rail. */
 export const RAIL_EDGE = RAIL_GAP + RAIL_WIDTH;
+/** The card with navigation labels shown (railLabels.ts): each destination's
+ *  name beside its icon, which keeps its column. Never in the compact
+ *  overlay, so the overlay's edge above stays the icon card's. */
+export const RAIL_LABELS_WIDTH = 160;

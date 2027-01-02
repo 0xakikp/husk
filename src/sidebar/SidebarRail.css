@@ -6,7 +6,12 @@
    Geometry is railGeometry.ts's and SidebarRail.tsx's, which fold destinations
    into More by it: a 48px card, 40px targets 4px apart inside its hairline and
    3px of padding, so the card's 12px corner stays concentric with the
-   targets' 8px, and a 9px group rule. */
+   targets' 8px, and a 9px group rule.
+   Motion uses the Glyph timings only (glyph.css): the press timing for the
+   pointer and the icon, the change timing for the selection. Reduced motion
+   and motion off collapse them, so every effect is instant there and still
+   reaches its final state. Only transform, opacity and colours move; no
+   layout box, the card or the terminal beside it, ever does. */
 .sidebar-rail {
   /* The card's material: Carbon and Graphite step up from their chrome,
      Pitch Black stays genuinely black inside a hairline, and Light floats
@@ -46,6 +51,23 @@
   --rail-edge: var(--glyph-edge);
 }
 
+/* The open destination's fill: one indicator under the destinations, on the
+   targets' column, that slides to the destination chosen (a transform that
+   SidebarRail.tsx measures from the buttons) and fades in as the panel
+   opens, both in the change timing. It takes no layout and no pointer. */
+.sidebar-rail-indicator {
+  position: absolute;
+  top: 0;
+  inset-inline: 3px;
+  height: 40px;
+  border-radius: var(--glyph-radius-md);
+  background: var(--rail-selected);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--glyph-change) var(--glyph-ease), opacity var(--glyph-change) var(--glyph-ease);
+}
+.sidebar-rail-indicator[data-shown] { opacity: 1; }
+
 /* A destination: quiet at rest, the pointer's translucent tone on hover, a
    deeper one while pressed, and the rail's selection with its icon in full
    hue while its panel is open: no accent key beside it. Focus is the shared
@@ -67,21 +89,38 @@
 .sidebar-rail-button:active:not(.is-active) {
   background-color: color-mix(in srgb, var(--glyph-text, var(--foreground)) 9%, transparent);
 }
-/* The element type outranks Pitch Black's older rail rule (appearanceThemes.css),
-   whose faint AMOLED selection needed the key line. */
-:root[data-glyph] .sidebar-rail button.sidebar-rail-button.is-active,
-.sidebar-rail-button.is-active,
-.sidebar-rail-button.is-active:hover {
-  background: var(--rail-selected);
+/* Home and Settings carry their own selection, which fades in over the
+   change timing (the pointer's tone keeps the press timing, interaction.css).
+   A destination's is the indicator's, so its own fill stays clear. */
+:root .sidebar-rail .sidebar-rail-button.is-active {
+  background-color: var(--rail-selected);
   color: var(--text-strong, var(--foreground));
+  transition: background-color var(--glyph-change) var(--glyph-ease), color var(--glyph-press) var(--glyph-ease);
 }
+:root .sidebar-rail .sidebar-rail-button:is([data-rail-slot], [data-rail-more]).is-active {
+  background-color: transparent;
+}
+
+/* The icon: its destination's quiet hue at rest and its full hue on hover,
+   focus or while open. Under the pointer only the glyph magnifies a little,
+   and pressed it gives a little, in the press timing: the 40px target, the
+   card and the neighbours stay where they are. Keyboard focus takes the
+   ring and the full hue, without the scale. */
 .sidebar-rail-button > svg {
   color: var(--rail-rest);
-  transition: color var(--motion-fast) var(--motion-ease);
+  transition: color var(--glyph-press) var(--glyph-ease), transform var(--glyph-press) var(--glyph-ease);
 }
-.sidebar-rail-button:is(:hover, :focus-visible, .is-active, [data-state="open"]) > svg {
+.sidebar-rail-button:is(:focus-visible, .is-active, [data-state="open"]) > svg {
   color: var(--rail-hue);
 }
+@media (hover: hover) {
+  .sidebar-rail-button:hover { color: var(--text-strong, var(--foreground)); }
+  .sidebar-rail-button:hover > svg {
+    color: var(--rail-hue);
+    transform: scale(1.12);
+  }
+}
+.sidebar-rail-button:active > svg { transform: scale(0.94); }
 
 /* Identity hues, shared with the overflow menu's icons. */
 :is(.sidebar-rail-button, .sidebar-rail-menu-icon)[data-hue="glyph"] { --rail-hue: var(--glyph-hue-glyph); }
@@ -112,9 +151,46 @@
   background: var(--glyph-edge, color-mix(in srgb, var(--foreground) 11%, transparent));
 }
 
-/* Settings sits at the foot of the rail (CORE); it is never folded into More. */
+/* Settings sits at the foot of the rail (CORE); it is never folded into More.
+   The labels toggle, where there is one, stands just above it. */
 .sidebar-rail-settings {
   margin-top: auto;
+}
+.sidebar-rail-labels-toggle {
+  flex: 0 0 24px;
+  height: 24px;
+  margin-top: auto;
+}
+.sidebar-rail-labels-toggle ~ .sidebar-rail-settings { margin-top: 0; }
+
+/* Navigation labels (railLabels.ts): a choice, never a hover effect. The card
+   widens by a fixed amount (railGeometry.ts) to name each destination beside
+   its icon, which keeps its column and its hue; the name is neutral row type
+   that fades in. The groups, More and Settings at the foot stay as they are. */
+.sidebar-rail[data-labels] {
+  flex-basis: 160px;
+  width: 160px;
+  align-items: stretch;
+}
+.sidebar-rail[data-labels] .sidebar-rail-button {
+  justify-content: flex-start;
+  gap: 10px;
+  width: auto;
+  padding-inline: 10px 8px;
+}
+.sidebar-rail[data-labels] .sidebar-rail-labels-toggle { padding-inline: 12px; }
+.sidebar-rail[data-labels] .sidebar-rail-rule {
+  align-self: stretch;
+  width: auto;
+  margin-inline: 10px;
+}
+.sidebar-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--glyph-weight-medium, 500) var(--glyph-type-row, 13px)/18px var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: husk-fade-in var(--glyph-change) var(--glyph-ease);
 }
 
 .sidebar-rail-tip { gap: 8px; }
@@ -123,5 +199,6 @@
    destination instead. */
 @media (forced-colors: active) {
   .sidebar-rail-button.is-active { border: 1px solid Highlight; }
+  .sidebar-rail-indicator { display: none; }
 }
 .sidebar-rail-tip-meta { color: var(--glyph-secondary, var(--muted-foreground)); }
