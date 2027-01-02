@@ -9,7 +9,7 @@ import {
   CommandItem,
   CommandShortcut,
 } from "@/components/ui/command";
-import { SearchIslandResults, keepSearchGapFocus } from "@/components/SearchIslands";
+import { SearchDialogBody, keepSearchFocus } from "@/components/SearchDialog";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -952,7 +952,7 @@ export function CommandPalette({
       open={open}
       inert={!open}
       role={confirmation ? "alertdialog" : "dialog"}
-      className={cn("launcher-palette search-islands", anchoredOpen && "launcher-palette-anchored")}
+      className={cn("launcher-palette search-dialog", anchoredOpen && "launcher-palette-anchored")}
       onOpenChange={(nextOpen) => { if (openRef.current && !nextOpen && !runningRef.current) onClose(); }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => {
@@ -971,7 +971,7 @@ export function CommandPalette({
       }}
     >
       {confirmation ? (
-        <SearchIslandResults className="launcher-confirmation p-4">
+        <SearchDialogBody className="launcher-confirmation p-4">
           <DialogTitle className="text-sm font-medium">{confirmation.action.confirmation!.title}</DialogTitle>
           <DialogDescription className="launcher-confirm-description mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{confirmation.action.confirmation!.description}</DialogDescription>
           {error && <p role="alert" className="launcher-error mt-3 text-xs text-destructive">{error}</p>}
@@ -981,10 +981,10 @@ export function CommandPalette({
               {running ? "Working…" : confirmation.action.confirmation!.confirmLabel ?? confirmation.action.label}
             </button>
           </div>
-        </SearchIslandResults>
+        </SearchDialogBody>
       ) : (
         <CommandRoot
-          className="search-islands-layout" label="Command Center" onMouseDown={keepSearchGapFocus}
+          className="search-dialog-layout" label="Command Center" onMouseDown={keepSearchFocus}
           value={selectedValue} onValueChange={setSelectedValue} shouldFilter={false} loop aria-busy={running}
           onKeyDownCapture={(event) => {
             // Native buttons (source filters, scope clear, footer) must activate
@@ -1016,7 +1016,7 @@ export function CommandPalette({
             onPointerDown={markUserSelection}
             onDoubleClick={markUserSelection}
           />
-          <SearchIslandResults
+          <SearchDialogBody
             onWheelCapture={() => { browsingRef.current = true; }}
             onPointerDownCapture={() => { browsingRef.current = true; }}
           >
@@ -1122,7 +1122,7 @@ export function CommandPalette({
                 </>}</span>
               </div>
             </div>
-          </SearchIslandResults>
+          </SearchDialogBody>
         </CommandRoot>
       )}
     </CommandDialog>

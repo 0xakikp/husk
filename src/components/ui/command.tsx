@@ -2,7 +2,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
 import { cn } from "@/lib/utils"
-import { SearchIslandField } from "@/components/SearchIslands"
+import { SearchDialogBackdrop, SearchDialogHeader } from "@/components/SearchDialog"
 import {
   Dialog,
   DialogContent,
@@ -61,9 +61,10 @@ function CommandDialog({
         role={role}
         aria-modal="true"
         className={className}
-        /* Keep modal focus and outside dismissal without mounting the
-           full-window overlay or changing body scroll styles. */
+        /* A plain dim behind the dialog. Radix's own overlay would blur the
+           window and change body scroll styles; dismissal does not need it. */
         showOverlay={false}
+        backdrop={<SearchDialogBackdrop open={!!props.open} />}
         noZoom
         inert={inert}
         showCloseButton={showCloseButton}
@@ -88,16 +89,16 @@ function CommandInput({
   leftSlot?: React.ReactNode;
 }) {
   return (
-    <SearchIslandField data-slot="command-input-wrapper">
-      <HugeiconsIcon icon={SearchIcon} strokeWidth={1.75} className="search-islands-icon" aria-hidden="true" />
+    <SearchDialogHeader data-slot="command-input-wrapper">
+      <HugeiconsIcon icon={SearchIcon} strokeWidth={1.75} className="search-dialog-icon" aria-hidden="true" />
       {leftSlot}
       <CommandPrimitive.Input
         data-slot="command-input"
-        className={cn("search-islands-input", className)}
+        className={cn("search-dialog-input", className)}
         {...props}
       />
-      <kbd className="search-islands-esc" aria-hidden="true">Esc</kbd>
-    </SearchIslandField>
+      <kbd className="search-dialog-esc" aria-hidden="true">Esc</kbd>
+    </SearchDialogHeader>
   )
 }
 

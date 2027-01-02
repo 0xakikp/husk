@@ -13,7 +13,7 @@ import {
   HISTORY_RECALL_SYSTEM, historyRecallMetadata, historyRecallPrompt, parseHistoryRecall, prepareHistoryRecall,
   type HistoryRecallCandidate, type HistoryRecallRow,
 } from "./ai/historyRecall";
-import { keepSearchGapFocus, SearchIslandField, SearchIslandResults } from "./components/SearchIslands";
+import { keepSearchFocus, SearchDialogHeader, SearchDialogBody } from "./components/SearchDialog";
 import "./TerminalHistory.css";
 
 const HISTORY_PAGE_SIZE = 50;
@@ -438,7 +438,7 @@ export function TerminalHistoryPanel({
         }}
       />
       <div
-        className="term-hist search-islands search-islands-layout"
+        className="term-hist search-dialog"
         data-state={open ? "open" : "closed"}
         inert={!open}
         aria-hidden={!open || undefined}
@@ -447,7 +447,7 @@ export function TerminalHistoryPanel({
         aria-modal={open || undefined}
         aria-label="Command history"
         style={{ "--history-command-font": fontFamily } as CSSProperties}
-        onMouseDown={(event) => { keepSearchGapFocus(event); event.stopPropagation(); }}
+        onMouseDown={(event) => { keepSearchFocus(event); event.stopPropagation(); }}
         onKeyDown={(event) => {
           if (!openRef.current) return;
           if (event.key !== "Tab") return;
@@ -463,8 +463,8 @@ export function TerminalHistoryPanel({
           }
         }}
       >
-        <SearchIslandField className="term-hist-input-wrap">
-          <span className="term-hist-input-chip search-islands-icon" aria-hidden="true">
+        <SearchDialogHeader className="term-hist-input-wrap">
+          <span className="term-hist-input-chip search-dialog-icon" aria-hidden="true">
             <HugeiconsIcon icon={Clock01Icon} strokeWidth={1.8} className="term-hist-input-icon" />
           </span>
           <input
@@ -476,7 +476,7 @@ export function TerminalHistoryPanel({
             spellCheck={false}
             maxLength={2000}
             readOnly={staging}
-            className="term-hist-input search-islands-input"
+            className="term-hist-input search-dialog-input"
             value={query}
             placeholder={loading ? "Loading history…" : aiMode ? "e.g. The command I used to forward Postgres" : "Search history…"}
             aria-label={aiMode ? "Describe a saved command" : "Search history"}
@@ -524,10 +524,10 @@ export function TerminalHistoryPanel({
               </svg>
             </button>
           )}
-          <button type="button" className="term-hist-esc search-islands-esc" aria-label="Close command history" onClick={close}><kbd>Esc</kbd></button>
-        </SearchIslandField>
+          <button type="button" className="term-hist-esc search-dialog-esc" aria-label="Close command history" onClick={close}><kbd>Esc</kbd></button>
+        </SearchDialogHeader>
 
-        <SearchIslandResults className="term-hist-results">
+        <SearchDialogBody className="term-hist-results">
           <div className="term-hist-modes" aria-label="History search mode">
             {prefs.aiEnabled && <span className="term-hist-mode-switch" data-mode={aiMode ? "ai" : "local"} role="group" aria-label="Search with">
             <button type="button" disabled={staging} aria-pressed={!aiMode} onClick={() => { cancelRecall(); setAiMode(false); setIndex(0); setAiError(""); inputRef.current?.focus(); }}>Local search</button>
@@ -684,7 +684,7 @@ export function TerminalHistoryPanel({
               <span className="term-hist-footer-key"><kbd>Esc</kbd> close</span>
             </span>
           </div>
-        </SearchIslandResults>
+        </SearchDialogBody>
       </div>
     </>
   );

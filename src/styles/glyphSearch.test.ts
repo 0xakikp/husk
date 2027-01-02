@@ -1,4 +1,4 @@
-// One search-input language: the floating search islands (Command Center and
+// One search-input language: the floating search dialog (Command Center and
 // Recall) and the inline field used by conversation, Settings, file and
 // Tailscale search, plus the sidebar-row material shared by the tool sidebars.
 import { readFileSync } from "node:fs";
@@ -7,16 +7,32 @@ import { expect, it } from "vitest";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const glyph = read("./glyph.css");
 
-it("keeps the search field anchored and gives both surfaces the full dialog width", () => {
-  const css = read("../components/SearchIslands.css");
-  const frame = css.match(/\.search-islands \{([^}]+)\}/)?.[1];
+it("draws the search row, results and footer on one anchored floating surface", () => {
+  const css = read("../components/SearchDialog.css");
+  const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`), css.indexOf("}", css.indexOf(`\n${selector} {`)) + 1);
+  const frame = rule(".search-dialog");
+  // The top edge is fixed, so the search row stays put as results change height.
+  expect(frame).toContain("--search-top: clamp(64px, 14dvh, 160px)");
   expect(frame).toContain("width: min(600px, calc(100vw - 24px))");
-  expect(frame).toContain("max-height: min(640px, calc(100dvh - var(--search-top) - 12px))");
-  expect(frame).toContain("background: transparent;");
-  expect(frame).toContain("box-shadow: none;");
-  expect(css).toMatch(/\.search-islands-layout \{[^}]*gap: 7px/);
-  expect(css).toMatch(/\.search-islands-field, \.search-islands-results \{[^}]*width: 100%/);
-  expect(css).toContain(".search-islands-field:has(.search-islands-input:focus)");
+  expect(frame).toContain("max-height: min(66dvh, 640px, calc(100dvh - var(--search-top) - 12px))");
+  expect(frame).toContain("background: var(--glyph-search-surface, var(--bg))");
+  expect(frame).toContain("box-shadow: var(--glyph-shadow-dialog)");
+  expect(frame).not.toMatch(/\n\s*height:/);
+  // The parts are divided by hairlines; none is a card of its own.
+  for (const part of [".search-dialog-header", ".search-dialog-body", ".search-dialog-footer"]) expect(rule(part), part).not.toMatch(/border-radius|box-shadow|background/);
+  // The dim is flat colour: a full-window blur is expensive while terminals stream.
+  expect(css).not.toContain("backdrop-filter");
+});
+
+it("shows focus once inside the search row and marks a selected row with its surface alone", () => {
+  const css = read("../components/SearchDialog.css");
+  expect(css).toMatch(/\.search-dialog-header:has\(\.search-dialog-input:focus\) \{\s*border-bottom-color:/);
+  expect(css).toMatch(/\.search-dialog-header:has\(\.search-dialog-input:focus\) \.search-dialog-icon \{ color: var\(--glyph-icon-strong\)/);
+  expect(css).toMatch(/\.search-dialog-row\[aria-selected="true"\] \{\s*background: var\(--glyph-search-row-selected\)/);
+  expect(css).not.toContain("::before {");
+  const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+  expect(forced).toContain("border-bottom: 2px solid Highlight");
+  expect(forced).toMatch(/\.search-dialog-row\[aria-selected="true"\] \{ outline: 2px solid Highlight/);
 });
 
 it("defines one inline search field that keeps the shared focus ring", () => {

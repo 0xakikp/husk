@@ -77,8 +77,8 @@ it("exposes a named dialog with a working close control", async () => {
 it("places Recall's input and results in one dialog and preserves typing when the gap is clicked", async () => {
   await render();
   const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
-  const field = dialog.querySelector<HTMLElement>(":scope > .search-islands-field")!;
-  const results = dialog.querySelector<HTMLElement>(":scope > .search-islands-results")!;
+  const field = dialog.querySelector<HTMLElement>(":scope > .search-dialog-header")!;
+  const results = dialog.querySelector<HTMLElement>(":scope > .search-dialog-body")!;
   expect([...dialog.children]).toEqual([field, results]);
   expect(results.classList.contains("glyph-scroll-region")).toBe(true);
   expect(field.contains(historyInput())).toBe(true);

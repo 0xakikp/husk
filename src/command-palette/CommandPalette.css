@@ -319,12 +319,12 @@
 /* On a short window a wrapped footer, expanded filters and an error can
    consume the list's entire height. Let these states share one scrollport. */
 @media (max-height: 460px) {
-  .launcher-palette .search-islands-results:has(.launcher-filters:not([hidden]), .launcher-error) {
+  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-error) {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
   .launcher-palette .launcher-filters { max-height: none; overflow: visible; }
-  .launcher-palette .search-islands-results:has(.launcher-filters:not([hidden]), .launcher-error) [data-slot="command-list"] {
+  .launcher-palette .search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-error) [data-slot="command-list"] {
     flex: none;
     overflow: visible;
   }

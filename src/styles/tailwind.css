@@ -317,11 +317,12 @@ html[data-chrome="borderless"] #settings-root {
 
 /* Force cmdk items transparent (remove subtle card backgrounds). Skip the
    selected row: this rule is unlayered !important, so it outranks the
-   data-[selected=true] highlight utility and would hide the selection. */
-[data-slot="command-item"] {
+   data-[selected=true] highlight utility and would hide the selection. The
+   search dialogs' rows (SearchDialog.css) draw their own corner and hover. */
+[data-slot="command-item"]:not(.search-dialog-row) {
   border-radius: 0 !important;
 }
-[data-slot="command-item"]:not([data-selected="true"]) {
+[data-slot="command-item"]:not(.search-dialog-row, [data-selected="true"]) {
   background: transparent !important;
 }
 

@@ -66,10 +66,10 @@ function command(id: string, overrides: Partial<Command> = {}): Command {
 it("puts the field and results in one named dialog and treats the visual gap as inside it", async () => {
   await render([command("one result")]);
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  const layout = dialog.querySelector<HTMLElement>(".search-islands-layout")!;
-  const field = layout.querySelector<HTMLElement>(".search-islands-field")!;
-  const results = layout.querySelector<HTMLElement>(".search-islands-results")!;
-  expect(dialog.classList.contains("search-islands")).toBe(true);
+  const layout = dialog.querySelector<HTMLElement>(".search-dialog-layout")!;
+  const field = layout.querySelector<HTMLElement>(".search-dialog-header")!;
+  const results = layout.querySelector<HTMLElement>(".search-dialog-body")!;
+  expect(dialog.classList.contains("search-dialog")).toBe(true);
   expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Command Center");
   expect(field.contains(input())).toBe(true);
   expect(results.contains(item("one result"))).toBe(true);
@@ -470,7 +470,7 @@ it("opening confirmation runs nothing and focuses Cancel, never the destructive 
   const surface = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
   expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1);
   expect(document.getElementById(surface.getAttribute("aria-labelledby")!)?.textContent).toBe("Review command");
-  expect(surface.querySelector(".search-islands-results")).not.toBeNull();
+  expect(surface.querySelector(".search-dialog-body")).not.toBeNull();
   expect(document.activeElement).toBe(button("Cancel"));
   await key("Enter", {}, document.activeElement!);
   expect(run).not.toHaveBeenCalled();
@@ -564,7 +564,7 @@ it("reveals a programmatic selection in the result list and leaves manual scroll
   const hits = Array.from({ length: 20 }, (_, i) => command("terminal-" + i, { label: "Terminal " + i, group: "Terminals" }));
   await render(hits);
   const list = document.querySelector<HTMLElement>("[cmdk-list]")!;
-  const layout = document.querySelector<HTMLElement>(".search-islands-layout")!;
+  const layout = document.querySelector<HTMLElement>(".search-dialog-layout")!;
   const bounds = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 400, width: 400, x: 0, y: top, toJSON: () => ({}) } as DOMRect);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     if (this === list) return bounds(160, 200);

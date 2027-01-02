@@ -1,0 +1,192 @@
+/* The search dialog: one floating surface that holds the search row, the
+   results and the footer. Command Center and Recall share it. Its top edge is
+   fixed, so the search row never moves while the results change height. */
+.search-dialog {
+  --search-top: clamp(64px, 14dvh, 160px);
+  position: fixed;
+  inset: var(--search-top) 0 auto;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(600px, calc(100vw - 24px));
+  max-width: none;
+  min-height: 0;
+  max-height: min(66dvh, 640px, calc(100dvh - var(--search-top) - 12px));
+  padding: 0;
+  border: var(--glyph-border-width, 1px) solid var(--glyph-edge-strong);
+  border-radius: var(--glyph-search-radius, 16px);
+  outline: none;
+  background: var(--glyph-search-surface, var(--bg));
+  box-shadow: var(--glyph-shadow-dialog);
+  overflow: hidden;
+  translate: none;
+  color: var(--glyph-text, var(--text));
+  font-family: var(--font-sans);
+}
+.search-dialog *, .search-dialog *::before, .search-dialog *::after { box-sizing: border-box; }
+
+/* A wrapper some dialogs need between the surface and its three parts. */
+.search-dialog-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.search-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--glyph-search-dim, rgb(0 0 0 / 0.36));
+}
+
+/* Search row. The input has no box of its own: a focused field brightens its
+   icon and tints the hairline that parts it from the results. */
+.search-dialog-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: var(--glyph-search-field, 52px);
+  padding: 0 var(--glyph-search-pad, 16px);
+  border-bottom: 1px solid var(--glyph-edge-faint);
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.search-dialog-header:has(.search-dialog-input:focus) {
+  border-bottom-color: color-mix(in srgb, var(--chrome-accent) 42%, var(--glyph-edge-strong));
+}
+.search-dialog .search-dialog-input {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--glyph-text, var(--text));
+  caret-color: var(--chrome-accent);
+  font: 450 var(--glyph-search-text, 15px)/1.4 var(--font-sans);
+}
+.search-dialog-input::placeholder { color: var(--glyph-secondary); font-weight: 400; opacity: 1; }
+.search-dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--glyph-search-icon, 18px);
+  height: var(--glyph-search-icon, 18px);
+  color: var(--glyph-icon-neutral);
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+.search-dialog-icon svg { width: 100%; height: 100%; }
+.search-dialog-header:has(.search-dialog-input:focus) .search-dialog-icon { color: var(--glyph-icon-strong); }
+.search-dialog-esc { flex: none; }
+
+.search-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A result. The row is the whole selection: one rounded surface, no stripe. */
+.search-dialog .search-dialog-row {
+  position: relative;
+  min-height: var(--glyph-search-row, 38px);
+  margin: 0;
+  padding: 6px 10px;
+  gap: 12px;
+  border: 0;
+  border-radius: var(--glyph-radius-md);
+  color: var(--glyph-text, var(--text));
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+.search-dialog .search-dialog-row:hover:not([aria-selected="true"], [aria-disabled="true"]) { background: var(--glyph-search-row-hover); }
+.search-dialog .search-dialog-row[aria-selected="true"] {
+  background: var(--glyph-search-row-selected);
+  color: var(--text-strong, var(--text));
+}
+
+/* Keys and quiet actions under the results. */
+.search-dialog-footer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: var(--glyph-search-footer, 40px);
+  padding: 7px var(--glyph-search-pad, 16px);
+  border-top: 1px solid var(--glyph-edge-faint);
+  color: var(--glyph-secondary, var(--text-muted));
+  font: var(--glyph-type-small, 12px)/1.4 var(--font-sans);
+}
+.search-dialog-footer-end {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-inline-start: auto;
+}
+.search-dialog-key { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.search-dialog-key kbd { flex: none; }
+.search-dialog .search-dialog-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 4px;
+  margin-inline: -4px;
+  border: 0;
+  border-radius: var(--glyph-radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease);
+}
+.search-dialog .search-dialog-action:hover:not(:disabled),
+.search-dialog .search-dialog-action[aria-expanded="true"] { color: var(--text-strong, var(--text)); }
+.search-dialog .search-dialog-action:disabled { opacity: 0.45; cursor: default; }
+
+.search-dialog[data-state="open"] { animation: husk-surface-in var(--motion-normal, 160ms) var(--glyph-ease) backwards; }
+.search-dialog-backdrop[data-state="open"] { animation: husk-fade-in var(--motion-normal, 160ms) var(--glyph-ease) backwards; }
+/* Radix observes the dialog's own exit animation. Both are inert from the
+   start of the exit. */
+.search-dialog[data-state="closed"],
+.search-dialog-backdrop[data-state="closed"] {
+  pointer-events: none;
+  animation: husk-fade-out var(--motion-exit, 120ms) var(--glyph-ease) both;
+}
+
+@media (max-height: 520px) {
+  .search-dialog { --search-top: 12px; max-height: calc(100dvh - 24px); }
+}
+@media (pointer: coarse) {
+  .search-dialog .search-dialog-row { min-height: 44px; }
+  .search-dialog .search-dialog-action { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-dialog-header, .search-dialog-icon, .search-dialog .search-dialog-row, .search-dialog .search-dialog-action { transition: none; }
+}
+@media (forced-colors: active) {
+  .search-dialog { border-color: CanvasText; }
+  .search-dialog-header:has(.search-dialog-input:focus) { border-bottom: 2px solid Highlight; }
+  .search-dialog .search-dialog-row[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

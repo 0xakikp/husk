@@ -11,9 +11,9 @@ function rule(selector: string) {
 
 it("leaves dialog geometry, material and field focus to the shared search islands", () => {
   const primitive = readFileSync(new URL("../components/ui/command.tsx", import.meta.url), "utf8");
-  expect(primitive).toContain('<SearchIslandField data-slot="command-input-wrapper">');
-  expect(primitive).toContain('className="search-islands-icon" aria-hidden="true"');
-  expect(primitive).toContain('className="search-islands-esc"');
+  expect(primitive).toContain('<SearchDialogHeader data-slot="command-input-wrapper">');
+  expect(primitive).toContain('className="search-dialog-icon" aria-hidden="true"');
+  expect(primitive).toContain('className="search-dialog-esc"');
   expect(primitive).not.toMatch(/PALETTE_SURFACE|PALETTE_CAPSULE/);
   expect(stylesheet).not.toMatch(/^\.launcher-palette\s*\{|\.command-capsule|\.launcher-palette\[data-state/m);
 });
@@ -40,7 +40,7 @@ it("keeps footer controls available on narrow windows and long result lists boun
 
 it("keeps the results and footer reachable when filters or errors fill a short window", () => {
   const short = stylesheet.slice(stylesheet.indexOf("@media (max-height: 460px)"), stylesheet.indexOf("@media (pointer: coarse)"));
-  const full = ".search-islands-results:has(.launcher-filters:not([hidden]), .launcher-error)";
+  const full = ".search-dialog-body:has(.launcher-filters:not([hidden]), .launcher-error)";
   expect(short).toContain(full + " {\n    overflow-y: auto;");
   expect(short).toContain(full + ' [data-slot="command-list"] {\n    flex: none;\n    overflow: visible;');
 });
