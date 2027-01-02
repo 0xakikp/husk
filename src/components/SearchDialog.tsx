@@ -5,11 +5,14 @@ import "./SearchDialog.css";
 type SurfaceProps = ComponentProps<"div">;
 
 const CONTROL = "input, textarea, select, button, summary, a, label, [role='option']";
+/* Text worth selecting: an error to report, or wording to check before sending. */
+const SELECTABLE = "[role='alert'], [data-selectable]";
 
 /** The dialog is one surface. A press on its own padding, a heading or an icon
- *  leaves the search field and its caret alone; real controls behave normally. */
+ *  leaves the search field and its caret alone; real controls and text someone
+ *  may want to select behave normally. */
 export function keepSearchFocus(event: MouseEvent<HTMLElement>) {
-  if (event.button === 0 && event.target instanceof Element && !event.target.closest(CONTROL)) event.preventDefault();
+  if (event.button === 0 && event.target instanceof Element && !event.target.closest(`${CONTROL}, ${SELECTABLE}`)) event.preventDefault();
 }
 
 /** The dim behind a search dialog. It only paints: each dialog keeps its own

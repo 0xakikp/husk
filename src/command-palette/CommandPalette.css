@@ -107,6 +107,8 @@
   gap: 2px;
   overflow-x: auto;
   padding: 8px 32px 2px calc(var(--glyph-search-pad, 16px) - 8px);
+  /* A filter reached with the arrow keys stops clear of the fade. */
+  scroll-padding-inline: calc(var(--glyph-search-pad, 16px) - 8px) 32px;
   mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
 }
 :root[data-glyph] .launcher-palette .launcher-filters { scrollbar-width: none; }

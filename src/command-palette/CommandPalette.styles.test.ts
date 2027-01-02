@@ -66,6 +66,8 @@ it("gives a row one quiet right-hand column, which keeps its width while the nam
 it("draws errors as a quiet hairline and the source filters as one row of words", () => {
   expect(rule(".launcher-palette .launcher-error")).toContain("border-top: 1px solid var(--glyph-edge-faint, var(--chrome-border))");
   expect(rule(".launcher-palette .launcher-filters")).toContain("overflow-x: auto");
+  // Arrow keys bring a filter clear of the 32px fade, not under it.
+  expect(rule(".launcher-palette .launcher-filters")).toMatch(/scroll-padding-inline: [^;]+ 32px;/);
   expect(rule(".launcher-palette .launcher-filters")).not.toMatch(/border-bottom|flex-wrap/);
   expect(rule(".launcher-palette .launcher-filters button")).toMatch(/border: 0;[^}]*background: transparent/);
 });

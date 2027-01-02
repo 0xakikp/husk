@@ -189,7 +189,8 @@
 }
 
 @media (max-height: 520px) {
-  .search-dialog { --search-top: 12px; max-height: calc(100dvh - 24px); }
+  /* Measured from the offset in force: a palette under the Focus Capsule keeps its own. */
+  .search-dialog { --search-top: 12px; max-height: calc(100dvh - var(--search-top) - 12px); }
 }
 @media (pointer: coarse) {
   .search-dialog .search-dialog-row { min-height: 44px; }

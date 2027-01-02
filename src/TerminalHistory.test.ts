@@ -501,3 +501,16 @@ it("says in words that a command last failed, and keeps its full outcome in the 
   expect(once.querySelector(".term-hist-metadata")).toBeNull();
   expect(once.title).toContain("1 run here");
 });
+
+it("keeps the error and consent text selectable, and does not call an unread history empty", async () => {
+  await act(async () => root.render(createElement(TerminalHistoryPanel, { entries: [], loading: false, loadError: "Could not read saved shell history.", onRetry: vi.fn(), onSelect: select, onClose: close })));
+  const pressed = (node: Element) => { const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }); node.dispatchEvent(down); return down.defaultPrevented; };
+  expect(pressed(container.querySelector('[role="alert"] span')!)).toBe(false);
+  const empty = container.querySelector(".term-hist-empty")!;
+  expect(empty.textContent).toContain("No commands from this terminal yet");
+  expect(empty.textContent).not.toContain("No commands yet");
+  // The dialog's own surface still leaves the search field and its caret alone.
+  expect(pressed(empty)).toBe(true);
+  await startRecall();
+  expect(pressed(container.querySelector(".term-hist-recall p")!)).toBe(false);
+});

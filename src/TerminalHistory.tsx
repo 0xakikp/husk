@@ -559,7 +559,7 @@ export function TerminalHistoryPanel({
             {onRetry && <button type="button" className="search-dialog-action" disabled={loading || staging} onClick={onRetry}>{loading ? "Loading…" : "Retry"}</button>}
           </div>}
 
-          {aiMode && <div className="term-hist-recall">
+          {aiMode && <div className="term-hist-recall" data-selectable="">
             <p>Review the commands below, then send your question and the checked entries to your selected AI provider. Local shell history is not your remote host’s history.</p>
             <details open={aiMatches === null}>
               <summary>Review {reviewedCandidates.length} of {snapshot.total} recorded commands</summary>
@@ -600,6 +600,9 @@ export function TerminalHistoryPanel({
                   <small>{filter !== "all" ? "Show all commands, or try different words."
                     : prefs.aiEnabled ? "Try fewer words, or describe the command with Ask AI." : "Try fewer or different words."}</small>
                   <small>{HISTORY_SEARCH_HINT}</small>
+                </> : loadError ? <>
+                  <strong>No commands from this terminal yet</strong>
+                  <small>Commands you run here still appear. Saved history returns once it can be read.</small>
                 </> : <>
                   <strong>No commands yet</strong>
                   <small>Commands you run in this terminal appear here, with your saved zsh or bash history.</small>

@@ -1271,14 +1271,10 @@ export function TerminalAiComposer({
       const snapshot = remoteWorkspace
         ? await loadRemoteProjectLensSnapshot(remoteWorkspace, true)
         : await loadProjectLensSnapshot(workspacePath, true);
-      const current = getSession(sessionId);
-      if (
-        (remoteWorkspace && normalizeRemoteWorkspace(current.remoteWorkspace)?.host === remoteWorkspace.host && normalizeRemoteWorkspace(current.remoteWorkspace)?.path === remoteWorkspace.path)
-        || (!remoteWorkspace && normalizeWorkspacePath(current.workspacePath) === workspacePath)
-      ) {
+      if (stillHere()) {
         setProjectLens(snapshot);
+        setProjectLensError(null);
       }
-      if (stillHere()) setProjectLensError(null);
       return snapshot;
     } catch (error) {
       if (stillHere()) setProjectLensError(error instanceof Error ? error.message : String(error));

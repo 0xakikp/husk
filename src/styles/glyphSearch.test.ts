@@ -24,6 +24,13 @@ it("draws the search row, results and footer on one anchored floating surface", 
   expect(css).not.toContain("backdrop-filter");
 });
 
+it("keeps the footer on a short window, also under the Focus Capsule's own offset", () => {
+  const css = read("../components/SearchDialog.css");
+  const short = css.slice(css.indexOf("@media (max-height: 520px)"), css.indexOf("@media (pointer: coarse)"));
+  // The anchored palette overrides --search-top, so the height is measured from it.
+  expect(short).toContain("--search-top: 12px; max-height: calc(100dvh - var(--search-top) - 12px)");
+});
+
 it("ends result rows in the same place whether or not the list scrolls", () => {
   const css = read("../components/SearchDialog.css");
   // The list's own scrollbar lane is always there and is the end padding. WebKit
