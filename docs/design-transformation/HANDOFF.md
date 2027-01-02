@@ -1,6 +1,66 @@
 # Glyph · Floating Islands · development handoff
 
-## Claude takeover · 2027-01-02
+## Search, Recall and the Context panel · 2027-01-02
+
+Claude has finished the search redesign, the Context panel removal and the review of the earlier work. The last application change is `571c6b8` on `design/transformation`. This handoff and its evidence are the documentation commit after it. Development has stopped for the owner's review. Release operations remain suspended.
+
+[Compare before and after](../../design/review/unified-search/index.html) or [read the findings and measurements](../../design/review/unified-search/README.md).
+
+| Resume point | State |
+| --- | --- |
+| Development checkout | `$HOME/husk/design-lab.local` on `design/transformation`. Run `git status --short --branch` and `git log -1 --oneline` for the handoff revision. |
+| Owner’s checkout | `$HOME/husk` on `main` at `821c07c`, with separate uncommitted Home work. It was not touched. |
+| Specialist work | Four specialists and one further reviewer worked on Command Center, Recall, the Context panel and quality. All of it is integrated and no process of theirs is left. |
+| Preview | The isolated Glyph Dev sandbox is running the final build: Carbon, 1280 × 800, the original six tabs, Files, a 130 × 23 terminal. |
+
+### What changed
+
+| Commit | Change |
+| --- | --- |
+| `35ed509`, `6d2f9c6`, `a73b3c2` | Command Center and Recall share one floating dialog: the search row, results and footer on one surface. `SearchIslands` is gone. |
+| `c254bf7`, `300b8fa` | Saved history that does not exist reads as empty. Genuine failures still warn. zsh's escaped bytes read back as typed. |
+| `fc2e73f`, `910c390` | The Context panel is gone. What only it showed is in the project line in Ask Glyph. An SSH project is read once, not on every render. |
+| `2cfc69a`, `b13dff0` | Corrections to the earlier work: notification focus, deep folder indentation, new tab placement, the Notes header at narrow widths. |
+| `aefeb26`, `571c6b8` | Corrections from the native and independent reviews: row ends, scroll position, short windows, selectable error text, filters reached by keyboard. |
+
+### Decisions
+
+- **The search row never moves.** The dialog's top edge is fixed at 14% of the window and its height follows the content. Centring it would move the field under the caret while typing.
+- **A file's place is the shortest folder that tells it apart** from the other rows in view. The full path stays in the tooltip, the accessible name and the Actions view.
+- **The second action left the row.** It is in Actions, with the same keys, and is announced as the row's description.
+- **The list always keeps its scrollbar's lane** (`overflow-y: scroll`). `scrollbar-gutter: stable` is not equivalent in WebKit: it sizes an idle gutter for the wider platform scrollbar.
+- **The Context panel was removed, not redesigned.** All but the project reading was already shown elsewhere. [Where each item went](../../design/review/unified-search/README.md#where-the-context-panels-content-went)
+- **Nothing is migrated.** The panel's open state was never saved. `husk.workspaceDock.height` belongs to Notes, Logs, Docker and Kubernetes as well, and keeps its value.
+
+### For the owner to decide
+
+- With AI turned off, the detected stack and scripts are not shown anywhere. Outside Focus Mode, the review count is not visible while Ask Glyph is closed.
+- When four terminals close within six seconds, the oldest shell ends early because only three are kept. Its notice can still offer Undo. This predates the redesign.
+- The explanation of how long a closed terminal is kept sits behind the duration button on its notice.
+
+### Verification
+
+- **Automated, at `571c6b8`:** TypeScript passed. Vitest passed 7,944 tests across 486 files. Ten conditional cases skipped, as before: eight need a real language server, and two belong to the shell not in use. Rust passed all 376 library tests. The startup budget passed at 275.7 KB for the entry and 939.0 KB for the application chunk.
+- **Native, in the sandbox:** staging never ran a command. Checks covered focus return, a genuine history failure and its Retry, notifications and their expiry, and both dialogs in three themes, at small sizes, in Focus Mode and in compact density with monochrome icons, motion off and a wallpaper. At 1280 × 800 the terminal went from 130 × 16 with the panel open to 130 × 23.
+- **Memory:** no regression. Repeated opens build up memory in both the earlier and the current build until WebKit collects it. [Figures and limits](../../design/review/unified-search/README.md#memory)
+- **Safety:** no change to capabilities, dependencies, versions, workflows or icons. Production Guard, Kubernetes, Docker, SSH, AI approval and crash-reporting code is untouched. All fixtures were synthetic and no real history was read.
+
+### Open
+
+- **Hands-on checks.** Spoken VoiceOver output, pointer dragging, the focus ring in a foreground window, Cmd+Period, and an SSH project in the native app.
+- **Platforms.** Windows and Linux, and OS-level reduced motion, increased contrast and forced colors.
+- **A flaky Rust test.** `a_checkpoint_changes_nothing_the_person_works_with` failed once in this phase and passed on every rerun. `create()` in `git_checkpoint.rs` stamps the clock and `list()` reads the commit's own time, so they can differ by one second. The file was not changed.
+- **Unused code.** `src/terminal/projectActions.ts` and `src/shell/Inspector.tsx` have no importers. `WorkspaceIdentity.tsx` has its own copy of the home folder hook.
+- **The composer's automatic project reading has no check for AI being off.** It follows the workspace inspection setting in Settings → Agents and sends nothing to a provider. For an SSH project it reads over SSH.
+- **Fish and PowerShell history** are not read by Recall.
+
+### Measuring this app in the background
+
+WebKit stops painting a window that other windows cover or that is hidden. Animations then never finish and memory builds up until the window shows again. Keep part of the sandbox visible for any capture, timing or memory run, and check it before and after. A window on the current Space can still be fully covered.
+
+The sections below record earlier milestones in reverse order. Their branch heads, preview states and next actions describe the dates of those reviews, and where they mention the Context panel it has since been removed.
+
+## Incoming state at `72374d0` · 2027-01-02
 
 Claude owns the next implementation phase. Codex and its specialists have finished. The development worktree was clean at `ca92beb`, the published native-review checkpoint. The last application change is `3466a41`. This handoff is the documentation-only commit immediately after `ca92beb`. The next search redesign and Context panel removal are deferred. Release operations remain suspended.
 
@@ -24,8 +84,6 @@ The last integrated run passed TypeScript, 7,873 frontend tests and all 367 test
 - **Hands-on interaction.** Still open are spoken VoiceOver announcements, visible foreground focus rings, pointer clicks in the search gap and outside the dialogs, dragging the terminal thumb and Context divider, tab reordering, and touch input. Automated keyboard and accessibility checks passed. The background macOS window could not establish physical pointer delivery.
 - **Platform and performance.** Windows and Linux rendering, OS-level reduced motion, increased contrast, forced colors and scrollbar visibility still need native review. After the long-output workload, main-process memory sampled about 152 MiB versus 124 MiB at baseline. A fresh restored preview sampled about 128 MiB. Sustained growth, renderer/GPU memory and frame pacing under streaming output remain unmeasured.
 - **Earlier product defects.** The standing list includes the Windows path-separator issue in the unsaved-file check before Git worktree removal and quit-protection gaps on Windows and Linux. Those items were outside the visual pass. [Earlier defects and limitations](#10-known-defects-limitations-technical-debt-and-outstanding-work)
-
-The sections below record earlier milestones in reverse order. Their branch heads, preview states and next actions describe the dates of those reviews.
 
 ## Floating search islands
 
@@ -243,10 +301,11 @@ Three timings only: `--glyph-press` 120ms, `--glyph-change` 160ms, `--glyph-pane
 | Context Bar (status under the terminal) | `src/terminal/TerminalBottomBar.tsx`, `.css`, `useTerminalContexts.ts` |
 | Status bar | `src/statusbar/` |
 | Focus Mode | `src/shell/FocusBar.tsx`, `FocusBar.css`, `FocusMode.css`, `focusMode.ts` |
-| Command Center | `src/command-palette/CommandPalette.tsx` and siblings (`useLauncherItems`, `sources`); commands registered in `src/App.tsx` |
-| Recall (Ctrl+R) | `src/TerminalHistory.tsx`, `TerminalHistory.css`, `src/terminal/recall.ts`, `historySearch.ts`, `src/shellHistory.ts` |
+| Search dialog shared by Command Center and Recall | `src/components/SearchDialog.tsx`, `SearchDialog.css` (surface, backdrop, search row, result row, footer, focus handling); tokens `--glyph-search-*` in `glyph.css` |
+| Command Center | `src/command-palette/CommandPalette.tsx` and siblings (`useLauncherItems`, `sources`, `filePlace`, `shortcutHint`); commands registered in `src/App.tsx` |
+| Recall (Ctrl+R) | `src/TerminalHistory.tsx`, `TerminalHistory.css`, `src/terminal/recall.ts`, `historySearch.ts`, `historyPresentation.ts`, `src/shellHistory.ts`, `src-tauri/src/shell_history.rs` |
 | Session Outline and Working Set | `src/outline/SessionOutline.tsx`, `SessionOutline.css`, `outlineStore.ts`; `src/explorer/WorkingSet.tsx`, `WorkingSet.css` |
-| Context panel | `src/shell/ContextPanel.tsx`, `ContextPanel.css`, `src/workspace/contextInspector.ts` |
+| Project status in Ask Glyph (replaced the Context panel) | `src/ai/ProjectLensSurface.tsx`, `projectLens.ts`, `remoteProjectLens.ts`, `projectLensSummary.ts` |
 | Home | `src/home/HomeView.tsx`, `HomeContext.tsx` (the Home sidebar), `HomeParts.tsx`, `homeModel.ts`, `useHomeData.ts` and their CSS |
 | Files | `src/explorer/` (FileExplorer, ExplorerEntryIcon, FileMenuInfo), `src/fs.ts` |
 | Editor | `src/editor/` (EditorArea, unsavedFiles, dirtyStore), `src/shell/PersistentEditor.tsx`, `src/lsp/` |
@@ -349,7 +408,6 @@ The release corrections' native checks (Docker against the fake CLI, the Kuberne
 **Judgement calls from the visual programme, for the operator to confirm or reverse:**
 - The Light `--shell-capsule` material is a 9% ink mix (contrast 1.19–1.52 against panel surfaces); the operator has not seen it.
 - Capsules are 37px comfortable and 30px compact; the Timeline's and the contextual panel's capsules fall back to the icon at their default widths (the name returns above about 327px in the contextual panel).
-- The bottom dock shows a tool tab "Context" above the Context panel's "Context" capsule: two labels for one thing.
 - The Ask composer's capsule title is 12px; the dock seam's focus colour is `--chrome-accent`.
 - The docked panel closes with no transition (deliberate); splitting a terminal re-checks the labels' room only on the next well resize; the labels toggle is icon-only; labels beside a side-docked Ask chat around 1200px wide can push the chat to its overlay layout.
 - The header's Ask Glyph mark stays mint under Monochrome.

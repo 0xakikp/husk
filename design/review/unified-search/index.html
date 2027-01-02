@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Glyph · Search and Context native review</title>
+  <style>
+    :root { font: 15px/1.5 system-ui, sans-serif; color-scheme: dark; background: #101213; color: #e6e8e6; }
+    body { max-width: 1340px; margin: auto; padding: clamp(16px, 3vw, 40px); }
+    header, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+    header { justify-content: space-between; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); font-weight: 580; text-wrap: balance; }
+    a { color: #badac3; text-underline-offset: .22em; }
+    select, button { font: inherit; color: inherit; background: #232729; border: 1px solid #687473; border-radius: 6px; padding: 5px 10px; }
+    button[aria-pressed="true"] { background: #b4dbbe; border-color: #b4dbbe; color: #101213; }
+    label { display: inline-flex; align-items: center; gap: 8px; }
+    :focus-visible { outline: 2px solid #c8e8d1; outline-offset: 3px; }
+    figure { margin: 16px 0 0; }
+    img { display: block; max-width: 100%; height: auto; background: #242728; }
+    figcaption { margin-top: 10px; max-width: 75ch; color: #b4bebb; }
+  </style>
+</head>
+<body>
+  <header><h1>Search and Context native review</h1><a href="README.md">Findings and measurements</a></header>
+  <main>
+    <div class="controls">
+      <label>View <select id="view"><option value="command-recent">Command Center · recent items</option><option value="command-results">Command Center · results</option><option value="command-long-paths">Command Center · same-named files</option><option value="command-deep-path">Command Center · deep path</option><option value="command-actions">Command Center · actions for a file</option><option value="command-sources">Command Center · source filters</option><option value="command-empty">Command Center · nothing found</option><option value="recall-history">Recall · synthetic history</option><option value="recall-sort">Recall · sorted by most run</option><option value="recall-long">Recall · long command</option><option value="recall-multiline">Recall · multi-line command</option><option value="recall-empty">Recall · nothing matches</option><option value="recall-error">Recall · saved history cannot be read</option><option value="recall-nothing-saved" data-only>Recall · nothing saved yet</option><option value="workspace">Workspace · Carbon</option><option value="workspace-pitch-black">Workspace · Pitch Black</option><option value="workspace-light">Workspace · Light</option><option value="command-recent-pitch-black">Command Center · Pitch Black</option><option value="command-recent-light">Command Center · Light</option><option value="recall-history-pitch-black">Recall · Pitch Black</option><option value="recall-history-light">Recall · Light</option><option value="ask-lens-closed" data-only>Ask Glyph · project line</option><option value="ask-lens-open" data-only>Ask Glyph · project details</option><option value="ask-lens-error" data-only>Ask Glyph · reading failed</option><option value="notification" data-only>Notification · closed terminal</option><option value="notification-stack" data-only>Notification · stacking</option><option value="outline">Session Outline</option><option value="working-set">Working Set</option><option value="command-recent-narrow">Narrow window · Command Center</option><option value="command-long-paths-narrow">Narrow window · same-named files</option><option value="recall-history-narrow">Narrow window · Recall</option><option value="recall-long-narrow">Narrow window · long command</option><option value="command-sources-short">Short window · source filters</option><option value="recall-history-short">Short window · Recall</option><option value="command-focus-short" data-only>Focus Mode · short window</option><option value="command-recent-compact" data-only>Compact · monochrome · wallpaper</option><option value="recall-history-compact-light" data-only>Recall · the same settings in Light</option></select></label>
+      <div role="group" aria-label="Build"><button type="button" id="b">Before</button> <button type="button" id="a">After</button></div>
+      <span>B and A switch builds</span>
+    </div>
+    <figure><img id="shot" alt=""><figcaption id="note" aria-live="polite"></figcaption></figure>
+  </main>
+  <script>
+    const data = {"command-recent": {"note": "One surface holds the search row, results and footer. The green edge is gone, and the top sits 14% down the window.", "w": 1280, "h": 800, "before": true}, "command-results": {"note": "Shortcuts show as platform keys. The second action moved from the row to Actions, with the same keys.", "w": 1280, "h": 800, "before": true}, "command-long-paths": {"note": "Each place is the shortest folder that tells the files apart. The full path is in the tooltip and the Actions view.", "w": 1280, "h": 800, "before": true}, "command-deep-path": {"note": "A file six folders down keeps one line.", "w": 1280, "h": 800, "before": true}, "command-actions": {"note": "The full path appears above the actions. The two Stage command entries say what each one stages.", "w": 1280, "h": 800, "before": true}, "command-sources": {"note": "One row of filters that scrolls sideways instead of wrapping.", "w": 1280, "h": 800, "before": true}, "command-empty": {"note": "The dialog shrinks to its content; the search row stays put.", "w": 1280, "h": 800, "before": true}, "recall-history": {"note": "The same surface as the Command Center. Each row shows the command, its runs, a failure in words, and its age.", "w": 1280, "h": 800, "before": true}, "recall-sort": {"note": "Sort and filter are native menus in the toolbar, now without boxes.", "w": 1280, "h": 800, "before": true}, "recall-long": {"note": "The highlighted command shows in full; others stop after two lines.", "w": 1280, "h": 800, "before": true}, "recall-multiline": {"note": "Line breaks and indentation are kept.", "w": 1280, "h": 800, "before": true}, "recall-empty": {"note": "Copy, Save and Stage all dim when there is nothing to act on.", "w": 1280, "h": 800, "before": true}, "recall-error": {"note": "A genuine failure, made by removing read permission from the synthetic file. Retry recovers once it is readable.", "w": 1280, "h": 800, "before": true}, "recall-nothing-saved": {"note": "No warning. The earlier build treated a missing history file as a failure and showed the warning in the previous view.", "w": 1280, "h": 800, "before": false}, "workspace": {"note": "No bottom panel: 130 × 23 terminal cells, from 130 × 16.", "w": 1280, "h": 800, "before": true}, "workspace-pitch-black": {"note": "Pitch Black after the Context decision.", "w": 1280, "h": 800, "before": true}, "workspace-light": {"note": "Light after the Context decision.", "w": 1280, "h": 800, "before": true}, "command-recent-pitch-black": {"note": "The dialog lifts off black with its edge and a slightly lighter surface.", "w": 1280, "h": 800, "before": true}, "command-recent-light": {"note": "The dim is flat, with no blur.", "w": 1280, "h": 800, "before": true}, "recall-history-pitch-black": {"note": "", "w": 1280, "h": 800, "before": true}, "recall-history-light": {"note": "", "w": 1280, "h": 800, "before": true}, "ask-lens-closed": {"note": "The project, branch and change count stay above the conversation.", "w": 1280, "h": 800, "before": false}, "ask-lens-open": {"note": "What the Context panel alone had: when the project was read, what a reading covers, and Read again.", "w": 1280, "h": 800, "before": false}, "ask-lens-error": {"note": "A failed reading shows here, above the last good one. Made by removing access to the synthetic folder.", "w": 1280, "h": 800, "before": false}, "notification": {"note": "Unchanged design. Keyboard focus no longer jumps to another notice's action.", "w": 1280, "h": 800, "before": false}, "notification-stack": {"note": "Three closes: the latest, and +2 for the older ones.", "w": 1280, "h": 800, "before": false}, "outline": {"note": "The Outline / Working Set selector is unchanged.", "w": 1280, "h": 800, "before": true}, "working-set": {"note": "The Outline / Working Set selector is unchanged.", "w": 1280, "h": 800, "before": true}, "command-recent-narrow": {"note": "420 × 640.", "w": 420, "h": 640, "before": true}, "command-long-paths-narrow": {"note": "420 × 640. The folder keeps its last part, where the files differ.", "w": 420, "h": 640, "before": true}, "recall-history-narrow": {"note": "420 × 640.", "w": 420, "h": 640, "before": true}, "recall-long-narrow": {"note": "420 × 640.", "w": 420, "h": 640, "before": true}, "command-sources-short": {"note": "900 × 420. The footer was pushed out of view before; it now stays.", "w": 900, "h": 420, "before": true}, "recall-history-short": {"note": "900 × 420. The footer was pushed out of view before; it now stays.", "w": 900, "h": 420, "before": true}, "command-focus-short": {"note": "The palette under the Focus Capsule keeps its footer.", "w": 900, "h": 420, "before": false}, "command-recent-compact": {"note": "Compact density, monochrome icons, motion off and a wallpaper behind the workspace. The dialog stays opaque.", "w": 1280, "h": 800, "before": false}, "recall-history-compact-light": {"note": "Compact density, monochrome icons, motion off and a wallpaper.", "w": 1280, "h": 800, "before": false}};
+    const $ = (id) => document.getElementById(id);
+    let side = "after";
+    function show() {
+      const id = $("view").value, item = data[id], now = item.before ? side : "after";
+      $("shot").width = item.w; $("shot").height = item.h;
+      $("shot").src = `${now}/${id}.png`;
+      $("shot").alt = `${$("view").selectedOptions[0].text}, ${now}`;
+      $("note").textContent = item.note + (item.before ? "" : " After only: the earlier build has no matching capture.");
+      $("b").disabled = !item.before;
+      $("b").setAttribute("aria-pressed", now === "before"); $("a").setAttribute("aria-pressed", now === "after");
+      history.replaceState(null, "", `#${id}`);
+    }
+    $("b").onclick = () => { side = "before"; show(); };
+    $("a").onclick = () => { side = "after"; show(); };
+    $("view").onchange = show;
+    addEventListener("keydown", (event) => {
+      if (event.target.matches("select") || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "b" && !$("b").disabled) { side = "before"; show(); }
+      if (event.key === "a") { side = "after"; show(); }
+    });
+    if (data[location.hash.slice(1)]) $("view").value = location.hash.slice(1);
+    show();
+  </script>
+</body>
+</html>
