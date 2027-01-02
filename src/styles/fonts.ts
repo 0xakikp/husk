@@ -183,22 +183,57 @@ export function fontStack(id: FontFamilyId): string {
   return `${base}, ${detectMonoFontFamily()}`;
 }
 
+// Keep successful loads and share an in-flight request between restored panes.
+// A WebView's FontFaceSet.check() can be true for an unknown or swapping face.
+const terminalFaceLoads = new WeakMap<FontFaceSet, Map<string, true | Promise<void>>>();
+
+function waitForStartupStyles(): Promise<void> {
+  if (document.readyState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      window.removeEventListener("load", finish);
+      window.removeEventListener("pagehide", finish);
+      resolve();
+    };
+    window.addEventListener("load", finish);
+    window.addEventListener("pagehide", finish);
+  });
+}
+
 /** xterm measures an ordinary W once when it opens or changes font. Request
  * only the selected bundled face and its Latin subset, leaving installed faces
  * and the Nerd Font icon fallbacks in their existing order. */
 export function prepareTerminalFont(id: FontFamilyId, size: number, stack: string) {
   const family = FONT_FAMILIES[id];
   if (!family?.bundled || id === "system" || typeof document === "undefined" || !document.fonts?.load) return null;
-  const face = '"' + (family.webFace ?? family.name) + '"';
-  const spec = `${size}px ${face}`;
-  try {
-    if (document.fonts.check(spec, "W")) return null;
-    const ready = document.fonts.load(spec, "W").then(() => {}, () => {});
-    // Exclude the pending face temporarily. Assigning the complete stack
-    // after it settles makes xterm remeasure through its public options API.
-    const fallback = stack.split(",").map((name) => name.trim()).filter((name) => name !== face).join(", ");
-    return { ready, fallback };
-  } catch {
-    return null;
+  const fonts = document.fonts;
+  let requests = terminalFaceLoads.get(fonts);
+  if (!requests) {
+    requests = new Map();
+    terminalFaceLoads.set(fonts, requests);
   }
+  const face = '"' + (family.webFace ?? family.name) + '"';
+  let ready = requests.get(face);
+  if (ready === true) return null;
+  if (!ready) {
+    const requestCache = requests;
+    const spec = `${size}px ${face}`;
+    ready = (async () => {
+      let faces = await fonts.load(spec, "W");
+      // load() resolves with no faces if the eager stylesheet's font rules
+      // have not registered yet. Retry once after initial styles are present.
+      if (!faces.length && document.readyState !== "complete") {
+        await waitForStartupStyles();
+        faces = await fonts.load(spec, "W");
+      }
+      if (faces.length) requestCache.set(face, true);
+      else requestCache.delete(face);
+    })().catch(() => { requestCache.delete(face); });
+    requests.set(face, ready);
+  }
+
+  // Exclude the pending face temporarily. Assigning the complete stack after
+  // it settles makes xterm remeasure through its public options API.
+  const fallback = stack.split(",").map((name) => name.trim()).filter((name) => name !== face).join(", ");
+  return { ready, fallback };
 }

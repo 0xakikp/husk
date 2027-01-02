@@ -19,6 +19,7 @@ vi.mock("./sessionWake", () => ({ installTerminalWakeChecks: () => () => {}, may
 
 import { invoke } from "@tauri-apps/api/core";
 import { getPrefs, setPrefs } from "../settings/preferences";
+import { fontStack, prepareTerminalFont } from "../styles/fonts";
 import { attachSession, createSession, disposeSession, restartSession, setSessionVisible } from "./registry";
 
 const leaves: number[] = [];
@@ -129,9 +130,13 @@ describe("local font readiness and retained terminal grids", () => {
   function coldFont() {
     let finish!: () => void;
     let fail!: () => void;
-    const pending = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    const pending = new Promise<FontFace[]>((resolve, reject) => {
+      finish = () => resolve([{} as FontFace]);
+      fail = reject;
+    });
     const load = vi.fn(() => pending);
-    Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => false, load } });
+    // WKWebView can already report true while canvas W still uses fallback.
+    Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => true, load } });
     setPrefs({ fontFamily: "iosevka" });
     return { finish, fail, load };
   }
@@ -194,6 +199,27 @@ describe("local font readiness and retained terminal grids", () => {
     second.finish();
     await vi.advanceTimersByTimeAsync(350);
     expect(closedFit).not.toHaveBeenCalled();
+  });
+
+  it("shares a pending selected-face load, retries a late stylesheet once, and reuses verified warm metrics", async () => {
+    const state = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    const load = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([{} as FontFace]);
+    Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => true, load } });
+    try {
+      const stack = fontStack("iosevka");
+      const first = prepareTerminalFont("iosevka", 14, stack)!;
+      const retained = prepareTerminalFont("iosevka", 14, stack)!;
+      expect(retained.ready).toBe(first.ready);
+      await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(1);
+      state.mockReturnValue("complete");
+      window.dispatchEvent(new Event("load"));
+      await first.ready;
+      expect(load.mock.calls).toEqual([['14px "Iosevka"', "W"], ['14px "Iosevka"', "W"]]);
+      expect(prepareTerminalFont("iosevka", 16, stack)).toBeNull();
+      expect(prepareTerminalFont("glasstty", 14, fontStack("glasstty"))).toBeNull();
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally { state.mockRestore(); }
   });
 
   it("continues to the normal fallback stack if the local asset fails", async () => {
